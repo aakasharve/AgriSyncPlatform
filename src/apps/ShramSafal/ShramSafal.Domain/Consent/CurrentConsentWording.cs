@@ -31,7 +31,11 @@ public static class CurrentConsentWording
     /// consent"; (b) founder D-50: every recording's evidence copy is always kept as proof and the switch is renamed
     /// "Allow playback of my original voice". MATERIAL: everyone who accepted an older notice is asked once, on the
     /// phone. Informational here: the server never refuses on this value.</para>
-    public const string NoticeVersion = "notice-2026-11-06.1";
+    /// <para>spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (privacy wording, 28 Nov): <c>notice-2026-11-28.1</c> — the notice
+    /// now says his words and bill photos are read by an AI service that may run on servers outside India (the phone's
+    /// <c>NOTICE_VERSION</c>; its permissions page edition is <c>notice-2026-11-28.2</c>). MATERIAL: the phone asks everyone once.
+    /// Informational here, as before.</para>
+    public const string NoticeVersion = "notice-2026-11-28.1";
 
     /// <summary>
     /// The words of the optional improvement switch, "माझ्या अनुभवातून श्रमसफल अधिक सक्षम
