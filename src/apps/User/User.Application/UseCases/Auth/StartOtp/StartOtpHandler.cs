@@ -68,6 +68,11 @@ public sealed class StartOtpHandler(
                 "Daily OTP limit reached for this phone."));
         }
 
+        // In-app test 30 Nov (fault 10): when the earlier codes of this phone were issued, read BEFORE anything is sent, so the
+        // "ask again after" hint below is the policy's real answer and not a guess. The limits above are untouched.
+        var hintWindow = _policy.ShortWindow > _policy.LongWindow ? _policy.ShortWindow : _policy.LongWindow;
+        var issuedBefore = await otpRepository.GetIssuedAtSinceAsync(phone.Value, utcNow - hintWindow, ct);
+
         // Explicitly expire any outstanding Pending challenge for this
         // phone before issuing a new one. Keeps the partial unique index
         // satisfied and invalidates any leaked older code.
@@ -123,7 +128,8 @@ public sealed class StartOtpHandler(
         return Result.Success(new StartOtpResult(
             PhoneNumberNormalized: phone.Value,
             ExpiresAtUtc: challenge.ExpiresAtUtc,
-            ResendAfterSeconds: (int)(_policy.ShortWindow.TotalSeconds / Math.Max(1, _policy.MaxShortWindowRequests)),
+            // The truth under the real policy (no minimum gap): 0 while both windows have room, else the time until one frees.
+            ResendAfterSeconds: OtpResendHint.SecondsUntilNextAllowed(issuedBefore.Append(utcNow), utcNow, _policy),
             ProviderName: dispatchResult.Value.ProviderName));
     }
 

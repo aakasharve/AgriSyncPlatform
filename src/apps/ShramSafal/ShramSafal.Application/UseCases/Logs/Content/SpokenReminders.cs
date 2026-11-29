@@ -25,6 +25,10 @@ namespace ShramSafal.Application.UseCases.Logs.Content;
 /// item only; a removed item leaves its task, a reworded one leaves its task as it was (P3: he edits or cancels it himself).</item>
 /// <item><b>One more guard for a revision.</b> The phone's correction flow gives the SAME words new item ids; an item whose
 /// words (trimmed, case-insensitive) are those of a task this log already made is that task, not a second one.</item>
+/// <item><b>A spoken correction of the day (in-app test 30 Nov, 2c; CTO ruling).</b> On a revision, an item with the SAME words
+/// as a task this log made (by its id, or by its words under a fresh id) and a clear cue for ANOTHER day re-dates that task -
+/// only when it is still Open, handed to nobody and the one correcting made it. One <c>PlannedWorkRedatedFromVoice</c> audit
+/// row says was and is (P3). Never a second task; done, cancelled and someone else's tasks stay as they were.</item>
 /// <item><b>A day only from a clear cue</b> (<see cref="DueHintResolver"/>, from the log's day); otherwise undated - never
 /// "today by default" (D-29).</item>
 /// <item><b>A place only when it can be trusted (E4).</b> <c>Unspecified</c> unless the item itself names a plot, other than the
@@ -40,6 +44,9 @@ public static class SpokenReminders
 {
     /// <summary>The audit step of a spoken create (the action is <c>PlannedWorkCreatedFromVoice</c>).</summary>
     public const string CreatedFromVoiceStep = "CreatedFromVoice";
+
+    /// <summary>The audit step of a spoken re-dating (the action is <c>PlannedWorkRedatedFromVoice</c>).</summary>
+    public const string RedatedFromVoiceStep = "RedatedFromVoice";
 
     /// <summary>
     /// Stages the reminders for the planned items of <paramref name="content"/> (staged, never saved: the caller's own save
@@ -125,30 +132,55 @@ public static class SpokenReminders
         var farmId = (Guid)log.FarmId;
         var ownPlaces = log.PlotIds.Append(log.PlotId ?? Guid.Empty).Where(p => p != Guid.Empty).ToHashSet();
 
-        // The words of the tasks this log already made: the correction flow's fresh ids for the same words are not new items.
-        HashSet<string> madeWords = [];
+        // The tasks this log already made: the correction flow's fresh ids for the same words are not new items.
+        List<Domain.Planning.PlannedWork> made = [];
         if (isRevision)
         {
             // REM-1: a leftover is made from a log task line, not from a planned item: its words are not "a task this log already made".
-            madeWords = (await repository.GetPlannedWorkBySourceLogAsync(farmId, log.Id, ct))
+            made = (await repository.GetPlannedWorkBySourceLogAsync(farmId, log.Id, ct))
                 .Where(t => t.Source != PlannedWorkSource.LogLeftover)
-                .Select(t => Words(t.Title))
-                .ToHashSet(StringComparer.Ordinal);
+                .OrderBy(t => t.CreatedAtUtc)
+                .ThenBy(t => t.Id)
+                .ToList();
         }
+
+        var madeWords = made.Select(t => Words(t.Title)).ToHashSet(StringComparer.Ordinal);
+
+        // A task one item of this version stands for is never also taken for another item: first the items that ARE a task by id.
+        var itemIds = found.Select(r => r.TaskId).ToHashSet();
+        var claimed = made.Where(t => itemIds.Contains(t.Id)).Select(t => t.Id).ToHashSet();
 
         var caller = new PlannedWorkCaller(
             audit.ActorUserId, audit.ActorRole ?? "unknown", audit.ClientCommandId, audit.AppVersion, audit.DeviceId, audit.IpHash);
 
         foreach (var reminder in found)
         {
-            // By id, not by exception: the task is already there (made earlier, replayed, or cancelled since) - leave it alone.
-            if (await repository.GetPlannedWorkByIdAsync(reminder.TaskId, ct) is not null)
+            // By id, not by exception: the task is already there (made earlier, replayed, or cancelled since) - it is never made again.
+            if (await repository.GetPlannedWorkByIdAsync(reminder.TaskId, ct) is { } own)
             {
+                // A correction that keeps the item's id and its words and names another day is the same re-dating.
+                if (isRevision && Words(own.Title) == Words(reminder.Title))
+                {
+                    await RedateAsync(repository, own, reminder, nowUtc, caller, ct);
+                }
+
                 continue;
             }
 
             if (isRevision && madeWords.Contains(Words(reminder.Title)))
             {
+                // The same words under a fresh id: it is the task this log already made, never a second one. Which one, when the
+                // log made several with these words: the one already on the item's day, else one that may be re-dated, else any.
+                var same = made.Where(t => !claimed.Contains(t.Id) && Words(t.Title) == Words(reminder.Title)).ToList();
+                var match = same.FirstOrDefault(t => t.PlannedDate == reminder.DueDate)
+                    ?? same.FirstOrDefault(t => MayRedate(t, reminder, audit.ActorUserId))
+                    ?? same.FirstOrDefault();
+                if (match is not null)
+                {
+                    claimed.Add(match.Id);
+                    await RedateAsync(repository, match, reminder, nowUtc, caller, ct);
+                }
+
                 continue;
             }
 
@@ -183,6 +215,58 @@ public static class SpokenReminders
             await repository.AddPlannedWorkAsync(task, ct);
             await PlannedWorkDoor.AuditAsync(repository, task, CreatedFromVoiceStep, caller, ct);
         }
+    }
+
+    /// <summary>
+    /// In-app test of 30 Nov, fault 2c (CTO ruling; P3): may this correction move this task to the item's day? Only a task that is
+    /// still Open (not done, not cancelled, handed to nobody), that the one correcting MADE himself, when the item's cue is a
+    /// clear day and it is another day than the task's. A correction with no clear day never takes a day away.
+    /// </summary>
+    private static bool MayRedate(Domain.Planning.PlannedWork task, SpokenReminder reminder, Guid speaker) =>
+        task.Status == PlannedWorkStatus.Open
+        && task.AssigneeUserId is null
+        && task.CreatedByUserId == speaker
+        && reminder.DueDate is { } day
+        && task.PlannedDate != day;
+
+    /// <summary>
+    /// "उद्या नाही, परवा खत द्यायचं": the speaker's own spoken correction of his own open reminder IS his edit. The task keeps its
+    /// id, its words, its place and everything else; only its day moves (a loose word gives way to the day), through the
+    /// record's own <see cref="Domain.Planning.PlannedWork.Edit"/>, so every phone's cursor passes it. The history is ONE audit
+    /// row, <c>PlannedWorkRedatedFromVoice</c>: the day it was, the day it is, by whom (the row's actor) and when (the row's
+    /// time). Anything else - done, cancelled, handed out, someone else's, the same day, no clear day - is left exactly as it was.
+    /// </summary>
+    private static async Task RedateAsync(
+        IShramSafalRepository repository, Domain.Planning.PlannedWork task, SpokenReminder reminder, DateTime nowUtc,
+        PlannedWorkCaller caller, CancellationToken ct)
+    {
+        if (!MayRedate(task, reminder, caller.ActorUserId) || reminder.DueDate is not { } day)
+        {
+            return;
+        }
+
+        var was = task.PlannedDate;
+        var wasLoose = task.LooseWhen;
+        try
+        {
+            var step = task.Edit(
+                new PlannedWorkDetails(
+                    task.Title, task.Scope, task.LivePlots.Select(p => p.PlotId).ToList(), day, LooseWhen: null, task.PlannedTime,
+                    task.AssigneeUserId, task.CrewText, task.ExpectedHeadcount, task.QuantityText, task.PayMode, task.Note),
+                nowUtc);
+            if (step != PlannedWorkStep.Applied)
+            {
+                return;
+            }
+        }
+        catch (ArgumentException)
+        {
+            // The record refused the shape: the task stays as it was and the log still saves (P9) - and the trace says so.
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent("planned_work.spoken.item_not_redated"));
+            return;
+        }
+
+        await PlannedWorkDoor.AuditRedateAsync(repository, task, RedatedFromVoiceStep, caller, was, wasLoose, day, ct);
     }
 
     /// <summary>E4: a named plot is trusted only when it is this farm's and the speaker covers it; otherwise "not fixed".</summary>

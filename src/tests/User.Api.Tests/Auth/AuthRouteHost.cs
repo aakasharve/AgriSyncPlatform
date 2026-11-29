@@ -313,6 +313,15 @@ public sealed class AuthRouteHost : IAsyncLifetime
         public Task<int> CountIssuedSinceAsync(string phoneNumberNormalized, DateTime sinceUtc, CancellationToken ct = default) =>
             Task.FromResult(0);
 
+        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string phoneNumberNormalized, DateTime sinceUtc, CancellationToken ct = default)
+        {
+            lock (_rows)
+            {
+                return Task.FromResult<IReadOnlyList<DateTime>>(
+                    _rows.Where(r => r.PhoneNumberNormalized == phoneNumberNormalized && r.CreatedAtUtc >= sinceUtc).Select(r => r.CreatedAtUtc).ToList());
+            }
+        }
+
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 
