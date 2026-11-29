@@ -8,7 +8,8 @@
  *   - `saidAsDone: true`        - his own words say the work is already DONE ("पाणी दिलं" came back as the task "पाणी देणे").
  *   - `taskWordsMissing: true`  - the item does not quote him: the AI wrote a task he never said ("सुतळी खरेदी करणे").
  *
- * Such an item stays in the log's document with its words (P8) and is never a reminder, a to-do or a plan-list item - on the server
+ * Such an item stays in the log's document with its title and the tag (P8; his own words are kept in the log's full transcript, not on the
+ * item) and is never a reminder, a to-do or a plan-list item - on the server
  * and here. It is hidden on every screen and counted nowhere, and no row of any kind is drawn for it (round 3, CTO ruling: the
  * server writes the done-work row for work he said was done; the phone never makes one up from a planned item). Only the literal `true` counts: an item with neither key, or with `false`, behaves exactly as before (P11).
  */
