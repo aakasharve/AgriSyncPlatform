@@ -1,0 +1,51 @@
+id: audit29-l5-t5-hand-pump-three-workers-wage-each
+bucket: labour
+description: |
+  Audit C section 8, L5 = live case T5 - hand pump, three workers, 400 rupees EACH.
+  Live answer: an expense of 1200 ("३ गडी x ४०० रुपये") and no wage on the labour row.
+  Correct: ONE labour row, count 3, wagePerPerson 400. No expense row for the
+  wage and no 1200 anywhere. The hand pump is a machinery row (type "sprayer",
+  implement "hand pump"). No inputs row (no product named).
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "आज हातपंपाने फवारणी केली, तीन गडी होते, प्रत्येकी चारशे रुपये दिले"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1]
+            selectedPlotNames: ["द्राक्ष 1"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  labour:
+    - count: 3
+      wagePerPerson: 400
+      totalCost: null
+  activityExpenses: []
+  machinery:
+    - type: "sprayer"
+      implement: "hand pump"
+  inputs: []
+  plannedTasks: []
+
+tolerances:
+  "labour[0].count":
+    exact: true
+  "labour[0].wagePerPerson":
+    exact: true
+  "labour[0].totalCost":
+    regex: "^$"
+  "machinery[0].type":
+    exact: true
+  "machinery[0].implement":
+    regex: "(?i)hand ?pump|हात ?पंप"
+
+ignore_fields:
+  - summary

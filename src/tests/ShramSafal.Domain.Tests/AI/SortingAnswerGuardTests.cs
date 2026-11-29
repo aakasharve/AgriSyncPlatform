@@ -344,8 +344,28 @@ public sealed class SortingAnswerGuardTests
             Assert.Equal("object", item.GetProperty("type").GetString());
             // OPEN rows: a field the prompt asks for (mixId, carrierVolume, sourceText...) is never dropped for want of a name here.
             Assert.True(item.GetProperty("additionalProperties").GetBoolean());
-            Assert.False(item.TryGetProperty("properties", out _));
+            // Audit 29 Nov (lane L1.1): a row MAY name keys (so the model stops inventing a new name per call), but it never
+            // REQUIRES one: a named key is what to call a thing he said, not an order to produce it.
+            Assert.False(item.TryGetProperty("required", out _));
         }
+
+        // The rows that had no shape anywhere now name the contract's keys.
+        static string[] Named(JsonElement props, string bucket) =>
+            props.GetProperty(bucket).GetProperty("items").GetProperty("properties").EnumerateObject().Select(p => p.Name).ToArray();
+
+        Assert.Equal(
+            ["type", "implement", "ownership", "hoursUsed", "fuelQuantity", "fuelUnit", "rentalCost", "fuelCost", "sourceText", "placeSaid"],
+            Named(properties, "machinery"));
+        Assert.Equal(["reason", "totalAmount", "sourceText", "placeSaid"], Named(properties, "activityExpenses"));
+        Assert.Equal(["wagePerPerson", "placeSaid"], Named(properties, "labour"));
+        Assert.Equal(["title", "dueHint", "sourceText"], Named(properties, "plannedTasks"));
+        Assert.Equal(["placeSaid"], Named(properties, "inputs"));
+        Assert.Equal(
+            ["tractor", "blower", "sprayer", "drone", "rotavator", "tiller", "harvester", "other"],
+            properties.GetProperty("machinery").GetProperty("items").GetProperty("properties").GetProperty("type")
+                .GetProperty("enum").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        // A note is not work done at a place, and a plan has none yet: no placeSaid there.
+        Assert.False(properties.GetProperty("observations").GetProperty("items").TryGetProperty("properties", out _));
     }
 
     [Fact]

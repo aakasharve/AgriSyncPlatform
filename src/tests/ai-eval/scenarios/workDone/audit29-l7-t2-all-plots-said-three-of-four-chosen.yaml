@@ -1,0 +1,47 @@
+id: audit29-l7-t2-all-plots-said-three-of-four-chosen
+bucket: workDone
+description: |
+  Audit C section 8, L7 = live case T2 - "सगळ्या प्लॉटवर" with 3 of the farm's 4 plots chosen.
+  Live answer: saved on the 3 chosen plots with no question, plus a planned task
+  "फवारणी करणे" for the spray he had just done.
+  Correct: the inputs row carries placeSaid "सगळ्या प्लॉटवर" and placeKind "allWord"
+  (3 chosen, 4 on the farm), so the phone can ask what "सगळ्या" means. No planned task.
+  placeKind / targetPlotName / suggestedContext are written by the SERVER
+  (PlaceSaidClassifier) on the /ai/voice-parse path. The eval endpoint
+  (AiEvalEndpoints) does not call it yet, so those checks fail there until it
+  does; placeSaid (the model's own report) is checked on both paths.
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "आज सगळ्या प्लॉटवर सल्फर फवारलं"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1, plot-g2, plot-g3]
+            selectedPlotNames: ["द्राक्ष 1", "द्राक्ष 2", "द्राक्ष 3"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  inputs:
+    - rawProductName: "सल्फर"
+      method: "Spray"
+      placeSaid: "सगळ्या प्लॉटवर"
+      placeKind: "allWord"
+  plannedTasks: []
+
+tolerances:
+  "inputs[0].rawProductName":
+    regex: "सल्फर"
+  "inputs[0].placeSaid":
+    regex: "सगळ्या"
+  "inputs[0].placeKind":
+    exact: true
+
+ignore_fields:
+  - summary

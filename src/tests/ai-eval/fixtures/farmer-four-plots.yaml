@@ -1,0 +1,18 @@
+# The audit's farm (29 Nov 2026): three grape plots and one sugarcane plot.
+# Used by the audit29-* scenarios; each scenario says which plots were chosen
+# through context.override.farmContext (the fixture itself chooses nothing).
+profile:
+  motors: []
+  waterResources: []
+  machineries: []
+availableCrops:
+  - id: crop-grape
+    name: "Grapes"
+    plots:
+      - { id: plot-g1, name: "द्राक्ष 1" }
+      - { id: plot-g2, name: "द्राक्ष 2" }
+      - { id: plot-g3, name: "द्राक्ष 3" }
+  - id: crop-cane
+    name: "Sugarcane"
+    plots:
+      - { id: plot-cane, name: "ऊस प्लॉट" }

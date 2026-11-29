@@ -1,0 +1,709 @@
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.6, founder decision D-204; doctrine P1, P4, P7, P8, P11)
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using ShramSafal.Application.Ports.External;
+using ShramSafal.Application.UseCases.Logs.Content;
+
+namespace ShramSafal.Application.UseCases.AI.ParseVoiceInput;
+
+/// <summary>
+/// Where did he say this work happened? The farmer picks a crop and plots on the screen and then speaks; live, with one grape
+/// plot chosen, "… आणि उसाला पण माती लावली" was saved on the grape plot, and "सगळ्या प्लॉटवर" with 3 of 4 plots chosen was saved on
+/// the 3 with no question. The model only REPORTS the place words he said for a row (<c>placeSaid</c>); this class, with the
+/// farm's own crop and plot list, decides what they mean and writes <c>placeKind</c> beside them:
+///
+/// <list type="bullet">
+/// <item><c>chosen</c> - the words name the chosen crop or chosen plots (or an all-word that covers no more than the choice).
+/// A row with no place words gets no <c>placeKind</c>: it belongs to the choice, as before.</item>
+/// <item><c>otherPlace</c> - the words name a crop or plot OUTSIDE the choice. When that is exactly one plot of the farm (one
+/// plot named, or a crop with a single plot), its name is written to the row's existing <c>targetPlotName</c>.</item>
+/// <item><c>allWord</c> - "सगळ्या / सगळीकडे / सर्व प्लॉट / तिन्ही" while the choice is only part of the plots those words could mean.</item>
+/// <item><c>unclear</c> - place words that match nothing on the farm, or that point both inside and outside the choice.</item>
+/// </list>
+///
+/// <para><b>What it never does.</b> It never moves a row, never drops one, never changes a quantity (P7), and never invents a
+/// place: <c>placeSaid</c> is only ever words found in the transcript (the model's <c>placeSaid</c> is removed when it is not),
+/// and <c>placeKind</c> / <c>targetPlotName</c> are the server's reading of them, kept beside his words (P8) until he confirms on
+/// the phone. Every key is optional; an older phone ignores them (P11).</para>
+///
+/// <para><b>The model's miss is covered.</b> When a row has no <c>placeSaid</c>, the row's own <c>sourceText</c> and the
+/// transcript clause that holds it are read for a crop word, a plot name or an all-phrase ("सगळ्या प्लॉटवर"), and the words found
+/// become the row's <c>placeSaid</c>. In that reading an all-word counts only next to a place noun, so "सगळं एकत्र मिसळून" (everything
+/// mixed together) is not a place.</para>
+///
+/// <para><b>Only another crop.</b> When every done-work row is <c>otherPlace</c> and they all resolve to the same single plot,
+/// the answer's existing <c>suggestedContext</c> is set to that plot: the phone then does not save silently on the chosen plot
+/// and asks him to confirm the place.</para>
+/// </summary>
+public static partial class PlaceSaidClassifier
+{
+    public const string PlaceSaidKey = "placeSaid";
+    public const string PlaceKindKey = "placeKind";
+    public const string TargetPlotNameKey = "targetPlotName";
+
+    public const string Chosen = "chosen";
+    public const string OtherPlace = "otherPlace";
+    public const string AllWord = "allWord";
+    public const string Unclear = "unclear";
+
+    private static readonly string[] WorkBuckets = ["cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses"];
+
+    /// <summary>The parse with each row's place read against the farm. Returns <paramref name="json"/> untouched when it cannot be read or nothing was chosen.</summary>
+    public static string Apply(string json, VoiceParseContext context, string transcript)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return json;
+        }
+
+        JsonObject root;
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject parsed)
+            {
+                return json;
+            }
+
+            root = parsed;
+        }
+        catch (JsonException ex)
+        {
+            // An answer that is not JSON has no rows to place; it goes on as it came. Leave a trace (no silent swallow).
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent(
+                "ParseVoice.PlaceSaid.MalformedJson",
+                tags: new System.Diagnostics.ActivityTagsCollection
+                {
+                    ["exception.type"] = ex.GetType().Name,
+                    ["exception.message"] = ex.Message,
+                }));
+            return json;
+        }
+
+        var farm = Farm.From(context.WithoutNulls());
+        if (!farm.HasChoice)
+        {
+            // Nothing was picked on the screen (or nothing this server can name): "chosen" and "other" have no meaning. His
+            // place words stay on the rows as the model reported them.
+            return json;
+        }
+
+        var heard = Normalize(transcript);
+        var clauses = ClauseSplit().Split(transcript ?? string.Empty).Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
+        var workRows = 0;
+        var otherPlots = new List<Plot?>();
+        var changed = false;
+
+        foreach (var bucket in WorkBuckets)
+        {
+            if (root[bucket] is not JsonArray rows)
+            {
+                continue;
+            }
+
+            foreach (var row in rows.OfType<JsonObject>())
+            {
+                var done = !(bucket == "cropActivities" && IsPlannedOnly(row));
+                if (done)
+                {
+                    workRows++;
+                }
+
+                var said = Text(row[PlaceSaidKey]);
+                if (row.ContainsKey(PlaceSaidKey) && (said.Length == 0 || heard.Length > 0 && !heard.Contains(Normalize(said), StringComparison.Ordinal)))
+                {
+                    // Not his words: the key goes, and the row is read as if the model had reported no place.
+                    row.Remove(PlaceSaidKey);
+                    said = string.Empty;
+                    changed = true;
+                }
+
+                Found found;
+                if (said.Length > 0)
+                {
+                    found = farm.Find(said, strictAllWord: false);
+                }
+                else
+                {
+                    found = farm.Find(OwnWordsWithClause(Text(row["sourceText"]), clauses), strictAllWord: true);
+                    if (!found.Any)
+                    {
+                        continue;
+                    }
+
+                    row[PlaceSaidKey] = string.Join(" ", found.Words);
+                }
+
+                var (kind, plot) = farm.Classify(found);
+                row[PlaceKindKey] = kind;
+                changed = true;
+                if (plot is not null && Text(row[TargetPlotNameKey]).Length == 0)
+                {
+                    row[TargetPlotNameKey] = plot.Name;
+                }
+
+                if (done)
+                {
+                    otherPlots.Add(kind == OtherPlace ? plot : null);
+                }
+            }
+        }
+
+        // A recording that is ONLY about one other plot: point the phone at that plot instead of saving on the chosen one.
+        if (workRows > 0 && otherPlots.Count == workRows && otherPlots.All(p => p is not null)
+            && otherPlots.Select(p => p!.Id).Distinct(StringComparer.Ordinal).Count() == 1
+            && otherPlots[0]!.Id.Length > 0
+            && root["suggestedContext"] is null)
+        {
+            var plot = otherPlots[0]!;
+            root["suggestedContext"] = new JsonObject
+            {
+                ["cropId"] = plot.CropId,
+                ["plotId"] = plot.Id,
+                ["reason"] = "otherPlaceSaid",
+            };
+            changed = true;
+        }
+
+        return changed ? root.ToJsonString() : json;
+    }
+
+    private static bool IsPlannedOnly(JsonObject row) =>
+        row[PlannedOnlyMarker.Key] is JsonValue value && value.TryGetValue<bool>(out var planned) && planned;
+
+    /// <summary>The row's own words, plus the transcript clause they sit in (where the place word usually is: "आज सगळ्या प्लॉटवर | सल्फर फवारलं").</summary>
+    private static string OwnWordsWithClause(string sourceText, List<string> clauses)
+    {
+        if (sourceText.Length < 3)
+        {
+            return sourceText;
+        }
+
+        var holding = Holding(sourceText, clauses);
+        if (holding is not null)
+        {
+            return holding;
+        }
+
+        // His words for the row run over several clauses ("ब्लोअरने फवारणी केली, ट्रॅक्टर चार तास चालला"): the place, when he said
+        // one, is in the clause they START in ("आज तिन्ही प्लॉटला ब्लोअरने फवारणी केली").
+        var first = ClauseSplit().Split(sourceText).Select(c => c.Trim()).FirstOrDefault(c => c.Length >= 3);
+        return first is not null && Holding(first, clauses) is { } start ? start + " , " + sourceText : sourceText;
+    }
+
+    /// <summary>The one transcript clause that holds these words, or null when none or more than one does.</summary>
+    private static string? Holding(string words, List<string> clauses)
+    {
+        var own = Normalize(words);
+        if (own.Length == 0)
+        {
+            return null;
+        }
+
+        var holding = clauses.Where(c => Normalize(c).Contains(own, StringComparison.Ordinal)).ToList();
+        return holding.Count == 1 ? holding[0] : null;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------
+    // The farm, as the phone sent it
+    // ---------------------------------------------------------------------------------------------------------------------
+
+    private sealed record Plot(string Id, string Name, string CropId, string CropName, string[] Tokens, bool IsChosen);
+
+    /// <param name="Key">One key per crop KIND: two farm crops that are the same crop ("Grapes Thompson", "Grapes Sharad") share it.</param>
+    private sealed record Crop(string Id, string Name, string[] Tokens, string Key, bool IsChosen, List<Plot> Plots);
+
+    /// <summary>What a piece of his words names: farm crops, a crop word for a crop not in the farm's list, plots, an all-word (with the number in "तिन्ही"), and the words themselves.</summary>
+    private sealed class Found
+    {
+        public List<Crop> Crops { get; } = [];
+        public HashSet<string> OffListCropKeys { get; } = new(StringComparer.Ordinal);
+        public List<Plot> Plots { get; } = [];
+        public bool All { get; set; }
+        public int? AllCount { get; set; }
+        public bool StrayNumber { get; set; }
+        public List<string> Words { get; } = [];
+
+        public bool Any => Crops.Count > 0 || OffListCropKeys.Count > 0 || Plots.Count > 0 || All;
+    }
+
+    private sealed class Farm
+    {
+        private static readonly HashSet<string> Joiners = new(StringComparer.Ordinal) { "आणि", "व", "अन्", "and" };
+
+        private readonly List<Crop> _crops;
+        private readonly List<Plot> _plots;
+        private readonly HashSet<string> _chosenKeys;
+
+        private Farm(List<Crop> crops, HashSet<string> chosenKeys)
+        {
+            _crops = crops;
+            _plots = crops.SelectMany(c => c.Plots).ToList();
+            _chosenKeys = chosenKeys;
+        }
+
+        public bool HasChoice => _chosenKeys.Count > 0;
+
+        public static Farm From(VoiceParseContext context)
+        {
+            var selection = context.FarmContext?.Selection ?? [];
+            var crops = new List<Crop>();
+            foreach (var info in context.AvailableCrops)
+            {
+                var cropId = info.Id ?? string.Empty;
+                var cropName = info.Name ?? string.Empty;
+                var picked = selection.Where(s => Same(s.CropId, cropId) || Same(s.CropName, cropName)).ToList();
+                var wholeCrop = picked.Count > 0 && picked.All(s => s.SelectedPlotIds.Count == 0 && s.SelectedPlotNames.Count == 0);
+                var plots = info.Plots
+                    .Where(p => !string.IsNullOrWhiteSpace(p.Name))
+                    .Select(p => new Plot(
+                        p.Id ?? string.Empty,
+                        p.Name.Trim(),
+                        cropId,
+                        cropName,
+                        NameTokens(p.Name),
+                        wholeCrop || picked.Any(s => s.SelectedPlotIds.Any(id => Same(id, p.Id)) || s.SelectedPlotNames.Any(n => Same(n, p.Name)))))
+                    .ToList();
+                var group = GroupOf(cropName);
+                crops.Add(new Crop(cropId, cropName, NameTokens(cropName), group >= 0 ? GroupKey(group) : "crop:" + cropId, picked.Count > 0, plots));
+            }
+
+            // The choice: the picked crops of the list, and a picked crop the list does not hold (the server-built fallback
+            // context has no list at all), by the crop its name stands for.
+            var chosenKeys = crops.Where(c => c.IsChosen).Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
+            foreach (var group in selection.Select(s => GroupOf(s.CropName ?? string.Empty)).Where(g => g >= 0))
+            {
+                chosenKeys.Add(GroupKey(group));
+            }
+
+            return new Farm(crops, chosenKeys);
+        }
+
+        public Found Find(string words, bool strictAllWord)
+        {
+            var found = new Found();
+            if (string.IsNullOrWhiteSpace(words))
+            {
+                return found;
+            }
+
+            var surface = Surface(words);
+            var tokens = surface.Select(TokenOf).ToArray();
+            var used = new bool[tokens.Length];
+            var spans = new List<(int Start, int Length)>();
+
+            // 1. Plot names, longest first, so "द्राक्ष 10" is not read as "द्राक्ष 1".
+            foreach (var plot in _plots.OrderByDescending(p => p.Tokens.Length))
+            {
+                if (IndexOfName(tokens, plot.Tokens, used) is not { } at)
+                {
+                    continue;
+                }
+
+                found.Plots.Add(plot);
+                Mark(used, spans, at, plot.Tokens.Length);
+
+                // A number right after the name ("द्राक्ष 1 आणि 2 मध्ये") names a second plot this reading did not catch.
+                var next = at + plot.Tokens.Length;
+                if (next < tokens.Length && Joiners.Contains(tokens[next]))
+                {
+                    next++;
+                }
+
+                if (next < tokens.Length && !used[next] && IsNumber(tokens[next]))
+                {
+                    found.StrayNumber = true;
+                }
+            }
+
+            // 2. Crops: the farm's own crop names, and the crop words farmers use for them ("उसाला" for a crop named Sugarcane).
+            for (var i = 0; i < tokens.Length; i++)
+            {
+                if (used[i])
+                {
+                    continue;
+                }
+
+                var group = GroupOfToken(tokens[i]);
+                var key = group >= 0 ? GroupKey(group) : null;
+                var named = _crops
+                    .Where(c => c.Tokens.Length == 1 && IsFormOf(tokens[i], c.Tokens[0]) || key is not null && c.Key == key)
+                    .ToList();
+                if (named.Count == 0 && key is null)
+                {
+                    continue;
+                }
+
+                foreach (var crop in named.Where(c => !found.Crops.Contains(c)))
+                {
+                    found.Crops.Add(crop);
+                }
+
+                if (named.Count == 0)
+                {
+                    found.OffListCropKeys.Add(key!);
+                }
+
+                Mark(used, spans, i, 1);
+            }
+
+            // 3. All-words. From the model's own placeSaid any all-word counts; from a sentence only one next to a place noun.
+            if (strictAllWord)
+            {
+                foreach (Match match in AllPhrase().Matches(words))
+                {
+                    found.All = true;
+                    found.AllCount ??= CollectiveCount(Surface(match.Value).FirstOrDefault() ?? string.Empty);
+                    if (!found.Words.Contains(match.Value.Trim(), StringComparer.Ordinal))
+                    {
+                        found.Words.Add(match.Value.Trim());
+                    }
+                }
+            }
+            else
+            {
+                for (var i = 0; i < tokens.Length; i++)
+                {
+                    if (!used[i] && AllWords.Contains(tokens[i]))
+                    {
+                        found.All = true;
+                        found.AllCount ??= CollectiveCount(tokens[i]);
+                    }
+                }
+            }
+
+            foreach (var (start, length) in spans.OrderBy(s => s.Start))
+            {
+                var span = string.Join(" ", surface.Skip(start).Take(length));
+                if (!found.Words.Any(w => w.Contains(span, StringComparison.Ordinal)))
+                {
+                    found.Words.Add(span);
+                }
+            }
+
+            return found;
+        }
+
+        public (string Kind, Plot? Target) Classify(Found found)
+        {
+            var chosen = _plots.Where(p => p.IsChosen).ToList();
+
+            if (found.All)
+            {
+                if (_plots.Count == 0)
+                {
+                    return (Unclear, null);
+                }
+
+                // "तिन्ही प्लॉटला" with exactly three chosen: he counted his choice.
+                if (found.AllCount is { } counted && counted == chosen.Count)
+                {
+                    return (Chosen, null);
+                }
+
+                // "सगळ्या द्राक्षात" is all of that crop; a bare "सगळ्या प्लॉटवर" is all of the farm.
+                var scope = found.Crops.Count > 0 ? found.Crops.SelectMany(c => c.Plots).ToList() : _plots;
+                if (scope.Count == 0 || found.OffListCropKeys.Count > 0)
+                {
+                    return (Unclear, null);
+                }
+
+                var inside = scope.Count(p => p.IsChosen);
+                if (inside == scope.Count)
+                {
+                    return (Chosen, null);
+                }
+
+                return inside == 0 ? (OtherPlace, scope.Count == 1 ? scope[0] : null) : (AllWord, null);
+            }
+
+            if (found.Plots.Count > 0)
+            {
+                if (found.StrayNumber)
+                {
+                    return (Unclear, null);
+                }
+
+                var inside = found.Plots.Count(p => p.IsChosen);
+                if (inside == found.Plots.Count)
+                {
+                    // Inside the choice. No targetPlotName here: giving one of several chosen plots its own record is the
+                    // multi-plot question the founder has not answered yet (plan Q1); the words and the kind are enough for now.
+                    return (Chosen, null);
+                }
+
+                return inside == 0 ? (OtherPlace, found.Plots.Count == 1 ? found.Plots[0] : null) : (Unclear, null);
+            }
+
+            var keys = found.Crops.Select(c => c.Key).Concat(found.OffListCropKeys).ToHashSet(StringComparer.Ordinal);
+            if (keys.Count == 0)
+            {
+                return (Unclear, null);
+            }
+
+            var insideKeys = keys.Count(_chosenKeys.Contains);
+            if (insideKeys == keys.Count)
+            {
+                return (Chosen, null);
+            }
+
+            if (insideKeys > 0)
+            {
+                return (Unclear, null);
+            }
+
+            // Another crop. It goes to a plot only when that crop has exactly one plot on this farm.
+            var plots = found.Crops.SelectMany(c => c.Plots).ToList();
+            return (OtherPlace, found.OffListCropKeys.Count == 0 && plots.Count == 1 ? plots[0] : null);
+        }
+
+        private static string GroupKey(int group) => "kind:" + group.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        private static bool IsNumber(string token) => token.Length > 0 && token.All(c => c is >= '0' and <= '9');
+
+        private static void Mark(bool[] used, List<(int Start, int Length)> spans, int start, int length)
+        {
+            for (var i = start; i < start + length; i++)
+            {
+                used[i] = true;
+            }
+
+            spans.Add((start, length));
+        }
+
+        /// <summary>Where <paramref name="name"/> stands in <paramref name="tokens"/> as a run; its last word may carry a case ending.</summary>
+        private static int? IndexOfName(string[] tokens, string[] name, bool[] used)
+        {
+            if (name.Length == 0)
+            {
+                return null;
+            }
+
+            for (var start = 0; start + name.Length <= tokens.Length; start++)
+            {
+                var match = true;
+                for (var k = 0; k < name.Length && match; k++)
+                {
+                    var token = tokens[start + k];
+                    var last = k == name.Length - 1;
+                    match = !used[start + k] && (token == name[k] || last && !name[k].All(char.IsDigit) && IsFormOf(token, name[k]));
+                }
+
+                if (match)
+                {
+                    return start;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool Same(string? a, string? b) =>
+            !string.IsNullOrWhiteSpace(a) && string.Equals(a.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------
+    // Words
+    // ---------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Is <paramref name="token"/> the word <paramref name="stem"/>, bare or with a Marathi case ending ("उस" + "ाला")?</summary>
+    internal static bool IsFormOf(string token, string stem) =>
+        stem.Length > 0 && token.StartsWith(stem, StringComparison.Ordinal) && CaseEndings.Contains(token[stem.Length..]);
+
+    /// <summary>The crop a name or a spoken word stands for (an index into <see cref="CropWords"/>), or -1.</summary>
+    private static int GroupOf(string name)
+    {
+        var tokens = NameTokens(name);
+        foreach (var token in tokens)
+        {
+            if (GroupOfToken(token) is var group and >= 0)
+            {
+                return group;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int GroupOfToken(string token)
+    {
+        for (var g = 0; g < CropStems.Length; g++)
+        {
+            if (CropStems[g].Any(stem => IsFormOf(token, stem)))
+            {
+                return g;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int? CollectiveCount(string token) => Normalize(token) switch
+    {
+        "दोन्हि" => 2,
+        "तिन्हि" or "तिनहि" => 3,
+        "चारहि" or "चारि" => 4,
+        "पाचहि" => 5,
+        _ => null,
+    };
+
+    /// <summary>One written word as it is compared: one spelling, and a number word as its digit ("दोन" = "2").</summary>
+    private static string TokenOf(string word)
+    {
+        var token = Normalize(word);
+        return NumberWords.TryGetValue(token, out var digit) ? digit : token;
+    }
+
+    private static string[] NameTokens(string name) => Surface(name).Select(TokenOf).ToArray();
+
+    /// <summary>The words of a text as written (letters, marks and digits), with a digit run split from the letters beside it.</summary>
+    private static List<string> Surface(string text) =>
+        WordSplit().Split(DigitBoundary().Replace(text ?? string.Empty, " ")).Where(t => t.Length > 0).ToList();
+
+    /// <summary>
+    /// One spelling per word: lower-case, Devanagari digits as ASCII, long vowels as short ("ऊस" = "उस", "डाळींब" = "डाळिंब"), no
+    /// nukta or joiner, punctuation as a space. For comparing words only; nothing normalised is ever written to the answer.
+    /// </summary>
+    internal static string Normalize(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(text.Length);
+        var space = false;
+        foreach (var raw in text.Trim().ToLowerInvariant())
+        {
+            var c = raw switch
+            {
+                >= '०' and <= '९' => (char)('0' + (raw - '०')),
+                'ऊ' => 'उ',
+                'ू' => 'ु',
+                'ई' => 'इ',
+                'ी' => 'ि',
+                'ँ' => 'ं',
+                _ => raw,
+            };
+
+            if (c is '़' or '‌' or '‍')
+            {
+                continue;
+            }
+
+            if (char.IsLetterOrDigit(c) || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.NonSpacingMark
+                    or System.Globalization.UnicodeCategory.SpacingCombiningMark)
+            {
+                if (space && builder.Length > 0)
+                {
+                    builder.Append(' ');
+                }
+
+                builder.Append(c);
+                space = false;
+            }
+            else
+            {
+                space = true;
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static string Text(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var s) ? s.Trim() : string.Empty;
+
+    private static readonly Dictionary<string, string> NumberWords = new(StringComparer.Ordinal)
+    {
+        ["एक"] = "1",
+        ["दोन"] = "2",
+        ["तिन"] = "3",
+        ["चार"] = "4",
+        ["पाच"] = "5",
+        ["सहा"] = "6",
+        ["सात"] = "7",
+        ["आठ"] = "8",
+        ["नउ"] = "9",
+        ["दहा"] = "10",
+        ["one"] = "1",
+        ["two"] = "2",
+        ["three"] = "3",
+        ["four"] = "4",
+        ["five"] = "5",
+    };
+
+    // The endings a crop or plot word takes when it is the PLACE of the work ("-ला", "-ात", "-ाच्या", "-मध्ये" ...). The
+    // instrumental "-ने" is left out on purpose: "उसने" is a different word, and "with X" is not "at X".
+    private static readonly HashSet<string> CaseEndings = new[]
+    {
+        "", "ला", "त", "ात", "ाला", "चे", "ची", "चा", "चं", "च्या", "ाचे", "ाची", "ाचा", "ाचं", "ाच्या", "वर", "ावर",
+        "मध्ये", "ामध्ये", "मधे", "ामधे", "कडे", "ाकडे", "साठी", "ासाठी", "ांना", "ांत", "ांमध्ये", "ांचे", "ांची", "ांचा",
+        "ांचं", "ांच्या", "ांवर", "ांसाठी", "ातील", "ातलं", "ातला", "ातली", "तील", "तलं", "े", "ं", "s",
+    }.Select(Normalize).ToHashSet(StringComparer.Ordinal);
+
+    // The crops of the pilot region, each with the words a farmer or the phone uses for it: the English name the crop list may
+    // carry, the Marathi name, and its oblique stem ("कांदा" becomes "कांद्या-ला"). One group = one crop.
+    private static readonly string[][] CropWords =
+    [
+        ["grape", "grapes", "द्राक्ष", "द्राक्षबाग", "द्राक्षबागे"],
+        ["sugarcane", "ऊस", "उसा"],
+        ["pomegranate", "डाळिंब", "डाळिंबा"],
+        ["onion", "कांदा", "कांद्या", "कांदे"],
+        ["tomato", "टोमॅटो", "टमाटा", "टमाट्या", "टोमॅटो"],
+        ["banana", "केळी", "केळ्या"],
+        ["cotton", "कापूस", "कापसा", "कपाशी"],
+        ["soybean", "soyabean", "सोयाबीन", "सोयाबीना"],
+        ["wheat", "गहू", "गव्हा"],
+        ["maize", "corn", "मका", "मक्या"],
+        ["chickpea", "हरभरा", "हरभऱ्या", "हरबरा", "हरबऱ्या"],
+        ["turmeric", "हळद", "हळदी"],
+        ["mango", "आंबा", "आंब्या"],
+        ["rice", "paddy", "भात", "भाता"],
+        ["jowar", "sorghum", "ज्वारी"],
+        ["bajra", "बाजरी"],
+        ["groundnut", "भुईमूग", "भुईमुगा"],
+        ["chilli", "chili", "मिरची", "मिरच्या"],
+        ["brinjal", "eggplant", "वांगी", "वांग्या", "वांगे"],
+        ["orange", "संत्रा", "संत्र्या", "संत्री"],
+        ["lemon", "लिंबू", "लिंबा"],
+        ["papaya", "पपई"],
+        ["custard apple", "सीताफळ", "सीताफळा"],
+        ["guava", "पेरू"],
+        ["fig", "अंजीर", "अंजिरा"],
+        ["pea", "वाटाणा", "वाटाण्या"],
+        ["cabbage", "कोबी"],
+        ["okra", "भेंडी"],
+        ["marigold", "झेंडू"],
+        ["pigeon pea", "तूर", "तुरी"],
+        ["moong", "मूग", "मुगा"],
+        ["udid", "उडीद", "उडदा"],
+        ["sunflower", "सूर्यफूल", "सूर्यफुला"],
+        ["ginger", "अद्रक"],
+    ];
+
+    private static readonly string[][] CropStems = CropWords
+        .Select(group => group.SelectMany(word => Surface(word).Take(1)).Select(Normalize).Distinct(StringComparer.Ordinal).ToArray())
+        .ToArray();
+
+    private static readonly HashSet<string> AllWords = new[]
+    {
+        "सगळ्या", "सगळ्याच", "सगळीकडे", "सगळे", "सगळी", "सगळं", "सर्व", "सर्वच", "सर्वत्र", "संपूर्ण", "अख्ख्या", "अख्खा",
+        "दोन्ही", "तिन्ही", "तीनही", "चारही", "चारी", "पाचही", "all", "everywhere",
+    }.Select(Normalize).ToHashSet(StringComparer.Ordinal);
+
+    // An all-word next to a place noun, or a word that is a place by itself ("सगळीकडे"). Lookarounds on letters and marks, never
+    // \b: .NET's \w leaves out the Devanagari vowel signs.
+    [GeneratedRegex(@"(?<![\p{L}\p{M}])(?:(?:सगळ्या|सगळ्याच|सर्व|सर्वच|संपूर्ण|अख्ख्या|दोन्ही|तिन्ही|तीनही|चारही|चारी|पाचही)\s+(?:प्लॉट|प्लाट|बागा|बागे|बागां|शेता|वावरा|ठिकाणी|plot)[\p{L}\p{M}]*|सगळीकडे|सर्वत्र)")]
+    private static partial Regex AllPhrase();
+
+    [GeneratedRegex(@"[,;।.!?\n]+|\s+(?:आणि|व|अन्|and)\s+")]
+    private static partial Regex ClauseSplit();
+
+    [GeneratedRegex(@"[^\p{L}\p{M}\p{Nd}]+")]
+    private static partial Regex WordSplit();
+
+    [GeneratedRegex(@"(?<=\p{Nd})(?=\p{L})|(?<=[\p{L}\p{M}])(?=\p{Nd})")]
+    private static partial Regex DigitBoundary();
+}

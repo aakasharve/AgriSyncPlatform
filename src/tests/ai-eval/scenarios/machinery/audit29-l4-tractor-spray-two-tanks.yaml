@@ -1,0 +1,58 @@
+id: audit29-l4-tractor-spray-two-tanks
+bucket: machinery
+description: |
+  Audit C section 8, L4 - a tractor spray, two tanks of 400 litres. One plot chosen.
+  The product is an inputs row; the tractor is a machinery row the readers can
+  read (type "tractor"). Tank size 400 and tank count 2 stay as said: no 800.
+  No hours, no fuel, no cost (none said).
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "आज ट्रॅक्टरने मॅन्कोझेब फवारलं, दोन टाक्या मारल्या, एक टाकी चारशे लिटरची"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1]
+            selectedPlotNames: ["द्राक्ष 1"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  inputs:
+    - rawProductName: "मॅन्कोझेब"
+      method: "Spray"
+      carrierVolume: 400
+      tankCount: 2
+  machinery:
+    - type: "tractor"
+      hoursUsed: null
+      fuelQuantity: null
+      rentalCost: null
+      fuelCost: null
+  plannedTasks: []
+
+tolerances:
+  "inputs[0].rawProductName":
+    regex: "मॅन्कोझेब|मॅंकोझेब|मँकोझेब"
+  "inputs[0].carrierVolume":
+    exact: true
+  "inputs[0].tankCount":
+    exact: true
+  "machinery[0].type":
+    exact: true
+  "machinery[0].hoursUsed":
+    regex: "^$"
+  "machinery[0].fuelQuantity":
+    regex: "^$"
+  "machinery[0].rentalCost":
+    regex: "^$"
+  "machinery[0].fuelCost":
+    regex: "^$"
+
+ignore_fields:
+  - summary

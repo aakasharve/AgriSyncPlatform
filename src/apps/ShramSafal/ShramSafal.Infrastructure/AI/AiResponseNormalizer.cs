@@ -124,6 +124,11 @@ internal sealed class AiResponseNormalizer
         var confidence = NormalizeConfidence(root["confidence"]);
         root["confidence"] = confidence;
 
+        // Audit 29 Nov (lane L1.2) - one row contract on every provider: a machine, an expense and a wage arrive under the key names
+        // every reader uses (type / hoursUsed, reason / totalAmount, wagePerPerson), whatever the model called them this time.
+        // First, so every guard below reads the canonical names.
+        RowKeyCanonicalGuard.Apply(root);
+
         // PLR F22/F23 (lane AI-1) — a crowd word is never a worker name, and a 0 is never a count; the
         // spray's tank water is never a second, irrigation, entry. Deterministic, after the model, on
         // every provider. Before provenance so a moved "nobody came" note is checked like any other.
@@ -144,10 +149,22 @@ internal sealed class AiResponseNormalizer
         DevanagariDisplayScriptGuard.Apply(root);
         SummaryGradeArtefactGuard.Apply(root);
 
+        // Audit 29 Nov (lanes L1.4, L1.5) - no number he did not say (a wage said per person stays per person, a multiplied
+        // amount is removed, tank size and tank count stay apart), and work he said was done is never a reminder to do it.
+        SaidAmountGuard.Apply(root);
+        DoneWorkPlannedTaskGuard.Apply(root);
+
         var dayOutcome = NormalizeDayOutcome(root["dayOutcome"]?.GetValue<string>());
         if (!HasAnyWork(root) && root["disturbance"] is JsonObject)
         {
             dayOutcome = "DISTURBANCE_RECORDED";
+        }
+        else if (dayOutcome == "IRRELEVANT_INPUT" && HasAnyWork(root))
+        {
+            // Audit 29 Nov (lane L1.6, finding C3) - an answer that holds work rows is work, whatever it was called: a
+            // recording about another crop of the farm used to be ordered "irrelevant" and the phone then showed "nothing
+            // understood". The rows are kept and the day says so.
+            dayOutcome = "WORK_RECORDED";
         }
 
         root["dayOutcome"] = dayOutcome;

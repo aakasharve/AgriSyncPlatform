@@ -1,0 +1,42 @@
+id: audit29-l2-as-usual-watering
+bucket: irrigation
+description: |
+  Audit C section 8, L2 - "नेहमीप्रमाणे पाणी दिलं". One plot chosen.
+  Live (29 Nov) this came back as a PLANNED task "पाणी देणे" with no irrigation row.
+  Correct: ONE irrigation row with no method and no hours (he said neither),
+  no planned task, no crop activity (not छाटणी), WORK_RECORDED.
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "नेहमीप्रमाणे पाणी दिलं"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1]
+            selectedPlotNames: ["द्राक्ष 1"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  irrigation:
+    - sourceText: "नेहमीप्रमाणे पाणी दिलं"
+      method: null
+      durationHours: null
+  plannedTasks: []
+  cropActivities: []
+
+tolerances:
+  "irrigation[0].sourceText":
+    regex: "पाणी दिलं"
+  "irrigation[0].method":
+    regex: "^$"
+  "irrigation[0].durationHours":
+    regex: "^$"
+
+ignore_fields:
+  - summary

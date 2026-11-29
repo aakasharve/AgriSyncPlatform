@@ -90,6 +90,30 @@ internal static partial class FutureTenseActivityGuard
 
     private static bool HasPastForm(string[] tokens) => tokens.Any(PastWords.Contains);
 
+    /// <summary>Do these words carry a past-tense execution word ("दिलं", "फवारलं", "झालं")? Used by <see cref="DoneWorkPlannedTaskGuard"/>.</summary>
+    internal static bool SaysDone(string words) =>
+        !string.IsNullOrWhiteSpace(words) && HasPastForm(TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray());
+
+    /// <summary>
+    /// Do these words carry ANY sign of work still to come? Wider than <see cref="IsFutureOnly"/> on purpose: the obligation form
+    /// counts with or without "आहे" ("उद्या खत टाकायचे", "फवारणी करायची राहिली"), and so do the plain later-day words. Used where a
+    /// wrong "no" would hide a real plan.
+    /// </summary>
+    internal static bool SaysStillToDo(string words)
+    {
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            return false;
+        }
+
+        var tokens = TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray();
+        return HasFutureForm(tokens, words)
+               || tokens.Any(t => LaterWords.Contains(t)
+                                  || ObligationSuffixes.Any(suffix => t.EndsWith(suffix, StringComparison.Ordinal))
+                                  || ContractedObligationSuffixes.Any(suffix => t.EndsWith(suffix, StringComparison.Ordinal))
+                                  || WillSuffixes.Any(suffix => t.Length > suffix.Length + 1 && t.EndsWith(suffix, StringComparison.Ordinal)));
+    }
+
     private static string ReadString(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var s) ? s : string.Empty;
 
@@ -107,6 +131,15 @@ internal static partial class FutureTenseActivityGuard
         "उद्या", "पाहिजे", "पाहिजेत", "हवं", "हवे", "हवी", "हवा", "लागेल", "लागतील", "करणार", "करणारे",
         "tomorrow", "tmrw", "gonna",
     };
+
+    private static readonly HashSet<string> LaterWords = new(StringComparer.Ordinal)
+    {
+        "परवा", "नंतर", "पुढच्या", "पुढील", "येत्या", "बाकी", "राहिलं", "राहिले", "राहिली", "राहिला", "लागणार", "आणायचं", "आणायचे",
+        "later", "next", "pending",
+    };
+
+    // "करणार", "टाकणार", "देणार": the plain future. Checked as a word ending, on words longer than the ending itself.
+    private static readonly string[] WillSuffixes = ["णार", "णारे", "णारा", "णारी"];
 
     private static readonly string[] ObligationSuffixes = ["ायचं", "ायचे", "ायची", "ायचा", "ायच्या"];
 
