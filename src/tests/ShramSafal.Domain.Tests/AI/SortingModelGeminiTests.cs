@@ -201,6 +201,78 @@ public sealed class SortingModelGeminiTests
         Assert.Equal(GeminiOptions.DefaultStructurerMaxOutputTokens, config2.GetProperty("maxOutputTokens").GetInt32());
     }
 
+    // gemini-3.5-flash-lite answers HTTP 400 to thinkingBudget 0; it accepts thinkingLevel "minimal". A request never carries both.
+
+    private static JsonElement ThinkingConfigOf(string body, out JsonDocument doc)
+    {
+        doc = JsonDocument.Parse(body);
+        return doc.RootElement.GetProperty("generationConfig").GetProperty("thinkingConfig");
+    }
+
+    [Fact]
+    public async Task Sorting_WithAThinkingLevel_SendsThatLevelAndNoBudget()
+    {
+        var wire = new Wire(
+            _ => Ok(GeminiBody(AnswerJson)),
+            new GeminiOptions { ApiKey = "k", BaseUrl = "https://unit.test", StructurerThinkingBudget = 0, StructurerThinkingLevel = "minimal" });
+        await wire.SortAsync("आज पाणी दिलं.");
+
+        var thinking = ThinkingConfigOf(wire.Requests.Single().Body, out var doc);
+        using (doc)
+        {
+            Assert.Equal("minimal", thinking.GetProperty("thinkingLevel").GetString());
+            Assert.False(thinking.TryGetProperty("thinkingBudget", out _));
+        }
+    }
+
+    [Fact]
+    public async Task BillPhotoReading_WithAThinkingLevel_SendsThatLevelAndNoBudget()
+    {
+        var wire = new Wire(
+            _ => Ok(GeminiBody(AnswerJson)),
+            new GeminiOptions { ApiKey = "k", BaseUrl = "https://unit.test", OcrThinkingLevel = "Minimal" });
+        await wire.Provider.ExtractReceiptAsync(new MemoryStream([1, 2, 3]), "image/jpeg", "ocr prompt", CancellationToken.None);
+
+        var (url, body) = wire.Requests.Single();
+        Assert.Contains("/models/gemini-3.5-flash-lite:generateContent", url, StringComparison.Ordinal);
+        var thinking = ThinkingConfigOf(body, out var doc);
+        using (doc)
+        {
+            Assert.Equal("minimal", thinking.GetProperty("thinkingLevel").GetString());
+            Assert.False(thinking.TryGetProperty("thinkingBudget", out _));
+        }
+    }
+
+    [Fact]
+    public async Task PattiPhotoReading_WithAThinkingLevel_SendsThatLevelAndNoBudget()
+    {
+        var wire = new Wire(
+            _ => Ok(GeminiBody(AnswerJson)),
+            new GeminiOptions { ApiKey = "k", BaseUrl = "https://unit.test", OcrThinkingLevel = "minimal" });
+        await wire.Provider.ExtractPattiAsync(new MemoryStream([1, 2, 3]), "image/jpeg", "ocr prompt", CancellationToken.None);
+
+        var thinking = ThinkingConfigOf(wire.Requests.Single().Body, out var doc);
+        using (doc)
+        {
+            Assert.Equal("minimal", thinking.GetProperty("thinkingLevel").GetString());
+            Assert.False(thinking.TryGetProperty("thinkingBudget", out _));
+        }
+    }
+
+    [Fact]
+    public async Task BillPhotoReading_WithNoThinkingLevel_KeepsBudgetZero_AndNoLevel()
+    {
+        var wire = new Wire(_ => Ok(GeminiBody(AnswerJson)));
+        await wire.Provider.ExtractReceiptAsync(new MemoryStream([1, 2, 3]), "image/jpeg", "ocr prompt", CancellationToken.None);
+
+        var thinking = ThinkingConfigOf(wire.Requests.Single().Body, out var doc);
+        using (doc)
+        {
+            Assert.Equal(0, thinking.GetProperty("thinkingBudget").GetInt32());
+            Assert.False(thinking.TryGetProperty("thinkingLevel", out _));
+        }
+    }
+
     [Fact]
     public async Task A_NinetySecondTranscript_IsSortedInOneGeminiCall_NotInPieces()
     {

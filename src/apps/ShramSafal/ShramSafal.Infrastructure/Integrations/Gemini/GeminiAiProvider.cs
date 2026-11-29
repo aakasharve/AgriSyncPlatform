@@ -671,10 +671,22 @@ internal sealed class GeminiAiProvider : IAiProvider
         }
         else if (thinkingBudget.HasValue)
         {
-            generationConfig["thinkingConfig"] = new JsonObject
+            // Only the bill/patti reading passes a budget. Models that refuse a budget of 0 (Gemini 3.x Flash-Lite) are
+            // configured with OcrThinkingLevel instead; then the level is sent and the budget never is.
+            if (!string.IsNullOrWhiteSpace(_options.OcrThinkingLevel))
             {
-                ["thinkingBudget"] = thinkingBudget.Value
-            };
+                generationConfig["thinkingConfig"] = new JsonObject
+                {
+                    ["thinkingLevel"] = _options.OcrThinkingLevel.Trim().ToLowerInvariant()
+                };
+            }
+            else
+            {
+                generationConfig["thinkingConfig"] = new JsonObject
+                {
+                    ["thinkingBudget"] = thinkingBudget.Value
+                };
+            }
         }
 
         return generationConfig;

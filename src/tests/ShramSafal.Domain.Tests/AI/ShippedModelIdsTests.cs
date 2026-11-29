@@ -60,6 +60,9 @@ public sealed class ShippedModelIdsTests
         var maxOutput = gemini.GetProperty("StructurerMaxOutputTokens").GetInt32();
         Assert.InRange(maxOutput, 1, GeminiOptions.StructurerMaxOutputTokensCeiling);
         Assert.Equal(0, gemini.GetProperty("StructurerThinkingBudget").GetInt32());
+        // gemini-3.5-flash-lite refuses a budget of 0 (HTTP 400): the level is what is sent, for sorting and for bill photos.
+        Assert.Equal("minimal", gemini.GetProperty("StructurerThinkingLevel").GetString());
+        Assert.Equal("minimal", gemini.GetProperty("OcrThinkingLevel").GetString());
         // 28 Nov 2026 (CTO scope add): the enforced response schema for the sorting call is on in every shipped file.
         Assert.True(gemini.GetProperty("StructurerResponseSchema").GetBoolean());
         Assert.InRange(gemini.GetProperty("StructurerTimeoutSeconds").GetInt32(), 1, gemini.GetProperty("TimeoutSeconds").GetInt32());
