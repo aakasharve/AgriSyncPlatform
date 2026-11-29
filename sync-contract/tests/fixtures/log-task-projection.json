@@ -80,6 +80,8 @@
     {
       "name": "edge values — JS truthiness, number formatting, label rules, every bucket",
       "logId": "0f1f0000-0000-4000-8000-000000000001",
+      "_serverWordingComment": "lane L2 (29 Nov 2026) — the ONE wording the server writes differently on purpose. `expected` stays exactly what the phone's buildTaskPayloads produces (the phone test reads only `expected`). For a machinery row with no type the phone's template literal gives 'Machinery undefined'; the server never writes 'undefined' and gives 'Machinery unknown'. The server treats the two as the same line when it matches lines (LogTaskProjection.SameLine).",
+      "serverWording": { "Machinery undefined": "Machinery unknown" },
       "content": {
         "schema": 1,
         "capturedAtUtc": "2026-10-30T05:00:00.000Z",

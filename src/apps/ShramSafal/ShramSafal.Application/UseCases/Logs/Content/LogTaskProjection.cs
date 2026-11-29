@@ -11,7 +11,19 @@ namespace ShramSafal.Application.UseCases.Logs.Content;
 /// <param name="Notes">Exactly the notes the phone would send (null = the phone sends none).</param>
 /// <param name="Bucket">The content bucket the item lives in.</param>
 /// <param name="ItemId">The item's own id inside the document.</param>
-public sealed record ProjectedTask(Guid TaskId, string ActivityType, string? Notes, string Bucket, string ItemId);
+public sealed record ProjectedTask(Guid TaskId, string ActivityType, string? Notes, string Bucket, string ItemId)
+{
+    /// <summary>
+    /// Lane L2 (audit D4) — the id of the line this item gets when a REVISION restates it and its first line (<see cref="TaskId"/>)
+    /// already says something else: a UUIDv5 of (log, bucket, item id, the line's own words). The same every time for the same
+    /// words, so a resend writes no second line; different for different words, so the earlier line stays as it was (P3).
+    /// </summary>
+    public Guid RestatedTaskId { get; init; }
+
+    /// <summary>Whether <paramref name="line"/> reads as this item's line would (<see cref="LogTaskProjection.SameLine"/>).</summary>
+    public bool ReadsAs(Domain.Logs.LogTask line) =>
+        LogTaskProjection.SameLine(line.ActivityType, line.Notes, ActivityType, Notes);
+}
 
 /// <summary>
 /// spec: plr-d10-redesign-real-integration-2026-10-25 (lane F1) — the task lines a content
@@ -35,6 +47,11 @@ public sealed record ProjectedTask(Guid TaskId, string ActivityType, string? Not
 /// not-a-string gets no task line (the phone's own <c>add_log_task</c> schema refuses those at
 /// enqueue, and <see cref="Domain.Logs.DailyLog.AddTask"/> throws). The item itself stays in the
 /// content.</para>
+///
+/// <para><b>A second difference, on purpose (lane L2, audit D1).</b> A machinery line names its machine from the row's
+/// fuller <c>machineKind</c> when lane L1 gave one, else its canonical <c>type</c>, lower-cased whatever letter case it arrived in;
+/// with neither it names the <c>implement</c>, and with none of the three it reads "Machinery unknown" (the word the phone's own reverse parse gives a machine it cannot name). The phone's
+/// template literal writes "Machinery undefined" for a row with no type; the server never does.</para>
 /// </summary>
 public static class LogTaskProjection
 {
@@ -113,7 +130,7 @@ public static class LogTaskProjection
                 IsTruthy(Get(item, "rentalCost")) ? $"Rent: ₹{JsString(Get(item, "rentalCost"))}" : null,
                 IsTruthy(Get(item, "fuelCost")) ? $"Fuel: ₹{JsString(Get(item, "fuelCost"))}" : null,
                 StringOrNull(Get(item, "notes")));
-            Add(tasks, dailyLogId, "machinery", item, $"Machinery {JsString(Get(item, "type"))}", notes);
+            Add(tasks, dailyLogId, "machinery", item, $"Machinery {MachineWord(item)}", notes);
         }
 
         foreach (var item in Items(content, "observations"))
@@ -133,6 +150,65 @@ public static class LogTaskProjection
     public static Guid TaskIdFor(Guid dailyLogId, string bucket, string itemId) =>
         UuidV5(dailyLogId, $"{bucket}:{itemId}");
 
+    /// <summary>
+    /// Lane L2 round 2 (review M5) — do two task lines say the same thing? Exactly the same words; or, for a machinery line, the
+    /// same machine whatever its letter case, with the phone's "undefined" read as the server's "unknown". The phone writes
+    /// <c>Machinery ${event.type}</c> as the type arrived ("Machinery Tractor", "Machinery undefined"); the server writes the
+    /// canonical lower-case type and never "undefined". They are one line, and matching them is what keeps a record an older
+    /// phone made from getting a second machinery line the first time it is revised.
+    /// </summary>
+    public static bool SameLine(string? activityTypeA, string? notesA, string? activityTypeB, string? notesB)
+    {
+        if (!string.Equals(notesA ?? string.Empty, notesB ?? string.Empty, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return string.Equals(activityTypeA, activityTypeB, StringComparison.Ordinal)
+            || (MachineOf(activityTypeA) is { } a && MachineOf(activityTypeB) is { } b && string.Equals(a, b, StringComparison.Ordinal));
+    }
+
+    private const string MachineryPrefix = "Machinery ";
+
+    /// <summary>The machine a "Machinery X" line names, in one spelling; null for any other line.</summary>
+    private static string? MachineOf(string? activityType)
+    {
+        if (activityType is null || !activityType.StartsWith(MachineryPrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var machine = activityType[MachineryPrefix.Length..].Trim().ToLowerInvariant();
+        return machine is "undefined" or "null" or "" ? "unknown" : machine;
+    }
+
+    /// <summary>Lane L2 — the id of an item's RESTATED line (see <see cref="ProjectedTask.RestatedTaskId"/>).</summary>
+    public static Guid RestatedTaskIdFor(Guid dailyLogId, string bucket, string itemId, string activityType, string? notes) =>
+        UuidV5(dailyLogId, $"{bucket}:{itemId}:restated:{WordsHash(activityType, notes)}");
+
+    private static string WordsHash(string activityType, string? notes) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(activityType + '\n' + notes)));
+
+    /// <summary>
+    /// Lane L2 (audit D1; round 3, review H2) — the machine a machinery line names, the FULLER word first: lane L1's
+    /// <c>machineKind</c> (blower, rotavator, ...) in lower case, else the canonical <c>type</c> in lower case, else the
+    /// <c>implement</c> as said, else "unknown". A kind of "other" or "unknown" names nothing and is passed over. Never "undefined".
+    /// </summary>
+    private static string MachineWord(JsonElement item)
+    {
+        if (StringOrNull(Get(item, "machineKind"))?.Trim().ToLowerInvariant() is { Length: > 0 } kind && kind is not ("other" or "unknown"))
+        {
+            return kind;
+        }
+
+        if (StringOrNull(Get(item, "type"))?.Trim() is { Length: > 0 } type)
+        {
+            return type.ToLowerInvariant();
+        }
+
+        return StringOrNull(Get(item, "implement"))?.Trim() is { Length: > 0 } implement ? implement : "unknown";
+    }
+
     private static void Add(List<ProjectedTask> tasks, Guid dailyLogId, string bucket, JsonElement item, string? activityType, string? notes)
     {
         if (string.IsNullOrWhiteSpace(activityType))
@@ -141,7 +217,10 @@ public static class LogTaskProjection
         }
 
         var itemId = item.GetProperty("id").GetString()!;
-        tasks.Add(new ProjectedTask(TaskIdFor(dailyLogId, bucket, itemId), activityType, notes, bucket, itemId));
+        tasks.Add(new ProjectedTask(TaskIdFor(dailyLogId, bucket, itemId), activityType, notes, bucket, itemId)
+        {
+            RestatedTaskId = RestatedTaskIdFor(dailyLogId, bucket, itemId, activityType, notes),
+        });
     }
 
     private static IEnumerable<JsonElement> Items(JsonElement content, string bucket)

@@ -267,6 +267,74 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
     private readonly List<InputIdentityAssertion> _answers = new();
 
     public void SetContent(DailyLogContent content) => _contents[content.DailyLogId] = content;
+
+    // lane L2 round 4 - a seat the farm's registrant limited to some kinds of work (pilot lane PERM), for the tests that need one.
+    // Unset = no limit, exactly the interface default.
+    private readonly Dictionary<(Guid FarmId, Guid UserId), IReadOnlyCollection<string>> _workKinds = new();
+
+    public void SetWorkKinds(Guid farmId, Guid userId, params string[] allowedKinds) => _workKinds[(farmId, userId)] = allowedKinds;
+
+    public Task<bool> HasWorkKindLimitAsync(Guid farmId, Guid userId, CancellationToken ct = default)
+        => Task.FromResult(_workKinds.ContainsKey((farmId, userId)));
+
+    public async Task<ShramSafal.Application.Services.FarmAccess?> GetFarmAccessForUserAsync(
+        Guid farmId, Guid userId, CancellationToken ct = default)
+    {
+        var role = await GetUserRoleForFarmAsync(farmId, userId, ct);
+        if (role is null)
+        {
+            return null;
+        }
+
+        // The interface default, plus the work kinds when a test set them.
+        var grant = await GetLabourManagementGrantAsync(farmId, userId, DateTime.UtcNow, ct);
+        return new ShramSafal.Application.Services.FarmAccess(
+            role.Value,
+            MembershipStatus.Active,
+            IsRegistrant: false,
+            StoredPermissions: grant ? FarmPermission.ConfirmRecords : null,
+            LabourGrant: grant,
+            WorkKinds: _workKinds.GetValueOrDefault((farmId, userId)));
+    }
+
+    // lane L2 (BIND) - every stored version of a record's content, oldest first, as production keeps them (append-only), and the
+    // typed rows read back per record, so a revision can be followed through the real derivation.
+    private readonly List<DailyLogContent> _contentVersions = [];
+
+    public IReadOnlyList<DailyLogContent> ContentVersions => _contentVersions;
+
+    public Task AddDailyLogContentAsync(DailyLogContent content, CancellationToken ct = default)
+    {
+        _contentVersions.Add(content);
+        _contents[content.DailyLogId] = content;
+        return Task.CompletedTask;
+    }
+
+    public Task<DailyLogContent?> GetCurrentDailyLogContentAsync(Guid dailyLogId, CancellationToken ct = default)
+        => Task.FromResult(_contents.GetValueOrDefault(dailyLogId));
+
+    public Task<IReadOnlyList<DailyLogContent>> GetDailyLogContentVersionsAsync(Guid dailyLogId, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<DailyLogContent>>(
+            _contentVersions.Where(c => c.DailyLogId == dailyLogId).OrderBy(c => c.ContentVersion).ToList());
+
+    public Task<IReadOnlyList<FarmOperation>> GetCurrentFarmOperationsForDailyLogAsync(Guid dailyLogId, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<FarmOperation>>(
+            CapturedOperations.Where(o => o.SourceDailyLogId == dailyLogId && o.IsCurrentVersion).ToList());
+
+    public Task<IReadOnlyList<IrrigationEntry>> GetIrrigationEntriesForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<IrrigationEntry>>(
+            CapturedIrrigations.Where(x => dailyLogIds.Contains(x.DailyLogId)).ToList());
+
+    public Task<IReadOnlyList<MachineryUsage>> GetMachineryUsagesForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<MachineryUsage>>(
+            CapturedMachinery.Where(x => dailyLogIds.Contains(x.DailyLogId)).ToList());
+
+    public Task<IReadOnlyList<ObservationEvent>> GetObservationEventsForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<ObservationEvent>>(
+            CapturedObservations.Where(x => dailyLogIds.Contains(x.DailyLogId)).ToList());
     public void AddAnswer(InputIdentityAssertion answer) => _answers.Add(answer);
 
     public Task<IReadOnlyList<DailyLogContent>> GetCurrentDailyLogContentsAsync(
@@ -381,7 +449,8 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
     public Task<List<PlannedActivity>> GetPlannedActivitiesChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<Attachment>> GetAttachmentsChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<AuditEvent>> GetAuditEventsChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task<List<AuditEvent>> GetAuditEventsForEntityAsync(Guid entityId, string entityType, CancellationToken ct = default) => throw new NotImplementedException();
+    public Task<List<AuditEvent>> GetAuditEventsForEntityAsync(Guid entityId, string entityType, CancellationToken ct = default)
+        => Task.FromResult(_auditEvents.Where(a => a.EntityId == entityId && a.EntityType == entityType).ToList());
     public Task<List<AuditEvent>> GetAuditEventsForFarmAsync(Guid farmId, DateOnly from, DateOnly to, int limit, int offset, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<Guid>> GetFarmIdsForUserAsync(Guid userId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<IReadOnlyList<SyncOperatorDto>> GetOperatorsByIdsAsync(IEnumerable<Guid> userIds, CancellationToken ct = default) => throw new NotImplementedException();

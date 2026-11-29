@@ -49,7 +49,8 @@ internal static class PersistedDayRootBuilder
         var root = new Dictionary<string, object?>();
 
         // ── cropActivities ← LogTask rows that genuinely represent done work ────
-        var activities = log.Tasks
+        // Lane L2 (review B1) — LIVE lines only: work a revision removed or restated is not counted as done a second time.
+        var activities = log.LiveTasks
             .Where(t => WorkDoneStatuses.Contains(t.ExecutionStatus) && !string.IsNullOrWhiteSpace(t.ActivityType))
             .Select(t => new Dictionary<string, object?> { ["title"] = t.ActivityType.Trim() })
             .ToList();

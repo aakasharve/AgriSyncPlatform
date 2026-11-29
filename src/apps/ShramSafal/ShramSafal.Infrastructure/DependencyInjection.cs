@@ -689,6 +689,13 @@ public static class DependencyInjection
             configuration.GetSection(StructuringOptions.SectionName));
         services.AddHostedService<TranscriptBackfillWorker>();
 
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND round 3, review H3) — the typed-ledger repair sweep:
+        // re-derives the typed rows of content versions whose derivation failed (ShramSafal:TypedLedgerRepair; on by default,
+        // first pass two minutes after start-up, a small batch every ten minutes).
+        services.Configure<Persistence.TypedLedgerRepairOptions>(
+            configuration.GetSection(Persistence.TypedLedgerRepairOptions.SectionName));
+        services.AddHostedService<Persistence.TypedLedgerRepairWorker>();
+
         // SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-21 Task 2.6 — rolling
         // 24h fail-rate probe. Disabled by default
         // (Ai:CircuitBreakerProbe:Enabled=false). Production opts in via

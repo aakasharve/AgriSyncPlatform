@@ -783,6 +783,8 @@ public sealed class CreateDailyLogHandler(
         // content in the same unit of work (LogContentStaging), so this log's version stays 1:
         // the lines ARE the content, not a change to it.
         string? storedContentOrigin = null;
+        // Lane L2 (audit D3) - the phone's OWN content document, once staged: the typed ledger is derived from it (see the side-car).
+        string? confirmedContentJson = null;
         if (ResolveContentForCreate(command, labourOnly, out var contentOrigin) is { } createContent)
         {
             await LogContentStaging.StageAsync(
@@ -806,6 +808,10 @@ public sealed class CreateDailyLogHandler(
                 contentOrigin == Domain.Logs.DailyLogContent.OriginCreate ? TaskLines.All : TaskLines.None,
                 ct);
             storedContentOrigin = contentOrigin;
+            if (contentOrigin == Domain.Logs.DailyLogContent.OriginCreate)
+            {
+                confirmedContentJson = createContent;
+            }
         }
         else if (!labourOnly && sourceJobForEvidence?.NormalizedResultJson is { } parsedForReminders)
         {
@@ -1001,7 +1007,8 @@ public sealed class CreateDailyLogHandler(
 
         // PHASE 2 — the side-car, best-effort and isolated. A weather-stamp or
         // derivation failure here must NEVER discard the (already-committed) log.
-        await PersistSideCarAsync(log, command, sourceJobForEvidence, kindsDecision.ClosedKinds, ct);
+        await PersistSideCarAsync(
+            log, command, sourceJobForEvidence, confirmedContentJson, storedContentOrigin is not null, kindsDecision.ClosedKinds, ct);
 
         await analytics.EmitAsync(new AnalyticsEvent(
             EventId: Guid.NewGuid(),
@@ -1059,6 +1066,8 @@ public sealed class CreateDailyLogHandler(
         Domain.Logs.DailyLog log,
         CreateDailyLogCommand command,
         Domain.AI.AiJob? sourceJobForEvidence,
+        string? confirmedContentJson,
+        bool contentStored,
         IReadOnlySet<string> closedKinds,
         CancellationToken ct)
     {
@@ -1076,7 +1085,7 @@ public sealed class CreateDailyLogHandler(
             await ambientTx.CreateSavepointAsync(savepoint, ct);
             try
             {
-                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, closedKinds, ct);
+                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, contentStored, closedKinds, ct);
             }
             catch (Exception ex)
             {
@@ -1088,6 +1097,7 @@ public sealed class CreateDailyLogHandler(
                 // the outer commit doesn't try to re-save them.
                 await ambientTx.RollbackToSavepointAsync(savepoint, ct);
                 dbContext!.ChangeTracker.Clear();
+                await MarkTypedRowsOwedAsync(log, command, contentStored, ex, ct);
             }
 
             return;
@@ -1099,7 +1109,7 @@ public sealed class CreateDailyLogHandler(
             await using var sideCarTx = await dbContext!.Database.BeginTransactionAsync(ct);
             try
             {
-                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, closedKinds, ct);
+                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, contentStored, closedKinds, ct);
                 await sideCarTx.CommitAsync(ct);
             }
             catch (Exception ex)
@@ -1109,6 +1119,7 @@ public sealed class CreateDailyLogHandler(
                     log.Id);
                 await sideCarTx.RollbackAsync(ct);
                 dbContext!.ChangeTracker.Clear();
+                await MarkTypedRowsOwedAsync(log, command, contentStored, ex, ct);
             }
 
             return;
@@ -1117,13 +1128,59 @@ public sealed class CreateDailyLogHandler(
         // Unit-test / non-relational path — plain isolation.
         try
         {
-            await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, closedKinds, ct);
+            await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, contentStored, closedKinds, ct);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex,
                 "Side-car (weather/derivation) skipped for daily log {LogId} (non-blocking); log is durable.",
                 log.Id);
+            await MarkTypedRowsOwedAsync(log, command, contentStored, ex, ct);
+        }
+    }
+
+    /// <summary>
+    /// spec: plr-d10 lane L2 BIND round 3 (review H3 / L1) — the side-car of a record WITH stored content failed, so its typed
+    /// rows are owed: a failed mark is written (insert-only, <c>ssf.audit_events</c>) and the repair sweep
+    /// (<c>TypedLedgerRepairWorker</c>) re-derives them from the stored content. Written AFTER the side-car's own rollback, in a
+    /// savepoint of its own on the sync path, and never allowed to fail the create: a mark that cannot be written is logged as an
+    /// error and the record stays saved. A record with no stored content (1.0.17 and older) has nothing to re-derive from and
+    /// gets no mark.
+    /// </summary>
+    private async Task MarkTypedRowsOwedAsync(
+        Domain.Logs.DailyLog log, CreateDailyLogCommand command, bool contentStored, Exception failure, CancellationToken ct)
+    {
+        if (!contentStored)
+        {
+            return;
+        }
+
+        var ambientTx = dbContext?.Database.IsRelational() == true ? dbContext.Database.CurrentTransaction : null;
+        const string savepoint = "ssf_daily_log_typed_rows_owed";
+        try
+        {
+            if (ambientTx is not null)
+            {
+                await ambientTx.CreateSavepointAsync(savepoint, ct);
+            }
+
+            await repository.AddAuditEventAsync(
+                Content.TypedLedgerMark.Failed(
+                    log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
+                    log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash, failure),
+                ct);
+            await repository.SaveChangesAsync(ct);
+        }
+        catch (Exception markFailure)
+        {
+            logger.LogError(markFailure,
+                "The typed rows of daily log {LogId} are owed and the failed mark could not be written; the repair sweep will not find this record.",
+                log.Id);
+            if (ambientTx is not null)
+            {
+                await ambientTx.RollbackToSavepointAsync(savepoint, ct);
+                dbContext!.ChangeTracker.Clear();
+            }
         }
     }
 
@@ -1265,6 +1322,8 @@ public sealed class CreateDailyLogHandler(
         Domain.Logs.DailyLog log,
         CreateDailyLogCommand command,
         Domain.AI.AiJob? sourceJobForEvidence,
+        string? confirmedContentJson,
+        bool contentStored,
         IReadOnlySet<string> closedKinds,
         CancellationToken ct)
     {
@@ -1284,13 +1343,65 @@ public sealed class CreateDailyLogHandler(
             await repository.AddWeatherStampAsync(stamp, ct);
         }
 
+        // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D3) ─────────────────
+        // THE TYPED LEDGER IS DERIVED FROM WHAT THE FARMER SAVED, NOT FROM WHAT THE AI FIRST SAID. A phone that sends its own
+        // `content` has shown him that document on the check screen; Phase 1 above stored it. The typed rows (farm operations,
+        // input items, water, machinery, notes, the disturbance) are now read from THAT document by the same reader, so a row he
+        // removed is never written, and a parse shared by several plots writes on each record only that record's own rows. The
+        // parse job is kept for provenance and as the identity anchor only.
+        //
+        // PHASE (doctrine P1). These rows stay HERE, in the Phase-2 side-car, where the code already had them: they are a
+        // projection the system derives, and everything they are derived from (the content document, its task lines, the labour
+        // rows) was committed by Phase 1 above and is never touched here. Nothing canonical moved into this best-effort step; a
+        // failure still loses only rows that the stored content can rebuild (the next revision re-derives them all).
+        //
+        // P11. A phone that sends NO content (1.0.17 and older) falls through to the branches below, unchanged: its voice confirm
+        // still derives from the parse job, its typed day from the manual draft. A record with a content document but no proven
+        // job and no draft (a browser-side parse) used to derive nothing; its own content is now read. A typed day that sends both
+        // content and its draft keeps the draft branch exactly as it was.
+        if (confirmedContentJson is not null && (sourceJobForEvidence is not null || command.ManualDraft is null))
+        {
+            await ledgerDerivation.DeriveFromContentAsync(
+                log, confirmedContentJson, sourceJobForEvidence, idGenerator, clock,
+                // Labour V1 Task 6.3 — the labour-suppression rule, exactly as on the two branches below. The content document
+                // has no labour bucket (labour rides its own fixed-key array into Phase 1), so labour he removed is not re-made.
+                deriveLabour: command.Labour is not { Count: > 0 },
+                labourOnly: command.CaptureScope == DailyLogCaptureScope.Labour,
+                ct: ct,
+                // pilot lane PERM — a kind this person may not record is never derived (the part his phone left out stays out).
+                closedKinds: closedKinds);
+            // Round 2 (review H3) — the durable mark that this version's typed rows were derived. It is staged HERE, inside the
+            // side-car, so it is saved only if the derivation is: a version with no mark is one whose typed rows are still owed,
+            // and a resend of the same document re-runs them (ReviseLogContentHandler). Insert-only (ssf.audit_events).
+            await repository.AddAuditEventAsync(
+                Content.TypedLedgerMark.Derived(
+                    log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
+                    log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash),
+                ct);
+        }
         // AI Intelligence Plan WP-2c (Track B) — confirm-time server-side
         // derivation of the typed ssf ledger. Parses the source AiJob's
         // NormalizedResultJson into typed rows. The supersession path inside
         // DeriveAsync flushes the current-row UPDATE before the new-row INSERT
         // (Fix F1 write-ordering) so it can never raise a transient 23505.
-        if (command.SourceAiJobId is { } && sourceJobForEvidence is not null)
+        else if (command.SourceAiJobId is { } && sourceJobForEvidence is not null)
         {
+            // Round 2 (review M3) — said, never silent. A phone that sends its own content never reaches this branch; one that
+            // reaches it either is 1.0.17 or older (expected, P11), was at the हजेरी door, or is a NEWER phone that sent no
+            // document: its own check withheld it, or the record held nothing but labour. For that last case the typed rows below
+            // come from the raw parse, not from what he saved, so it is logged as a warning with the app version to count it by.
+            if (command.CaptureScope != DailyLogCaptureScope.Labour)
+            {
+                var sendsContent = Content.TypedLedgerMark.AppSendsContent(command.ClientAppVersion);
+                logger.Log(
+                    sendsContent ? LogLevel.Warning : LogLevel.Information,
+                    "create_daily_log {LogId}: no content document stored (app {AppVersion}, sends content: {SendsContent}); typed ledger derived from parse job {AiJobId}, not from the saved record.",
+                    log.Id, command.ClientAppVersion, sendsContent, command.SourceAiJobId);
+                System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent(
+                    "typed_ledger.derived_from_job_without_content",
+                    tags: new System.Diagnostics.ActivityTagsCollection { ["app.sends_content"] = sendsContent }));
+            }
+
             // Labour V1 Task 6.3 — suppress ONLY the labour branch when this confirm
             // already carried structured labour[] (staged as canonical Phase-1 rows
             // above). Everything else in the blob — farm operations, inputs,
@@ -1342,6 +1453,17 @@ public sealed class CreateDailyLogHandler(
                 ct: ct,
                 // pilot lane PERM — a kind this person may not record is never derived from his parse or draft (the part his phone left out stays out).
                 closedKinds: closedKinds);
+            // Round 3 (review M2) — a typed day whose draft was ALSO stored as its content (an older phone's manual save, or a
+            // newer phone that sends both) is derived here from the draft, and the draft's buckets are that content: the very
+            // arrays. So this version IS derived, and is marked so; without the mark the first no-change save would re-derive it.
+            if (contentStored)
+            {
+                await repository.AddAuditEventAsync(
+                    Content.TypedLedgerMark.Derived(
+                        log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
+                        log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash),
+                    ct);
+            }
         }
 
         await repository.SaveChangesAsync(ct);

@@ -200,6 +200,31 @@ public sealed class DailyLog : Entity<Guid>
     }
 
     public IReadOnlyCollection<LogTask> Tasks => _tasks.AsReadOnly();
+
+    // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND round 2, review B1; doctrine P3) ──────────────
+    // WHICH LINES ARE LIVE. A task line is never deleted or rewritten: when a revision of the record's content removes or
+    // restates an item, the item's earlier line stays stored and is SUPERSEDED. Which lines those are is not a column (no
+    // UPDATE marks a line): it is read from the record's stored content versions (TaskLineSupersession, Application), and
+    // whoever loads the record states it here (the repository, on every load; the revision handler, after it stages a version).
+    // Tasks is every line ever written (history); LiveTasks is what the record says NOW. Every reader that shows, counts or
+    // matches work reads LiveTasks. Not persisted: it is derived truth, the same on every load.
+    private HashSet<Guid> _supersededTaskIds = [];
+
+    /// <summary>The task lines the record's CURRENT content stands for, plus every line no content version ever stood for.</summary>
+    public IReadOnlyCollection<LogTask> LiveTasks =>
+        _supersededTaskIds.Count == 0
+            ? _tasks.AsReadOnly()
+            : _tasks.Where(t => !_supersededTaskIds.Contains(t.Id)).ToList().AsReadOnly();
+
+    /// <summary>Is this line superseded by a later version of the record's content?</summary>
+    public bool IsTaskSuperseded(Guid taskId) => _supersededTaskIds.Contains(taskId);
+
+    /// <summary>States which of this record's lines are superseded (replaces what was stated before). Changes nothing stored.</summary>
+    public void NoteSupersededTasks(IEnumerable<Guid> supersededTaskIds)
+    {
+        ArgumentNullException.ThrowIfNull(supersededTaskIds);
+        _supersededTaskIds = [.. supersededTaskIds];
+    }
     public IReadOnlyCollection<VerificationEvent> VerificationEvents => _verificationEvents.AsReadOnly();
 
     public VerificationStatus CurrentVerificationStatus =>

@@ -44,11 +44,24 @@ public sealed class LogTaskProjectionParityTests
         var lines = LogTaskProjection.Project(logId, content)
             .Select(t => new Expected(t.ActivityType, t.Notes))
             .ToList();
+        // Lane L2 (audit D1; round 2, review M5) — the ONE deliberate difference from the phone is stated IN THE SHARED FIXTURE
+        // (`serverWording`: the phone's wording -> the server's), never rewritten here: for a machinery row with no `type` the
+        // phone's template literal writes "Machinery undefined"; the server writes "Machinery unknown".
+        var serverWording = c.TryGetProperty("serverWording", out var wording)
+            ? wording.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!)
+            : [];
         var expected = c.GetProperty("expected").EnumerateArray()
             .Select(e => new Expected(
-                e.GetProperty("activityType").GetString()!,
+                serverWording.GetValueOrDefault(e.GetProperty("activityType").GetString()!, e.GetProperty("activityType").GetString()!),
                 e.GetProperty("notes").ValueKind == JsonValueKind.Null ? null : e.GetProperty("notes").GetString()))
             .ToList();
+
+        // And wherever the wording differs, the server reads the phone's line and its own as the SAME line.
+        foreach (var e in c.GetProperty("expected").EnumerateArray())
+        {
+            var phone = e.GetProperty("activityType").GetString()!;
+            LogTaskProjection.SameLine(phone, null, serverWording.GetValueOrDefault(phone, phone), null).Should().BeTrue();
+        }
 
         lines.Should().Equal(expected);
         LogContentDocument.Validate(content).Should().BeNull("the fixture document is a valid content document");
