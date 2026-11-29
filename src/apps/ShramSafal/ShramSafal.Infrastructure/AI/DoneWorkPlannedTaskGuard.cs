@@ -61,20 +61,126 @@ internal static partial class DoneWorkPlannedTaskGuard
         MoveQuestionsOut(root, planned);
 
         var transcript = ReadString(root["fullTranscript"]);
+        var doneClauses = new List<string>();
         foreach (var task in planned.OfType<JsonObject>())
         {
-            switch (Judge(ReadString(task["title"]), OwnWords(task), ReadString(task["dueHint"]), transcript))
+            var title = ReadString(task["title"]);
+            switch (Judge(title, OwnWords(task), ReadString(task["dueHint"]), transcript))
             {
                 case Verdict.WordsMissing:
                     task[PlannedWorkProjection.TaskWordsMissingKey] = true;
                     break;
                 case Verdict.SaidAsDone:
                     task[PlannedWorkProjection.SaidAsDoneKey] = true;
+                    if (ClauseFor(title, OwnWords(task), transcript) is { } clause)
+                    {
+                        doneClauses.Add(clause);
+                    }
+
                     break;
             }
         }
 
         WriteTheWateringHeDid(root, planned, transcript);
+        EveryDoneTaskHasItsDoneRow(root, doneClauses);
+    }
+
+    /// <summary>
+    /// CTO ruling, round 8 (phone review): the phone draws NO row for a task tagged <c>saidAsDone</c>. So when this guard tags
+    /// one and the answer holds no done row for that work, the farmer would see nothing for something he said. The invariant:
+    /// every task tagged <c>saidAsDone</c> HERE has a done row in the same answer that stands for the same clause (a row of
+    /// cropActivities, irrigation, inputs, machinery, labour or activityExpenses whose words lie in the clause, or share a word
+    /// with it). When there is none, ONE row is written from his own words and nothing else: for a watering an irrigation row
+    /// (as the watering rule above does), for anything else a cropActivities row whose <c>title</c> and <c>sourceText</c> are the
+    /// clause exactly as he said it, marked <see cref="FromPlannedTaskKey"/>. No method, no product, no number. A task tagged
+    /// <c>taskWordsMissing</c> never gets a row: it is nobody's words.
+    /// </summary>
+    private static void EveryDoneTaskHasItsDoneRow(JsonObject root, List<string> doneClauses)
+    {
+        foreach (var clause in doneClauses.Distinct(StringComparer.Ordinal))
+        {
+            if (HasDoneRowFor(root, clause))
+            {
+                continue;
+            }
+
+            var watering = IsADoneWatering(clause);
+            var bucket = watering ? "irrigation" : "cropActivities";
+            if (root[bucket] is not JsonArray rows)
+            {
+                rows = [];
+                root[bucket] = rows;
+            }
+
+            var row = new JsonObject();
+            if (!watering)
+            {
+                row["title"] = clause;
+            }
+
+            row["sourceText"] = clause;
+            row[FromPlannedTaskKey] = true;
+            rows.Add(row);
+        }
+    }
+
+    private static readonly string[] DoneBuckets = ["cropActivities", "irrigation", "inputs", "machinery", "labour", "activityExpenses"];
+
+    private static readonly string[] RowWordKeys = ["title", "productName", "rawProductName", "reason", "implement", "activity"];
+
+    /// <summary>
+    /// Does the answer hold a done row that stands for this clause? A row stands for it when its <c>sourceText</c> lies in the
+    /// clause (or holds it), or shares a content word with it; a row with no <c>sourceText</c> is read by its title, product,
+    /// reason and machine words. A crop activity that is itself still to do (<c>plannedOnly</c>) is not a done row. Exposed
+    /// for the tests.
+    /// </summary>
+    internal static bool HasDoneRowFor(JsonObject root, string clause)
+    {
+        var plain = Plain(clause);
+        var wanted = ContentWords(clause);
+        foreach (var bucket in DoneBuckets)
+        {
+            if (root[bucket] is not JsonArray rows)
+            {
+                continue;
+            }
+
+            foreach (var row in rows.OfType<JsonObject>())
+            {
+                if (bucket == "cropActivities" && IsTrue(row[PlannedOnlyMarker.Key]))
+                {
+                    continue;
+                }
+
+                var source = ReadString(row["sourceText"]);
+                var own = Plain(source);
+                if (own.Length > 0 && (plain.Contains(own, StringComparison.Ordinal) || own.Contains(plain, StringComparison.Ordinal)))
+                {
+                    return true;
+                }
+
+                var words = own.Length > 0 ? source : string.Join(" ", RowWordKeys.Select(k => ReadString(row[k])));
+                if (ContentWords(words).Any(w => wanted.Any(c => SameWord(w, c))))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The transcript clause a task came from: by its exact words, else by the best word overlap with its title and words;
+    /// null when no clause overlaps. When several clauses tie, the first one (a row is written from ONE clause, as he said it).
+    /// Exposed for the tests.
+    /// </summary>
+    internal static string? ClauseFor(string title, string ownWords, string transcript)
+    {
+        var clause = IsInTranscript(ownWords, transcript)
+            ? ClauseOf(ownWords, transcript)
+            : BestOverlappingClause(title + " " + ownWords, transcript);
+        return clause?.Split(" , ", StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()).FirstOrDefault(c => c.Length > 0);
     }
 
     /// <summary>The mark on an unclear segment that came out of <c>plannedTasks</c>.</summary>
@@ -164,9 +270,9 @@ internal static partial class DoneWorkPlannedTaskGuard
 
     /// <summary>
     /// The transcript clause (or clauses, when several tie) that shares the most words with <paramref name="taskWords"/>; null
-    /// when none shares any. A word counts from three letters up and when it is not a stop word; two words are the same when
-    /// one starts with the other's first letters ("फवारणे" and "फवारायचं", "सुतळी" and "सुतळीला"), or both are the same number
-    /// ("2" and "दोन"). Exposed for the tests.
+    /// when none shares any. A word counts when it is not a stop word; two words are the same when they are equal ("खत"), when
+    /// their first three letters agree ("फवारणे" and "फवारायचं", "सुतळी" and "सुतळीला"), or when both are the same number ("2" and
+    /// "दोन"). Exposed for the tests.
     /// </summary>
     internal static string? BestOverlappingClause(string taskWords, string transcript)
     {
@@ -199,7 +305,7 @@ internal static partial class DoneWorkPlannedTaskGuard
 
     private static List<string> ContentWords(string text) =>
         Plain(text).Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(w => (w.Length >= 3 || SaidNumbers.ValueOf(w) is not null && w.All(char.IsDigit)) && !StopWords.Contains(w))
+            .Where(w => (w.Length >= 2 || SaidNumbers.ValueOf(w) is not null && w.All(char.IsDigit)) && !StopWords.Contains(w))
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
@@ -231,6 +337,9 @@ internal static partial class DoneWorkPlannedTaskGuard
     {
         "आहे", "आहेत", "आणि", "पण", "आज", "काम", "करणे", "करणं", "देणे", "देणं", "घेणे", "घेणं", "होणे", "होणं", "होते", "होतं",
         "होती", "केले", "केलं", "केली", "झाले", "झालं", "झाली", "the", "and", "for",
+        // Two-letter words count since round 8 ("खत", "तण", "ऊस" are whole words and must find their clause), but only when the
+        // two words are the SAME word, and never these little ones.
+        "ते", "हे", "तो", "ती", "हा", "ही", "या", "की", "मी", "तू", "का", "ना", "जे", "तर", "to", "in", "of", "is", "it", "on",
     };
 
     /// <summary>Is this task tagged as work he said was done? Exposed for the tests.</summary>

@@ -480,8 +480,9 @@ public sealed class Audit29NovRound2Tests
     [InlineData("""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"पाणी देणे","sourceText":"पाणी चारशे लिटर वापरलं"}]}""", "आज बोरॉन फवारलं, पाणी चारशे लिटर वापरलं", 0)]
     // a real plan to water is not tagged, so nothing is written
     [InlineData("""{"dayOutcome":"NO_WORK_PLANNED","plannedTasks":[{"title":"पाणी देणे","dueHint":"उद्या","sourceText":"उद्या पाणी द्यायचं आहे"}]}""", "उद्या पाणी द्यायचं आहे", 0)]
-    // two watering clauses and a task with no words: which one it was cannot be told
-    [InlineData("""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"पाणी देणे"}]}""", "सकाळी पाणी दिलं, संध्याकाळी पण पाणी दिलं", 0)]
+    // two watering clauses and a task with no words: the watering rule cannot tell which one it was, so the round-8 invariant
+    // (a task tagged "said as done" always has a done row) writes ONE row, from the first clause the task matches
+    [InlineData("""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"पाणी देणे"}]}""", "सकाळी पाणी दिलं, संध्याकाळी पण पाणी दिलं", 1)]
     public void The_watering_conversion_is_narrow(string raw, string words, int irrigationRows)
     {
         Assert.Equal(irrigationRows, Normalize(raw, words)["irrigation"]!.AsArray().Count);

@@ -112,6 +112,9 @@ internal static class CorrectionKeptAmounts
     /// (<c>taskWordsMissing</c>, <c>saidAsDone</c>) are taken off, and it gets back exactly the tag it had in the entry, or
     /// none. A task the correction itself adds is not in the entry and keeps whatever the normal rules gave it.</para>
     /// </summary>
+    /// <summary>The mark <c>DoneWorkPlannedTaskGuard</c> puts on a done row it wrote for a task it tagged (the wire name both layers use).</summary>
+    public const string FromSaidAsDoneTaskKey = "fromSaidAsDoneTask";
+
     public static string KeepEntryReminders(string answerJson, JsonElement entry)
     {
         const string bucket = "plannedTasks";
@@ -147,6 +150,7 @@ internal static class CorrectionKeptAmounts
 
         var saved = savedTasks.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
         var changed = false;
+        var doneLifted = false;
         foreach (var task in tasks.OfType<JsonObject>())
         {
             if (EntryTask(task, saved) is not { } before)
@@ -170,6 +174,29 @@ internal static class CorrectionKeptAmounts
                 }
 
                 changed = true;
+                doneLifted |= tag == PlannedWorkProjection.SaidAsDoneKey && has && !had;
+            }
+        }
+
+        // Round 8: the AI edge writes a done row for a task it tags "said as done" (so the phone, which hides such a task,
+        // still shows the work). When that tag is lifted here from every task that carried it, the row was written for a
+        // judgement that no longer stands: it goes with the tag. A task the correction added that is still tagged keeps its row.
+        if (doneLifted && !tasks.OfType<JsonObject>().Any(t => t[PlannedWorkProjection.SaidAsDoneKey] is JsonValue v && v.TryGetValue<bool>(out var still) && still))
+        {
+            foreach (var name in new[] { "cropActivities", "irrigation" })
+            {
+                if (root[name] is not JsonArray rows)
+                {
+                    continue;
+                }
+
+                for (var i = rows.Count - 1; i >= 0; i--)
+                {
+                    if (rows[i] is JsonObject row && row[FromSaidAsDoneTaskKey] is JsonValue mark && mark.TryGetValue<bool>(out var written) && written)
+                    {
+                        rows.RemoveAt(i);
+                    }
+                }
             }
         }
 
