@@ -79,9 +79,8 @@ public sealed class Audit29NovRound4Tests
     }
 
     [Theory]
-    // live R02 / R03: the model quoted the DONE sentence as the task's words
-    [InlineData("सुतळीला सव्वाशे रुपये लागले", "सुतळीला सव्वाशे रुपये लागले")]
-    [InlineData("डिझेल दहा लिटर लागलं", "डिझेल दहा लिटर लागलं")]
+    // (live R02 / R03, "... रुपये लागले" / "... लिटर लागलं", hold no WORK verb: since round 11 a task made up from them is
+    // tagged "not his words", see Audit29NovRound11Tests)
     [InlineData("आज सल्फर फवारलं, उद्या खत टाकायचं आहे", "सल्फर फवारलं")]
     [InlineData("आज ब्लोअरने फवारणी केली", "आज ब्लोअरने फवारणी केली")]
     public void A_task_whose_own_clause_is_a_completed_past_with_nothing_ahead_is_tagged_as_done(string words, string taskWords)
@@ -100,7 +99,7 @@ public sealed class Audit29NovRound4Tests
             """{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"सुतळी खरेदी करणे"},{"title":"फवारणी करणे","sourceText":"सल्फर फवारलं"},{"title":"ट्रॅक्टर येणार","sourceText":"सोमवारी ट्रॅक्टर येईल"}]}""",
             words);
 
-        Assert.True(Tagged(Row(root, "plannedTasks", 0), PlannedWorkProjection.SaidAsDoneKey)); // found by its title in the twine clause
+        Assert.True(Tagged(Row(root, "plannedTasks", 0), PlannedWorkProjection.TaskWordsMissingKey)); // the twine clause holds no work verb (round 11)
         Assert.True(Tagged(Row(root, "plannedTasks", 1), PlannedWorkProjection.SaidAsDoneKey));
         Assert.Equal(["ट्रॅक्टर येणार"], Reminders(root));
     }

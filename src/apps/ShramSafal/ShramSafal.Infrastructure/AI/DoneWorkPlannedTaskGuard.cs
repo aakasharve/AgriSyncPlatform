@@ -63,11 +63,12 @@ internal static partial class DoneWorkPlannedTaskGuard
         MoveQuestionsOut(root, planned);
 
         var transcript = ReadString(root["fullTranscript"]);
+        var seen = ObservationWords(root);
         var doneClauses = new List<string>();
         foreach (var task in planned.OfType<JsonObject>())
         {
             var title = ReadString(task["title"]);
-            switch (Judge(title, OwnWords(task), ReadString(task["dueHint"]), transcript))
+            switch (Judge(title, OwnWords(task), ReadString(task["dueHint"]), transcript, seen))
             {
                 case Verdict.WordsMissing:
                     task[PlannedWorkProjection.TaskWordsMissingKey] = true;
@@ -84,8 +85,17 @@ internal static partial class DoneWorkPlannedTaskGuard
         }
 
         WriteTheWateringHeDid(root, planned, transcript);
-        EveryDoneTaskHasItsDoneRow(root, doneClauses);
+        EveryDoneTaskHasItsDoneRow(root, doneClauses, transcript);
     }
+
+    /// <summary>What he SAW, as the answer's observations quote it (<c>sourceText</c> and <c>textRaw</c>).</summary>
+    private static List<string> ObservationWords(JsonObject root) =>
+        root["observations"] is JsonArray notes
+            ? notes.OfType<JsonObject>()
+                .SelectMany(n => new[] { ReadString(n["sourceText"]), ReadString(n["textRaw"]) })
+                .Where(w => Plain(w).Length > 0)
+                .ToList()
+            : [];
 
     /// <summary>
     /// CTO ruling, round 8 (phone review): the phone draws NO row for a task tagged <c>saidAsDone</c>. So when this guard tags
@@ -97,16 +107,31 @@ internal static partial class DoneWorkPlannedTaskGuard
     /// clause exactly as he said it, marked <see cref="FromPlannedTaskKey"/>. No method, no product, no number. A task tagged
     /// <c>taskWordsMissing</c> never gets a row: it is nobody's words.
     /// </summary>
-    private static void EveryDoneTaskHasItsDoneRow(JsonObject root, List<string> doneClauses)
+    private static void EveryDoneTaskHasItsDoneRow(JsonObject root, List<string> doneClauses, string transcript)
     {
         foreach (var clause in doneClauses.Distinct(StringComparer.Ordinal))
         {
-            if (HasDoneRowFor(root, clause))
+            var watering = IsADoneWatering(clause);
+            if (watering)
+            {
+                // A watering is matched more strictly than other work: every watering clause holds "पाणी दिलं", so a shared word
+                // proves nothing. An irrigation row stands for THIS watering when its words lie in the clause (or hold it); or
+                // (review of rounds 7-10, T6: no second watering row) when he spoke of ONE watering and the answer already holds
+                // an irrigation row, whatever that row quotes, or nothing.
+                var plain = Plain(clause);
+                var wetRows = root["irrigation"] is JsonArray irrigation ? irrigation.OfType<JsonObject>().ToList() : [];
+                var quoted = wetRows.Select(r => Plain(ReadString(r["sourceText"]))).Any(own => own.Length > 0
+                    && (plain.Contains(own, StringComparison.Ordinal) || own.Contains(plain, StringComparison.Ordinal)));
+                if (quoted || wetRows.Count > 0 && FineClause().Split(transcript).Count(c => IsADoneWatering(c.Trim())) <= 1)
+                {
+                    continue;
+                }
+            }
+            else if (HasDoneRowFor(root, clause))
             {
                 continue;
             }
 
-            var watering = IsADoneWatering(clause);
             var bucket = watering ? "irrigation" : "cropActivities";
             if (root[bucket] is not JsonArray rows)
             {
@@ -241,7 +266,7 @@ internal static partial class DoneWorkPlannedTaskGuard
     }
 
     /// <summary>The two rules on one task: its title, its own words, its due hint, and the whole transcript. Exposed for the tests.</summary>
-    internal static Verdict Judge(string title, string ownWords, string dueHint, string transcript)
+    internal static Verdict Judge(string title, string ownWords, string dueHint, string transcript, IReadOnlyList<string>? observationWords = null)
     {
         if (string.IsNullOrWhiteSpace(transcript))
         {
@@ -261,18 +286,37 @@ internal static partial class DoneWorkPlannedTaskGuard
         //    necessity ("पाहिजे", "द्यावं लागेल", "करायला हवी") in the clause, the task's own words, or its due hint. Then it is his plan.
         //    The task's own words count only when they ARE his words (in the transcript): a quote the model made up
         //    ("सुतळी आणायची आहे" over "सुतळीला सव्वाशे रुपये लागले") proves no intent of his.
+        //    The same for the due hint (review of rounds 7-10, T5): a "उद्या" the model wrote on a task it made up is not his.
         var quotedIntent = IsInTranscript(ownWords, transcript) && FutureTenseActivityGuard.LooksAhead(ownWords);
-        if (FutureTenseActivityGuard.LooksAhead(clause) || quotedIntent || FutureTenseActivityGuard.LooksAhead(dueHint))
+        var saidDueHint = IsInTranscript(dueHint, transcript) && FutureTenseActivityGuard.LooksAhead(dueHint);
+        if (FutureTenseActivityGuard.LooksAhead(clause) || quotedIntent || saidDueHint)
         {
             return Verdict.Keep;
         }
 
-        // 3. No intent. A completed past that is not negated is work he said was done (and gets its done row). Anything else -
-        //    a guess ("खत कमी पडलं असेल" came back as "खत देणे"), a thing he saw ("तांबेरा दिसला" as "... उपाययोजना करणे"), work that
-        //    did NOT happen ("खत टाकलं नाही" as "खत टाकणे") - is a task the model made up from it: never a reminder, and no row.
-        return FutureTenseActivityGuard.SaysDone(clause) && !FutureTenseActivityGuard.SaysNot(clause)
+        // 3. No intent. "Work he said was done" (which gets its done row) needs a WORK verb in the clause, not negated, and a
+        //    clause that is not something he only SAW (review of rounds 7-10, T1): "पानांवर भुरी आली", "आज थंडी जास्त होती",
+        //    "नवीन फूट चांगली आली आहे" are past tense, and an observation, never done work. Anything else - a guess ("खत कमी पडलं
+        //    असेल" came back as "खत देणे"), a thing he saw ("तांबेरा दिसला" as "... उपाययोजना करणे"), work that did NOT happen
+        //    ("खत टाकलं नाही" as "खत टाकणे") - is a task the model made up from it: never a reminder, and no row.
+        return FutureTenseActivityGuard.SaysWorkDone(clause)
+               && !FutureTenseActivityGuard.SaysNot(clause)
+               && !IsSomethingHeSaw(clause, observationWords)
             ? Verdict.SaidAsDone
             : Verdict.WordsMissing;
+    }
+
+    /// <summary>Does an observation of this answer stand for the clause: its words lie in the clause, or hold it?</summary>
+    private static bool IsSomethingHeSaw(string clause, IReadOnlyList<string>? observationWords)
+    {
+        if (observationWords is null || observationWords.Count == 0)
+        {
+            return false;
+        }
+
+        var plain = Plain(clause);
+        return observationWords.Select(Plain).Any(seen => seen.Length > 0
+            && (plain.Contains(seen, StringComparison.Ordinal) || seen.Contains(plain, StringComparison.Ordinal)));
     }
 
     /// <summary>The rules on a task known only by its own words (no title). Exposed for the tests.</summary>

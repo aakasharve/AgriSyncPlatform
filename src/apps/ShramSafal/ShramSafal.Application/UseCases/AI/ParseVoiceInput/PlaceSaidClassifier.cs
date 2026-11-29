@@ -36,7 +36,7 @@ namespace ShramSafal.Application.UseCases.AI.ParseVoiceInput;
 /// become the row's <c>placeSaid</c>. In that reading an all-word counts only next to a place noun, so "सगळं एकत्र मिसळून" (everything
 /// mixed together) is not a place.</para>
 ///
-/// <para><b>Only another crop.</b> When every done-work row and every observation is <c>otherPlace</c> and they all resolve to the same single plot,
+/// <para><b>Only another crop.</b> When every done-work row and every observation that names a place is <c>otherPlace</c> and they all resolve to the same single plot,
 /// the answer's existing <c>suggestedContext</c> is set to that plot: the phone then does not save silently on the chosen plot
 /// and asks him to confirm the place.</para>
 /// </summary>
@@ -111,8 +111,12 @@ public static partial class PlaceSaidClassifier
 
             foreach (var row in rows.OfType<JsonObject>())
             {
+                // A done-work row always counts towards "is this recording only about another place". An observation counts
+                // only when it carries a place word itself (review of rounds 7-10, T2): "उसाला पाणी दिलं, पानं पिवळी दिसतायत" is a
+                // recording about the sugarcane, and the note with no place in it must not cancel that.
+                var isNote = bucket == "observations";
                 var done = bucket != "plannedTasks" && !(bucket == "cropActivities" && IsPlannedOnly(row));
-                if (done)
+                if (done && !isNote)
                 {
                     workRows++;
                 }
@@ -147,6 +151,7 @@ public static partial class PlaceSaidClassifier
                         changed = true;
                         if (done)
                         {
+                            workRows += isNote ? 1 : 0;
                             otherPlots.Add(null);
                             otherRows.Add(null);
                         }
@@ -189,6 +194,7 @@ public static partial class PlaceSaidClassifier
 
                 if (done)
                 {
+                    workRows += isNote ? 1 : 0; // a placed observation counts, whichever way it points
                     otherPlots.Add(kind == OtherPlace ? plot : null);
                     otherRows.Add(kind == OtherPlace ? found : null);
                 }

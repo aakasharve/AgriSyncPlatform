@@ -67,8 +67,10 @@ public sealed class Audit29NovRound5Tests
     {
         var root = Normalize($$"""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{{task}}]}""", words);
 
-        // Its clause is found (by quote or by overlap), is a completed past with nothing ahead, and so it is no reminder.
-        Assert.True(Tagged(Row(root, "plannedTasks"), PlannedWorkProjection.SaidAsDoneKey));
+        // Its clause is found (by quote or by overlap) and holds nothing ahead, so it is no reminder: tagged "said as done" when
+        // the clause holds a work verb, "not his words" when it does not (round 11: "... रुपये लागले" is not work).
+        var planned = Row(root, "plannedTasks");
+        Assert.True(Tagged(planned, PlannedWorkProjection.SaidAsDoneKey) || Tagged(planned, PlannedWorkProjection.TaskWordsMissingKey));
         Assert.Empty(Reminders(root));
     }
 
@@ -174,7 +176,7 @@ public sealed class Audit29NovRound5Tests
     [Theory]
     [InlineData("इथरेल फवारलं")] // a product that ends like a future verb
     [InlineData("बागेतील तण काढलं")] // a place word that ends like one
-    [InlineData("डिझेल दहा लिटर लागलं")]
+    [InlineData("डिझेल भरलं, इथरेल फवारलं")]
     [InlineData("शेतातील पाणी काढलं, मोबाईल वरून मजूर बोलवले")]
     public void A_done_clause_with_a_word_that_only_ends_like_a_future_verb_stays_tagged_as_done(string words)
     {

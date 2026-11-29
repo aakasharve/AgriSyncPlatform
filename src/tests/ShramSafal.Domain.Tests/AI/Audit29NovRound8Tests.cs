@@ -65,11 +65,8 @@ public sealed class Audit29NovRound8Tests
         { "आज पाणी दिलं", """{"dayOutcome":"WORK_RECORDED","irrigation":[{"sourceText":"आज पाणी दिलं"}],"plannedTasks":[{"title":"पाणी देणे","sourceText":"आज पाणी दिलं"}]}""" },
         // live R13: blower spray, the done rows and the task
         { "आज ब्लोअरने फवारणी केली", """{"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"फवारणी","workTypes":["Spraying"],"sourceText":"फवारणी केली"}],"machinery":[{"type":"tractor","implement":"blower","sourceText":"ब्लोअरने फवारणी केली"}],"plannedTasks":[{"title":"फवारणी करणे","sourceText":"आज ब्लोअरने फवारणी केली"}]}""" },
-        // live R02 / R03: money spent, material used
-        { "सुतळीला सव्वाशे रुपये लागले", """{"dayOutcome":"WORK_RECORDED","activityExpenses":[{"reason":"सुतळी","totalAmount":125,"sourceText":"सुतळीला सव्वाशे रुपये लागले"}],"plannedTasks":[{"title":"सुतळी खरेदी करणे","sourceText":"सुतळीला सव्वाशे रुपये लागले"}]}""" },
-        { "सुतळीला सव्वाशे रुपये लागले", """{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"सुतळी खरेदी करणे"}]}""" },
-        { "डिझेल दहा लिटर लागलं", """{"dayOutcome":"WORK_RECORDED","machinery":[{"fuelQuantity":10,"fuelUnit":"L","sourceText":"डिझेल दहा लिटर लागलं"}],"plannedTasks":[{"title":"डिझेल आणणे","category":"procurement","sourceText":"डिझेल दहा लिटर लागलं"}]}""" },
-        { "डिझेल दहा लिटर लागलं", """{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"डिझेल आणणे"}]}""" },
+        // (live R02 / R03 - money spent, material used - hold no work verb: since round 11 a task made up from them is "not his
+        // words" and gets no row; see Audit29NovRound11Tests)
         // live X4: watering in another crop's plot, and the task quoting part of it
         { "उसाच्या प्लॉटमध्ये पाणी दिलं", """{"dayOutcome":"WORK_RECORDED","irrigation":[{"sourceText":"उसाच्या प्लॉटमध्ये पाणी दिलं"}],"plannedTasks":[{"title":"पाणी देणे","dueHint":"","sourceText":"पाणी दिलं"}]}""" },
         // done and planned in one breath: only the done one is tagged

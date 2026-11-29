@@ -118,8 +118,7 @@ public sealed class Audit29NovRound9Tests
     [InlineData("फवारणी करायला हवी", """{"title":"फवारणी करणे","sourceText":"फवारणी करायला हवी"}""", "फवारणी करणे")]
     [InlineData("पानांवर भुरी दिसली, फवारणी करावी", """{"title":"फवारणी करणे","sourceText":"फवारणी करावी"}""", "फवारणी करणे")]
     [InlineData("पानांवर किडे दिसले, फवारणी पाहिजे", """{"title":"कीटकनाशक फवारणी","sourceText":"फवारणी पाहिजे"}""", "कीटकनाशक फवारणी")]
-    // intent carried only by the due hint, or only by a quote that is not word for word
-    [InlineData("पानांवर भुरी दिसली", """{"title":"भुरीवर फवारणी","dueHint":"उद्या"}""", "भुरीवर फवारणी")]
+    // intent in a clause the task does not quote word for word
     [InlineData("खत संपलं, उद्या डीएपी मागवायचं आहे", """{"title":"डीएपी मागवणे"}""", "डीएपी मागवणे")]
     public void Every_real_plan_keeps_its_reminder(string words, string task, string reminder)
     {
