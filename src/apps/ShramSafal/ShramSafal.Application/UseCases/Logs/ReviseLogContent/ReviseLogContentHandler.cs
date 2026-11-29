@@ -266,6 +266,27 @@ public sealed class ReviseLogContentHandler(
             if (LogContentDocument.SameDocument(current.DocumentJson, incoming.RootElement))
             {
                 // Nothing moved: no row, no version, no re-open, no money — the edit is already what is stored.
+                //
+                // Lane L2 round 2 (review H3) — THE REPAIR PATH. The same document arriving again is the one moment a record
+                // whose typed rows are still OWED comes back to the server (its derivation failed and was rolled back alone,
+                // or it was saved before the rows were derived from content). When this version carries no derived mark, the
+                // derivation is run again here, isolated as always; a success marks the version, so it runs once.
+                if (ledgerDerivation is not null)
+                {
+                    var stored = await repository.GetDailyLogContentVersionsAsync(log.Id, ct);
+                    if (MadeWithItsOwnDocument(stored)
+                        && TypedLedgerMark.IsOwed(log, await repository.GetAuditEventsForEntityAsync(log.Id, "DailyLog", ct)))
+                    {
+                        await RederiveTypedRowsAsync(
+                            log, current.DocumentJson, command,
+                            string.IsNullOrWhiteSpace(command.ClientAppVersion)
+                                ? AgriSync.BuildingBlocks.Persistence.AppVersionProvider.Current
+                                : command.ClientAppVersion,
+                            ct);
+                        await repository.SaveChangesAsync(ct); // the failure mark, when it failed (the success mark is saved with its rows)
+                    }
+                }
+
                 return Result.Success(await ForReaderAsync(new ReviseLogContentResultDto(log.ToDto(), [], [], []), log, command.ActorUserId, now, ct));
             }
         }
@@ -292,9 +313,10 @@ public sealed class ReviseLogContentHandler(
 
         // Lane L2 (audit D4; P3) — which lines were already superseded BEFORE this version, read from the stored versions, so the
         // audit rows below name only the lines THIS revision supersedes.
-        var versionsBefore = current is null
+        IReadOnlyList<DailyLogContent> versionRowsBefore = current is null
             ? []
-            : (await repository.GetDailyLogContentVersionsAsync(log.Id, ct)).Select(v => v.DocumentJson).ToList();
+            : await repository.GetDailyLogContentVersionsAsync(log.Id, ct);
+        var versionsBefore = versionRowsBefore.Select(v => v.DocumentJson).ToList();
         var supersededBefore = TaskLineSupersession.SupersededLineIds(log.Id, log.Tasks, versionsBefore);
 
         log.NoteContentChanged();
@@ -316,6 +338,9 @@ public sealed class ReviseLogContentHandler(
         // was written, the stored versions say what it stood for, and this row says when it stopped being current and by whom.
         // Staged with the version, so the mark and the version commit together or not at all (P1: task lines are Phase-1 data).
         var supersededNow = TaskLineSupersession.SupersededLineIds(log.Id, log.Tasks, [.. versionsBefore, documentJson]);
+        // Round 2 (review B1) — the record now states its live lines for this version, so the answer below (and every reader of
+        // this instance) carries only them. The repository states the same on every later load.
+        log.NoteSupersededTasks(supersededNow);
         foreach (var line in log.Tasks.Where(t => supersededNow.Contains(t.Id) && !supersededBefore.Contains(t.Id)))
         {
             await repository.AddAuditEventAsync(
@@ -424,30 +449,22 @@ public sealed class ReviseLogContentHandler(
         // rolled back alone and logged, and never undoes his correction or fails his phone's change. Nothing is lost: the stored
         // version rebuilds these rows, and the next revision re-derives all of them. Before the day-score rebuild, which reads them.
         //
-        // Only for a record that already HAD a stored document. One an older phone made without any (current is null) was derived
-        // from its parse, and this first document is the editing phone's own rebuild of it from task lines: its typed rows are
-        // left as they are rather than replaced from a poorer copy.
-        if (ledgerDerivation is not null && current is not null)
+        // Only for a record that was MADE WITH its own document (MadeWithItsOwnDocument). One an older phone made without any
+        // was derived from its parse, and every document it has is an editing phone's rebuild of it from task lines (the first
+        // edit, and every edit after it: round 2, review M4): its typed rows are left as they are rather than replaced from a
+        // poorer copy.
+        //
+        // REPAIR (round 2, review H3). A success leaves a derived mark for this version, staged inside the isolated step; a
+        // failure leaves a failed mark, saved with the day-score rebuild below. A version with no derived mark is owed, and the
+        // same document arriving again re-runs it (the no-change branch above).
+        //
+        // WORK KINDS (review L5). No closed kinds are passed here, on purpose. The gate above (WorkKindGate) has already refused
+        // this revision if it ADDS an item of a kind closed to the editor, and it lets him change or remove an item the record
+        // already holds. So every item in this document is one the record may hold, and its typed rows must follow it; passing
+        // his closed kinds would leave an allowed change of an existing spray saying what it said before.
+        if (ledgerDerivation is not null && MadeWithItsOwnDocument(versionRowsBefore))
         {
-            DerivationOutcome rederived = default;
-            var failure = await repository.RunTypedLedgerRederivationAsync(
-                async token => rederived = await ledgerDerivation.DeriveFromContentAsync(
-                    log, documentJson, sourceJob: null, idGenerator, clock,
-                    // Labour is never re-made from a content revision: it has its own correction route (and no bucket here).
-                    deriveLabour: false, labourOnly: false, revision: true, ct: token),
-                ct);
-            if (failure is not null)
-            {
-                logger.LogWarning(failure,
-                    "revise_log_content for {LogId}: the typed rows could not be re-derived from version {ToVersion} (rolled back alone; the correction is saved and the next revision re-derives them).",
-                    log.Id, log.ContentVersion);
-            }
-            else if (rederived.LeftAsFirstDerived is { Count: > 0 } left)
-            {
-                logger.LogInformation(
-                    "revise_log_content for {LogId}: version {ToVersion} re-derived; {Families} rows have no version chain and stay as first derived.",
-                    log.Id, log.ContentVersion, string.Join(",", left));
-            }
+            await RederiveTypedRowsAsync(log, documentJson, command, appVersion, ct);
         }
 
         // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT3a; founder D-46) — the streak counts confirmed
@@ -481,6 +498,58 @@ public sealed class ReviseLogContentHandler(
         }
 
         return Result.Success(await ForReaderAsync(answer, log, command.ActorUserId, now, ct));
+    }
+
+    /// <summary>
+    /// Lane L2 (review M4) — was this record made WITH its own content document (a phone's <c>create</c>, or an older phone's
+    /// typed draft stored as its content)? False for a record with no stored document, and for one whose FIRST stored document
+    /// is a revision: that record was made without one, and all its documents are rebuilds.
+    /// </summary>
+    private static bool MadeWithItsOwnDocument(IReadOnlyList<DailyLogContent> storedVersionsOldestFirst) =>
+        storedVersionsOldestFirst.Count > 0 && storedVersionsOldestFirst[0].Origin != DailyLogContent.OriginRevision;
+
+    /// <summary>
+    /// Lane L2 (audit D4; reviews H3) — re-derives the record's typed rows from <paramref name="documentJson"/>, isolated
+    /// (<see cref="IShramSafalRepository.RunTypedLedgerRederivationAsync"/>), and leaves the mark that says whether it worked.
+    /// Never throws for a derivation failure and never fails the caller's change.
+    /// </summary>
+    private async Task RederiveTypedRowsAsync(
+        DailyLog log, string documentJson, ReviseLogContentCommand command, string appVersion, CancellationToken ct)
+    {
+        DerivationOutcome rederived = default;
+        var failure = await repository.RunTypedLedgerRederivationAsync(
+            async token =>
+            {
+                rederived = await ledgerDerivation!.DeriveFromContentAsync(
+                    log, documentJson, sourceJob: null, idGenerator, clock,
+                    // Labour is never re-made from a content revision: it has its own correction route (and no bucket here).
+                    deriveLabour: false, labourOnly: false, revision: true, ct: token);
+                await repository.AddAuditEventAsync(
+                    TypedLedgerMark.Derived(
+                        log, command.ActorUserId, command.ActorRole, command.ClientRequestId, appVersion,
+                        command.AuditDeviceId, command.AuditIpHash),
+                    token);
+            },
+            ct);
+        if (failure is not null)
+        {
+            logger.LogWarning(failure,
+                "revise_log_content for {LogId}: the typed rows could not be re-derived from version {ToVersion} (rolled back alone; the correction is saved; the version is marked owed and the same document arriving again, or the next revision, re-derives them).",
+                log.Id, log.ContentVersion);
+            await repository.AddAuditEventAsync(
+                TypedLedgerMark.Failed(
+                    log, command.ActorUserId, command.ActorRole, command.ClientRequestId, appVersion,
+                    command.AuditDeviceId, command.AuditIpHash, failure),
+                ct);
+        }
+        else if (rederived.LeftAsFirstDerived is { Count: > 0 } left)
+        {
+            // Said, never silent: these families have no version chain, so a changed or removed row of theirs still says what was
+            // first derived. Their only reader, the day score, does not read them for a record with stored content (DayScorer).
+            logger.LogInformation(
+                "revise_log_content for {LogId}: version {ToVersion} re-derived; {Families} rows have no version chain and stay as first derived.",
+                log.Id, log.ContentVersion, string.Join(",", left));
+        }
     }
 
     /// <summary>

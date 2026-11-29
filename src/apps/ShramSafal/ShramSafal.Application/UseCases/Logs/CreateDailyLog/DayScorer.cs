@@ -64,14 +64,52 @@ internal sealed class DayScorer(
             ? await repository.GetAnsweredGapsAsync(farmId, localDate, ct)
             : [];
 
+        // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND round 2; review B2, H1, H2) ──────────────────
+        // A RECORD WITH STORED CONTENT IS SCORED FROM THAT CONTENT, NEVER FROM THE RAW AI ANSWER. The current content version is
+        // what he saved and last corrected; the parse job still holds rows he removed on the check screen and values he later
+        // changed, and the scorer takes the better of its roots per dimension, so reading the job kept paying for work that is
+        // no longer in his record. For such a record:
+        //   - its root is its CURRENT content document (the same bucket names the parse uses), without the rows the phone
+        //     wrote into `observations` by itself (ContentNotes);
+        //   - the parse job is not read at all;
+        //   - its typed water, machine and disturbance rows are not read either: those tables have no version chain, so after
+        //     a correction they still say what was first derived. The content says what is true now, for all three;
+        //   - of its typed note rows, only the ones the current content still states (word for word) and the ones he gave as
+        //     an ANSWER to Sathi's question (which the content never held) are read.
+        // Its labour rows, its live task lines and his own day declaration are read from where they canonically live, as before.
+        // A record with NO stored content (1.0.17 and older, the हजेरी door) is scored exactly as it was: the job plus its typed rows.
+        var contentByLog = new Dictionary<Guid, JsonElement>();
+        var notesByLog = new Dictionary<Guid, HashSet<string>>();
+
         var roots = new List<JsonElement>();
         var persistedRoots = new List<JsonElement>();
         var docs = new List<JsonDocument>(); // kept alive until scoring done
         try
         {
+            foreach (var stored in await repository.GetCurrentDailyLogContentsAsync(logIds, ct))
+            {
+                if (ContentRoot(stored.DocumentJson, out var notes) is { } contentDoc)
+                {
+                    docs.Add(contentDoc);
+                    contentByLog[stored.DailyLogId] = contentDoc.RootElement;
+                    notesByLog[stored.DailyLogId] = notes;
+                }
+            }
+
+            observations = observations
+                .Where(o => !notesByLog.TryGetValue(o.DailyLogId, out var stated)
+                    || o.SourceQuestionId is not null
+                    || stated.Contains(o.TextRaw.Trim()))
+                .ToList();
+
             foreach (var log in logs)
             {
-                if (log.SourceAiJobId is { } jobId && jobId != Guid.Empty)
+                var scoredFromContent = contentByLog.TryGetValue(log.Id, out var contentRoot);
+                if (scoredFromContent)
+                {
+                    roots.Add(contentRoot);
+                }
+                else if (log.SourceAiJobId is { } jobId && jobId != Guid.Empty)
                 {
                     var job = await aiJobRepository.GetByIdAsync(jobId, ct);
                     if (job?.NormalizedResultJson is { } json && !string.IsNullOrWhiteSpace(json)
@@ -119,22 +157,14 @@ internal sealed class DayScorer(
                 // per dimension) rather than instead of it. Still never fabricated: only
                 // non-null persisted columns are emitted, and a log with no typed child
                 // yields no root at all.
-                // Lane L2 (audit D4) — a record that was revised (its version moved past 1) may hold lines its current version no
-                // longer stands for; they are read out of the day's done work. One read per revised record, none for the rest.
-                IReadOnlySet<Guid>? supersededTaskIds = log.ContentVersion > 1
-                    ? Content.TaskLineSupersession.SupersededLineIds(
-                        log.Id,
-                        log.Tasks,
-                        (await repository.GetDailyLogContentVersionsAsync(log.Id, ct)).Select(v => v.DocumentJson).ToList())
-                    : null;
-
+                // Lane L2 round 2 — the builder reads the record's LIVE task lines (DailyLog.LiveTasks, stated by the repository
+                // on load). For a record scored from its content, the three chain-less typed families are left out (see above).
                 if (PersistedDayRootBuilder.Build(
                         log,
                         labourByLog.GetValueOrDefault(log.Id, []),
-                        irrigationByLog.GetValueOrDefault(log.Id, []),
-                        machineryByLog.GetValueOrDefault(log.Id, []),
-                        disturbanceByLog.GetValueOrDefault(log.Id, []),
-                        supersededTaskIds) is { } persistedJson)
+                        scoredFromContent ? [] : irrigationByLog.GetValueOrDefault(log.Id, []),
+                        scoredFromContent ? [] : machineryByLog.GetValueOrDefault(log.Id, []),
+                        scoredFromContent ? [] : disturbanceByLog.GetValueOrDefault(log.Id, [])) is { } persistedJson)
                 {
                     var doc = JsonDocument.Parse(persistedJson);
                     docs.Add(doc);
@@ -180,6 +210,48 @@ internal sealed class DayScorer(
         finally
         {
             foreach (var d in docs) d.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The scoring root of a stored content document: the document itself, minus the <c>observations</c> rows that are not notes he
+    /// made (<see cref="Content.ContentNotes"/>). <paramref name="notes"/> = the texts of the notes it does state. Null when the
+    /// stored document cannot be read; the record is then scored as one with no content, and the trace says so.
+    /// </summary>
+    private static JsonDocument? ContentRoot(string documentJson, out HashSet<string> notes)
+    {
+        notes = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(documentJson) is not System.Text.Json.Nodes.JsonObject root)
+            {
+                return null;
+            }
+
+            if (root["observations"] is System.Text.Json.Nodes.JsonArray rows)
+            {
+                for (var i = rows.Count - 1; i >= 0; i--)
+                {
+                    using var row = JsonDocument.Parse(rows[i]?.ToJsonString() ?? "null");
+                    if (Content.ContentNotes.IsHisNote(row.RootElement))
+                    {
+                        notes.Add(Content.ContentNotes.TextOf(row.RootElement)!);
+                    }
+                    else
+                    {
+                        rows.RemoveAt(i);
+                    }
+                }
+            }
+
+            return JsonDocument.Parse(root.ToJsonString());
+        }
+        catch (JsonException ex)
+        {
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent(
+                "DayScorer.StoredContentUnreadable",
+                tags: new System.Diagnostics.ActivityTagsCollection { ["exception.type"] = ex.GetType().Name }));
+            return null;
         }
     }
 }

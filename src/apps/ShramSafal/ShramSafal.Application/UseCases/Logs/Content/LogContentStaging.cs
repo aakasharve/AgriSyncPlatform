@@ -324,8 +324,7 @@ public sealed class TaskLines
             {
                 // Lane L2 (audit D4) — the previous document held this item. Reading the same as before, its line stands.
                 if (taskLines.PreviousLines.TryGetValue(key, out var was)
-                    && string.Equals(was.ActivityType, item.ActivityType, StringComparison.Ordinal)
-                    && string.Equals(was.Notes ?? string.Empty, item.Notes ?? string.Empty, StringComparison.Ordinal))
+                    && LogTaskProjection.SameLine(was.ActivityType, was.Notes, item.ActivityType, item.Notes))
                 {
                     continue;
                 }
@@ -347,9 +346,8 @@ public sealed class TaskLines
                 continue;
             }
 
-            var twin = unclaimed.FirstOrDefault(t =>
-                string.Equals(t.ActivityType, item.ActivityType, StringComparison.Ordinal)
-                && string.Equals(t.Notes ?? string.Empty, item.Notes ?? string.Empty, StringComparison.Ordinal));
+            // Lane L2 round 2 (review M5) — the same line in the phone's wording counts ("Machinery Tractor", "Machinery undefined").
+            var twin = unclaimed.FirstOrDefault(item.ReadsAs);
             if (twin is not null)
             {
                 unclaimed.Remove(twin);
@@ -416,9 +414,14 @@ public static class TaskLineSupersession
     }
 
     /// <summary>
-    /// The line each item of one version stands for: among the item's own lines (its restated id, its first id, or the line whose
-    /// id IS the item's id), the one that reads as the item does; when none reads so (a line written before this rule, or his
-    /// words were erased from the stored version), the item's first line still stands for it rather than nothing.
+    /// The line each item of one version stands for.
+    /// <list type="number">
+    /// <item>By id: the item's restated line for the words this version gives it (the id itself carries the words), else the line
+    /// whose id IS the item's id, else the item's first line.</item>
+    /// <item>By what it says (review M5): an item with no line of its own (a record an older phone made: its lines carry the phone's
+    /// own random ids) stands for a line that reads as it does (<see cref="LogTaskProjection.SameLine"/>) and that no item of this
+    /// version already stands for. So such a line, too, is superseded once a later version stops saying it.</item>
+    /// </list>
     /// </summary>
     private static HashSet<Guid> StoodFor(Guid dailyLogId, string documentJson, Dictionary<Guid, LogTask> byId)
     {
@@ -442,31 +445,38 @@ public static class TaskLineSupersession
 
         using (parsed)
         {
+            var lineless = new List<ProjectedTask>();
             foreach (var item in LogTaskProjection.Project(dailyLogId, parsed.RootElement))
             {
-                var own = new List<Guid>(3);
                 if (byId.ContainsKey(item.RestatedTaskId))
                 {
-                    own.Add(item.RestatedTaskId);
+                    claimed.Add(item.RestatedTaskId);
                 }
-
-                if (byId.ContainsKey(item.TaskId))
+                else if (Guid.TryParse(item.ItemId, out var itemLineId) && byId.ContainsKey(itemLineId))
                 {
-                    own.Add(item.TaskId);
+                    claimed.Add(itemLineId);
                 }
-
-                if (Guid.TryParse(item.ItemId, out var itemLineId) && byId.ContainsKey(itemLineId))
+                else if (byId.ContainsKey(item.TaskId))
                 {
-                    own.Add(itemLineId);
+                    claimed.Add(item.TaskId);
                 }
-
-                if (own.Count == 0)
+                else
                 {
-                    continue;
+                    lineless.Add(item);
                 }
+            }
 
-                var reads = own.Where(id => item.ReadsAs(byId[id])).ToList();
-                claimed.Add(reads.Count > 0 ? reads[0] : own[^1]);
+            foreach (var item in lineless)
+            {
+                var twin = byId.Values
+                    .Where(line => !claimed.Contains(line.Id) && item.ReadsAs(line))
+                    .OrderBy(line => line.OccurredAtUtc)
+                    .ThenBy(line => line.Id)
+                    .FirstOrDefault();
+                if (twin is not null)
+                {
+                    claimed.Add(twin.Id);
+                }
             }
         }
 

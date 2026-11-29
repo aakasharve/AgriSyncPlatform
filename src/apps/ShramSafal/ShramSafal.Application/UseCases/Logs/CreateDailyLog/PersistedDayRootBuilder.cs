@@ -44,17 +44,14 @@ internal static class PersistedDayRootBuilder
         IReadOnlyList<LabourAssignment> labour,
         IReadOnlyList<IrrigationEntry> irrigation,
         IReadOnlyList<MachineryUsage> machinery,
-        IReadOnlyList<DisturbanceEvent> disturbances,
-        // Lane L2 (audit D4) — the lines a revision of this record superseded (TaskLineSupersession): work he removed or
-        // restated is not counted as done a second time. Null = the record was never revised.
-        IReadOnlySet<Guid>? supersededTaskIds = null)
+        IReadOnlyList<DisturbanceEvent> disturbances)
     {
         var root = new Dictionary<string, object?>();
 
         // ── cropActivities ← LogTask rows that genuinely represent done work ────
-        var activities = log.Tasks
+        // Lane L2 (review B1) — LIVE lines only: work a revision removed or restated is not counted as done a second time.
+        var activities = log.LiveTasks
             .Where(t => WorkDoneStatuses.Contains(t.ExecutionStatus) && !string.IsNullOrWhiteSpace(t.ActivityType))
-            .Where(t => supersededTaskIds is null || !supersededTaskIds.Contains(t.Id))
             .Select(t => new Dictionary<string, object?> { ["title"] = t.ActivityType.Trim() })
             .ToList();
         if (activities.Count > 0)

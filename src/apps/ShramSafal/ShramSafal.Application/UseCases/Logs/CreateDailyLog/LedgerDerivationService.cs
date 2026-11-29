@@ -123,7 +123,7 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
 
         return DeriveCoreAsync(
             log, contentJson, provenance, sourceId, ids, clock,
-            deriveLabour, labourOnly, ct, closedKinds, revision: revision);
+            deriveLabour, labourOnly, ct, closedKinds, revision: revision, fromContent: true);
     }
 
     /// <summary>
@@ -144,7 +144,7 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
     private async Task<DerivationOutcome> DeriveCoreAsync(
         DailyLog log, string? wireJson, Provenance provenance, Guid sourceId,
         IIdGenerator ids, IClock clock, bool deriveLabour, bool labourOnly, CancellationToken ct, IReadOnlySet<string>? closedKinds = null,
-        bool revision = false)
+        bool revision = false, bool fromContent = false)
     {
         // spec: plr-d10 pilot lane PERM — a kind the maker may not record is never derived (one rule with the हजेरी-door gate below).
         bool Closed(string kind) => closedKinds is not null && closedKinds.Contains(kind);
@@ -297,14 +297,15 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
 
         // Lane L2 (audit D4) - what the record held before and its new version no longer states (an item he removed, or one whose
         // words changed so its identity did) is retired: marked not current, never deleted. It has NO successor, and none is made
-        // up: Guid.Empty in superseded_by_operation_id reads "retired by a revision of its record", whose ContentRevised audit row
-        // and stored versions say what changed. An operation superseded in the loop above is already not current and is skipped.
+        // up (FarmOperation.Retire leaves superseded_by_operation_id NULL). An operation superseded in the loop above is already
+        // not current and is skipped. Grants: ssf.farm_operations is not append-only by privilege (no migration revokes UPDATE on
+        // it; the existing MarkSuperseded path above is the same UPDATE), so this UPDATE is one the app role may make.
         var retired = false;
         foreach (var before in operationsBefore)
         {
             if (before.IsCurrentVersion)
             {
-                before.MarkSuperseded(Guid.Empty, now);
+                before.Retire(now);
                 retired = true;
             }
         }
@@ -482,6 +483,7 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         }
 
         // ── observations → ObservationEvent (daily_logs child) ─────────────────
+        var notesInThisVersion = new HashSet<string>(StringComparer.Ordinal);
         if (!labourOnly
             && root.TryGetProperty("observations", out var observations) && observations.ValueKind == JsonValueKind.Array)
         {
@@ -505,6 +507,15 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
                     continue; // ObservationEvent requires the load-bearing free-text.
                 }
 
+                // Round 2 (review M1) - in a stored content document the phone mirrors each planned task as a "reminder" note and
+                // writes "No text" for a note with no words. Neither is a note he made (ContentNotes), so neither becomes a row.
+                // A parse job's or a typed draft's notes are read as they always were.
+                if (fromContent && !ContentNotes.IsHisNote(item))
+                {
+                    continue;
+                }
+
+                notesInThisVersion.Add(textRaw!.Trim());
                 if (notesHeld is not null && !notesHeld.Add(textRaw!.Trim()))
                 {
                     continue;
@@ -614,6 +625,28 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
                     await repository.AddDisturbanceEventAsync(evt, ct);
                     children++;
                 }
+            }
+        }
+
+        // Round 2 (review H1) - EVERY typed family a revision had to leave is named, not only water and machinery. A note row or
+        // a disturbance row the new version no longer states cannot be superseded either (no version chain on
+        // ssf.observation_events / ssf.disturbance_events): it stays, and it is named here. What reads these rows is said where
+        // the caller logs it; the day score does not (DayScorer reads a record with stored content from that content).
+        if (revision)
+        {
+            var notesStored = await repository.GetObservationEventsForDailyLogsAsync([log.Id], ct);
+            if (notesStored.Any(o => o.SourceQuestionId is null && !notesInThisVersion.Contains(o.TextRaw.Trim())))
+            {
+                leftAsFirstDerived.Add("observations");
+            }
+
+            var reasonNow = root.TryGetProperty("disturbance", out var statedNow) && statedNow.ValueKind == JsonValueKind.Object
+                ? ReadString(statedNow, "reason")?.Trim()
+                : null;
+            var disturbancesStored = await repository.GetDisturbanceEventsForDailyLogsAsync([log.Id], ct);
+            if (disturbancesStored.Any(d => !string.Equals(d.Reason, reasonNow, StringComparison.Ordinal)))
+            {
+                leftAsFirstDerived.Add("disturbance");
             }
         }
 
@@ -746,7 +779,9 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         // the phone's own count (`computedWaterVolume`, a typed day) is read only when he stated none. Each item carries the water
         // of ITS OWN row, exactly as stated: the items of one tank mix are one operation, so its water is read once per operation
         // and is never added up across its items, and a tank count is never multiplied into litres here (P4, P8).
-        var usedWaterLitres = StatedCarrierWaterLitres(input) ?? ReadDecimal(input, "computedWaterVolume");
+        var usedWaterLitres = IsPerTank(input)
+            ? null
+            : StatedCarrierWaterLitres(input) ?? ReadDecimal(input, "computedWaterVolume");
         var startedAt = nextOrdinal;
         var hasMix = input.TryGetProperty("mix", out var mix) && mix.ValueKind == JsonValueKind.Array;
         if (hasMix)
@@ -842,6 +877,11 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
             return null;
         }
 
+        if (IsPerTank(input))
+        {
+            return null;
+        }
+
         if (Norm(ReadString(input, "carrierMedium")) is { } medium && medium != "water")
         {
             return null;
@@ -851,6 +891,18 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
             ? volume
             : null;
     }
+
+    /// <summary>
+    /// Round 2 (CTO ruling 8, lane L1's contract) - when he gives the size of ONE tank and how many tanks, the row carries
+    /// <c>tankVolume</c>, <c>tankUnit</c> and <c>tankCount</c> and NO <c>carrierVolume</c>: <c>carrierVolume</c> is only ever a total
+    /// he actually said. One tank's size is not the water of the operation, and size x count is a number he did not say (P4).
+    /// There is no column for a per-tank size and a count, so for such a row the operation's water stays NULL: nothing is
+    /// multiplied, and the phone's own computed count is not read in its place. Both stated figures stay in the record's content.
+    /// (An earlier draft of the contract marked the same case with <c>carrierVolumeBasis: "perTank"</c>; it is still honoured.)
+    /// </summary>
+    private static bool IsPerTank(JsonElement input) =>
+        Norm(ReadString(input, "carrierVolumeBasis")) is "pertank" or "per_tank" or "per-tank"
+        || (ReadDecimal(input, "tankVolume") is not null && ReadDecimal(input, "carrierVolume") is null);
 
     /// <summary>The span itself the first time it is seen in one pass; <c>span#2</c>, <c>span#3</c>… for a later operation with the same span.</summary>
     private static string UniqueSpan(string span, Dictionary<string, int> seen)

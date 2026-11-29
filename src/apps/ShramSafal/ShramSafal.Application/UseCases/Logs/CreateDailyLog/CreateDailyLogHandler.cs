@@ -1319,6 +1319,14 @@ public sealed class CreateDailyLogHandler(
                 ct: ct,
                 // pilot lane PERM — a kind this person may not record is never derived (the part his phone left out stays out).
                 closedKinds: closedKinds);
+            // Round 2 (review H3) — the durable mark that this version's typed rows were derived. It is staged HERE, inside the
+            // side-car, so it is saved only if the derivation is: a version with no mark is one whose typed rows are still owed,
+            // and a resend of the same document re-runs them (ReviseLogContentHandler). Insert-only (ssf.audit_events).
+            await repository.AddAuditEventAsync(
+                Content.TypedLedgerMark.Derived(
+                    log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
+                    log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash),
+                ct);
         }
         // AI Intelligence Plan WP-2c (Track B) — confirm-time server-side
         // derivation of the typed ssf ledger. Parses the source AiJob's
@@ -1327,6 +1335,22 @@ public sealed class CreateDailyLogHandler(
         // (Fix F1 write-ordering) so it can never raise a transient 23505.
         else if (command.SourceAiJobId is { } && sourceJobForEvidence is not null)
         {
+            // Round 2 (review M3) — said, never silent. A phone that sends its own content never reaches this branch; one that
+            // reaches it either is 1.0.17 or older (expected, P11), was at the हजेरी door, or is a NEWER phone that sent no
+            // document: its own check withheld it, or the record held nothing but labour. For that last case the typed rows below
+            // come from the raw parse, not from what he saved, so it is logged as a warning with the app version to count it by.
+            if (command.CaptureScope != DailyLogCaptureScope.Labour)
+            {
+                var sendsContent = Content.TypedLedgerMark.AppSendsContent(command.ClientAppVersion);
+                logger.Log(
+                    sendsContent ? LogLevel.Warning : LogLevel.Information,
+                    "create_daily_log {LogId}: no content document stored (app {AppVersion}, sends content: {SendsContent}); typed ledger derived from parse job {AiJobId}, not from the saved record.",
+                    log.Id, command.ClientAppVersion, sendsContent, command.SourceAiJobId);
+                System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent(
+                    "typed_ledger.derived_from_job_without_content",
+                    tags: new System.Diagnostics.ActivityTagsCollection { ["app.sends_content"] = sendsContent }));
+            }
+
             // Labour V1 Task 6.3 — suppress ONLY the labour branch when this confirm
             // already carried structured labour[] (staged as canonical Phase-1 rows
             // above). Everything else in the blob — farm operations, inputs,

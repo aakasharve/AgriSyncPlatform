@@ -61,7 +61,7 @@ public sealed class CompleteJobCardHandler(
             .Select(li => li.ActivityType)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var hasMatchingActivity = dailyLog.Tasks
+        var hasMatchingActivity = dailyLog.LiveTasks // lane L2 (review B1): work a correction took out of the record proves nothing
             .Any(t => jobActivityTypes.Contains(t.ActivityType));
 
         if (!hasMatchingActivity)

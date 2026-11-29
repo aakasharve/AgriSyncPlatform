@@ -107,7 +107,10 @@ internal static class DtoMappingExtensions
             log.ModifiedAtUtc,
             log.Location?.ToDto(),
             log.LastVerificationStatus?.ToString(),
-            log.Tasks
+            // Lane L2 (review B1) — only the LIVE lines go down: a line a later version of the record's content superseded is
+            // history, and a phone that rebuilds the record from its lines (1.0.17, or any record with no content) must not
+            // show the work twice.
+            log.LiveTasks
                 .OrderBy(t => t.OccurredAtUtc)
                 .Select(ToDto)
                 .ToList(),

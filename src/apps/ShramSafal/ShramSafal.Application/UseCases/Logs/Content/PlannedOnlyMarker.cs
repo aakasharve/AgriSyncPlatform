@@ -14,7 +14,9 @@ namespace ShramSafal.Application.UseCases.Logs.Content;
 ///
 /// <para>Readers that skip a tagged item: <see cref="LogTaskProjection"/> (the done-work task line) and the DFES lens
 /// (what-happened coverage and the work-day test). The phone's mirror is <c>isPlannedOnly</c> in <c>workDoneProjection.ts</c> and
-/// <c>logTaskPayloads.ts</c>. <c>LedgerDerivationService</c> does not read <c>cropActivities</c> at all, so it needs nothing.</para>
+/// <c>logTaskPayloads.ts</c>. <c>LedgerDerivationService</c> does not read <c>cropActivities</c>; since lane L2 it skips a tagged <c>inputs</c>,
+/// <c>irrigation</c> or <c>machinery</c> row the same way, on every path (stored content, parse job, typed draft): work still to be
+/// done is never written to the typed ledger as work done.</para>
 /// </summary>
 public static class PlannedOnlyMarker
 {

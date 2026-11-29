@@ -1,0 +1,84 @@
+using System.Text.Json;
+using ShramSafal.Domain.Audit;
+using ShramSafal.Domain.Logs;
+
+namespace ShramSafal.Application.UseCases.Logs.Content;
+
+/// <summary>
+/// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND round 2, review H3; doctrine P1) — THE REPAIR PATH for the typed
+/// rows of a record with stored content.
+///
+/// <para>The typed rows are derived from the stored content in an isolated, best-effort step (Phase 2). When that step fails, the
+/// record and its content are already saved and the caller is answered "saved", so nothing would ever run it again. So every
+/// successful derivation leaves a MARK naming the content version it derived (<see cref="DerivedAction"/>, an insert-only audit
+/// row staged inside the isolated step, so it exists only if the rows do), and a failed one leaves <see cref="FailedAction"/>.
+/// A version with no <see cref="DerivedAction"/> mark is OWED, and the next time the same document arrives for the record
+/// (a resend, or any no-change save) the derivation is run again. A later revision re-derives everything in any case.</para>
+/// </summary>
+public static class TypedLedgerMark
+{
+    public const string DerivedAction = "TypedLedgerDerived";
+    public const string FailedAction = "TypedLedgerDerivationFailed";
+
+    /// <summary>The first app version that sends its own content document with a save.</summary>
+    private static readonly Version FirstContentVersion = new(1, 0, 18);
+
+    /// <summary>The mark for the record's CURRENT content version.</summary>
+    public static AuditEvent Derived(
+        DailyLog log, Guid actorUserId, string? actorRole, string? clientCommandId, string appVersion, string deviceId, string ipHash) =>
+        Mark(DerivedAction, log, actorUserId, actorRole, clientCommandId, appVersion, deviceId, ipHash, failure: null);
+
+    /// <summary>The mark that the derivation of the record's current version FAILED (it is owed).</summary>
+    public static AuditEvent Failed(
+        DailyLog log, Guid actorUserId, string? actorRole, string? clientCommandId, string appVersion, string deviceId, string ipHash,
+        Exception failure) =>
+        Mark(FailedAction, log, actorUserId, actorRole, clientCommandId, appVersion, deviceId, ipHash, failure.GetType().Name);
+
+    /// <summary>Are the typed rows of the record's current content version still owed, given the record's audit rows?</summary>
+    public static bool IsOwed(DailyLog log, IEnumerable<AuditEvent> auditRowsOfTheRecord)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(auditRowsOfTheRecord);
+        return !auditRowsOfTheRecord.Any(a => a.Action == DerivedAction && VersionOf(a) == log.ContentVersion);
+    }
+
+    /// <summary>Does this app version send a content document (1.0.18 and later)? An unreadable version says no.</summary>
+    public static bool AppSendsContent(string? clientAppVersion) =>
+        Version.TryParse(clientAppVersion?.Trim().Split('-', '+')[0], out var version) && version >= FirstContentVersion;
+
+    private static AuditEvent Mark(
+        string action, DailyLog log, Guid actorUserId, string? actorRole, string? clientCommandId, string appVersion,
+        string deviceId, string ipHash, string? failure) =>
+        AuditEventFactory.Create(
+            entityType: "DailyLog",
+            entityId: log.Id,
+            action: action,
+            actorUserId: actorUserId,
+            actorRole: actorRole ?? "unknown",
+            payload: new { logId = log.Id, contentVersion = log.ContentVersion, failure },
+            farmId: (Guid)log.FarmId,
+            clientCommandId: clientCommandId,
+            appVersion: appVersion,
+            deviceId: deviceId,
+            ipHash: ipHash,
+            sourceAiJobId: null);
+
+    private static int? VersionOf(AuditEvent mark)
+    {
+        try
+        {
+            using var payload = JsonDocument.Parse(mark.Payload);
+            return payload.RootElement.ValueKind == JsonValueKind.Object
+                && payload.RootElement.TryGetProperty("contentVersion", out var version)
+                && version.TryGetInt32(out var number)
+                    ? number
+                    : null;
+        }
+        catch (JsonException)
+        {
+            // A mark whose payload cannot be read marks nothing: the version stays owed. The trace says so.
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent("typed_ledger.mark_unreadable"));
+            return null;
+        }
+    }
+}

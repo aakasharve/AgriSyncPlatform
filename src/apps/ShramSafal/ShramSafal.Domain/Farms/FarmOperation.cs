@@ -73,4 +73,19 @@ public sealed class FarmOperation : Entity<Guid>
         SupersededByOperationId = newOperationId;
         ModifiedAtUtc = occurredAtUtc;
     }
+
+    /// <summary>
+    /// spec: plr-d10 lane L2 BIND (audit D4; doctrine P3) — RETIRED with no successor: a revision of the record this operation
+    /// was derived from no longer states it (the item was removed, or its words changed so its identity did). The row is kept,
+    /// marked not current; <see cref="SupersededByOperationId"/> stays NULL because nothing replaced it, and none is made up.
+    /// "Not current with no successor" therefore reads: retired by a revision of <see cref="SourceDailyLogId"/>, whose stored
+    /// content versions and <c>ContentRevised</c> audit row say what changed.
+    /// </summary>
+    public void Retire(DateTime occurredAtUtc)
+    {
+        if (!IsCurrentVersion)
+            throw new InvalidOperationException("Operation is already superseded.");
+        IsCurrentVersion = false;
+        ModifiedAtUtc = occurredAtUtc;
+    }
 }

@@ -20,10 +20,9 @@ public sealed record ProjectedTask(Guid TaskId, string ActivityType, string? Not
     /// </summary>
     public Guid RestatedTaskId { get; init; }
 
-    /// <summary>Whether <paramref name="line"/> reads exactly as this item's line would.</summary>
+    /// <summary>Whether <paramref name="line"/> reads as this item's line would (<see cref="LogTaskProjection.SameLine"/>).</summary>
     public bool ReadsAs(Domain.Logs.LogTask line) =>
-        string.Equals(line.ActivityType, ActivityType, StringComparison.Ordinal)
-        && string.Equals(line.Notes ?? string.Empty, Notes ?? string.Empty, StringComparison.Ordinal);
+        LogTaskProjection.SameLine(line.ActivityType, line.Notes, ActivityType, Notes);
 }
 
 /// <summary>
@@ -150,6 +149,38 @@ public static class LogTaskProjection
     /// <summary>The task id for an item: a UUIDv5 of (log, bucket, item id).</summary>
     public static Guid TaskIdFor(Guid dailyLogId, string bucket, string itemId) =>
         UuidV5(dailyLogId, $"{bucket}:{itemId}");
+
+    /// <summary>
+    /// Lane L2 round 2 (review M5) — do two task lines say the same thing? Exactly the same words; or, for a machinery line, the
+    /// same machine whatever its letter case, with the phone's "undefined" read as the server's "unknown". The phone writes
+    /// <c>Machinery ${event.type}</c> as the type arrived ("Machinery Tractor", "Machinery undefined"); the server writes the
+    /// canonical lower-case type and never "undefined". They are one line, and matching them is what keeps a record an older
+    /// phone made from getting a second machinery line the first time it is revised.
+    /// </summary>
+    public static bool SameLine(string? activityTypeA, string? notesA, string? activityTypeB, string? notesB)
+    {
+        if (!string.Equals(notesA ?? string.Empty, notesB ?? string.Empty, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return string.Equals(activityTypeA, activityTypeB, StringComparison.Ordinal)
+            || (MachineOf(activityTypeA) is { } a && MachineOf(activityTypeB) is { } b && string.Equals(a, b, StringComparison.Ordinal));
+    }
+
+    private const string MachineryPrefix = "Machinery ";
+
+    /// <summary>The machine a "Machinery X" line names, in one spelling; null for any other line.</summary>
+    private static string? MachineOf(string? activityType)
+    {
+        if (activityType is null || !activityType.StartsWith(MachineryPrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var machine = activityType[MachineryPrefix.Length..].Trim().ToLowerInvariant();
+        return machine is "undefined" or "null" or "" ? "unknown" : machine;
+    }
 
     /// <summary>Lane L2 — the id of an item's RESTATED line (see <see cref="ProjectedTask.RestatedTaskId"/>).</summary>
     public static Guid RestatedTaskIdFor(Guid dailyLogId, string bucket, string itemId, string activityType, string? notes) =>

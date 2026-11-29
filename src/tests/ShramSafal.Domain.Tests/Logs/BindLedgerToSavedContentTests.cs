@@ -33,7 +33,7 @@ namespace ShramSafal.Domain.Tests.Logs;
 /// </list>
 /// Every expectation is an exact value.
 /// </summary>
-public sealed class BindLedgerToSavedContentTests
+public sealed partial class BindLedgerToSavedContentTests
 {
     private static readonly Guid Owner = Guid.Parse("b1d00000-0000-0000-0000-000000000001");
     private static readonly Guid FarmGuid = Guid.Parse("b1d00000-0000-0000-0000-000000000002");
@@ -156,7 +156,7 @@ public sealed class BindLedgerToSavedContentTests
         sulphurOperation.IsCurrentVersion.Should().BeFalse();
         repo.CapturedInputItems.Where(i => i.OperationId == sulphurOperation.Id).Select(i => i.ProductName).Should().Equal("सल्फर");
         // Same words = the same identity = superseded BY its successor; new words = retired by the revision, no successor made up.
-        sulphurOperation.SupersededByOperationId.Should().Be(revisedItemId == "in-1" ? current[0].Id : Guid.Empty);
+        sulphurOperation.SupersededByOperationId.Should().Be(revisedItemId == "in-1" ? current[0].Id : null);
 
         // ONE live task line. The earlier line is still stored (P3) and is named superseded.
         var versions = (await repo.GetDailyLogContentVersionsAsync(LogGuid)).Select(v => v.DocumentJson).ToList();
@@ -166,8 +166,13 @@ public sealed class BindLedgerToSavedContentTests
         log.Tasks.Where(t => superseded.Contains(t.Id)).Select(t => t.ActivityType).Should().Equal("Spray सल्फर");
         repo.AuditEvents.Where(a => a.Action == "TaskSuperseded").Should().ContainSingle();
 
+        // The record itself states its live lines, and the ANSWER the phone gets carries only them (review B1).
+        log.LiveTasks.Select(t => t.ActivityType).Should().Equal("Spray मॅन्कोझेब");
+        result.Value!.Log.Tasks.Select(t => t.ActivityType).Should().Equal("Spray मॅन्कोझेब");
+        ShramSafal.Application.Contracts.Dtos.DtoMappingExtensions.ToDto(log).Tasks.Should().ContainSingle();
+
         // The day's done work counts one spray, not two.
-        using var dayRoot = JsonDocument.Parse(PersistedDayRootBuilder.Build(log, [], [], [], [], superseded)!);
+        using var dayRoot = JsonDocument.Parse(PersistedDayRootBuilder.Build(log, [], [], [], [])!);
         dayRoot.RootElement.GetProperty("cropActivities").EnumerateArray()
             .Select(a => a.GetProperty("title").GetString()).Should().Equal("Spray मॅन्कोझेब");
 
@@ -202,6 +207,7 @@ public sealed class BindLedgerToSavedContentTests
         var superseded = TaskLineSupersession.SupersededLineIds(LogGuid, log.Tasks, versions);
         log.Tasks.Should().HaveCount(2, "the unchanged item keeps its one line; no line is deleted");
         log.Tasks.Where(t => !superseded.Contains(t.Id)).Select(t => t.ActivityType).Should().Equal("Spray Sulphur");
+        log.LiveTasks.Select(t => t.ActivityType).Should().Equal("Spray Sulphur");
     }
 
     [Fact]

@@ -76,6 +76,29 @@ public sealed class CompleteJobCardHandlerTests
     }
 
     [Fact]
+    public async Task CompleteJobCard_WhenTheOnlyMatchingLineWasSupersededByACorrection_Returns_400()
+    {
+        // Lane L2 round 2 (review B1): the record once said "spray"; a correction took it out. The stored line stays (history),
+        // but it is not a LIVE line, so it proves nothing for the job card.
+        var job = BuildInProgressJobCard(); // job has "spray"
+        var log = BuildDailyLog(FarmId, PlotGuid, "spray");
+        var live = log.AddTask(Guid.NewGuid(), "harvesting", null, Now);
+        log.NoteSupersededTasks(log.Tasks.Where(t => t.Id != live.Id).Select(t => t.Id));
+        log.Tasks.Should().HaveCount(2);
+        log.LiveTasks.Select(t => t.ActivityType).Should().Equal("harvesting");
+        var handler = new CompleteJobCardHandler(new FakeRepo(job, log), new FixedClock(Now.AddHours(4)));
+
+        var result = await handler.HandleAsync(new CompleteJobCardCommand(
+            JobCardId: job.Id,
+            DailyLogId: log.Id,
+            CallerUserId: WorkerUserId,
+            ClientCommandId: null));
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Contain("JobCardActivityTypeMismatch");
+    }
+
+    [Fact]
     public async Task CompleteJobCard_ActivityTypeMismatch_Returns_400()
     {
         var job = BuildInProgressJobCard(); // job has "spray"

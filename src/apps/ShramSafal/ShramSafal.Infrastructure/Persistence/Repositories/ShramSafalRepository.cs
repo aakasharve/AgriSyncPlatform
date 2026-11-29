@@ -166,10 +166,108 @@ internal sealed class ShramSafalRepository(
 
     public async Task<DailyLog?> GetDailyLogByIdAsync(Guid dailyLogId, CancellationToken ct = default)
     {
-        return await db.DailyLogs
-            .Include(l => l.Tasks)
-            .Include(l => l.VerificationEvents)
-            .FirstOrDefaultAsync(l => l.Id == dailyLogId, ct);
+        return await WithLiveLinesAsync(
+            await db.DailyLogs
+                .Include(l => l.Tasks)
+                .Include(l => l.VerificationEvents)
+                .FirstOrDefaultAsync(l => l.Id == dailyLogId, ct),
+            ct);
+    }
+
+    // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND round 2, review B1) — LIVE TASK LINES, ONE RULE ──────
+    // A task line is never deleted or rewritten; a line a later version of its record's content no longer stands for is
+    // SUPERSEDED (TaskLineSupersession, read from the stored versions; insert-only, no UPDATE on ssf.log_tasks). This repository
+    // is the ONE place that rule is applied for every reader:
+    //   - every method that returns a DailyLog WITH its lines states the record's superseded lines on it (DailyLog.LiveTasks),
+    //     so the pull, the answers of create / revise / move, the day score, the practice-reason and job-card checks read live
+    //     lines only;
+    //   - the two methods that return bare lines (GetExecutedTasksByCropCycleIdAsync, GetLogTasksForFarmSinceAsync) return live
+    //     lines only, so compare, the schedule's done-lines, the attention board, compliance and planned-vs-done do too.
+    // Cost: nothing for a record that was never revised (content_version = 1); one read of the stored versions for the revised
+    // records of the set otherwise.
+
+    private async Task<DailyLog?> WithLiveLinesAsync(DailyLog? log, CancellationToken ct)
+    {
+        if (log is not null)
+        {
+            await StateLiveLinesAsync([log], ct);
+        }
+
+        return log;
+    }
+
+    private async Task<TLogs> WithLiveLinesAsync<TLogs>(TLogs logs, CancellationToken ct)
+        where TLogs : IReadOnlyCollection<DailyLog>
+    {
+        await StateLiveLinesAsync(logs, ct);
+        return logs;
+    }
+
+    private async Task StateLiveLinesAsync(IReadOnlyCollection<DailyLog> logs, CancellationToken ct)
+    {
+        var revised = logs.Where(l => l.ContentVersion > 1 && l.Tasks.Count > 0).ToList();
+        if (revised.Count == 0)
+        {
+            return;
+        }
+
+        var versions = await StoredDocumentsAsync(revised.Select(l => l.Id).ToList(), ct);
+        foreach (var log in revised)
+        {
+            log.NoteSupersededTasks(
+                Application.UseCases.Logs.Content.TaskLineSupersession.SupersededLineIds(
+                    log.Id, log.Tasks, versions.GetValueOrDefault(log.Id) ?? []));
+        }
+    }
+
+    /// <summary>Bare lines, live ones only (the same rule, for the readers that never load the record itself).</summary>
+    private async Task<List<LogTask>> OnlyLiveLinesAsync(List<LogTask> tasks, CancellationToken ct)
+    {
+        if (tasks.Count == 0)
+        {
+            return tasks;
+        }
+
+        var logIds = tasks.Select(t => t.DailyLogId).Distinct().ToList();
+        var revised = await db.DailyLogs
+            .AsNoTracking()
+            .Where(l => logIds.Contains(l.Id) && l.ContentVersion > 1)
+            .Select(l => l.Id)
+            .ToListAsync(ct);
+        if (revised.Count == 0)
+        {
+            return tasks;
+        }
+
+        var versions = await StoredDocumentsAsync(revised, ct);
+        var superseded = new HashSet<Guid>();
+        foreach (var linesOfOneLog in tasks.Where(t => revised.Contains(t.DailyLogId)).GroupBy(t => t.DailyLogId))
+        {
+            superseded.UnionWith(
+                Application.UseCases.Logs.Content.TaskLineSupersession.SupersededLineIds(
+                    linesOfOneLog.Key, linesOfOneLog, versions.GetValueOrDefault(linesOfOneLog.Key) ?? []));
+        }
+
+        return superseded.Count == 0 ? tasks : tasks.Where(t => !superseded.Contains(t.Id)).ToList();
+    }
+
+    /// <summary>
+    /// Every stored content document of each record, oldest first. Only a row whose <c>farm_id</c> is its record's own farm
+    /// counts (doctrine E4, as <see cref="NewestLegitimateContents"/>). Untracked: the rows are append-only.
+    /// </summary>
+    private async Task<Dictionary<Guid, List<string>>> StoredDocumentsAsync(IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct)
+    {
+        var ids = dailyLogIds as IList<Guid> ?? dailyLogIds.ToList();
+        var rows = await (
+                from content in db.DailyLogContents.AsNoTracking()
+                join log in db.DailyLogs.AsNoTracking() on content.DailyLogId equals log.Id
+                where ids.Contains(content.DailyLogId) && content.FarmId == log.FarmId
+                orderby content.ContentVersion
+                select new { content.DailyLogId, content.ContentVersion, content.DocumentJson })
+            .ToListAsync(ct);
+        return rows
+            .GroupBy(r => r.DailyLogId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(r => r.ContentVersion).Select(r => r.DocumentJson).ToList());
     }
 
     public async Task<DailyLog?> GetDailyLogForChangeAsync(Guid dailyLogId, CancellationToken ct = default)
@@ -195,10 +293,12 @@ internal sealed class ShramSafalRepository(
 
     public async Task<DailyLog?> GetDailyLogByIdempotencyKeyAsync(string idempotencyKey, CancellationToken ct = default)
     {
-        return await db.DailyLogs
-            .Include(l => l.Tasks)
-            .Include(l => l.VerificationEvents)
-            .FirstOrDefaultAsync(l => l.IdempotencyKey == idempotencyKey, ct);
+        return await WithLiveLinesAsync(
+            await db.DailyLogs
+                .Include(l => l.Tasks)
+                .Include(l => l.VerificationEvents)
+                .FirstOrDefaultAsync(l => l.IdempotencyKey == idempotencyKey, ct),
+            ct);
     }
 
     // spec: dfes-companion-2026-07-11 (wave-1.5) — see IShramSafalRepository for why the
@@ -741,13 +841,15 @@ internal sealed class ShramSafalRepository(
         Guid farmId, DateOnly localDate, CancellationToken ct = default)
     {
         var typedFarmId = new FarmId(farmId);
-        return await db.DailyLogs
-            .AsNoTracking()
-            .Include(l => l.Tasks)
-            .Include(l => l.VerificationEvents) // lane IT3a (D-46): the streak reads each record's confirmation
-            .Where(l => l.FarmId == typedFarmId && l.LogDate == localDate)
-            .OrderBy(l => l.Id)
-            .ToListAsync(ct);
+        return await WithLiveLinesAsync(
+            await db.DailyLogs
+                .AsNoTracking()
+                .Include(l => l.Tasks)
+                .Include(l => l.VerificationEvents) // lane IT3a (D-46): the streak reads each record's confirmation
+                .Where(l => l.FarmId == typedFarmId && l.LogDate == localDate)
+                .OrderBy(l => l.Id)
+                .ToListAsync(ct),
+            ct);
     }
 
     public async Task<IReadOnlyList<Domain.Farms.ObservationEvent>> GetObservationEventsForDailyLogsAsync(
@@ -1170,12 +1272,14 @@ internal sealed class ShramSafalRepository(
         {
             // Unknown cycle: nothing to attribute a plot-less log to. Behaviour
             // identical to Labour V1.
-            return await (
-                from task in db.LogTasks
-                join log in db.DailyLogs on task.DailyLogId equals log.Id
-                where log.CropCycleId == cropCycleId
-                select task)
-                .ToListAsync(ct);
+            return await OnlyLiveLinesAsync(
+                await (
+                    from task in db.LogTasks
+                    join log in db.DailyLogs on task.DailyLogId equals log.Id
+                    where log.CropCycleId == cropCycleId
+                    select task)
+                    .ToListAsync(ct),
+                ct);
         }
 
         var cycleFarmId = cycle.FarmId;
@@ -1183,7 +1287,7 @@ internal sealed class ShramSafalRepository(
         var cycleStart = cycle.StartDate;
         var cycleEnd = cycle.EndDate;
 
-        return await (
+        var executed = await (
             from task in db.LogTasks
             join log in db.DailyLogs on task.DailyLogId equals log.Id
             where
@@ -1198,6 +1302,7 @@ internal sealed class ShramSafalRepository(
                         || EF.Property<List<Guid>>(log, "_plotIds").Contains(cyclePlotId)))
             select task)
             .ToListAsync(ct);
+        return await OnlyLiveLinesAsync(executed, ct);
     }
 
     public async Task<List<CostEntry>> GetCostEntriesAsync(DateOnly? fromDate, DateOnly? toDate, CancellationToken ct = default)
@@ -1299,13 +1404,15 @@ internal sealed class ShramSafalRepository(
 
     public async Task<List<DailyLog>> GetDailyLogsChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default)
     {
-        return await db.DailyLogs
-            .AsNoTracking()
-            .Include(l => l.Tasks)
-            .Include(l => l.VerificationEvents)
-            .Where(l => l.ModifiedAtUtc > sinceUtc)
-            .OrderBy(l => l.ModifiedAtUtc)
-            .ToListAsync(ct);
+        return await WithLiveLinesAsync(
+            await db.DailyLogs
+                .AsNoTracking()
+                .Include(l => l.Tasks)
+                .Include(l => l.VerificationEvents)
+                .Where(l => l.ModifiedAtUtc > sinceUtc)
+                .OrderBy(l => l.ModifiedAtUtc)
+                .ToListAsync(ct),
+            ct);
     }
 
     public async Task<List<DailyLog>> GetDailyLogsChangedSinceAsync(IEnumerable<Guid> farmIds, DateTime sinceUtc, CancellationToken ct = default)
@@ -1313,13 +1420,15 @@ internal sealed class ShramSafalRepository(
         var ids = NormalizeFarmIds(farmIds);
         if (ids.Count == 0) return [];
 
-        return await db.DailyLogs
-            .AsNoTracking()
-            .Include(l => l.Tasks)
-            .Include(l => l.VerificationEvents)
-            .Where(l => ids.Contains((Guid)l.FarmId) && l.ModifiedAtUtc > sinceUtc)
-            .OrderBy(l => l.ModifiedAtUtc)
-            .ToListAsync(ct);
+        return await WithLiveLinesAsync(
+            await db.DailyLogs
+                .AsNoTracking()
+                .Include(l => l.Tasks)
+                .Include(l => l.VerificationEvents)
+                .Where(l => ids.Contains((Guid)l.FarmId) && l.ModifiedAtUtc > sinceUtc)
+                .OrderBy(l => l.ModifiedAtUtc)
+                .ToListAsync(ct),
+            ct);
     }
 
     public async Task<List<CostEntry>> GetCostEntriesChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default)
@@ -2134,12 +2243,14 @@ internal sealed class ShramSafalRepository(
     public async Task<IReadOnlyList<DailyLog>> GetDailyLogsWithTasksForFarmByIdsAsync(FarmId farmId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
     {
         if (ids.Count == 0) return [];
-        return await db.DailyLogs
-            .AsNoTracking()
-            .Where(l => l.FarmId == farmId && ids.Contains(l.Id))
-            .Include(l => l.Tasks)
-            .Include(l => l.VerificationEvents)
-            .ToListAsync(ct);
+        return await WithLiveLinesAsync(
+            await db.DailyLogs
+                .AsNoTracking()
+                .Where(l => l.FarmId == farmId && ids.Contains(l.Id))
+                .Include(l => l.Tasks)
+                .Include(l => l.VerificationEvents)
+                .ToListAsync(ct),
+            ct);
     }
 
     public async Task<List<PlannedActivity>> GetPlannedActivitiesForFarmSinceAsync(FarmId farmId, DateOnly sinceDate, CancellationToken ct = default)
@@ -2159,12 +2270,14 @@ internal sealed class ShramSafalRepository(
 
     public async Task<List<LogTask>> GetLogTasksForFarmSinceAsync(FarmId farmId, DateOnly sinceDate, CancellationToken ct = default)
     {
-        return await (
-            from task in db.LogTasks
-            join log in db.DailyLogs on task.DailyLogId equals log.Id
-            where log.FarmId == farmId && log.LogDate >= sinceDate
-            select task
-        ).ToListAsync(ct);
+        return await OnlyLiveLinesAsync(
+            await (
+                from task in db.LogTasks
+                join log in db.DailyLogs on task.DailyLogId equals log.Id
+                where log.FarmId == farmId && log.LogDate >= sinceDate
+                select task
+            ).ToListAsync(ct),
+            ct);
     }
 
     public async Task<List<Guid>> GetAllActiveFarmIdsAsync(CancellationToken ct = default)
@@ -3994,6 +4107,12 @@ internal sealed class ShramSafalRepository(
         var relational = db.Database.IsRelational();
         var ambient = relational ? db.Database.CurrentTransaction : null;
         const string savepoint = "ssf_revision_typed_ledger";
+        // What was already waiting to be saved when the work began is NOT the work's (the caller has flushed its own change
+        // before calling, so this is normally empty); only what the work itself stages is forgotten when it fails.
+        var pendingBefore = db.ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
 
         if (ambient is not null)
         {
@@ -4008,7 +4127,7 @@ internal sealed class ShramSafalRepository(
             catch (Exception ex)
             {
                 await ambient.RollbackToSavepointAsync(savepoint, ct);
-                ForgetTypedLedgerRows();
+                ForgetTheWork(pendingBefore);
                 return ex;
             }
         }
@@ -4026,7 +4145,7 @@ internal sealed class ShramSafalRepository(
             catch (Exception ex)
             {
                 await own.RollbackAsync(ct);
-                ForgetTypedLedgerRows();
+                ForgetTheWork(pendingBefore);
                 return ex;
             }
         }
@@ -4039,17 +4158,23 @@ internal sealed class ShramSafalRepository(
         }
         catch (Exception ex)
         {
-            ForgetTypedLedgerRows();
+            ForgetTheWork(pendingBefore);
             return ex;
         }
     }
 
-    /// <summary>Detaches every tracked typed-ledger row, whatever its state: after a rolled-back re-derivation none of them is true.</summary>
-    private void ForgetTypedLedgerRows()
+    /// <summary>
+    /// After a rolled-back re-derivation: detaches every tracked typed-ledger row, whatever its state (none of them is what the
+    /// database holds any more), and everything else the work staged and did not get to save (its "derived" mark above all: a
+    /// mark that outlived its rows would say a version was derived when it was not).
+    /// </summary>
+    private void ForgetTheWork(HashSet<object> pendingBefore)
     {
         foreach (var entry in db.ChangeTracker.Entries()
                      .Where(e => e.Entity is FarmOperation or ApplicationInputItem or IrrigationEntry or MachineryUsage
-                         or ObservationEvent or DisturbanceEvent)
+                             or ObservationEvent or DisturbanceEvent
+                         || (e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
+                             && !pendingBefore.Contains(e.Entity)))
                      .ToList())
         {
             entry.State = EntityState.Detached;

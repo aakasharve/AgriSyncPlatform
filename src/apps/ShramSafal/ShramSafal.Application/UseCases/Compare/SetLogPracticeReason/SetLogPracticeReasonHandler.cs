@@ -126,7 +126,7 @@ public sealed class SetLogPracticeReasonHandler(
         }
 
         // 5. Which item: a RECOGNISED task of this record, by the key तुलना shows (R12: never a not-recognised one).
-        var items = log.Tasks
+        var items = log.LiveTasks // lane L2 (review B1): a superseded line is not an item of the record any more
             .Select(t => CompareWorkKey.OfWords(t.ActivityType))
             .Where(k => k != CompareWorkKey.Unrecognised)
             .ToHashSet(StringComparer.Ordinal);
