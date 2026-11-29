@@ -129,7 +129,9 @@ export async function understandPlanSpeech(audio: AudioData, deps: PlanVoiceDeps
         const words = (result.rawTranscript ?? result.data.fullTranscript ?? '').trim();
         const title = task?.title.trim() ?? words;
         if (!title) return { ok: false, reason: 'failed' };
-        const spokenTimer = readSpokenTimer((result.data.plannedTasks?.[0] as Record<string, unknown> | undefined)?.spokenTimer);
+        // Round 3 (review L1): the timer of the SAME item the title came from - never a tagged item's; with no titled item, the first untagged one.
+        const timerItem = task ?? result.data.plannedTasks?.find(t => !isNotAReminder(t));
+        const spokenTimer = readSpokenTimer((timerItem as Record<string, unknown> | undefined)?.spokenTimer);
         return { ok: true, speech: { transcript: words || title, title, dueHint: task?.dueHint?.trim() || null, words, ...(spokenTimer ? { spokenTimer } : {}) } };
     } catch {
         return { ok: false, reason: isOffline() ? 'offline' : 'failed' };

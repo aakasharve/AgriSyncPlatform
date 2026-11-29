@@ -23,6 +23,7 @@ import {
     FarmOperator
 } from '../../types';
 import { sumLabourHeadcount } from '../../domain/logs/labourHeadcount';
+import { namesNoMachine, saidMachineWord } from '../../shared/names/machineWord';
 
 const calculateMachineryCost = (fuelCost: number, rentalCost: number): number => fuelCost + rentalCost;
 const calculateTotalDayCost = (labourCost: number, inputsCost: number, machineryCost: number): number =>
@@ -282,9 +283,12 @@ const generateMachinerySummary = (log: DailyLog): MachinerySummary => {
     log.machinery.forEach(event => {
         totalFuel += event.fuelCost || 0;
         totalRental += event.rentalCost || 0;
-        // Audit 29 Nov, lane L4a round 2: never the literal "unknown" - his own word for the machine when the type has none.
-        const machine = event.type && event.type !== 'unknown' ? event.type : event.implement;
-        if (machine) types.push(machine);
+        // Audit 29 Nov, lane L4a (round 3, review M5): a row whose type names no machine reads with the machine's own word when the
+        // one shared rule gives one (this screen is English); a row with NO word is listed exactly as before (P11: two machines of
+        // unknown type still read "2 machines").
+        const word = namesNoMachine(event.type) ? saidMachineWord(event, 'en') : '';
+        if (word) types.push(word);
+        else if (event.type) types.push(event.type);
     });
 
     const machineType = types.length > 1

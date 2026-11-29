@@ -2,14 +2,15 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Audit 29 Nov, lane L4a round 2 (CTO ruling: a bug fix) - a planned item the server tagged `taskWordsMissing` (he never said it) or
- * `saidAsDone` (he said the work was DONE) is never a planned row, on the result screen, the ring, the बदला rows or the receipt's
- * buckets. One exception: work he said was done that NO other row stands for is shown as work DONE (its title, his quote), in the
- * existing row shape - otherwise the sentence would show nothing. An untagged plan shows and counts exactly as before.
+ * Audit 29 Nov, lane L4a (round 2: a bug fix; round 3: CTO ruling, no exception) - a planned item the server tagged
+ * `taskWordsMissing` (he never said it) or `saidAsDone` (he said the work was DONE) is hidden everywhere and counted nowhere: no
+ * row of ANY kind on the result screen, nothing on the ring, no बदला row, no receipt bucket. The phone never draws a "done" row
+ * from a planned item, whether or not a done row exists beside it (the server writes the done-work row for work he said was done).
+ * An untagged plan shows and counts exactly as before.
  */
 import { describe, expect, it } from 'vitest';
 import type { AgriLogResponse, DailyLog } from '../../../../../domain/types/log.types';
-import { doneOnlyAsTask } from '../../../../../core/domain/helpers/plannedTaskTags';
+import { plannedTaskTagsOf } from '../../../../../core/domain/helpers/plannedTaskTags';
 import { dayCategoryStates } from '../../shramsathi/understandingRing/dayCategoryCoverage';
 import { deriveVisibleBucketsFromParseResult } from '../../../services/bucketDerivation';
 import { buildClosureReceipt } from '../../../services/closureReceiptProjection';
@@ -23,11 +24,12 @@ const log = (over: Record<string, unknown>): DailyLog => ({
     id: 'L1', date: DAY, cropActivities: [], irrigation: [], labour: [], inputs: [], machinery: [], activityExpenses: [], observations: [], plannedTasks: [],
     ...over,
 }) as unknown as DailyLog;
-const rows = (l: DailyLog, recording?: DailyLog[]) => partEntriesOf(l, 'mr', false, recording).map(e => [e.part, e.id, e.value, e.quote ?? null]);
+const rows = (l: DailyLog) => partEntriesOf(l, 'mr', false).map(e => [e.part, e.id, e.value, e.quote ?? null]);
 const ring = (logs: DailyLog[]) => { const s = dayCategoryStates(logs, DAY); return { work: s.work, water: s.water, reminders: s.reminders }; };
+const tapIds = (l: DailyLog) => tapRows(l, l, new Set(), 'mr').map(r => r.id);
 
 const INVENTED = task('t-inv', 'सुतळी खरेदी करणे', { taskWordsMissing: true });
-const DONE_WATER = task('t-done', 'पाणी देणे', { saidAsDone: true, sourceText: 'पाणी दिलं', provenanceVerified: true });
+const DONE_WATER = task('t-done', 'पाणी देणे', { saidAsDone: true });
 const REAL = task('t-real', 'खत टाकणे', { dueHint: 'उद्या' });
 const WATER_ROW = { id: 'w1', method: 'Drip', durationHours: 2, sourceText: 'नेहमीप्रमाणे पाणी दिलं', provenanceVerified: true };
 
@@ -39,73 +41,54 @@ describe('an invented task (taskWordsMissing)', () => {
         expect(plannedOnce(l).tasks).toEqual([]);
     });
 
-    it('is not counted: the ring has no reminder told, the receipt no tasks bucket, the बदला screen no row for it', () => {
+    it('is not counted: no reminder on the ring, no tasks bucket on the receipt, no बदला row', () => {
         expect(ring([l]).reminders).not.toBe('told');
         expect(toldParts([l], DAY).has('planned')).toBe(false);
         expect(buildClosureReceipt(l).buckets).toEqual(['workDone', 'expenses']); // the expense row's own, as before; no 'tasks'
-        expect(tapRows(l, l, new Set(), 'mr').map(r => r.id)).toEqual(['e1']);
+        expect(tapIds(l)).toEqual(['e1']);
     });
 
-    it('alone in a log it shows nothing at all, and is never work done', () => {
+    it('alone in a log it shows nothing at all and counts for nothing', () => {
         const only = log({ plannedTasks: [INVENTED] });
         expect(rows(only)).toEqual([]);
         expect(ring([only])).toEqual({ work: 'neutral', water: 'neutral', reminders: 'neutral' });
-        expect(doneOnlyAsTask(only)).toEqual([]);
+        expect(buildClosureReceipt(only).buckets).toEqual([]);
+        expect(tapIds(only)).toEqual([]);
     });
 });
 
-describe('a done task (saidAsDone) beside the row that stands for it', () => {
-    const l = log({ fullTranscript: 'नेहमीप्रमाणे पाणी दिलं', irrigation: [WATER_ROW], plannedTasks: [DONE_WATER] });
-
-    it('is not duplicated: the water row alone', () => {
+describe('a done task (saidAsDone) is hidden whether or not a done row exists', () => {
+    it('beside its water row: the water row alone, counted once as water', () => {
+        const l = log({ fullTranscript: 'नेहमीप्रमाणे पाणी दिलं', irrigation: [WATER_ROW], plannedTasks: [DONE_WATER] });
         expect(rows(l)).toEqual([['irrigation', 'w1', '2 तास', 'नेहमीप्रमाणे पाणी दिलं']]);
-        expect(doneOnlyAsTask(l)).toEqual([]);
-    });
-
-    it('counts once: water told, no work and no reminder from the task', () => {
         expect(ring([l])).toEqual({ work: 'neutral', water: 'told', reminders: 'missed' });
         expect(buildClosureReceipt(l).buckets).toEqual(['workDone', 'irrigation']);
+        expect(tapIds(l)).toEqual(['w1']);
     });
 
-    it('with no quote on the task, any done row stands for it (hidden, never doubled)', () => {
-        const bare = log({ irrigation: [WATER_ROW], plannedTasks: [task('t-done', 'पाणी देणे', { saidAsDone: true })] });
-        expect(rows(bare)).toEqual([['irrigation', 'w1', '2 तास', null]]);
-    });
-
-    it('the row may sit on ANOTHER log of the same recording (he named two plots): still not doubled', () => {
-        const primary = log({ id: 'A', fullTranscript: 'नेहमीप्रमाणे पाणी दिलं', plannedTasks: [DONE_WATER] });
-        const sibling = log({ id: 'B', irrigation: [WATER_ROW] });
-        expect(rows(primary, [primary, sibling])).toEqual([]);
-        expect(ring([primary, sibling])).toEqual({ work: 'neutral', water: 'told', reminders: 'missed' });
-    });
-});
-
-describe('a done task (saidAsDone) that no row stands for', () => {
-    const l = log({ fullTranscript: 'नेहमीप्रमाणे पाणी दिलं', plannedTasks: [DONE_WATER] });
-
-    it('is shown as work DONE with its title and his quote - never as planned work', () => {
-        expect(rows(l)).toEqual([['crop', 't-done', 'पाणी देणे', 'पाणी दिलं']]);
+    it('with NO done row beside it: still no row of any kind (never a "done" row drawn from a planned item), and nothing counted', () => {
+        const l = log({ fullTranscript: 'नेहमीप्रमाणे पाणी दिलं', plannedTasks: [{ ...DONE_WATER, sourceText: 'पाणी दिलं', provenanceVerified: true }] });
+        expect(rows(l)).toEqual([]);
         expect(plannedOnce(l).tasks).toEqual([]);
+        expect(ring([l])).toEqual({ work: 'neutral', water: 'neutral', reminders: 'neutral' });
+        expect(toldParts([l], DAY).size).toBe(0);
+        expect(buildClosureReceipt(l).buckets).toEqual([]);
+        expect(tapIds(l)).toEqual([]);
     });
 
-    it('counts as work told, not as a reminder', () => {
-        expect(ring([l])).toEqual({ work: 'told', water: 'neutral', reminders: 'missed' });
-        expect(toldParts([l], DAY).has('crop')).toBe(true);
-        expect(toldParts([l], DAY).has('planned')).toBe(false);
-        expect(buildClosureReceipt(l).buckets).toEqual(['workDone']);
-    });
-
-    it('beside OTHER work he did (a spray), it is still shown: the spray does not stand for the water', () => {
-        const mixed = log({
+    it('beside other work he did (a spray): the spray row alone', () => {
+        const l = log({
             fullTranscript: 'आज फवारणी केली आणि पाणी दिलं',
             cropActivities: [{ id: 'c1', title: 'फवारणी', sourceText: 'फवारणी केली', provenanceVerified: true }],
             plannedTasks: [DONE_WATER],
         });
-        expect(rows(mixed)).toEqual([['crop', 'c1', 'फवारणी', 'फवारणी केली'], ['crop', 't-done', 'पाणी देणे', 'पाणी दिलं']]);
+        expect(rows(l)).toEqual([['crop', 'c1', 'फवारणी', 'फवारणी केली']]);
+        expect(ring([l])).toEqual({ work: 'told', water: 'neutral', reminders: 'missed' });
     });
 
-    it('a cancelled one is not work', () => {
-        expect(rows(log({ plannedTasks: [{ ...DONE_WATER, status: 'cancelled' }] }))).toEqual([]);
+    it('only the two tags are carried from the answer onto the saved item - never its quote', () => {
+        expect(plannedTaskTagsOf({ title: 'पाणी देणे', saidAsDone: true, sourceText: 'पाणी दिलं', provenanceVerified: true })).toEqual({ saidAsDone: true });
+        expect(plannedTaskTagsOf({ title: 'x', taskWordsMissing: true, sourceText: 's' })).toEqual({ taskWordsMissing: true });
     });
 });
 
@@ -130,21 +113,19 @@ describe('an untagged plan shows and counts exactly as before', () => {
         const all = log({ fullTranscript: 'नेहमीप्रमाणे पाणी दिलं उद्या खत टाकायचं आहे', irrigation: [WATER_ROW], plannedTasks: [DONE_WATER, INVENTED, REAL] });
         expect(rows(all)).toEqual([['irrigation', 'w1', '2 तास', 'नेहमीप्रमाणे पाणी दिलं'], ['planned', 't-real', 'खत टाकणे', null]]);
         expect(ring([all])).toEqual({ work: 'neutral', water: 'told', reminders: 'told' });
+        expect(tapIds(all)).toEqual(['w1', 't-real']);
     });
 });
 
 describe('the parse-shaped bucket rule (an answer before it is a log)', () => {
-    const answer = (plannedTasks: unknown[], extra: Record<string, unknown> = {}) => ({
+    const answer = (plannedTasks: unknown[]) => ({
         summary: '', dayOutcome: 'WORK_RECORDED', cropActivities: [], irrigation: [], labour: [], inputs: [], machinery: [], activityExpenses: [], missingSegments: [],
-        plannedTasks, ...extra,
+        plannedTasks,
     }) as unknown as AgriLogResponse;
 
-    it('an invented task alone: no bucket; a real plan: as before', () => {
+    it('a tagged task alone (invented or done): no bucket; a real plan: as before', () => {
         expect(deriveVisibleBucketsFromParseResult(answer([INVENTED]))).toEqual([]);
+        expect(deriveVisibleBucketsFromParseResult(answer([DONE_WATER]))).toEqual([]);
         expect(deriveVisibleBucketsFromParseResult(answer([REAL]))).toEqual(['workDone', 'tasks']);
-    });
-
-    it('a done task alone is work done, never a task', () => {
-        expect(deriveVisibleBucketsFromParseResult(answer([DONE_WATER]))).toEqual(['workDone']);
     });
 });

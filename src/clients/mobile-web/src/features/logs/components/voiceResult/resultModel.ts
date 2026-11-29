@@ -37,7 +37,8 @@ import { productBoxesOf, withoutTaskPrefix, type ProductBox } from './productMod
 import { workTypeNameIn } from '../../../../shared/names/namesIn';
 import { ruleWithheldCopy } from '../../../../i18n/ruleWithheldTranslations';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
-import { doneOnlyAsTask, reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
+import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
+import { saidMachineWord } from '../../../../shared/names/machineWord';
 
 export type PartKey = 'crop' | 'labour' | 'irrigation' | 'inputs' | 'expense' | 'machinery' | 'observation' | 'planned';
 
@@ -307,7 +308,7 @@ export function plannedOnce(log: DailyLog): { observations: ObservationNote[]; t
     (log.plannedTasks ?? []).forEach(t => { if (t.sourceObservationId && noteIds.has(t.sourceObservationId)) noteHas(t.sourceObservationId, t.title); });
     // A task made FROM one of this log's notes is that note (or that note's own task): the note stands for it.
     // A cancelled task is not something he plans to do (the ring does not count it either).
-    // Audit 29 Nov, lane L4a round 2: an item tagged "said as done" / "not in his words" is not planned work - never a row here.
+    // Audit 29 Nov, lane L4a: an item tagged "said as done" / "not in his words" is not planned work - never a row here, of any kind.
     const tasks = reminderTasksOf(log.plannedTasks).filter(task => task.status !== 'cancelled' && !(task.sourceObservationId && noteIds.has(task.sourceObservationId))
         && !(task.sourceType !== 'manual' && task.sourceType !== 'schedule' && sameWork.has(clean(task.title))));
     const titles = new Set(tasks.map(task => clean(task.title)).filter(Boolean));
@@ -328,7 +329,7 @@ export function plannedOnce(log: DailyLog): { observations: ObservationNote[]; t
  * Everything understood from ONE log, part by part, in the parts' order — its words in `language` (spec I18: Marathi
  * mode Marathi only, English mode English only; his own quoted words stay as he said them).
  */
-export function partEntriesOf(log: DailyLog, language: string | null | undefined = 'mr', nativeDigits = false, recording: readonly DailyLog[] = [log]): PartEntry[] {
+export function partEntriesOf(log: DailyLog, language: string | null | undefined = 'mr', nativeDigits = false): PartEntry[] {
     const lang = language === 'en' ? 'en' : 'mr';
     // IT-D2 (founder D-123b): only the result screen asks for Devanagari digits; every other reader of this model keeps what it had.
     const num: Numeral = nativeDigits && lang === 'mr' ? devanagariNumeral : asRecorded;
@@ -360,9 +361,6 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         workIn(lang, a.title, ...(a.workTypes ?? [])) || firstIn(lang, a.title, a.workTypes?.filter(Boolean).join(', ')),
         inLang(a.notes),
     )));
-    // Audit 29 Nov, lane L4a round 2: work he said was DONE that the answer filed only as a planned item, and that no other row
-    // of the recording stands for, is shown as work done (its title, his quote) - the same row shape as any other work.
-    doneOnlyAsTask(log, recording).forEach((task, i) => add('crop', (log.cropActivities ?? []).length + i, task, inLang(task.title)));
     (log.labour ?? []).forEach((e, i) => {
         add('labour', i, e, labourValue(e, lang, num));
         addCost('labour', i, e, '', labourMoney(e, lang, num));
@@ -386,9 +384,8 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
     (log.activityExpenses ?? []).forEach((e, i) => add('expense', i, e, join(inLang(e.reason), rupees(e.totalAmount, '', num))));
     // Audit 29 Nov, lane L4a (finding D14): the app's name for a machine type it knows, as before; for a row whose type is missing
     // or has no name here ("unknown", a hand pump), HIS word for the machine (`implement`), else the server's fuller word (`machineKind`).
-    const said = saidIn(lang);
-    const kindWord = (kind: string | undefined): string => (kind && !['other', 'unknown'].includes(kind.trim().toLowerCase()) ? said(kind) : '');
-    const machineName = (e: DailyLog['machinery'][number]): string => u.machine[e.type] ?? (said(e.implement) || kindWord(e.machineKind));
+    // Round 3 (review M4): that word comes from the one shared rule (`saidMachineWord`).
+    const machineName = (e: DailyLog['machinery'][number]): string => u.machine[e.type] ?? saidMachineWord(e, lang);
     (log.machinery ?? []).forEach((e, i) => {
         add('machinery', i, e, join(machineName(e), positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
         addCost('machinery', i, e, machineName(e), join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
@@ -565,7 +562,7 @@ export const recordingOf = (all: readonly DailyLog[], deps: WhoDeps): RecordingV
         wordsWithheld: all.some(l => l.wordsWithheldForMoney === true),
         byForm: all.every(l => l.meta?.provenance?.source === 'manual'),
         transcript: clean(log.fullTranscript),
-        entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits, all)),
+        entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits)),
         blockers: all.flatMap(l => blockersOf(l, deps.language)),
     };
 };

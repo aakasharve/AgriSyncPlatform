@@ -2,7 +2,7 @@ import { AgriLogResponse } from '../../../types';
 import { EditableLogBucketId, VisibleBucketId } from '../../../domain/ai/BucketId';
 import { isCompletedIrrigationEvent } from './irrigationCompletion';
 import { buildWorkDoneProjection } from './workDoneProjection';
-import { doneOnlyAsTask, reminderTasksOf } from '../../../core/domain/helpers/plannedTaskTags';
+import { reminderTasksOf } from '../../../core/domain/helpers/plannedTaskTags';
 
 function hasItems<T>(items?: T[] | null): boolean {
     return Array.isArray(items) && items.length > 0;
@@ -24,9 +24,8 @@ export function deriveVisibleBucketsFromParseResult(log: AgriLogResponse): Visib
     const buckets: VisibleBucketId[] = [];
     const hasWorkDone = buildWorkDoneProjection(log).length > 0
         || Boolean(log.disturbance)
-        // Audit 29 Nov, lane L4a round 2: a tagged planned item is not planned work; a "said as done" one that no row stands for is work done.
+        // Audit 29 Nov, lane L4a: a tagged planned item ("said as done" / "not in his words") is not planned work and counts for nothing.
         || hasItems(reminderTasksOf(log.plannedTasks))
-        || hasItems(doneOnlyAsTask(log))
         || hasItems(log.observations);
 
     if (hasWorkDone) buckets.push('workDone');

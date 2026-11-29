@@ -54,7 +54,7 @@ export const ClipGlanceSheet: React.FC<GlanceProps> = ({ entry, recording, clip,
     const logs = recording && recording.length > 0 ? recording : entry.log ? [entry.log] : [];
     const said = primaryOf(logs)?.fullTranscript?.trim() ?? '';
     // Lane IT-D2 (founder D-123b): this sheet writes its numbers and times in Devanagari digits in Marathi mode.
-    const entries = logs.flatMap(l => partEntriesOf(l, language, true, logs));
+    const entries = logs.flatMap(l => partEntriesOf(l, language, true));
     const blockers: BlockerEntry[] = logs.flatMap(l => blockersOf(l, language));
     const words = said ? markTranscript(said, entries) : [];
     const confirmed = logs.length > 0 && logs.every(isConfirmed);

@@ -86,6 +86,23 @@ describe('online: the log\'s own parse', () => {
             .toEqual({ ok: true, speech: { transcript: 'युरिया टाकायचा', title: 'युरिया टाकणे', dueHint: null, words: 'युरिया टाकायचा' } });
     });
 
+    it('lane L4a round 3 (L1): the spoken timer is read from the item the title came from - never from a tagged item', async () => {
+        const item = (title: string, extra: Record<string, unknown> = {}) => ({ title, dueHint: null, category: 'general', sourceText: 's', systemInterpretation: 'i', ...extra });
+        const timer = (heardWords: string) => ({ kind: 'day', fromDay: 9, heardWords, provenance: 'spoken' });
+        post.mockResolvedValueOnce(answer(parsedLog([
+            item('सुतळी खरेदी करणे', { taskWordsMissing: true, spokenTimer: timer('चुकीचा') }),
+            item('खत टाकणे', { spokenTimer: timer('दहाव्या दिवशी') }),
+        ], 'दहाव्या दिवशी खत टाकायचं')));
+        expect(await understandPlanSpeech(AUDIO, { crops: CROPS, profile: PROFILE })).toEqual({
+            ok: true,
+            speech: { transcript: 'दहाव्या दिवशी खत टाकायचं', title: 'खत टाकणे', dueHint: null, words: 'दहाव्या दिवशी खत टाकायचं', spokenTimer: { kind: 'day', fromDay: 9, heardWords: 'दहाव्या दिवशी' } },
+        });
+        // Only a tagged item: its timer is not his plan either.
+        post.mockResolvedValueOnce(answer(parsedLog([item('पाणी देणे', { saidAsDone: true, spokenTimer: timer('चुकीचा') })], 'पाणी दिलं')));
+        const none = await understandPlanSpeech(AUDIO, { crops: CROPS, profile: PROFILE });
+        expect(none).toEqual({ ok: true, speech: { transcript: 'पाणी दिलं', title: 'पाणी दिलं', dueHint: null, words: 'पाणी दिलं' } });
+    });
+
     it('a failing call is "failed", and keeps nothing queued', async () => {
         post.mockRejectedValue(new Error('Request failed with status code 500'));
         expect(await understandPlanSpeech(AUDIO, { crops: CROPS, profile: PROFILE })).toEqual({ ok: false, reason: 'failed' });
