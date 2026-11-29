@@ -41,6 +41,8 @@ export const LOG_DETAIL_KEYS = [
 
 const FARM_GLOBAL_ID = 'FARM_GLOBAL';
 const MACHINE_TYPES = new Set(['tractor', 'tiller', 'harvester', 'drone', 'sprayer', 'unknown']);
+/** Words a "Machinery ..." line carries when NO machine was named: the phone's template for a missing type, and the server's stand-ins. */
+const NO_MACHINE_WORD = new Set(['undefined', 'null', 'other']);
 
 /** The exact labels `buildTaskPayloads` writes, and nothing looser. */
 const TASK_LABEL = {
@@ -144,10 +146,15 @@ export function detailsFromTasks(
         // "Machinery {type}" — the phone writes `Machinery ${event.type}`.
         if (activityType.startsWith(TASK_LABEL.machineryPrefix)) {
             const said = activityType.slice(TASK_LABEL.machineryPrefix.length).trim();
+            const kind = said.toLowerCase();
             details.machinery.push({
                 id: task.id,
                 // The enum's own "not known" members, never a guessed machine or owner.
-                type: (MACHINE_TYPES.has(said) ? said : 'unknown') as DailyLog['machinery'][number]['type'],
+                // Audit 29 Nov, lane L4a (finding D14): the server now writes the type in lower case, so the match is on the
+                // lower-cased word; and a word that is not one of the six kinds ("Machinery blower", "Machinery पंप") is kept
+                // as the machine's own word (`implement`) instead of being dropped - never a guessed type.
+                type: (MACHINE_TYPES.has(kind) ? kind : 'unknown') as DailyLog['machinery'][number]['type'],
+                ...(!MACHINE_TYPES.has(kind) && !NO_MACHINE_WORD.has(kind) && said.length > 0 && { implement: said }),
                 ownership: 'unknown',
                 ...(notes !== undefined && { notes }),
             });

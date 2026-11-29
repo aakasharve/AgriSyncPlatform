@@ -10,6 +10,7 @@
 // The types below are structural subsets of the app's DailyLog (domain/types/log.types.ts), so the app's own
 // DailyLog[] can be passed straight in without this file importing from the app.
 import type { CategoryId, NodeState } from './categories';
+import { reminderTasksOf } from '../../../../../core/domain/helpers/plannedTaskTags';
 
 interface Verifiable { provenanceVerified?: boolean }
 interface WithIssue extends Verifiable { issue?: unknown }
@@ -75,7 +76,8 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
   const mach = ok(logs.flatMap((l) => l.machinery ?? []));
   const exp = ok(logs.flatMap((l) => l.activityExpenses ?? []));
   const obs = ok(logs.flatMap((l) => l.observations ?? []));
-  const tasks = ok(logs.flatMap((l) => l.plannedTasks ?? [])).filter((t) => t.status !== 'cancelled');
+  // Audit 29 Nov, lane L4a: an item tagged "said as done" / "not in his words" is not planned work, so it is counted nowhere.
+  const tasks = ok(logs.flatMap((l) => reminderTasksOf(l.plannedTasks))).filter((t) => t.status !== 'cancelled');
 
   const planned = x.plannedCategories ?? new Set<PlannedCategory>();
   const invites = new Set(x.inviteOnWorkDay ?? DEFAULT_INVITES);

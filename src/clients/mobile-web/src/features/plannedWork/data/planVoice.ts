@@ -25,6 +25,7 @@ import type { VoiceParserPort } from '../../../application/ports';
 import { BackendAiClient } from '../../../infrastructure/ai/BackendAiClient';
 import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_NOT_KEPT_MESSAGE, OFFLINE_SAVED_MESSAGE, setOfflineVoiceQueueGate } from '../../../infrastructure/ai/offlineVoiceQueue';
 import { mayKeepOffline } from '../../../core/speak/speakFlow';
+import { isNotAReminder } from '../../../core/domain/helpers/plannedTaskTags';
 
 /**
  * Slice 16 (F215): the timer the SERVER read from his own words (a deterministic reader, no model), riding inside the ONE planned-work item. A work holds
@@ -123,11 +124,14 @@ export async function understandPlanSpeech(audio: AudioData, deps: PlanVoiceDeps
         if (!result.success || !result.data) {
             return { ok: false, reason: (result.error && NOT_KEPT.has(result.error)) || isOffline() ? 'offline' : 'failed' };
         }
-        const task = result.data.plannedTasks?.find(t => typeof t?.title === 'string' && t.title.trim().length > 0);
+        // Audit 29 Nov, lane L4a: a title the server tagged as not his plan (said as done / not in his words) is not used; his own words are.
+        const task = result.data.plannedTasks?.find(t => typeof t?.title === 'string' && t.title.trim().length > 0 && !isNotAReminder(t));
         const words = (result.rawTranscript ?? result.data.fullTranscript ?? '').trim();
         const title = task?.title.trim() ?? words;
         if (!title) return { ok: false, reason: 'failed' };
-        const spokenTimer = readSpokenTimer((result.data.plannedTasks?.[0] as Record<string, unknown> | undefined)?.spokenTimer);
+        // Round 3 (review L1): the timer of the SAME item the title came from - never a tagged item's; with no titled item, the first untagged one.
+        const timerItem = task ?? result.data.plannedTasks?.find(t => !isNotAReminder(t));
+        const spokenTimer = readSpokenTimer((timerItem as Record<string, unknown> | undefined)?.spokenTimer);
         return { ok: true, speech: { transcript: words || title, title, dueHint: task?.dueHint?.trim() || null, words, ...(spokenTimer ? { spokenTimer } : {}) } };
     } catch {
         return { ok: false, reason: isOffline() ? 'offline' : 'failed' };

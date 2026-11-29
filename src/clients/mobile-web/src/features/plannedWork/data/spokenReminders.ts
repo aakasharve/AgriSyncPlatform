@@ -8,11 +8,13 @@
  * cases pins both sides (`sync-contract/tests/fixtures/planned-work-projection.json`).
  *
  *   - An item is a reminder while it is open (status not done / cancelled), is not schedule work, and has words (title, else description).
+ *   - An item the server tagged `saidAsDone` or `taskWordsMissing` is never a reminder (audit 29 Nov, lane L4a).
  *   - It carries only a short title (cut at the cap, on a word boundary) and a day from a CLEAR cue (`resolveDueDate`, from the log's day).
  *     A date the phone wrote on the item is not a cue (D-29). Never the transcript, source text or interpretation (D-31).
  *   - Its id is `spokenTaskId(log, item.id)`.
  */
 import { resolveDueDate } from '../../../core/domain/dueDateResolver';
+import { isNotAReminder } from '../../../core/domain/helpers/plannedTaskTags';
 import { spokenTaskId } from './plannedWorkIds';
 
 /** `PlannedWork.MaxTitle`. */
@@ -62,6 +64,9 @@ export function projectSpokenReminders(dailyLogId: string, logDay: string, conte
         if (status === 'done' || status === 'cancelled') continue;
         const sourceType = text(item, 'sourceType');
         if (sourceType === 'schedule') continue;
+        // Audit 29 Nov, lane L4a (the server's `PlannedWorkProjection.IsSaidAsDone` / `IsTaskWordsMissing`): work he said was done,
+        // or a task that is not in his words, is never a reminder.
+        if (isNotAReminder(item)) continue;
         const title = words(text(item, 'title')) ?? words(text(item, 'description'));
         if (title === null) continue;
         const plot = text(item, 'plotId');

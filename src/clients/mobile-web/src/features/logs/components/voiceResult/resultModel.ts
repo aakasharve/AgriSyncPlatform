@@ -37,6 +37,8 @@ import { productBoxesOf, withoutTaskPrefix, type ProductBox } from './productMod
 import { workTypeNameIn } from '../../../../shared/names/namesIn';
 import { ruleWithheldCopy } from '../../../../i18n/ruleWithheldTranslations';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
+import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
+import { saidMachineWord } from '../../../../shared/names/machineWord';
 
 export type PartKey = 'crop' | 'labour' | 'irrigation' | 'inputs' | 'expense' | 'machinery' | 'observation' | 'planned';
 
@@ -306,7 +308,8 @@ export function plannedOnce(log: DailyLog): { observations: ObservationNote[]; t
     (log.plannedTasks ?? []).forEach(t => { if (t.sourceObservationId && noteIds.has(t.sourceObservationId)) noteHas(t.sourceObservationId, t.title); });
     // A task made FROM one of this log's notes is that note (or that note's own task): the note stands for it.
     // A cancelled task is not something he plans to do (the ring does not count it either).
-    const tasks = (log.plannedTasks ?? []).filter(task => task.status !== 'cancelled' && !(task.sourceObservationId && noteIds.has(task.sourceObservationId))
+    // Audit 29 Nov, lane L4a: an item tagged "said as done" / "not in his words" is not planned work - never a row here, of any kind.
+    const tasks = reminderTasksOf(log.plannedTasks).filter(task => task.status !== 'cancelled' && !(task.sourceObservationId && noteIds.has(task.sourceObservationId))
         && !(task.sourceType !== 'manual' && task.sourceType !== 'schedule' && sameWork.has(clean(task.title))));
     const titles = new Set(tasks.map(task => clean(task.title)).filter(Boolean));
     const observations = notes.filter(o => o.noteType !== 'reminder'
@@ -379,9 +382,13 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         addCost('inputs', i, e, what, rupees(e.cost, '', num));
     });
     (log.activityExpenses ?? []).forEach((e, i) => add('expense', i, e, join(inLang(e.reason), rupees(e.totalAmount, '', num))));
+    // Audit 29 Nov, lane L4a (finding D14): the app's name for a machine type it knows, as before; for a row whose type is missing
+    // or has no name here ("unknown", a hand pump), HIS word for the machine (`implement`), else the server's fuller word (`machineKind`).
+    // Round 3 (review M4): that word comes from the one shared rule (`saidMachineWord`).
+    const machineName = (e: DailyLog['machinery'][number]): string => u.machine[e.type] ?? saidMachineWord(e, lang);
     (log.machinery ?? []).forEach((e, i) => {
-        add('machinery', i, e, join(u.machine[e.type], positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
-        addCost('machinery', i, e, u.machine[e.type] ?? '', join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
+        add('machinery', i, e, join(machineName(e), positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
+        addCost('machinery', i, e, machineName(e), join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
     });
     // A day total he typed on the form (no voice behind it): shown as typed, under its approved name.
     if (positive(log.manualTotalCost)) costs.push({ id: `${log.id}:manualTotal`, logId: log.id, part: 'expense', value: `${u.dayTotal} ${rupees(log.manualTotalCost, '', num)}`, verified: true });

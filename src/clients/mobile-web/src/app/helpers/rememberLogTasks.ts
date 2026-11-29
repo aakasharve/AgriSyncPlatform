@@ -13,6 +13,7 @@
 import type React from 'react';
 import type { DailyLog, PlannedTask } from '../../types';
 import { mirrorSpokenReminders } from '../../features/plannedWork/data/spokenMirror';
+import { reminderTasksOf } from '../../core/domain/helpers/plannedTaskTags';
 
 const mergeUniqueTasks = (existing: PlannedTask[], incoming: PlannedTask[]): PlannedTask[] => {
     if (incoming.length === 0) return existing;
@@ -28,7 +29,8 @@ export function rememberLogTasks(
     logs: readonly DailyLog[],
 ): void {
     if (isDemoMode) {
-        const tasks = logs.flatMap(log => log.plannedTasks || []);
+        // Audit 29 Nov, lane L4a: an item tagged "said as done" / "not in his words" is no to-do, here as on the server.
+        const tasks = logs.flatMap(log => reminderTasksOf(log.plannedTasks));
         if (tasks.length > 0) setPlannedTasks(prev => mergeUniqueTasks(prev, tasks));
         return;
     }

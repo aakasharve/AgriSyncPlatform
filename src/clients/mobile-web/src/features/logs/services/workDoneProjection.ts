@@ -7,6 +7,7 @@ import {
     MachineryEvent,
 } from '../../../types';
 import { isCompletedIrrigationEvent } from './irrigationCompletion';
+import { namesNoMachine, saidMachineWord } from '../../../shared/names/machineWord';
 
 export type WorkDoneSourceBucketId =
     | 'cropActivities'
@@ -189,7 +190,9 @@ export function buildWorkDoneProjection(log: WorkDoneProjectionInput, L: WorkDon
             id: `machinery:${machine.id || index}`,
             sourceBucket: 'machinery',
             sourceId: machine.id,
-            title: L.machineUsed(machine.type),
+            // Audit 29 Nov, lane L4a: never "unknown used" - the machine's own word by the one shared rule when the type names none
+            // (these labels are English, so the English reading of the rule), else the label's own "Machine".
+            title: L.machineUsed(namesNoMachine(machine.type) ? saidMachineWord(machine, 'en') || undefined : machine.type),
             detail: joinDetail([
                 machine.hoursUsed !== undefined ? L.hours(machine.hoursUsed) : undefined,
                 L.value(machine.ownership),

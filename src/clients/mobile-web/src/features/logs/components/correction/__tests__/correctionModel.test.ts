@@ -132,6 +132,34 @@ describe('the merge rule — a bucket he mentions is replaced, the rest stays', 
         expect(notes.some(o => o.textRaw === 'उद्या फवारणी' && (o.tags ?? []).includes('planned_task'))).toBe(true);
     });
 
+    it('audit 29 Nov, lane L4a round 3 (H5): an answer holding ONLY a tagged planned item leaves the real plans and their reminder notes alone', () => {
+        const log = entry({
+            plannedTasks: [{ id: 't-old', title: 'उद्या खत', status: 'pending', priority: 'normal', sourceType: 'ai_extracted', createdAt: '' } as never],
+            observations: [
+                { id: 'o-mine', plotId: 'g1', dateKey: '2026-10-25', timestamp: '', textRaw: 'पानं पिवळी', noteType: 'observation', severity: 'normal', source: 'voice' },
+                { id: 'o-mirror', plotId: 'g1', dateKey: '2026-10-25', timestamp: '', textRaw: 'उद्या खत', noteType: 'reminder', severity: 'normal', source: 'voice', tags: ['planned_task'] },
+            ],
+        });
+        const tagged = (extra: Record<string, unknown>) => draft({ plannedTasks: [{ title: 'पाणी देणे', category: 'general', sourceText: 'पाणी दिलं', systemInterpretation: '', ...extra }] });
+        for (const d of [tagged({ saidAsDone: true }), tagged({ taskWordsMissing: true })]) {
+            const m = merge(log, d);
+            expect(m.replaced).toEqual([]);
+            expect(m.after.plannedTasks).toEqual(log.plannedTasks);
+            expect(m.after.observations).toEqual(log.observations);
+            expect(saysAnything(d)).toBe(false);
+        }
+        // A tagged item beside a real plan: the real plan is a change, as before (the tagged one rides along, hidden).
+        const mixed = merge(log, draft({ plannedTasks: [
+            { title: 'पाणी देणे', category: 'general', sourceText: 'पाणी दिलं', systemInterpretation: '', saidAsDone: true },
+            { title: 'उद्या फवारणी', category: 'general', sourceText: 'उद्या फवारणी', systemInterpretation: '' },
+        ] }));
+        expect(mixed.replaced).toEqual(['plannedTasks', 'observations']);
+        expect(mixed.after.plannedTasks?.map(t => [t.title, t.saidAsDone])).toEqual([['पाणी देणे', true], ['उद्या फवारणी', undefined]]);
+        expect((mixed.after.observations ?? []).filter(o => o.noteType === 'reminder').map(o => o.textRaw)).toEqual(['उद्या फवारणी']);
+        // A false tag is no tag: the answer is a change, as before.
+        expect(merge(log, tagged({ saidAsDone: false, taskWordsMissing: false })).replaced).toEqual(['plannedTasks', 'observations']);
+    });
+
     it('B003: a new observation said keeps the entry\'s stoppage note and reminder; the before/after shows only what changed', () => {
         const note = (id: string, noteType: 'issue' | 'observation' | 'reminder', textRaw: string) =>
             ({ id, plotId: 'g1', dateKey: '2026-10-25', timestamp: '', textRaw, noteType, severity: 'normal', source: 'voice' }) as const;

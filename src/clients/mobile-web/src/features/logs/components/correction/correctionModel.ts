@@ -31,6 +31,7 @@ import { isCompletedIrrigationEvent } from '../../services/irrigationCompletion'
 import { LogFactory } from '../../../../core/domain/LogFactory';
 import { systemClock, type Clock } from '../../../../core/domain/services/Clock';
 import { idGenerator, type IdGenerator } from '../../../../core/domain/services/IdGenerator';
+import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
 import { entryText } from '../voiceResult/partNames';
 import { PARTS, blockersOf, isConfirmed, partEntriesOf, type BlockerEntry, type PartEntry, type PartKey } from '../voiceResult/resultModel';
 
@@ -56,7 +57,7 @@ export function scopeOfLog(log: DailyLog): LogScope {
 
 /** Did he say anything a bucket can be changed with? (Nothing understood = nothing to show, nothing to save.) */
 export function saysAnything(draft: AgriLogResponse): boolean {
-    return CORRECTABLE_BUCKETS.some(b => ((draft[b as keyof AgriLogResponse] as unknown[] | undefined)?.length ?? 0) > 0) || !!draft.disturbance;
+    return CORRECTABLE_BUCKETS.some(b => said(draft, b)) || !!draft.disturbance;
 }
 
 export interface SpokenDeps {
@@ -85,8 +86,12 @@ export interface CorrectionMerge {
     labourNotChanged: boolean;
 }
 
-const said = (draft: AgriLogResponse, bucket: CorrectableBucket): boolean =>
-    ((draft[bucket as keyof AgriLogResponse] as unknown[] | undefined)?.length ?? 0) > 0;
+// Audit 29 Nov, lane L4a round 3 (review H5): a planned item the server tagged "said as done" / "not in his words" is not planned
+// work he spoke about. An answer holding ONLY such items does not replace the entry's real plans (or drop their reminder notes).
+const said = (draft: AgriLogResponse, bucket: CorrectableBucket): boolean => {
+    const rows = draft[bucket as keyof AgriLogResponse] as unknown[] | undefined;
+    return (bucket === 'plannedTasks' ? reminderTasksOf(rows) : rows ?? []).length > 0;
+};
 
 /** Every item keeps an id (the record's rows are keyed by it). */
 const withIds = <T extends { id?: string }>(rows: readonly T[], idGen: IdGenerator): T[] => rows.map(r => (r.id ? r : { ...r, id: idGen.generate() }));

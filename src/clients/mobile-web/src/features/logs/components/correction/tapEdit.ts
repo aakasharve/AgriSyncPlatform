@@ -25,6 +25,7 @@
 import type { CropActivityEvent, DailyLog, InputEvent, IrrigationEvent, LabourEvent } from '../../../../types';
 import type { IdGenerator } from '../../../../core/domain/services/IdGenerator';
 import { workTypeNameIn } from '../../../../shared/names/namesIn';
+import { namesNoMachine, saidMachineWord } from '../../../../shared/names/machineWord';
 import { plannedOnce, type PartKey } from '../voiceResult/resultModel';
 
 /** The buckets a row can stand for, in the screen's order. */
@@ -114,8 +115,10 @@ export function itemText(bucket: TapBucket, item: unknown, language: string | nu
             return join(e.reason, positive(e.totalAmount) ? `₹${e.totalAmount}` : '') || DASH;
         }
         case 'machinery': {
-            const e = item as { type?: string; hoursUsed?: number };
-            return join(e.type, positive(e.hoursUsed) ? `${e.hoursUsed} ${w.hours}` : '') || DASH;
+            const e = item as { type?: string; implement?: string; machineKind?: string; hoursUsed?: number };
+            // Audit 29 Nov, lane L4a: never the literal "unknown" - the machine's own word by the one shared rule when the type names none.
+            const machine = namesNoMachine(e.type) ? saidMachineWord(e, language) : e.type;
+            return join(machine, positive(e.hoursUsed) ? `${e.hoursUsed} ${w.hours}` : '') || DASH;
         }
         case 'observations':
             return (item as { textRaw?: string }).textRaw?.trim() || DASH;

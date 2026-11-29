@@ -222,6 +222,40 @@
         "plannedTasks": null
       },
       "expected": []
+    },
+    {
+      "name": "an item tagged saidAsDone or taskWordsMissing makes nothing; a tag that is false is no tag",
+      "content": {
+        "schema": 1,
+        "plannedTasks": [
+          {
+            "id": "sd",
+            "title": "पाणी देणे",
+            "saidAsDone": true
+          },
+          {
+            "id": "wm",
+            "title": "सुतळी खरेदी करणे",
+            "taskWordsMissing": true
+          },
+          {
+            "id": "ok",
+            "title": "खत टाकणे",
+            "saidAsDone": false,
+            "taskWordsMissing": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "itemKey": "ok",
+          "id": null,
+          "title": "खत टाकणे",
+          "dueDate": null,
+          "namedPlotId": null,
+          "itemSourceType": null
+        }
+      ]
     }
   ]
 }

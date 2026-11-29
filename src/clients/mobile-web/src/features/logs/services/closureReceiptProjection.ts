@@ -23,6 +23,7 @@ import type { VlogScore } from '../../../domain/types/log.types';
 import type { WeatherStamp } from '../../../domain/types/weather.types';
 import type { VisibleBucketId } from '../../../domain/ai/BucketId';
 import { deriveVisibleBucketsFromParseResult } from './bucketDerivation';
+import { plannedTaskTagsOf } from '../../../core/domain/helpers/plannedTaskTags';
 import { buildWorkDoneProjection, type WorkDoneProjectionItem } from './workDoneProjection';
 import {
     computeReceiptTotal,
@@ -89,6 +90,8 @@ function asParseResult(log: DailyLog): AgriLogResponse {
             category: 'general' as const,
             sourceText: t.sourceText ?? '',
             systemInterpretation: t.systemInterpretation ?? '',
+            // Audit 29 Nov, lane L4a round 2: the "not planned work" tags go with the item, so the bucket rule reads them.
+            ...plannedTaskTagsOf(t),
         })),
         disturbance: log.disturbance,
         missingSegments: [],
