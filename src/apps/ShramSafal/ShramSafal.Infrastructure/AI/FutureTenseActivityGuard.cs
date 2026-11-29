@@ -99,6 +99,38 @@ internal static partial class FutureTenseActivityGuard
     /// Do these words say something did NOT happen ("पाणी दिलं नाही", "देता आले नाही", "झालं नव्हतं", "नको")? Review round 2, N1:
     /// a negated clause is never work done, whatever past-tense verb stands in it.
     /// </summary>
+    /// <summary>
+    /// Do these words say that WORK did not happen, or that PEOPLE did not come? A "not" that stands right after a work or
+    /// coming verb: "पाणी दिलं नाही", "पाणी देता आले नाही", "काम झालं नाही", "मजूर आले नाहीत", "फवारणी झाली नव्हती". A "not" after a
+    /// seeing or feeling verb ("रोग दिसला नाही", "फरक वाटला नाही", "जाणवलं नाही") says what he did not SEE - good news, never
+    /// blocked work (CTO ruling, round 10) - and so does a "not" after any other word.
+    /// </summary>
+    internal static bool SaysWorkDidNotHappen(string words)
+    {
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            return false;
+        }
+
+        var tokens = TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray();
+        for (var i = 1; i < tokens.Length; i++)
+        {
+            if (NotWords.Contains(tokens[i]) && (PastWords.Contains(tokens[i - 1]) || MoreDoneWords.Contains(tokens[i - 1]))
+                && !SeeingWords.Contains(tokens[i - 1]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static readonly HashSet<string> SeeingWords = new(StringComparer.Ordinal)
+    {
+        "दिसला", "दिसलं", "दिसली", "दिसले", "दिसल्या", "वाटला", "वाटलं", "वाटली", "वाटले", "जाणवला", "जाणवलं", "जाणवली", "जाणवले",
+        "आढळला", "आढळलं", "आढळली", "आढळले", "सापडला", "सापडलं", "सापडली", "सापडले",
+    };
+
     internal static bool SaysNot(string words) =>
         !string.IsNullOrWhiteSpace(words)
         && TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).Any(NotWords.Contains);

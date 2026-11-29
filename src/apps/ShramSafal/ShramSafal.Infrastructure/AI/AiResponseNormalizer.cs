@@ -167,8 +167,8 @@ internal sealed class AiResponseNormalizer
             // Audit 29 Nov round 9 (live O01, O02, O03, O05 ...) - "पानांवर भुरीचे डाग दिसले" came back as DISTURBANCE_RECORDED with no
             // disturbance at all: seeing a disease, a pest, damage or rain is an observation, and calling the day "work blocked"
             // says something he never said. A disturbance stands only when the answer carries the disturbance itself, or his
-            // own words say something did NOT happen ("पाणी देता आले नाही", "कोणी आलं नाही"). Otherwise the neutral label, and the
-            // rows speak for the day.
+            // own words say WORK did not happen or PEOPLE did not come ("पाणी देता आले नाही", "कोणी आलं नाही"); a "not" on what he
+            // saw ("रोग दिसला नाही") does not count (round 10). Otherwise the neutral label, and the rows speak for the day.
             dayOutcome = "WORK_RECORDED";
         }
         else if (dayOutcome == "IRRELEVANT_INPUT" && HasWorkInHisOwnWords(root))
@@ -424,9 +424,12 @@ internal sealed class AiResponseNormalizer
 
     private static readonly string[] WorkBucketNames = ["cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses"];
 
-    /// <summary>Do his own words say something did not happen ("... नाही", "... नव्हतं")?</summary>
+    /// <summary>
+    /// Do his own words say that work did not happen, or that people did not come ("पाणी देता आले नाही", "मजूर आले नाहीत")? Not
+    /// any "not": "आज कुठेही रोग दिसला नाही" is good news he saw, and a day he never called blocked (round 10).
+    /// </summary>
     private static bool SaysSomethingDidNotHappen(JsonObject root) =>
-        FutureTenseActivityGuard.SaysNot(ReadNullableString(root["fullTranscript"]) ?? string.Empty);
+        FutureTenseActivityGuard.SaysWorkDidNotHappen(ReadNullableString(root["fullTranscript"]) ?? string.Empty);
 
     /// <summary>
     /// Is there a work row - or an observation - that quotes him, with the quote really in the transcript? An observation is
