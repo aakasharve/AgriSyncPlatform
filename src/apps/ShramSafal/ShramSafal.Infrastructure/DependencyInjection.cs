@@ -250,6 +250,11 @@ public static class DependencyInjection
             {
                 options.StructurerThinkingLevel = section["StructurerThinkingLevel"]!.Trim();
             }
+
+            if (!string.IsNullOrWhiteSpace(section["OcrThinkingLevel"]))
+            {
+                options.OcrThinkingLevel = section["OcrThinkingLevel"]!.Trim();
+            }
         });
 
         // 28 Nov 2026 — who sorts the transcript and who sorts it if that one fails (Ai:Structurer:Provider / :Fallback).

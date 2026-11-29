@@ -69,6 +69,12 @@ public sealed class GeminiOptions
     /// </summary>
     public string? StructurerThinkingLevel { get; set; }
 
+    /// <summary>
+    /// Thinking level for bill/patti photo reading (same rule as <see cref="StructurerThinkingLevel"/>). When set it is sent
+    /// instead of the hard-coded budget of 0, which Gemini 3.x Flash-Lite refuses with HTTP 400. Empty = budget 0 (older models).
+    /// </summary>
+    public string? OcrThinkingLevel { get; set; }
+
     [Obsolete("Use StructurerModelId, OcrModelId, or VoiceFallbackModelId per operation.")]
     public string? ModelId { get; set; }
 
