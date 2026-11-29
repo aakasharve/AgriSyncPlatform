@@ -20,6 +20,12 @@ public static class TypedLedgerMark
     public const string DerivedAction = "TypedLedgerDerived";
     public const string FailedAction = "TypedLedgerDerivationFailed";
 
+    /// <summary>The repair sweep stopped retrying this version (too many failures, or too old). Written once; it is why the sweep never lists the record again.</summary>
+    public const string GaveUpAction = "TypedLedgerRepairGaveUp";
+
+    /// <summary>How many failed marks one content version may collect before it is no longer retried.</summary>
+    public const int MaxAttempts = 3;
+
     /// <summary>The first app version that sends its own content document with a save.</summary>
     private static readonly Version FirstContentVersion = new(1, 0, 18);
 
@@ -33,6 +39,20 @@ public static class TypedLedgerMark
         DailyLog log, Guid actorUserId, string? actorRole, string? clientCommandId, string appVersion, string deviceId, string ipHash,
         Exception failure) =>
         Mark(FailedAction, log, actorUserId, actorRole, clientCommandId, appVersion, deviceId, ipHash, failure.GetType().Name);
+
+    /// <summary>The mark that the sweep gave up on the record's current version, and why (<c>attempts</c> or <c>look_back</c>).</summary>
+    public static AuditEvent GaveUp(
+        DailyLog log, Guid actorUserId, string? actorRole, string? clientCommandId, string appVersion, string deviceId, string ipHash,
+        string reason) =>
+        Mark(GaveUpAction, log, actorUserId, actorRole, clientCommandId, appVersion, deviceId, ipHash, reason);
+
+    /// <summary>Has the sweep already given up on the record's CURRENT content version (and said so)?</summary>
+    public static bool HasGivenUp(DailyLog log, IEnumerable<AuditEvent> auditRowsOfTheRecord)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(auditRowsOfTheRecord);
+        return auditRowsOfTheRecord.Any(a => a.Action == GaveUpAction && VersionOf(a) == log.ContentVersion);
+    }
 
     /// <summary>Are the typed rows of the record's current content version still owed, given the record's audit rows?</summary>
     public static bool IsOwed(DailyLog log, IEnumerable<AuditEvent> auditRowsOfTheRecord)

@@ -190,7 +190,9 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         // Lane L2 (audit D4) - a REVISION re-derives the record from its new version. The operations this record held before are
         // read first: one whose identity recomputes below is superseded by its successor (the existing path), and one the new
         // version no longer states is retired after the loop. Nothing is deleted (P3): the old rows stay, marked not current.
-        var operationsBefore = revision
+        // Round 4 (review M3) - when inputs are a kind CLOSED to this derivation, the family is not touched at all: nothing is derived
+        // and nothing the record already holds is retired.
+        var operationsBefore = revision && !Closed(ShramSafal.Domain.Farms.WorkKinds.Inputs)
             ? await repository.GetCurrentFarmOperationsForDailyLogAsync(log.Id, ct)
             : [];
         var leftAsFirstDerived = new List<string>();

@@ -268,6 +268,35 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
 
     public void SetContent(DailyLogContent content) => _contents[content.DailyLogId] = content;
 
+    // lane L2 round 4 - a seat the farm's registrant limited to some kinds of work (pilot lane PERM), for the tests that need one.
+    // Unset = no limit, exactly the interface default.
+    private readonly Dictionary<(Guid FarmId, Guid UserId), IReadOnlyCollection<string>> _workKinds = new();
+
+    public void SetWorkKinds(Guid farmId, Guid userId, params string[] allowedKinds) => _workKinds[(farmId, userId)] = allowedKinds;
+
+    public Task<bool> HasWorkKindLimitAsync(Guid farmId, Guid userId, CancellationToken ct = default)
+        => Task.FromResult(_workKinds.ContainsKey((farmId, userId)));
+
+    public async Task<ShramSafal.Application.Services.FarmAccess?> GetFarmAccessForUserAsync(
+        Guid farmId, Guid userId, CancellationToken ct = default)
+    {
+        var role = await GetUserRoleForFarmAsync(farmId, userId, ct);
+        if (role is null)
+        {
+            return null;
+        }
+
+        // The interface default, plus the work kinds when a test set them.
+        var grant = await GetLabourManagementGrantAsync(farmId, userId, DateTime.UtcNow, ct);
+        return new ShramSafal.Application.Services.FarmAccess(
+            role.Value,
+            MembershipStatus.Active,
+            IsRegistrant: false,
+            StoredPermissions: grant ? FarmPermission.ConfirmRecords : null,
+            LabourGrant: grant,
+            WorkKinds: _workKinds.GetValueOrDefault((farmId, userId)));
+    }
+
     // lane L2 (BIND) - every stored version of a record's content, oldest first, as production keeps them (append-only), and the
     // typed rows read back per record, so a revision can be followed through the real derivation.
     private readonly List<DailyLogContent> _contentVersions = [];

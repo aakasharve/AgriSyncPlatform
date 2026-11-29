@@ -26,8 +26,12 @@ public sealed class TypedLedgerRepairOptions
     /// <summary>How long after start-up the first pass waits (also keeps the sweep out of short-lived test hosts).</summary>
     public int StartDelaySeconds { get; set; } = 120;
 
-    /// <summary>The pause between passes.</summary>
-    public int IntervalSeconds { get; set; } = 600;
+    /// <summary>
+    /// The pause between passes. Half an hour: every pass opens the admin context once to read the marks across farms, and that
+    /// opening writes one row on the audit ledger whether or not anything is owed (the admin factory always audits; there is no
+    /// way to look across farms without it).
+    /// </summary>
+    public int IntervalSeconds { get; set; } = 1800;
 
     /// <summary>The most records one pass repairs.</summary>
     public int BatchSize { get; set; } = 25;
@@ -44,14 +48,21 @@ public sealed class TypedLedgerRepairOptions
 /// told "saved", so the phone never sends it again; and a true resend is deduplicated before any handler runs. Without this sweep
 /// a failed derivation would stay failed until the farmer happened to change that record.</para>
 ///
-/// <para><b>What it does.</b> Every <see cref="TypedLedgerRepairOptions.IntervalSeconds"/> it finds the records with a
-/// <see cref="TypedLedgerMark.FailedAction"/> mark for a content version that has no <see cref="TypedLedgerMark.DerivedAction"/>
-/// mark (within <see cref="TypedLedgerRepairOptions.LookBackDays"/>), and for at most
-/// <see cref="TypedLedgerRepairOptions.BatchSize"/> of them runs <see cref="TypedLedgerRederivation.RepairIfOwedAsync"/>.</para>
+/// <para><b>What it does.</b> Every <see cref="TypedLedgerRepairOptions.IntervalSeconds"/> it lists the records whose CURRENT
+/// content version carries a <see cref="TypedLedgerMark.FailedAction"/> mark and no <see cref="TypedLedgerMark.DerivedAction"/>
+/// mark (<see cref="TypedLedgerSweep.Plan"/>), and for at most <see cref="TypedLedgerRepairOptions.BatchSize"/> of them, oldest
+/// failure first, runs <see cref="TypedLedgerRederivation.RepairIfOwedAsync"/>.</para>
 ///
-/// <para><b>Bounded and idempotent.</b> The repair re-checks the marks under the record's row hold before it does anything, so a
-/// record repaired meanwhile (by a revision, or by another instance of this sweep) is left alone; a version that has failed
-/// <see cref="TypedLedgerRederivation.MaxAttempts"/> times is no longer retried and is logged as an error for a person.</para>
+/// <para><b>What a repair restores.</b> The TYPED ROWS ONLY (operations, input items, water, machinery, notes, disturbance).
+/// Not the weather stamp of the failed save, not the day-score rebuild, not the input-use facts; each repair logs that.</para>
+///
+/// <para><b>Bounded and idempotent.</b> A failed mark of an OLDER version is stale and takes no slot. The repair re-checks the
+/// marks under the record's row hold before it does anything, so a record repaired meanwhile is left alone. A version that
+/// failed <see cref="TypedLedgerRederivation.MaxAttempts"/> times, or whose failure is older than
+/// <see cref="TypedLedgerRepairOptions.LookBackDays"/>, is given up on ONCE: one log line naming the record, one
+/// <see cref="TypedLedgerMark.GaveUpAction"/> mark, and it is never listed again.</para>
+///
+/// <para><b>The audit ledger.</b> An empty pass writes exactly one row (the admin context's own opening row); nothing else.</para>
 ///
 /// <para><b>Tenant context</b>, exactly as <c>ComplianceEvaluatorSweeper</c> sets it: the cross-farm list of failed marks is read
 /// on the admin context (<see cref="IAdminDbContextFactory{TContext}"/>, which writes its own audit row); each record is then
@@ -63,7 +74,7 @@ public sealed class TypedLedgerRepairWorker(
     IOptions<TypedLedgerRepairOptions> options,
     ILogger<TypedLedgerRepairWorker> logger) : BackgroundService
 {
-    private readonly record struct Owed(Guid FarmId, Guid OwnerAccountId, Guid DailyLogId);
+    private readonly record struct Owed(Guid FarmId, Guid OwnerAccountId, Guid DailyLogId, TypedLedgerSweepStep Step);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -147,7 +158,10 @@ public sealed class TypedLedgerRepairWorker(
                     record.FarmId,
                     record.OwnerAccountId,
                     actorUserId: null,
-                    token => rederivation.RepairIfOwedAsync(record.DailyLogId, stamp, token),
+                    token => record.Step == TypedLedgerSweepStep.GiveUpTooOld
+                        ? rederivation.GiveUpTooOldAsync(record.DailyLogId, stamp, token)
+                        // Repair, and GiveUpAfterAttempts: the repair step itself gives up, once, on a version that failed too often.
+                        : rederivation.RepairIfOwedAsync(record.DailyLogId, stamp, token),
                     ct);
 
                 logger.LogInformation(
@@ -167,7 +181,10 @@ public sealed class TypedLedgerRepairWorker(
         return repaired;
     }
 
-    /// <summary>The records whose newest failed version has no derived mark, newest failure first, at most one batch.</summary>
+    /// <summary>
+    /// This pass's list (<see cref="TypedLedgerSweep.Plan"/>): the records whose CURRENT version is owed. Three bounded reads on the
+    /// admin context: the records with a failed mark inside twice the look-back, their current versions, and all their marks.
+    /// </summary>
     private async Task<List<Owed>> FindOwedAsync(TypedLedgerRepairOptions settings, CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -175,49 +192,55 @@ public sealed class TypedLedgerRepairWorker(
             .GetRequiredService<IAdminDbContextFactory<ShramSafalDbContext>>()
             .CreateAsync(reason: $"{nameof(TypedLedgerRepairWorker)}.enumerate", actorUserId: SystemActor.Worker, ct: ct);
 
-        var since = DateTime.UtcNow.AddDays(-Math.Max(1, settings.LookBackDays));
-        var failed = await adminDb.AuditEvents
+        var lookBack = TimeSpan.FromDays(Math.Max(1, settings.LookBackDays));
+        var since = DateTime.UtcNow - lookBack;
+        // Twice the look-back: the second half is where a failure that just aged out is found, to be said once and marked.
+        var horizon = since - lookBack;
+        var candidates = await adminDb.AuditEvents
             .AsNoTracking()
-            .Where(a => a.EntityType == "DailyLog" && a.Action == TypedLedgerMark.FailedAction && a.OccurredAtUtc >= since && a.FarmId != null)
-            .OrderByDescending(a => a.OccurredAtUtc)
-            .Take(500)
-            .Select(a => new { a.EntityId, a.FarmId, a.Payload })
-            .ToListAsync(ct);
-        if (failed.Count == 0)
-        {
-            return [];
-        }
-
-        var logIds = failed.Select(f => f.EntityId).Distinct().ToList();
-        var derived = (await adminDb.AuditEvents
-                .AsNoTracking()
-                .Where(a => a.EntityType == "DailyLog" && a.Action == TypedLedgerMark.DerivedAction && logIds.Contains(a.EntityId))
-                .Select(a => new { a.EntityId, a.Payload })
-                .ToListAsync(ct))
-            .Select(d => (d.EntityId, Version: TypedLedgerMark.ContentVersionOf(d.Payload)))
-            .ToHashSet();
-
-        var owedLogs = failed
-            .Where(f => !derived.Contains((f.EntityId, TypedLedgerMark.ContentVersionOf(f.Payload))))
-            .Select(f => (LogId: f.EntityId, FarmId: f.FarmId!.Value))
+            .Where(a => a.EntityType == "DailyLog" && a.Action == TypedLedgerMark.FailedAction && a.OccurredAtUtc >= horizon && a.FarmId != null)
+            .Select(a => new { a.EntityId, a.FarmId })
             .Distinct()
-            .Take(Math.Max(1, settings.BatchSize))
-            .ToList();
-        if (owedLogs.Count == 0)
+            .Take(2000)
+            .ToListAsync(ct);
+        if (candidates.Count == 0)
         {
             return [];
         }
 
-        var farmIds = owedLogs.Select(o => o.FarmId).Distinct().ToList();
+        var farmOfLog = candidates.GroupBy(c => c.EntityId).ToDictionary(g => g.Key, g => g.First().FarmId!.Value);
+        var logIds = farmOfLog.Keys.ToList();
+        var currentVersions = await adminDb.DailyLogs
+            .AsNoTracking()
+            .Where(l => logIds.Contains(l.Id))
+            .Select(l => new { l.Id, l.ContentVersion })
+            .ToDictionaryAsync(l => l.Id, l => l.ContentVersion, ct);
+        var marks = (await adminDb.AuditEvents
+                .AsNoTracking()
+                .Where(a => a.EntityType == "DailyLog" && logIds.Contains(a.EntityId)
+                    && (a.Action == TypedLedgerMark.FailedAction || a.Action == TypedLedgerMark.DerivedAction || a.Action == TypedLedgerMark.GaveUpAction))
+                .Select(a => new { a.EntityId, a.Action, a.Payload, a.OccurredAtUtc })
+                .ToListAsync(ct))
+            .Select(m => new TypedLedgerMarkRow(
+                m.EntityId, farmOfLog[m.EntityId], m.Action, TypedLedgerMark.ContentVersionOf(m.Payload), m.OccurredAtUtc))
+            .ToList();
+
+        var plan = TypedLedgerSweep.Plan(marks, currentVersions, since, settings.BatchSize);
+        if (plan.Count == 0)
+        {
+            return [];
+        }
+
+        var farmIds = plan.Select(o => o.FarmId).Distinct().ToList();
         var accounts = await adminDb.Farms
             .AsNoTracking()
             .Where(f => farmIds.Contains((Guid)f.Id))
             .Select(f => new { FarmId = (Guid)f.Id, OwnerAccountId = (Guid)f.OwnerAccountId })
             .ToDictionaryAsync(f => f.FarmId, f => f.OwnerAccountId, ct);
 
-        return owedLogs
+        return plan
             .Where(o => accounts.ContainsKey(o.FarmId))
-            .Select(o => new Owed(o.FarmId, accounts[o.FarmId], o.LogId))
+            .Select(o => new Owed(o.FarmId, accounts[o.FarmId], o.DailyLogId, o.Step))
             .ToList();
     }
 }
