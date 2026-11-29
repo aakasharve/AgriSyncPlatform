@@ -22,10 +22,7 @@ internal static partial class SaidNumbers
             return said;
         }
 
-        // Twice: with a comma between digits read as a thousands mark ("1,600"), and as a plain break ("250,300" said as two
-        // numbers). Both readings count as said.
-        Collect(Tokens(text, joinCommas: true), said);
-        Collect(Tokens(text, joinCommas: false), said);
+        Collect(Tokens(text), said);
         return said;
     }
 
@@ -87,17 +84,29 @@ internal static partial class SaidNumbers
     /// <summary>Was <paramref name="number"/> said in <paramref name="said"/>? Compared as numbers (400 == 400.0).</summary>
     public static bool Holds(HashSet<decimal> said, decimal number) => said.Contains(number);
 
-    /// <summary>The words of <paramref name="text"/>, lower-case, with a digit run kept whole ("1,200" and "१२००" are one token).</summary>
-    internal static List<string> Tokens(string text, bool joinCommas = true)
-    {
-        // "1,200" and "12,00,000" are one number each: take the commas out until none is left between digits.
-        var joined = text;
-        for (var pass = 0; joinCommas && pass < 4 && ThousandsComma().IsMatch(joined); pass++)
-        {
-            joined = ThousandsComma().Replace(joined, "$1$2");
-        }
+    /// <summary>The token that stands where punctuation stood: two numbers on either side of it are never read as one.</summary>
+    internal const string Break = "zzbreak";
 
-        var spaced = LetterDigitBoundary().Replace(DigitLetterBoundary().Replace(joined, "$1 $2"), "$1 $2");
+    /// <summary>
+    /// The words of <paramref name="text"/>, lower-case, with a digit run kept whole ("1,600" and "१२००" are one token) and a
+    /// <see cref="Break"/> token wherever a comma, full stop or other sentence mark stood (review round 2, N12: "चार, हजार" is
+    /// four and a thousand, never four thousand).
+    /// </summary>
+    internal static List<string> Tokens(string text)
+    {
+        // A comma between digits. "1,600" and "12,00,000" are one number each, and ONLY that number (1 and 600 were not said).
+        // "250,300" - three digits, a comma, three digits - can be a quarter of a million or two amounts: both readings count.
+        var joined = CommaNumber().Replace(text, match =>
+        {
+            var groups = match.Value.Split(',');
+            var whole = string.Concat(groups);
+            return groups.Length == 2 && groups[0].Length == 3
+                ? $" {whole} {Break} {groups[0]} {Break} {groups[1]} "
+                : $" {whole} ";
+        });
+
+        var broken = SentenceMark().Replace(joined, $" {Break} ");
+        var spaced = LetterDigitBoundary().Replace(DigitLetterBoundary().Replace(broken, "$1 $2"), "$1 $2");
         return TokenSplit().Split(spaced)
             .Where(t => t.Length > 0)
             .Select(t => t.ToLowerInvariant())
@@ -396,8 +405,12 @@ internal static partial class SaidNumbers
     [GeneratedRegex(@"[^\p{L}\p{M}\p{Nd}.]+|\.(?!\p{Nd})|(?<!\p{Nd})\.")]
     private static partial Regex TokenSplit();
 
-    [GeneratedRegex(@"(\p{Nd}),(\p{Nd}{2,3})")]
-    private static partial Regex ThousandsComma();
+    [GeneratedRegex(@"(?<!\p{Nd})\p{Nd}{1,3}(?:,\p{Nd}{2,3})+(?!\p{Nd})")]
+    private static partial Regex CommaNumber();
+
+    // A comma, semicolon, danda, question or exclamation mark, a line break, or a full stop that is not a decimal point.
+    [GeneratedRegex(@"[,;।॥!?\n]+|\.(?!\p{Nd})|(?<!\p{Nd})\.")]
+    private static partial Regex SentenceMark();
 
     [GeneratedRegex(@"(\p{Nd})(\p{L})")]
     private static partial Regex DigitLetterBoundary();

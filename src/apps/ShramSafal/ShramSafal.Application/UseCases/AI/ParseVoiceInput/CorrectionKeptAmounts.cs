@@ -11,8 +11,11 @@ namespace ShramSafal.Application.UseCases.AI.ParseVoiceInput;
 /// the row's <c>unsaidRemoved</c> list. On a correction that would erase a real, earlier-said amount.
 ///
 /// <para>This puts back exactly what was taken: for a row of the answer that carries <c>unsaidRemoved</c>, each named key the
-/// row no longer has is restored from the SAME row of the entry he is changing (same bucket, same place in the list), and the
-/// name leaves the list. A key the entry never had stays removed (the model made it up now, it was never his). Nothing else
+/// row no longer has is restored from the SAME row of the entry he is changing, and the name leaves the list. "The same row" is
+/// found by what the row IS, never by its place in the list (review round 2, N8; the answer may list the rows in another
+/// order): the same <c>id</c>, else the same words (<c>sourceText</c>), else the same name (product, reason, title, machine
+/// type) when exactly one entry row has it, else the only row of that part on both sides. A row that cannot be paired is left
+/// as the guard left it. A key the entry never had stays removed (the model made it up now, it was never his). Nothing else
 /// on the row is touched; a row with no counterpart in the entry is left as the guard left it.</para>
 /// </summary>
 internal static class CorrectionKeptAmounts
@@ -54,10 +57,11 @@ internal static class CorrectionKeptAmounts
                 continue;
             }
 
-            var before = bucket.Value.EnumerateArray().ToList();
-            for (var i = 0; i < rows.Count && i < before.Count; i++)
+            var before = bucket.Value.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+            var answerRows = rows.OfType<JsonObject>().ToList();
+            foreach (var row in answerRows)
             {
-                if (rows[i] is not JsonObject row || row[RemovedKey] is not JsonArray removed || before[i].ValueKind != JsonValueKind.Object)
+                if (row[RemovedKey] is not JsonArray removed || SameRow(row, before, answerRows.Count) is not { } saved)
                 {
                     continue;
                 }
@@ -77,7 +81,7 @@ internal static class CorrectionKeptAmounts
                         continue;
                     }
 
-                    if (!before[i].TryGetProperty(key, out var kept) || kept.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                    if (!saved.TryGetProperty(key, out var kept) || kept.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
                     {
                         continue;
                     }
@@ -95,4 +99,40 @@ internal static class CorrectionKeptAmounts
 
         return root.ToJsonString();
     }
+
+    private static readonly string[] NameKeys = ["productName", "rawProductName", "reason", "title", "type"];
+
+    /// <summary>The entry row this answer row is, or null when that cannot be told.</summary>
+    private static JsonElement? SameRow(JsonObject row, List<JsonElement> before, int answerRows)
+    {
+        foreach (var key in new[] { "id", "sourceText" })
+        {
+            if (TextOf(row[key]) is { Length: > 0 } mine)
+            {
+                var same = before.Where(e => e.TryGetProperty(key, out var theirs) && theirs.ValueKind == JsonValueKind.String && theirs.GetString() == mine).ToList();
+                if (same.Count == 1)
+                {
+                    return same[0];
+                }
+            }
+        }
+
+        foreach (var key in NameKeys)
+        {
+            if (TextOf(row[key]) is { Length: > 0 } mine)
+            {
+                var same = before.Where(e => e.TryGetProperty(key, out var theirs) && theirs.ValueKind == JsonValueKind.String
+                                             && string.Equals(theirs.GetString()?.Trim(), mine, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (same.Count == 1)
+                {
+                    return same[0];
+                }
+            }
+        }
+
+        return before.Count == 1 && answerRows == 1 ? before[0] : null;
+    }
+
+    private static string? TextOf(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var s) ? s.Trim() : null;
 }

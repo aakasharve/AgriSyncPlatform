@@ -40,6 +40,10 @@ public sealed class DailyLogContentTests
         "rawText",
         "description",
         "systemInterpretation",
+        // audit 29 Nov, lane L1 (review round 2, N10): the AI edge's own word keys.
+        "wageSourceText",
+        "alsoSaid",
+        "typeSaid",
     ];
 
     private static DailyLog FarmLog() => DailyLog.CreateForFarm(
@@ -206,6 +210,9 @@ public sealed class DailyLogContentTests
                         "numbers":{"dose":{"certainty":"approximate","quantity":250,"spokenText":"अंदाजे अडीचशे"}},
                         "mix":[{"id":"m1","productName":"इथरेल","numbers":{"dose":{"certainty":"reported","spokenText":"अडीचशे"}}}],
                         "issue":{"issueType":"PEST","reason":"अळी","note":"खालच्या पानांवर","severity":"HIGH","sourceText":"अळी दिसली"}}],
+             "labour":[{"id":"l1","count":3,"wagePerPerson":400,"wageSourceText":"प्रत्येकी चारशे रुपये दिले"}],
+             "machinery":[{"id":"m9","type":"tractor","implement":"blower","hoursUsed":2,"typeSaid":"Tractor with blower",
+                           "alsoSaid":{"equipment":"ट्रॅक्टर","hours":5}}],
              "observations":[{"id":"o1","textRaw":"पानावर डाग","textCleaned":"Spots","sourceText":"पानावर डाग दिसले",
                               "extractedTasks":[{"id":"tc1","title":"फवारणी","rawText":"उद्या फवारू"}]}],
              "plannedTasks":[{"id":"t1","title":"फवारणी","description":"उद्या फवारू","dueHint":"उद्या","dueDate":"2026-10-31"}],
@@ -241,6 +248,12 @@ public sealed class DailyLogContentTests
             "observation text follows the existing D-FREETEXT-PRESERVE disposition");
         doc.RootElement.GetProperty("plannedTasks")[0].GetProperty("dueDate").GetString().Should().Be("2026-10-31");
         doc.RootElement.GetProperty("plannedTasks")[0].GetProperty("title").GetString().Should().Be("फवारणी");
+        // audit 29 Nov, lane L1: the wage and the machine are values and stay; the phrases beside them are his words and go.
+        doc.RootElement.GetProperty("labour")[0].GetProperty("wagePerPerson").GetInt32().Should().Be(400);
+        var machine = doc.RootElement.GetProperty("machinery")[0];
+        machine.GetProperty("type").GetString().Should().Be("tractor");
+        machine.GetProperty("implement").GetString().Should().Be("blower");
+        machine.GetProperty("hoursUsed").GetInt32().Should().Be(2);
         var disturbance = doc.RootElement.GetProperty("disturbance");
         disturbance.GetProperty("reason").GetString().Should().Be("पाऊस", "the disturbance reason follows D-FREETEXT-PRESERVE");
         disturbance.GetProperty("scope").GetString().Should().Be("PARTIAL");

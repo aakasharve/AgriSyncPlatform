@@ -122,6 +122,7 @@ internal static partial class DoneWorkPlannedTaskGuard
 
     private static bool IsADoneWatering(string words) =>
         words.Contains("पाणी", StringComparison.Ordinal)
+        && !FutureTenseActivityGuard.SaysNot(words) // "पाणी दिलं नाही", "पाणी देता आले नाही": no watering happened (N1)
         && FutureTenseActivityGuard.SaysDone(words)
         && !FutureTenseActivityGuard.SaysStillToDo(words)
         && !NotWateringWords.Any(w => words.Contains(w, StringComparison.OrdinalIgnoreCase));
@@ -138,14 +139,24 @@ internal static partial class DoneWorkPlannedTaskGuard
             return false;
         }
 
-        if (ownWords.Trim().Length > 0)
+        // Review round 2, N1: what he says did NOT happen is never work done. "आज पाणी दिलं नाही" has the past word "दिलं" and
+        // means the opposite. For a task with no words of its own, a "not" anywhere in what he said is enough to stand aside.
+        var own = ownWords.Trim();
+        if (FutureTenseActivityGuard.SaysNot(own.Length > 0 ? own : transcript))
         {
-            return FutureTenseActivityGuard.SaysDone(ownWords) && !FutureTenseActivityGuard.SaysStillToDo(ownWords);
+            return false;
         }
 
-        // No words of its own: only when everything he said is past tense ("... फवारलं") and nothing in it looks ahead. A bare
-        // order to himself ("DAP मागव") has no past word and is left alone.
-        return FutureTenseActivityGuard.SaysDone(transcript) && !FutureTenseActivityGuard.SaysStillToDo(transcript);
+        // CTO ruling, round 3 (live R02 / R03): "सुतळीला सव्वाशे रुपये लागले" came back with the reminder "सुतळी खरेदी करणे", and
+        // "डिझेल दहा लिटर लागलं" with "डिझेल आणणे". When NOTHING he said looks ahead and what he said is past tense, no planned
+        // task can be his: every one is tagged, whatever words the model gave it.
+        if (FutureTenseActivityGuard.SaysDone(transcript) && !FutureTenseActivityGuard.SaysStillToDo(transcript))
+        {
+            return true;
+        }
+
+        // He did look ahead somewhere: only a task whose OWN words are past tense with no sign of future is tagged.
+        return own.Length > 0 && FutureTenseActivityGuard.SaysDone(own) && !FutureTenseActivityGuard.SaysStillToDo(own);
     }
 
     private static string OwnWords(JsonObject task)

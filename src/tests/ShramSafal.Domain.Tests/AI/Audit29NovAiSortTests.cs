@@ -519,7 +519,7 @@ public sealed class Audit29NovAiSortTests
         Assert.Contains("are NOT places and get NO placeSaid", prompt, StringComparison.Ordinal);
         Assert.Contains("It never replaces title, productName, sourceText", prompt, StringComparison.Ordinal);
         Assert.Contains("""{"type","implement","ownership","hoursUsed","fuelQuantity","fuelUnit","rentalCost","fuelCost","sourceText"}""", prompt, StringComparison.Ordinal);
-        Assert.Contains("""{"reason","totalAmount","sourceText"}""", prompt, StringComparison.Ordinal);
+        Assert.Contains("""{"reason","totalAmount","amountEach","sourceText"}""", prompt, StringComparison.Ordinal);
         Assert.Contains("tractor | blower | sprayer | drone | rotavator | tiller | harvester | other", prompt, StringComparison.Ordinal);
         Assert.Contains("wagePerPerson", prompt, StringComparison.Ordinal);
         Assert.Contains("NEVER MULTIPLY, ADD OR DIVIDE", prompt, StringComparison.Ordinal);
@@ -720,7 +720,6 @@ public sealed class Audit29NovAiSortTests
     [InlineData("cropActivities", "रोटर मारला", "आज भाड्याच्या ट्रॅक्टरने रोटर मारला, ट्रॅक्टरचे दीड हजार रुपये दिले")] // S5
     [InlineData("labour", "तीन गडी होते", "आज हातपंपाने फवारणी केली, तीन गडी होते, प्रत्येकी चारशे रुपये दिले")] // T5
     [InlineData("cropActivities", "हातपंपाने फवारणी केली", "आज हातपंपाने फवारणी केली, तीन गडी होते, प्रत्येकी चारशे रुपये दिले")] // T5
-    [InlineData("irrigation", "खालच्या प्लॉटला", "आज खालच्या प्लॉटला पाणी दिलं")] // names nothing on this farm
     public void Work_words_reported_as_a_place_are_dropped_and_the_row_gets_no_place_kind(string bucket, string placeSaid, string words)
     {
         var raw = $$"""{"dayOutcome":"WORK_RECORDED","{{bucket}}":[{"title":"काम","count":3,"placeSaid":"{{placeSaid}}","placeKind":"unclear","sourceText":"{{placeSaid}}"}]}""";

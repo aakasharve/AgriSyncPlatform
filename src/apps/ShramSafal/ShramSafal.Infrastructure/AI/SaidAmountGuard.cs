@@ -46,21 +46,19 @@ internal static class SaidAmountGuard
         "प्रत्येकी", "प्रत्येकाला", "प्रत्येकास", "प्रत्येकीला", "एकाला", "एकीला", "माणशी", "दरडोई", "डोक्याला", "each",
     };
 
-    // A row that names wages in its reason, notes or words.
-    private static readonly string[] WageWords =
-    [
-        "मजुरी", "मजूरी", "पगार", "हजेरी", "रोजंदारी", "गड्यांना", "गड्याला", "बायकांना", "बाईला", "मजुरांना", "मजुराला",
-        "माणसांना", "कामगारांना", "लोकांना", "wage", "salary", "labour", "labor",
-    ];
-
-    // The words a bare wage sentence is made of besides the per-person word and the number: "प्रत्येकी चारशे रुपये दिले".
-    private static readonly HashSet<string> BareWageWords = new(StringComparer.Ordinal)
+    // The words a wage sentence is made of besides the per-person word and the number: "प्रत्येकी चारशे रुपये दिले",
+    // "गड्यांना प्रत्येकी चारशे मजुरी दिली". Any OTHER word is a purpose of its own ("चहाला", "नाश्त्याला", "दवाखान्यात") and the
+    // row then stays an expense, wage word or not (review round 2, N9).
+    private static readonly HashSet<string> WageSentenceWords = new(StringComparer.Ordinal)
     {
         "रुपये", "रुपया", "रुपए", "रु", "rs", "rupees", "दिले", "दिलं", "दिला", "दिली", "दिलेत", "आज", "त्यांना", "रोज", "रोजचे",
-        "paid", "gave",
+        "paid", "gave", "मजुरी", "मजूरी", "पगार", "हजेरी", "रोजंदारी", "गड्यांना", "गड्याला", "बायकांना", "बाईला", "मजुरांना",
+        "मजुराला", "माणसांना", "कामगारांना", "लोकांना", "wage", "wages", "salary", SaidNumbers.Break,
     };
 
-    private static readonly string[] TankWords = ["टाक", "टँक", "टॅंक", "ड्रम", "पंप", "tank", "drum"];
+    // A tank, as a whole word with its endings: "टाकी", "टाक्या", "टाक्यांत", "टँक", "ड्रम", "पंप". NOT the bare stem "टाक":
+    // "टाकलं" / "टाकल्या" is the verb "put", not a tank (review round 2, N7).
+    private static readonly string[] TankWords = ["टाकी", "टाक्या", "टँक", "टॅंक", "ड्रम", "पंप", "tank", "drum"];
 
     private static readonly string[] LitreWords = ["लिटर", "लीटर", "litre", "liter", "ltr"];
 
@@ -74,27 +72,61 @@ internal static class SaidAmountGuard
 
         var said = SaidNumbers.In(transcript);
         MoveWageSaidPerPerson(root, said);
+        KeepTheAmountSaidForEach(root, said);
         RemoveUnsaid(root, said);
         KeepTanksApart(root, said, transcript);
     }
 
-    /// <summary>Does this expense row read as the workers' wage, said per person? Exposed for the tests.</summary>
-    internal static bool ReadsAsWagePerPerson(string words, string reasonAndNotes)
+    /// <summary>
+    /// Do these words read as the workers' wage, said per person? Only his own words for the row decide: a per-person word, the
+    /// amount, and nothing but wage-sentence words around them. A category or reason the model wrote never makes a wage, and a
+    /// wage word beside another purpose ("गड्यांना चहाला प्रत्येकी पन्नास") is that other purpose. Exposed for the tests.
+    /// </summary>
+    internal static bool ReadsAsWagePerPerson(string words)
     {
         var tokens = SaidNumbers.Tokens(words);
-        if (!tokens.Any(PerPersonWords.Contains))
+        return tokens.Any(PerPersonWords.Contains)
+               && tokens.All(t => PerPersonWords.Contains(t) || WageSentenceWords.Contains(t) || SaidNumbers.ValueOf(t) is not null);
+    }
+
+    /// <summary>
+    /// CTO ruling, round 3 (live R04): "तीन गडी होते, प्रत्येकी पन्नास रुपये चहाला दिले" came back as a multiplied total; the guard took
+    /// the total off and the 50 each was lost with it. For an expense row whose own words carry a per-person word and exactly one
+    /// amount, that amount is what he said FOR EACH: it is kept as <c>amountEach</c>. A <c>totalAmount</c> that is the same
+    /// number (it was never a total), or that is that number times a head count he said, is removed; the total is never kept.
+    /// </summary>
+    private static void KeepTheAmountSaidForEach(JsonObject root, HashSet<decimal> said)
+    {
+        if (root["activityExpenses"] is not JsonArray expenses)
         {
-            return false;
+            return;
         }
 
-        var all = (words + " " + reasonAndNotes).ToLowerInvariant();
-        if (WageWords.Any(w => all.Contains(w, StringComparison.Ordinal)))
+        foreach (var expense in expenses.OfType<JsonObject>())
         {
-            return true;
-        }
+            var words = Text(expense["sourceText"]);
+            if (words.Length == 0 || !SaidNumbers.Tokens(words).Any(PerPersonWords.Contains))
+            {
+                continue;
+            }
 
-        // No wage word: only the bare sentence counts, with no other purpose word in it ("चहाला", "दवाखान्यात").
-        return tokens.All(t => PerPersonWords.Contains(t) || BareWageWords.Contains(t) || SaidNumbers.ValueOf(t) is not null);
+            var amounts = SaidNumbers.In(words).ToList();
+            if (amounts.Count != 1 || amounts[0] <= 0m)
+            {
+                continue;
+            }
+
+            var each = amounts[0];
+            var total = Number(expense["totalAmount"]);
+            var isTheEachItself = total == each;
+            var isEachTimesAHeadCount = total is { } t && !SaidNumbers.Holds(said, t) && t % each == 0m
+                                        && t / each >= 2m && SaidNumbers.Holds(said, t / each);
+            if (total is null || isTheEachItself || isEachTimesAHeadCount)
+            {
+                expense.Remove("totalAmount");
+                expense["amountEach"] = each;
+            }
+        }
     }
 
     private static void MoveWageSaidPerPerson(JsonObject root, HashSet<decimal> said)
@@ -120,8 +152,7 @@ internal static class SaidAmountGuard
             }
 
             var words = Text(expense["sourceText"]);
-            // The reason counts only when it is not a purpose of its own; the model's "(३ गडी x ४०० रुपये)" note says nothing.
-            if (words.Length == 0 || !ReadsAsWagePerPerson(words, Text(expense["reason"]) + " " + Text(expense["category"])))
+            if (words.Length == 0 || !ReadsAsWagePerPerson(words))
             {
                 continue;
             }
@@ -236,14 +267,15 @@ internal static class SaidAmountGuard
         }
     }
 
-    /// <summary>The whole numbers (2 and up) he said right before a tank word: "दोन टाक्या", "3 ड्रम". Exposed for the tests.</summary>
+    /// <summary>The numbers he said right before a tank word: "दोन टाक्या", "एक टाकी", "अडीच टाक्या", "3 ड्रम". Exposed for the tests.</summary>
     internal static HashSet<decimal> TankCountsSaid(string transcript)
     {
         var counts = new HashSet<decimal>();
         var tokens = SaidNumbers.Tokens(transcript);
         for (var i = 0; i + 1 < tokens.Count; i++)
         {
-            if (SaidNumbers.ValueOf(tokens[i]) is { } n && n >= 2m && n <= 50m && n == decimal.Truncate(n)
+            // One tank ("एक टाकी") and a part of one ("अडीच टाक्या") are counts he said too (review round 2, N7).
+            if (SaidNumbers.ValueOf(tokens[i]) is { } n && n > 0m && n <= 50m
                 && TankWords.Any(w => tokens[i + 1].StartsWith(w, StringComparison.Ordinal)))
             {
                 counts.Add(n);
@@ -260,7 +292,7 @@ internal static class SaidAmountGuard
     internal static (decimal Count, decimal Size)? TankSplit(HashSet<decimal> said, HashSet<decimal> tankCounts, decimal volume, string transcript)
     {
         var splits = new List<(decimal Count, decimal Size)>();
-        foreach (var count in tankCounts)
+        foreach (var count in tankCounts.Where(c => c > 1m))
         {
             var size = volume / count;
             if (said.Contains(size) && count * size == volume)

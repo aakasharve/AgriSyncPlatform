@@ -135,9 +135,24 @@ public static partial class PlaceSaidClassifier
                 }
                 else
                 {
-                    // The model reported no place, or words that name no crop, no plot and no "all" ("आज पाणी दिलं", "खुरपणीला",
-                    // "तीन गडी होते" came back live as placeSaid). Work words are not a place: the key goes, and the row's own words
-                    // are read instead.
+                    // A place this server cannot find on the farm, but said with a real place noun ("खालच्या प्लॉटला", "नदीकडच्या
+                    // शेतात"): his words stay and the row is marked unclear, so the phone can ask (review round 2, N13). Never a
+                    // silent drop of a place he named.
+                    if (said.Length > 0 && Farm.NamesSomePlace(said))
+                    {
+                        row[PlaceKindKey] = Unclear;
+                        changed = true;
+                        if (done)
+                        {
+                            otherPlots.Add(null);
+                            otherRows.Add(null);
+                        }
+
+                        continue;
+                    }
+
+                    // The model reported no place, or WORK words ("आज पाणी दिलं", "खुरपणीला", "तीन गडी होते" came back live as
+                    // placeSaid). Work words are not a place: the key goes, and the row's own words are read instead.
                     if (said.Length > 0)
                     {
                         row.Remove(PlaceSaidKey);
@@ -302,6 +317,15 @@ public static partial class PlaceSaidClassifier
 
         public bool HasChoice => _chosenKeys.Count > 0;
 
+        private static bool IsPlaceNoun(string token) => PlaceNouns.Any(n => token.StartsWith(n, StringComparison.Ordinal));
+
+        /// <summary>Do these words hold a place noun with a word before it that says WHICH one ("खालच्या प्लॉटला")? A bare "बागेत" is the place he is in.</summary>
+        public static bool NamesSomePlace(string words)
+        {
+            var tokens = Surface(words).Select(TokenOf).ToArray();
+            return tokens.Length >= 2 && tokens.Skip(1).Any(IsPlaceNoun);
+        }
+
         public Plot? FirstChosenPlot => _plots.FirstOrDefault(p => p.IsChosen);
 
         public static Farm From(VoiceParseContext context)
@@ -384,10 +408,13 @@ public static partial class PlaceSaidClassifier
                     continue;
                 }
 
-                var group = GroupOfToken(tokens[i]);
+                // "उसाच्या प्लॉटमध्ये", "द्राक्षाच्या बागेत": a genitive is a place only when a place noun follows it (review
+                // round 2, N4). Before anything else ("उसाचं पाचट", "लिंबाचा अर्क") it is a product or an owner, never a place.
+                var beforePlaceNoun = i + 1 < tokens.Length && !used[i + 1] && IsPlaceNoun(tokens[i + 1]);
+                var group = GroupOfToken(tokens[i], beforePlaceNoun);
                 var key = group >= 0 ? GroupKey(group) : null;
                 var named = _crops
-                    .Where(c => c.Tokens.Length == 1 && IsFormOf(tokens[i], c.Tokens[0]) || key is not null && c.Key == key)
+                    .Where(c => c.Tokens.Length == 1 && IsPlaceFormOf(tokens[i], c.Tokens[0], beforePlaceNoun) || key is not null && c.Key == key)
                     .ToList();
                 if (named.Count == 0 && key is null)
                 {
@@ -404,7 +431,8 @@ public static partial class PlaceSaidClassifier
                     found.OffListCropKeys.Add(key!);
                 }
 
-                Mark(used, spans, i, 1);
+                // The place noun right after the crop word is part of his place words ("उसाच्या प्लॉटमध्ये").
+                Mark(used, spans, i, beforePlaceNoun ? 2 : 1);
             }
 
             // 3. All-words. From the model's own placeSaid any all-word counts; from a sentence only one next to a place noun.
@@ -605,11 +633,16 @@ public static partial class PlaceSaidClassifier
         return -1;
     }
 
-    private static int GroupOfToken(string token)
+    /// <summary>The crop word as a place: with a place ending, or (only right before a place noun) in the genitive.</summary>
+    private static bool IsPlaceFormOf(string token, string stem, bool beforePlaceNoun) =>
+        IsFormOf(token, stem)
+        || beforePlaceNoun && stem.Length > 0 && token.StartsWith(stem, StringComparison.Ordinal) && GenitiveEndings.Contains(token[stem.Length..]);
+
+    private static int GroupOfToken(string token, bool beforePlaceNoun = false)
     {
         for (var g = 0; g < CropStems.Length; g++)
         {
-            if (CropStems[g].Any(stem => IsFormOf(token, stem)))
+            if (CropStems[g].Any(stem => IsPlaceFormOf(token, stem, beforePlaceNoun)))
             {
                 return g;
             }
@@ -722,6 +755,10 @@ public static partial class PlaceSaidClassifier
         "", "ला", "त", "ात", "ाला", "वर", "ावर", "मध्ये", "ामध्ये", "मधे", "ामधे", "कडे", "ाकडे", "साठी", "ासाठी",
         "ांना", "ांत", "ांमध्ये", "ांवर", "ांसाठी", "ातील", "ातलं", "ातला", "ातली", "तील", "तलं",
     }.Select(Normalize).ToHashSet(StringComparer.Ordinal);
+
+    private static readonly HashSet<string> GenitiveEndings =
+        new[] { "चा", "ची", "चे", "चं", "च्या", "ाचा", "ाची", "ाचे", "ाचं", "ाच्या", "ांचा", "ांची", "ांचे", "ांचं", "ांच्या" }
+            .Select(Normalize).ToHashSet(StringComparer.Ordinal);
 
     // The plural endings a crop's NAME in the farm's own list may carry ("Grapes", "द्राक्षे"). For reading a name only.
     private static readonly HashSet<string> NameEndings =

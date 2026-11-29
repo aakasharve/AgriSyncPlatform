@@ -92,7 +92,16 @@ internal static partial class FutureTenseActivityGuard
 
     /// <summary>Do these words carry a past-tense execution word ("दिलं", "फवारलं", "झालं")? Used by <see cref="DoneWorkPlannedTaskGuard"/>.</summary>
     internal static bool SaysDone(string words) =>
-        !string.IsNullOrWhiteSpace(words) && HasPastForm(TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray());
+        !string.IsNullOrWhiteSpace(words)
+        && TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).Any(t => PastWords.Contains(t) || MoreDoneWords.Contains(t));
+
+    /// <summary>
+    /// Do these words say something did NOT happen ("पाणी दिलं नाही", "देता आले नाही", "झालं नव्हतं", "नको")? Review round 2, N1:
+    /// a negated clause is never work done, whatever past-tense verb stands in it.
+    /// </summary>
+    internal static bool SaysNot(string words) =>
+        !string.IsNullOrWhiteSpace(words)
+        && TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).Any(NotWords.Contains);
 
     /// <summary>
     /// Do these words carry ANY sign of work still to come? Wider than <see cref="IsFutureOnly"/> on purpose: the obligation form
@@ -111,7 +120,7 @@ internal static partial class FutureTenseActivityGuard
                || tokens.Any(t => LaterWords.Contains(t)
                                   || ConditionalWords.Contains(t)
                                   || WillVerbs.Contains(t)
-                                  || IsLetUsForm(t)
+                                  || LetUsVerbs.Contains(t)
                                   || ObligationSuffixes.Any(suffix => t.EndsWith(suffix, StringComparison.Ordinal))
                                   || ContractedObligationSuffixes.Any(suffix => t.EndsWith(suffix, StringComparison.Ordinal))
                                   || WillSuffixes.Any(suffix => t.Length > suffix.Length + 1 && t.EndsWith(suffix, StringComparison.Ordinal)));
@@ -141,12 +150,29 @@ internal static partial class FutureTenseActivityGuard
         "later", "next", "pending",
     };
 
-    // The conditional and "after that" words: "पाऊस गेला की फवारणी करू", "खत आलं की टाकू", "दोन दिवसांनी", "झाल्यावर". "की" also means
-    // "or"; counting it only ever keeps a task from being tagged.
+    // "जर ..." opens a condition. Deliberately NOT here (review round 2, N5): "की" (it also means "or" and "that"; a real
+    // condition ends in a verb the lists below already know: "पाऊस गेला की फवारणी करू"), and "दिवसात" / "दिवसांनी" / "झाल्यावर",
+    // which stand just as often in a sentence about work done ("दोन दिवसात छाटणी झाली").
     private static readonly HashSet<string> ConditionalWords = new(StringComparer.Ordinal)
     {
-        "की", "जर", "दिवसांनी", "दिवसात", "दिवसांत", "आठवड्याने", "आठवड्यात", "महिन्याने", "झाल्यावर", "आल्यावर",
-        "गेल्यावर", "संपल्यावर", "मिळाल्यावर", "when", "after", "if",
+        "जर", "if",
+    };
+
+    private static readonly HashSet<string> NotWords = new(StringComparer.Ordinal)
+    {
+        "नाही", "नाहीत", "नाहीये", "नाय", "नव्हतं", "नव्हते", "नव्हता", "नव्हती", "नव्हत्या", "नको", "नकोत", "नये",
+        "not", "no", "didn't", "never",
+    };
+
+    // Past-tense words the done-work reading needs beyond the execution verbs above: money and material that "went" or "was
+    // needed" ("सव्वाशे रुपये लागले", "डिझेल दहा लिटर लागलं"), and more of the everyday verbs. Used by SaysDone only, so the older
+    // future-task guard for crop activities reads exactly what it read before.
+    private static readonly HashSet<string> MoreDoneWords = new(StringComparer.Ordinal)
+    {
+        "लागले", "लागलं", "लागली", "लागला", "आणले", "आणलं", "आणली", "आणला", "आणल्या", "मारल्या", "टाकल्या", "फवारल्या", "दिलेत",
+        "भरले", "भरलं", "भरली", "भरला", "मिळाले", "मिळालं", "मिळाली", "संपले", "संपलं", "संपली", "संपला", "तोडले", "तोडलं", "तोडली",
+        "विकले", "विकलं", "विकली", "विकला", "पाठवले", "पाठवलं", "छाटले", "छाटलं", "छाटली", "नांगरले", "नांगरलं", "खुरपले", "खुरपलं",
+        "पेरले", "पेरलं", "पेरली", "पेरला", "चाललं",
     };
 
     // "करीन", "देईन": I will. And "करतो", "टाकते": the present said for what he is about to do. Whole words only: a suffix
@@ -158,16 +184,13 @@ internal static partial class FutureTenseActivityGuard
         "घेतो", "घेते", "आणतो", "आणते", "सोडतो", "सोडते", "बघतो", "बघते", "पाहतो", "पाहते", "बोलवतो", "बोलवते",
     };
 
-    // Words that end like "करू" / "देऊ" but are not a verb.
-    private static readonly HashSet<string> NotLetUs = new(StringComparer.Ordinal)
+    // "करू", "टाकू", "देऊ", "घेऊ": let us / we will. A fixed list of verbs, never "any word ending in ू" (review round 2, N5): a
+    // name ends the same way (राजू, बाळू, बापू, पिंटू), and so do चालू, सुरू, लिंबू, गहू.
+    private static readonly HashSet<string> LetUsVerbs = new(StringComparer.Ordinal)
     {
-        "चालू", "सुरू", "लिंबू", "गहू", "पेरू", "झेंडू", "बाजू", "वाळू", "काजू", "चिकू", "बांबू", "तंबाखू", "वस्तू", "ऋतू", "हळू",
-        "कडू", "खडू", "साबू", "आलू", "जादू", "शत्रू", "काकू", "भाऊ", "खाऊ", "मऊ", "नऊ", "गुरू",
+        "करू", "करूया", "टाकू", "देऊ", "घेऊ", "मारू", "फवारू", "लावू", "आणू", "सोडू", "बघू", "पाहू", "काढू", "बांधू", "छाटू", "भरू",
+        "बोलवू", "बोलावू", "मागवू", "मागवूया", "खुरपू", "तोडू", "नेऊ", "येऊ", "जाऊ", "ठेवू", "पाठवू", "विकू", "कापू", "धुवू", "नांगरू", "उरकू",
     };
-
-    /// <summary>"करू", "टाकू", "देऊ", "घेऊ": let us / we will. Any word ending that way, except the nouns that only look like it.</summary>
-    private static bool IsLetUsForm(string token) =>
-        token.Length >= 3 && (token.EndsWith('ू') || token.EndsWith('ऊ')) && !NotLetUs.Contains(token);
 
     // "करणार", "टाकणार", "देणार": the plain future. Checked as a word ending, on words longer than the ending itself.
     private static readonly string[] WillSuffixes = ["णार", "णारे", "णारा", "णारी"];

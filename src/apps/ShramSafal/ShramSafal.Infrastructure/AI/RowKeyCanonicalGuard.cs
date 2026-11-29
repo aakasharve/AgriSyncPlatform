@@ -75,6 +75,9 @@ internal static partial class RowKeyCanonicalGuard
         ("blower", ["blower", "ब्लोअर", "ब्लोवर", "बलोवेर", "ब्लोर"]),
     ];
 
+    // From the tool that does the job to the machine that carries it.
+    private static readonly string[] MostSpecificFirst = ["rotavator", "blower", "sprayer", "drone", "harvester", "tiller", "tractor"];
+
     private static readonly string[] HandPumpWords =
         ["hand pump", "handpump", "knapsack", "backpack", "हातपंप", "हात पंप", "पाठीवरचा पंप", "पाठीवरच्या पंप"];
 
@@ -171,7 +174,11 @@ internal static partial class RowKeyCanonicalGuard
         };
 
         row["type"] = type;
-        row[MachineKindKey] = kind;
+
+        // The contract's word is the MOST SPECIFIC machine he said, wherever the model put it (live R13: type "tractor",
+        // implement "blower" must give machineKind "blower").
+        var named = kinds.Concat(MachineKindsIn(Text(row["implement"]))).ToList();
+        row[MachineKindKey] = MostSpecificFirst.First(named.Contains);
 
         // Every other machine word he used goes beside it, never away: "Tractor with blower" keeps "blower".
         var beside = kinds.Where(k => k != type).ToList();
@@ -196,9 +203,11 @@ internal static partial class RowKeyCanonicalGuard
     private static void CanonicalExpenseAmount(JsonObject row)
     {
         // The unit speaks for the bare number only when the row has no quantity of its own.
-        var notMoney = Text(row["unit"]) is { Length: > 0 } unit && !MoneyUnit().IsMatch(unit) && row["quantity"] is null;
+        var hasQuantity = row["quantity"] is not null;
+        var unit = Text(row["unit"]);
+        var words = Text(row["sourceText"]) + " " + Text(row["notes"]);
 
-        foreach (var key in ExpenseAmountKeys)
+        foreach (var key in ExpenseAmountKeys.Append("totalAmount").ToList())
         {
             if (!row.ContainsKey(key))
             {
@@ -206,21 +215,80 @@ internal static partial class RowKeyCanonicalGuard
             }
 
             var value = row[key];
-            row.Remove(key);
+            if (key != "totalAmount")
+            {
+                row.Remove(key);
+            }
+
             if (IsEmpty(value))
             {
                 continue;
             }
 
-            Put(row, notMoney ? "quantity" : "totalAmount", key, value!);
+            // Not money when the row's unit is not a money word; or, with no unit on the row, when his own words give this
+            // very number a measure ("डिझेल दहा लिटर लागलं": 10 is litres, review round 2, N6).
+            string? measure = null;
+            var notMoney = !hasQuantity
+                           && (unit.Length > 0
+                               ? !MoneyUnit().IsMatch(unit)
+                               : (measure = MeasureSaidFor(value!, words)) is not null);
+            if (!notMoney)
+            {
+                if (key != "totalAmount")
+                {
+                    Put(row, "totalAmount", key, value!);
+                }
+
+                continue;
+            }
+
+            row.Remove(key);
+            Put(row, "quantity", key, value!);
+            if (measure is not null && unit.Length == 0)
+            {
+                row["unit"] = measure;
+            }
+        }
+    }
+
+    private static readonly string[] MeasureWords =
+        ["लिटर", "लीटर", "किलो", "ग्रॅम", "ग्राम", "मिली", "क्विंटल", "टन", "पोती", "पोते", "पोत्या", "बॅग", "क्रेट", "litre", "liter", "ltr", "kg", "ml", "bag"];
+
+    private static readonly string[] MoneyWords = ["रुपय", "रुपए", "रु", "₹", "rs", "rupee"];
+
+    /// <summary>
+    /// The measure word he said right after this number ("दहा लिटर"), or null when the number is not in his words with one, or
+    /// is ALSO said as money somewhere ("दहा रुपये").
+    /// </summary>
+    private static string? MeasureSaidFor(JsonNode value, string words)
+    {
+        if (value is not JsonValue v || !(v.TryGetValue<decimal>(out var number) || v.TryGetValue<double>(out var d) && (number = (decimal)d) == number))
+        {
+            return null;
         }
 
-        // The canonical key itself, written with a non-money unit: still that many litres, not rupees.
-        if (notMoney && row["totalAmount"] is { } amount)
+        var tokens = SaidNumbers.Tokens(words);
+        string? measure = null;
+        for (var i = 0; i + 1 < tokens.Count; i++)
         {
-            row.Remove("totalAmount");
-            Put(row, "quantity", "totalAmount", amount);
+            if (SaidNumbers.ValueOf(tokens[i]) != number)
+            {
+                continue;
+            }
+
+            var next = tokens[i + 1];
+            if (MoneyWords.Any(w => next.StartsWith(w, StringComparison.Ordinal)))
+            {
+                return null;
+            }
+
+            if (MeasureWords.Any(w => next.StartsWith(w, StringComparison.Ordinal)))
+            {
+                measure ??= next;
+            }
         }
+
+        return measure;
     }
 
     private static void Rename(JsonObject row, (string Drifted, string Canonical)[] map)

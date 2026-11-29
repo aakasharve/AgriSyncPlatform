@@ -62,7 +62,9 @@ public static class LogContentDocument
     /// <item><c>rawText</c> — the text that raised a task candidate under an observation;</item>
     /// <item><c>description</c> — a planned task's description (filled from <c>rawText</c>, the
     /// observation text or <c>dueHint</c>);</item>
-    /// <item><c>systemInterpretation</c> — Sathi's restatement of his phrase, shown beside it.</item>
+    /// <item><c>systemInterpretation</c> — Sathi's restatement of his phrase, shown beside it;</item>
+    /// <item><c>wageSourceText</c>, <c>alsoSaid</c>, <c>typeSaid</c> — his phrase for a per-person wage, a value the AI edge
+    /// kept beside the key that won, and the machine word as first written (audit 29 Nov, lane L1).</item>
     /// </list>
     /// <para><b>Values, not words, and kept:</b> titles, product names, units, amounts, reasons
     /// (the disturbance and issue reason follow D-FREETEXT-PRESERVE-2026-06-29), vendor and
@@ -83,6 +85,12 @@ public static class LogContentDocument
         "rawText",
         "description",
         "systemInterpretation",
+        // Audit 29 Nov (lane L1, review round 2 N10) - three keys the AI edge writes that hold his words (or the model's
+        // wording of them): the phrase a per-person wage came from, a value kept beside the key that won, and the machine
+        // word as first written. Words, so erasure and the words gate cover them like every other key here.
+        "wageSourceText",
+        "alsoSaid",
+        "typeSaid",
     };
 
     /// <summary>

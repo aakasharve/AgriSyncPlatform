@@ -181,24 +181,13 @@ public sealed class Audit29NovRound2Tests
         Assert.False(Row(root, "labour").ContainsKey("wagePerPerson"));
         var expense = Assert.Single(root["activityExpenses"]!.AsArray())!.AsObject();
         Assert.Equal("चहा", expense["reason"]!.GetValue<string>());
-        Assert.Equal(50m, expense["totalAmount"]!.GetValue<decimal>());
+        // Round 3 (CTO ruling b): 50 was said FOR EACH, so it is the amount for each, never a total.
+        Assert.Equal(50m, expense["amountEach"]!.GetValue<decimal>());
+        Assert.False(expense.ContainsKey("totalAmount"));
     }
 
-    [Theory]
-    // his words for the row, reason, is it a wage?
-    [InlineData("प्रत्येकी चारशे रुपये दिले", "", true)] // the bare sentence, no other purpose
-    [InlineData("प्रत्येकी चारशे रुपये दिले", "Labour Wages", true)]
-    [InlineData("गड्यांना प्रत्येकी चारशे", "", true)]
-    [InlineData("प्रत्येकी तीनशे मजुरी दिली", "", true)]
-    [InlineData("एकाला 400 रुपये दिले", "", true)]
-    [InlineData("प्रत्येकी पन्नास रुपये चहाला दिले", "चहा", false)]
-    [InlineData("प्रत्येकी वीस रुपये नाश्त्याला", "", false)]
-    [InlineData("दोनशे खर्च दवाखान्यात", "", false)] // no per-person word at all
-    [InlineData("reached the farm, 200 rupees for tea", "", false)] // "each" inside "reached" is not a per-person word
-    public void Only_a_row_that_reads_as_a_wage_per_person_is_one(string words, string reason, bool wage)
-    {
-        Assert.Equal(wage, SaidAmountGuard.ReadsAsWagePerPerson(words, reason));
-    }
+    // Which rows read as a wage is tested in Audit29NovRound3Tests (review round 2, N9: only his own words decide; a reason or
+    // category the model wrote does not).
 
     [Fact]
     public void Live_5_T5_still_gives_the_wage_per_person_and_no_expense()
@@ -230,10 +219,10 @@ public sealed class Audit29NovRound2Tests
     [InlineData("ट्रॅक्टर", "tractor", null, "tractor")]
     [InlineData("blower", "sprayer", "blower", "blower")] // live 13: a blower alone
     [InlineData("ब्लोअर", "sprayer", "blower", "blower")]
-    [InlineData("Tractor with blower", "tractor", "blower", "tractor")] // a blower on a tractor; "blower" is not lost
+    [InlineData("Tractor with blower", "tractor", "blower", "blower")] // a blower on a tractor; the contract word is the most specific one
     [InlineData("rotavator", "tractor", "rotavator", "rotavator")]
     [InlineData("रोटर", "tractor", "rotavator", "rotavator")]
-    [InlineData("Power tiller with rotavator", "tiller", "rotavator", "tiller")] // he named another machine
+    [InlineData("Power tiller with rotavator", "tiller", "rotavator", "rotavator")] // he named another machine to carry it
     [InlineData("Hand pump", "sprayer", "hand pump", "sprayer")]
     [InlineData("Drone", "drone", null, "drone")]
     [InlineData("Harvester", "harvester", null, "harvester")]

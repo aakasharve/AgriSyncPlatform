@@ -165,6 +165,10 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - Work he says is DONE is never ALSO a plannedTask: "सल्फर फवारलं" => inputs only, and no "फवारणी करणे" task.
                        - "नेहमीप्रमाणे" (as usual) describes work DONE today. It is not a due date, not a routine to plan, and
                          never a dueHint.
+                       - Money he spent or material he used ("सुतळीला सव्वाशे रुपये लागले", "डिझेल दहा लिटर लागलं") is what
+                         happened. It is NEVER a task to buy or bring that thing ("सुतळी खरेदी करणे", "डिझेल आणणे").
+                       - What he says did NOT happen ("पाणी दिलं नाही", "पाणी देता आले नाही") is not work done and not a plan:
+                         it is an observation (or the disturbance), nothing else.
 
                        --- MONEY AND QUANTITIES ONLY AS SAID: NEVER MULTIPLY, ADD OR DIVIDE ---
                        Every number in the answer is a number he said. You never work out a total.
@@ -175,6 +179,8 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          tankUnit "L", tankCount 2, and NO carrierVolume. Never 800.
                          carrierVolume is ONLY a total amount of water he said himself ("पाणी 400 लिटर वापरलं", "एकूण आठशे लिटर").
                        - A total he did say himself ("एकूण बाराशे दिले") is written as he said it.
+                       - Money said FOR EACH person that is NOT a wage ("प्रत्येकी पन्नास रुपये चहाला दिले") is ONE activityExpenses
+                         entry with amountEach 50 and NO totalAmount. Never 150.
 
                        --- PLACE ONLY IF SAID (placeSaid) ---
                        The farm's crops and plots are listed above; [CHOSEN] marks what he picked on the screen. He may still
@@ -279,7 +285,7 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          "labour": [],   // each entry MAY carry workerNames: ["name", ...] and wagePerPerson (only a per-person amount he said)
                          "inputs": [],   // a spray's water: carrierVolume + carrierUnit for a TOTAL he said; tankVolume + tankUnit + tankCount for "N tanks of X litres"
                          "machinery": [],   // {"type","implement","ownership","hoursUsed","fuelQuantity","fuelUnit","rentalCost","fuelCost","sourceText"}
-                         "activityExpenses": [],   // {"reason","totalAmount","sourceText"}
+                         "activityExpenses": [],   // {"reason","totalAmount","amountEach","sourceText"}
                          "observations": [],
                          "plannedTasks": [],   // {"title","dueHint","sourceText"} - sourceText is required
                          "disturbance": null,
