@@ -64,7 +64,10 @@ public sealed class ReviseLogContentHandler(
     IDailyRichnessDerivationService dailyRichnessDerivation,
     // The money consequence, exactly as AddLogTaskHandler: a log that leaves Verified must
     // withdraw a payout authorisation granted on the strength of it. Optional for direct tests.
-    Work.Handlers.OnLogVerifiedAutoVerifyJobCard? logVerificationChanged = null)
+    Work.Handlers.OnLogVerifiedAutoVerifyJobCard? logVerificationChanged = null,
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D4) — re-derives the record's typed rows from its new
+    // version. Optional for direct tests; without it the typed rows stay as first derived, exactly as before this lane.
+    ILedgerDerivationService? ledgerDerivation = null)
     : IHandler<ReviseLogContentCommand, ReviseLogContentResultDto>
 {
     /// <summary>How many times a revision that lost the race for its version is re-applied on top.</summary>
@@ -287,6 +290,13 @@ public sealed class ReviseLogContentHandler(
             ? await editMoney.StageAsync(log, documentJson, stamp, now, ct)
             : EditMoney.Staged.None;
 
+        // Lane L2 (audit D4; P3) — which lines were already superseded BEFORE this version, read from the stored versions, so the
+        // audit rows below name only the lines THIS revision supersedes.
+        var versionsBefore = current is null
+            ? []
+            : (await repository.GetDailyLogContentVersionsAsync(log.Id, ct)).Select(v => v.DocumentJson).ToList();
+        var supersededBefore = TaskLineSupersession.SupersededLineIds(log.Id, log.Tasks, versionsBefore);
+
         log.NoteContentChanged();
         await LogContentStaging.StageAsync(
             repository,
@@ -298,9 +308,39 @@ public sealed class ReviseLogContentHandler(
             command.BaseVersion,
             now,
             stamp,
-            // Lines only for items no line stands for yet (see TaskLines).
+            // Lines only for items no line stands for yet, and for items this version restates (see TaskLines).
             TaskLines.NewSince(current?.DocumentJson),
             ct);
+
+        // Lane L2 (audit D4; P3) — a line whose item this version removed or restated is SUPERSEDED, never deleted: it stays as it
+        // was written, the stored versions say what it stood for, and this row says when it stopped being current and by whom.
+        // Staged with the version, so the mark and the version commit together or not at all (P1: task lines are Phase-1 data).
+        var supersededNow = TaskLineSupersession.SupersededLineIds(log.Id, log.Tasks, [.. versionsBefore, documentJson]);
+        foreach (var line in log.Tasks.Where(t => supersededNow.Contains(t.Id) && !supersededBefore.Contains(t.Id)))
+        {
+            await repository.AddAuditEventAsync(
+                AuditEventFactory.Create(
+                    entityType: "DailyLog",
+                    entityId: log.Id,
+                    action: "TaskSuperseded",
+                    actorUserId: command.ActorUserId,
+                    actorRole: command.ActorRole ?? "unknown",
+                    payload: new
+                    {
+                        logId = log.Id,
+                        taskId = line.Id,
+                        line.ActivityType,
+                        fromVersion,
+                        toVersion = log.ContentVersion,
+                    },
+                    farmId: farmId,
+                    clientCommandId: command.ClientRequestId,
+                    appVersion: appVersion,
+                    deviceId: command.AuditDeviceId,
+                    ipHash: command.AuditIpHash,
+                    sourceAiJobId: null),
+                ct);
+        }
 
         // ── lane L6 — a material change re-opens a confirmed day (shared with move_daily_log) ─
         var (priorStatus, reOpen, reAttested, reAttestedRole) =
@@ -370,6 +410,44 @@ public sealed class ReviseLogContentHandler(
         if (!await repository.TrySaveContentRevisionAsync(ct))
         {
             return null;
+        }
+
+        // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D4) — THE TYPED ROWS FOLLOW THE NEW VERSION ──
+        // Until now a correction wrote a new content version and nothing else: the farm operations and input items kept saying
+        // what the first answer said. They are now re-derived from the version just saved, by the same reader the create uses.
+        // An operation the new version restates is superseded by its successor and one it no longer states is marked not
+        // current (the existing supersede path; nothing is deleted, P3). Water and machinery rows have no version chain and are
+        // written only when the record holds none yet; the derivation names what it had to leave (logged below, never silent).
+        //
+        // PHASE (doctrine P1). The correction itself (the version, its task lines, their audit rows) is Phase 1 and was saved
+        // just above. The typed rows are what the system derives from it (Phase 2), so this runs ISOLATED: a failure here is
+        // rolled back alone and logged, and never undoes his correction or fails his phone's change. Nothing is lost: the stored
+        // version rebuilds these rows, and the next revision re-derives all of them. Before the day-score rebuild, which reads them.
+        //
+        // Only for a record that already HAD a stored document. One an older phone made without any (current is null) was derived
+        // from its parse, and this first document is the editing phone's own rebuild of it from task lines: its typed rows are
+        // left as they are rather than replaced from a poorer copy.
+        if (ledgerDerivation is not null && current is not null)
+        {
+            DerivationOutcome rederived = default;
+            var failure = await repository.RunTypedLedgerRederivationAsync(
+                async token => rederived = await ledgerDerivation.DeriveFromContentAsync(
+                    log, documentJson, sourceJob: null, idGenerator, clock,
+                    // Labour is never re-made from a content revision: it has its own correction route (and no bucket here).
+                    deriveLabour: false, labourOnly: false, revision: true, ct: token),
+                ct);
+            if (failure is not null)
+            {
+                logger.LogWarning(failure,
+                    "revise_log_content for {LogId}: the typed rows could not be re-derived from version {ToVersion} (rolled back alone; the correction is saved and the next revision re-derives them).",
+                    log.Id, log.ContentVersion);
+            }
+            else if (rederived.LeftAsFirstDerived is { Count: > 0 } left)
+            {
+                logger.LogInformation(
+                    "revise_log_content for {LogId}: version {ToVersion} re-derived; {Families} rows have no version chain and stay as first derived.",
+                    log.Id, log.ContentVersion, string.Join(",", left));
+            }
         }
 
         // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT3a; founder D-46) — the streak counts confirmed

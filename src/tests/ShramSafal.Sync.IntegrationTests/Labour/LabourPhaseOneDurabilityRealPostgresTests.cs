@@ -712,6 +712,13 @@ public sealed class LabourPhaseOneDurabilityRealPostgresTests(Xunit.Abstractions
             IIdGenerator ids, IClock clock, bool deriveLabour, bool labourOnly = false, CancellationToken ct = default,
             IReadOnlySet<string>? closedKinds = null)
             => throw new InvalidOperationException("Task 6.5 — forced side-car derivation failure.");
+
+        // Lane L2 (BIND) widened the interface with the content path; it throws like the two above, for the same reason.
+        public Task<DerivationOutcome> DeriveFromContentAsync(
+            ShramSafal.Domain.Logs.DailyLog log, string contentJson, ShramSafal.Domain.AI.AiJob? sourceJob,
+            IIdGenerator ids, IClock clock, bool deriveLabour, bool labourOnly = false, bool revision = false,
+            CancellationToken ct = default, IReadOnlySet<string>? closedKinds = null)
+            => throw new InvalidOperationException("Task 6.5 — forced side-car derivation failure.");
     }
 
     // ─────────────────────────────────────────────────────────────────────────

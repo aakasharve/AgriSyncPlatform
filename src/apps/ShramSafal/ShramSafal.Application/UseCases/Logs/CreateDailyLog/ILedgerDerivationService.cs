@@ -92,9 +92,36 @@ public interface ILedgerDerivationService
         DailyLog log, string manualWireJson, string? appVersion,
         IIdGenerator ids, IClock clock, bool deriveLabour, bool labourOnly = false, CancellationToken ct = default,
         IReadOnlySet<string>? closedKinds = null);
+
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND; audit D3, D4) — the typed rows of a record read from its OWN
+    /// stored content document (<paramref name="contentJson"/>, what the farmer kept), through the SAME persistence body as
+    /// <see cref="DeriveAsync"/>. The raw AI answer is not read at all: a row he removed on the check screen is not in the document
+    /// and is never derived, and another plot's rows never land here.
+    ///
+    /// <para><paramref name="sourceJob"/>, when the caller has proven the farm owns it, is kept for PROVENANCE (model and prompt
+    /// versions) and as the identity anchor, exactly as on <see cref="DeriveAsync"/>. Null = the record's own provenance, anchored to
+    /// the job the record names, else to the record itself.</para>
+    ///
+    /// <para><paramref name="revision"/> = this content is a NEW VERSION of a record that was derived before. Farm operations the
+    /// new version no longer states are marked not current (never deleted, P3); one it restates is superseded by its successor. The
+    /// families with no version chain (irrigation, machinery) are written only when the record holds none yet and are otherwise left
+    /// as first derived and named in <see cref="DerivationOutcome.LeftAsFirstDerived"/>; a note is added only when its text is new;
+    /// no routine is reinforced.</para>
+    /// </summary>
+    /// <param name="deriveLabour">The same single-producer guard as on <see cref="DeriveAsync"/>. Required (no default).</param>
+    /// <param name="labourOnly">The same हजेरी-door gate as on <see cref="DeriveAsync"/>.</param>
+    /// <param name="closedKinds">The same PERM rule as on <see cref="DeriveFromManualDraftAsync"/>.</param>
+    Task<DerivationOutcome> DeriveFromContentAsync(
+        DailyLog log, string contentJson, AiJob? sourceJob, IIdGenerator ids, IClock clock,
+        bool deriveLabour, bool labourOnly = false, bool revision = false, CancellationToken ct = default,
+        IReadOnlySet<string>? closedKinds = null);
 }
 
 /// <summary>Small tally of what a derivation staged, for the audit / log line.</summary>
 /// <param name="OperationsWritten">Count of <see cref="Domain.Farms.FarmOperation"/> parents staged.</param>
 /// <param name="ChildrenWritten">Count of daily_logs-children + input items staged.</param>
-public readonly record struct DerivationOutcome(int OperationsWritten, int ChildrenWritten);
+/// <param name="LeftAsFirstDerived">Lane L2 — on a revision, the families (<c>irrigation</c>, <c>machinery</c>) whose rows could not be
+/// brought in line with the new version because their table has no version chain. Null = none. Said, never silent.</param>
+public readonly record struct DerivationOutcome(
+    int OperationsWritten, int ChildrenWritten, IReadOnlyList<string>? LeftAsFirstDerived = null);

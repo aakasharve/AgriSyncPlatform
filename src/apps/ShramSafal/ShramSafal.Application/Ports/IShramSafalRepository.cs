@@ -1317,6 +1317,39 @@ public interface IShramSafalRepository
         => Task.FromResult<FarmOperation?>(null);
 
     /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D4) — every CURRENT-version
+    /// <see cref="FarmOperation"/> derived from one record (<c>source_daily_log_id</c>), TRACKED: a revision of the record
+    /// marks the ones its new version no longer states as not current. Default: none.
+    /// </summary>
+    Task<IReadOnlyList<FarmOperation>> GetCurrentFarmOperationsForDailyLogAsync(Guid dailyLogId, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<FarmOperation>>([]);
+
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D4; doctrine P1) — runs the re-derivation of a
+    /// record's typed rows after a revision of its content has been saved, ISOLATED from that revision: the typed rows are what
+    /// the system derives from the stored content (Phase 2), so a failure here must never undo the farmer's correction (Phase 1).
+    /// Production wraps <paramref name="work"/> in a savepoint on the ambient (sync) transaction, or in its own transaction when
+    /// there is none, and on failure rolls back ONLY that work and forgets the typed rows it staged. Returns the failure for the
+    /// caller to log (never silent), or <c>null</c> when the work was saved. The default (test doubles) runs the work as is.
+    /// </summary>
+    async Task<Exception?> RunTypedLedgerRederivationAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+    {
+        try
+        {
+            await work(ct);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            // Handed to the caller, which logs it; the trace says so here too, so it is never silent.
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent(
+                "typed_ledger.rederivation.failed",
+                tags: new System.Diagnostics.ActivityTagsCollection { ["exception.type"] = ex.GetType().Name }));
+            return ex;
+        }
+    }
+
+    /// <summary>
     /// Labour V2 R1 Task 8.5 — the disturbance analogue of
     /// <see cref="GetFarmOperationByKeyAsync"/>: the live
     /// <see cref="DisturbanceEvent"/> for one derived identity, or <c>null</c>.

@@ -267,6 +267,45 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
     private readonly List<InputIdentityAssertion> _answers = new();
 
     public void SetContent(DailyLogContent content) => _contents[content.DailyLogId] = content;
+
+    // lane L2 (BIND) - every stored version of a record's content, oldest first, as production keeps them (append-only), and the
+    // typed rows read back per record, so a revision can be followed through the real derivation.
+    private readonly List<DailyLogContent> _contentVersions = [];
+
+    public IReadOnlyList<DailyLogContent> ContentVersions => _contentVersions;
+
+    public Task AddDailyLogContentAsync(DailyLogContent content, CancellationToken ct = default)
+    {
+        _contentVersions.Add(content);
+        _contents[content.DailyLogId] = content;
+        return Task.CompletedTask;
+    }
+
+    public Task<DailyLogContent?> GetCurrentDailyLogContentAsync(Guid dailyLogId, CancellationToken ct = default)
+        => Task.FromResult(_contents.GetValueOrDefault(dailyLogId));
+
+    public Task<IReadOnlyList<DailyLogContent>> GetDailyLogContentVersionsAsync(Guid dailyLogId, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<DailyLogContent>>(
+            _contentVersions.Where(c => c.DailyLogId == dailyLogId).OrderBy(c => c.ContentVersion).ToList());
+
+    public Task<IReadOnlyList<FarmOperation>> GetCurrentFarmOperationsForDailyLogAsync(Guid dailyLogId, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<FarmOperation>>(
+            CapturedOperations.Where(o => o.SourceDailyLogId == dailyLogId && o.IsCurrentVersion).ToList());
+
+    public Task<IReadOnlyList<IrrigationEntry>> GetIrrigationEntriesForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<IrrigationEntry>>(
+            CapturedIrrigations.Where(x => dailyLogIds.Contains(x.DailyLogId)).ToList());
+
+    public Task<IReadOnlyList<MachineryUsage>> GetMachineryUsagesForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<MachineryUsage>>(
+            CapturedMachinery.Where(x => dailyLogIds.Contains(x.DailyLogId)).ToList());
+
+    public Task<IReadOnlyList<ObservationEvent>> GetObservationEventsForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<ObservationEvent>>(
+            CapturedObservations.Where(x => dailyLogIds.Contains(x.DailyLogId)).ToList());
     public void AddAnswer(InputIdentityAssertion answer) => _answers.Add(answer);
 
     public Task<IReadOnlyList<DailyLogContent>> GetCurrentDailyLogContentsAsync(

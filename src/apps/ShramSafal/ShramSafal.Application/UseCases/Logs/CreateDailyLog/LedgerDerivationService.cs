@@ -3,6 +3,7 @@ using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.SharedKernel.Contracts.Ids;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases.Labour;
+using ShramSafal.Application.UseCases.Logs.Content;
 using ShramSafal.Domain.AI;
 using ShramSafal.Domain.Common;
 using ShramSafal.Domain.Farms;
@@ -96,6 +97,35 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
             deriveLabour, labourOnly, ct, closedKinds);
     }
 
+    public Task<DerivationOutcome> DeriveFromContentAsync(
+        DailyLog log, string contentJson, AiJob? sourceJob, IIdGenerator ids, IClock clock,
+        bool deriveLabour, bool labourOnly = false, bool revision = false, CancellationToken ct = default,
+        IReadOnlySet<string>? closedKinds = null)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D3) - the SAME reader, a different source. The typed
+        // rows are read from the record's own stored content (what the farmer kept on the check screen), never from the raw AI
+        // answer: a row he removed there is not in the document, so it is never derived. The parse job, when the caller proved one,
+        // is kept for PROVENANCE only (its model and prompt versions) and as the identity anchor, exactly as DeriveAsync uses it, so
+        // the rows of one parse saved on two plots still share a lineage. With no job the record's own provenance stands in, and the
+        // anchor is the job the record names, else the record itself (a typed day), the same on every later revision.
+        var provenance = sourceJob is null
+            ? log.Provenance
+            : new Provenance(
+                source: Source.Voice,
+                modelVersion: sourceJob.Provenance.ModelVersion,
+                promptVersion: sourceJob.Provenance.PromptVersion,
+                promptContentHash: sourceJob.Provenance.PromptContentHash,
+                appVersion: sourceJob.Provenance.AppVersion,
+                extractorCodeSha: sourceJob.Provenance.ExtractorCodeSha);
+        var sourceId = sourceJob?.Id ?? log.SourceAiJobId ?? log.Id;
+
+        return DeriveCoreAsync(
+            log, contentJson, provenance, sourceId, ids, clock,
+            deriveLabour, labourOnly, ct, closedKinds, revision: revision);
+    }
+
     /// <summary>
     /// The one persistence body, shared by the voice and manual paths. Takes the wire
     /// JSON to read, the provenance to stamp, and the deterministic source id that
@@ -113,7 +143,8 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
     /// </param>
     private async Task<DerivationOutcome> DeriveCoreAsync(
         DailyLog log, string? wireJson, Provenance provenance, Guid sourceId,
-        IIdGenerator ids, IClock clock, bool deriveLabour, bool labourOnly, CancellationToken ct, IReadOnlySet<string>? closedKinds = null)
+        IIdGenerator ids, IClock clock, bool deriveLabour, bool labourOnly, CancellationToken ct, IReadOnlySet<string>? closedKinds = null,
+        bool revision = false)
     {
         // spec: plr-d10 pilot lane PERM — a kind the maker may not record is never derived (one rule with the हजेरी-door gate below).
         bool Closed(string kind) => closedKinds is not null && closedKinds.Contains(kind);
@@ -156,13 +187,56 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         // family added later has to choose its door explicitly.
 
         // ── inputs → FarmOperation(application) + ApplicationInputItem children ──
+        // Lane L2 (audit D4) - a REVISION re-derives the record from its new version. The operations this record held before are
+        // read first: one whose identity recomputes below is superseded by its successor (the existing path), and one the new
+        // version no longer states is retired after the loop. Nothing is deleted (P3): the old rows stay, marked not current.
+        var operationsBefore = revision
+            ? await repository.GetCurrentFarmOperationsForDailyLogAsync(log.Id, ct)
+            : [];
+        var leftAsFirstDerived = new List<string>();
+
         if (!labourOnly && !Closed(ShramSafal.Domain.Farms.WorkKinds.Inputs)
             && root.TryGetProperty("inputs", out var inputs) && inputs.ValueKind == JsonValueKind.Array)
         {
+            // Lane L2 (audit D8) - rows he said were mixed in ONE tank share a `mixId`: they are ONE operation with N items, in the
+            // order spoken. A row with no mixId is its own operation, as before. The ordinal is the row's place in the array, so
+            // the "input#<n>" identity of an unmixed row is what it always was.
+            var groups = new List<List<(JsonElement Row, int Ordinal)>>();
+            var groupByMix = new Dictionary<string, List<(JsonElement Row, int Ordinal)>>(StringComparer.Ordinal);
             var ordinal = 0;
             foreach (var input in inputs.EnumerateArray())
             {
-                var span = SpanInput(input, "input", ordinal);
+                var at = ordinal++;
+                // A row tagged as still-to-be-done work is not an application that happened (PlannedOnlyMarker).
+                if (input.ValueKind != JsonValueKind.Object || PlannedOnlyMarker.IsSet(input))
+                {
+                    continue;
+                }
+
+                var mixId = ReadTrimmedString(input, "mixId");
+                if (mixId is not null && groupByMix.TryGetValue(mixId, out var sameTank))
+                {
+                    sameTank.Add((input, at));
+                    continue;
+                }
+
+                var group = new List<(JsonElement Row, int Ordinal)> { (input, at) };
+                groups.Add(group);
+                if (mixId is not null)
+                {
+                    groupByMix[mixId] = group;
+                }
+            }
+
+            var spansSeen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var group in groups)
+            {
+                var (first, firstOrdinal) = group[0];
+                // Two operations of one pass must never share an identity: one sentence naming two products gives both rows the
+                // same sourceText, and the second would supersede the first (or both would be staged current and the save would
+                // fail on ix_farm_operations_current_key). The first keeps the plain span, so every identity already stored
+                // recomputes unchanged; a later one with the same span is told apart by its turn.
+                var span = UniqueSpan(SpanInput(first, "input", firstOrdinal), spansSeen);
                 // Multi-plot fix: fold the plot scope into the derived identity so
                 // two DailyLogs for two DIFFERENT plots that share one SourceAiJobId
                 // (the mobile one-log-per-plot flow) don't collide on
@@ -211,89 +285,33 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
                 await repository.AddFarmOperationAsync(op, ct);
                 operations++;
 
-                var productType = ReadString(input, "type"); // legacy fertilizer/pesticide/…
-                // spec: facts-card-input-truth-2026-11-19 (lane FACTS) - how it was applied and the carrier water, copied as the
-                // record states them for the season ledger. Absent stays NULL (P4); the phone's own water count is not recomputed here.
-                var usedMethod = ReadString(input, "method");
-                var usedWaterLitres = ReadDecimal(input, "computedWaterVolume");
-                var mixOrdinal = 0;
-                var hasMix = input.TryGetProperty("mix", out var mix) && mix.ValueKind == JsonValueKind.Array;
-                if (hasMix)
+                var itemOrdinal = 0;
+                foreach (var (row, _) in group)
                 {
-                    foreach (var item in mix.EnumerateArray())
-                    {
-                        var productName = ReadString(item, "productName");
-                        if (string.IsNullOrWhiteSpace(productName))
-                        {
-                            continue; // ApplicationInputItem requires a non-blank product name.
-                        }
-
-                        // wave-3.12 — how sure he was of THIS dose. The mix item's own
-                        // "numbers" wins; otherwise the parent input's map covers its mix.
-                        var doseFact = ReadNumericFactWithParent(item, input, "dose");
-
-                        var child = ApplicationInputItem.Create(
-                            id: ids.New(),
-                            operationId: opId,
-                            productName: productName!,
-                            productType: productType,
-                            npkGrade: ReadString(item, "npkGrade"),
-                            // P4 — "आठवत नाही" carries no number, so none is read and none is
-                            // invented. The certainty column is where the unknown lives.
-                            doseAmount: ReadDecimal(item, "dose"),
-                            doseUnit: ReadString(item, "unit"),
-                            doseBasisQty: ReadDecimal(item, "basisQty"),
-                            doseBasisUnit: ReadString(item, "basisUnit"),
-                            ordinal: mixOrdinal,
-                            createdAtUtc: now,
-                            doseCertainty: ReadCertainty(doseFact),
-                            doseSpokenText: ReadSpokenText(doseFact),
-                            method: usedMethod,
-                            carrierWaterLitres: usedWaterLitres);
-                        await repository.AddApplicationInputItemAsync(child, ct);
-                        children++;
-                        mixOrdinal++;
-                    }
+                    itemOrdinal = await AddInputItemsAsync(row, opId, itemOrdinal, ids, now, ct);
                 }
 
-                // Legacy TOP-LEVEL shape (still supported): productName/quantity/unit
-                // stated directly on the input, no `mix` array (or an empty one). The
-                // parent FarmOperation was created above; without this branch the
-                // product/dose would be dropped (no ApplicationInputItem child). Emit
-                // one child from the legacy fields. Guarded on !hasMix-produced-a-child
-                // so we never DOUBLE-create when a `mix` is present.
-                if (mixOrdinal == 0)
-                {
-                    var legacyProductName = ReadString(input, "productName");
-                    if (!string.IsNullOrWhiteSpace(legacyProductName))
-                    {
-                        var legacyChild = ApplicationInputItem.Create(
-                            id: ids.New(),
-                            operationId: opId,
-                            productName: legacyProductName!,
-                            productType: productType,
-                            npkGrade: ReadString(input, "npkGrade"),
-                            // legacy top-level dose: `quantity` is the canonical field,
-                            // `dose` is the tolerant fallback (mirrors the mix item).
-                            doseAmount: ReadDecimal(input, "quantity") ?? ReadDecimal(input, "dose"),
-                            doseUnit: ReadString(input, "unit"),
-                            doseBasisQty: ReadDecimal(input, "basisQty"),
-                            doseBasisUnit: ReadString(input, "basisUnit"),
-                            ordinal: 0,
-                            createdAtUtc: now,
-                            // wave-3.12 — the legacy shape states its dose on the input row,
-                            // so its certainty is read from that same row.
-                            doseCertainty: ReadCertainty(ReadNumericFact(input, "dose")),
-                            doseSpokenText: ReadSpokenText(ReadNumericFact(input, "dose")),
-                            method: usedMethod,
-                            carrierWaterLitres: usedWaterLitres);
-                        await repository.AddApplicationInputItemAsync(legacyChild, ct);
-                        children++;
-                    }
-                }
-
-                ordinal++;
+                children += itemOrdinal;
             }
+        }
+
+        // Lane L2 (audit D4) - what the record held before and its new version no longer states (an item he removed, or one whose
+        // words changed so its identity did) is retired: marked not current, never deleted. It has NO successor, and none is made
+        // up: Guid.Empty in superseded_by_operation_id reads "retired by a revision of its record", whose ContentRevised audit row
+        // and stored versions say what changed. An operation superseded in the loop above is already not current and is skipped.
+        var retired = false;
+        foreach (var before in operationsBefore)
+        {
+            if (before.IsCurrentVersion)
+            {
+                before.MarkSuperseded(Guid.Empty, now);
+                retired = true;
+            }
+        }
+
+        if (retired)
+        {
+            await repository.SaveChangesAsync(ct);
         }
 
         // ── irrigation → IrrigationEntry (daily_logs child) ────────────────────
@@ -301,11 +319,26 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         // the RoutineMemory upsert below (WP-2d / D5).
         var irrigationRoutine = default(RoutineSeed?);
         // labourOnly also leaves `irrigationRoutine` null, so no routine is seeded either.
-        if (!labourOnly && !Closed(ShramSafal.Domain.Farms.WorkKinds.Irrigation)
+        // Lane L2 (audit D4) - ssf.irrigation_entries has NO version chain (no is_current_version, no superseded_by), so a revision
+        // can neither supersede a row there nor tell a changed row from a second watering. On a revision the family is written only
+        // when the record holds none yet (water he added by the change); otherwise the rows stay as first derived, and the caller is
+        // told so (LeftAsFirstDerived), never silently. Nothing is deleted. The same rule guards machinery below.
+        var irrigationHeld = revision && (await repository.GetIrrigationEntriesForDailyLogsAsync([log.Id], ct)).Count > 0;
+        if (irrigationHeld)
+        {
+            leftAsFirstDerived.Add("irrigation");
+        }
+
+        if (!labourOnly && !irrigationHeld && !Closed(ShramSafal.Domain.Farms.WorkKinds.Irrigation)
             && root.TryGetProperty("irrigation", out var irrigation) && irrigation.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in irrigation.EnumerateArray())
             {
+                if (item.ValueKind != JsonValueKind.Object || PlannedOnlyMarker.IsSet(item))
+                {
+                    continue;
+                }
+
                 var method = ReadString(item, "method");
                 var srcSpoken = ReadString(item, "source");
                 var duration = ReadDecimal(item, "durationHours");
@@ -399,20 +432,43 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         }
 
         // ── machinery → MachineryUsage (daily_logs child) ──────────────────────
-        if (!labourOnly && !Closed(ShramSafal.Domain.Farms.WorkKinds.Machinery)
+        var machineryHeld = revision && (await repository.GetMachineryUsagesForDailyLogsAsync([log.Id], ct)).Count > 0;
+        if (machineryHeld)
+        {
+            leftAsFirstDerived.Add("machinery");
+        }
+
+        if (!labourOnly && !machineryHeld && !Closed(ShramSafal.Domain.Farms.WorkKinds.Machinery)
             && root.TryGetProperty("machinery", out var machinery) && machinery.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in machinery.EnumerateArray())
             {
+                if (item.ValueKind != JsonValueKind.Object || PlannedOnlyMarker.IsSet(item))
+                {
+                    continue;
+                }
+
+                // Lane L2 (audit D1) - the canonical row keys: `type` (any letter case), `implement`, `ownership`, `hoursUsed`,
+                // `fuelQuantity`, `rentalCost`, `fuelCost`. The ledger's machine list is shorter than the contract's (it has no
+                // blower, rotavator or other), so a machine word it cannot name is stored as Unknown AND kept, in his word, as the
+                // implement when he named none: a blower is never reduced to a nameless machine (P8). `fuelUnit` has no column.
+                var typeWord = Norm(ReadString(item, "type"));
+                var machineType = MapMachineType(typeWord);
+                var implement = ReadTrimmedString(item, "implement");
+                if (implement is null && machineType == MachineType.Unknown && typeWord is not (null or "other" or "unknown"))
+                {
+                    implement = typeWord;
+                }
+
                 var usage = MachineryUsage.Create(
                     id: ids.New(),
                     dailyLogId: log.Id,
-                    machineType: MapMachineType(ReadString(item, "type")),
+                    machineType: machineType,
                     ownership: MapOwnership(ReadString(item, "ownership")),
                     hoursUsed: ReadDecimal(item, "hoursUsed"),
                     rentalCost: ReadDecimal(item, "rentalCost"),
                     fuelCost: ReadDecimal(item, "fuelCost"),
-                    implement: ReadString(item, "implement"),
+                    implement: implement,
                     nozzlesActive: ReadInt(item, "nozzlesActive"),
                     fanState: MapFanState(ReadString(item, "fanState")), // null when absent (no "Unknown" fabrication)
                     fuelType: ReadString(item, "fuelType"),
@@ -429,12 +485,29 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         if (!labourOnly
             && root.TryGetProperty("observations", out var observations) && observations.ValueKind == JsonValueKind.Array)
         {
+            // Lane L2 (audit D4) - a note is its text. On a revision a note the record already holds, word for word, is not written a
+            // second time; a new or reworded one is added. ssf.observation_events has no version chain either, and its rows carry
+            // what he later told Sathi about them, so an earlier note is never removed or rewritten here.
+            var notesHeld = revision
+                ? (await repository.GetObservationEventsForDailyLogsAsync([log.Id], ct))
+                    .Select(o => o.TextRaw.Trim()).ToHashSet(StringComparer.Ordinal)
+                : null;
             foreach (var item in observations.EnumerateArray())
             {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
                 var textRaw = ReadString(item, "textRaw");
                 if (string.IsNullOrWhiteSpace(textRaw))
                 {
                     continue; // ObservationEvent requires the load-bearing free-text.
+                }
+
+                if (notesHeld is not null && !notesHeld.Add(textRaw!.Trim()))
+                {
+                    continue;
                 }
 
                 var observation = ObservationEvent.Create(
@@ -554,13 +627,14 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         // LABOUR_PHASE2 P2.3 (L8) — NOT every scope can be written here. A
         // MultiPlot log is skipped, deliberately and visibly; see
         // RoutineIsRepresentableForScope.
-        if (irrigationRoutine is RoutineSeed seed && RoutineIsRepresentableForScope(log.Scope))
+        // Lane L2 — a REVISION is the same day's water restated, not a second sample of his routine: it reinforces nothing.
+        if (!revision && irrigationRoutine is RoutineSeed seed && RoutineIsRepresentableForScope(log.Scope))
         {
             await UpsertRoutineAsync(
                 log.FarmId, derivedPlotScope, "irrigation", seed, ids, now, ct);
         }
 
-        return new DerivationOutcome(operations, children);
+        return new DerivationOutcome(operations, children, leftAsFirstDerived.Count == 0 ? null : leftAsFirstDerived);
     }
 
     /// <summary>
@@ -655,6 +729,136 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
 
     // Typical fields lifted from the first derived entry of an op-type in a log.
     private readonly record struct RoutineSeed(decimal? DurationHours, string? Method, string? Source);
+
+    /// <summary>
+    /// The <see cref="ApplicationInputItem"/> children of ONE input row, staged under <paramref name="opId"/>: one per <c>mix</c>
+    /// item, or one from the row's own top-level product. Returns the next free ordinal within the operation, so the rows of one
+    /// tank mix (lane L2, audit D8) number their items in the order spoken.
+    /// </summary>
+    private async Task<int> AddInputItemsAsync(
+        JsonElement input, Guid opId, int nextOrdinal, IIdGenerator ids, DateTime now, CancellationToken ct)
+    {
+        var productType = ReadString(input, "type"); // legacy fertilizer/pesticide/…
+        // spec: facts-card-input-truth-2026-11-19 (lane FACTS) - how it was applied and the carrier water, copied as the
+        // record states them for the season ledger. Absent stays NULL (P4); the phone's own water count is not recomputed here.
+        var usedMethod = ReadString(input, "method");
+        // Lane L2 (audit D8) - the water he SAID on this row (`carrierVolume` with a litre `carrierUnit`) is what the row states;
+        // the phone's own count (`computedWaterVolume`, a typed day) is read only when he stated none. Each item carries the water
+        // of ITS OWN row, exactly as stated: the items of one tank mix are one operation, so its water is read once per operation
+        // and is never added up across its items, and a tank count is never multiplied into litres here (P4, P8).
+        var usedWaterLitres = StatedCarrierWaterLitres(input) ?? ReadDecimal(input, "computedWaterVolume");
+        var startedAt = nextOrdinal;
+        var hasMix = input.TryGetProperty("mix", out var mix) && mix.ValueKind == JsonValueKind.Array;
+        if (hasMix)
+        {
+            foreach (var item in mix.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var productName = ReadString(item, "productName");
+                if (string.IsNullOrWhiteSpace(productName))
+                {
+                    continue; // ApplicationInputItem requires a non-blank product name.
+                }
+
+                // wave-3.12 — how sure he was of THIS dose. The mix item's own
+                // "numbers" wins; otherwise the parent input's map covers its mix.
+                var doseFact = ReadNumericFactWithParent(item, input, "dose");
+
+                var child = ApplicationInputItem.Create(
+                    id: ids.New(),
+                    operationId: opId,
+                    productName: productName!,
+                    productType: productType,
+                    npkGrade: ReadString(item, "npkGrade"),
+                    // P4 — "आठवत नाही" carries no number, so none is read and none is
+                    // invented. The certainty column is where the unknown lives.
+                    doseAmount: ReadDecimal(item, "dose"),
+                    doseUnit: ReadString(item, "unit"),
+                    doseBasisQty: ReadDecimal(item, "basisQty"),
+                    doseBasisUnit: ReadString(item, "basisUnit"),
+                    ordinal: nextOrdinal,
+                    createdAtUtc: now,
+                    doseCertainty: ReadCertainty(doseFact),
+                    doseSpokenText: ReadSpokenText(doseFact),
+                    method: usedMethod,
+                    carrierWaterLitres: usedWaterLitres);
+                await repository.AddApplicationInputItemAsync(child, ct);
+                nextOrdinal++;
+            }
+        }
+
+        // Legacy TOP-LEVEL shape (still supported): productName/quantity/unit
+        // stated directly on the input, no `mix` array (or an empty one). The
+        // parent FarmOperation was created by the caller; without this branch the
+        // product/dose would be dropped (no ApplicationInputItem child). Emit
+        // one child from the legacy fields. Guarded on the mix having produced no
+        // child, so we never DOUBLE-create when a `mix` is present.
+        if (nextOrdinal == startedAt)
+        {
+            var legacyProductName = ReadString(input, "productName");
+            if (!string.IsNullOrWhiteSpace(legacyProductName))
+            {
+                var legacyChild = ApplicationInputItem.Create(
+                    id: ids.New(),
+                    operationId: opId,
+                    productName: legacyProductName!,
+                    productType: productType,
+                    npkGrade: ReadString(input, "npkGrade"),
+                    // legacy top-level dose: `quantity` is the canonical field,
+                    // `dose` is the tolerant fallback (mirrors the mix item).
+                    doseAmount: ReadDecimal(input, "quantity") ?? ReadDecimal(input, "dose"),
+                    doseUnit: ReadString(input, "unit"),
+                    doseBasisQty: ReadDecimal(input, "basisQty"),
+                    doseBasisUnit: ReadString(input, "basisUnit"),
+                    ordinal: nextOrdinal,
+                    createdAtUtc: now,
+                    // wave-3.12 — the legacy shape states its dose on the input row,
+                    // so its certainty is read from that same row.
+                    doseCertainty: ReadCertainty(ReadNumericFact(input, "dose")),
+                    doseSpokenText: ReadSpokenText(ReadNumericFact(input, "dose")),
+                    method: usedMethod,
+                    carrierWaterLitres: usedWaterLitres);
+                await repository.AddApplicationInputItemAsync(legacyChild, ct);
+                nextOrdinal++;
+            }
+        }
+
+        return nextOrdinal;
+    }
+
+    /// <summary>
+    /// Lane L2 (audit D8) - the carrier water a row STATES: <c>carrierVolume</c> when its <c>carrierUnit</c> is a litre unit and the
+    /// carrier is not said to be something other than water. A volume with no unit, or in tanks or pumps, is not litres and is not
+    /// turned into litres (P4): it stays in the record's content, in his words, and this column stays NULL.
+    /// </summary>
+    private static decimal? StatedCarrierWaterLitres(JsonElement input)
+    {
+        if (ReadDecimal(input, "carrierVolume") is not { } volume || volume <= 0)
+        {
+            return null;
+        }
+
+        if (Norm(ReadString(input, "carrierMedium")) is { } medium && medium != "water")
+        {
+            return null;
+        }
+
+        return Norm(ReadString(input, "carrierUnit")) is "l" or "lt" or "ltr" or "litre" or "litres" or "liter" or "liters" or "लिटर" or "लीटर"
+            ? volume
+            : null;
+    }
+
+    /// <summary>The span itself the first time it is seen in one pass; <c>span#2</c>, <c>span#3</c>… for a later operation with the same span.</summary>
+    private static string UniqueSpan(string span, Dictionary<string, int> seen)
+    {
+        var turn = seen.GetValueOrDefault(span) + 1;
+        seen[span] = turn;
+        return turn == 1 ? span : $"{span}#{turn}";
+    }
 
     // ── DerivedEventKey span (D2) ──────────────────────────────────────────────
     // sourceText when present-and-non-blank, else "<eventType>#<ordinal>".

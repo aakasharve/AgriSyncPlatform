@@ -3969,6 +3969,94 @@ internal sealed class ShramSafalRepository(
     }
 
     /// <summary>
+    /// Lane L2 (audit D4) — the current operations derived from one record. TRACKED (a revision marks them superseded), oldest
+    /// first so the order of the writes is the same on every run.
+    /// </summary>
+    public async Task<IReadOnlyList<FarmOperation>> GetCurrentFarmOperationsForDailyLogAsync(Guid dailyLogId, CancellationToken ct = default)
+        => await db.FarmOperations
+            .Where(o => o.SourceDailyLogId == dailyLogId && o.IsCurrentVersion)
+            .OrderBy(o => o.CreatedAtUtc)
+            .ThenBy(o => o.Id)
+            .ToListAsync(ct);
+
+    /// <summary>
+    /// Lane L2 (audit D4; doctrine P1) — the same isolation <c>CreateDailyLogHandler.PersistSideCarAsync</c> gives the typed-ledger
+    /// derivation of a create, for the re-derivation after a revision. Postgres aborts the WHOLE transaction on any failed
+    /// statement, so catching alone would not save the correction that shares it: on the sync path the work runs inside a
+    /// SAVEPOINT of the ambient transaction and a failure rolls back to it; with no ambient transaction the work gets its own.
+    /// On failure the typed rows this work tracked are forgotten (they are no longer what the database holds); the record, its
+    /// content version, its task lines and its audit rows were saved before this ran and stay tracked and untouched.
+    /// </summary>
+    public async Task<Exception?> RunTypedLedgerRederivationAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        var relational = db.Database.IsRelational();
+        var ambient = relational ? db.Database.CurrentTransaction : null;
+        const string savepoint = "ssf_revision_typed_ledger";
+
+        if (ambient is not null)
+        {
+            await ambient.CreateSavepointAsync(savepoint, ct);
+            try
+            {
+                await work(ct);
+                await db.SaveChangesAsync(ct);
+                await ambient.ReleaseSavepointAsync(savepoint, ct);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                await ambient.RollbackToSavepointAsync(savepoint, ct);
+                ForgetTypedLedgerRows();
+                return ex;
+            }
+        }
+
+        if (relational)
+        {
+            await using var own = await db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                await work(ct);
+                await db.SaveChangesAsync(ct);
+                await own.CommitAsync(ct);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                await own.RollbackAsync(ct);
+                ForgetTypedLedgerRows();
+                return ex;
+            }
+        }
+
+        try
+        {
+            await work(ct);
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            ForgetTypedLedgerRows();
+            return ex;
+        }
+    }
+
+    /// <summary>Detaches every tracked typed-ledger row, whatever its state: after a rolled-back re-derivation none of them is true.</summary>
+    private void ForgetTypedLedgerRows()
+    {
+        foreach (var entry in db.ChangeTracker.Entries()
+                     .Where(e => e.Entity is FarmOperation or ApplicationInputItem or IrrigationEntry or MachineryUsage
+                         or ObservationEvent or DisturbanceEvent)
+                     .ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+    }
+
+    /// <summary>
     /// RoutineMemory upsert lookup — filter on farm_id + plot_id (nullable) +
     /// operation_type. PlotId null matches farm-wide patterns.
     /// </summary>

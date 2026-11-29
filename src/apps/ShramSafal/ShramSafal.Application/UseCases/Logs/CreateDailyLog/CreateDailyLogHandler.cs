@@ -783,6 +783,8 @@ public sealed class CreateDailyLogHandler(
         // content in the same unit of work (LogContentStaging), so this log's version stays 1:
         // the lines ARE the content, not a change to it.
         string? storedContentOrigin = null;
+        // Lane L2 (audit D3) - the phone's OWN content document, once staged: the typed ledger is derived from it (see the side-car).
+        string? confirmedContentJson = null;
         if (ResolveContentForCreate(command, labourOnly, out var contentOrigin) is { } createContent)
         {
             await LogContentStaging.StageAsync(
@@ -806,6 +808,10 @@ public sealed class CreateDailyLogHandler(
                 contentOrigin == Domain.Logs.DailyLogContent.OriginCreate ? TaskLines.All : TaskLines.None,
                 ct);
             storedContentOrigin = contentOrigin;
+            if (contentOrigin == Domain.Logs.DailyLogContent.OriginCreate)
+            {
+                confirmedContentJson = createContent;
+            }
         }
         else if (!labourOnly && sourceJobForEvidence?.NormalizedResultJson is { } parsedForReminders)
         {
@@ -1001,7 +1007,7 @@ public sealed class CreateDailyLogHandler(
 
         // PHASE 2 — the side-car, best-effort and isolated. A weather-stamp or
         // derivation failure here must NEVER discard the (already-committed) log.
-        await PersistSideCarAsync(log, command, sourceJobForEvidence, kindsDecision.ClosedKinds, ct);
+        await PersistSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, kindsDecision.ClosedKinds, ct);
 
         await analytics.EmitAsync(new AnalyticsEvent(
             EventId: Guid.NewGuid(),
@@ -1059,6 +1065,7 @@ public sealed class CreateDailyLogHandler(
         Domain.Logs.DailyLog log,
         CreateDailyLogCommand command,
         Domain.AI.AiJob? sourceJobForEvidence,
+        string? confirmedContentJson,
         IReadOnlySet<string> closedKinds,
         CancellationToken ct)
     {
@@ -1076,7 +1083,7 @@ public sealed class CreateDailyLogHandler(
             await ambientTx.CreateSavepointAsync(savepoint, ct);
             try
             {
-                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, closedKinds, ct);
+                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, closedKinds, ct);
             }
             catch (Exception ex)
             {
@@ -1099,7 +1106,7 @@ public sealed class CreateDailyLogHandler(
             await using var sideCarTx = await dbContext!.Database.BeginTransactionAsync(ct);
             try
             {
-                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, closedKinds, ct);
+                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, closedKinds, ct);
                 await sideCarTx.CommitAsync(ct);
             }
             catch (Exception ex)
@@ -1117,7 +1124,7 @@ public sealed class CreateDailyLogHandler(
         // Unit-test / non-relational path — plain isolation.
         try
         {
-            await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, closedKinds, ct);
+            await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, closedKinds, ct);
         }
         catch (Exception ex)
         {
@@ -1265,6 +1272,7 @@ public sealed class CreateDailyLogHandler(
         Domain.Logs.DailyLog log,
         CreateDailyLogCommand command,
         Domain.AI.AiJob? sourceJobForEvidence,
+        string? confirmedContentJson,
         IReadOnlySet<string> closedKinds,
         CancellationToken ct)
     {
@@ -1284,12 +1292,40 @@ public sealed class CreateDailyLogHandler(
             await repository.AddWeatherStampAsync(stamp, ct);
         }
 
+        // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D3) ─────────────────
+        // THE TYPED LEDGER IS DERIVED FROM WHAT THE FARMER SAVED, NOT FROM WHAT THE AI FIRST SAID. A phone that sends its own
+        // `content` has shown him that document on the check screen; Phase 1 above stored it. The typed rows (farm operations,
+        // input items, water, machinery, notes, the disturbance) are now read from THAT document by the same reader, so a row he
+        // removed is never written, and a parse shared by several plots writes on each record only that record's own rows. The
+        // parse job is kept for provenance and as the identity anchor only.
+        //
+        // PHASE (doctrine P1). These rows stay HERE, in the Phase-2 side-car, where the code already had them: they are a
+        // projection the system derives, and everything they are derived from (the content document, its task lines, the labour
+        // rows) was committed by Phase 1 above and is never touched here. Nothing canonical moved into this best-effort step; a
+        // failure still loses only rows that the stored content can rebuild (the next revision re-derives them all).
+        //
+        // P11. A phone that sends NO content (1.0.17 and older) falls through to the branches below, unchanged: its voice confirm
+        // still derives from the parse job, its typed day from the manual draft. A record with a content document but no proven
+        // job and no draft (a browser-side parse) used to derive nothing; its own content is now read. A typed day that sends both
+        // content and its draft keeps the draft branch exactly as it was.
+        if (confirmedContentJson is not null && (sourceJobForEvidence is not null || command.ManualDraft is null))
+        {
+            await ledgerDerivation.DeriveFromContentAsync(
+                log, confirmedContentJson, sourceJobForEvidence, idGenerator, clock,
+                // Labour V1 Task 6.3 — the labour-suppression rule, exactly as on the two branches below. The content document
+                // has no labour bucket (labour rides its own fixed-key array into Phase 1), so labour he removed is not re-made.
+                deriveLabour: command.Labour is not { Count: > 0 },
+                labourOnly: command.CaptureScope == DailyLogCaptureScope.Labour,
+                ct: ct,
+                // pilot lane PERM — a kind this person may not record is never derived (the part his phone left out stays out).
+                closedKinds: closedKinds);
+        }
         // AI Intelligence Plan WP-2c (Track B) — confirm-time server-side
         // derivation of the typed ssf ledger. Parses the source AiJob's
         // NormalizedResultJson into typed rows. The supersession path inside
         // DeriveAsync flushes the current-row UPDATE before the new-row INSERT
         // (Fix F1 write-ordering) so it can never raise a transient 23505.
-        if (command.SourceAiJobId is { } && sourceJobForEvidence is not null)
+        else if (command.SourceAiJobId is { } && sourceJobForEvidence is not null)
         {
             // Labour V1 Task 6.3 — suppress ONLY the labour branch when this confirm
             // already carried structured labour[] (staged as canonical Phase-1 rows

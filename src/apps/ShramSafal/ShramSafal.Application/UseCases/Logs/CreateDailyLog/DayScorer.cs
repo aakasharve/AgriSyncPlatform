@@ -119,12 +119,22 @@ internal sealed class DayScorer(
                 // per dimension) rather than instead of it. Still never fabricated: only
                 // non-null persisted columns are emitted, and a log with no typed child
                 // yields no root at all.
+                // Lane L2 (audit D4) — a record that was revised (its version moved past 1) may hold lines its current version no
+                // longer stands for; they are read out of the day's done work. One read per revised record, none for the rest.
+                IReadOnlySet<Guid>? supersededTaskIds = log.ContentVersion > 1
+                    ? Content.TaskLineSupersession.SupersededLineIds(
+                        log.Id,
+                        log.Tasks,
+                        (await repository.GetDailyLogContentVersionsAsync(log.Id, ct)).Select(v => v.DocumentJson).ToList())
+                    : null;
+
                 if (PersistedDayRootBuilder.Build(
                         log,
                         labourByLog.GetValueOrDefault(log.Id, []),
                         irrigationByLog.GetValueOrDefault(log.Id, []),
                         machineryByLog.GetValueOrDefault(log.Id, []),
-                        disturbanceByLog.GetValueOrDefault(log.Id, [])) is { } persistedJson)
+                        disturbanceByLog.GetValueOrDefault(log.Id, []),
+                        supersededTaskIds) is { } persistedJson)
                 {
                     var doc = JsonDocument.Parse(persistedJson);
                     docs.Add(doc);

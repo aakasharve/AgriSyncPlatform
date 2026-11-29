@@ -207,15 +207,29 @@ public static class LogContentStaging
 /// line would read exactly like an existing line no other item has claimed is that line (the older
 /// phone's own copy of the record, whose ids its task lines never kept). Changed or removed items
 /// keep their old lines: there is no delete path (P3).</para>
+/// <para><b>A restated item gets its line (lane L2, audit D4).</b> On a revision, an item the previous
+/// document already held whose line now READS differently (सल्फर became मॅन्कोझेब) gets a line for what
+/// it says now, under <see cref="ProjectedTask.RestatedTaskId"/>; its earlier line is not deleted or
+/// rewritten, it is superseded (<see cref="TaskLineSupersession"/> names which lines of a record are
+/// live). An item restated back to words one of its lines already carries gets no new line.</para>
 /// </summary>
 public sealed class TaskLines
 {
-    private TaskLines(bool write, IReadOnlySet<string> alreadyLined, bool matchOlderLines)
+    private TaskLines(
+        bool write, IReadOnlySet<string> alreadyLined, bool matchOlderLines,
+        IReadOnlyDictionary<string, (string ActivityType, string? Notes)>? previousLines = null)
     {
         Write = write;
         AlreadyLined = alreadyLined;
         MatchOlderLines = matchOlderLines;
+        PreviousLines = previousLines ?? new Dictionary<string, (string ActivityType, string? Notes)>();
     }
+
+    /// <summary>
+    /// Lane L2 — how each item of the previous document read as a task line (by item key). An item in
+    /// <see cref="AlreadyLined"/> with no entry here had no line to read (its activity was blank, or it was still-to-do work).
+    /// </summary>
+    public IReadOnlyDictionary<string, (string ActivityType, string? Notes)> PreviousLines { get; }
 
     public bool Write { get; }
 
@@ -266,7 +280,13 @@ public sealed class TaskLines
             }
         }
 
-        return new TaskLines(true, keys, matchOlderLines: false);
+        var previousLines = new Dictionary<string, (string ActivityType, string? Notes)>(StringComparer.Ordinal);
+        foreach (var line in LogTaskProjection.Project(Guid.Empty, previous.RootElement))
+        {
+            previousLines[KeyOf(line.Bucket, line.ItemId)] = (line.ActivityType, line.Notes);
+        }
+
+        return new TaskLines(true, keys, matchOlderLines: false, previousLines);
     }
 
     public static string KeyOf(string bucket, string itemId) => $"{bucket}:{itemId}";
@@ -298,12 +318,31 @@ public sealed class TaskLines
         var result = new List<ProjectedTask>();
         foreach (var item in projected)
         {
-            if (taskLines.AlreadyLined.Contains(KeyOf(item.Bucket, item.ItemId)))
+            var itemIsLine = Guid.TryParse(item.ItemId, out var itemLineId) && lineIds.Contains(itemLineId);
+            var key = KeyOf(item.Bucket, item.ItemId);
+            if (taskLines.AlreadyLined.Contains(key))
             {
+                // Lane L2 (audit D4) — the previous document held this item. Reading the same as before, its line stands.
+                if (taskLines.PreviousLines.TryGetValue(key, out var was)
+                    && string.Equals(was.ActivityType, item.ActivityType, StringComparison.Ordinal)
+                    && string.Equals(was.Notes ?? string.Empty, item.Notes ?? string.Empty, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                // Restated (or it had no line to read before). A line of its own that already says this stands for it.
+                if (lines.Any(t => (t.Id == item.TaskId || t.Id == item.RestatedTaskId || (itemIsLine && t.Id == itemLineId))
+                        && item.ReadsAs(t)))
+                {
+                    continue;
+                }
+
+                // Otherwise it gets a line for what it says now: its first id while that is free, else its restated id.
+                result.Add(lineIds.Contains(item.TaskId) ? item with { TaskId = item.RestatedTaskId } : item);
                 continue;
             }
 
-            if (Guid.TryParse(item.ItemId, out var itemLineId) && lineIds.Contains(itemLineId))
+            if (itemIsLine)
             {
                 continue;
             }
@@ -321,5 +360,116 @@ public sealed class TaskLines
         }
 
         return result;
+    }
+}
+
+/// <summary>
+/// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D4; doctrine P3) — WHICH TASK LINES OF A RECORD ARE LIVE.
+///
+/// <para>A task line is never deleted and never rewritten (<c>log_tasks</c> has no column to mark one, and this lane changes no
+/// schema). So "superseded" is a fact READ from what is stored, the same for every reader that asks: a line that some stored
+/// version of the record's content stood for, and that the CURRENT version no longer stands for, is superseded. That is the line
+/// of an item a revision removed, and the earlier line of an item a revision restated. The stored versions are the history
+/// (append-only); the current version is the truth; the line stays readable, and its <c>TaskSuperseded</c> audit row says when it
+/// stopped being current.</para>
+///
+/// <para>A line no version ever stood for (a line an older phone sent by itself, a job-card line) is never superseded here.</para>
+/// </summary>
+public static class TaskLineSupersession
+{
+    private static readonly IReadOnlySet<Guid> None = new HashSet<Guid>();
+
+    /// <summary>
+    /// The ids of the superseded lines among <paramref name="lines"/>, given every stored content version of the record, oldest
+    /// first (the last one is current). Fewer than two versions = nothing was ever revised = none.
+    /// </summary>
+    public static IReadOnlySet<Guid> SupersededLineIds(
+        Guid dailyLogId, IEnumerable<LogTask> lines, IReadOnlyList<string> versionDocumentsOldestFirst)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(versionDocumentsOldestFirst);
+        if (versionDocumentsOldestFirst.Count < 2)
+        {
+            return None;
+        }
+
+        var byId = new Dictionary<Guid, LogTask>();
+        foreach (var line in lines)
+        {
+            byId[line.Id] = line;
+        }
+
+        var everStoodFor = new HashSet<Guid>();
+        var standsForNow = new HashSet<Guid>();
+        for (var i = 0; i < versionDocumentsOldestFirst.Count; i++)
+        {
+            var claimed = StoodFor(dailyLogId, versionDocumentsOldestFirst[i], byId);
+            everStoodFor.UnionWith(claimed);
+            if (i == versionDocumentsOldestFirst.Count - 1)
+            {
+                standsForNow = claimed;
+            }
+        }
+
+        everStoodFor.ExceptWith(standsForNow);
+        return everStoodFor;
+    }
+
+    /// <summary>
+    /// The line each item of one version stands for: among the item's own lines (its restated id, its first id, or the line whose
+    /// id IS the item's id), the one that reads as the item does; when none reads so (a line written before this rule, or his
+    /// words were erased from the stored version), the item's first line still stands for it rather than nothing.
+    /// </summary>
+    private static HashSet<Guid> StoodFor(Guid dailyLogId, string documentJson, Dictionary<Guid, LogTask> byId)
+    {
+        var claimed = new HashSet<Guid>();
+        if (string.IsNullOrWhiteSpace(documentJson))
+        {
+            return claimed;
+        }
+
+        JsonDocument parsed;
+        try
+        {
+            parsed = JsonDocument.Parse(documentJson);
+        }
+        catch (JsonException)
+        {
+            // A stored version that is not JSON stands for no line; the trace says so.
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent("task_lines.supersession.version_unreadable"));
+            return claimed;
+        }
+
+        using (parsed)
+        {
+            foreach (var item in LogTaskProjection.Project(dailyLogId, parsed.RootElement))
+            {
+                var own = new List<Guid>(3);
+                if (byId.ContainsKey(item.RestatedTaskId))
+                {
+                    own.Add(item.RestatedTaskId);
+                }
+
+                if (byId.ContainsKey(item.TaskId))
+                {
+                    own.Add(item.TaskId);
+                }
+
+                if (Guid.TryParse(item.ItemId, out var itemLineId) && byId.ContainsKey(itemLineId))
+                {
+                    own.Add(itemLineId);
+                }
+
+                if (own.Count == 0)
+                {
+                    continue;
+                }
+
+                var reads = own.Where(id => item.ReadsAs(byId[id])).ToList();
+                claimed.Add(reads.Count > 0 ? reads[0] : own[^1]);
+            }
+        }
+
+        return claimed;
     }
 }

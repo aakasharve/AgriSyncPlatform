@@ -46,7 +46,12 @@ public sealed class LogTaskProjectionParityTests
             .ToList();
         var expected = c.GetProperty("expected").EnumerateArray()
             .Select(e => new Expected(
-                e.GetProperty("activityType").GetString()!,
+                // Lane L2 (audit D1), the ONE deliberate difference from the phone: for a machinery row with no `type` the
+                // phone's template literal writes "Machinery undefined"; the server writes "Machinery unknown" and never
+                // "undefined". The shared fixture still pins the phone's wording (sync-contract is not this lane's to change).
+                e.GetProperty("activityType").GetString() == "Machinery undefined"
+                    ? "Machinery unknown"
+                    : e.GetProperty("activityType").GetString()!,
                 e.GetProperty("notes").ValueKind == JsonValueKind.Null ? null : e.GetProperty("notes").GetString()))
             .ToList();
 
