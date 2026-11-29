@@ -31,6 +31,35 @@ public sealed record SpokenReminder(
 /// </summary>
 public static class PlannedWorkProjection
 {
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.4; finding C1) - the tag on a <c>plannedTasks</c>
+    /// item whose own words say the work is already DONE ("नेहमीप्रमाणे पाणी दिलं" came back as the task "पाणी देणे"). Stamped by the AI
+    /// edge (<c>DoneWorkPlannedTaskGuard</c>); the item stays in the document with its words (P8) and is never a reminder. The
+    /// mirror of <see cref="PlannedOnlyMarker"/>, which tags a done-work item that is really still to do. A plain extra key, so an
+    /// older phone parses the same document (P11).
+    /// </summary>
+    public const string SaidAsDoneKey = "saidAsDone";
+
+    /// <summary>
+    /// Audit 29 Nov, lane L1 round 4 (CTO ruling R1, provenance first) - the tag on a <c>plannedTasks</c> item that does not quote
+    /// him: it has no words of its own, or its words are not in the transcript ("सुतळीला सव्वाशे रुपये लागले" came back with the
+    /// task "सुतळी खरेदी करणे"). A plan that is not in his words is not his plan: the item stays in the document and is never a
+    /// reminder. Stamped by the AI edge (<c>DoneWorkPlannedTaskGuard</c>) on a voice parse only; a task he typed never carries it.
+    /// </summary>
+    public const string TaskWordsMissingKey = "taskWordsMissing";
+
+    /// <summary>Is this planned item tagged as not being in his own words?</summary>
+    public static bool IsTaskWordsMissing(JsonElement item) =>
+        item.ValueKind == JsonValueKind.Object
+        && item.TryGetProperty(TaskWordsMissingKey, out var value)
+        && value.ValueKind == JsonValueKind.True;
+
+    /// <summary>Is this planned item tagged as work he said was already done?</summary>
+    public static bool IsSaidAsDone(JsonElement item) =>
+        item.ValueKind == JsonValueKind.Object
+        && item.TryGetProperty(SaidAsDoneKey, out var value)
+        && value.ValueKind == JsonValueKind.True;
+
     /// <summary>The reminders for <paramref name="content"/>'s planned items, in the order he said them.</summary>
     public static IReadOnlyList<SpokenReminder> Project(Guid dailyLogId, DateOnly logDay, JsonElement content)
     {
@@ -99,6 +128,12 @@ public static class PlannedWorkProjection
     {
         var status = Text(item, "status");
         if (status is "done" or "cancelled")
+        {
+            return null;
+        }
+
+        // Work he said was done is not a reminder to do it (the AI edge tags it; see SaidAsDoneKey).
+        if (IsSaidAsDone(item) || IsTaskWordsMissing(item))
         {
             return null;
         }

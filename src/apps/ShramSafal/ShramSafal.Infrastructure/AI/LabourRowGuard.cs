@@ -277,6 +277,22 @@ internal static partial class LabourRowGuard
             return;
         }
 
+        // Audit 29 Nov round 3 (live R19): "पाच बायका खुरपणीला होत्या" came back with count 5 and gender "female" but no
+        // femaleCount. The row already says who they were and how many; when the one number he said beside that crowd word IS
+        // the row's count, the per-gender count is that same said number (the "५ बायका" shape: count 5 AND femaleCount 5).
+        if (!hasSplit && count is { } counted)
+        {
+            var gender = ReadString(row["gender"]);
+            if (gender == "female" && female == counted && male is null)
+            {
+                row["femaleCount"] = counted;
+            }
+            else if (gender == "male" && male == counted && female is null)
+            {
+                row["maleCount"] = counted;
+            }
+        }
+
         // No crowd word was listed as a name. Only tie a gender the row's OWN number already matches, so two
         // rows that share one long phrase are never both given the whole split.
         if (hasSplit || count is not { } stated || ReadString(row["gender"]).Length > 0)

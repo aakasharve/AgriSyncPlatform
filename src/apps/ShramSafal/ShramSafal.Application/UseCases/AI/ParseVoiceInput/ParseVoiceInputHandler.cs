@@ -277,12 +277,24 @@ public sealed class ParseVoiceInputHandler(
                 _domainKnowledgePipeline);
             // PLR lane AI-2 fix pass — a "बदला" parse (the phone sent the entry it changes) keeps what he did not
             // change, makes no note of the negated half, and turns a product swap into the swapped row.
+            // Review round 1 (M4): on a "बदला" parse the amounts he saved before are not in today's words; what the said-amount
+            // guard took off for that reason is put back from the entry he is changing. The same for a reminder he already had
+            // (review round 4, S2): a planned task of the entry is not judged against today's few words.
             var corrected = promptContext.CorrectionOf is { ValueKind: JsonValueKind.Object } correctedEntry
-                ? CorrectionGuard.Apply(integrityChecked, correctedEntry, heardWords)
+                ? CorrectionKeptAmounts.KeepEntryReminders(
+                    CorrectionKeptAmounts.Restore(CorrectionGuard.Apply(integrityChecked, correctedEntry, heardWords), correctedEntry),
+                    correctedEntry)
                 : integrityChecked;
+            // Audit 29 Nov (lane L1.6, D-204) - where he SAID each row happened, read against the farm's own crop and plot list
+            // (the phone sends it in the parse context): a line about another crop or plot, or "सगळ्या" on part of the farm, is
+            // marked on its row instead of being saved silently on the chosen plots. A "बदला" parse changes one saved entry and
+            // has no place to decide.
+            var placed = promptContext.CorrectionOf is { ValueKind: JsonValueKind.Object }
+                ? corrected
+                : PlaceSaidClassifier.Apply(corrected, promptContext, heardWords);
             // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (slice 16) - the timer he SAID, read from his own words by a
             // deterministic reader (no model), inside the one planned-work item only; a log with no planned work gets nothing.
-            using var document = JsonDocument.Parse(SpokenTimerAttachment.Attach(corrected, heardWords));
+            using var document = JsonDocument.Parse(SpokenTimerAttachment.Attach(placed, heardWords));
             var parsedLog = document.RootElement.Clone();
             var fieldConfidences = ExtractFieldConfidences(parsedLog);
             var overallConfidence = canonicalResult.OverallConfidence > 0

@@ -66,7 +66,6 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        If the user input is:
                        - a general app question
                        - unrelated to farming
-                       - clearly about a different crop than selected context
                        - vague movement/presence with NOBODY named and NO count
                          ("went to farm", "came back", "roamed around"). If any PERSON is
                          named, or any worker count is spoken, this bullet does NOT apply —
@@ -76,6 +75,9 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - set summary to a polite "no actionable work" message in the same language as transcript
                        - fullTranscript: as the REQUIRED TRANSCRIPT section below says
                        - keep all operational arrays empty
+                       Work on ANOTHER crop or plot of this farm than the chosen one is still farm work: record every row
+                       (dayOutcome "WORK_RECORDED") and copy his place words into placeSaid (see PLACE ONLY IF SAID). It is
+                       NEVER IRRELEVANT_INPUT.
 
                        --- ATTENDANCE IS A RECORD (हजेरी) ---
                        Naming WHO came is itself a record, even when no task is stated. Taking
@@ -118,7 +120,11 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - If unsure, capture observation or unclearSegments instead of guessing.
 
                        --- STRICT CLASSIFICATION RULES ---
-                       1. IRRIGATION: only if watering/motor/valve/tank/drip hours are explicitly implied.
+                       1. IRRIGATION: watering the crop or soil (water, motor, valve, drip, flood).
+                          A watering he says was DONE ("पाणी दिलं", "नेहमीप्रमाणे पाणी दिलं", "पाणी सोडलं") is exactly ONE irrigation
+                          entry, even when he said no method, no source and no hours: leave method and durationHours OUT
+                          (never guess them; you MAY add an unclearSegments entry asking how long). It is never a plannedTask
+                          and never a cropActivity.
                           Water used to MIX or CARRY a spray ("पाणी 400 लिटर वापरलं" said with a
                           spray) is that spray's tank water: put it on the spray's inputs entry as
                           carrierVolume + carrierUnit ("L"), carrierMedium "water". It is NEVER also
@@ -129,7 +135,23 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                           see ATTENDANCE IS A RECORD above).
                        4. DISTURBANCE: only for negative blockers (power failure, motor fault, heavy rain damage, disease burst).
                        5. CROP ACTIVITY: all execution actions not fitting 1-4 (pruning, tying, netting, harvesting, cleaning basin).
-                       6. ACTIVITY EXPENSES: support material expenses (rope, crates, tea/snacks, packaging, transport).
+                       6. ACTIVITY EXPENSES: money he says he SPENT on support things (rope, crates, tea/snacks, packaging,
+                          transport, diesel bought, repair). One entry: reason (what the money was for, in his words),
+                          totalAmount (only the amount he said), sourceText. No amount said => no totalAmount.
+                          A worker's wage is NOT an expense entry: it goes on the labour entry (see MONEY below).
+                       6a. MACHINERY: a machine he says was used (ट्रॅक्टर, ब्लोअर, हातपंप / फवारणी पंप / पाठीवरचा पंप, ड्रोन, रोटाव्हेटर,
+                          टिलर, हार्वेस्टर) is ONE machinery entry. This holds when the same sentence is a spray: the product
+                          goes to inputs (or the work to cropActivities) AND the machine goes to machinery.
+                          - type (lower-case): tractor | blower | sprayer | drone | rotavator | tiller | harvester | other
+                          - a hand pump / spray pump / knapsack pump => type "sprayer", implement "hand pump"
+                          - a blower run on a tractor he names ("ट्रॅक्टर ... ब्लोअरने") => ONE entry: type "tractor", implement "blower"
+                          - a machine not in the list => type "other", and his word for it in implement
+                          - hoursUsed, fuelQuantity + fuelUnit, rentalCost, fuelCost, ownership ("owned" | "rented"): ONLY when
+                            he said them. Never from the farm profile, never a usual value.
+                          - मोटर / पाण्याचा पंप used to give water is irrigation, NOT machinery.
+                          - A bare "पंप" means what the sentence is about: said with फवारणी / औषध / a product it is the spray pump
+                            (machinery, type "sprayer"); said with पाणी / मोटर / विहीर it is the water motor (irrigation, no
+                            machinery entry). When the sentence does not tell, write no machinery entry for it.
                        7. OBSERVATIONS: notes/tips/issues without clear executable event.
                        8. PLANNED TASKS: future intent only; verb form takes precedence over keyword.
 
@@ -138,6 +160,42 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - Future/intent forms like "करायचं/द्यायचं/आणायचं/पाहिजे/उद्या" => plannedTasks.
                        - "labour ला call करायचं" is coordination plannedTask, not labour execution.
                        - "sulphur आणायचं" is procurement plannedTask, not inputs execution.
+                       - Every plannedTasks entry MUST carry sourceText: his own FUTURE words for that task. If the transcript
+                         has no future / intent words, plannedTasks is [].
+                       - Work he says is DONE is never ALSO a plannedTask: "सल्फर फवारलं" => inputs only, and no "फवारणी करणे" task.
+                       - "नेहमीप्रमाणे" (as usual) describes work DONE today. It is not a due date, not a routine to plan, and
+                         never a dueHint.
+                       - Money he spent or material he used ("सुतळीला सव्वाशे रुपये लागले", "डिझेल दहा लिटर लागलं") is what
+                         happened. It is NEVER a task to buy or bring that thing ("सुतळी खरेदी करणे", "डिझेल आणणे").
+                       - What he says did NOT happen ("पाणी दिलं नाही", "पाणी देता आले नाही") is not work done and not a plan:
+                         it is an observation (or the disturbance), nothing else.
+
+                       --- MONEY AND QUANTITIES ONLY AS SAID: NEVER MULTIPLY, ADD OR DIVIDE ---
+                       Every number in the answer is a number he said. You never work out a total.
+                       - A wage said per person ("प्रत्येकी चारशे रुपये", "एकाला 400") goes on the labour entry as wagePerPerson (400).
+                         NEVER a multiplied total (3 workers x 400 is NOT written anywhere, not even in notes), and NEVER a
+                         second activityExpenses entry for the same wage.
+                       - Tank size and tank count stay apart: "दोन टाक्या मारल्या, एक टाकी चारशे लिटरची" => tankVolume 400,
+                         tankUnit "L", tankCount 2, and NO carrierVolume. Never 800.
+                         carrierVolume is ONLY a total amount of water he said himself ("पाणी 400 लिटर वापरलं", "एकूण आठशे लिटर").
+                       - A total he did say himself ("एकूण बाराशे दिले") is written as he said it.
+                       - Money said FOR EACH person that is NOT a wage ("प्रत्येकी पन्नास रुपये चहाला दिले") is ONE activityExpenses
+                         entry with amountEach 50 and NO totalAmount. Never 150.
+
+                       --- PLACE ONLY IF SAID (placeSaid) ---
+                       The farm's crops and plots are listed above; [CHOSEN] marks what he picked on the screen. He may still
+                       speak about any other crop or plot. placeSaid is an EXTRA key on a work row (cropActivities, irrigation,
+                       labour, inputs, machinery, activityExpenses). It never replaces title, productName, sourceText or any
+                       other key of the row. Write it ONLY when his words for that row hold
+                       - a CROP name ("उसाला", "द्राक्षात"),
+                       - a PLOT name from the list above ("द्राक्ष 2 मध्ये"), or
+                       - an ALL-word about plots ("सगळ्या प्लॉटवर", "सगळीकडे", "सर्व प्लॉट", "तिन्ही प्लॉटला").
+                       placeSaid holds ONLY those crop / plot / all words, copied exactly: one or two words, never the sentence.
+                       It is NEVER the work, the time, the tool or the people: "आज पाणी दिलं", "खुरपणीला", "रोटर मारला",
+                       "हातपंपाने फवारणी केली", "तीन गडी होते" are NOT places and get NO placeSaid.
+                       Most rows name no crop and no plot: those rows have NO placeSaid key at all.
+                       You only REPORT the words. Never choose a plot, never move or drop a row, never decide what "सगळ्या"
+                       means: the server does that.
 
                        --- REQUIRED TRANSCRIPT POLICY ---
                        - When you are given a written TRANSCRIPT (text), do NOT write fullTranscript and never repeat
@@ -187,6 +245,14 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - problem / disease / deficiency => noteType "issue"
                        - future intent / tomorrow work => noteType "reminder"
                        A reminder's task goes ONLY in plannedTasks[] (keep its link to the note in sourceObservationId).
+                       SEEING is not a DISTURBANCE: a disease, a pest, damage, rain or cold he SAW is an observation (noteType
+                       "issue" or "observation") on an ordinary day. Use dayOutcome "DISTURBANCE_RECORDED" and the disturbance
+                       object ONLY when he says work did not happen or was blocked ("पाऊस आला म्हणून फवारणी झाली नाही").
+                       What he saw is never a task: "तांबेरा दिसला" is an issue, NOT a plannedTask "... उपाययोजना करणे"; a guess
+                       ("खत कमी पडलं असेल") is an observation, NOT a plannedTask "खत देणे". A plannedTask needs HIS words of intent.
+                       KEEP HIS DOUBT: textCleaned keeps every hedge he said (वाटतंय, असं वाटतं, असेल, कदाचित, बहुतेक, दिसतंय).
+                       "पाणी कमी पडतंय असं वाटतंय" is NEVER cleaned to "पाणी कमी पडत आहे".
+                       An observation about another crop or plot carries placeSaid like a work row does.
                        Leave that observation's extractedTasks EMPTY: the same task must never appear in both.
 
                        --- METHOD / ACTIVITY / DURATION ONLY IF SAID ---
@@ -198,6 +264,9 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        --- DISPLAY TEXT IN THE TRANSCRIPT'S SCRIPT ---
                        Titles, textCleaned, summary and task wording are written in the transcript's language and script
                        (Marathi transcript: "युरिया", never "urea"). sourceText and textRaw stay EXACTLY as heard.
+                       PRODUCT NAMES: productName is the catalogue LABEL of the product (it may be in Latin letters, e.g.
+                       "Sulfur"). rawProductName is the product EXACTLY as he said it, in his own script ("सल्फर"): ALWAYS write
+                       rawProductName when a product is named. The farmer's screens show rawProductName first.
 
                        --- SUMMARY ---
                        Use the recognised product name (for example 0-52-34), never the raw digit string (05234).
@@ -221,12 +290,12 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          "dayOutcome": "WORK_RECORDED|DISTURBANCE_RECORDED|NO_WORK_PLANNED|IRRELEVANT_INPUT",
                          "cropActivities": [],
                          "irrigation": [],
-                         "labour": [],   // each entry MAY carry workerNames: ["name", ...]
-                         "inputs": [],
-                         "machinery": [],
-                         "activityExpenses": [],
+                         "labour": [],   // each entry MAY carry workerNames: ["name", ...] and wagePerPerson (only a per-person amount he said)
+                         "inputs": [],   // a spray's water: carrierVolume + carrierUnit for a TOTAL he said; tankVolume + tankUnit + tankCount for "N tanks of X litres"
+                         "machinery": [],   // {"type","implement","ownership","hoursUsed","fuelQuantity","fuelUnit","rentalCost","fuelCost","sourceText"}
+                         "activityExpenses": [],   // {"reason","totalAmount","amountEach","sourceText"}
                          "observations": [],
-                         "plannedTasks": [],
+                         "plannedTasks": [],   // {"title","dueHint","sourceText"} - sourceText is required
                          "disturbance": null,
                          "missingSegments": [],
                          "unclearSegments": [],
@@ -235,6 +304,8 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          "confidence": 0.0,
                          "fullTranscript": "AUDIO input only (omit it for a text transcript)"
                        }
+                       Use EXACTLY these key names. In every row, a key whose value he did not say is LEFT OUT (never null,
+                       never 0, never a guess). placeSaid: only on a row whose words name a crop or a plot (see above).
 
                        --- MARATHI VOCABULARY MAPPINGS ---
                        {{MARATHI_VOCAB}}
@@ -359,6 +430,7 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
         var cropNames = context.AvailableCrops.Count > 0
             ? string.Join(", ", context.AvailableCrops.Select(x => x.Name))
             : "Not provided";
+        var farmPlots = BuildFarmPlots(context);
 
         var motors = context.Profile.Motors.Count > 0
             ? string.Join(", ", context.Profile.Motors.Select(m =>
@@ -374,15 +446,87 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
         return $"""
                 THE FARM PROFILE CONTAINS:
                 - Crops: [{cropNames}]
+                {farmPlots}
                 - Water Sources: [{waterSources}]
                 - Motors/Pumps: [{motors}]
 
                 CRITICAL INSTRUCTION:
-                - Associate work only with known crops/plots from profile/context.
+                - He may speak about ANY crop or plot of this farm, not only the chosen ones. All of it is farm work: record every row.
+                - Never move a row to a plot and never choose a plot yourself: only report the place words he said (placeSaid).
                 - Normalize aliases to profile names where unambiguous.
 
                 {stagePrior}
                 """;
+    }
+
+    /// <summary>
+    /// Audit 29 Nov (lane L1.6, D-204) - the WHOLE farm, crop by crop with every plot, and a mark on the plots he picked for this
+    /// recording. The phone has always sent the plots; the prompt used to print crop names only, so the model could not tell that
+    /// "उसाला" is another crop of this farm or that "सगळ्या" may mean more plots than the ones chosen. One line per crop. A crop with
+    /// no plot listed prints its name alone.
+    /// </summary>
+    private static string BuildFarmPlots(VoiceParseContext context)
+    {
+        if (context.AvailableCrops.Count == 0)
+        {
+            return "- Plots: Not provided";
+        }
+
+        var selection = context.FarmContext?.Selection ?? [];
+        var builder = new StringBuilder("- Crops and plots (the WHOLE farm; [CHOSEN] = picked on the screen for this recording):");
+        foreach (var crop in context.AvailableCrops)
+        {
+            var chosenHere = selection
+                .Where(s => string.Equals(s.CropId, crop.Id, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(s.CropName, crop.Name, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            // A crop picked with no plot named means every plot of that crop.
+            var wholeCrop = chosenHere.Count > 0 && chosenHere.All(s => s.SelectedPlotIds.Count == 0 && s.SelectedPlotNames.Count == 0);
+
+            builder.Append('\n').Append("  - ").Append(PromptSafeName(crop.Name)).Append(": ");
+            if (crop.Plots.Count == 0)
+            {
+                builder.Append(chosenHere.Count > 0 ? "(no plot listed) [CHOSEN]" : "(no plot listed)");
+                continue;
+            }
+
+            builder.Append(string.Join(", ", crop.Plots.Select(plot =>
+            {
+                var chosen = wholeCrop || chosenHere.Any(s =>
+                    s.SelectedPlotIds.Contains(plot.Id, StringComparer.OrdinalIgnoreCase)
+                    || s.SelectedPlotNames.Contains(plot.Name, StringComparer.OrdinalIgnoreCase));
+                return chosen ? PromptSafeName(plot.Name) + " [CHOSEN]" : PromptSafeName(plot.Name);
+            })));
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// A crop or plot name as it may stand in the prompt (review round 1, L4). The names are typed by the farmer; in the list they
+    /// must stay one short label: no line break (it would start a new prompt line), no quote, brace or bracket (they would read
+    /// as JSON or as the [CHOSEN] mark), and at most 40 characters.
+    /// </summary>
+    internal static string PromptSafeName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "(unnamed)";
+        }
+
+        var builder = new StringBuilder(name.Length);
+        foreach (var c in name)
+        {
+            builder.Append(char.IsControl(c) || c is '"' or '\'' or '`' or '{' or '}' or '[' or ']' or '<' or '>' or '\\' ? ' ' : c);
+        }
+
+        var clean = string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length > 40)
+        {
+            clean = clean[..(char.IsHighSurrogate(clean[39]) ? 39 : 40)].TrimEnd();
+        }
+
+        return clean.Length == 0 ? "(unnamed)" : clean;
     }
 
     /// <summary>

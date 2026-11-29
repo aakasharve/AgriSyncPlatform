@@ -1,0 +1,45 @@
+id: audit29-l3-mixed-spray-carrier-water
+bucket: irrigation
+description: |
+  Audit C section 8, L3 (live T6) - two products mixed, 400 litres of water.
+  Two inputs rows that share a mixId; the 400 L is the spray's carrier water
+  (never 800 anywhere); no irrigation row; no planned task.
+  mixId is checked for presence on both rows (any non-empty id); that the two
+  ids are EQUAL is read by eye from the run (the differ compares one path at a time).
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "आज 0-52-34 आणि बोरॉन एकत्र मिसळून फवारलं, पाणी चारशे लिटर वापरलं"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1]
+            selectedPlotNames: ["द्राक्ष 1"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  inputs:
+    - method: "Spray"
+      mixId: "mix_1"
+      carrierVolume: 400
+    - method: "Spray"
+      mixId: "mix_1"
+  irrigation: []
+  plannedTasks: []
+
+tolerances:
+  "inputs[0].mixId":
+    regex: ".+"
+  "inputs[1].mixId":
+    regex: ".+"
+  "inputs[0].carrierVolume":
+    exact: true
+
+ignore_fields:
+  - summary

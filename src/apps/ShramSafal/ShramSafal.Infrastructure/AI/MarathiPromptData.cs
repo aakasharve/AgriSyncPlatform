@@ -20,6 +20,12 @@ internal static class MarathiPromptData
             ["sprinkler"] = ["फुहारा", "स्प्रिंकलर"],
             ["hours_water"] = ["तास पाणी"],
             ["tractor"] = ["ट्रॅक्टर", "ट्रक्टर"],
+            ["blower"] = ["ब्लोअर", "ब्लोवर", "बलोवेर"],
+            ["sprayer"] = ["फवारणी पंप", "हातपंप", "हात पंप", "पाठीवरचा पंप", "पंपाने फवारणी"],
+            ["drone"] = ["ड्रोन"],
+            ["rotavator"] = ["रोटाव्हेटर", "रोटर"],
+            ["per_person"] = ["प्रत्येकी", "एकाला", "माणशी"],
+            ["tank"] = ["टाकी", "टाक्या", "टँक"],
             ["diesel"] = ["डिझेल", "तेल"],
             ["fuel"] = ["इंधन", "डिझेल"],
             ["rental"] = ["भाडे", "भाड्याचे"],
@@ -45,7 +51,9 @@ internal static class MarathiPromptData
             ["thinning"] = ["छाटणी", "विरळणी"],
             ["petal"] = ["पाकळी", "पाकळ्या"],
             ["ploughing"] = ["नांगरणी", "नांगरून", "नांगर", "नांगरले"],
-            ["motor"] = ["मोटर", "पंप", "मोटरपंप"],
+            // A bare "पंप" is in NEITHER group on purpose (CTO ruling M7, 29 Nov): with फवारणी / औषध it is the spray pump, with
+            // पाणी / मोटर it is the water motor. The prompt's machinery rule tells the model to read it from the sentence.
+            ["motor"] = ["मोटर", "मोटरपंप", "पाण्याचा पंप"],
             ["broken"] = ["खराब", "बंद पडली", "बंद झाली", "चालू नाही"]
         };
 
@@ -70,12 +78,12 @@ internal static class MarathiPromptData
     public static readonly IReadOnlyList<string> FewShotExamples =
     [
         """
-        Input: "चार लोकांनी खत टाकले आणि तिघांनी पाणी सोडले. पाने पिवळी पडत आहेत. उद्या फवारणी करायचं आहे."
-        Output: {"dayOutcome":"WORK_RECORDED","labour":[{"type":"HIRED","count":4,"activity":"fertilizer_application","sourceText":"चार लोकांनी खत टाकले"},{"type":"HIRED","count":3,"activity":"irrigation","sourceText":"तिघांनी पाणी सोडले"}],"inputs":[{"productName":"खत","method":"Soil","type":"fertilizer","sourceText":"खत टाकले"}],"irrigation":[{"method":"Flood","sourceText":"पाणी सोडले"}],"observations":[{"noteType":"issue","textRaw":"पाने पिवळी पडत आहेत","textCleaned":"पाने पिवळी पडत आहेत","severity":"important"},{"noteType":"reminder","textRaw":"उद्या फवारणी करायचं आहे","textCleaned":"उद्या फवारणी करायचं आहे","extractedTasks":[{"id":"task_future_spray","title":"फवारणी करणे","dueDate":"tomorrow","plotId":"current_plot","priority":"normal","status":"suggested","confidence":92,"sourceNoteId":"obs_future_spray","rawText":"उद्या फवारणी करायचं आहे"}],"sourceText":"उद्या फवारणी करायचं आहे"}],"plannedTasks":[{"title":"फवारणी करणे","dueHint":"उद्या"}],"confidence":0.97}
+        Input: "चार लोकांनी खत टाकले आणि तिघांनी पाणी सोडले. पाने पिवळी पडत आहेत. उद्या खुरपणी करायची आहे."
+        Output: {"dayOutcome":"WORK_RECORDED","labour":[{"type":"HIRED","count":4,"activity":"fertilizer_application","sourceText":"चार लोकांनी खत टाकले"},{"type":"HIRED","count":3,"activity":"irrigation","sourceText":"तिघांनी पाणी सोडले"}],"inputs":[{"productName":"खत","method":"Soil","type":"fertilizer","sourceText":"खत टाकले"}],"irrigation":[{"sourceText":"पाणी सोडले"}],"observations":[{"noteType":"issue","textRaw":"पाने पिवळी पडत आहेत","textCleaned":"पाने पिवळी पडत आहेत","severity":"important"},{"noteType":"reminder","textRaw":"उद्या खुरपणी करायची आहे","textCleaned":"उद्या खुरपणी करायची आहे","sourceText":"उद्या खुरपणी करायची आहे"}],"plannedTasks":[{"title":"खुरपणी करणे","dueHint":"उद्या","sourceText":"उद्या खुरपणी करायची आहे"}],"confidence":0.97}
         """,
         """
         Input: "आज थोडा पाऊस आला, line pressure कमी वाटला. उद्या pipe check कर. labour ला call करायचं आहे."
-        Output: {"dayOutcome":"DISTURBANCE_RECORDED","observations":[{"noteType":"observation","textRaw":"आज थोडा पाऊस आला"},{"noteType":"issue","textRaw":"line pressure कमी वाटला"}],"plannedTasks":[{"title":"Pipe check करणे"},{"title":"Labour ला call करणे"}],"confidence":0.9}
+        Output: {"dayOutcome":"WORK_RECORDED","observations":[{"noteType":"observation","textRaw":"आज थोडा पाऊस आला"},{"noteType":"issue","textRaw":"line pressure कमी वाटला"}],"plannedTasks":[{"title":"Pipe check करणे","dueHint":"उद्या","sourceText":"उद्या pipe check कर"},{"title":"Labour ला call करणे","sourceText":"labour ला call करायचं आहे"}],"confidence":0.9}
         """,
         """
         Input: "आज 3 माणसांनी 4 तास फवारणी केली, 2 लिटर औषध वापरले."
@@ -83,19 +91,19 @@ internal static class MarathiPromptData
         """,
         """
         Input: "आज labour आला नाही, उद्या बोलवायचं आहे."
-        Output: {"dayOutcome":"DISTURBANCE_RECORDED","observations":[{"noteType":"observation","textRaw":"labour आला नाही"}],"plannedTasks":[{"title":"Labour ला उद्या बोलवणे","category":"coordination"}],"confidence":0.92}
+        Output: {"dayOutcome":"DISTURBANCE_RECORDED","observations":[{"noteType":"observation","textRaw":"labour आला नाही"}],"plannedTasks":[{"title":"Labour ला उद्या बोलवणे","category":"coordination","dueHint":"उद्या","sourceText":"उद्या बोलवायचं आहे"}],"confidence":0.92}
         """,
         """
         Input: "खत संपले आहे, DAP आणि युरिया मागवायचं आहे."
-        Output: {"dayOutcome":"NO_WORK_PLANNED","observations":[{"noteType":"issue","textRaw":"खत संपले आहे"}],"plannedTasks":[{"title":"DAP आणि युरिया मागवणे","category":"procurement"}],"confidence":0.95}
+        Output: {"dayOutcome":"NO_WORK_PLANNED","observations":[{"noteType":"issue","textRaw":"खत संपले आहे"}],"plannedTasks":[{"title":"DAP आणि युरिया मागवणे","category":"procurement","sourceText":"DAP आणि युरिया मागवायचं आहे"}],"confidence":0.95}
         """,
         """
         Input: "आज 2 तास पाणी दिले, उद्या खत टाकायचे आहे."
-        Output: {"dayOutcome":"WORK_RECORDED","irrigation":[{"method":"Drip","durationHours":2}],"plannedTasks":[{"title":"खत टाकणे","dueHint":"उद्या"}],"confidence":0.92}
+        Output: {"dayOutcome":"WORK_RECORDED","irrigation":[{"durationHours":2,"sourceText":"2 तास पाणी दिले"}],"plannedTasks":[{"title":"खत टाकणे","dueHint":"उद्या","sourceText":"उद्या खत टाकायचे आहे"}],"confidence":0.92}
         """,
         """
         Input: "पानांवर किडे दिसले, फवारणी पाहिजे."
-        Output: {"dayOutcome":"DISTURBANCE_RECORDED","observations":[{"noteType":"issue","textRaw":"पानांवर किडे दिसले","severity":"urgent"}],"plannedTasks":[{"title":"कीटकनाशक फवारणी","category":"maintenance"}],"confidence":0.88}
+        Output: {"dayOutcome":"WORK_RECORDED","observations":[{"noteType":"issue","textRaw":"पानांवर किडे दिसले","severity":"urgent"}],"plannedTasks":[{"title":"कीटकनाशक फवारणी","category":"maintenance","sourceText":"फवारणी पाहिजे"}],"confidence":0.88}
         """,
         """
         Input: "आज 4 भाऊ आणि 2 बायका होत्या, निंदणी केली 6 तास."
@@ -103,7 +111,7 @@ internal static class MarathiPromptData
         """,
         """
         Input: "चार लोकांनी खत टाकले आणि तिघांनी पाणी सोडले."
-        Output: {"dayOutcome":"WORK_RECORDED","labour":[{"type":"HIRED","count":4,"activity":"fertilizer_application","sourceText":"चार लोकांनी खत टाकले"},{"type":"HIRED","count":3,"activity":"irrigation","sourceText":"तिघांनी पाणी सोडले"}],"inputs":[{"productName":"खत","method":"Soil","type":"fertilizer"}],"irrigation":[{"method":"Flood","sourceText":"पाणी सोडले"}],"confidence":0.96}
+        Output: {"dayOutcome":"WORK_RECORDED","labour":[{"type":"HIRED","count":4,"activity":"fertilizer_application","sourceText":"चार लोकांनी खत टाकले"},{"type":"HIRED","count":3,"activity":"irrigation","sourceText":"तिघांनी पाणी सोडले"}],"inputs":[{"productName":"खत","method":"Soil","type":"fertilizer"}],"irrigation":[{"sourceText":"पाणी सोडले"}],"confidence":0.96}
         """,
         """
         Input: "दोन माणसांनी छाटणी केली, चार बायकांनी पाने काढली."
@@ -115,7 +123,7 @@ internal static class MarathiPromptData
         """,
         """
         Input: "पाने पिवळी पडत आहेत, उद्या खत मारायचं आहे."
-        Output: {"dayOutcome":"DISTURBANCE_RECORDED","observations":[{"noteType":"issue","textRaw":"पाने पिवळी पडत आहेत","textCleaned":"पाने पिवळी पडत आहेत","severity":"important"},{"noteType":"reminder","textRaw":"उद्या खत मारायचं आहे","textCleaned":"उद्या खत मारायचं आहे","extractedTasks":[{"id":"task_future_fertilizer","title":"खत मारणे","dueDate":"tomorrow","plotId":"current_plot","priority":"normal","status":"suggested","confidence":92,"sourceNoteId":"obs_future_fertilizer","rawText":"उद्या खत मारायचं आहे"}]}],"plannedTasks":[{"title":"खत मारणे","dueHint":"उद्या"}],"confidence":0.93}
+        Output: {"dayOutcome":"WORK_RECORDED","observations":[{"noteType":"issue","textRaw":"पाने पिवळी पडत आहेत","textCleaned":"पाने पिवळी पडत आहेत","severity":"important"},{"noteType":"reminder","textRaw":"उद्या खत मारायचं आहे","textCleaned":"उद्या खत मारायचं आहे","extractedTasks":[{"id":"task_future_fertilizer","title":"खत मारणे","dueDate":"tomorrow","plotId":"current_plot","priority":"normal","status":"suggested","confidence":92,"sourceNoteId":"obs_future_fertilizer","rawText":"उद्या खत मारायचं आहे"}]}],"plannedTasks":[{"title":"खत मारणे","dueHint":"उद्या","sourceText":"उद्या खत मारायचं आहे"}],"confidence":0.93}
         """,
         """
         Input: "आज कालची बाब झाली नाही अजून."
@@ -131,7 +139,7 @@ internal static class MarathiPromptData
         """,
         """
         Input: "चार जणांनी नांगरून घेतले. खत दिलं. मोटर खराब असल्यामुळे पाणी देता आले नाही. पानांवर काळे डाग दिसतायत."
-        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"नांगरणी","workTypes":["Tillage"],"sourceText":"नांगरून घेतले"}],"labour":[{"type":"HIRED","count":4,"activity":"tillage","sourceText":"चार जणांनी नांगरून घेतले"}],"inputs":[{"productName":"खत","type":"fertilizer","method":"Soil","sourceText":"खत दिलं"}],"disturbance":{"scope":"PARTIAL","group":"equipment","reason":"motor_failure","severity":"HIGH","blockedSegments":["irrigation"],"note":"मोटर खराब असल्यामुळे पाणी देता आले नाही"},"observations":[{"noteType":"issue","textRaw":"मोटर खराब असल्यामुळे पाणी देता आले नाही","severity":"important"},{"noteType":"issue","textRaw":"पानांवर काळे डाग दिसतायत","severity":"important"}],"confidence":0.93}
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"नांगरणी","workTypes":["Tillage"],"sourceText":"नांगरून घेतले"}],"labour":[{"type":"HIRED","count":4,"activity":"tillage","sourceText":"चार जणांनी नांगरून घेतले"}],"inputs":[{"productName":"खत","type":"fertilizer","sourceText":"खत दिलं"}],"disturbance":{"scope":"PARTIAL","group":"equipment","reason":"motor_failure","severity":"HIGH","blockedSegments":["irrigation"],"note":"मोटर खराब असल्यामुळे पाणी देता आले नाही"},"observations":[{"noteType":"issue","textRaw":"मोटर खराब असल्यामुळे पाणी देता आले नाही","severity":"important"},{"noteType":"issue","textRaw":"पानांवर काळे डाग दिसतायत","severity":"important"}],"confidence":0.93}
         """,
 
         // =====================================================================
@@ -170,32 +178,34 @@ internal static class MarathiPromptData
         // ------------------------------------------------------------------
         // SKILL 2: CARRIER-VS-IRRIGATION
         // Rule: Water used as a spray carrier belongs on the inputs[] row
-        // (as a volume note). It is NOT an irrigation event. Only emit
+        // (carrierVolume + carrierUnit). It is NOT an irrigation event. Only emit
         // irrigation[] when the farmer describes watering the soil/roots.
         // ------------------------------------------------------------------
 
-        // S2-POSITIVE: 1000 L is spray carrier — goes on the input row as a
-        // note; irrigation[] is empty because no soil watering was done.
+        // S2-POSITIVE: 1000 L is spray carrier — goes on the input row as
+        // carrierVolume; irrigation[] is empty because no soil watering was done.
         """
         Input: "इथरेल फवारणीसाठी एक हजार लिटर पाणी वापरलं. बागेत पाणी दिलं नाही."
-        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Ethrel","rawProductName":"इथरेल","type":"other","method":"Spray","notes":"carrier: 1000 L spray water","sourceText":"इथरेल फवारणीसाठी एक हजार लिटर पाणी वापरलं"}],"irrigation":[],"confidence":0.95}
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Ethrel","rawProductName":"इथरेल","type":"other","method":"Spray","carrierMedium":"water","carrierVolume":1000,"carrierUnit":"L","sourceText":"इथरेल फवारणीसाठी एक हजार लिटर पाणी वापरलं"}],"irrigation":[],"confidence":0.95}
         """,
 
-        // S2-ABSTENTION: "पाणी दिलं" — farmer completed work but gave no duration,
-        // no source, no method → dayOutcome=WORK_RECORDED (work happened), and
-        // put the missing detail in unclearSegments so the app can ask. Do NOT
-        // set DISTURBANCE_RECORDED (that is for when work did NOT happen / was blocked).
-        // Do NOT move "पाणी दिलं" into irrigation[] — that would re-break the carrier lesson.
+        // S2-BARE-WATERING (audit 29 Nov): "पाणी दिलं" said as DONE, with NO spray in the
+        // sentence, is the crop being watered → ONE irrigation row with no method and no
+        // hours (he said neither; never guess them), and the missing detail goes to
+        // unclearSegments so the app can ask. It is NEVER a plannedTask: he did it.
+        // (This example used to keep the watering out of irrigation[], and live a done
+        // watering then came back as a task to do.) The carrier lesson is unchanged and
+        // sits right beside it: water said WITH a spray is that spray's carrierVolume.
         """
         Input: "आज पाणी दिलं."
-        Output: {"dayOutcome":"WORK_RECORDED","unclearSegments":[{"rawText":"आज पाणी दिलं","reason":"incomplete_sentence","confidence":0.5,"userMessage":"किती वेळ पाणी दिले? कोणत्या पद्धतीने — ठिबक, फुहारा, की पूर पाणी?"}],"confidence":0.5}
+        Output: {"dayOutcome":"WORK_RECORDED","irrigation":[{"sourceText":"पाणी दिलं"}],"plannedTasks":[],"unclearSegments":[{"rawText":"आज पाणी दिलं","reason":"incomplete_sentence","confidence":0.5,"userMessage":"किती वेळ पाणी दिले? कोणत्या पद्धतीने — ठिबक, फुहारा, की पूर पाणी?"}],"confidence":0.8}
         """,
 
         // S2-NEGATIVE (contrast): Water volume stated for mixing — NOT irrigation.
         // "१०० लिटर पाण्यात मिसळून" is spray carrier, must not appear in irrigation[].
         """
         Input: "१०० लिटर पाण्यात बाविस्तीन मिसळून फवारणी केली."
-        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्तीन","type":"fungicide","method":"Spray","notes":"carrier: 100 L spray water","sourceText":"१०० लिटर पाण्यात बाविस्तीन मिसळून"}],"irrigation":[],"confidence":0.94}
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्तीन","type":"fungicide","method":"Spray","carrierMedium":"water","carrierVolume":100,"carrierUnit":"L","sourceText":"१०० लिटर पाण्यात बाविस्तीन मिसळून"}],"irrigation":[],"confidence":0.94}
         """,
 
         // ------------------------------------------------------------------
@@ -209,7 +219,7 @@ internal static class MarathiPromptData
         // tank volume not spoken → doseBasis=NOT_MENTIONED, no totalMl key.
         """
         Input: "इथरेल ४ मिली प्रति लिटर वापरलं. टँकचं पाणी किती ते सांगितलं नाही."
-        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Ethrel","rawProductName":"इथरेल","type":"other","method":"Spray","dosePerLitre":4,"doseUnit":"ml","doseBasis":"NOT_MENTIONED","sourceText":"इथरेल ४ मिली प्रति लिटर"}],"confidence":0.91}
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Ethrel","rawProductName":"इथरेल","type":"other","dosePerLitre":4,"doseUnit":"ml","doseBasis":"NOT_MENTIONED","sourceText":"इथरेल ४ मिली प्रति लिटर"}],"confidence":0.91}
         """,
 
         // S3-NEGATIVE (contrast): Even if carrier volume seems implied by context
@@ -234,14 +244,14 @@ internal static class MarathiPromptData
         // NEVER invent fields like "cause" or "reducedFrom" — they don't exist in the schema.
         """
         Input: "आज पाऊस आला म्हणून ४ तासाचं पाणी १ तासावर आणलं."
-        Output: {"dayOutcome":"WORK_RECORDED","disturbance":{"scope":"PARTIAL","group":"weather","reason":"rain","severity":"MEDIUM","blockedSegments":["irrigation"],"note":"पाऊस आला म्हणून सिंचन ४ तासांवरून १ तासावर कमी केले"},"irrigation":[{"method":"Drip","durationHours":1,"notes":"reduced from 4h due to rain","sourceText":"४ तासाचं पाणी १ तासावर आणलं"}],"confidence":0.94}
+        Output: {"dayOutcome":"WORK_RECORDED","disturbance":{"scope":"PARTIAL","group":"weather","reason":"rain","severity":"MEDIUM","blockedSegments":["irrigation"],"note":"पाऊस आला म्हणून सिंचन ४ तासांवरून १ तासावर कमी केले"},"irrigation":[{"durationHours":1,"notes":"reduced from 4h due to rain","sourceText":"४ तासाचं पाणी १ तासावर आणलं"}],"confidence":0.94}
         """,
 
         // S4-ABSTENTION: Effect observed (irrigation was short) but cause
         // not stated → record the effect, flag cause unclear.
         """
         Input: "आज फक्त १ तास पाणी दिलं."
-        Output: {"dayOutcome":"WORK_RECORDED","irrigation":[{"method":"Drip","durationHours":1,"sourceText":"१ तास पाणी दिलं"}],"observations":[{"noteType":"observation","textRaw":"फक्त १ तास पाणी दिलं — कारण सांगितले नाही","severity":"normal"}],"confidence":0.88}
+        Output: {"dayOutcome":"WORK_RECORDED","irrigation":[{"durationHours":1,"sourceText":"१ तास पाणी दिलं"}],"observations":[{"noteType":"observation","textRaw":"फक्त १ तास पाणी दिलं — कारण सांगितले नाही","severity":"normal"}],"confidence":0.88}
         """,
 
         // S4-NEGATIVE (contrast): Both rain AND the irrigation reduction are
@@ -249,7 +259,7 @@ internal static class MarathiPromptData
         // Use only existing fields: disturbance.note + irrigation.durationHours + irrigation.notes.
         """
         Input: "पाऊस आल्यामुळे आज पाणी फक्त १ तास चालू ठेवलं, नेहमीच्या ४ तासांऐवजी."
-        Output: {"dayOutcome":"WORK_RECORDED","disturbance":{"scope":"PARTIAL","group":"weather","reason":"rain","severity":"MEDIUM","blockedSegments":["irrigation"],"note":"पाऊस आल्यामुळे सिंचन ४ तासांवरून १ तासावर कमी केले"},"irrigation":[{"method":"Drip","durationHours":1,"notes":"reduced from 4h due to rain","sourceText":"पाणी फक्त १ तास चालू ठेवलं"}],"confidence":0.96}
+        Output: {"dayOutcome":"WORK_RECORDED","disturbance":{"scope":"PARTIAL","group":"weather","reason":"rain","severity":"MEDIUM","blockedSegments":["irrigation"],"note":"पाऊस आल्यामुळे सिंचन ४ तासांवरून १ तासावर कमी केले"},"irrigation":[{"durationHours":1,"notes":"reduced from 4h due to rain","sourceText":"पाणी फक्त १ तास चालू ठेवलं"}],"confidence":0.96}
         """,
 
         // =====================================================================
@@ -403,6 +413,71 @@ internal static class MarathiPromptData
         """
         Input: "आज इथरेल 300 मिली फवारणी केली, पाणी 400 लिटर वापरलं."
         Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Ethrel","rawProductName":"इथरेल","type":"other","method":"Spray","quantity":300,"unit":"ml","carrierMedium":"water","carrierVolume":400,"carrierUnit":"L","sourceText":"इथरेल 300 मिली फवारणी केली, पाणी 400 लिटर वापरलं"}],"irrigation":[],"confidence":0.94}
+        """,
+
+        // =====================================================================
+        // AUDIT 29 NOV (lane L1) — done against planned, machines, money as said, place words.
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22; findings B1, B3, B7, C1, C2, C3, C5, C6.
+        // Deliberately NOT the founder's own test sentences: other products, crops and numbers, so the
+        // golden set still measures the rule and not a remembered answer.
+        // =====================================================================
+
+        // DONE + PLANNED in one breath: the spray he did is inputs ONLY; the one task is the
+        // thing still to do, with his own future words as sourceText. No task about the spray.
+        """
+        Input: "आज बाविस्टीन फवारलं, उद्या युरिया टाकायचा आहे."
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","sourceText":"बाविस्टीन फवारलं"}],"plannedTasks":[{"title":"युरिया टाकणे","dueHint":"उद्या","sourceText":"उद्या युरिया टाकायचा आहे"}],"confidence":0.94}
+        """,
+
+        // PLACE WORDS + "नेहमीप्रमाणे": every clause is work DONE. The watering is an irrigation
+        // row with no method ("नेहमीप्रमाणे" is not a method and not a due date). The line about
+        // ANOTHER crop is kept as its own row with placeSaid; nothing is moved, nothing is planned.
+        """
+        Input: "डाळिंबात आज बाविस्टीन मारलं, नेहमीप्रमाणे पाणी दिलं आणि कांद्याला पण खुरपणी केली."
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","placeSaid":"डाळिंबात","sourceText":"डाळिंबात आज बाविस्टीन मारलं"}],"irrigation":[{"sourceText":"नेहमीप्रमाणे पाणी दिलं"}],"cropActivities":[{"title":"खुरपणी","workTypes":["Weeding"],"placeSaid":"कांद्याला","sourceText":"कांद्याला पण खुरपणी केली"}],"plannedTasks":[],"confidence":0.93}
+        """,
+
+        // ALL-WORD: he said where ("सगळ्या प्लॉटवर") → copy it into placeSaid. Do not decide
+        // which plots it means. A done job has no planned task.
+        """
+        Input: "आज सगळ्या प्लॉटवर युरिया टाकला."
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Urea","rawProductName":"युरिया","type":"fertilizer","method":"Soil","placeSaid":"सगळ्या प्लॉटवर","sourceText":"सगळ्या प्लॉटवर युरिया टाकला"}],"plannedTasks":[],"confidence":0.94}
+        """,
+
+        // ONLY ANOTHER CROP: the whole recording is about a crop that is not the chosen one.
+        // It is still farm work — WORK_RECORDED with the row and placeSaid. Never IRRELEVANT_INPUT.
+        """
+        Input: "आज कांद्याला पाणी दिलं."
+        Output: {"dayOutcome":"WORK_RECORDED","irrigation":[{"placeSaid":"कांद्याला","sourceText":"कांद्याला पाणी दिलं"}],"plannedTasks":[],"confidence":0.9}
+        """,
+
+        // TRACTOR SPRAY + TANKS: the product is an inputs row AND the tractor is a machinery row.
+        // Tank size and tank count stay apart: tankVolume 500 + tankCount 3, and NO carrierVolume (1500 is nobody's word;
+        // carrierVolume is only a total he said himself). No hours, fuel or cost: none said.
+        """
+        Input: "आज ट्रॅक्टरने बाविस्टीन फवारलं, तीन टाक्या मारल्या, एक टाकी पाचशे लिटरची."
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","carrierMedium":"water","tankVolume":500,"tankUnit":"L","tankCount":3,"sourceText":"बाविस्टीन फवारलं, तीन टाक्या मारल्या, एक टाकी पाचशे लिटरची"}],"machinery":[{"type":"tractor","sourceText":"ट्रॅक्टरने"}],"plannedTasks":[],"confidence":0.94}
+        """,
+
+        // HAND PUMP + WAGE PER PERSON: the pump is machinery (sprayer / hand pump). The wage he
+        // said for ONE person is wagePerPerson on the labour row. No total, no expense row.
+        """
+        Input: "आज पाठीवरच्या पंपाने फवारणी केली, दोन गडी होते, प्रत्येकी तीनशे रुपये दिले."
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"फवारणी","workTypes":["Spraying"],"sourceText":"पाठीवरच्या पंपाने फवारणी केली"}],"labour":[{"type":"HIRED","count":2,"wagePerPerson":300,"sourceText":"दोन गडी होते, प्रत्येकी तीनशे रुपये दिले"}],"machinery":[{"type":"sprayer","implement":"hand pump","sourceText":"पाठीवरच्या पंपाने"}],"activityExpenses":[],"plannedTasks":[],"confidence":0.93}
+        """,
+
+        // BLOWER ON A TRACTOR, HOURS AND DIESEL: one machinery row with what he said. Diesel
+        // said in litres is the machine's fuelQuantity; no money was said, so no expense row.
+        """
+        Input: "आज ब्लोअरने फवारणी केली, ट्रॅक्टर तीन तास चालला, डिझेल आठ लिटर लागलं."
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"फवारणी","workTypes":["Spraying"],"sourceText":"ब्लोअरने फवारणी केली"}],"machinery":[{"type":"tractor","implement":"blower","hoursUsed":3,"fuelQuantity":8,"fuelUnit":"L","sourceText":"ब्लोअरने फवारणी केली, ट्रॅक्टर तीन तास चालला, डिझेल आठ लिटर लागलं"}],"activityExpenses":[],"plannedTasks":[],"confidence":0.94}
+        """,
+
+        // RENTED MACHINE + A REAL EXPENSE: rent he said is the machine's rentalCost; money for
+        // rope is an activityExpenses row with reason + totalAmount, each exactly as said.
+        """
+        Input: "आज ट्रॅक्टर भाड्याने आणला, दोन तास नांगरणी केली, भाडं सोळाशे रुपये दिलं. सुतळीला दोनशे रुपये लागले."
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"नांगरणी","workTypes":["Tillage"],"sourceText":"दोन तास नांगरणी केली"}],"machinery":[{"type":"tractor","ownership":"rented","hoursUsed":2,"rentalCost":1600,"sourceText":"ट्रॅक्टर भाड्याने आणला, दोन तास नांगरणी केली, भाडं सोळाशे रुपये दिलं"}],"activityExpenses":[{"reason":"सुतळी","totalAmount":200,"sourceText":"सुतळीला दोनशे रुपये लागले"}],"plannedTasks":[],"confidence":0.93}
         """
     ];
 

@@ -1,0 +1,56 @@
+id: audit29-t9-blower-tractor-hours-diesel-three-plots
+bucket: machinery
+description: |
+  Live case T9 (29 Nov) - blower spray on all three chosen plots, tractor 4 hours, diesel 10 litres.
+  Live answer: machinery {"machineType":"Tractor","durationHours":4} (keys no reader uses).
+  Correct: ONE machinery row: type "tractor", implement blower, hoursUsed 4,
+  fuelQuantity 10. No cost (none said). "तिन्ही प्लॉटला" with exactly three plots
+  chosen is the choice: placeKind "chosen" (or none), no question. No planned task.
+  placeKind / targetPlotName / suggestedContext are written by the SERVER
+  (PlaceSaidClassifier), on /ai/voice-parse and on the eval endpoint alike.
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "आज तिन्ही प्लॉटला ब्लोअरने फवारणी केली, ट्रॅक्टर चार तास चालला, डिझेल दहा लिटर लागलं"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1, plot-g2, plot-g3]
+            selectedPlotNames: ["द्राक्ष 1", "द्राक्ष 2", "द्राक्ष 3"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  machinery:
+    - type: "tractor"
+      implement: "blower"
+      hoursUsed: 4
+      fuelQuantity: 10
+      rentalCost: null
+      fuelCost: null
+      placeKind: "chosen"
+  plannedTasks: []
+
+tolerances:
+  "machinery[0].type":
+    exact: true
+  "machinery[0].implement":
+    regex: "(?i)blower|ब्लोअर"
+  "machinery[0].hoursUsed":
+    exact: true
+  "machinery[0].fuelQuantity":
+    exact: true
+  "machinery[0].rentalCost":
+    regex: "^$"
+  "machinery[0].fuelCost":
+    regex: "^$"
+  "machinery[0].placeKind":
+    regex: "^(chosen)?$"
+
+ignore_fields:
+  - summary

@@ -1,0 +1,46 @@
+id: audit29-l1-done-spray-and-tomorrow-fertilizer
+bucket: tasks
+description: |
+  Audit C section 8, L1 - past against future in one breath. One plot chosen.
+  The spray he DID is one inputs row. The fertilizer he WILL give is exactly one
+  planned task with his own future words. No inputs row for the fertilizer, no
+  planned task about the spray, and the task is not tagged saidAsDone.
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "आज सल्फर फवारलं, उद्या खत टाकायचं आहे"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1]
+            selectedPlotNames: ["द्राक्ष 1"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  inputs:
+    - rawProductName: "सल्फर"
+      method: "Spray"
+  plannedTasks:
+    - title: "खत टाकणे"
+      dueHint: "उद्या"
+      sourceText: "उद्या खत टाकायचं आहे"
+      saidAsDone: null
+
+tolerances:
+  "inputs[0].rawProductName":
+    regex: "सल्फर"
+  "plannedTasks[0].title":
+    regex: "खत"
+  "plannedTasks[0].sourceText":
+    regex: "खत टाकायचं"
+  "plannedTasks[0].saidAsDone":
+    regex: "^$"
+
+ignore_fields:
+  - summary

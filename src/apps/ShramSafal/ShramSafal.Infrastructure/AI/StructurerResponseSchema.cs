@@ -18,6 +18,17 @@ namespace ShramSafal.Infrastructure.AI;
 /// </para>
 ///
 /// <para>
+/// <b>NEVER list <c>properties</c> on a row (found live, 29 Nov 2026, Gemini 3.5 Flash-Lite).</b> For one commit (50488dd2d)
+/// the machinery / expense / labour / planned-task rows NAMED a few keys here (<c>type</c>, <c>reason</c>,
+/// <c>wagePerPerson</c>, <c>placeSaid</c>, ...) so the model would stop inventing key names. Live, Gemini then emitted ONLY
+/// the listed properties on those rows and nothing else, <c>additionalProperties: true</c> notwithstanding: an input row came
+/// back as <c>{"placeSaid":"द्राक्षात"}</c> with no product, method or words, a mixed spray as two empty rows, and whole rows
+/// disappeared. A partial property list is read by the model as the whole row. The key names therefore live in the prompt's
+/// output shape and few-shots, and <c>RowKeyCanonicalGuard</c> maps a drifted name for every provider; this schema names no
+/// row key at all.
+/// </para>
+///
+/// <para>
 /// Sent only for a sorting prompt (one that asks for a <c>dayOutcome</c>); the verification prompt has its own, different
 /// answer and gets none. Switchable with <c>Gemini:StructurerResponseSchema</c>.
 /// </para>
@@ -49,6 +60,7 @@ internal static class StructurerResponseSchema
 
         foreach (var bucket in RowBuckets)
         {
+            // OPEN rows, and no "properties" key: see the class note (a listed row property becomes the only one Gemini writes).
             properties[bucket] = new JsonObject
             {
                 ["type"] = "array",

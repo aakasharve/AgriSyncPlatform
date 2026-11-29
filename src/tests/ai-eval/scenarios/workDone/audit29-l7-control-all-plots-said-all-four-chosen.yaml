@@ -1,0 +1,46 @@
+id: audit29-l7-control-all-plots-said-all-four-chosen
+bucket: workDone
+description: |
+  Audit C section 8, L7 control - the same sentence with ALL four plots chosen.
+  "सगळ्या" can mean nothing more than the choice: placeKind "chosen", no question.
+  placeKind / targetPlotName / suggestedContext are written by the SERVER
+  (PlaceSaidClassifier), on /ai/voice-parse and on the eval endpoint alike.
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "आज सगळ्या प्लॉटवर सल्फर फवारलं"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1, plot-g2, plot-g3]
+            selectedPlotNames: ["द्राक्ष 1", "द्राक्ष 2", "द्राक्ष 3"]
+          - cropId: crop-cane
+            cropName: "Sugarcane"
+            selectedPlotIds: [plot-cane]
+            selectedPlotNames: ["ऊस प्लॉट"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  inputs:
+    - rawProductName: "सल्फर"
+      method: "Spray"
+      placeSaid: "सगळ्या प्लॉटवर"
+      placeKind: "chosen"
+  plannedTasks: []
+
+tolerances:
+  "inputs[0].rawProductName":
+    regex: "सल्फर"
+  "inputs[0].placeSaid":
+    regex: "सगळ्या"
+  "inputs[0].placeKind":
+    exact: true
+
+ignore_fields:
+  - summary

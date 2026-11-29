@@ -155,7 +155,9 @@ public sealed class AiPromptBuilderTests
         var prompt = _builder.BuildVoiceParsingPrompt(CreateContext());
 
         Assert.True(prompt.Length > 2000, $"Prompt appears too short: {prompt.Length}");
-        Assert.True(prompt.Length < 30000, $"Prompt appears unexpectedly long: {prompt.Length}");
+        // Audit 29 Nov (lane L1): the inline prompt grew by the machinery / money / place rules and eight contrast examples.
+        // The bound moved from 30000 to 40000 with it; it still catches a runaway prompt.
+        Assert.True(prompt.Length < 40000, $"Prompt appears unexpectedly long: {prompt.Length}");
     }
 
     [Fact]

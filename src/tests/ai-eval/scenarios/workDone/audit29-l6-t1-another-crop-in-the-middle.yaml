@@ -1,0 +1,67 @@
+id: audit29-l6-t1-another-crop-in-the-middle
+bucket: workDone
+description: |
+  Audit C section 8, L6 = live case T1 - the founder's own sentence. द्राक्ष 1 chosen.
+  Live answer: the sugarcane line was saved on the grape plot, and the watering
+  came back as a planned task.
+  Correct: the spray is an inputs row that stays with the choice; the watering is
+  ONE irrigation row with no method; the sugarcane line is a cropActivities row
+  with placeSaid "उसाला", placeKind "otherPlace" and targetPlotName "ऊस प्लॉट"
+  (sugarcane has exactly one plot). No planned task.
+  placeKind / targetPlotName / suggestedContext are written by the SERVER
+  (PlaceSaidClassifier), on /ai/voice-parse and on the eval endpoint alike.
+
+  spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
+
+input:
+  transcript: "द्राक्षात आज सिलोमन मारलं, नेहमीप्रमाणे पाणी दिलं आणि उसाला पण माती लावली"
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-grape
+            cropName: "Grapes"
+            selectedPlotIds: [plot-g1]
+            selectedPlotNames: ["द्राक्ष 1"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  inputs:
+    - rawProductName: "सिलोमन"
+      method: "Spray"
+      placeKind: "chosen"
+  irrigation:
+    - sourceText: "नेहमीप्रमाणे पाणी दिलं"
+      method: null
+      placeKind: null
+  cropActivities:
+    - sourceText: "उसाला पण माती लावली"
+      placeSaid: "उसाला"
+      placeKind: "otherPlace"
+      targetPlotName: "ऊस प्लॉट"
+  plannedTasks: []
+
+tolerances:
+  "inputs[0].rawProductName":
+    regex: "सिलोमन"
+  "inputs[0].placeKind":
+    regex: "^(chosen)?$"
+  "irrigation[0].sourceText":
+    regex: "पाणी दिलं"
+  "irrigation[0].method":
+    regex: "^$"
+  "irrigation[0].placeKind":
+    regex: "^$"
+  "cropActivities[0].sourceText":
+    regex: "माती लावली"
+  "cropActivities[0].placeSaid":
+    regex: "उसाला"
+  "cropActivities[0].placeKind":
+    exact: true
+  "cropActivities[0].targetPlotName":
+    exact: true
+
+ignore_fields:
+  - summary

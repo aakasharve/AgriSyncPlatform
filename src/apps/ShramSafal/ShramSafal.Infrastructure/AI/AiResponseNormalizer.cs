@@ -124,6 +124,11 @@ internal sealed class AiResponseNormalizer
         var confidence = NormalizeConfidence(root["confidence"]);
         root["confidence"] = confidence;
 
+        // Audit 29 Nov (lane L1.2) - one row contract on every provider: a machine, an expense and a wage arrive under the key names
+        // every reader uses (type / hoursUsed, reason / totalAmount, wagePerPerson), whatever the model called them this time.
+        // First, so every guard below reads the canonical names.
+        RowKeyCanonicalGuard.Apply(root);
+
         // PLR F22/F23 (lane AI-1) — a crowd word is never a worker name, and a 0 is never a count; the
         // spray's tank water is never a second, irrigation, entry. Deterministic, after the model, on
         // every provider. Before provenance so a moved "nobody came" note is checked like any other.
@@ -144,13 +149,53 @@ internal sealed class AiResponseNormalizer
         DevanagariDisplayScriptGuard.Apply(root);
         SummaryGradeArtefactGuard.Apply(root);
 
+        // Audit 29 Nov (lanes L1.4, L1.5) - no number he did not say (a wage said per person stays per person, a multiplied
+        // amount is removed, tank size and tank count stay apart), and work he said was done is never a reminder to do it.
+        SaidAmountGuard.Apply(root);
+        DoneWorkPlannedTaskGuard.Apply(root);
+
+        // Audit 29 Nov round 9 - what he saw is kept with his own doubt in it ("... असं वाटतंय" is not "... आहे").
+        ObservationHedgeGuard.Apply(root);
+
         var dayOutcome = NormalizeDayOutcome(root["dayOutcome"]?.GetValue<string>());
         if (!HasAnyWork(root) && root["disturbance"] is JsonObject)
         {
             dayOutcome = "DISTURBANCE_RECORDED";
         }
+        else if (dayOutcome == "DISTURBANCE_RECORDED" && root["disturbance"] is not JsonObject && !SaysSomethingDidNotHappen(root))
+        {
+            // Audit 29 Nov round 9 (live O01, O02, O03, O05 ...) - "पानांवर भुरीचे डाग दिसले" came back as DISTURBANCE_RECORDED with no
+            // disturbance at all: seeing a disease, a pest, damage or rain is an observation, and calling the day "work blocked"
+            // says something he never said. A disturbance stands only when the answer carries the disturbance itself, or his
+            // own words say WORK did not happen or PEOPLE did not come ("पाणी देता आले नाही", "कोणी आलं नाही"); a "not" on what he
+            // saw ("रोग दिसला नाही") does not count (round 10). Otherwise the neutral label, and the rows speak for the day.
+            dayOutcome = "WORK_RECORDED";
+        }
+        else if (dayOutcome == "IRRELEVANT_INPUT" && HasWorkInHisOwnWords(root))
+        {
+            // Audit 29 Nov (lane L1.6, finding C3) - an answer that holds work rows is work, whatever it was called: a
+            // recording about another crop of the farm used to be ordered "irrelevant" and the phone then showed "nothing
+            // understood". The rows are kept and the day says so. Only for a row whose own words are in the transcript (review
+            // round 1, M3): a row with no words, or with words he did not say, proves nothing and the day stays as it was called.
+            dayOutcome = "WORK_RECORDED";
+        }
 
         root["dayOutcome"] = dayOutcome;
+
+        // Audit 29 Nov round 4 (live R12) - "ॲपमध्ये खर्च कसा टाकायचा?" came back as IRRELEVANT_INPUT carrying a planned task
+        // ("... याबद्दल मार्गदर्शन"), which would have become a reminder. The prompt says an irrelevant answer keeps every
+        // operational array empty; here that is enforced. An answer that holds work in his own words was flipped to
+        // WORK_RECORDED just above and keeps its rows; what is still irrelevant here carries none, in any bucket.
+        if (dayOutcome == "IRRELEVANT_INPUT")
+        {
+            foreach (var bucket in RowBucketNames)
+            {
+                if (root[bucket] is JsonArray { Count: > 0 })
+                {
+                    root[bucket] = new JsonArray();
+                }
+            }
+        }
 
         ApplyProvenanceVerification(root);
 
@@ -370,6 +415,46 @@ internal sealed class AiResponseNormalizer
                || HasAnyArrayItems(root, "inputs")
                || HasAnyArrayItems(root, "machinery")
                || HasAnyArrayItems(root, "activityExpenses");
+    }
+
+    private static readonly string[] RowBucketNames =
+    [
+        "cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses", "observations", "plannedTasks",
+    ];
+
+    private static readonly string[] WorkBucketNames = ["cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses"];
+
+    /// <summary>
+    /// Do his own words say that work did not happen, or that people did not come ("पाणी देता आले नाही", "मजूर आले नाहीत")? Not
+    /// any "not": "आज कुठेही रोग दिसला नाही" is good news he saw, and a day he never called blocked (round 10).
+    /// </summary>
+    private static bool SaysSomethingDidNotHappen(JsonObject root) =>
+        FutureTenseActivityGuard.SaysWorkDidNotHappen(ReadNullableString(root["fullTranscript"]) ?? string.Empty);
+
+    /// <summary>
+    /// Is there a work row - or an observation - that quotes him, with the quote really in the transcript? An observation is
+    /// real content (round 9): what he saw, or did not see, keeps the answer exactly as a work row does. It is read by its
+    /// <c>sourceText</c>, else its <c>textRaw</c>.
+    /// </summary>
+    private static bool HasWorkInHisOwnWords(JsonObject root)
+    {
+        var transcript = ReadNullableString(root["fullTranscript"]);
+        if (string.IsNullOrWhiteSpace(transcript))
+        {
+            return false;
+        }
+
+        var normalizedTranscript = NormalizeProvenanceText(transcript);
+        bool Quoted(JsonNode? words) =>
+            !string.IsNullOrWhiteSpace(ReadNullableString(words))
+            && NormalizeProvenanceText(ReadNullableString(words)!).Length >= ProvenanceMinSegmentLength
+            && IsSourceTextVerified(words, normalizedTranscript);
+
+        return WorkBucketNames
+                   .SelectMany(name => root[name] is JsonArray rows ? rows.OfType<JsonObject>() : [])
+                   .Any(row => Quoted(row["sourceText"]))
+               || root["observations"] is JsonArray notes
+               && notes.OfType<JsonObject>().Any(note => Quoted(note["sourceText"]) || Quoted(note["textRaw"]));
     }
 
     private static bool HasAnyArrayItems(JsonObject root, string propertyName)

@@ -96,6 +96,12 @@ public static class AiEvalEndpoints
                 }
             }
 
+            // Audit 29 Nov (lane L1.6, review round 1 M6) — the production handler reads where he SAID each row happened
+            // (placeKind, targetPlotName, suggestedContext) against the farm in the request context. The golden set checks
+            // those keys, so the eval path runs the same deterministic reader. No model call; an answer it cannot read comes
+            // back untouched.
+            rawJson = ShramSafal.Application.UseCases.AI.ParseVoiceInput.PlaceSaidClassifier.Apply(rawJson, ctx, request.Transcript);
+
             // Return parsed as a real JSON object (not a string) so callers can
             // diff field-by-field without a second JSON.parse.
             JsonElement parsedElement;
