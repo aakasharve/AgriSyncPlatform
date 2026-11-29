@@ -274,7 +274,7 @@ public sealed class ReviseLogContentHandler(
                 if (ledgerDerivation is not null)
                 {
                     var stored = await repository.GetDailyLogContentVersionsAsync(log.Id, ct);
-                    if (MadeWithItsOwnDocument(stored)
+                    if (TypedLedgerMark.MadeWithItsOwnDocument(stored)
                         && TypedLedgerMark.IsOwed(log, await repository.GetAuditEventsForEntityAsync(log.Id, "DailyLog", ct)))
                     {
                         await RederiveTypedRowsAsync(
@@ -456,13 +456,14 @@ public sealed class ReviseLogContentHandler(
         //
         // REPAIR (round 2, review H3). A success leaves a derived mark for this version, staged inside the isolated step; a
         // failure leaves a failed mark, saved with the day-score rebuild below. A version with no derived mark is owed, and the
-        // same document arriving again re-runs it (the no-change branch above).
+        // same document arriving again re-runs it (the no-change branch above), and so does the repair sweep
+        // (TypedLedgerRepairWorker): a true resend is deduplicated before this handler runs, so the sweep is what finds it.
         //
         // WORK KINDS (review L5). No closed kinds are passed here, on purpose. The gate above (WorkKindGate) has already refused
         // this revision if it ADDS an item of a kind closed to the editor, and it lets him change or remove an item the record
         // already holds. So every item in this document is one the record may hold, and its typed rows must follow it; passing
         // his closed kinds would leave an allowed change of an existing spray saying what it said before.
-        if (ledgerDerivation is not null && MadeWithItsOwnDocument(versionRowsBefore))
+        if (ledgerDerivation is not null && TypedLedgerMark.MadeWithItsOwnDocument(versionRowsBefore))
         {
             await RederiveTypedRowsAsync(log, documentJson, command, appVersion, ct);
         }
@@ -500,57 +501,15 @@ public sealed class ReviseLogContentHandler(
         return Result.Success(await ForReaderAsync(answer, log, command.ActorUserId, now, ct));
     }
 
-    /// <summary>
-    /// Lane L2 (review M4) — was this record made WITH its own content document (a phone's <c>create</c>, or an older phone's
-    /// typed draft stored as its content)? False for a record with no stored document, and for one whose FIRST stored document
-    /// is a revision: that record was made without one, and all its documents are rebuilds.
-    /// </summary>
-    private static bool MadeWithItsOwnDocument(IReadOnlyList<DailyLogContent> storedVersionsOldestFirst) =>
-        storedVersionsOldestFirst.Count > 0 && storedVersionsOldestFirst[0].Origin != DailyLogContent.OriginRevision;
-
-    /// <summary>
-    /// Lane L2 (audit D4; reviews H3) — re-derives the record's typed rows from <paramref name="documentJson"/>, isolated
-    /// (<see cref="IShramSafalRepository.RunTypedLedgerRederivationAsync"/>), and leaves the mark that says whether it worked.
-    /// Never throws for a derivation failure and never fails the caller's change.
-    /// </summary>
-    private async Task RederiveTypedRowsAsync(
-        DailyLog log, string documentJson, ReviseLogContentCommand command, string appVersion, CancellationToken ct)
-    {
-        DerivationOutcome rederived = default;
-        var failure = await repository.RunTypedLedgerRederivationAsync(
-            async token =>
-            {
-                rederived = await ledgerDerivation!.DeriveFromContentAsync(
-                    log, documentJson, sourceJob: null, idGenerator, clock,
-                    // Labour is never re-made from a content revision: it has its own correction route (and no bucket here).
-                    deriveLabour: false, labourOnly: false, revision: true, ct: token);
-                await repository.AddAuditEventAsync(
-                    TypedLedgerMark.Derived(
-                        log, command.ActorUserId, command.ActorRole, command.ClientRequestId, appVersion,
-                        command.AuditDeviceId, command.AuditIpHash),
-                    token);
-            },
+    /// <summary>Lane L2 — the one re-derivation (<see cref="TypedLedgerRederivation"/>), stamped with this change's provenance.</summary>
+    private Task RederiveTypedRowsAsync(
+        DailyLog log, string documentJson, ReviseLogContentCommand command, string appVersion, CancellationToken ct) =>
+        new TypedLedgerRederivation(repository, ledgerDerivation!, idGenerator, clock, logger).RunAsync(
+            log,
+            documentJson,
+            new TypedLedgerStamp(
+                command.ActorUserId, command.ActorRole, command.ClientRequestId, appVersion, command.AuditDeviceId, command.AuditIpHash),
             ct);
-        if (failure is not null)
-        {
-            logger.LogWarning(failure,
-                "revise_log_content for {LogId}: the typed rows could not be re-derived from version {ToVersion} (rolled back alone; the correction is saved; the version is marked owed and the same document arriving again, or the next revision, re-derives them).",
-                log.Id, log.ContentVersion);
-            await repository.AddAuditEventAsync(
-                TypedLedgerMark.Failed(
-                    log, command.ActorUserId, command.ActorRole, command.ClientRequestId, appVersion,
-                    command.AuditDeviceId, command.AuditIpHash, failure),
-                ct);
-        }
-        else if (rederived.LeftAsFirstDerived is { Count: > 0 } left)
-        {
-            // Said, never silent: these families have no version chain, so a changed or removed row of theirs still says what was
-            // first derived. Their only reader, the day score, does not read them for a record with stored content (DayScorer).
-            logger.LogInformation(
-                "revise_log_content for {LogId}: version {ToVersion} re-derived; {Families} rows have no version chain and stay as first derived.",
-                log.Id, log.ContentVersion, string.Join(",", left));
-        }
-    }
 
     /// <summary>
     /// lane MU-3 fix 1 (F5) — the answer as the PULL would send it to the editor: the record through

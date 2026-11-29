@@ -42,6 +42,42 @@ public static class TypedLedgerMark
         return !auditRowsOfTheRecord.Any(a => a.Action == DerivedAction && VersionOf(a) == log.ContentVersion);
     }
 
+    /// <summary>How many times the derivation of the record's CURRENT content version has failed.</summary>
+    public static int FailedAttempts(DailyLog log, IEnumerable<AuditEvent> auditRowsOfTheRecord)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(auditRowsOfTheRecord);
+        return auditRowsOfTheRecord.Count(a => a.Action == FailedAction && VersionOf(a) == log.ContentVersion);
+    }
+
+    /// <summary>The content version a mark's payload names; null when it cannot be read.</summary>
+    public static int? ContentVersionOf(string markPayload)
+    {
+        try
+        {
+            using var payload = JsonDocument.Parse(markPayload);
+            return payload.RootElement.ValueKind == JsonValueKind.Object
+                && payload.RootElement.TryGetProperty("contentVersion", out var version)
+                && version.TryGetInt32(out var number)
+                    ? number
+                    : null;
+        }
+        catch (JsonException)
+        {
+            // A mark whose payload cannot be read marks nothing: the version stays owed. The trace says so.
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent("typed_ledger.mark_unreadable"));
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Lane L2 (review M4) — was this record made WITH its own content document (a phone's <c>create</c>, or an older phone's
+    /// typed draft stored as its content)? False for a record with no stored document, and for one whose FIRST stored document
+    /// is a revision: that record was made without one, and all its documents are rebuilds.
+    /// </summary>
+    public static bool MadeWithItsOwnDocument(IReadOnlyList<DailyLogContent> storedVersionsOldestFirst) =>
+        storedVersionsOldestFirst.Count > 0 && storedVersionsOldestFirst[0].Origin != DailyLogContent.OriginRevision;
+
     /// <summary>Does this app version send a content document (1.0.18 and later)? An unreadable version says no.</summary>
     public static bool AppSendsContent(string? clientAppVersion) =>
         Version.TryParse(clientAppVersion?.Trim().Split('-', '+')[0], out var version) && version >= FirstContentVersion;
@@ -63,22 +99,5 @@ public static class TypedLedgerMark
             ipHash: ipHash,
             sourceAiJobId: null);
 
-    private static int? VersionOf(AuditEvent mark)
-    {
-        try
-        {
-            using var payload = JsonDocument.Parse(mark.Payload);
-            return payload.RootElement.ValueKind == JsonValueKind.Object
-                && payload.RootElement.TryGetProperty("contentVersion", out var version)
-                && version.TryGetInt32(out var number)
-                    ? number
-                    : null;
-        }
-        catch (JsonException)
-        {
-            // A mark whose payload cannot be read marks nothing: the version stays owed. The trace says so.
-            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent("typed_ledger.mark_unreadable"));
-            return null;
-        }
-    }
+    private static int? VersionOf(AuditEvent mark) => ContentVersionOf(mark.Payload);
 }

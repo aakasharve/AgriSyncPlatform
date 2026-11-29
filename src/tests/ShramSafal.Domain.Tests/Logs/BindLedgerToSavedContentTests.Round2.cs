@@ -28,12 +28,29 @@ public sealed partial class BindLedgerToSavedContentTests
         var oldPhone = SeededRepo();
         (await CreateHandler(oldPhone, AiAnswer).HandleAsync(CreateCommand(contentJson: null, AiJobGuid))).IsSuccess.Should().BeTrue();
 
-        var scored = await ScoreAsync(withNoisyJob, AiAnswer);
-        var scoredWithoutJob = await ScoreAsync(withNoJob, AiAnswer);
-        var scoredOldPhone = await ScoreAsync(oldPhone, AiAnswer);
+        // ABSOLUTE (round 3, review M4): the record with content, whatever its job says.
+        foreach (var repo in new[] { withNoisyJob, withNoJob })
+        {
+            var score = await DayScoreAsync(repo, AiAnswer);
+            score.Scores.ExecutionScore.Should().Be(48);
+            score.Scores.InsightScore.Should().Be(65);
+            score.Scores.LearningScore.Should().BeNull();
+            Roster(score.Input.Execution).Should().Equal("WHAT:1:1", "COST:1:0", "DOSE:1:0.5", "CARRIER:1:0");
+            Roster(score.Input.Insight).Should().Equal("WEATHER:1:0", "OBS_FACET:1:1");
+            score.Signals.HasWork.Should().BeTrue();
+            score.Signals.HasMeaningfulObservation.Should().BeTrue();
+            score.Signals.HasDisturbance.Should().BeFalse();
+            score.Signals.HasDeclaredNoWorkReason.Should().BeFalse();
+        }
 
-        scored.Should().Be(scoredWithoutJob, "the parse job is not read for a record that has stored content");
-        scoredOldPhone.Should().NotBe(scored, "the control: the removed tractor and urea DO score when only the job is there to read");
+        (await ScoreAsync(withNoisyJob, AiAnswer)).Should().Be(await ScoreAsync(withNoJob, AiAnswer),
+            "the parse job is not read for a record that has stored content");
+
+        // ABSOLUTE: an older phone's record of the same talk is still scored from its job, as it always was.
+        var oldPhoneScore = await DayScoreAsync(oldPhone, AiAnswer);
+        oldPhoneScore.Scores.ExecutionScore.Should().Be(16);
+        oldPhoneScore.Scores.InsightScore.Should().Be(65);
+        Roster(oldPhoneScore.Input.Execution).Should().Equal("WHAT:1:0", "COST:1:0", "DOSE:1:0.5", "CARRIER:1:0");
     }
 
     [Fact]
@@ -63,8 +80,25 @@ public sealed partial class BindLedgerToSavedContentTests
         var neverHeld = SeededRepo();
         (await CreateHandler(neverHeld, AiAnswer).HandleAsync(CreateCommand(corrected, AiJobGuid))).IsSuccess.Should().BeTrue();
 
-        before.HasDisturbance.Should().BeTrue("the control: before the correction the disturbance counts");
-        (await ScoreSignalsAsync(revised, AiAnswer)).HasDisturbance.Should().BeFalse("he corrected the disturbance away");
+        // ABSOLUTE (round 3, review M4). Before the correction: the disturbance and the watering count.
+        before.HasDisturbance.Should().BeTrue();
+        before.ExecutionScore.Should().Be(48);
+        before.InsightScore.Should().Be(100);
+
+        // After it: one spray, no disturbance, no watering, no machine; the same for a record that never held them.
+        foreach (var repo in new[] { revised, neverHeld })
+        {
+            var score = await DayScoreAsync(repo, AiAnswer);
+            score.Signals.HasDisturbance.Should().BeFalse("he corrected the disturbance away");
+            score.Signals.HasWork.Should().BeTrue();
+            score.Signals.HasDeclaredNoWorkReason.Should().BeFalse();
+            score.Scores.ExecutionScore.Should().Be(48);
+            score.Scores.InsightScore.Should().Be(0);
+            score.Scores.LearningScore.Should().BeNull();
+            Roster(score.Input.Execution).Should().Equal("WHAT:1:1", "COST:1:0", "DOSE:1:0.5", "CARRIER:1:0");
+            Roster(score.Input.Insight).Should().Equal("WEATHER:1:0");
+        }
+
         (await ScoreAsync(revised, AiAnswer)).Should().Be(await ScoreAsync(neverHeld, AiAnswer));
 
         var log = (await revised.GetDailyLogByIdAsync(LogGuid))!;

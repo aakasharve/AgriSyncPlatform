@@ -449,13 +449,19 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
                     continue;
                 }
 
-                // Lane L2 (audit D1) - the canonical row keys: `type` (any letter case), `implement`, `ownership`, `hoursUsed`,
-                // `fuelQuantity`, `rentalCost`, `fuelCost`. The ledger's machine list is shorter than the contract's (it has no
-                // blower, rotavator or other), so a machine word it cannot name is stored as Unknown AND kept, in his word, as the
-                // implement when he named none: a blower is never reduced to a nameless machine (P8). `fuelUnit` has no column.
+                // Lane L2 (audit D1; round 3, review H2) - lane L1's row: `type` is one of the phone's five words (tractor, tiller,
+                // harvester, drone, sprayer), `machineKind` is the fuller word (blower, rotavator, other, ...), `implement` is the
+                // implement, plus `ownership`, `hoursUsed`, `fuelQuantity`, `rentalCost`, `fuelCost`. All read in any letter case.
+                // The ledger keeps the FULLER word: `implement` as said, else `machineKind`, else a `type` word its own machine
+                // list cannot name. A blower is never reduced to a nameless machine (P8). `fuelUnit` and `typeSaid` have no column.
                 var typeWord = Norm(ReadString(item, "type"));
                 var machineType = MapMachineType(typeWord);
                 var implement = ReadTrimmedString(item, "implement");
+                if (implement is null && Norm(ReadString(item, "machineKind")) is { } kind && kind is not ("other" or "unknown"))
+                {
+                    implement = kind;
+                }
+
                 if (implement is null && machineType == MachineType.Unknown && typeWord is not (null or "other" or "unknown"))
                 {
                     implement = typeWord;

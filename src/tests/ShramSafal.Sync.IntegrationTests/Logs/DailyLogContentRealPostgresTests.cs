@@ -53,7 +53,7 @@ namespace ShramSafal.Sync.IntegrationTests.Logs;
 /// a FAILURE, never a skip.</para>
 /// </summary>
 [Trait("Category", "RequiresPostgres")]
-public sealed class DailyLogContentRealPostgresTests(Xunit.Abstractions.ITestOutputHelper output)
+public sealed partial class DailyLogContentRealPostgresTests(Xunit.Abstractions.ITestOutputHelper output)
     : IAsyncLifetime
 {
     private const string AppRoleUser = TestRoleCredentials.AppRoleUser;

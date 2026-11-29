@@ -49,8 +49,8 @@ public sealed record ProjectedTask(Guid TaskId, string ActivityType, string? Not
 /// content.</para>
 ///
 /// <para><b>A second difference, on purpose (lane L2, audit D1).</b> A machinery line names its machine from the row's
-/// canonical <c>type</c>, lower-cased, whatever letter case it arrived in; with no <c>type</c> it names the <c>implement</c>, and
-/// with neither it reads "Machinery unknown" (the word the phone's own reverse parse gives a machine it cannot name). The phone's
+/// fuller <c>machineKind</c> when lane L1 gave one, else its canonical <c>type</c>, lower-cased whatever letter case it arrived in;
+/// with neither it names the <c>implement</c>, and with none of the three it reads "Machinery unknown" (the word the phone's own reverse parse gives a machine it cannot name). The phone's
 /// template literal writes "Machinery undefined" for a row with no type; the server never does.</para>
 /// </summary>
 public static class LogTaskProjection
@@ -190,11 +190,17 @@ public static class LogTaskProjection
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(activityType + '\n' + notes)));
 
     /// <summary>
-    /// Lane L2 (audit D1) — the machine a machinery line names: the canonical <c>type</c> in lower case, else the
-    /// <c>implement</c> as said, else "unknown". Never "undefined".
+    /// Lane L2 (audit D1; round 3, review H2) — the machine a machinery line names, the FULLER word first: lane L1's
+    /// <c>machineKind</c> (blower, rotavator, ...) in lower case, else the canonical <c>type</c> in lower case, else the
+    /// <c>implement</c> as said, else "unknown". A kind of "other" or "unknown" names nothing and is passed over. Never "undefined".
     /// </summary>
     private static string MachineWord(JsonElement item)
     {
+        if (StringOrNull(Get(item, "machineKind"))?.Trim().ToLowerInvariant() is { Length: > 0 } kind && kind is not ("other" or "unknown"))
+        {
+            return kind;
+        }
+
         if (StringOrNull(Get(item, "type"))?.Trim() is { Length: > 0 } type)
         {
             return type.ToLowerInvariant();

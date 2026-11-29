@@ -1007,7 +1007,8 @@ public sealed class CreateDailyLogHandler(
 
         // PHASE 2 — the side-car, best-effort and isolated. A weather-stamp or
         // derivation failure here must NEVER discard the (already-committed) log.
-        await PersistSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, kindsDecision.ClosedKinds, ct);
+        await PersistSideCarAsync(
+            log, command, sourceJobForEvidence, confirmedContentJson, storedContentOrigin is not null, kindsDecision.ClosedKinds, ct);
 
         await analytics.EmitAsync(new AnalyticsEvent(
             EventId: Guid.NewGuid(),
@@ -1066,6 +1067,7 @@ public sealed class CreateDailyLogHandler(
         CreateDailyLogCommand command,
         Domain.AI.AiJob? sourceJobForEvidence,
         string? confirmedContentJson,
+        bool contentStored,
         IReadOnlySet<string> closedKinds,
         CancellationToken ct)
     {
@@ -1083,7 +1085,7 @@ public sealed class CreateDailyLogHandler(
             await ambientTx.CreateSavepointAsync(savepoint, ct);
             try
             {
-                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, closedKinds, ct);
+                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, contentStored, closedKinds, ct);
             }
             catch (Exception ex)
             {
@@ -1095,6 +1097,7 @@ public sealed class CreateDailyLogHandler(
                 // the outer commit doesn't try to re-save them.
                 await ambientTx.RollbackToSavepointAsync(savepoint, ct);
                 dbContext!.ChangeTracker.Clear();
+                await MarkTypedRowsOwedAsync(log, command, contentStored, ex, ct);
             }
 
             return;
@@ -1106,7 +1109,7 @@ public sealed class CreateDailyLogHandler(
             await using var sideCarTx = await dbContext!.Database.BeginTransactionAsync(ct);
             try
             {
-                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, closedKinds, ct);
+                await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, contentStored, closedKinds, ct);
                 await sideCarTx.CommitAsync(ct);
             }
             catch (Exception ex)
@@ -1116,6 +1119,7 @@ public sealed class CreateDailyLogHandler(
                     log.Id);
                 await sideCarTx.RollbackAsync(ct);
                 dbContext!.ChangeTracker.Clear();
+                await MarkTypedRowsOwedAsync(log, command, contentStored, ex, ct);
             }
 
             return;
@@ -1124,13 +1128,59 @@ public sealed class CreateDailyLogHandler(
         // Unit-test / non-relational path — plain isolation.
         try
         {
-            await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, closedKinds, ct);
+            await StageAndSaveSideCarAsync(log, command, sourceJobForEvidence, confirmedContentJson, contentStored, closedKinds, ct);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex,
                 "Side-car (weather/derivation) skipped for daily log {LogId} (non-blocking); log is durable.",
                 log.Id);
+            await MarkTypedRowsOwedAsync(log, command, contentStored, ex, ct);
+        }
+    }
+
+    /// <summary>
+    /// spec: plr-d10 lane L2 BIND round 3 (review H3 / L1) — the side-car of a record WITH stored content failed, so its typed
+    /// rows are owed: a failed mark is written (insert-only, <c>ssf.audit_events</c>) and the repair sweep
+    /// (<c>TypedLedgerRepairWorker</c>) re-derives them from the stored content. Written AFTER the side-car's own rollback, in a
+    /// savepoint of its own on the sync path, and never allowed to fail the create: a mark that cannot be written is logged as an
+    /// error and the record stays saved. A record with no stored content (1.0.17 and older) has nothing to re-derive from and
+    /// gets no mark.
+    /// </summary>
+    private async Task MarkTypedRowsOwedAsync(
+        Domain.Logs.DailyLog log, CreateDailyLogCommand command, bool contentStored, Exception failure, CancellationToken ct)
+    {
+        if (!contentStored)
+        {
+            return;
+        }
+
+        var ambientTx = dbContext?.Database.IsRelational() == true ? dbContext.Database.CurrentTransaction : null;
+        const string savepoint = "ssf_daily_log_typed_rows_owed";
+        try
+        {
+            if (ambientTx is not null)
+            {
+                await ambientTx.CreateSavepointAsync(savepoint, ct);
+            }
+
+            await repository.AddAuditEventAsync(
+                Content.TypedLedgerMark.Failed(
+                    log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
+                    log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash, failure),
+                ct);
+            await repository.SaveChangesAsync(ct);
+        }
+        catch (Exception markFailure)
+        {
+            logger.LogError(markFailure,
+                "The typed rows of daily log {LogId} are owed and the failed mark could not be written; the repair sweep will not find this record.",
+                log.Id);
+            if (ambientTx is not null)
+            {
+                await ambientTx.RollbackToSavepointAsync(savepoint, ct);
+                dbContext!.ChangeTracker.Clear();
+            }
         }
     }
 
@@ -1273,6 +1323,7 @@ public sealed class CreateDailyLogHandler(
         CreateDailyLogCommand command,
         Domain.AI.AiJob? sourceJobForEvidence,
         string? confirmedContentJson,
+        bool contentStored,
         IReadOnlySet<string> closedKinds,
         CancellationToken ct)
     {
@@ -1402,6 +1453,17 @@ public sealed class CreateDailyLogHandler(
                 ct: ct,
                 // pilot lane PERM — a kind this person may not record is never derived from his parse or draft (the part his phone left out stays out).
                 closedKinds: closedKinds);
+            // Round 3 (review M2) — a typed day whose draft was ALSO stored as its content (an older phone's manual save, or a
+            // newer phone that sends both) is derived here from the draft, and the draft's buckets are that content: the very
+            // arrays. So this version IS derived, and is marked so; without the mark the first no-change save would re-derive it.
+            if (contentStored)
+            {
+                await repository.AddAuditEventAsync(
+                    Content.TypedLedgerMark.Derived(
+                        log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
+                        log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash),
+                    ct);
+            }
         }
 
         await repository.SaveChangesAsync(ct);
