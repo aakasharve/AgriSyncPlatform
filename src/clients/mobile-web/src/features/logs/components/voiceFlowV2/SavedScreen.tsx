@@ -3,25 +3,31 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * spec: voice-flow-v2-2026-11-23 (Task 11; amendments H2, H3, H7, M4; design-fidelity pass F3) — the ONE saved screen he sees
- * first after he speaks, drawn as the approved design draws it (sathi-ring.src.html: `.hstrip`, `.spk`, `.mcard.savedc`, `.recrow`,
- * `.clip.big`, the dial, `.mnext`). Presentational: the container owns the audio, the sync read-out and the answers. Top to bottom:
- *   1. the red mix banner (the verdicts derived on read, as on the result screen); place, day (the existing move-day chip) and
- *      how many times he told it today; who told it today;
- *   2. ONE cream card: the title says only what the sync state says (P10) — "लक्षात ठेवलं ✓" while it is on this phone, the server's
- *      claim only once the server acknowledged it; who told it; the badges; his voice, big ("तुमचा आवाज ऐका"), or the typed note;
- *      the dial (the SERVER's score only, `SavedMeterGauge`, P4) and the first untold part to tell;
- *   3. for someone who does not check products, the speaker's line; "तुम्ही काय दिलं" (`SavedGiven`), the eight parts
- *      (`SavedPartsGrid`), what stopped the work;
- *   4. his words and why Sathi understood them, the question, the extras, "बदला", the earlier recordings, the detail button
- *      (`SavedScreenLower`);
- *   5. the bottom bar: the big mic and the self-move (`IdleCloseBar`), held while a clip plays, the product card or the day sheet or
- *      any overlay is open, and off when the container says so.
- * spec plr-d10 (part 03, B6; the founder's final design, 28 Nov): the self-move waits his reading time — 3 s + 0.17 s a word of his
- * words shown here (none when they are withheld), 5 to 20 s — and the screen ends with the big green "झालं — पूर्ण शेतीचा आढावा
- * बघा" (`onFinish`); both go to पूर्ण शेतीचा आढावा (the caller's move).
- * No "पक्कं आहे" here (it stays on the detail page), no projected number, no save call.
+ * first after he speaks. Presentational: the container owns the audio, the sync read-out and the answers.
+ *
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03, Stream B: B1 + B3) — drawn as the founder's FINAL design draws the result
+ * (result-v12-final.html, 28 Nov). No "मागे" bar (the layer's top row is dropped while this screen is on, its back control kept for
+ * the phone's back button). Top to bottom:
+ *   1. the red mix banner (the verdicts derived on read, as before);
+ *   2. the top card (`ResultHead`): the crop's photo (the crop page's own picture), the crop, the plot selector, the day chip when
+ *      offered, and "आज कोणी सांगितलं" with each speaker's count;
+ *   3. the cream meter card: the dial (the SERVER's score only, `SavedMeterGauge`, P4) and the last 7 days (`StreakDots`, from the
+ *      phone's own history, drawn only once it can be trusted);
+ *   4. the talk he just made (`TalkBody` in the talk card): "आत्ताचं बोलणं" and its time, the honest sync badges (P10), the 24-hour
+ *      line while the SERVER's window is open, his words, his voice with "तुम्ही तुमचा आवाज ऐकलात का?" once it played to its end,
+ *      "यातून काय समजलं" (products first, his own words under each value and each product, the tank water and the tank count — the
+ *      parse's, else his words', else none), "बदला — पुन्हा बोला" and "हे दिसतं";
+ *   5. Sathi's question slot, the extras, "आजची बोलणी" (a tap opens the whole talk, `TalkView`), the 24-hour line, and the end button
+ *      "झालं — पूर्ण शेतीचा आढावा बघा" (`SavedScreenLower`);
+ *   6. the bottom bar: the big mic and the self-close (`IdleCloseBar`, unchanged here), held while a clip plays, the product card, the
+ *      day sheet, a talk or Sathi's "heard?" question is open (the last two are overlays on the app's back stack).
+ * No "पक्कं आहे" here, no projected number, no save call.
+ * spec plr-d10 (part 03, B6; merged into x1 29 Nov): the self-move waits his reading time — 3 s + 0.17 s a word of his words
+ * shown here (none when they are withheld), 5 to 20 s — and says "आजच्या शेतीचा आढावा बघा" (no toast); the self-move and the end button
+ * both go to पूर्ण शेतीचा आढावा (the caller's move).
  */
 import React, { useMemo, useRef, useState } from 'react';
+import { CalendarDays } from 'lucide-react';
 import { FEATURE_FLAGS } from '../../../../app/featureFlags';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
 import { openOverlayCount } from '../../../../core/navigation/backStack';
@@ -31,36 +37,48 @@ import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import type { VoiceClipCacheRecord } from '../../../../infrastructure/storage/DexieDatabase';
 import { BOTTOM_BAR_CLEARANCE } from '../../../../shared/utils/bottomBar';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
-import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
-import { savedWords } from './savedCopy';
+import type { CropProfile, DailyLog } from '../../../../types';
+import { canMoveSavedEntry } from '../correction/correctionCapabilities';
 import { dayRel, dayShort } from '../dayPick/dayWords';
 import type { RingNodeData } from '../shramsathi/understandingRing';
-import { LegacyNote, TypedNote } from '../voiceResult/DayParts';
 import { dayLinesOf, lineKeyOfVerdict } from '../voiceResult/DaySummaryLines';
-import { MixBanner, tankVerdictsOf } from '../voiceResult/MixBox';
+import { MixBanner, tankVerdictsOf, type TankVerdict } from '../voiceResult/MixBox';
 import type { ProductAnswerKit } from '../voiceResult/ProductCard';
-import type { ProductItem } from '../voiceResult/productModel';
+import { productBoxesOf, type ProductItem } from '../voiceResult/productModel';
+import { answersOf, identityOf } from '../voiceResult/inputIdentityModel';
 import { resultCopy } from '../voiceResult/resultCopy';
 import type { DayView, PartKey, RecordingView } from '../voiceResult/resultModel';
-import { resultDayStr, useResultStr } from '../voiceResult/resultStrings';
+import { resultDayStr, useResultStr, type ResultStr } from '../voiceResult/resultStrings';
 import { scrollBelowHeader } from '../voiceResult/scrollBelowHeader';
 import type { LogSyncState } from '../voiceResult/useRecordingTrust';
-import { CalendarDays, MapPin } from 'lucide-react';
-import { hapticFeedback } from '../../../../shared/utils/haptics';
+import { talkWindowFor } from './editWindow';
+import { correctionWords } from '../correction/correctionWords';
+import { finalResultWords } from './finalResultWords';
 import IdleCloseBar from './IdleCloseBar';
+import ResultHead from './ResultHead';
+import { Bd, LineGlyph, SANS } from './savedBits';
+import { savedWords } from './savedCopy';
 import { readingTimeMs, wordCount } from './readingTime';
-import { useVoiceLayerBottom } from './VoiceLayer';
-import { Bd, SANS, Tick } from './savedBits';
-import SavedClip from './SavedClip';
-import SavedWords from './SavedWords';
-import SavedGiven from './SavedGiven';
 import SavedMeterGauge from './SavedMeterGauge';
-import SavedPartsGrid from './SavedPartsGrid';
 import SavedProductCard from './SavedProductCard';
+import ProductFlashCard from './ProductFlashCard';
+import { tankWordsOf } from './SavedGiven';
+import type { OpenProduct, RowRect } from './SavedProducts';
 import SavedScreenLower from './SavedScreenLower';
+import StreakDots from './StreakDots';
+import { useStreakWeek } from './streakWeek';
+import { logsOfTalk, partsOfTalk, talkDayOf } from './talkDay';
+import type { TalkRow } from './TalkList';
+import { TalkBody, TalkView } from './TalkView';
+import { HeardSheet } from './TalkVoice';
+import { useHideVoiceLayerTop, useVoiceLayerBottom } from './VoiceLayer';
 
-/** The design's `.hstrip .chip`. */
-const CHIP = 'inline-block whitespace-nowrap rounded-full border border-[#DDE3DA] bg-white px-[11px] py-1 text-[13px] font-extrabold text-[#1C1917]';
+/** The design's `.hstrip .chip` (the day chip). */
+const CHIP = 'inline-flex items-center whitespace-nowrap rounded-full border border-[#DDE3DA] bg-white px-[11px] py-1 text-[13px] font-extrabold text-[#1C1917]';
+/** The talk card's pills (`.lc .pills span`). */
+const PILL = 'rounded-full bg-[#065F46] px-[11px] py-[3px] text-[12.5px] font-extrabold text-white';
+/** "बदला — पुन्हा बोला" (`.rerec`). */
+const REDO = 'flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#E7E5E4] bg-white px-3.5 text-[16px] font-extrabold text-[#292524] active:scale-[0.99]';
 
 export interface SavedScreenProps {
     day: DayView;
@@ -86,39 +104,52 @@ export interface SavedScreenProps {
     pickingDay?: boolean;
     questionPanel?: React.ReactNode;
     extras?: React.ReactNode;
-    /** "ही नोंद कोण पाहू शकतो" (the holder's row): drawn under "बदला", above the earlier recordings (F6). */
+    /** "ही नोंद कोण पाहू शकतो" (the holder's row): drawn at the end of the talk card, under "बदला". */
     audience?: React.ReactNode;
     answerKit?: ProductAnswerKit;
     mixRules?: readonly MixRule[];
-    /** Repair R1-g 1b — the FIRST record's setup-hub offer, drawn right under the saved card; absent = not offered. */
+    /** Repair R1-g 1b — the FIRST record's setup-hub offer, drawn right under the meter card; absent = not offered. */
     firstRecordOffer?: React.ReactNode;
     /** Why this screen must NOT close itself (the container's honesty rules); null = it moves after his reading time untouched. */
     autoCloseOff: string | null;
+    /** Today's detail page. The final design has no button for it; a wrong mix the screen cannot show is opened there. */
     onOpenDetail: () => void;
     onAutoClose: () => void;
-    /** The end button "झालं — पूर्ण शेतीचा आढावा बघा"; absent = not drawn. */
+    /** The phone's log history: the meter card's last 7 days. Absent = the days are not drawn. */
+    history?: readonly DailyLog[];
+    /** The farm's crops (the top card's photo). */
+    crops?: readonly CropProfile[];
+    /** The clips that played to their END on this screen (the container's playback): Sathi then asks once whether he heard it. */
+    heard?: ReadonlySet<string>;
+    /** "झालं — पूर्ण शेतीचा आढावा बघा". Absent = the screen's close handler (`onAutoClose`). */
     onFinish?: () => void;
+    /** The signed-in user (the 24-hour window binds only a talk's own speaker). Absent = no window is shown or applied. */
+    viewerUserId?: string | null;
+    /** He is the farm's primary owner (the closed-window line then does not point him to the owner). */
+    viewerIsOwner?: boolean;
 }
 
-/** The design's `.endbtn` tick and right arrow. */
-const EndTick: React.FC = () => (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="h-[30px] w-[30px] flex-none">
-        <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
-);
-const EndArrow: React.FC = () => (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-[30px] w-[30px] flex-none">
-        <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-);
-
 const overlayOpen = (): boolean => openOverlayCount() > 0;
+
+/** The plots one log of this recording is about, as named on the farm (the result screen's own rule). */
+const plotsOf = (r: RecordingView, RS: ResultStr): string => {
+    const names = (r.log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean);
+    return names.length > 0 ? names.join(', ') : RS.wholeFarm;
+};
+
+const addTo = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => new Set([...set, id]);
 
 export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const { day } = p;
     const primary: RecordingView | undefined = day.current.find(r => !!r.transcript) ?? day.current[0];
-    const [card, setCard] = useState<{ item: ProductItem; logId: string } | null>(null);
+    const [card, setCard] = useState<{ item: ProductItem; logId: string; from?: RowRect } | null>(null);
+    const [openTalk, setOpenTalk] = useState<string | null>(null);
+    // Sathi's "heard?" question: asked once per clip that played to its end; "हो, ऐकला" marks the clip.
+    const [heardYes, setHeardYes] = useState<ReadonlySet<string>>(() => new Set());
+    const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
     const root = useRef<HTMLDivElement>(null);
+    // The final design has no "मागे" bar: the layer's top row goes while this screen draws its own top card.
+    useHideVoiceLayerTop(!!primary);
     const kit = p.answerKit;
     const rules = p.mixRules ?? SHIPPABLE_RULES;
     // The day's tank verdicts, derived on read from the records on this screen (as `VoiceResultScreen` does); nothing is stored.
@@ -131,18 +162,31 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const language = useOptionalLanguage()?.language;
     const RS = useResultStr();
     const inLayer = useVoiceLayerBottom() !== undefined;
+    const streak = useStreakWeek(p.history, p.farmId);
     if (!primary) return null;
     const copy = resultCopy(language);
     const DS = resultDayStr(language);
-    const W = voiceFlowWords(language);
+    const FW = finalResultWords(language);
     const SW = savedWords(language);
+    const CW = correctionWords(language);
     const nd = (text: string): string => digitsFor(text, language);
     const onDay = primary.log.date && primary.log.date !== getDateKey() ? nd(dayShort(primary.log.date, language)) : null;
-    const count = day.earlier.filter(r => !r.byForm).length + 1;
     const severalPlots = day.current.length > 1;
-    const clip = p.clips.get(primary.id);
-    const plotIds = [...new Set((primary.log.context?.selection ?? []).flatMap(s => s.selectedPlotIds ?? []).filter(Boolean))];
+    const placeText = typeof p.placeLabel === 'function' ? p.placeLabel(language) : p.placeLabel;
     const nowLines = dayLinesOf(day, language, 'now');
+
+    // The talk he just made, read as one talk; its logs as this phone holds them.
+    const logById = (id: string): DailyLog | undefined => kit?.logById.get(id) ?? [...day.current, ...day.earlier].find(r => r.log.id === id)?.log;
+    const verdictsOf = (logs: readonly DailyLog[]): TankVerdict[] => { const ids = new Set(logs.map(l => l.id)); return verdicts.filter(v => ids.has(v.logId)); };
+    const nowLogs = logsOfTalk(day.current, logById);
+    const nowTalk = talkDayOf(day.current, nowLogs, day.missing);
+    // Part 03 B5: the SERVER's window, for this viewer only — the line while it is open for the talk's own speaker; once it
+    // passed, HIS edit doors on this talk close (the server would refuse them). Nobody else's doors, and never an answer or a check.
+    const nowWindow = talkWindowFor(nowLogs, p.viewerUserId);
+    const editableNow = nowWindow === 'open';
+    const closedNow = nowWindow === 'closed';
+    const openProduct: OpenProduct = kit ? (item, logId, from) => setCard({ item, logId, from }) : () => undefined;
+
     const redHint = (() => {
         const v = reds[0];
         const lines = dayLinesOf(day, language);
@@ -150,59 +194,70 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
         const kind = box ? (box.kind === 'spray' ? copy.spray : box.kind === 'drip' ? copy.drip : copy.products) : '';
         return [kind, copy.mixBannerHint].filter(Boolean).join(' · ');
     })();
-    // The banner brings this recording's tank into view; a wrong mix of an earlier recording is on the detail page's day list.
+    // The banner brings this talk's tank into view; a wrong mix of an earlier talk opens THAT talk (its tank and box are in it).
     const openRed = (v: (typeof reds)[number]) => {
         const key = nowLines.find(l => l.key === `inputs:${v.hostEventId}`)?.key;
         const el = key ? root.current?.querySelector<HTMLElement>(`[data-testid="vr2-given-${key}"]`) : null;
-        if (el) scrollBelowHeader(el); else p.onOpenDetail();
+        if (el) { scrollBelowHeader(el); return; }
+        const earlier = day.earlier.find(r => r.logIds.includes(v.logId));
+        if (earlier) setOpenTalk(earlier.id); else p.onOpenDetail();
     };
     const pauseReason = p.playingId ? 'clip' : card ? 'product' : p.pickingDay ? 'day' : null;
     // B6 — his reading time: the words of his talk this screen shows (`SavedWords`); withheld words are not shown, so they do not count.
     const waitMs = readingTimeMs(primary.wordsWithheld ? 0 : wordCount(primary.transcript));
     const dayText = nd(dayRel(primary.log.date, getDateKey(), language));
+    const dayChip = p.onChangeDay && !closedNow ? (
+        <button type="button" onClick={p.onChangeDay} data-testid="vr2-day" className={`${CHIP} border-[#94A3B8]`}><CalendarDays size={14} className="mr-1 text-[#0F6B3A]" aria-hidden="true" />{dayText} ▾</button>
+    ) : onDay ? (
+        <span className={CHIP} data-testid="vr2-day"><CalendarDays size={14} className="mr-1 text-[#0F6B3A]" aria-hidden="true" />{dayText}</span>
+    ) : null;
 
     const severalNote = severalPlots ? null : <NotQueuedForServerBadge syncQueued={p.syncQueuedOf(primary.id)} />;
     const addedEntries = day.current.flatMap(r => r.entries);
     const speakerDone = !!kit && !kit.canCheck && addedEntries.some(e => e.products?.items.some(i => !!i.ref));
+    const showMeter = FEATURE_FLAGS.understandingMeter === true;
+    const plotIds = [...new Set((primary.log.context?.selection ?? []).flatMap(s => s.selectedPlotIds ?? []).filter(Boolean))];
+
+    // "आजची बोलणी": the talk he just made, then the day's earlier talks (newest first) — only what is on this phone.
+    const lengthIf = (r: RecordingView): number | null => (!r.typed && p.clips.get(r.id) ? p.lengthOf(r.id) : null);
+    const talks: TalkRow[] = [
+        { rec: primary, now: true, parts: partsOfTalk(day.current), blocker: day.blockersNow.length > 0, lengthSec: lengthIf(primary) },
+        ...day.earlier.map(r => ({ rec: r, now: false, parts: partsOfTalk([r]), blocker: r.blockers.length > 0, lengthSec: lengthIf(r) })),
+    ];
+    const opened = openTalk === primary.id
+        ? { recs: day.current, rec: primary, now: true }
+        : (() => { const r = day.earlier.find(x => x.id === openTalk); return r ? { recs: [r], rec: r, now: false } : null; })();
+    const openedLogs = opened ? (opened.now ? nowLogs : logsOfTalk(opened.recs, logById)) : [];
+    const asking = p.heard ? [...p.heard].map(id => (id === primary.id ? primary : day.earlier.find(r => r.id === id))).find(r => !!r && !asked.has(r.id)) : undefined;
+    const answerHeard = (id: string, yes: boolean) => { setAsked(s => addTo(s, id)); if (yes) setHeardYes(s => addTo(s, id)); };
 
     return (
-        <div ref={root} className="space-y-3 pt-1" style={{ fontFamily: SANS }} data-testid="vr2-saved">
+        <div ref={root} className="space-y-3 pt-2" style={{ fontFamily: SANS }} data-testid="vr2-saved">
             <MixBanner reds={reds} hint={redHint} onOpen={openRed} />
-            <div className="flex flex-wrap items-center gap-1.5" data-testid="vr2-head">
-                <span className={CHIP} data-testid="vr2-place"><MapPin size={14} className="mr-1 inline text-[#0F6B3A]" aria-hidden="true" />{typeof p.placeLabel === 'function' ? p.placeLabel(language) : p.placeLabel}</span>
-                {p.onChangeDay ? (
-                    <button type="button" onClick={p.onChangeDay} data-testid="vr2-day" className={`${CHIP} border-[#94A3B8]`}><CalendarDays size={14} className="mr-1 inline text-[#0F6B3A]" aria-hidden="true" />{dayText} ▾</button>
-                ) : (
-                    <span className={CHIP} data-testid="vr2-day"><CalendarDays size={14} className="mr-1 inline text-[#0F6B3A]" aria-hidden="true" />{dayText}</span>
-                )}
-                <span className="text-[12px] font-bold text-[#5F6B63]" data-testid="vr2-count">{onDay ? (count > 1 ? nd(DS.count(count, onDay)) : DS.first(onDay)) : count > 1 ? nd(RS.todayCount(count)) : RS.firstToday}</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-[5px] rounded-[14px] border border-[#DDE3DA] bg-white px-2.5 py-1.5" data-testid="vr2-speakers">
-                <span className="text-[12px] font-extrabold text-[#5F6B63]">{onDay ? DS.who(onDay) : RS.todayWho}:</span>
-                {day.speakers.map(s => (
-                    <span key={`${s.you}-${s.name}`} data-you={s.you ? 'yes' : 'no'}
-                        className={`rounded-full border px-[9px] py-px text-[12px] font-extrabold ${s.you ? 'border-[#86EFAC] bg-[#F0FDF4] text-[#14532D]' : 'border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A]'}`}>
-                        {s.name} · {nd(RS.times(s.times))}
-                    </span>
-                ))}
-            </div>
+            <ResultHead logs={nowLogs} crops={p.crops} placeLabel={placeText} speakers={day.speakers} whoLabel={onDay ? DS.who(onDay) : RS.todayWho}
+                onChangePlot={!severalPlots && !closedNow && canMoveSavedEntry() ? () => p.onEdit(primary.id) : undefined} dayChip={dayChip} />
 
-            <section className="flex flex-col items-center gap-2 rounded-[22px] border-[1.5px] border-[#F0DFA6] p-3" data-testid="vr2-saved-card"
-                style={{ background: 'linear-gradient(180deg,#FFFBEA,#FFF6D8)' }}>
-                <div className="flex items-center gap-3 self-stretch rounded-2xl border-[1.5px] border-[#B7E4C7] bg-[#E9F8EE] px-3 py-2.5">
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#1E9E5A] motion-safe:animate-plr-rise"><Tick size={24} /></span>
-                    <div className="min-w-0">
-                        {/* F6: the headline is "जतन झालं ✓" with who said it under it; the sync claim is a badge below (P10: it says only what the sync state says). */}
-                        <b className="block text-[22px] font-bold leading-[1.2] text-[#0F6B3A]" style={{ fontFamily: "'Noto Serif Devanagari', serif" }} data-testid="vr2-saved-title" data-sync={p.sync}>{W.savedTitle} ✓</b>
-                        <span className="block text-[13px] font-bold text-[#5F6B63]" data-testid="vr2-saved-who">{primary.who.you ? SW.selfTold : SW.otherTold(primary.who.name)}</span>
-                    </div>
-                </div>
-                {/* One quiet line instead of a badge row (founder 2026-11-23: nothing repeated — the title already says it is kept). */}
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 self-stretch text-[12.5px] font-bold text-[#5F6B63]" data-testid="vr2-badges">
-                    <span data-testid="vr2-latest-who" data-you={primary.who.you ? 'yes' : 'no'}>{primary.who.name}</span>
-                    {primary.timeLabel && <span aria-hidden="true">·</span>}
-                    {primary.timeLabel && <span>{primary.timeLabel}</span>}
+            {(showMeter || streak) && (
+                <section className="flex flex-col items-center gap-1.5 rounded-[22px] border-[1.5px] border-[#F0DFA6] p-3" data-testid="vr2-saved-card"
+                    style={{ background: 'linear-gradient(180deg,#FFFBEA,#FFF6D8)' }}>
+                    {showMeter && (
+                        <SavedMeterGauge farmId={p.farmId} dayDate={primary.log.date} plotId={plotIds.length === 1 ? plotIds[0] : null} savedLogId={primary.id}
+                            missing={day.missing} />
+                    )}
+                    <StreakDots days={streak} />
+                </section>
+            )}
+            {p.firstRecordOffer}
+            {speakerDone && (
+                <p className="m-0 rounded-[14px] border border-[#DDE3DA] bg-white px-3 py-[9px] text-[14px] font-bold text-[#44403C]" data-testid="vr2-speaker-done">{copy.speakerDone}</p>
+            )}
+
+            <section className="flex flex-col gap-2.5 rounded-2xl border-2 border-[#059669] bg-white p-3.5" data-testid="vr2-talk">
+                <div className="flex flex-wrap items-center gap-1.5" data-testid="vr2-badges">
+                    <span className={PILL}>{FW.nowTalk}</span>
+                    {primary.timeLabel && <span className={PILL} data-testid="vr2-talk-time">{primary.timeLabel}</span>}
                     {primary.typed && <Bd tone="amber" testId="vr2-latest-typed">{copy.typedTag}</Bd>}
+                    {/* P10: the phone's claim always, the server's only once it acknowledged the talk. */}
                     <Bd tone="green" testId="vr2-claim-phone">{RS.remembered}</Bd>
                     {p.sync === 'onServer' && <Bd tone="blue" testId="vr2-claim-server">{RS.onServer}</Bd>}
                     {p.sync === 'needsFix' && <Bd tone="amber" testId="vr2-needs-fix">{RS.needsFix}</Bd>}
@@ -210,53 +265,70 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                         ? <Bd tone="dark" testId="vr2-confirmed-badge">{RS.confirmedBadge}</Bd>
                         : <Bd testId="vr2-not-confirmed-badge">{RS.notConfirmed}</Bd>}
                 </div>
-                {severalNote && <div className="self-stretch empty:hidden">{severalNote}</div>}
-                {/* F6: his voice, big, inside the card (`.clip.big`: "तुमचा आवाज ऐका · जसं बोललात तसंच"), right under the badges. */}
-                <div className="self-stretch" data-testid="vr2-listen">
-                    {primary.typed ? <TypedNote /> : (
-                        <SavedClip clipKey={clip?.id ?? null} durationSec={clip ? p.lengthOf(primary.id) : null} playing={p.playingId === primary.id}
-                            onToggle={() => p.onTogglePlay(primary.id)} testId="vr2-play" />
-                    )}
-                </div>
-                {primary.legacyPartial && <div className="self-stretch"><LegacyNote testId="vr2-legacy-note" /></div>}
-                {FEATURE_FLAGS.understandingMeter && (
-                    <SavedMeterGauge farmId={p.farmId} dayDate={primary.log.date} plotId={plotIds.length === 1 ? plotIds[0] : null} savedLogId={primary.id}
-                        missing={day.missing} />
+                {severalNote && <div className="empty:hidden">{severalNote}</div>}
+                <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={p.unclear}
+                    clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}
+                    onTogglePlay={() => p.onTogglePlay(primary.id)} heard={heardYes.has(primary.id)} kit={kit} verdicts={verdictsOf(nowLogs)}
+                    onOpenProduct={openProduct} onTellMore={p.onTellMore} idPrefix="vr2" />
+                {closedNow ? (
+                    <p className="m-0 flex items-start gap-2 rounded-2xl border border-[#E7E5E4] bg-[#FAFAF9] p-3 text-[15px] font-bold leading-snug text-[#44403C]" data-testid="vr2-edit-closed">
+                        <LineGlyph name="pen" size={16} className="mt-0.5 flex-none" />{p.viewerIsOwner ? CW.windowClosedOwner : CW.windowClosed}
+                    </p>
+                ) : severalPlots ? (
+                    // He named several plots: one log each. Each can be fixed, and each says if it will not reach the server.
+                    <div className="flex flex-col gap-1.5" data-testid="vr2-plots">
+                        <div className="text-[13px] font-extrabold text-[#5F6B63]">{SW.plotsEach(digitsFor(day.current.length, language))}</div>
+                        {day.current.map(r => (
+                            <div key={r.id} data-testid={`vr2-plot-${r.id}`}>
+                                <button type="button" onClick={() => p.onEdit(r.id)} data-testid={`vr2-edit-${r.id}`} className={`${REDO} justify-start text-left`}>
+                                    <LineGlyph name="pen" size={16} className="flex-none" /><span className="truncate">{FW.redo} · {plotsOf(r, RS)}</span>
+                                </button>
+                                <NotQueuedForServerBadge syncQueued={p.syncQueuedOf(r.id)} />
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <button type="button" onClick={() => p.onEdit(primary.id)} data-testid="vr2-edit" className={REDO}>
+                        <LineGlyph name="pen" size={16} className="flex-none" />{FW.redo}
+                    </button>
                 )}
+                {p.audience}
             </section>
-            {p.firstRecordOffer}
-            {speakerDone && (
-                <p className="m-0 rounded-[14px] border border-[#DDE3DA] bg-white px-3 py-[9px] text-[14px] font-bold text-[#44403C]" data-testid="vr2-speaker-done">{copy.speakerDone}</p>
-            )}
 
-            {/* The approved order (F6): the meter (above), what he gave, the eight parts, then his words and why Sathi understood them. */}
-            <SavedGiven day={day} kit={kit} verdicts={verdicts} onOpen={kit ? (item, logId) => setCard({ item, logId }) : () => undefined} />
-            <SavedPartsGrid day={day} onTellMore={p.onTellMore} />
-            <SavedWords transcript={primary.transcript} wordsWithheld={primary.wordsWithheld} entries={day.current.flatMap(r => r.entries)} unclear={p.unclear} />
+            <SavedScreenLower onDay={onDay} questionPanel={p.questionPanel} extras={p.extras} talks={talks} onOpenTalk={setOpenTalk}
+                editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
 
-            <SavedScreenLower day={day} primary={primary} onDay={onDay} unclear={p.unclear} clips={p.clips} playingId={p.playingId}
-                lengthOf={p.lengthOf} onTogglePlay={p.onTogglePlay} syncQueuedOf={p.syncQueuedOf} onEdit={p.onEdit}
-                questionPanel={p.questionPanel} extras={p.extras} audience={p.audience} onOpenDetail={p.onOpenDetail} />
-
-            {p.onFinish && (
-                // The design's `.endbtn`: the last thing on the screen; it finishes the log and opens पूर्ण शेतीचा आढावा.
-                <button type="button" data-testid="vr2-finish" aria-label={`${W.finishTitle} — ${W.finishSub}`}
-                    onClick={() => { hapticFeedback.medium(); p.onFinish?.(); }}
-                    className="mt-1.5 flex min-h-[76px] w-full items-center gap-3 rounded-[22px] border-0 bg-[#0F6B3A] px-4 py-3 text-left text-white shadow-[0_10px_24px_rgba(15,107,58,0.3)] active:scale-[0.99]">
-                    <EndTick />
-                    <span className="min-w-0 flex-1">
-                        <b className="block text-[24px] font-bold leading-[1.2]" style={{ fontFamily: "'Noto Serif Devanagari', serif" }}>{W.finishTitle}</b>
-                        <small className="block text-[15px] font-bold text-[#D1FAE5]">{W.finishSub}</small>
-                    </span>
-                    <EndArrow />
-                </button>
-            )}
             <IdleCloseBar key={p.recordingKey} rootRef={root} waitMs={waitMs} pauseReason={pauseReason} overlayOpen={overlayOpen} offReason={p.autoCloseOff}
                 onClose={p.onAutoClose} onAddAnother={p.onAddAnother} />
-            {/* Room under the sticky bar: at the very end of the page the bar rests here, so "आजचा आढावा बघा" and the last
-                rows scroll fully above it and above the app's bottom bar (seen on localhost: they sat under both). */}
+            {/* Room under the sticky bar: at the very end of the page the bar rests here, so the end button and the last rows scroll
+                fully above it and above the app's bottom bar. */}
             <div aria-hidden="true" data-testid="vr2-end-room" style={{ height: inLayer ? 8 : BOTTOM_BAR_CLEARANCE }} />
-            {card && kit && <SavedProductCard item={card.item} logId={card.logId} kit={kit} onClose={() => setCard(null)} />}
+            {opened && (
+                <TalkView recs={opened.recs} primary={opened.rec} now={opened.now} talk={opened.now ? nowTalk : talkDayOf(opened.recs, openedLogs)}
+                    editable={talkWindowFor(openedLogs, p.viewerUserId) === 'open'} unclear={opened.now ? p.unclear : []} clip={p.clips.get(opened.rec.id)}
+                    durationSec={p.lengthOf(opened.rec.id)} playing={p.playingId === opened.rec.id} onTogglePlay={() => p.onTogglePlay(opened.rec.id)}
+                    heard={heardYes.has(opened.rec.id)} kit={kit} verdicts={verdictsOf(openedLogs)} onOpenProduct={openProduct}
+                    onClose={() => setOpenTalk(null)} />
+            )}
+            {card && kit && (() => {
+                // Part 03 B2: a library product opens the flash card, grown out of its row; a product the library does not know keeps the
+                // existing bottom card (its photo and "did you mean" names).
+                const log = kit.logById.get(card.logId);
+                const close = () => setCard(null);
+                if (identityOf(card.item, answersOf(log, card.item.ref)).state !== 'found') return <SavedProductCard item={card.item} logId={card.logId} kit={kit} onClose={close} />;
+                const box = log ? productBoxesOf(log).find(b => b.items.some(i => i.id === card.item.id)) : undefined;
+                const rec = [...day.current, ...day.earlier].find(r => r.logIds.includes(card.logId));
+                const now = !!rec && day.current.includes(rec);
+                const talk = now ? nowTalk : rec ? talkDayOf([rec], logsOfTalk([rec], logById)) : undefined;
+                return (
+                    <ProductFlashCard item={card.item} logId={card.logId} kit={kit} box={box} words={box ? tankWordsOf(day, kit, card.logId, box) : undefined}
+                        talk={talk} speaker={(now ? primary : rec)?.who} from={card.from} onClose={close} />
+                );
+            })()}
+            {asking && (
+                <HeardSheet mine={asking.who.you} onYes={() => answerHeard(asking.id, true)} onClose={() => answerHeard(asking.id, false)}
+                    onAgain={() => { answerHeard(asking.id, false); p.onTogglePlay(asking.id); }} />
+            )}
         </div>
     );
 };

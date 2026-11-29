@@ -5,8 +5,8 @@
  *
  * spec: voice-flow-v2-2026-11-23 (Task 12; amendments H2, H3, M5) — the REAL container over a real Dexie (fake-indexeddb), with
  * the voice flow v2 flag ON:
- *   - the saved screen comes first; today's result screen (unchanged) is one tap away, its "मागे", the phone's back and the
- *     sticky back all return to the saved screen;
+ *   - the saved screen comes first, drawn as the final design (Part 03 B1): one way out ("झालं"), no detail button; a talk opened
+ *     from "आजची बोलणी" is an overlay the phone's back closes;
  *   - after his reading time untouched the screen shows the note "आजच्या शेतीचा आढावा बघा" and moves once (plr-d10 B6: no toast after it);
  *   - the end button "झालं — पूर्ण शेतीचा आढावा बघा" finishes it;
  *   - it never closes itself while a log is not known to be on its way to the server, or while the sync needs a hand;
@@ -115,39 +115,34 @@ const applied = async () => getDatabase().mutationQueue.add({
 } as never);
 
 describe('voice flow v2 — the saved screen first', () => {
-    it('shows the saved screen, not today\'s result screen', () => {
+    it('shows the saved screen (the final design: no saved-title card), not today\'s result screen', () => {
         mount(props());
-        expect(screen.getByTestId('vr2-saved-card')).toBeTruthy();
+        expect(screen.getByTestId('vr2-talk')).toBeTruthy();
         expect(screen.queryByTestId('voice-result')).toBeNull();
-        expect(screen.getByTestId('vr2-saved-title').textContent).toBe('जतन झालं ✓');
+        expect(screen.queryByTestId('vr2-saved-title')).toBeNull();
         expect(screen.getByTestId('vr2-claim-phone').textContent).toBe('लक्षात ठेवलं ✓');
     });
 
-    it('the blue button opens today\'s result screen unchanged, with the owner\'s "पक्कं आहे"; its मागे returns', () => {
-        mount(props());
-        fireEvent.click(screen.getByTestId('vr2-open-detail'));
-        expect(screen.getByTestId('voice-result')).toBeTruthy();
-        expect(screen.getByTestId('vr-confirm')).toBeTruthy();
-        expect(screen.queryByTestId('vr2-saved-card')).toBeNull();
-        fireEvent.click(screen.getByTestId('vr-back'));
-        expect(screen.getByTestId('vr2-saved-card')).toBeTruthy();
-        expect(screen.queryByTestId('voice-result')).toBeNull();
+    it('Part 03 B1 — one way out: no detail button; "झालं" finishes through the route\'s close, without the self-close\'s toast', () => {
+        const p = props();
+        mount(p);
+        expect(screen.queryByTestId('vr2-open-detail')).toBeNull();
+        fireEvent.click(screen.getByTestId('vr2-finish'));
+        expect(p.onAutoClose).toHaveBeenCalledTimes(1);
+        expect(p.onBack).not.toHaveBeenCalled();
+        expect(toasts).toHaveLength(0);
     });
 
-    it('the phone\'s back (the back stack) and the sticky back return from the detail page to the saved screen', () => {
+    it('Part 03 B3 — a talk opened from "आजची बोलणी" is an overlay: the phone\'s back closes it, the sticky back has no step to take', () => {
         const p = props();
         mount(p);
         expect(openOverlayCount()).toBe(0);
-        fireEvent.click(screen.getByTestId('vr2-open-detail'));
+        fireEvent.click(screen.getByTestId(`vr2-talk-row-${NOW}`));
+        expect(screen.getByTestId('vr2-talk-view')).toBeTruthy();
         expect(openOverlayCount()).toBe(1);
         act(() => { expect(dismissTopOverlay()).toBe(true); });
-        expect(screen.getByTestId('vr2-saved-card')).toBeTruthy();
+        expect(screen.queryByTestId('vr2-talk-view')).toBeNull();
         expect(openOverlayCount()).toBe(0);
-
-        fireEvent.click(screen.getByTestId('vr2-open-detail'));
-        act(() => { expect(leaveDetailIfOpen()).toBe(true); });
-        expect(screen.getByTestId('vr2-saved-card')).toBeTruthy();
-        // on the saved screen the sticky back has no step to take: it leaves the surface (the route's own reset)
         expect(leaveDetailIfOpen()).toBe(false);
         expect(p.onBack).not.toHaveBeenCalled();
     });
@@ -176,7 +171,7 @@ describe('voice flow v2 — the saved screen first', () => {
         mount(p);
         // the server's acknowledgement is read from the queue (Dexie); the DOM change is what is waited for
         await waitFor(() => expect(screen.getByTestId('vr2-claim-server').textContent).toBe('श्रम सफलमध्ये साठवून ठेवलं'));
-        fireEvent.pointerDown(screen.getByTestId('vr2-saved-card'));
+        fireEvent.pointerDown(screen.getByTestId('vr2-talk'));
         act(() => { vi.advanceTimersByTime(31_000); });
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
         expect(toasts).toHaveLength(0);
@@ -192,9 +187,11 @@ describe('voice flow v2 — the saved screen first', () => {
         expect(p.onBack).not.toHaveBeenCalled();
     });
 
-    it('no onFinish given: no end button', () => {
-        mount(props());
-        expect(screen.queryByTestId('vr2-finish')).toBeNull();
+    it('no onFinish given: the end button is still drawn (one way out) and closes as the self-move does', () => {
+        const p = props({ onFinish: undefined });
+        mount(p);
+        fireEvent.click(screen.getByTestId('vr2-finish'));
+        expect(p.onAutoClose).toHaveBeenCalledTimes(1);
     });
 
     it('no onAutoClose given: the close is the screen\'s own "मागे"', () => {
@@ -234,13 +231,14 @@ describe('voice flow v2 — the saved screen first', () => {
         expect(p.onAutoClose).not.toHaveBeenCalled();
     });
 
-    it('a new recording starts on the saved screen again', () => {
+    it('a new recording starts on the saved screen again (no talk left open)', () => {
         const p = props();
         const view = mount(p);
-        fireEvent.click(screen.getByTestId('vr2-open-detail'));
-        expect(screen.getByTestId('voice-result')).toBeTruthy();
+        fireEvent.click(screen.getByTestId(`vr2-talk-row-${NOW}`));
+        expect(screen.getByTestId('vr2-talk-view')).toBeTruthy();
         view.rerender(<VoiceResultContainer {...p} result={{ ...p.result, key: 'clip-next|T' }} />);
-        expect(screen.getByTestId('vr2-saved-card')).toBeTruthy();
+        expect(screen.queryByTestId('vr2-talk-view')).toBeNull();
+        expect(screen.getByTestId('vr2-talk')).toBeTruthy();
     });
 });
 
@@ -257,5 +255,25 @@ describe('voice flow v2 OFF', () => {
         fireEvent.click(screen.getByTestId('vr-back'));
         expect(p.onBack).toHaveBeenCalledTimes(1);
         expect(openOverlayCount()).toBe(0);
+    });
+});
+
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03 B5) — the REAL container hands the signed-in user to the saved screen, so the
+// server's `editableUntilUtc` shows the 24-hour line to the talk's own speaker, and once it passed his day move is not offered at all.
+describe('Part 03 B5 — the 24-hour window through the real container', () => {
+    const withWindow = (editableUntilUtc: string) => [{ ...HISTORY[0], editableUntilUtc } as DailyLog];
+
+    it('inside the window: the line for him, and the day can still be moved', () => {
+        mount(props({ history: withWindow('2099-01-01T00:00:00Z'), onMoveDay: vi.fn(async () => undefined) }));
+        expect(screen.getByTestId('vr2-edit-window').textContent).toBe('बदल करता येतो · २४ तास');
+        expect(screen.getByTestId('vr2-day').tagName).toBe('BUTTON');
+        expect(screen.getByTestId('vr2-edit')).toBeTruthy();
+    });
+
+    it('after it: the calm line, no "बदला", no day move (the server would refuse them)', () => {
+        mount(props({ history: withWindow('2000-01-01T00:00:00Z'), onMoveDay: vi.fn(async () => undefined) }));
+        expect(screen.getByTestId('vr2-edit-closed').textContent).toBe('या बोलण्याचे २४ तास संपले, त्यामुळे आता हे बदलता येत नाही.');
+        expect(screen.queryByTestId('vr2-edit')).toBeNull();
+        expect(screen.queryByTestId('vr2-day')).toBeNull();
     });
 });
