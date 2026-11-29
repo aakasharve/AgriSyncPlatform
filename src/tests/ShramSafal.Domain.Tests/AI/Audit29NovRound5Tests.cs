@@ -164,7 +164,8 @@ public sealed class Audit29NovRound5Tests
 
         Assert.False(tasks[0]!.AsObject().ContainsKey(PlannedWorkProjection.TaskWordsMissingKey)); // the same id
         Assert.False(tasks[1]!.AsObject().ContainsKey(PlannedWorkProjection.TaskWordsMissingKey)); // the same title
-        Assert.True(tasks[1]![PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>()); // only the provenance tag is lifted
+        // Round 7 (final review, M1): an entry task is not re-judged by EITHER rule; it ends with the tags it had in the entry (none).
+        Assert.False(tasks[1]!.AsObject().ContainsKey(PlannedWorkProjection.SaidAsDoneKey));
         Assert.True(tasks[2]![PlannedWorkProjection.TaskWordsMissingKey]!.GetValue<bool>()); // not in the entry: stays
     }
 

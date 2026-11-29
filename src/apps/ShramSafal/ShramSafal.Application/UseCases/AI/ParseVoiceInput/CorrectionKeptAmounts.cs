@@ -105,14 +105,17 @@ internal static class CorrectionKeptAmounts
     /// Review round 4, S2 - a correction must not kill a reminder. On a "बदला" parse the answer repeats the entry's planned
     /// tasks, and today's few words ("उद्या नाही, परवा") do not hold them, so the AI edge's provenance rule tags them
     /// <c>taskWordsMissing</c> and the reminder he already had would vanish. A planned task that ALREADY EXISTS in the entry he
-    /// is changing (the same <c>id</c>, else the same title, else the same words) is his from before: that tag is taken off it.
-    /// A task the correction itself adds is not in the entry and keeps whatever the normal rules gave it.
+    /// is changing (the same <c>id</c>, else the same title, else the same words) is his from before.
+    ///
+    /// <para>Final review, M1: such a task is not re-judged by EITHER rule. The correction's words are about something else
+    /// ("खत टाकलं होतं, युरिया" over the old task "युरिया टाकणे" read as "said as done"), so both tags the AI edge put on it now
+    /// (<c>taskWordsMissing</c>, <c>saidAsDone</c>) are taken off, and it gets back exactly the tag it had in the entry, or
+    /// none. A task the correction itself adds is not in the entry and keeps whatever the normal rules gave it.</para>
     /// </summary>
     public static string KeepEntryReminders(string answerJson, JsonElement entry)
     {
         const string bucket = "plannedTasks";
         if (string.IsNullOrWhiteSpace(answerJson) || entry.ValueKind != JsonValueKind.Object
-            || !answerJson.Contains(PlannedWorkProjection.TaskWordsMissingKey, StringComparison.Ordinal)
             || !entry.TryGetProperty(bucket, out var savedTasks) || savedTasks.ValueKind != JsonValueKind.Array)
         {
             return answerJson;
@@ -143,18 +146,57 @@ internal static class CorrectionKeptAmounts
         }
 
         var saved = savedTasks.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+        var changed = false;
         foreach (var task in tasks.OfType<JsonObject>())
         {
-            if (task.ContainsKey(PlannedWorkProjection.TaskWordsMissingKey)
-                && new[] { "id", "title", "sourceText" }.Any(key => TextOf(task[key]) is { Length: > 0 } mine
-                    && saved.Any(e => e.TryGetProperty(key, out var theirs) && theirs.ValueKind == JsonValueKind.String
-                                      && string.Equals(theirs.GetString()?.Trim(), mine, StringComparison.Ordinal))))
+            if (EntryTask(task, saved) is not { } before)
             {
-                task.Remove(PlannedWorkProjection.TaskWordsMissingKey);
+                continue;
+            }
+
+            foreach (var tag in new[] { PlannedWorkProjection.TaskWordsMissingKey, PlannedWorkProjection.SaidAsDoneKey })
+            {
+                var had = before.TryGetProperty(tag, out var was) && was.ValueKind == JsonValueKind.True;
+                var has = task[tag] is JsonValue now && now.TryGetValue<bool>(out var flag) && flag;
+                if (had == has && (has || !task.ContainsKey(tag)))
+                {
+                    continue;
+                }
+
+                task.Remove(tag);
+                if (had)
+                {
+                    task[tag] = true;
+                }
+
+                changed = true;
             }
         }
 
-        return root.ToJsonString();
+        return changed ? root.ToJsonString() : answerJson;
+    }
+
+    /// <summary>The entry's task this answer task is: the same <c>id</c>, else the same title, else the same words. Null for a task the correction added.</summary>
+    private static JsonElement? EntryTask(JsonObject task, List<JsonElement> saved)
+    {
+        foreach (var key in new[] { "id", "title", "sourceText" })
+        {
+            if (TextOf(task[key]) is not { Length: > 0 } mine)
+            {
+                continue;
+            }
+
+            foreach (var entryTask in saved)
+            {
+                if (entryTask.TryGetProperty(key, out var theirs) && theirs.ValueKind == JsonValueKind.String
+                    && string.Equals(theirs.GetString()?.Trim(), mine, StringComparison.Ordinal))
+                {
+                    return entryTask;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static readonly string[] NameKeys = ["productName", "rawProductName", "reason", "title", "type"];

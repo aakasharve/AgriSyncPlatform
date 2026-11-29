@@ -157,7 +157,7 @@ internal static class SaidAmountGuard
     /// <summary>
     /// CTO ruling, round 6 (live Y9): "एकाला दवाखान्याला दोनशे रुपये दिले" came back as <c>{reason:"दवाखाना", amountEach:200}</c> with
     /// no total, so two hundred real rupees fell out of every money view. <c>amountEach</c> stays ONLY when his words for the
-    /// row (or, for a row with no words, the transcript) hold a real per-person marker: प्रत्येकी, प्रत्येकाला, एकेकाला, माणशी, or
+    /// row, or the transcript clause those words came from (for a row with no words, the transcript), hold a real per-person marker: प्रत्येकी, प्रत्येकाला, एकेकाला, माणशी, or
     /// the amount said twice over the heads ("पन्नास पन्नास दिले"). "एकाला" and "दोघांना" say WHO got it, not "each". Without a
     /// marker the amount he said once is the total: it moves to <c>totalAmount</c> (or simply goes, when the row already has
     /// the total).
@@ -176,8 +176,12 @@ internal static class SaidAmountGuard
                 continue;
             }
 
+            // The marker counts in the row's own words OR in the transcript clause they came from (final review, M2): a row
+            // quoting only "चहाला पन्नास रुपये दिले" out of "प्रत्येकी पन्नास रुपये चहाला दिले" is still fifty EACH. The clause is found
+            // the way the planned-task guard finds one: by the exact words, else by the best word overlap.
             var words = Text(expense["sourceText"]);
-            if (HasPerPersonMarker(words.Length > 0 ? words : transcript, each))
+            if (HasPerPersonMarker(words.Length > 0 ? words : transcript, each)
+                || words.Length > 0 && HasPerPersonMarker(ClauseHolding(words, transcript), each))
             {
                 continue;
             }
@@ -189,6 +193,12 @@ internal static class SaidAmountGuard
             }
         }
     }
+
+    /// <summary>The transcript clause a row's words came from; empty when none can be found.</summary>
+    private static string ClauseHolding(string words, string transcript) =>
+        DoneWorkPlannedTaskGuard.IsInTranscript(words, transcript)
+            ? DoneWorkPlannedTaskGuard.ClauseOf(words, transcript)
+            : DoneWorkPlannedTaskGuard.BestOverlappingClause(words, transcript) ?? string.Empty;
 
     /// <summary>Do these words say the amount was FOR EACH person? Exposed for the tests.</summary>
     internal static bool HasPerPersonMarker(string words, decimal amount)
