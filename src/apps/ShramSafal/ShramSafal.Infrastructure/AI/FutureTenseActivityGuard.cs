@@ -144,6 +144,57 @@ internal static partial class FutureTenseActivityGuard
         "tomorrow", "tmrw", "gonna",
     };
 
+    /// <summary>
+    /// CTO ruling, round 4 (R1): does this clause look AHEAD in any way? Wider again than <see cref="SaysStillToDo"/>, and used
+    /// only to decide that a planned task which quotes him must NOT be tagged as done. Beyond the future and obligation forms it
+    /// counts an order to himself or to a worker ("DAP मागव", "मजूर बोलवा"), a third-person future ("ट्रॅक्टर येईल", "पाऊस पडेल"), and
+    /// a day or time still to come ("सोमवारी", "दोन दिवसांनी", "नंतर", "पाऊस गेल्यावर"). A wrong "yes" here only keeps a reminder.
+    /// </summary>
+    internal static bool LooksAhead(string words)
+    {
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            return false;
+        }
+
+        if (SaysStillToDo(words))
+        {
+            return true;
+        }
+
+        var tokens = TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray();
+        return tokens.Any(t => Orders.Contains(t)
+                               || ComingTimes.Contains(t)
+                               || t.Length > 5 && t.EndsWith("ल्यावर", StringComparison.Ordinal)
+                               || IsThirdPersonFuture(t));
+    }
+
+    /// <summary>"येईल", "होईल", "पडेल", "येतील", "करतील": he / it / they will. Not the nouns that end the same way.</summary>
+    private static bool IsThirdPersonFuture(string token) =>
+        token.Length >= 3
+        && (token.EndsWith("ेल", StringComparison.Ordinal) || token.EndsWith("ईल", StringComparison.Ordinal) || token.EndsWith("तील", StringComparison.Ordinal))
+        && !NotAFuture.Contains(token);
+
+    private static readonly HashSet<string> NotAFuture = new(StringComparer.Ordinal)
+    {
+        "डिझेल", "तेल", "वेल", "रेल", "जेल", "बेल", "हॉटेल", "पटेल", "मोबाईल", "फाईल", "स्टाईल", "पाईल", "मेल", "सेल", "शेल",
+        "लेबल", "केबल", "टेबल", "पेट्रोल",
+    };
+
+    // An order: the bare verb and its polite form. "कर" and "दे" are also ordinary words; counting them only keeps a reminder.
+    private static readonly HashSet<string> Orders = new(StringComparer.Ordinal)
+    {
+        "मागव", "मागवा", "आण", "आणा", "बोलव", "बोलवा", "बोलाव", "बोलवा", "कर", "करा", "दे", "द्या", "टाक", "टाका", "लाव", "लावा",
+        "मार", "मारा", "फवार", "घे", "घ्या", "सोड", "सोडा", "काढ", "काढा", "बांध", "बांधा", "भर", "भरा", "पाठव", "पाठवा", "ठेव",
+        "ठेवा", "बघ", "बघा", "सांग", "सांगा", "विचार", "विचारा",
+    };
+
+    private static readonly HashSet<string> ComingTimes = new(StringComparer.Ordinal)
+    {
+        "सोमवारी", "मंगळवारी", "बुधवारी", "गुरुवारी", "शुक्रवारी", "शनिवारी", "रविवारी", "सोमवार", "मंगळवार", "बुधवार", "गुरुवार",
+        "शुक्रवार", "शनिवार", "रविवार", "दिवसांनी", "आठवड्याने", "महिन्याने", "नंतर", "पुढे",
+    };
+
     private static readonly HashSet<string> LaterWords = new(StringComparer.Ordinal)
     {
         "परवा", "नंतर", "पुढच्या", "पुढील", "येत्या", "बाकी", "राहिलं", "राहिले", "राहिली", "राहिला", "लागणार", "आणायचं", "आणायचे",

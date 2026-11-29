@@ -156,7 +156,8 @@ public sealed class Audit29NovRound2Tests
 
         Assert.False(Row(root, "plannedTasks").ContainsKey(PlannedWorkProjection.SaidAsDoneKey));
         using var doc = JsonDocument.Parse(root.ToJsonString());
-        Assert.Single(PlannedWorkProjection.ProjectJob(Guid.NewGuid(), new DateOnly(2026, 11, 29), doc.RootElement));
+        // Round 4 (CTO ruling R1): a task that quotes him keeps its reminder; one that quotes nothing is not his plan.
+        Assert.Equal(ownWords.Length > 0 ? 1 : 0, PlannedWorkProjection.ProjectJob(Guid.NewGuid(), new DateOnly(2026, 11, 29), doc.RootElement).Count);
     }
 
     [Theory]
@@ -444,8 +445,8 @@ public sealed class Audit29NovRound2Tests
         Assert.False(water.ContainsKey("method"));
         Assert.False(water.ContainsKey("durationHours"));
         Assert.Equal(["sourceText", DoneWorkPlannedTaskGuard.FromPlannedTaskKey, "provenanceVerified"], water.Select(p => p.Key).ToArray());
-        // The task is still there, tagged, and is no reminder.
-        Assert.True(Row(root, "plannedTasks")[PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>());
+        // The task is still there, tagged (it quotes nothing: "not his words", round 4), and is no reminder.
+        Assert.True(Row(root, "plannedTasks")[PlannedWorkProjection.TaskWordsMissingKey]!.GetValue<bool>());
         using var doc = JsonDocument.Parse(root.ToJsonString());
         Assert.Empty(PlannedWorkProjection.ProjectJob(Guid.NewGuid(), new DateOnly(2026, 11, 29), doc.RootElement));
     }

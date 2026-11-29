@@ -76,7 +76,9 @@ public sealed class Audit29NovRound3Tests
     {
         var root = Normalize(raw, words);
 
-        Assert.All(root["plannedTasks"]!.AsArray(), task => Assert.True(task![PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>()));
+        // Round 4: each is tagged by its own rule - "said as done" when it quotes a done clause, "not his words" when it quotes nothing.
+        Assert.All(root["plannedTasks"]!.AsArray(), task => Assert.True(
+            task![PlannedWorkProjection.SaidAsDoneKey]?.GetValue<bool>() == true || task[PlannedWorkProjection.TaskWordsMissingKey]?.GetValue<bool>() == true));
         Assert.Equal(0, Reminders(root));
         Assert.Empty(root["irrigation"]!.AsArray()); // and no watering is made out of them
     }
@@ -93,14 +95,15 @@ public sealed class Audit29NovRound3Tests
     }
 
     [Theory]
-    [InlineData("सुतळी संपली, उद्या आणायची आहे", "सुतळी आणणे")]
-    [InlineData("डिझेल दहा लिटर लागलं, अजून आणायचं आहे", "डिझेल आणणे")]
-    [InlineData("खत संपलं, DAP मागवू", "DAP मागवणे")]
-    public void When_he_does_look_ahead_a_task_with_no_words_of_its_own_is_left_alone(string words, string title)
+    [InlineData("सुतळी संपली, उद्या आणायची आहे", "उद्या आणायची आहे", "सुतळी आणणे")]
+    [InlineData("डिझेल दहा लिटर लागलं, अजून आणायचं आहे", "अजून आणायचं आहे", "डिझेल आणणे")]
+    [InlineData("खत संपलं, DAP मागवू", "DAP मागवू", "DAP मागवणे")]
+    public void When_he_does_look_ahead_the_task_that_quotes_it_is_left_alone(string words, string taskWords, string title)
     {
-        var root = Normalize($$"""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"{{title}}"}]}""", words);
+        var root = Normalize($$"""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"{{title}}","sourceText":"{{taskWords}}"}]}""", words);
 
         Assert.False(Row(root, "plannedTasks").ContainsKey(PlannedWorkProjection.SaidAsDoneKey));
+        Assert.False(Row(root, "plannedTasks").ContainsKey(PlannedWorkProjection.TaskWordsMissingKey));
         Assert.Equal(1, Reminders(root));
     }
 
@@ -112,11 +115,10 @@ public sealed class Audit29NovRound3Tests
     [InlineData("बाळू, बापू आणि पिंटू यांनी छाटणी केली")]
     [InlineData("दोन दिवसात छाटणी झाली")]
     [InlineData("ठिबक की पाट ते बघितलं, मग पाणी दिलं")]
-    [InlineData("पाऊस गेल्यावर फवारलं")]
     public void A_name_or_an_ordinary_word_is_not_a_sign_of_work_still_to_come(string words)
     {
         Assert.False(FutureTenseActivityGuard.SaysStillToDo(words));
-        Assert.True(DoneWorkPlannedTaskGuard.IsSaidAsDone(string.Empty, string.Empty, words));
+        Assert.True(DoneWorkPlannedTaskGuard.IsSaidAsDone(words, string.Empty, words));
     }
 
     [Theory]
@@ -314,7 +316,7 @@ public sealed class Audit29NovRound3Tests
             "activityExpenses");
 
         Assert.Equal(150m, expense["totalAmount"]!.GetValue<decimal>());
-        Assert.False(expense.ContainsKey("amountEach")); // two amounts in his words: which is "each" is not this guard's call
+        Assert.Equal(50m, expense["amountEach"]!.GetValue<decimal>()); // round 4: the number beside "प्रत्येकी" is the each-amount
     }
 
     // =============================================================================================== N12 what a comma does

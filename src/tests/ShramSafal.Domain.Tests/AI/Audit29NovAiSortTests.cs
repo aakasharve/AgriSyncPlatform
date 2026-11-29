@@ -280,8 +280,9 @@ public sealed class Audit29NovAiSortTests
     {
         var root = Normalize(T1Raw, T1Words);
 
+        // Round 4 (CTO ruling R1): this live task quotes nothing, so it is tagged "not his words" - and is no reminder.
         var task = Row(root, "plannedTasks");
-        Assert.True(task[PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>());
+        Assert.True(task[PlannedWorkProjection.TaskWordsMissingKey]!.GetValue<bool>());
         Assert.Equal("पाणी देणे", task["title"]!.GetValue<string>()); // tagged, never deleted or rewritten
         // CTO ruling M8: the watering he did is on the record as ONE irrigation row, in his own words.
         Assert.Equal("नेहमीप्रमाणे पाणी दिलं", Assert.Single(root["irrigation"]!.AsArray())!["sourceText"]!.GetValue<string>());
@@ -295,7 +296,7 @@ public sealed class Audit29NovAiSortTests
     {
         var root = Normalize(T2Raw, T2Words);
 
-        Assert.True(Row(root, "plannedTasks")[PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>());
+        Assert.True(Row(root, "plannedTasks")[PlannedWorkProjection.TaskWordsMissingKey]!.GetValue<bool>());
         using var doc = JsonDocument.Parse(root.ToJsonString());
         Assert.Empty(PlannedWorkProjection.ProjectJob(Guid.NewGuid(), new DateOnly(2026, 11, 29), doc.RootElement));
     }
@@ -304,7 +305,7 @@ public sealed class Audit29NovAiSortTests
     public void T7_a_real_plan_is_not_tagged_and_is_still_a_reminder()
     {
         var root = Normalize(
-            """{"dayOutcome":"NO_WORK_PLANNED","plannedTasks":[{"title":"सल्फर फवारणे","dueHint":"उद्या","category":"maintenance"}]}""",
+            """{"dayOutcome":"NO_WORK_PLANNED","plannedTasks":[{"title":"सल्फर फवारणे","dueHint":"उद्या","category":"maintenance","sourceText":"उद्या सल्फर फवारायचं आहे"}]}""",
             "उद्या सल्फर फवारायचं आहे");
 
         Assert.False(Row(root, "plannedTasks").ContainsKey(PlannedWorkProjection.SaidAsDoneKey));
@@ -342,7 +343,7 @@ public sealed class Audit29NovAiSortTests
     [InlineData("फवारणी करायची होती पण राहिली", "", "फवारणी करायची होती पण राहिली", false)] // a past word, yet still to do
     [InlineData("पाणी दिलं, नंतर खत टाकणार", "", "पाणी दिलं, नंतर खत टाकणार", false)]
     [InlineData("", "उद्या", "आज सल्फर फवारलं", false)] // a due hint that names a later day is intent
-    [InlineData("", "", "आज सल्फर फवारलं", true)] // no words of its own, and everything he said is past
+    [InlineData("", "", "आज सल्फर फवारलं", false)] // no words of its own: "not his words" (round 4), not "said as done"
     [InlineData("", "", "आज सल्फर फवारलं, उद्या खत टाकायचं आहे", false)] // cannot tell which half it came from: left alone
     [InlineData("", "", "DAP मागव", false)] // an order to himself has no past word
     [InlineData("", "", "", false)]

@@ -40,6 +40,20 @@ public static class PlannedWorkProjection
     /// </summary>
     public const string SaidAsDoneKey = "saidAsDone";
 
+    /// <summary>
+    /// Audit 29 Nov, lane L1 round 4 (CTO ruling R1, provenance first) - the tag on a <c>plannedTasks</c> item that does not quote
+    /// him: it has no words of its own, or its words are not in the transcript ("सुतळीला सव्वाशे रुपये लागले" came back with the
+    /// task "सुतळी खरेदी करणे"). A plan that is not in his words is not his plan: the item stays in the document and is never a
+    /// reminder. Stamped by the AI edge (<c>DoneWorkPlannedTaskGuard</c>) on a voice parse only; a task he typed never carries it.
+    /// </summary>
+    public const string TaskWordsMissingKey = "taskWordsMissing";
+
+    /// <summary>Is this planned item tagged as not being in his own words?</summary>
+    public static bool IsTaskWordsMissing(JsonElement item) =>
+        item.ValueKind == JsonValueKind.Object
+        && item.TryGetProperty(TaskWordsMissingKey, out var value)
+        && value.ValueKind == JsonValueKind.True;
+
     /// <summary>Is this planned item tagged as work he said was already done?</summary>
     public static bool IsSaidAsDone(JsonElement item) =>
         item.ValueKind == JsonValueKind.Object
@@ -119,7 +133,7 @@ public static class PlannedWorkProjection
         }
 
         // Work he said was done is not a reminder to do it (the AI edge tags it; see SaidAsDoneKey).
-        if (IsSaidAsDone(item))
+        if (IsSaidAsDone(item) || IsTaskWordsMissing(item))
         {
             return null;
         }

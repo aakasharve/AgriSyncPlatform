@@ -34,7 +34,7 @@ internal static class SaidAmountGuard
 
     private static readonly (string Bucket, string[] Keys)[] CheckedKeys =
     [
-        ("activityExpenses", ["totalAmount"]),
+        ("activityExpenses", ["totalAmount", "amountEach"]),
         ("labour", ["wagePerPerson", "totalCost", "totalWage", "wage"]),
         ("machinery", ["rentalCost", "fuelCost", "hoursUsed", "fuelQuantity"]),
         ("inputs", ["cost", "totalCost", "price", "unitPrice"]),
@@ -43,8 +43,10 @@ internal static class SaidAmountGuard
     // Whole words only: "each" must not match inside another word.
     private static readonly HashSet<string> PerPersonWords = new(StringComparer.Ordinal)
     {
-        "प्रत्येकी", "प्रत्येकाला", "प्रत्येकास", "प्रत्येकीला", "एकाला", "एकीला", "माणशी", "दरडोई", "डोक्याला", "each",
+        "प्रत्येकी", "प्रत्येकाला", "प्रत्येकास", "प्रत्येकीला", "माणशी", "दरडोई", "डोक्याला", "each",
     };
+    // "एकाला" / "एकीला" are NOT here (review round 3, R5): "एकाला दवाखान्याला दोनशे रुपये दिले" is two hundred given to ONE
+    // person, not two hundred each.
 
     // The words a wage sentence is made of besides the per-person word and the number: "प्रत्येकी चारशे रुपये दिले",
     // "गड्यांना प्रत्येकी चारशे मजुरी दिली". Any OTHER word is a purpose of its own ("चहाला", "नाश्त्याला", "दवाखान्यात") and the
@@ -54,6 +56,9 @@ internal static class SaidAmountGuard
         "रुपये", "रुपया", "रुपए", "रु", "rs", "rupees", "दिले", "दिलं", "दिला", "दिली", "दिलेत", "आज", "त्यांना", "रोज", "रोजचे",
         "paid", "gave", "मजुरी", "मजूरी", "पगार", "हजेरी", "रोजंदारी", "गड्यांना", "गड्याला", "बायकांना", "बाईला", "मजुरांना",
         "मजुराला", "माणसांना", "कामगारांना", "लोकांना", "wage", "wages", "salary", SaidNumbers.Break,
+        // The people and the "were there" verb: "तीन गडी होते, प्रत्येकी चारशे रुपये दिले" is still nothing but a wage (round 3, R3).
+        "गडी", "गड्यांनी", "बायका", "बाया", "बायकांनी", "महिला", "पुरुष", "मजूर", "मजुरांनी", "माणसं", "माणसे", "माणसांनी", "लोक",
+        "लोकांनी", "जण", "जणं", "जणी", "कामगार", "होते", "होत्या", "होती", "होता", "होतं", "आले", "आल्या", "आली", "कामाला",
     };
 
     // A tank, as a whole word with its endings: "टाकी", "टाक्या", "टाक्यांत", "टँक", "ड्रम", "पंप". NOT the bare stem "टाक":
@@ -82,11 +87,45 @@ internal static class SaidAmountGuard
     /// amount, and nothing but wage-sentence words around them. A category or reason the model wrote never makes a wage, and a
     /// wage word beside another purpose ("गड्यांना चहाला प्रत्येकी पन्नास") is that other purpose. Exposed for the tests.
     /// </summary>
+    /// <summary>
+    /// The amount he said FOR EACH: the number that stands right after the per-person word ("प्रत्येकी चारशे पन्नास" is 450), else
+    /// the one right before it. Never the head count said elsewhere in the same words ("तीन गडी होते, प्रत्येकी चारशे": 400, not
+    /// 3). Null when no number stands beside the per-person word. Exposed for the tests.
+    /// </summary>
+    internal static decimal? AmountSaidForEach(string words)
+    {
+        var tokens = SaidNumbers.Tokens(words);
+        for (var at = 0; at < tokens.Count; at++)
+        {
+            if (!PerPersonWords.Contains(tokens[at]))
+            {
+                continue;
+            }
+
+            var after = tokens.Skip(at + 1).TakeWhile(IsPartOfANumber).ToList();
+            if (after.Count > 0)
+            {
+                return SaidNumbers.In(string.Join(" ", after)).Max();
+            }
+
+            var before = tokens.Take(at).Reverse().TakeWhile(IsPartOfANumber).Reverse().ToList();
+            if (before.Count > 0)
+            {
+                return SaidNumbers.In(string.Join(" ", before)).Max();
+            }
+        }
+
+        return null;
+    }
+
+    // "साडे" and "पावणे" are no number alone, but they belong to the number that follows ("साडे तीनशे").
+    private static bool IsPartOfANumber(string token) => SaidNumbers.ValueOf(token) is not null || token is "साडे" or "पावणे";
+
     internal static bool ReadsAsWagePerPerson(string words)
     {
         var tokens = SaidNumbers.Tokens(words);
         return tokens.Any(PerPersonWords.Contains)
-               && tokens.All(t => PerPersonWords.Contains(t) || WageSentenceWords.Contains(t) || SaidNumbers.ValueOf(t) is not null);
+               && tokens.All(t => PerPersonWords.Contains(t) || WageSentenceWords.Contains(t) || IsPartOfANumber(t));
     }
 
     /// <summary>
@@ -110,21 +149,23 @@ internal static class SaidAmountGuard
                 continue;
             }
 
-            var amounts = SaidNumbers.In(words).ToList();
-            if (amounts.Count != 1 || amounts[0] <= 0m)
+            // The number beside the per-person word, never the head count in the same words ("तीन गडी होते, प्रत्येकी पन्नास").
+            if (AmountSaidForEach(words) is not { } each || each <= 0m)
             {
                 continue;
             }
 
-            var each = amounts[0];
+            expense["amountEach"] = each;
+
+            // A total stays only when he said one himself ("एकूण दीडशे दिले"). The each-amount written as the total, and the
+            // each-amount times a head count he said, are not totals he stated.
             var total = Number(expense["totalAmount"]);
             var isTheEachItself = total == each;
             var isEachTimesAHeadCount = total is { } t && !SaidNumbers.Holds(said, t) && t % each == 0m
                                         && t / each >= 2m && SaidNumbers.Holds(said, t / each);
-            if (total is null || isTheEachItself || isEachTimesAHeadCount)
+            if (isTheEachItself || isEachTimesAHeadCount)
             {
                 expense.Remove("totalAmount");
-                expense["amountEach"] = each;
             }
         }
     }
@@ -157,14 +198,11 @@ internal static class SaidAmountGuard
                 continue;
             }
 
-            // His own words for this row must carry exactly one amount: that is the wage for one person.
-            var amounts = SaidNumbers.In(words).Where(n => n >= 10m).ToList();
-            if (amounts.Count != 1)
+            // The wage for one person is the number beside the per-person word, never the head count in the same words.
+            if (AmountSaidForEach(words) is not { } wage || wage <= 0m)
             {
                 continue;
             }
-
-            var wage = amounts[0];
 
             // A wage already on the row counts only when he said that number; a multiplied one is replaced by the said one.
             var existing = Number(row["wagePerPerson"]);

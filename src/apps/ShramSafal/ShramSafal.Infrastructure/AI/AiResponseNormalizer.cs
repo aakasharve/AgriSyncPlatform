@@ -170,6 +170,21 @@ internal sealed class AiResponseNormalizer
 
         root["dayOutcome"] = dayOutcome;
 
+        // Audit 29 Nov round 4 (live R12) - "ॲपमध्ये खर्च कसा टाकायचा?" came back as IRRELEVANT_INPUT carrying a planned task
+        // ("... याबद्दल मार्गदर्शन"), which would have become a reminder. The prompt says an irrelevant answer keeps every
+        // operational array empty; here that is enforced. An answer that holds work in his own words was flipped to
+        // WORK_RECORDED just above and keeps its rows; what is still irrelevant here carries none, in any bucket.
+        if (dayOutcome == "IRRELEVANT_INPUT")
+        {
+            foreach (var bucket in RowBucketNames)
+            {
+                if (root[bucket] is JsonArray { Count: > 0 })
+                {
+                    root[bucket] = new JsonArray();
+                }
+            }
+        }
+
         ApplyProvenanceVerification(root);
 
         root["_meta"] = new JsonObject
@@ -389,6 +404,11 @@ internal sealed class AiResponseNormalizer
                || HasAnyArrayItems(root, "machinery")
                || HasAnyArrayItems(root, "activityExpenses");
     }
+
+    private static readonly string[] RowBucketNames =
+    [
+        "cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses", "observations", "plannedTasks",
+    ];
 
     private static readonly string[] WorkBucketNames = ["cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses"];
 
