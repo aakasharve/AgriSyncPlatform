@@ -159,11 +159,12 @@ internal sealed class AiResponseNormalizer
         {
             dayOutcome = "DISTURBANCE_RECORDED";
         }
-        else if (dayOutcome == "IRRELEVANT_INPUT" && HasAnyWork(root))
+        else if (dayOutcome == "IRRELEVANT_INPUT" && HasWorkInHisOwnWords(root))
         {
             // Audit 29 Nov (lane L1.6, finding C3) - an answer that holds work rows is work, whatever it was called: a
             // recording about another crop of the farm used to be ordered "irrelevant" and the phone then showed "nothing
-            // understood". The rows are kept and the day says so.
+            // understood". The rows are kept and the day says so. Only for a row whose own words are in the transcript (review
+            // round 1, M3): a row with no words, or with words he did not say, proves nothing and the day stays as it was called.
             dayOutcome = "WORK_RECORDED";
         }
 
@@ -387,6 +388,25 @@ internal sealed class AiResponseNormalizer
                || HasAnyArrayItems(root, "inputs")
                || HasAnyArrayItems(root, "machinery")
                || HasAnyArrayItems(root, "activityExpenses");
+    }
+
+    private static readonly string[] WorkBucketNames = ["cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses"];
+
+    /// <summary>Is there a work row that quotes him, with the quote really in the transcript?</summary>
+    private static bool HasWorkInHisOwnWords(JsonObject root)
+    {
+        var transcript = ReadNullableString(root["fullTranscript"]);
+        if (string.IsNullOrWhiteSpace(transcript))
+        {
+            return false;
+        }
+
+        var normalizedTranscript = NormalizeProvenanceText(transcript);
+        return WorkBucketNames
+            .SelectMany(name => root[name] is JsonArray rows ? rows.OfType<JsonObject>() : [])
+            .Any(row => !string.IsNullOrWhiteSpace(ReadNullableString(row["sourceText"]))
+                        && NormalizeProvenanceText(ReadNullableString(row["sourceText"])!).Length >= ProvenanceMinSegmentLength
+                        && IsSourceTextVerified(row["sourceText"], normalizedTranscript));
     }
 
     private static bool HasAnyArrayItems(JsonObject root, string propertyName)

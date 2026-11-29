@@ -109,6 +109,9 @@ internal static partial class FutureTenseActivityGuard
         var tokens = TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray();
         return HasFutureForm(tokens, words)
                || tokens.Any(t => LaterWords.Contains(t)
+                                  || ConditionalWords.Contains(t)
+                                  || WillVerbs.Contains(t)
+                                  || IsLetUsForm(t)
                                   || ObligationSuffixes.Any(suffix => t.EndsWith(suffix, StringComparison.Ordinal))
                                   || ContractedObligationSuffixes.Any(suffix => t.EndsWith(suffix, StringComparison.Ordinal))
                                   || WillSuffixes.Any(suffix => t.Length > suffix.Length + 1 && t.EndsWith(suffix, StringComparison.Ordinal)));
@@ -137,6 +140,34 @@ internal static partial class FutureTenseActivityGuard
         "परवा", "नंतर", "पुढच्या", "पुढील", "येत्या", "बाकी", "राहिलं", "राहिले", "राहिली", "राहिला", "लागणार", "आणायचं", "आणायचे",
         "later", "next", "pending",
     };
+
+    // The conditional and "after that" words: "पाऊस गेला की फवारणी करू", "खत आलं की टाकू", "दोन दिवसांनी", "झाल्यावर". "की" also means
+    // "or"; counting it only ever keeps a task from being tagged.
+    private static readonly HashSet<string> ConditionalWords = new(StringComparer.Ordinal)
+    {
+        "की", "जर", "दिवसांनी", "दिवसात", "दिवसांत", "आठवड्याने", "आठवड्यात", "महिन्याने", "झाल्यावर", "आल्यावर",
+        "गेल्यावर", "संपल्यावर", "मिळाल्यावर", "when", "after", "if",
+    };
+
+    // "करीन", "देईन": I will. And "करतो", "टाकते": the present said for what he is about to do. Whole words only: a suffix
+    // rule would catch "जमीन", "मशीन", "होते".
+    private static readonly HashSet<string> WillVerbs = new(StringComparer.Ordinal)
+    {
+        "करीन", "टाकीन", "देईन", "घेईन", "मारीन", "फवारीन", "लावीन", "आणीन", "सोडीन", "बघीन", "पाहीन", "येईन", "जाईन", "बोलवीन",
+        "करतो", "करते", "करतोय", "करतेय", "टाकतो", "टाकते", "देतो", "देते", "मारतो", "मारते", "फवारतो", "फवारते", "लावतो", "लावते",
+        "घेतो", "घेते", "आणतो", "आणते", "सोडतो", "सोडते", "बघतो", "बघते", "पाहतो", "पाहते", "बोलवतो", "बोलवते",
+    };
+
+    // Words that end like "करू" / "देऊ" but are not a verb.
+    private static readonly HashSet<string> NotLetUs = new(StringComparer.Ordinal)
+    {
+        "चालू", "सुरू", "लिंबू", "गहू", "पेरू", "झेंडू", "बाजू", "वाळू", "काजू", "चिकू", "बांबू", "तंबाखू", "वस्तू", "ऋतू", "हळू",
+        "कडू", "खडू", "साबू", "आलू", "जादू", "शत्रू", "काकू", "भाऊ", "खाऊ", "मऊ", "नऊ", "गुरू",
+    };
+
+    /// <summary>"करू", "टाकू", "देऊ", "घेऊ": let us / we will. Any word ending that way, except the nouns that only look like it.</summary>
+    private static bool IsLetUsForm(string token) =>
+        token.Length >= 3 && (token.EndsWith('ू') || token.EndsWith('ऊ')) && !NotLetUs.Contains(token);
 
     // "करणार", "टाकणार", "देणार": the plain future. Checked as a word ending, on words longer than the ending itself.
     private static readonly string[] WillSuffixes = ["णार", "णारे", "णारा", "णारी"];

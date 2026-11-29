@@ -22,7 +22,15 @@ internal static partial class SaidNumbers
             return said;
         }
 
-        var tokens = Tokens(text);
+        // Twice: with a comma between digits read as a thousands mark ("1,600"), and as a plain break ("250,300" said as two
+        // numbers). Both readings count as said.
+        Collect(Tokens(text, joinCommas: true), said);
+        Collect(Tokens(text, joinCommas: false), said);
+        return said;
+    }
+
+    private static void Collect(List<string> tokens, HashSet<decimal> said)
+    {
         var values = tokens.Select(ValueOf).ToArray();
         for (var i = 0; i < tokens.Count; i++)
         {
@@ -33,10 +41,19 @@ internal static partial class SaidNumbers
 
             said.Add(value);
 
-            // "साडे तीन" / "सव्वा दोन" / "पावणे चार" written as two words.
+            // "साडे तीन" / "सव्वा दोन" / "पावणे चार" written as two words. Before a hundreds word the half belongs to the
+            // hundreds: "साडे तीनशे" is 350, never 300.5.
             if (i > 0 && Fraction(tokens[i - 1]) is { } shift)
             {
-                value += shift;
+                if (value >= 100m && value < 10000m && value % 100m == 0m)
+                {
+                    value += shift * 100m;
+                }
+                else
+                {
+                    value += shift;
+                }
+
                 said.Add(value);
             }
 
@@ -65,19 +82,17 @@ internal static partial class SaidNumbers
                 j++;
             }
         }
-
-        return said;
     }
 
     /// <summary>Was <paramref name="number"/> said in <paramref name="said"/>? Compared as numbers (400 == 400.0).</summary>
     public static bool Holds(HashSet<decimal> said, decimal number) => said.Contains(number);
 
     /// <summary>The words of <paramref name="text"/>, lower-case, with a digit run kept whole ("1,200" and "१२००" are one token).</summary>
-    internal static List<string> Tokens(string text)
+    internal static List<string> Tokens(string text, bool joinCommas = true)
     {
         // "1,200" and "12,00,000" are one number each: take the commas out until none is left between digits.
         var joined = text;
-        for (var pass = 0; pass < 4 && ThousandsComma().IsMatch(joined); pass++)
+        for (var pass = 0; joinCommas && pass < 4 && ThousandsComma().IsMatch(joined); pass++)
         {
             joined = ThousandsComma().Replace(joined, "$1$2");
         }
@@ -104,9 +119,24 @@ internal static partial class SaidNumbers
                 return word;
             }
 
+            // "साडेतीन", "सव्वादोन", "पावणेदोन" as one word.
+            if (Hundreds(candidate) is { } withFraction)
+            {
+                return withFraction;
+            }
+
             if (candidate.EndsWith("शे", StringComparison.Ordinal) && candidate.Length > 2 && Hundreds(candidate[..^2]) is { } hundreds)
             {
                 return hundreds * 100m;
+            }
+
+            // "एकशेवीस", "चारशेपन्नास": the hundreds and the rest in one word.
+            var at = candidate.IndexOf("शे", StringComparison.Ordinal);
+            if (at > 0 && at + 2 < candidate.Length
+                && Hundreds(candidate[..at]) is { } leading
+                && Words.TryGetValue(candidate[(at + 2)..], out var rest) && rest < 100m && rest >= 1m)
+            {
+                return leading * 100m + rest;
             }
         }
 
@@ -214,7 +244,7 @@ internal static partial class SaidNumbers
             : null;
     }
 
-    private static readonly string[] CaseEndings = ["च्या", "ला", "ने", "चे", "ची", "चा", "चं", "त"];
+    private static readonly string[] CaseEndings = ["प्रमाणे", "पर्यंत", "च्या", "ला", "ने", "चे", "ची", "चा", "चं", "त"];
 
     private static readonly (string Prefix, decimal Shift)[] FractionPrefixes =
     [
@@ -230,6 +260,7 @@ internal static partial class SaidNumbers
         ["पाऊण"] = 0.75m,
         ["दीड"] = 1.5m,
         ["अडीच"] = 2.5m,
+        ["सव्वा"] = 1.25m,
         ["एक"] = 1,
         ["दोन"] = 2,
         ["तीन"] = 3,

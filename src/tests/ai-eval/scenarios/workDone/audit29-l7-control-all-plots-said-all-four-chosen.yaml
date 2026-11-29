@@ -4,9 +4,7 @@ description: |
   Audit C section 8, L7 control - the same sentence with ALL four plots chosen.
   "सगळ्या" can mean nothing more than the choice: placeKind "chosen", no question.
   placeKind / targetPlotName / suggestedContext are written by the SERVER
-  (PlaceSaidClassifier) on the /ai/voice-parse path. The eval endpoint
-  (AiEvalEndpoints) does not call it yet, so those checks fail there until it
-  does; placeSaid (the model's own report) is checked on both paths.
+  (PlaceSaidClassifier), on /ai/voice-parse and on the eval endpoint alike.
 
   spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
 

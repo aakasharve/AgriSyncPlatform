@@ -8,9 +8,7 @@ description: |
   placeKind "otherPlace"; suggestedContext points at ऊस प्लॉट so the phone asks
   him to confirm the place instead of saving on द्राक्ष 1.
   placeKind / targetPlotName / suggestedContext are written by the SERVER
-  (PlaceSaidClassifier) on the /ai/voice-parse path. The eval endpoint
-  (AiEvalEndpoints) does not call it yet, so those checks fail there until it
-  does; placeSaid (the model's own report) is checked on both paths.
+  (PlaceSaidClassifier), on /ai/voice-parse and on the eval endpoint alike.
 
   spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.8)
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using ShramSafal.Application.UseCases.Logs.Content;
 
 namespace ShramSafal.Infrastructure.AI;
@@ -24,8 +25,15 @@ namespace ShramSafal.Infrastructure.AI;
 /// (for a task without words) anywhere in the transcript, leaves the task alone. With no transcript and no words there is nothing
 /// to judge and nothing is tagged.</para>
 /// </summary>
-internal static class DoneWorkPlannedTaskGuard
+internal static partial class DoneWorkPlannedTaskGuard
 {
+    /// <summary>The mark on an irrigation row this guard wrote from a misfiled planned task (CTO ruling M8).</summary>
+    public const string FromPlannedTaskKey = "fromSaidAsDoneTask";
+
+    // Water that is a spray's tank water, or that was measured out, is not "the crop was watered".
+    private static readonly string[] NotWateringWords =
+        ["फवार", "स्प्रे", "spray", "मिसळ", "औषध", "टाकी", "टाक्या", "टँक", "लिटर", "लीटर", "वापरल", "ड्रेंच"];
+
     public static void Apply(JsonObject root)
     {
         if (root["plannedTasks"] is not JsonArray planned || planned.Count == 0)
@@ -47,7 +55,79 @@ internal static class DoneWorkPlannedTaskGuard
                 task[PlannedWorkProjection.SaidAsDoneKey] = true;
             }
         }
+
+        WriteTheWateringHeDid(root, planned, transcript);
     }
+
+    /// <summary>
+    /// CTO ruling M8 (29 Nov), WATERING ONLY. Live, "नेहमीप्रमाणे पाणी दिलं" came back as the planned task "पाणी देणे" and no
+    /// irrigation row: the tag above stops the false reminder, but the watering he did was then on the record nowhere. When the
+    /// answer has NO irrigation row and a task tagged just now is about पाणी, ONE irrigation row is written from his own words:
+    /// no method, no hours, only <c>sourceText</c> (the task's own words, or the one transcript clause that says the water was
+    /// given) and a mark that the server wrote it. Narrow on purpose: nothing else is ever converted, water said with a spray or
+    /// in litres is left alone (that is tank water), and the tagged task itself stays as it is.
+    /// </summary>
+    private static void WriteTheWateringHeDid(JsonObject root, JsonArray planned, string transcript)
+    {
+        if (root["irrigation"] is JsonArray { Count: > 0 })
+        {
+            return;
+        }
+
+        foreach (var task in planned.OfType<JsonObject>())
+        {
+            if (!(task[PlannedWorkProjection.SaidAsDoneKey] is JsonValue tagged && tagged.TryGetValue<bool>(out var done) && done))
+            {
+                continue;
+            }
+
+            if (WateringWords(OwnWords(task), ReadString(task["title"]), transcript) is not { } words)
+            {
+                continue;
+            }
+
+            if (root["irrigation"] is not JsonArray irrigation)
+            {
+                irrigation = [];
+                root["irrigation"] = irrigation;
+            }
+
+            irrigation.Add(new JsonObject
+            {
+                ["sourceText"] = words,
+                [FromPlannedTaskKey] = true,
+            });
+            return;
+        }
+    }
+
+    /// <summary>His own words for a watering he did, or null when this task is not one. Exposed for the tests.</summary>
+    internal static string? WateringWords(string ownWords, string title, string transcript)
+    {
+        if (IsADoneWatering(ownWords))
+        {
+            return ownWords.Trim();
+        }
+
+        // The task has no words of its own (or they are not the watering): only a task whose TITLE is about water, and only
+        // when exactly one clause of what he said is a watering he did.
+        if (ownWords.Trim().Length > 0 || !title.Contains("पाणी", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var clauses = Clause().Split(transcript).Select(c => c.Trim()).Where(IsADoneWatering).ToList();
+        return clauses.Count == 1 ? clauses[0] : null;
+    }
+
+    private static bool IsADoneWatering(string words) =>
+        words.Contains("पाणी", StringComparison.Ordinal)
+        && FutureTenseActivityGuard.SaysDone(words)
+        && !FutureTenseActivityGuard.SaysStillToDo(words)
+        && !NotWateringWords.Any(w => words.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    [GeneratedRegex(@"[,;।.!?\n]+|\s+(?:आणि|व|अन्)\s+")]
+    private static partial Regex Clause();
 
     /// <summary>Exposed for the tests: the rule on a task's own words, its due hint, and the whole transcript.</summary>
     internal static bool IsSaidAsDone(string ownWords, string dueHint, string transcript)

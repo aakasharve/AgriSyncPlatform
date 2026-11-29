@@ -9,21 +9,24 @@ namespace ShramSafal.Infrastructure.AI;
 /// <c>1200</c> with the note "(३ गडी x ४०० रुपये)" and no wage on the labour row; "दोन टाक्या मारल्या, एक टाकी चारशे लिटरची" came back
 /// as <c>carrierVolume: 800</c>. Both are the model's own multiplication, stored as if he had said them.
 ///
-/// <para><b>1. A wage said per person lives on the labour row.</b> An expense row whose own words carry a per-person word
-/// ("प्रत्येकी", "एकाला", "माणशी") and exactly one said number, next to exactly one labour row, is the workers' wage: that said number
-/// becomes the labour row's <c>wagePerPerson</c> (only when the row has none) and the expense row is removed, so the same wage is
-/// not on the record twice. Nothing is multiplied anywhere.</para>
+/// <para><b>1. A WAGE said per person lives on the labour row.</b> An expense row moves only when it reads as a wage (review
+/// round 1, H1): its own words carry a per-person word ("प्रत्येकी", "एकाला", "माणशी") and exactly one said amount, there is
+/// exactly one labour row, AND either the row names wages (मजुरी, पगार, हजेरी, "गड्यांना" ...) or its words are nothing but the bare
+/// "प्रत्येकी N रुपये दिले" with no other purpose word. "प्रत्येकी पन्नास रुपये चहाला दिले" is tea money: it stays an expense. A moved
+/// wage becomes the labour row's <c>wagePerPerson</c> and the expense row is removed, so the same wage is not on the record
+/// twice. Nothing is multiplied anywhere.</para>
 ///
 /// <para><b>2. A money amount or machine figure that was not said is removed.</b> The transcript's numbers are read by
 /// <see cref="SaidNumbers"/> (digits in either script, and number words). A money key (or a machine's hours / fuel) whose value is
 /// not among them is taken off the row and its name is written to the row's <c>unsaidRemoved</c> list, so a reader can tell "he
-/// said none" from "the server refused one". The row, his words and every said value stay. With no transcript there is nothing to
-/// check against and nothing is removed.</para>
+/// said none" from "the server refused one". A 0 in such a key is "not said" written as a number and is removed without a note.
+/// The row, his words and every said value stay. With no transcript there is nothing to check against and nothing is removed.</para>
 ///
-/// <para><b>3. Tank size and tank count stay apart.</b> A spray's <c>carrierVolume</c> that was not said but is exactly
-/// (said count) x (said size) is unfolded: <c>carrierVolume</c> becomes the size he said for one tank, <c>tankCount</c> the count,
-/// and <c>carrierVolumeBasis</c> "perTank". A carrier volume that cannot be explained that way is left as it is (this guard only
-/// undoes a multiplication it can prove).</para>
+/// <para><b>3. Tank size and tank count stay apart, and <c>carrierVolume</c> is only ever a TOTAL he stated (CTO ruling M1).</b>
+/// When he gives a size for one tank and how many tanks ("दोन टाक्या मारल्या, एक टाकी चारशे लिटरची") the row carries
+/// <c>tankVolume</c> 400, <c>tankUnit</c> "L", <c>tankCount</c> 2 and NO <c>carrierVolume</c>: 800 is nobody's word. A tank count
+/// is only a number he said right next to a tank word (टाकी, टाक्या, ड्रम, पंप; review H5); a <c>tankCount</c> that is not is
+/// removed. A carrier volume that cannot be explained as (said tank count) x (said size) is left as it is.</para>
 /// </summary>
 internal static class SaidAmountGuard
 {
@@ -37,11 +40,27 @@ internal static class SaidAmountGuard
         ("inputs", ["cost", "totalCost", "price", "unitPrice"]),
     ];
 
-    private static readonly string[] PerPersonWords =
+    // Whole words only: "each" must not match inside another word.
+    private static readonly HashSet<string> PerPersonWords = new(StringComparer.Ordinal)
+    {
+        "प्रत्येकी", "प्रत्येकाला", "प्रत्येकास", "प्रत्येकीला", "एकाला", "एकीला", "माणशी", "दरडोई", "डोक्याला", "each",
+    };
+
+    // A row that names wages in its reason, notes or words.
+    private static readonly string[] WageWords =
     [
-        "प्रत्येकी", "प्रत्येकाला", "प्रत्येकास", "प्रत्येकीला", "एकाला", "एकीला", "माणशी", "दरडोई", "डोक्याला",
-        "per person", "per head", "each",
+        "मजुरी", "मजूरी", "पगार", "हजेरी", "रोजंदारी", "गड्यांना", "गड्याला", "बायकांना", "बाईला", "मजुरांना", "मजुराला",
+        "माणसांना", "कामगारांना", "लोकांना", "wage", "salary", "labour", "labor",
     ];
+
+    // The words a bare wage sentence is made of besides the per-person word and the number: "प्रत्येकी चारशे रुपये दिले".
+    private static readonly HashSet<string> BareWageWords = new(StringComparer.Ordinal)
+    {
+        "रुपये", "रुपया", "रुपए", "रु", "rs", "rupees", "दिले", "दिलं", "दिला", "दिली", "दिलेत", "आज", "त्यांना", "रोज", "रोजचे",
+        "paid", "gave",
+    };
+
+    private static readonly string[] TankWords = ["टाक", "टँक", "टॅंक", "ड्रम", "पंप", "tank", "drum"];
 
     private static readonly string[] LitreWords = ["लिटर", "लीटर", "litre", "liter", "ltr"];
 
@@ -56,7 +75,26 @@ internal static class SaidAmountGuard
         var said = SaidNumbers.In(transcript);
         MoveWageSaidPerPerson(root, said);
         RemoveUnsaid(root, said);
-        UnfoldTanks(root, said, transcript);
+        KeepTanksApart(root, said, transcript);
+    }
+
+    /// <summary>Does this expense row read as the workers' wage, said per person? Exposed for the tests.</summary>
+    internal static bool ReadsAsWagePerPerson(string words, string reasonAndNotes)
+    {
+        var tokens = SaidNumbers.Tokens(words);
+        if (!tokens.Any(PerPersonWords.Contains))
+        {
+            return false;
+        }
+
+        var all = (words + " " + reasonAndNotes).ToLowerInvariant();
+        if (WageWords.Any(w => all.Contains(w, StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        // No wage word: only the bare sentence counts, with no other purpose word in it ("चहाला", "दवाखान्यात").
+        return tokens.All(t => PerPersonWords.Contains(t) || BareWageWords.Contains(t) || SaidNumbers.ValueOf(t) is not null);
     }
 
     private static void MoveWageSaidPerPerson(JsonObject root, HashSet<decimal> said)
@@ -82,7 +120,8 @@ internal static class SaidAmountGuard
             }
 
             var words = Text(expense["sourceText"]);
-            if (words.Length == 0 || !PerPersonWords.Any(w => words.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            // The reason counts only when it is not a purpose of its own; the model's "(३ गडी x ४०० रुपये)" note says nothing.
+            if (words.Length == 0 || !ReadsAsWagePerPerson(words, Text(expense["reason"]) + " " + Text(expense["category"])))
             {
                 continue;
             }
@@ -95,6 +134,7 @@ internal static class SaidAmountGuard
             }
 
             var wage = amounts[0];
+
             // A wage already on the row counts only when he said that number; a multiplied one is replaced by the said one.
             var existing = Number(row["wagePerPerson"]);
             if (existing is null || !SaidNumbers.Holds(said, existing.Value))
@@ -129,14 +169,15 @@ internal static class SaidAmountGuard
                         continue;
                     }
 
-                    if (row[key] is null)
+                    if (row[key] is null || Number(row[key]) is 0m)
                     {
-                        // A null is "not said" written the wrong way: the phone reads these as optional numbers, which reject null.
+                        // A null or a 0 is "not said" written the wrong way (the phone reads these as optional numbers, which
+                        // reject null, and a 0 rupee cost is nobody's statement).
                         row.Remove(key);
                         continue;
                     }
 
-                    if (Number(row[key]) is { } value && value != 0m && !SaidNumbers.Holds(said, value))
+                    if (Number(row[key]) is { } value && !SaidNumbers.Holds(said, value))
                     {
                         row.Remove(key);
                         NoteRemoved(row, key);
@@ -146,48 +187,83 @@ internal static class SaidAmountGuard
         }
     }
 
-    private static void UnfoldTanks(JsonObject root, HashSet<decimal> said, string transcript)
+    private static void KeepTanksApart(JsonObject root, HashSet<decimal> said, string transcript)
     {
         if (root["inputs"] is not JsonArray inputs)
         {
             return;
         }
 
+        var tankCounts = TankCountsSaid(transcript);
         foreach (var row in inputs.OfType<JsonObject>())
         {
-            if (Number(row["carrierVolume"]) is not { } volume || volume <= 0m || SaidNumbers.Holds(said, volume) ||
-                Number(row["tankCount"]) is not null)
+            // A tank count is a number he said next to a tank word, or it is nothing.
+            if (row.ContainsKey("tankCount") && (Number(row["tankCount"]) is not { } count || !tankCounts.Contains(count)))
             {
-                continue;
+                row.Remove("tankCount");
+                NoteRemoved(row, "tankCount");
             }
 
-            if (TankSplit(said, volume, transcript) is not { } split)
+            // An older answer shape: carrierVolume holding a product the model worked out. Unfold it, when it can be proven.
+            if (Number(row["carrierVolume"]) is { } volume && volume > 0m && !SaidNumbers.Holds(said, volume)
+                && TankSplit(said, tankCounts, volume, transcript) is { } split)
             {
-                continue;
+                row["tankVolume"] = split.Size;
+                row["tankCount"] = split.Count;
+                if (Text(row["carrierUnit"]) is { Length: > 0 } unit)
+                {
+                    row["tankUnit"] = unit;
+                }
+
+                row.Remove("carrierVolume");
+                row.Remove("carrierUnit");
             }
 
-            row["carrierVolume"] = split.Size;
-            row["tankCount"] = split.Count;
-            row["carrierVolumeBasis"] = "perTank";
+            // carrierVolume next to a tank size and count that multiply to it is the same worked-out total: it goes.
+            if (Number(row["carrierVolume"]) is { } total && Number(row["tankVolume"]) is { } size && Number(row["tankCount"]) is { } tanks
+                && size * tanks == total && !SaidNumbers.Holds(said, total))
+            {
+                row.Remove("carrierVolume");
+                if (Text(row["tankUnit"]).Length == 0 && Text(row["carrierUnit"]) is { Length: > 0 } unit)
+                {
+                    row["tankUnit"] = unit;
+                }
+
+                row.Remove("carrierUnit");
+            }
+
+            row.Remove("carrierVolumeBasis");
         }
     }
 
+    /// <summary>The whole numbers (2 and up) he said right before a tank word: "दोन टाक्या", "3 ड्रम". Exposed for the tests.</summary>
+    internal static HashSet<decimal> TankCountsSaid(string transcript)
+    {
+        var counts = new HashSet<decimal>();
+        var tokens = SaidNumbers.Tokens(transcript);
+        for (var i = 0; i + 1 < tokens.Count; i++)
+        {
+            if (SaidNumbers.ValueOf(tokens[i]) is { } n && n >= 2m && n <= 50m && n == decimal.Truncate(n)
+                && TankWords.Any(w => tokens[i + 1].StartsWith(w, StringComparison.Ordinal)))
+            {
+                counts.Add(n);
+            }
+        }
+
+        return counts;
+    }
+
     /// <summary>
-    /// The one way <paramref name="volume"/> is (a said whole count) x (a said size). Null when there is none, or more than one
-    /// that the transcript's own litre word does not settle.
+    /// The one way <paramref name="volume"/> is (a tank count he said) x (a size he said). Null when there is none, or more than
+    /// one that the transcript's own litre word does not settle.
     /// </summary>
-    internal static (decimal Count, decimal Size)? TankSplit(HashSet<decimal> said, decimal volume, string transcript)
+    internal static (decimal Count, decimal Size)? TankSplit(HashSet<decimal> said, HashSet<decimal> tankCounts, decimal volume, string transcript)
     {
         var splits = new List<(decimal Count, decimal Size)>();
-        foreach (var count in said)
+        foreach (var count in tankCounts)
         {
-            if (count < 2m || count > 50m || count != decimal.Truncate(count))
-            {
-                continue;
-            }
-
             var size = volume / count;
-            if (size > count && said.Contains(size) && count * size == volume)
+            if (said.Contains(size) && count * size == volume)
             {
                 splits.Add((count, size));
             }

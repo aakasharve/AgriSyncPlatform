@@ -344,28 +344,48 @@ public sealed class SortingAnswerGuardTests
             Assert.Equal("object", item.GetProperty("type").GetString());
             // OPEN rows: a field the prompt asks for (mixId, carrierVolume, sourceText...) is never dropped for want of a name here.
             Assert.True(item.GetProperty("additionalProperties").GetBoolean());
-            // Audit 29 Nov (lane L1.1): a row MAY name keys (so the model stops inventing a new name per call), but it never
-            // REQUIRES one: a named key is what to call a thing he said, not an order to produce it.
+            Assert.False(item.TryGetProperty("properties", out _));
             Assert.False(item.TryGetProperty("required", out _));
         }
+    }
 
-        // The rows that had no shape anywhere now name the contract's keys.
-        static string[] Named(JsonElement props, string bucket) =>
-            props.GetProperty(bucket).GetProperty("items").GetProperty("properties").EnumerateObject().Select(p => p.Name).ToArray();
+    /// <summary>
+    /// REGRESSION, found live on 29 Nov 2026 with Gemini 3.5 Flash-Lite (commit 50488dd2d on the test server): listing
+    /// <c>properties</c> on a row makes Gemini emit ONLY those properties, even with <c>additionalProperties: true</c>. The
+    /// machinery / expense / labour / planned-task rows had named a few keys (type, reason, wagePerPerson, placeSaid ...) so the
+    /// model would stop inventing key names. The live answers then lost everything else: the founder's sentence came back as
+    /// cropActivities <c>[{}]</c>, irrigation <c>[{}]</c>, inputs <c>[{"placeSaid":"द्राक्षात"}]</c> (no title, productName,
+    /// rawProductName, method, sourceText, mixId or carrierVolume), the sugarcane row was gone, and a two-product mix was two
+    /// empty rows. On the commit before (open rows, no property list) every key came through. So: no row, in any bucket, may
+    /// carry a property list, an enum or a required list. Key names come from the prompt and RowKeyCanonicalGuard only.
+    /// </summary>
+    [Fact]
+    public void TheResponseSchema_NamesNoKeyOnAnyRow_BecauseGeminiThenWritesOnlyTheNamedKeys()
+    {
+        var schema = StructurerResponseSchema.Json;
+        var properties = schema.GetProperty("properties");
 
+        // The skeleton, and nothing more: three top-level scalars and the eight row buckets.
         Assert.Equal(
-            ["type", "implement", "ownership", "hoursUsed", "fuelQuantity", "fuelUnit", "rentalCost", "fuelCost", "sourceText", "placeSaid"],
-            Named(properties, "machinery"));
-        Assert.Equal(["reason", "totalAmount", "sourceText", "placeSaid"], Named(properties, "activityExpenses"));
-        Assert.Equal(["wagePerPerson", "placeSaid"], Named(properties, "labour"));
-        Assert.Equal(["title", "dueHint", "sourceText"], Named(properties, "plannedTasks"));
-        Assert.Equal(["placeSaid"], Named(properties, "inputs"));
-        Assert.Equal(
-            ["tractor", "blower", "sprayer", "drone", "rotavator", "tiller", "harvester", "other"],
-            properties.GetProperty("machinery").GetProperty("items").GetProperty("properties").GetProperty("type")
-                .GetProperty("enum").EnumerateArray().Select(e => e.GetString()!).ToArray());
-        // A note is not work done at a place, and a plan has none yet: no placeSaid there.
-        Assert.False(properties.GetProperty("observations").GetProperty("items").TryGetProperty("properties", out _));
+            ["dayOutcome", "summary", "confidence", "cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses", "observations", "plannedTasks"],
+            properties.EnumerateObject().Select(p => p.Name).ToArray());
+
+        foreach (var bucket in properties.EnumerateObject().Where(p => p.Value.GetProperty("type").GetString() == "array"))
+        {
+            var item = bucket.Value.GetProperty("items");
+            Assert.Equal(
+                ["type", "additionalProperties"],
+                item.EnumerateObject().Select(p => p.Name).ToArray());
+            Assert.Equal("object", item.GetProperty("type").GetString());
+            Assert.True(item.GetProperty("additionalProperties").GetBoolean());
+        }
+
+        // The words that were named on rows for one commit are nowhere in the schema now.
+        var raw = schema.GetRawText();
+        foreach (var key in new[] { "placeSaid", "wagePerPerson", "hoursUsed", "totalAmount", "implement", "rentalCost", "tractor", "sourceText", "dueHint" })
+        {
+            Assert.DoesNotContain(key, raw, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

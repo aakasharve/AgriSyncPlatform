@@ -51,6 +51,8 @@ internal static class MarathiPromptData
             ["thinning"] = ["छाटणी", "विरळणी"],
             ["petal"] = ["पाकळी", "पाकळ्या"],
             ["ploughing"] = ["नांगरणी", "नांगरून", "नांगर", "नांगरले"],
+            // A bare "पंप" is in NEITHER group on purpose (CTO ruling M7, 29 Nov): with फवारणी / औषध it is the spray pump, with
+            // पाणी / मोटर it is the water motor. The prompt's machinery rule tells the model to read it from the sentence.
             ["motor"] = ["मोटर", "मोटरपंप", "पाण्याचा पंप"],
             ["broken"] = ["खराब", "बंद पडली", "बंद झाली", "चालू नाही"]
         };
@@ -137,7 +139,7 @@ internal static class MarathiPromptData
         """,
         """
         Input: "चार जणांनी नांगरून घेतले. खत दिलं. मोटर खराब असल्यामुळे पाणी देता आले नाही. पानांवर काळे डाग दिसतायत."
-        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"नांगरणी","workTypes":["Tillage"],"sourceText":"नांगरून घेतले"}],"labour":[{"type":"HIRED","count":4,"activity":"tillage","sourceText":"चार जणांनी नांगरून घेतले"}],"inputs":[{"productName":"खत","type":"fertilizer","method":"Soil","sourceText":"खत दिलं"}],"disturbance":{"scope":"PARTIAL","group":"equipment","reason":"motor_failure","severity":"HIGH","blockedSegments":["irrigation"],"note":"मोटर खराब असल्यामुळे पाणी देता आले नाही"},"observations":[{"noteType":"issue","textRaw":"मोटर खराब असल्यामुळे पाणी देता आले नाही","severity":"important"},{"noteType":"issue","textRaw":"पानांवर काळे डाग दिसतायत","severity":"important"}],"confidence":0.93}
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"नांगरणी","workTypes":["Tillage"],"sourceText":"नांगरून घेतले"}],"labour":[{"type":"HIRED","count":4,"activity":"tillage","sourceText":"चार जणांनी नांगरून घेतले"}],"inputs":[{"productName":"खत","type":"fertilizer","sourceText":"खत दिलं"}],"disturbance":{"scope":"PARTIAL","group":"equipment","reason":"motor_failure","severity":"HIGH","blockedSegments":["irrigation"],"note":"मोटर खराब असल्यामुळे पाणी देता आले नाही"},"observations":[{"noteType":"issue","textRaw":"मोटर खराब असल्यामुळे पाणी देता आले नाही","severity":"important"},{"noteType":"issue","textRaw":"पानांवर काळे डाग दिसतायत","severity":"important"}],"confidence":0.93}
         """,
 
         // =====================================================================
@@ -217,7 +219,7 @@ internal static class MarathiPromptData
         // tank volume not spoken → doseBasis=NOT_MENTIONED, no totalMl key.
         """
         Input: "इथरेल ४ मिली प्रति लिटर वापरलं. टँकचं पाणी किती ते सांगितलं नाही."
-        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Ethrel","rawProductName":"इथरेल","type":"other","method":"Spray","dosePerLitre":4,"doseUnit":"ml","doseBasis":"NOT_MENTIONED","sourceText":"इथरेल ४ मिली प्रति लिटर"}],"confidence":0.91}
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Ethrel","rawProductName":"इथरेल","type":"other","dosePerLitre":4,"doseUnit":"ml","doseBasis":"NOT_MENTIONED","sourceText":"इथरेल ४ मिली प्रति लिटर"}],"confidence":0.91}
         """,
 
         // S3-NEGATIVE (contrast): Even if carrier volume seems implied by context
@@ -450,17 +452,18 @@ internal static class MarathiPromptData
         """,
 
         // TRACTOR SPRAY + TANKS: the product is an inputs row AND the tractor is a machinery row.
-        // Tank size and tank count stay apart (500 and 3 — never 1500). No hours, fuel or cost: none said.
+        // Tank size and tank count stay apart: tankVolume 500 + tankCount 3, and NO carrierVolume (1500 is nobody's word;
+        // carrierVolume is only a total he said himself). No hours, fuel or cost: none said.
         """
         Input: "आज ट्रॅक्टरने बाविस्टीन फवारलं, तीन टाक्या मारल्या, एक टाकी पाचशे लिटरची."
-        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","carrierMedium":"water","carrierVolume":500,"carrierUnit":"L","tankCount":3,"sourceText":"बाविस्टीन फवारलं, तीन टाक्या मारल्या, एक टाकी पाचशे लिटरची"}],"machinery":[{"type":"tractor","sourceText":"ट्रॅक्टरने"}],"plannedTasks":[],"confidence":0.94}
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","carrierMedium":"water","tankVolume":500,"tankUnit":"L","tankCount":3,"sourceText":"बाविस्टीन फवारलं, तीन टाक्या मारल्या, एक टाकी पाचशे लिटरची"}],"machinery":[{"type":"tractor","sourceText":"ट्रॅक्टरने"}],"plannedTasks":[],"confidence":0.94}
         """,
 
         // HAND PUMP + WAGE PER PERSON: the pump is machinery (sprayer / hand pump). The wage he
         // said for ONE person is wagePerPerson on the labour row. No total, no expense row.
         """
         Input: "आज पाठीवरच्या पंपाने फवारणी केली, दोन गडी होते, प्रत्येकी तीनशे रुपये दिले."
-        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"फवारणी","workTypes":["Spraying"],"sourceText":"पाठीवरच्या पंपाने फवारणी केली"}],"labour":[{"type":"HIRED","count":2,"gender":"male","wagePerPerson":300,"sourceText":"दोन गडी होते, प्रत्येकी तीनशे रुपये दिले"}],"machinery":[{"type":"sprayer","implement":"hand pump","sourceText":"पाठीवरच्या पंपाने"}],"activityExpenses":[],"plannedTasks":[],"confidence":0.93}
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"फवारणी","workTypes":["Spraying"],"sourceText":"पाठीवरच्या पंपाने फवारणी केली"}],"labour":[{"type":"HIRED","count":2,"wagePerPerson":300,"sourceText":"दोन गडी होते, प्रत्येकी तीनशे रुपये दिले"}],"machinery":[{"type":"sprayer","implement":"hand pump","sourceText":"पाठीवरच्या पंपाने"}],"activityExpenses":[],"plannedTasks":[],"confidence":0.93}
         """,
 
         // BLOWER ON A TRACTOR, HOURS AND DIESEL: one machinery row with what he said. Diesel

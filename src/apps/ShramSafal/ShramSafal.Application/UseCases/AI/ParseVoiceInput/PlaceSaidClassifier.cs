@@ -20,11 +20,14 @@ namespace ShramSafal.Application.UseCases.AI.ParseVoiceInput;
 /// <item><c>otherPlace</c> - the words name a crop or plot OUTSIDE the choice. When that is exactly one plot of the farm (one
 /// plot named, or a crop with a single plot), its name is written to the row's existing <c>targetPlotName</c>.</item>
 /// <item><c>allWord</c> - "सगळ्या / सगळीकडे / सर्व प्लॉट / तिन्ही" while the choice is only part of the plots those words could mean.</item>
-/// <item><c>unclear</c> - place words that match nothing on the farm, or that point both inside and outside the choice.</item>
+/// <item><c>unclear</c> - place words that point both inside and outside the choice, or name more plots than this reading can
+/// tell apart ("द्राक्ष 1 आणि 2 मध्ये").</item>
 /// </list>
 ///
 /// <para><b>What it never does.</b> It never moves a row, never drops one, never changes a quantity (P7), and never invents a
-/// place: <c>placeSaid</c> is only ever words found in the transcript (the model's <c>placeSaid</c> is removed when it is not),
+/// place: <c>placeSaid</c> is only ever CROP, PLOT or ALL words found in the transcript. The model's <c>placeSaid</c> is removed
+/// when it is not in the transcript, and also when it names no crop, no plot and no all-word (live, 29 Nov, the model wrote work
+/// words there: "आज पाणी दिलं", "खुरपणीला", "तीन गडी होते"): such a row gets no <c>placeSaid</c> and no <c>placeKind</c>,
 /// and <c>placeKind</c> / <c>targetPlotName</c> are the server's reading of them, kept beside his words (P8) until he confirms on
 /// the phone. Every key is optional; an older phone ignores them (P11).</para>
 ///
@@ -93,6 +96,7 @@ public static partial class PlaceSaidClassifier
         var clauses = ClauseSplit().Split(transcript ?? string.Empty).Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
         var workRows = 0;
         var otherPlots = new List<Plot?>();
+        var otherRows = new List<Found?>();
         var changed = false;
 
         foreach (var bucket in WorkBuckets)
@@ -119,16 +123,36 @@ public static partial class PlaceSaidClassifier
                     changed = true;
                 }
 
-                Found found;
-                if (said.Length > 0)
+                var found = said.Length > 0 ? farm.Find(said, strictAllWord: false) : null;
+                if (found is { Any: true })
                 {
-                    found = farm.Find(said, strictAllWord: false);
+                    // His place words, and only those: work words the model copied along with them are cut away.
+                    if (found.HasOtherWords)
+                    {
+                        row[PlaceSaidKey] = string.Join(" ", found.Words);
+                        changed = true;
+                    }
                 }
                 else
                 {
+                    // The model reported no place, or words that name no crop, no plot and no "all" ("आज पाणी दिलं", "खुरपणीला",
+                    // "तीन गडी होते" came back live as placeSaid). Work words are not a place: the key goes, and the row's own words
+                    // are read instead.
+                    if (said.Length > 0)
+                    {
+                        row.Remove(PlaceSaidKey);
+                        changed = true;
+                    }
+
                     found = farm.Find(OwnWordsWithClause(Text(row["sourceText"]), clauses), strictAllWord: true);
                     if (!found.Any)
                     {
+                        // No crop, no plot, no all-word: no placeSaid and no placeKind. The row belongs to the choice, as before.
+                        if (row.Remove(PlaceKindKey))
+                        {
+                            changed = true;
+                        }
+
                         continue;
                     }
 
@@ -146,24 +170,47 @@ public static partial class PlaceSaidClassifier
                 if (done)
                 {
                     otherPlots.Add(kind == OtherPlace ? plot : null);
+                    otherRows.Add(kind == OtherPlace ? found : null);
                 }
             }
         }
 
-        // A recording that is ONLY about one other plot: point the phone at that plot instead of saving on the chosen one.
-        if (workRows > 0 && otherPlots.Count == workRows && otherPlots.All(p => p is not null)
-            && otherPlots.Select(p => p!.Id).Distinct(StringComparer.Ordinal).Count() == 1
-            && otherPlots[0]!.Id.Length > 0
-            && root["suggestedContext"] is null)
+        // A recording that is ONLY about another place must never be saved silently on the chosen plot (review round 1, H3).
+        // Today's phone reads no placeKind. The one signal it honours is suggestedContext with BOTH a cropId and a plotId
+        // (useVoiceAutoSave.ts `movesThePlot`): it then does not auto-save and opens "तपासा आणि जतन करा" with that place shown, for
+        // him to confirm or change. So when every done-work row is otherPlace, that signal is ALWAYS set:
+        //   - they all resolve to one plot: that plot (reason "otherPlaceSaid");
+        //   - the other crop has two or more plots: that crop and its first plot, as a starting point he must confirm
+        //     (reason "otherPlaceSaid:choosePlot"); the rows themselves carry NO targetPlotName, nothing is decided for him;
+        //   - the crop is not on this farm: the chosen place itself (reason "otherPlaceSaid:notOnFarm"), only to stop the
+        //     silent save.
+        if (workRows > 0 && otherRows.Count == workRows && otherRows.All(f => f is not null) && root["suggestedContext"] is null)
         {
-            var plot = otherPlots[0]!;
-            root["suggestedContext"] = new JsonObject
+            Plot? plot;
+            string reason;
+            if (otherPlots.All(p => p is not null) && otherPlots.Select(p => p!.Id).Distinct(StringComparer.Ordinal).Count() == 1)
             {
-                ["cropId"] = plot.CropId,
-                ["plotId"] = plot.Id,
-                ["reason"] = "otherPlaceSaid",
-            };
-            changed = true;
+                (plot, reason) = (otherPlots[0], "otherPlaceSaid");
+            }
+            else if (otherRows.Select(f => f!.Plots.FirstOrDefault() ?? f.Crops.SelectMany(c => c.Plots).FirstOrDefault()).FirstOrDefault(p => p is not null) is { } first)
+            {
+                (plot, reason) = (first, "otherPlaceSaid:choosePlot");
+            }
+            else
+            {
+                (plot, reason) = (farm.FirstChosenPlot, "otherPlaceSaid:notOnFarm");
+            }
+
+            if (plot is { Id.Length: > 0, CropId.Length: > 0 })
+            {
+                root["suggestedContext"] = new JsonObject
+                {
+                    ["cropId"] = plot.CropId,
+                    ["plotId"] = plot.Id,
+                    ["reason"] = reason,
+                };
+                changed = true;
+            }
         }
 
         return changed ? root.ToJsonString() : json;
@@ -223,6 +270,9 @@ public static partial class PlaceSaidClassifier
         public bool All { get; set; }
         public int? AllCount { get; set; }
         public bool StrayNumber { get; set; }
+
+        /// <summary>The text held words that are neither a place nor a small word that goes with one ("द्राक्षात फवारलं").</summary>
+        public bool HasOtherWords { get; set; }
         public List<string> Words { get; } = [];
 
         public bool Any => Crops.Count > 0 || OffListCropKeys.Count > 0 || Plots.Count > 0 || All;
@@ -231,6 +281,13 @@ public static partial class PlaceSaidClassifier
     private sealed class Farm
     {
         private static readonly HashSet<string> Joiners = new(StringComparer.Ordinal) { "आणि", "व", "अन्", "and" };
+
+        // Small words that stand beside a place word without being work words ("द्राक्ष 2 मध्ये", "उसाला पण", "सगळ्या प्लॉटवर").
+        private static readonly HashSet<string> Fillers =
+            new[] { "मध्ये", "मधे", "वर", "पण", "सुद्धा", "ला", "नंबर", "च", "in", "on" }.Select(Normalize).ToHashSet(StringComparer.Ordinal);
+
+        private static readonly string[] PlaceNouns =
+            new[] { "प्लॉट", "प्लाट", "बाग", "शेत", "वावर", "ठिकाणी", "plot" }.Select(Normalize).ToArray();
 
         private readonly List<Crop> _crops;
         private readonly List<Plot> _plots;
@@ -244,6 +301,8 @@ public static partial class PlaceSaidClassifier
         }
 
         public bool HasChoice => _chosenKeys.Count > 0;
+
+        public Plot? FirstChosenPlot => _plots.FirstOrDefault(p => p.IsChosen);
 
         public static Farm From(VoiceParseContext context)
         {
@@ -365,13 +424,22 @@ public static partial class PlaceSaidClassifier
             {
                 for (var i = 0; i < tokens.Length; i++)
                 {
-                    if (!used[i] && AllWords.Contains(tokens[i]))
+                    if (used[i] || !AllWords.Contains(tokens[i]))
                     {
-                        found.All = true;
-                        found.AllCount ??= CollectiveCount(tokens[i]);
+                        continue;
                     }
+
+                    found.All = true;
+                    found.AllCount ??= CollectiveCount(tokens[i]);
+
+                    // "सगळ्या प्लॉटवर": the place noun belongs to the all-word.
+                    var length = i + 1 < tokens.Length && !used[i + 1] && PlaceNouns.Any(n => tokens[i + 1].StartsWith(n, StringComparison.Ordinal)) ? 2 : 1;
+                    Mark(used, spans, i, length);
                 }
             }
+
+            found.HasOtherWords = found.Any && tokens.Where((t, i) => !used[i]).Any(t =>
+                !Joiners.Contains(t) && !Fillers.Contains(t) && !IsNumber(t) && !PlaceNouns.Any(n => t.StartsWith(n, StringComparison.Ordinal)));
 
             foreach (var (start, length) in spans.OrderBy(s => s.Start))
             {
@@ -490,6 +558,13 @@ public static partial class PlaceSaidClassifier
                     match = !used[start + k] && (token == name[k] || last && !name[k].All(char.IsDigit) && IsFormOf(token, name[k]));
                 }
 
+                // "द्राक्ष एक एकर": the number is an area, not plot number one.
+                var after = start + name.Length;
+                if (match && name[^1].All(char.IsDigit) && after < tokens.Length && UnitWords.Any(u => tokens[after].StartsWith(u, StringComparison.Ordinal)))
+                {
+                    match = false;
+                }
+
                 if (match)
                 {
                     return start;
@@ -517,9 +592,13 @@ public static partial class PlaceSaidClassifier
         var tokens = NameTokens(name);
         foreach (var token in tokens)
         {
-            if (GroupOfToken(token) is var group and >= 0)
+            for (var g = 0; g < CropStems.Length; g++)
             {
-                return group;
+                if (CropStems[g].Any(stem => IsFormOf(token, stem)
+                                             || stem.Length > 0 && token.StartsWith(stem, StringComparison.Ordinal) && NameEndings.Contains(token[stem.Length..])))
+                {
+                    return g;
+                }
             }
         }
 
@@ -634,14 +713,24 @@ public static partial class PlaceSaidClassifier
         ["five"] = "5",
     };
 
-    // The endings a crop or plot word takes when it is the PLACE of the work ("-ला", "-ात", "-ाच्या", "-मध्ये" ...). The
-    // instrumental "-ने" is left out on purpose: "उसने" is a different word, and "with X" is not "at X".
+    // The endings a crop or plot word takes when it is the PLACE of the work ("-ला", "-ात", "-वर", "-मध्ये" ...). Left out on
+    // purpose (review round 1, M2): the instrumental "-ने" ("उसने" is a different word, and "with X" is not "at X"); the genitive
+    // "-चा / -ची / -चे / -चं / -च्या", which makes the crop word a PRODUCT or an owner ("लिंबाचा अर्क", "उसाचं पाचट") and never a
+    // place; and the plural "-े / -ं" ("तुरे" is not the crop तूर).
     private static readonly HashSet<string> CaseEndings = new[]
     {
-        "", "ला", "त", "ात", "ाला", "चे", "ची", "चा", "चं", "च्या", "ाचे", "ाची", "ाचा", "ाचं", "ाच्या", "वर", "ावर",
-        "मध्ये", "ामध्ये", "मधे", "ामधे", "कडे", "ाकडे", "साठी", "ासाठी", "ांना", "ांत", "ांमध्ये", "ांचे", "ांची", "ांचा",
-        "ांचं", "ांच्या", "ांवर", "ांसाठी", "ातील", "ातलं", "ातला", "ातली", "तील", "तलं", "े", "ं", "s",
+        "", "ला", "त", "ात", "ाला", "वर", "ावर", "मध्ये", "ामध्ये", "मधे", "ामधे", "कडे", "ाकडे", "साठी", "ासाठी",
+        "ांना", "ांत", "ांमध्ये", "ांवर", "ांसाठी", "ातील", "ातलं", "ातला", "ातली", "तील", "तलं",
     }.Select(Normalize).ToHashSet(StringComparer.Ordinal);
+
+    // The plural endings a crop's NAME in the farm's own list may carry ("Grapes", "द्राक्षे"). For reading a name only.
+    private static readonly HashSet<string> NameEndings =
+        new[] { "े", "ं", "s", "es" }.Select(Normalize).ToHashSet(StringComparer.Ordinal);
+
+    // After a plot's number these make it a quantity, not a plot: "द्राक्ष एक एकर", "2 लिटर".
+    private static readonly string[] UnitWords =
+        new[] { "एकर", "गुंठ", "लिटर", "लीटर", "किलो", "ग्रॅम", "ग्राम", "मिली", "तास", "टाक", "पोत", "बॅग", "रुपय", "गडी", "बायका", "माणस", "मजूर", "जण", "ओळ" }
+            .Select(Normalize).ToArray();
 
     // The crops of the pilot region, each with the words a farmer or the phone uses for it: the English name the crop list may
     // carry, the Marathi name, and its oblique stem ("कांदा" becomes "कांद्या-ला"). One group = one crop.

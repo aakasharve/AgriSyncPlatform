@@ -167,11 +167,13 @@ public sealed class Audit29NovAiSortTests
     {
         var root = Normalize(T4Raw, T4Words);
 
+        // CTO ruling M1: a per-tank size and a count are tankVolume + tankCount; carrierVolume is only a total he stated.
         var spray = Row(root, "inputs");
-        Assert.Equal(400m, spray["carrierVolume"]!.GetValue<decimal>());
+        Assert.Equal(400m, spray["tankVolume"]!.GetValue<decimal>());
         Assert.Equal(2m, spray["tankCount"]!.GetValue<decimal>());
-        Assert.Equal("perTank", spray["carrierVolumeBasis"]!.GetValue<string>());
-        Assert.Equal("L", spray["carrierUnit"]!.GetValue<string>());
+        Assert.Equal("L", spray["tankUnit"]!.GetValue<string>());
+        Assert.False(spray.ContainsKey("carrierVolume"));
+        Assert.False(spray.ContainsKey("carrierVolumeBasis"));
         Assert.DoesNotContain("800", root.ToJsonString(), StringComparison.Ordinal);
         Assert.Empty(root["irrigation"]!.AsArray());
     }
@@ -268,52 +270,8 @@ public sealed class Audit29NovAiSortTests
         Assert.False(expense.ContainsKey(amountKey));
     }
 
-    [Fact]
-    public void The_canonical_key_wins_when_the_model_wrote_both()
-    {
-        var root = Normalize(
-            """{"dayOutcome":"WORK_RECORDED","machinery":[{"type":"blower","equipment":"Tractor","hoursUsed":2,"hours":5,"sourceText":"ब्लोअर दोन तास चालला"}]}""",
-            "आज ब्लोअर दोन तास चालला");
-
-        var machine = Row(root, "machinery");
-        Assert.Equal("blower", machine["type"]!.GetValue<string>());
-        Assert.Equal(2m, machine["hoursUsed"]!.GetValue<decimal>());
-        Assert.False(machine.ContainsKey("equipment"));
-        Assert.False(machine.ContainsKey("hours"));
-    }
-
-    [Theory]
-    [InlineData("Hand pump", "sprayer", "hand pump")]
-    [InlineData("हातपंप", "sprayer", "hand pump")]
-    [InlineData("Sprayer", "sprayer", null)]
-    [InlineData("ब्लोअर", "blower", null)]
-    [InlineData("Drone", "drone", null)]
-    [InlineData("रोटाव्हेटर", "rotavator", null)]
-    [InlineData("Power Tiller", "tiller", null)]
-    [InlineData("Harvester", "harvester", null)]
-    [InlineData("पॉवर वीडर", "other", "पॉवर वीडर")]
-    [InlineData("unknown", "other", null)]
-    public void The_machine_type_is_one_of_the_contract_words_and_an_unknown_word_is_kept_in_implement(string said, string type, string? implement)
-    {
-        var raw = $$"""{"dayOutcome":"WORK_RECORDED","machinery":[{"type":"{{said}}","sourceText":"मशीन वापरलं"}]}""";
-
-        var machine = Row(Normalize(raw, "आज मशीन वापरलं"), "machinery");
-
-        Assert.Equal(type, machine["type"]!.GetValue<string>());
-        Assert.Equal(implement, machine["implement"]?.GetValue<string>());
-    }
-
-    [Fact]
-    public void An_implement_the_model_gave_is_not_overwritten_when_the_type_is_unknown()
-    {
-        var machine = Row(
-            Normalize("""{"dayOutcome":"WORK_RECORDED","machinery":[{"type":"JCB","implement":"bucket","sourceText":"जेसीबीने चर काढला"}]}""", "आज जेसीबीने चर काढला"),
-            "machinery");
-
-        Assert.Equal("other", machine["type"]!.GetValue<string>());
-        Assert.Equal("bucket", machine["implement"]!.GetValue<string>());
-        Assert.Equal("जेसीबीने चर काढला", machine["sourceText"]!.GetValue<string>()); // his word for the machine is still here
-    }
+    // The machine-type words, the "both keys" case and the unknown machine are tested in Audit29NovRound2Tests (CTO ruling
+    // H4 and review finding M5 changed them: the type is one today's phone can show, and no said word is dropped).
 
     // =============================================================================================== L1.4 done against planned
 
@@ -325,6 +283,8 @@ public sealed class Audit29NovAiSortTests
         var task = Row(root, "plannedTasks");
         Assert.True(task[PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>());
         Assert.Equal("पाणी देणे", task["title"]!.GetValue<string>()); // tagged, never deleted or rewritten
+        // CTO ruling M8: the watering he did is on the record as ONE irrigation row, in his own words.
+        Assert.Equal("नेहमीप्रमाणे पाणी दिलं", Assert.Single(root["irrigation"]!.AsArray())!["sourceText"]!.GetValue<string>());
 
         using var doc = JsonDocument.Parse(root.ToJsonString());
         Assert.Empty(PlannedWorkProjection.ProjectJob(Guid.NewGuid(), new DateOnly(2026, 11, 29), doc.RootElement));
@@ -555,6 +515,9 @@ public sealed class Audit29NovAiSortTests
         Assert.DoesNotContain("different crop than selected context", prompt, StringComparison.Ordinal);
         Assert.Contains("ANOTHER crop or plot of this farm than the chosen one is still farm work", prompt, StringComparison.Ordinal);
         Assert.Contains("PLACE ONLY IF SAID (placeSaid)", prompt, StringComparison.Ordinal);
+        Assert.Contains("placeSaid holds ONLY those crop / plot / all words", prompt, StringComparison.Ordinal);
+        Assert.Contains("are NOT places and get NO placeSaid", prompt, StringComparison.Ordinal);
+        Assert.Contains("It never replaces title, productName, sourceText", prompt, StringComparison.Ordinal);
         Assert.Contains("""{"type","implement","ownership","hoursUsed","fuelQuantity","fuelUnit","rentalCost","fuelCost","sourceText"}""", prompt, StringComparison.Ordinal);
         Assert.Contains("""{"reason","totalAmount","sourceText"}""", prompt, StringComparison.Ordinal);
         Assert.Contains("tractor | blower | sprayer | drone | rotavator | tiller | harvester | other", prompt, StringComparison.Ordinal);
@@ -692,8 +655,9 @@ public sealed class Audit29NovAiSortTests
         Assert.Equal(PlaceSaidClassifier.Chosen, Kind(root, "inputs"));
     }
 
+    // "तिन्ही" = exactly the three he chose, although the farm has a fourth plot: no question (confirmed live, 29 Nov).
     [Fact]
-    public void T9_all_three_said_with_three_chosen_is_the_choice()
+    public void T9_all_three_said_with_three_of_the_four_plots_chosen_is_the_choice()
     {
         var root = Place(Normalize(T9Raw, T9Words).ToJsonString(), Farm("द्राक्ष 1", "द्राक्ष 2", "द्राक्ष 3"), T9Words);
 
@@ -728,37 +692,11 @@ public sealed class Audit29NovAiSortTests
         Assert.Equal("otherPlaceSaid", suggested["reason"]!.GetValue<string>());
     }
 
-    [Fact]
-    public void Another_crop_with_two_plots_is_another_place_with_no_plot_chosen_for_him()
-    {
-        var words = "आज उसाला पाणी दिलं";
-        var context = Farm("द्राक्ष 1");
-        context.AvailableCrops[1].Plots.Add(new PlotInfo("plot-cane-2", "ऊस खालचा", null, null));
-
-        var root = Place(Normalize("""{"dayOutcome":"WORK_RECORDED","irrigation":[{"placeSaid":"उसाला","sourceText":"उसाला पाणी दिलं"}]}""", words).ToJsonString(), context, words);
-
-        Assert.Equal(PlaceSaidClassifier.OtherPlace, Kind(root, "irrigation"));
-        Assert.Null(Target(root, "irrigation"));
-        Assert.Null(root["suggestedContext"]);
-    }
-
-    [Fact]
-    public void A_crop_that_is_not_on_the_farm_is_another_place_with_no_plot()
-    {
-        var words = "आज कांद्याला पाणी दिलं";
-        var root = Place(Normalize("""{"dayOutcome":"WORK_RECORDED","irrigation":[{"placeSaid":"कांद्याला","sourceText":"कांद्याला पाणी दिलं"}]}""", words).ToJsonString(), Farm("द्राक्ष 1"), words);
-
-        Assert.Equal(PlaceSaidClassifier.OtherPlace, Kind(root, "irrigation"));
-        Assert.Null(Target(root, "irrigation"));
-        Assert.Null(root["suggestedContext"]);
-    }
-
     [Theory]
     [InlineData("द्राक्ष 2 मध्ये", PlaceSaidClassifier.Chosen, null)] // one of the three chosen plots, by name: stays with the choice
     [InlineData("द्राक्ष दोन मध्ये", PlaceSaidClassifier.Chosen, null)]
     [InlineData("ऊस प्लॉटला", PlaceSaidClassifier.OtherPlace, "ऊस प्लॉट")]
     [InlineData("द्राक्ष 1 आणि 2 मध्ये", PlaceSaidClassifier.Unclear, null)] // two plots: this reading does not pick one
-    [InlineData("खालच्या प्लॉटला", PlaceSaidClassifier.Unclear, null)] // names nothing on the farm
     [InlineData("द्राक्षात आणि उसात", PlaceSaidClassifier.Unclear, null)] // inside and outside the choice at once
     [InlineData("सगळ्या द्राक्षात", PlaceSaidClassifier.Chosen, null)] // all of the grape plots = the three chosen
     [InlineData("सगळीकडे", PlaceSaidClassifier.AllWord, null)]
@@ -772,6 +710,44 @@ public sealed class Audit29NovAiSortTests
         Assert.Equal(kind, Kind(root, "irrigation"));
         Assert.Equal(target, Target(root, "irrigation"));
         Assert.Equal(placeSaid, Said(root, "irrigation")); // his words are never rewritten
+    }
+
+    // Live, 29 Nov (commit 50488dd2d on the test server): the model wrote WORK words into placeSaid and the classifier then
+    // marked those rows "unclear". Work words are not a place: no placeSaid and no placeKind.
+    [Theory]
+    [InlineData("irrigation", "आज पाणी दिलं", "आज पाणी दिलं")] // S2
+    [InlineData("cropActivities", "खुरपणीला", "आज पाच बायका खुरपणीला होत्या, प्रत्येकी साडेतीनशे रुपये दिले")] // S4
+    [InlineData("cropActivities", "रोटर मारला", "आज भाड्याच्या ट्रॅक्टरने रोटर मारला, ट्रॅक्टरचे दीड हजार रुपये दिले")] // S5
+    [InlineData("labour", "तीन गडी होते", "आज हातपंपाने फवारणी केली, तीन गडी होते, प्रत्येकी चारशे रुपये दिले")] // T5
+    [InlineData("cropActivities", "हातपंपाने फवारणी केली", "आज हातपंपाने फवारणी केली, तीन गडी होते, प्रत्येकी चारशे रुपये दिले")] // T5
+    [InlineData("irrigation", "खालच्या प्लॉटला", "आज खालच्या प्लॉटला पाणी दिलं")] // names nothing on this farm
+    public void Work_words_reported_as_a_place_are_dropped_and_the_row_gets_no_place_kind(string bucket, string placeSaid, string words)
+    {
+        var raw = $$"""{"dayOutcome":"WORK_RECORDED","{{bucket}}":[{"title":"काम","count":3,"placeSaid":"{{placeSaid}}","placeKind":"unclear","sourceText":"{{placeSaid}}"}]}""";
+
+        var root = Place(Normalize(raw, words).ToJsonString(), Farm("द्राक्ष 1"), words);
+
+        Assert.Null(Said(root, bucket));
+        Assert.Null(Kind(root, bucket));
+        Assert.Null(Target(root, bucket));
+        Assert.Equal("काम", Row(root, bucket)["title"]!.GetValue<string>()); // the row itself is untouched
+        Assert.Equal(placeSaid, Row(root, bucket)["sourceText"]!.GetValue<string>());
+        Assert.Null(root["suggestedContext"]);
+    }
+
+    [Theory]
+    [InlineData("द्राक्षात आज सिलोमन मारलं", "द्राक्षात", PlaceSaidClassifier.Chosen)]
+    [InlineData("उसाला पण माती लावली", "उसाला", PlaceSaidClassifier.OtherPlace)]
+    [InlineData("आज सगळ्या प्लॉटवर सल्फर फवारलं", "सगळ्या प्लॉटवर", PlaceSaidClassifier.AllWord)]
+    public void A_place_reported_with_work_words_around_it_is_cut_down_to_the_place_words(string reported, string kept, string kind)
+    {
+        var words = reported;
+        var raw = $$"""{"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"X","placeSaid":"{{reported}}","sourceText":"{{reported}}"}]}""";
+
+        var root = Place(Normalize(raw, words).ToJsonString(), Farm("द्राक्ष 1"), words);
+
+        Assert.Equal(kept, Said(root, "inputs"));
+        Assert.Equal(kind, Kind(root, "inputs"));
     }
 
     [Fact]

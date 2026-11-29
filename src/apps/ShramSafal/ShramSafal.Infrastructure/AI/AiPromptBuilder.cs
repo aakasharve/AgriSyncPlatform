@@ -149,6 +149,9 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                           - hoursUsed, fuelQuantity + fuelUnit, rentalCost, fuelCost, ownership ("owned" | "rented"): ONLY when
                             he said them. Never from the farm profile, never a usual value.
                           - मोटर / पाण्याचा पंप used to give water is irrigation, NOT machinery.
+                          - A bare "पंप" means what the sentence is about: said with फवारणी / औषध / a product it is the spray pump
+                            (machinery, type "sprayer"); said with पाणी / मोटर / विहीर it is the water motor (irrigation, no
+                            machinery entry). When the sentence does not tell, write no machinery entry for it.
                        7. OBSERVATIONS: notes/tips/issues without clear executable event.
                        8. PLANNED TASKS: future intent only; verb form takes precedence over keyword.
 
@@ -168,18 +171,23 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - A wage said per person ("प्रत्येकी चारशे रुपये", "एकाला 400") goes on the labour entry as wagePerPerson (400).
                          NEVER a multiplied total (3 workers x 400 is NOT written anywhere, not even in notes), and NEVER a
                          second activityExpenses entry for the same wage.
-                       - Tank size and tank count stay apart: "दोन टाक्या मारल्या, एक टाकी चारशे लिटरची" => carrierVolume 400,
-                         carrierUnit "L", tankCount 2. Never 800.
+                       - Tank size and tank count stay apart: "दोन टाक्या मारल्या, एक टाकी चारशे लिटरची" => tankVolume 400,
+                         tankUnit "L", tankCount 2, and NO carrierVolume. Never 800.
+                         carrierVolume is ONLY a total amount of water he said himself ("पाणी 400 लिटर वापरलं", "एकूण आठशे लिटर").
                        - A total he did say himself ("एकूण बाराशे दिले") is written as he said it.
 
                        --- PLACE ONLY IF SAID (placeSaid) ---
                        The farm's crops and plots are listed above; [CHOSEN] marks what he picked on the screen. He may still
-                       speak about any other crop or plot. On a work row (cropActivities, irrigation, labour, inputs, machinery,
-                       activityExpenses), when HIS WORDS for that row name
-                       - a crop ("उसाला", "द्राक्षात"),
-                       - a plot ("द्राक्ष 2 मध्ये", "खालच्या प्लॉटला"), or
-                       - an all-word ("सगळ्या प्लॉटवर", "सगळीकडे", "सर्व प्लॉट", "तिन्ही प्लॉटला"),
-                       copy exactly those words into placeSaid on that row. No place word for a row => no placeSaid on it.
+                       speak about any other crop or plot. placeSaid is an EXTRA key on a work row (cropActivities, irrigation,
+                       labour, inputs, machinery, activityExpenses). It never replaces title, productName, sourceText or any
+                       other key of the row. Write it ONLY when his words for that row hold
+                       - a CROP name ("उसाला", "द्राक्षात"),
+                       - a PLOT name from the list above ("द्राक्ष 2 मध्ये"), or
+                       - an ALL-word about plots ("सगळ्या प्लॉटवर", "सगळीकडे", "सर्व प्लॉट", "तिन्ही प्लॉटला").
+                       placeSaid holds ONLY those crop / plot / all words, copied exactly: one or two words, never the sentence.
+                       It is NEVER the work, the time, the tool or the people: "आज पाणी दिलं", "खुरपणीला", "रोटर मारला",
+                       "हातपंपाने फवारणी केली", "तीन गडी होते" are NOT places and get NO placeSaid.
+                       Most rows name no crop and no plot: those rows have NO placeSaid key at all.
                        You only REPORT the words. Never choose a plot, never move or drop a row, never decide what "सगळ्या"
                        means: the server does that.
 
@@ -269,7 +277,7 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          "cropActivities": [],
                          "irrigation": [],
                          "labour": [],   // each entry MAY carry workerNames: ["name", ...] and wagePerPerson (only a per-person amount he said)
-                         "inputs": [],   // a spray's tank water: carrierVolume + carrierUnit (+ tankCount when he said how many tanks)
+                         "inputs": [],   // a spray's water: carrierVolume + carrierUnit for a TOTAL he said; tankVolume + tankUnit + tankCount for "N tanks of X litres"
                          "machinery": [],   // {"type","implement","ownership","hoursUsed","fuelQuantity","fuelUnit","rentalCost","fuelCost","sourceText"}
                          "activityExpenses": [],   // {"reason","totalAmount","sourceText"}
                          "observations": [],
@@ -283,7 +291,7 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          "fullTranscript": "AUDIO input only (omit it for a text transcript)"
                        }
                        Use EXACTLY these key names. In every row, a key whose value he did not say is LEFT OUT (never null,
-                       never 0, never a guess). Any work row MAY carry placeSaid.
+                       never 0, never a guess). placeSaid: only on a row whose words name a crop or a plot (see above).
 
                        --- MARATHI VOCABULARY MAPPINGS ---
                        {{MARATHI_VOCAB}}
@@ -461,7 +469,7 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
             // A crop picked with no plot named means every plot of that crop.
             var wholeCrop = chosenHere.Count > 0 && chosenHere.All(s => s.SelectedPlotIds.Count == 0 && s.SelectedPlotNames.Count == 0);
 
-            builder.Append('\n').Append("  - ").Append(crop.Name).Append(": ");
+            builder.Append('\n').Append("  - ").Append(PromptSafeName(crop.Name)).Append(": ");
             if (crop.Plots.Count == 0)
             {
                 builder.Append(chosenHere.Count > 0 ? "(no plot listed) [CHOSEN]" : "(no plot listed)");
@@ -473,11 +481,38 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                 var chosen = wholeCrop || chosenHere.Any(s =>
                     s.SelectedPlotIds.Contains(plot.Id, StringComparer.OrdinalIgnoreCase)
                     || s.SelectedPlotNames.Contains(plot.Name, StringComparer.OrdinalIgnoreCase));
-                return chosen ? plot.Name + " [CHOSEN]" : plot.Name;
+                return chosen ? PromptSafeName(plot.Name) + " [CHOSEN]" : PromptSafeName(plot.Name);
             })));
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// A crop or plot name as it may stand in the prompt (review round 1, L4). The names are typed by the farmer; in the list they
+    /// must stay one short label: no line break (it would start a new prompt line), no quote, brace or bracket (they would read
+    /// as JSON or as the [CHOSEN] mark), and at most 40 characters.
+    /// </summary>
+    internal static string PromptSafeName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "(unnamed)";
+        }
+
+        var builder = new StringBuilder(name.Length);
+        foreach (var c in name)
+        {
+            builder.Append(char.IsControl(c) || c is '"' or '\'' or '`' or '{' or '}' or '[' or ']' or '<' or '>' or '\\' ? ' ' : c);
+        }
+
+        var clean = string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length > 40)
+        {
+            clean = clean[..(char.IsHighSurrogate(clean[39]) ? 39 : 40)].TrimEnd();
+        }
+
+        return clean.Length == 0 ? "(unnamed)" : clean;
     }
 
     /// <summary>
