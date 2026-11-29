@@ -58,6 +58,8 @@ internal static partial class DoneWorkPlannedTaskGuard
             return;
         }
 
+        MoveQuestionsOut(root, planned);
+
         var transcript = ReadString(root["fullTranscript"]);
         foreach (var task in planned.OfType<JsonObject>())
         {
@@ -73,6 +75,61 @@ internal static partial class DoneWorkPlannedTaskGuard
         }
 
         WriteTheWateringHeDid(root, planned, transcript);
+    }
+
+    /// <summary>The mark on an unclear segment that came out of <c>plannedTasks</c>.</summary>
+    public const string FromPlannedTaskQuestionKey = "fromPlannedTaskQuestion";
+
+    private static readonly string[] QuestionStarts = ["किती", "कोणत्या", "कोणता", "कोणती", "कोणते"];
+
+    /// <summary>
+    /// CTO ruling, round 6 (live X4): "उसाच्या प्लॉटमध्ये पाणी दिलं" came back with the planned task
+    /// "किती वेळ पाणी दिले? कोणत्या पद्धतीने — ठिबक, फुहारा, की पूर पाणी?" - the model's follow-up question, filed as work to do. A
+    /// planned task whose title is a question is not a task: it is moved to <c>unclearSegments</c> (the place a question to him
+    /// belongs), with the title as the message and the same <c>sourceText</c>, and so can never become a reminder.
+    /// </summary>
+    private static void MoveQuestionsOut(JsonObject root, JsonArray planned)
+    {
+        for (var i = planned.Count - 1; i >= 0; i--)
+        {
+            if (planned[i] is not JsonObject task || !IsAQuestion(ReadString(task["title"])))
+            {
+                continue;
+            }
+
+            if (root["unclearSegments"] is not JsonArray unclear)
+            {
+                unclear = [];
+                root["unclearSegments"] = unclear;
+            }
+
+            var segment = new JsonObject
+            {
+                ["userMessage"] = ReadString(task["title"]).Trim(),
+                ["reason"] = "incomplete_sentence",
+                [FromPlannedTaskQuestionKey] = true,
+            };
+
+            // His own words for it, when the task carried any: the phone shows rawText as what he said.
+            var words = OwnWords(task).Trim();
+            if (words.Length > 0)
+            {
+                segment["sourceText"] = words;
+                segment["rawText"] = words;
+            }
+
+            planned.RemoveAt(i);
+            unclear.Add(segment);
+        }
+    }
+
+    /// <summary>Is this title a question to the farmer rather than work to do? Exposed for the tests.</summary>
+    internal static bool IsAQuestion(string title)
+    {
+        var text = title.Trim();
+        return text.Length > 0
+               && (text.EndsWith('?') || text.EndsWith('？')
+                   || QuestionStarts.Any(start => text.StartsWith(start + " ", StringComparison.Ordinal) || text == start));
     }
 
     /// <summary>The two rules on one task: its title, its own words, its due hint, and the whole transcript. Exposed for the tests.</summary>

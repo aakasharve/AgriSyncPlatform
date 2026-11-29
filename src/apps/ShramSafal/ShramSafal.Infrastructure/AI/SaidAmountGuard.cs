@@ -43,7 +43,7 @@ internal static class SaidAmountGuard
     // Whole words only: "each" must not match inside another word.
     private static readonly HashSet<string> PerPersonWords = new(StringComparer.Ordinal)
     {
-        "प्रत्येकी", "प्रत्येकाला", "प्रत्येकास", "प्रत्येकीला", "माणशी", "दरडोई", "डोक्याला", "each",
+        "प्रत्येकी", "प्रत्येकाला", "प्रत्येकास", "प्रत्येकीला", "एकेकाला", "एकेकीला", "माणशी", "दरडोई", "डोक्याला", "each",
     };
     // "एकाला" / "एकीला" are NOT here (review round 3, R5): "एकाला दवाखान्याला दोनशे रुपये दिले" is two hundred given to ONE
     // person, not two hundred each.
@@ -78,6 +78,7 @@ internal static class SaidAmountGuard
         var said = SaidNumbers.In(transcript);
         MoveWageSaidPerPerson(root, said);
         KeepTheAmountSaidForEach(root, said);
+        AnAmountSaidOnceIsTheTotal(root, transcript);
         RemoveUnsaid(root, said);
         KeepTanksApart(root, said, transcript);
     }
@@ -153,6 +154,63 @@ internal static class SaidAmountGuard
     /// amount, that amount is what he said FOR EACH: it is kept as <c>amountEach</c>. A <c>totalAmount</c> that is the same
     /// number (it was never a total), or that is that number times a head count he said, is removed; the total is never kept.
     /// </summary>
+    /// <summary>
+    /// CTO ruling, round 6 (live Y9): "एकाला दवाखान्याला दोनशे रुपये दिले" came back as <c>{reason:"दवाखाना", amountEach:200}</c> with
+    /// no total, so two hundred real rupees fell out of every money view. <c>amountEach</c> stays ONLY when his words for the
+    /// row (or, for a row with no words, the transcript) hold a real per-person marker: प्रत्येकी, प्रत्येकाला, एकेकाला, माणशी, or
+    /// the amount said twice over the heads ("पन्नास पन्नास दिले"). "एकाला" and "दोघांना" say WHO got it, not "each". Without a
+    /// marker the amount he said once is the total: it moves to <c>totalAmount</c> (or simply goes, when the row already has
+    /// the total).
+    /// </summary>
+    private static void AnAmountSaidOnceIsTheTotal(JsonObject root, string transcript)
+    {
+        if (root["activityExpenses"] is not JsonArray expenses)
+        {
+            return;
+        }
+
+        foreach (var expense in expenses.OfType<JsonObject>())
+        {
+            if (Number(expense["amountEach"]) is not { } each)
+            {
+                continue;
+            }
+
+            var words = Text(expense["sourceText"]);
+            if (HasPerPersonMarker(words.Length > 0 ? words : transcript, each))
+            {
+                continue;
+            }
+
+            expense.Remove("amountEach");
+            if (expense["totalAmount"] is null)
+            {
+                expense["totalAmount"] = each;
+            }
+        }
+    }
+
+    /// <summary>Do these words say the amount was FOR EACH person? Exposed for the tests.</summary>
+    internal static bool HasPerPersonMarker(string words, decimal amount)
+    {
+        var tokens = SaidNumbers.Tokens(words);
+        if (tokens.Any(PerPersonWords.Contains))
+        {
+            return true;
+        }
+
+        // The amount said twice in a row is the Marathi way of "that much each": "पन्नास पन्नास दिले".
+        for (var i = 0; i + 1 < tokens.Count; i++)
+        {
+            if (SaidNumbers.ValueOf(tokens[i]) == amount && SaidNumbers.ValueOf(tokens[i + 1]) == amount)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void KeepTheAmountSaidForEach(JsonObject root, HashSet<decimal> said)
     {
         if (root["activityExpenses"] is not JsonArray expenses)

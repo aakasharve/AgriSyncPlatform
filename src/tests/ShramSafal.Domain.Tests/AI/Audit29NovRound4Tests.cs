@@ -259,8 +259,10 @@ public sealed class Audit29NovRound4Tests
         var words = "गड्यांना चहा दिला";
         var expense = Row(Normalize("""{"dayOutcome":"WORK_RECORDED","activityExpenses":[{"reason":"चहा","amountEach":50,"sourceText":"गड्यांना चहा दिला"}]}""", words), "activityExpenses");
 
+        // Round 6: with no per-person marker the number is read as the total first; it was not said either way, so it goes.
         Assert.False(expense.ContainsKey("amountEach"));
-        Assert.Equal(["amountEach"], Removed(expense));
+        Assert.False(expense.ContainsKey("totalAmount"));
+        Assert.Equal(["totalAmount"], Removed(expense));
     }
 
     [Fact]
