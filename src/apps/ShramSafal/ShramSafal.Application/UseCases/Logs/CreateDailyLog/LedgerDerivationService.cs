@@ -261,7 +261,11 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
                     sourceDailyLogId: log.Id,
                     derivedEventKey: key,
                     createdByUserId: log.OperatorUserId,
-                    provenance: provenance,
+                    // Round 5 (real-Postgres finding) - a COPY, one per operation. Provenance is an owned type of both the record
+                    // and the operation (OwnsOne), and EF tracks an owned instance under exactly one owner. Handing the record's
+                    // own instance (the no-job content path passes log.Provenance), or one instance to two operations, makes EF
+                    // refuse the save, the side-car rolls back, and the day's score and typed rows are silently never written.
+                    provenance: provenance with { },
                     createdAtUtc: now);
 
                 // Supersession (D2): supersede-or-no-op, never a second current row.

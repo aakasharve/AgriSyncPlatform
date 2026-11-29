@@ -220,7 +220,62 @@ internal sealed class ShramSafalRepository(
         }
     }
 
-    /// <summary>Bare lines, live ones only (the same rule, for the readers that never load the record itself).</summary>
+    // Round 5 (real-Postgres finding: FarmCompareFix1RealPostgresTests) — compare, the attention board and compliance read bare
+    // lines ONCE PER PLOT (GetExecutedTasksByCropCycleIdAsync). Looking up the revised records and their stored versions inside
+    // each of those calls cost two more commands per plot, so a farm with many plots paid twice. The lookup is now made ONCE
+    // PER FARM per unit of work and remembered here: every per-plot read after the first filters from memory, at no command.
+    // Forgotten on every save through this repository, so a unit of work that changes a record never filters by what it knew
+    // before the change.
+    private readonly Dictionary<Guid, HashSet<Guid>> _supersededLinesOfFarm = [];
+
+    /// <summary>How many times the farm-wide lookup ran in this unit of work (a test pins that it is not once per plot).</summary>
+    internal int FarmWideLiveLineLookups { get; private set; }
+
+    /// <summary>Bare lines of ONE farm, live ones only, at the cost of one farm-wide lookup per unit of work.</summary>
+    private async Task<List<LogTask>> OnlyLiveLinesOfFarmAsync(FarmId farmId, List<LogTask> tasks, CancellationToken ct)
+    {
+        if (tasks.Count == 0)
+        {
+            return tasks;
+        }
+
+        var superseded = await SupersededLinesOfFarmAsync(farmId, ct);
+        return superseded.Count == 0 ? tasks : tasks.Where(t => !superseded.Contains(t.Id)).ToList();
+    }
+
+    private async Task<HashSet<Guid>> SupersededLinesOfFarmAsync(FarmId farmId, CancellationToken ct)
+    {
+        if (_supersededLinesOfFarm.TryGetValue((Guid)farmId, out var known))
+        {
+            return known;
+        }
+
+        FarmWideLiveLineLookups++;
+        var superseded = new HashSet<Guid>();
+        // One read: the farm's revised records (content_version > 1). None = nothing can be superseded, and that is all it costs.
+        var revised = await db.DailyLogs
+            .AsNoTracking()
+            .Where(l => l.FarmId == farmId && l.ContentVersion > 1)
+            .Select(l => l.Id)
+            .ToListAsync(ct);
+        if (revised.Count > 0)
+        {
+            // Two more, still farm-wide: every line of those records (the rule needs all of a record's lines), and their versions.
+            var lines = await db.LogTasks.AsNoTracking().Where(t => revised.Contains(t.DailyLogId)).ToListAsync(ct);
+            var versions = await StoredDocumentsAsync(revised, ct);
+            foreach (var linesOfOneLog in lines.GroupBy(t => t.DailyLogId))
+            {
+                superseded.UnionWith(
+                    Application.UseCases.Logs.Content.TaskLineSupersession.SupersededLineIds(
+                        linesOfOneLog.Key, linesOfOneLog, versions.GetValueOrDefault(linesOfOneLog.Key) ?? []));
+            }
+        }
+
+        _supersededLinesOfFarm[(Guid)farmId] = superseded;
+        return superseded;
+    }
+
+    /// <summary>Bare lines, live ones only, when the farm is not known to the caller (an unknown crop cycle): looked up per call.</summary>
     private async Task<List<LogTask>> OnlyLiveLinesAsync(List<LogTask> tasks, CancellationToken ct)
     {
         if (tasks.Count == 0)
@@ -1302,7 +1357,7 @@ internal sealed class ShramSafalRepository(
                         || EF.Property<List<Guid>>(log, "_plotIds").Contains(cyclePlotId)))
             select task)
             .ToListAsync(ct);
-        return await OnlyLiveLinesAsync(executed, ct);
+        return await OnlyLiveLinesOfFarmAsync(cycleFarmId, executed, ct);
     }
 
     public async Task<List<CostEntry>> GetCostEntriesAsync(DateOnly? fromDate, DateOnly? toDate, CancellationToken ct = default)
@@ -2109,6 +2164,7 @@ internal sealed class ShramSafalRepository(
 
     public async Task SaveChangesAsync(CancellationToken ct = default)
     {
+        _supersededLinesOfFarm.Clear(); // a save may have revised a record: the farm-wide live-line lookup is made afresh
         await db.SaveChangesAsync(ct);
     }
 
@@ -2270,7 +2326,8 @@ internal sealed class ShramSafalRepository(
 
     public async Task<List<LogTask>> GetLogTasksForFarmSinceAsync(FarmId farmId, DateOnly sinceDate, CancellationToken ct = default)
     {
-        return await OnlyLiveLinesAsync(
+        return await OnlyLiveLinesOfFarmAsync(
+            farmId,
             await (
                 from task in db.LogTasks
                 join log in db.DailyLogs on task.DailyLogId equals log.Id
@@ -2747,6 +2804,7 @@ internal sealed class ShramSafalRepository(
 
     public async Task<bool> TrySaveContentRevisionAsync(CancellationToken ct = default)
     {
+        _supersededLinesOfFarm.Clear(); // this save IS a revision: the farm-wide live-line lookup is made afresh
         try
         {
             await db.SaveChangesAsync(ct);
