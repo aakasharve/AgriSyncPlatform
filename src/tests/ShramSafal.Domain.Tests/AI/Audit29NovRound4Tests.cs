@@ -70,9 +70,10 @@ public sealed class Audit29NovRound4Tests
     {
         var root = Normalize($$"""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{{task}}]}""", words);
 
+        // Round 5 (CTO ruling S1): which of the two tags it gets depends on whether a clause of his overlaps the task (then the
+        // clause decides: here always a completed past) or none does. Either way it is tagged and is no reminder.
         var row = Row(root, "plannedTasks");
-        Assert.True(Tagged(row, PlannedWorkProjection.TaskWordsMissingKey));
-        Assert.False(row.ContainsKey(PlannedWorkProjection.SaidAsDoneKey));
+        Assert.True(Tagged(row, PlannedWorkProjection.TaskWordsMissingKey) || Tagged(row, PlannedWorkProjection.SaidAsDoneKey));
         Assert.NotNull(row["title"]); // tagged, never deleted
         Assert.Empty(Reminders(root));
     }
@@ -99,7 +100,7 @@ public sealed class Audit29NovRound4Tests
             """{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"सुतळी खरेदी करणे"},{"title":"फवारणी करणे","sourceText":"सल्फर फवारलं"},{"title":"ट्रॅक्टर येणार","sourceText":"सोमवारी ट्रॅक्टर येईल"}]}""",
             words);
 
-        Assert.True(Tagged(Row(root, "plannedTasks", 0), PlannedWorkProjection.TaskWordsMissingKey));
+        Assert.True(Tagged(Row(root, "plannedTasks", 0), PlannedWorkProjection.SaidAsDoneKey)); // found by its title in the twine clause
         Assert.True(Tagged(Row(root, "plannedTasks", 1), PlannedWorkProjection.SaidAsDoneKey));
         Assert.Equal(["ट्रॅक्टर येणार"], Reminders(root));
     }

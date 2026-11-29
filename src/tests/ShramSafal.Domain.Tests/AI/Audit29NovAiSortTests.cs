@@ -280,9 +280,10 @@ public sealed class Audit29NovAiSortTests
     {
         var root = Normalize(T1Raw, T1Words);
 
-        // Round 4 (CTO ruling R1): this live task quotes nothing, so it is tagged "not his words" - and is no reminder.
+        // Round 5 (CTO ruling S1): the task quotes nothing, so its clause is found by its title ("पाणी"): "नेहमीप्रमाणे पाणी दिलं",
+        // a completed past. It is tagged as done and is no reminder.
         var task = Row(root, "plannedTasks");
-        Assert.True(task[PlannedWorkProjection.TaskWordsMissingKey]!.GetValue<bool>());
+        Assert.True(task[PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>());
         Assert.Equal("पाणी देणे", task["title"]!.GetValue<string>()); // tagged, never deleted or rewritten
         // CTO ruling M8: the watering he did is on the record as ONE irrigation row, in his own words.
         Assert.Equal("नेहमीप्रमाणे पाणी दिलं", Assert.Single(root["irrigation"]!.AsArray())!["sourceText"]!.GetValue<string>());
@@ -296,7 +297,7 @@ public sealed class Audit29NovAiSortTests
     {
         var root = Normalize(T2Raw, T2Words);
 
-        Assert.True(Row(root, "plannedTasks")[PlannedWorkProjection.TaskWordsMissingKey]!.GetValue<bool>());
+        Assert.True(Row(root, "plannedTasks")[PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>());
         using var doc = JsonDocument.Parse(root.ToJsonString());
         Assert.Empty(PlannedWorkProjection.ProjectJob(Guid.NewGuid(), new DateOnly(2026, 11, 29), doc.RootElement));
     }

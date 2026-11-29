@@ -13,13 +13,17 @@ namespace ShramSafal.Infrastructure.AI;
 /// <para>Two rules, in this order (CTO ruling, round 4; they replace the round-3 rule that judged a task by the whole
 /// transcript and cost real plans their reminder):</para>
 /// <list type="number">
-/// <item><b>Provenance first.</b> A planned task with no words of its own (<c>sourceText</c>, else <c>rawText</c>), or with words
-/// that are not in the transcript, is not his: it is tagged <see cref="PlannedWorkProjection.TaskWordsMissingKey"/> and is never
-/// a reminder. This alone covers a task the model made up.</item>
-/// <item><b>Own words second.</b> A task that does quote him is tagged <see cref="PlannedWorkProjection.SaidAsDoneKey"/> ONLY
-/// when the transcript clause that holds its words is a completed past ("सल्फर फवारलं"), is not negated ("पाणी दिलं नाही"), and
-/// holds no look-ahead sign (<see cref="FutureTenseActivityGuard.LooksAhead"/>: an order, a future verb, a day or time to
-/// come). The clause decides, not the quoted words alone: "पाणी दिलं" quoted out of "आज पाणी दिलं नाही" is not work done.</item>
+/// <item><b>Find the clause the task came from.</b> First by its exact words (<c>sourceText</c>, else <c>rawText</c>) in the
+/// transcript. When the quote is missing or inexact (review round 4, S1: a digit for a number word, two fragments joined, no
+/// quote at all) the clause is the one whose words best overlap the task's title and words (words of three letters and more,
+/// no stop words, compared loosely by their first letters). Only a task that overlaps NO clause is not his: it is tagged
+/// <see cref="PlannedWorkProjection.TaskWordsMissingKey"/> and is never a reminder.</item>
+/// <item><b>Decide on that clause.</b> The task is tagged <see cref="PlannedWorkProjection.SaidAsDoneKey"/> ONLY when the clause
+/// is a completed past ("सल्फर फवारलं"), is not negated ("पाणी दिलं नाही"), and holds no look-ahead sign
+/// (<see cref="FutureTenseActivityGuard.LooksAhead"/>: an order, a future verb, a day or time to come). The clause decides, not
+/// the quoted words alone: "पाणी दिलं" quoted out of "आज पाणी दिलं नाही" is not work done. So "सुतळी खरेदी करणे" over
+/// "सुतळीला सव्वाशे रुपये लागले" is found, is past, and is no reminder; "सल्फर फवारणे" over "उद्या सल्फर फवारायचं आहे" is found, looks
+/// ahead, and keeps its reminder with or without a quote.</item>
 /// </list>
 ///
 /// <para>Tagged, never deleted and never moved: a mechanical check does not destroy what the model extracted. With no transcript
@@ -57,7 +61,7 @@ internal static partial class DoneWorkPlannedTaskGuard
         var transcript = ReadString(root["fullTranscript"]);
         foreach (var task in planned.OfType<JsonObject>())
         {
-            switch (Judge(OwnWords(task), ReadString(task["dueHint"]), transcript))
+            switch (Judge(ReadString(task["title"]), OwnWords(task), ReadString(task["dueHint"]), transcript))
             {
                 case Verdict.WordsMissing:
                     task[PlannedWorkProjection.TaskWordsMissingKey] = true;
@@ -71,22 +75,24 @@ internal static partial class DoneWorkPlannedTaskGuard
         WriteTheWateringHeDid(root, planned, transcript);
     }
 
-    /// <summary>The two rules on one task: its own words, its due hint, and the whole transcript. Exposed for the tests.</summary>
-    internal static Verdict Judge(string ownWords, string dueHint, string transcript)
+    /// <summary>The two rules on one task: its title, its own words, its due hint, and the whole transcript. Exposed for the tests.</summary>
+    internal static Verdict Judge(string title, string ownWords, string dueHint, string transcript)
     {
         if (string.IsNullOrWhiteSpace(transcript))
         {
             return Verdict.Keep;
         }
 
-        // 1. Provenance: the task must quote him.
-        if (!IsInTranscript(ownWords, transcript))
+        // 1. The clause the task came from: by its exact words, else by the best overlap with its title and words.
+        var clause = IsInTranscript(ownWords, transcript)
+            ? ClauseOf(ownWords, transcript)
+            : BestOverlappingClause(title + " " + ownWords, transcript);
+        if (clause is null)
         {
             return Verdict.WordsMissing;
         }
 
-        // 2. His own words: done only when the clause they stand in is a completed past, not negated, with nothing ahead.
-        var clause = ClauseOf(ownWords, transcript);
+        // 2. Done only when that clause is a completed past, not negated, with nothing ahead.
         return FutureTenseActivityGuard.SaysDone(clause)
                && !FutureTenseActivityGuard.SaysNot(clause)
                && !FutureTenseActivityGuard.LooksAhead(clause)
@@ -94,6 +100,81 @@ internal static partial class DoneWorkPlannedTaskGuard
             ? Verdict.SaidAsDone
             : Verdict.Keep;
     }
+
+    /// <summary>The rules on a task known only by its own words (no title). Exposed for the tests.</summary>
+    internal static Verdict Judge(string ownWords, string dueHint, string transcript) =>
+        Judge(string.Empty, ownWords, dueHint, transcript);
+
+    /// <summary>
+    /// The transcript clause (or clauses, when several tie) that shares the most words with <paramref name="taskWords"/>; null
+    /// when none shares any. A word counts from three letters up and when it is not a stop word; two words are the same when
+    /// one starts with the other's first letters ("फवारणे" and "फवारायचं", "सुतळी" and "सुतळीला"), or both are the same number
+    /// ("2" and "दोन"). Exposed for the tests.
+    /// </summary>
+    internal static string? BestOverlappingClause(string taskWords, string transcript)
+    {
+        var wanted = ContentWords(taskWords);
+        if (wanted.Count == 0)
+        {
+            return null;
+        }
+
+        var best = 0;
+        var holding = new List<string>();
+        foreach (var clause in Clause().Split(transcript).Select(c => c.Trim()).Where(c => c.Length > 0))
+        {
+            var words = ContentWords(clause);
+            var shared = wanted.Count(w => words.Any(c => SameWord(w, c)));
+            if (shared > best)
+            {
+                best = shared;
+                holding.Clear();
+            }
+
+            if (shared == best && shared > 0)
+            {
+                holding.Add(clause);
+            }
+        }
+
+        return holding.Count == 0 ? null : string.Join(" , ", holding);
+    }
+
+    private static List<string> ContentWords(string text) =>
+        Plain(text).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => (w.Length >= 3 || SaidNumbers.ValueOf(w) is not null && w.All(char.IsDigit)) && !StopWords.Contains(w))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+    private static bool SameWord(string a, string b)
+    {
+        if (a == b)
+        {
+            return true;
+        }
+
+        // The same number, one as a digit and one as a word.
+        if (SaidNumbers.ValueOf(a) is { } x && SaidNumbers.ValueOf(b) is { } y)
+        {
+            return x == y;
+        }
+
+        var common = 0;
+        while (common < a.Length && common < b.Length && a[common] == b[common])
+        {
+            common++;
+        }
+
+        // The first three letters agree ("टाकणे" and "टाकायचं", "फवारणी" and "फवारलं", "सुतळी" and "सुतळीला").
+        return common >= 3;
+    }
+
+    // Words that say nothing about WHICH work: the bare "do / give / take / be" verbs of a task title, and the fillers.
+    private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
+    {
+        "आहे", "आहेत", "आणि", "पण", "आज", "काम", "करणे", "करणं", "देणे", "देणं", "घेणे", "घेणं", "होणे", "होणं", "होते", "होतं",
+        "होती", "केले", "केलं", "केली", "झाले", "झालं", "झाली", "the", "and", "for",
+    };
 
     /// <summary>Is this task tagged as work he said was done? Exposed for the tests.</summary>
     internal static bool IsSaidAsDone(string ownWords, string dueHint, string transcript) =>
@@ -155,8 +236,10 @@ internal static partial class DoneWorkPlannedTaskGuard
                 continue;
             }
 
-            // Words that are not his are never written to the record: such a task is read by its title and the transcript only.
-            if (WateringWords(done ? OwnWords(task) : string.Empty, ReadString(task["title"]), transcript) is not { } words)
+            // Words that are not his are never written to the record: a task that does not quote him exactly is read by its
+            // title and the transcript only.
+            var own = OwnWords(task);
+            if (WateringWords(done && IsInTranscript(own, transcript) ? own : string.Empty, ReadString(task["title"]), transcript) is not { } words)
             {
                 continue;
             }

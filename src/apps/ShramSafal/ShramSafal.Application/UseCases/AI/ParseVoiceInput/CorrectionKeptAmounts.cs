@@ -1,6 +1,7 @@
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit 29 Nov, lane L1.5; review round 1, finding M4)
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ShramSafal.Application.UseCases.Logs.Content;
 
 namespace ShramSafal.Application.UseCases.AI.ParseVoiceInput;
 
@@ -94,6 +95,62 @@ internal static class CorrectionKeptAmounts
                 {
                     row.Remove(RemovedKey);
                 }
+            }
+        }
+
+        return root.ToJsonString();
+    }
+
+    /// <summary>
+    /// Review round 4, S2 - a correction must not kill a reminder. On a "बदला" parse the answer repeats the entry's planned
+    /// tasks, and today's few words ("उद्या नाही, परवा") do not hold them, so the AI edge's provenance rule tags them
+    /// <c>taskWordsMissing</c> and the reminder he already had would vanish. A planned task that ALREADY EXISTS in the entry he
+    /// is changing (the same <c>id</c>, else the same title, else the same words) is his from before: that tag is taken off it.
+    /// A task the correction itself adds is not in the entry and keeps whatever the normal rules gave it.
+    /// </summary>
+    public static string KeepEntryReminders(string answerJson, JsonElement entry)
+    {
+        const string bucket = "plannedTasks";
+        if (string.IsNullOrWhiteSpace(answerJson) || entry.ValueKind != JsonValueKind.Object
+            || !answerJson.Contains(PlannedWorkProjection.TaskWordsMissingKey, StringComparison.Ordinal)
+            || !entry.TryGetProperty(bucket, out var savedTasks) || savedTasks.ValueKind != JsonValueKind.Array)
+        {
+            return answerJson;
+        }
+
+        JsonObject root;
+        try
+        {
+            if (JsonNode.Parse(answerJson) is not JsonObject parsed)
+            {
+                return answerJson;
+            }
+
+            root = parsed;
+        }
+        catch (JsonException ex)
+        {
+            // Not JSON: nothing to keep. Leave a trace (no silent swallow).
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent(
+                "ParseVoice.CorrectionKeptReminders.MalformedJson",
+                tags: new System.Diagnostics.ActivityTagsCollection { ["exception.message"] = ex.Message }));
+            return answerJson;
+        }
+
+        if (root[bucket] is not JsonArray tasks)
+        {
+            return answerJson;
+        }
+
+        var saved = savedTasks.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+        foreach (var task in tasks.OfType<JsonObject>())
+        {
+            if (task.ContainsKey(PlannedWorkProjection.TaskWordsMissingKey)
+                && new[] { "id", "title", "sourceText" }.Any(key => TextOf(task[key]) is { Length: > 0 } mine
+                    && saved.Any(e => e.TryGetProperty(key, out var theirs) && theirs.ValueKind == JsonValueKind.String
+                                      && string.Equals(theirs.GetString()?.Trim(), mine, StringComparison.Ordinal))))
+            {
+                task.Remove(PlannedWorkProjection.TaskWordsMissingKey);
             }
         }
 

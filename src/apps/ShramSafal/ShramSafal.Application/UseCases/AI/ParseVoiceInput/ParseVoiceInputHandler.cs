@@ -278,9 +278,12 @@ public sealed class ParseVoiceInputHandler(
             // PLR lane AI-2 fix pass — a "बदला" parse (the phone sent the entry it changes) keeps what he did not
             // change, makes no note of the negated half, and turns a product swap into the swapped row.
             // Review round 1 (M4): on a "बदला" parse the amounts he saved before are not in today's words; what the said-amount
-            // guard took off for that reason is put back from the entry he is changing.
+            // guard took off for that reason is put back from the entry he is changing. The same for a reminder he already had
+            // (review round 4, S2): a planned task of the entry is not judged against today's few words.
             var corrected = promptContext.CorrectionOf is { ValueKind: JsonValueKind.Object } correctedEntry
-                ? CorrectionKeptAmounts.Restore(CorrectionGuard.Apply(integrityChecked, correctedEntry, heardWords), correctedEntry)
+                ? CorrectionKeptAmounts.KeepEntryReminders(
+                    CorrectionKeptAmounts.Restore(CorrectionGuard.Apply(integrityChecked, correctedEntry, heardWords), correctedEntry),
+                    correctedEntry)
                 : integrityChecked;
             // Audit 29 Nov (lane L1.6, D-204) - where he SAID each row happened, read against the farm's own crop and plot list
             // (the phone sends it in the parse context): a line about another crop or plot, or "सगळ्या" on part of the farm, is

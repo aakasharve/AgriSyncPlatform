@@ -169,16 +169,19 @@ internal static partial class FutureTenseActivityGuard
                                || IsThirdPersonFuture(t));
     }
 
-    /// <summary>"येईल", "होईल", "पडेल", "येतील", "करतील": he / it / they will. Not the nouns that end the same way.</summary>
-    private static bool IsThirdPersonFuture(string token) =>
-        token.Length >= 3
-        && (token.EndsWith("ेल", StringComparison.Ordinal) || token.EndsWith("ईल", StringComparison.Ordinal) || token.EndsWith("तील", StringComparison.Ordinal))
-        && !NotAFuture.Contains(token);
+    /// <summary>
+    /// "येईल", "होईल", "पडेल", "येतील", "करतील": he / it / they will. A FIXED list of verb forms, never "any word ending in
+    /// -ेल / -ईल / -तील" (review round 4, S4): a product ("इथरेल", "डिझेल") and a place word ("बागेतील") end the same way.
+    /// </summary>
+    private static bool IsThirdPersonFuture(string token) => ThirdPersonFutures.Contains(token);
 
-    private static readonly HashSet<string> NotAFuture = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> ThirdPersonFutures = new(StringComparer.Ordinal)
     {
-        "डिझेल", "तेल", "वेल", "रेल", "जेल", "बेल", "हॉटेल", "पटेल", "मोबाईल", "फाईल", "स्टाईल", "पाईल", "मेल", "सेल", "शेल",
-        "लेबल", "केबल", "टेबल", "पेट्रोल",
+        "येईल", "येतील", "होईल", "होतील", "जाईल", "जातील", "देईल", "देतील", "घेईल", "घेतील", "नेईल", "नेतील",
+        "करेल", "करील", "करतील", "पडेल", "पडतील", "मिळेल", "मिळतील", "लागेल", "लागतील", "आणेल", "आणतील", "टाकेल", "टाकतील",
+        "फवारेल", "फवारतील", "मारेल", "मारतील", "लावेल", "लावतील", "काढेल", "काढतील", "सोडेल", "सोडतील", "संपेल", "संपतील",
+        "थांबेल", "निघेल", "पोहोचेल", "पोचेल", "चालेल", "वाढेल", "सुकेल", "पिकेल", "फुटेल", "उघडेल", "भरेल", "बसेल", "सांगेल",
+        "पाठवेल", "पाठवतील", "बोलवेल", "होणार", "येणार",
     };
 
     // An order: the bare verb and its polite form. "कर" and "दे" are also ordinary words; counting them only keeps a reminder.

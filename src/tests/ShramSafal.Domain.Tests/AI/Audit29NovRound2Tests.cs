@@ -445,8 +445,8 @@ public sealed class Audit29NovRound2Tests
         Assert.False(water.ContainsKey("method"));
         Assert.False(water.ContainsKey("durationHours"));
         Assert.Equal(["sourceText", DoneWorkPlannedTaskGuard.FromPlannedTaskKey, "provenanceVerified"], water.Select(p => p.Key).ToArray());
-        // The task is still there, tagged (it quotes nothing: "not his words", round 4), and is no reminder.
-        Assert.True(Row(root, "plannedTasks")[PlannedWorkProjection.TaskWordsMissingKey]!.GetValue<bool>());
+        // The task is still there, tagged (found by its title in a completed-past clause, round 5), and is no reminder.
+        Assert.True(Row(root, "plannedTasks")[PlannedWorkProjection.SaidAsDoneKey]!.GetValue<bool>());
         using var doc = JsonDocument.Parse(root.ToJsonString());
         Assert.Empty(PlannedWorkProjection.ProjectJob(Guid.NewGuid(), new DateOnly(2026, 11, 29), doc.RootElement));
     }

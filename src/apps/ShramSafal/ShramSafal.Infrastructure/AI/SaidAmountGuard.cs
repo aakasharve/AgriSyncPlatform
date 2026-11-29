@@ -102,13 +102,29 @@ internal static class SaidAmountGuard
                 continue;
             }
 
+            // The number right after the per-person word counts only when it is MONEY (review round 4, S7): followed by a money
+            // word, or by nothing but the end of the clause or a wage-sentence word ("प्रत्येकी चारशे", "प्रत्येकी चारशे दिले").
+            // "प्रत्येकी दोन चहा दिले" is two teas each, not two rupees.
             var after = tokens.Skip(at + 1).TakeWhile(IsPartOfANumber).ToList();
             if (after.Count > 0)
             {
-                return SaidNumbers.In(string.Join(" ", after)).Max();
+                var next = at + 1 + after.Count < tokens.Count ? tokens[at + 1 + after.Count] : SaidNumbers.Break;
+                if (IsMoneyWord(next) || WageSentenceWords.Contains(next))
+                {
+                    return SaidNumbers.In(string.Join(" ", after)).Max();
+                }
+
+                continue;
             }
 
-            var before = tokens.Take(at).Reverse().TakeWhile(IsPartOfANumber).Reverse().ToList();
+            // "चारशे रुपये प्रत्येकी", "चारशे प्रत्येकी": the amount stands right before the word.
+            var beforeEnd = at;
+            while (beforeEnd > 0 && IsMoneyWord(tokens[beforeEnd - 1]))
+            {
+                beforeEnd--;
+            }
+
+            var before = tokens.Take(beforeEnd).Reverse().TakeWhile(IsPartOfANumber).Reverse().ToList();
             if (before.Count > 0)
             {
                 return SaidNumbers.In(string.Join(" ", before)).Max();
@@ -117,6 +133,9 @@ internal static class SaidAmountGuard
 
         return null;
     }
+
+    private static bool IsMoneyWord(string token) =>
+        token.StartsWith("रुपय", StringComparison.Ordinal) || token is "रुपए" or "रु" or "rs" or "rupees" or "rupee" or "inr";
 
     // "साडे" and "पावणे" are no number alone, but they belong to the number that follows ("साडे तीनशे").
     private static bool IsPartOfANumber(string token) => SaidNumbers.ValueOf(token) is not null || token is "साडे" or "पावणे";
