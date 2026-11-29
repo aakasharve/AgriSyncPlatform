@@ -9,6 +9,7 @@ import {
 import type { ObservationNoteDraft, ScoreContext } from '../../domain/types/log.types';
 import { getDateKey } from './services/DateKeyService';
 import { resolveDueDate } from './dueDateResolver';
+import { plannedTaskTagsOf, reminderTasksOf } from './helpers/plannedTaskTags';
 import { isCompletedIrrigationEvent } from './services/IrrigationCompletionService';
 // import { AgriLogResponse } from '../../domain/ai/contracts/AgriLogResponseSchema'; // REMOVED
 import { LogProvenance } from '../../domain/ai/LogProvenance';
@@ -160,7 +161,7 @@ export class LogFactory {
 
         const mirroredObservations: ObservationNote[] = [
             ...normalizedObservations,
-            ...mirroredTasks.map(t => ({
+            ...reminderTasksOf(mirroredTasks).map(t => ({
                 id: idGen.generate(),
                 plotId: FARM_GLOBAL_ID,
                 dateKey: data.date,
@@ -409,7 +410,8 @@ export class LogFactory {
             dueDate: resolveDue ? (resolveDueDate(pt.dueHint ?? undefined, today) ?? undefined) : undefined,
             sourceType: 'ai_extracted',
             plotId: FARM_GLOBAL_ID,
-            cropId: FARM_GLOBAL_ID
+            cropId: FARM_GLOBAL_ID,
+            ...plannedTaskTagsOf(pt) // audit 29 Nov L4a: a tagged item keeps its tag, and is no reminder
         })) || [];
 
         const mirroredObservations: ObservationNote[] = [
@@ -430,7 +432,7 @@ export class LogFactory {
                 aiConfidence: obs.aiConfidence,
                 tags: obs.tags || []
             })) || []),
-            ...mirroredTasks.map(t => ({
+            ...reminderTasksOf(mirroredTasks).map(t => ({
                 id: idGen.generate(),
                 plotId: FARM_GLOBAL_ID,
                 dateKey: getDateKey(),

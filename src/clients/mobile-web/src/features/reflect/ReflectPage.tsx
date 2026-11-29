@@ -94,6 +94,7 @@ import { clearReflectDay, peekReflectDay } from './reflectOpening';
 import { isLogInScope, plotRefsInScope, selectAll, toViewScope, type PlotRef, type ReflectSelection } from './overview/reflectSelection';
 import { buildTodoList, mergeTasks, newTodoTask, tickableIds, toggledTask, type NewTodo, type TodoItem } from './overview/todoModel';
 import { spokenTaskId } from '../plannedWork/data/plannedWorkIds';
+import { reminderTasksOf } from '../../core/domain/helpers/plannedTaskTags';
 import { TodoCount, TodoSection } from './overview/TodoSection';
 import { Num, SANS, SectionBlock, Tap } from './overview/ui';
 import { useMoneyLedger } from './overview/useMoneyLedger';
@@ -256,7 +257,8 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
         // Lane L8c-4: a log's planned item the one list already holds (under the id it is made with) is not listed a second time.
         const held = new Set(store.map(t => t.id));
         const fromLogs = history.filter(l => l.date === dateKey && isLogInScope(l, scope))
-            .flatMap(l => (l.plannedTasks ?? []).filter(t => !held.has(spokenTaskId(l.id, t.id))));
+            // Audit 29 Nov, lane L4a: an item tagged "said as done" / "not in his words" has no reminder, so it is not listed from the log either.
+            .flatMap(l => reminderTasksOf(l.plannedTasks).filter(t => !held.has(spokenTaskId(l.id, t.id))));
         return buildTodoList({ tasks: mergeTasks(store, fromLogs), storeIds: tickableIds(store), crops, scope, wholeFarm, todayKey, language });
     }, [tasks, history, dateKey, scope, crops, wholeFarm, todayKey, language]);
     const openTasks = useMemo(() => [...todoList.late, ...todoList.today, ...todoList.later].map(i => i.task), [todoList]);

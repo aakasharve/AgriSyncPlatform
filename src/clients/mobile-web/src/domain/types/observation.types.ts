@@ -114,6 +114,11 @@ export interface PlannedTask {
     // CropActivityEvent.provenanceVerified for the contract. Missing = verified.
     provenanceVerified?: boolean;
 
+    // Audit 29 Nov, lane L4a - the server's tags on a planned item that is NOT a reminder (`core/domain/helpers/plannedTaskTags`):
+    // his words say the work is already done, or the item is not in his words at all. Missing = an ordinary planned item (P11).
+    saidAsDone?: boolean;
+    taskWordsMissing?: boolean;
+
     /**
      * Lane L8c-4 (the ONE list): set ONLY on a task that is a VIEW of an item of the `plannedWork` store (what the server keeps), never
      * on the old local copy. `tickable`: this person may say "झाले" on it here (his own reminder); a task handed to someone is done

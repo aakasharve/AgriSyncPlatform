@@ -567,6 +567,7 @@ export const MachineryEventSchema = z.object({
     notes: z.string().optional(),
     // Track B Wave-2 (B2.10) — machinery detail (all net-new, optional, back-compat)
     implement: z.string().optional(),
+    machineKind: z.string().optional(), // audit 29 Nov (L1 / L4a): the server's fuller word for the machine
     nozzlesActive: z.number().optional(),
     fanState: MachineryFanStateSchema.optional(),
     fuelType: MachineryFuelTypeSchema.optional(),
@@ -660,6 +661,9 @@ export const PlannedTaskDraftSchema = z.object({
     category: PlannedTaskCategorySchema,
     sourceText: z.string(),
     systemInterpretation: z.string(),
+    // Audit 29 Nov, lane L4a - the server's "not a reminder" tags (`core/domain/helpers/plannedTaskTags`). Optional (P11).
+    saidAsDone: z.boolean().optional(),
+    taskWordsMissing: z.boolean().optional(),
     ...ProvenanceVerifiedField,
 }).passthrough();
 

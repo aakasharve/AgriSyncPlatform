@@ -330,6 +330,9 @@ export interface MachineryEvent {
 
     // Track B Wave-2 (B2.10) — machinery detail (all net-new, optional, back-compat).
     implement?: string;                              // §3.2i e.g. "blower"
+    // Audit 29 Nov (lanes L1 / L4a): the server's fuller word for the machine when `type` (the six kinds above) cannot say it
+    // ("blower", "rotavator"). Read only to NAME a machine whose `type` has no name; missing on every older row (P11).
+    machineKind?: string;
     nozzlesActive?: number;                          // §3.2i "10 guns"
     fanState?: 'on' | 'off' | 'unknown';             // §3.2i (server maps 'unknown' -> null)
     fuelType?: 'diesel' | 'petrol' | 'unknown';
@@ -794,6 +797,10 @@ export interface AgriLogResponse {
         // ANTI-FABRICATION GUARDRAIL (spec: dfes-companion-2026-07-11) — see
         // CropActivityEvent.provenanceVerified for the contract. Missing = verified.
         provenanceVerified?: boolean;
+        // Audit 29 Nov, lane L4a - the server's tags on a planned item that is NOT a reminder (`core/domain/helpers/plannedTaskTags`):
+        // his words say the work is already done, or the item is not in his words at all. Missing = an ordinary planned item (P11).
+        saidAsDone?: boolean;
+        taskWordsMissing?: boolean;
     }>;
     disturbance?: DisturbanceEvent;
     missingSegments: LogSegment[];

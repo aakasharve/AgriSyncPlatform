@@ -379,9 +379,14 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         addCost('inputs', i, e, what, rupees(e.cost, '', num));
     });
     (log.activityExpenses ?? []).forEach((e, i) => add('expense', i, e, join(inLang(e.reason), rupees(e.totalAmount, '', num))));
+    // Audit 29 Nov, lane L4a (finding D14): the app's name for a machine type it knows, as before; for a row whose type is missing
+    // or has no name here ("unknown", a hand pump), HIS word for the machine (`implement`), else the server's fuller word (`machineKind`).
+    const said = saidIn(lang);
+    const kindWord = (kind: string | undefined): string => (kind && !['other', 'unknown'].includes(kind.trim().toLowerCase()) ? said(kind) : '');
+    const machineName = (e: DailyLog['machinery'][number]): string => u.machine[e.type] ?? (said(e.implement) || kindWord(e.machineKind));
     (log.machinery ?? []).forEach((e, i) => {
-        add('machinery', i, e, join(u.machine[e.type], positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
-        addCost('machinery', i, e, u.machine[e.type] ?? '', join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
+        add('machinery', i, e, join(machineName(e), positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
+        addCost('machinery', i, e, machineName(e), join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
     });
     // A day total he typed on the form (no voice behind it): shown as typed, under its approved name.
     if (positive(log.manualTotalCost)) costs.push({ id: `${log.id}:manualTotal`, logId: log.id, part: 'expense', value: `${u.dayTotal} ${rupees(log.manualTotalCost, '', num)}`, verified: true });

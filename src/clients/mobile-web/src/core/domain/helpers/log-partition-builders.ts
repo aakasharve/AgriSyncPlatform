@@ -24,6 +24,7 @@ import type { DayOutcome, LogCaptureScope, ObservationNoteDraft } from '../../..
 import { getPhaseAndDay } from '../../../shared/utils/timelineUtils';
 import { getDateKey } from '../services/DateKeyService';
 import { resolveDueDate } from '../dueDateResolver';
+import { plannedTaskTagsOf, reminderTasksOf } from './plannedTaskTags';
 import { LogProvenance } from '../../../domain/ai/LogProvenance';
 import { IdGenerator } from '../services/IdGenerator';
 import { VersionRegistry } from '../../contracts/VersionRegistry';
@@ -226,7 +227,7 @@ export function buildManualPartitionLog(
 
     const mirroredObservations: ObservationNote[] = [
         ...normalizedObservations,
-        ...mirroredTasks.map(t => ({
+        ...reminderTasksOf(mirroredTasks).map(t => ({
             id: idGen.generate(),
             plotId: anchorPlotId,
             dateKey: data.date,
@@ -405,7 +406,10 @@ export function buildVoicePartitionLog(
             dueDate: resolveDue ? (resolveDueDate(pt.dueHint ?? undefined, today) ?? undefined) : undefined,
             sourceType: 'ai_extracted' as const,
             plotId: anchorPlotId,
-            cropId: anchorCropId
+            cropId: anchorCropId,
+            // Audit 29 Nov, lane L4a: an item the server tagged (said as done / not in his words) keeps its tag on the saved log,
+            // so the document still says it and neither the server nor this phone makes a reminder of it.
+            ...plannedTaskTagsOf(pt)
         })) || [];
 
     const mirroredObservations: ObservationNote[] = [
@@ -431,7 +435,7 @@ export function buildVoicePartitionLog(
                 aiConfidence: obs.aiConfidence,
                 tags: obs.tags || []
             })) || []),
-        ...mirroredTasks.map(t => ({
+        ...reminderTasksOf(mirroredTasks).map(t => ({
             id: idGen.generate(),
             plotId: anchorPlotId,
             dateKey: getDateKey(),
