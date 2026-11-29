@@ -10,6 +10,7 @@
 // The types below are structural subsets of the app's DailyLog (domain/types/log.types.ts), so the app's own
 // DailyLog[] can be passed straight in without this file importing from the app.
 import type { CategoryId, NodeState } from './categories';
+import { doneOnlyAsTask, reminderTasksOf } from '../../../../../core/domain/helpers/plannedTaskTags';
 
 interface Verifiable { provenanceVerified?: boolean }
 interface WithIssue extends Verifiable { issue?: unknown }
@@ -75,11 +76,14 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
   const mach = ok(logs.flatMap((l) => l.machinery ?? []));
   const exp = ok(logs.flatMap((l) => l.activityExpenses ?? []));
   const obs = ok(logs.flatMap((l) => l.observations ?? []));
-  const tasks = ok(logs.flatMap((l) => l.plannedTasks ?? [])).filter((t) => t.status !== 'cancelled');
+  // Audit 29 Nov, lane L4a round 2: an item tagged "said as done" / "not in his words" is not planned work, so it is not counted
+  // as a reminder. Work he said was done that no other row stands for counts as WORK told (the result screen shows it so).
+  const tasks = ok(logs.flatMap((l) => reminderTasksOf(l.plannedTasks))).filter((t) => t.status !== 'cancelled');
+  const doneOnly = ok(logs.flatMap((l) => doneOnlyAsTask(l, logs)));
 
   const planned = x.plannedCategories ?? new Set<PlannedCategory>();
   const invites = new Set(x.inviteOnWorkDay ?? DEFAULT_INVITES);
-  const workDay = crop.length + inp.length + irr.length + mach.length + lab.length > 0 || sprayWater;
+  const workDay = crop.length + doneOnly.length + inp.length + irr.length + mach.length + lab.length > 0 || sprayWater;
   const paidHelp = lab.some((e) => e.type === 'HIRED' || e.type === 'CONTRACT');
   // work that was stopped (a disturbance, or an item told with its problem) is never marked missed
   const blocked = new Set<string>(logs.flatMap((l) => l.disturbance?.blockedSegments ?? []));
@@ -89,7 +93,7 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
   if (lab.some((e) => e.issue)) blocked.add('labour');
 
   const told = {
-    work: crop.length > 0,
+    work: crop.length > 0 || doneOnly.length > 0,
     labour: lab.length > 0 || Boolean(x.attendanceMarkedToday),
     inputs: inp.length > 0,
     water: irr.length > 0,

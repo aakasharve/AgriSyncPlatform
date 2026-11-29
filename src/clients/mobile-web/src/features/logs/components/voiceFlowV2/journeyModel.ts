@@ -96,7 +96,7 @@ export function journeyFactsOf(
     const excerpt = excerptOf(draft.fullTranscript);
     const places = [...new Set(logs.flatMap(l => (l.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? [])).filter(Boolean))];
     if (!primary) return { ...NO_FACTS, excerpt, places };
-    const parts = unique(partEntriesOf(primary, language, true).map(e => ({
+    const parts = unique(partEntriesOf(primary, language, true, logs).map(e => ({
         part: e.part,
         text: e.part === 'inputs' ? partNameIn('inputs', language) : entryText(e, language, true) || partNameIn(e.part, language),
     })));

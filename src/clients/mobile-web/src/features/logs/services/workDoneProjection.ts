@@ -189,7 +189,8 @@ export function buildWorkDoneProjection(log: WorkDoneProjectionInput, L: WorkDon
             id: `machinery:${machine.id || index}`,
             sourceBucket: 'machinery',
             sourceId: machine.id,
-            title: L.machineUsed(machine.type),
+            // Audit 29 Nov, lane L4a round 2: never "unknown used" - his own word for the machine when the type has none.
+            title: L.machineUsed(machine.type && machine.type !== 'unknown' ? machine.type : machine.implement || undefined),
             detail: joinDetail([
                 machine.hoursUsed !== undefined ? L.hours(machine.hoursUsed) : undefined,
                 L.value(machine.ownership),

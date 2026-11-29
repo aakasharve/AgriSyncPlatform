@@ -114,8 +114,10 @@ export function itemText(bucket: TapBucket, item: unknown, language: string | nu
             return join(e.reason, positive(e.totalAmount) ? `₹${e.totalAmount}` : '') || DASH;
         }
         case 'machinery': {
-            const e = item as { type?: string; hoursUsed?: number };
-            return join(e.type, positive(e.hoursUsed) ? `${e.hoursUsed} ${w.hours}` : '') || DASH;
+            const e = item as { type?: string; implement?: string; hoursUsed?: number };
+            // Audit 29 Nov, lane L4a round 2: never the literal "unknown" - his own word for the machine when the type has none.
+            const machine = e.type && e.type !== 'unknown' ? e.type : e.implement;
+            return join(machine, positive(e.hoursUsed) ? `${e.hoursUsed} ${w.hours}` : '') || DASH;
         }
         case 'observations':
             return (item as { textRaw?: string }).textRaw?.trim() || DASH;

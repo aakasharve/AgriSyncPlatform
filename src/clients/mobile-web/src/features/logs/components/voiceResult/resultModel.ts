@@ -37,6 +37,7 @@ import { productBoxesOf, withoutTaskPrefix, type ProductBox } from './productMod
 import { workTypeNameIn } from '../../../../shared/names/namesIn';
 import { ruleWithheldCopy } from '../../../../i18n/ruleWithheldTranslations';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
+import { doneOnlyAsTask, reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
 
 export type PartKey = 'crop' | 'labour' | 'irrigation' | 'inputs' | 'expense' | 'machinery' | 'observation' | 'planned';
 
@@ -306,7 +307,8 @@ export function plannedOnce(log: DailyLog): { observations: ObservationNote[]; t
     (log.plannedTasks ?? []).forEach(t => { if (t.sourceObservationId && noteIds.has(t.sourceObservationId)) noteHas(t.sourceObservationId, t.title); });
     // A task made FROM one of this log's notes is that note (or that note's own task): the note stands for it.
     // A cancelled task is not something he plans to do (the ring does not count it either).
-    const tasks = (log.plannedTasks ?? []).filter(task => task.status !== 'cancelled' && !(task.sourceObservationId && noteIds.has(task.sourceObservationId))
+    // Audit 29 Nov, lane L4a round 2: an item tagged "said as done" / "not in his words" is not planned work - never a row here.
+    const tasks = reminderTasksOf(log.plannedTasks).filter(task => task.status !== 'cancelled' && !(task.sourceObservationId && noteIds.has(task.sourceObservationId))
         && !(task.sourceType !== 'manual' && task.sourceType !== 'schedule' && sameWork.has(clean(task.title))));
     const titles = new Set(tasks.map(task => clean(task.title)).filter(Boolean));
     const observations = notes.filter(o => o.noteType !== 'reminder'
@@ -326,7 +328,7 @@ export function plannedOnce(log: DailyLog): { observations: ObservationNote[]; t
  * Everything understood from ONE log, part by part, in the parts' order — its words in `language` (spec I18: Marathi
  * mode Marathi only, English mode English only; his own quoted words stay as he said them).
  */
-export function partEntriesOf(log: DailyLog, language: string | null | undefined = 'mr', nativeDigits = false): PartEntry[] {
+export function partEntriesOf(log: DailyLog, language: string | null | undefined = 'mr', nativeDigits = false, recording: readonly DailyLog[] = [log]): PartEntry[] {
     const lang = language === 'en' ? 'en' : 'mr';
     // IT-D2 (founder D-123b): only the result screen asks for Devanagari digits; every other reader of this model keeps what it had.
     const num: Numeral = nativeDigits && lang === 'mr' ? devanagariNumeral : asRecorded;
@@ -358,6 +360,9 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         workIn(lang, a.title, ...(a.workTypes ?? [])) || firstIn(lang, a.title, a.workTypes?.filter(Boolean).join(', ')),
         inLang(a.notes),
     )));
+    // Audit 29 Nov, lane L4a round 2: work he said was DONE that the answer filed only as a planned item, and that no other row
+    // of the recording stands for, is shown as work done (its title, his quote) - the same row shape as any other work.
+    doneOnlyAsTask(log, recording).forEach((task, i) => add('crop', (log.cropActivities ?? []).length + i, task, inLang(task.title)));
     (log.labour ?? []).forEach((e, i) => {
         add('labour', i, e, labourValue(e, lang, num));
         addCost('labour', i, e, '', labourMoney(e, lang, num));
@@ -560,7 +565,7 @@ export const recordingOf = (all: readonly DailyLog[], deps: WhoDeps): RecordingV
         wordsWithheld: all.some(l => l.wordsWithheldForMoney === true),
         byForm: all.every(l => l.meta?.provenance?.source === 'manual'),
         transcript: clean(log.fullTranscript),
-        entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits)),
+        entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits, all)),
         blockers: all.flatMap(l => blockersOf(l, deps.language)),
     };
 };

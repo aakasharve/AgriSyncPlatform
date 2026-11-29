@@ -282,7 +282,9 @@ const generateMachinerySummary = (log: DailyLog): MachinerySummary => {
     log.machinery.forEach(event => {
         totalFuel += event.fuelCost || 0;
         totalRental += event.rentalCost || 0;
-        if (event.type) types.push(event.type);
+        // Audit 29 Nov, lane L4a round 2: never the literal "unknown" - his own word for the machine when the type has none.
+        const machine = event.type && event.type !== 'unknown' ? event.type : event.implement;
+        if (machine) types.push(machine);
     });
 
     const machineType = types.length > 1
