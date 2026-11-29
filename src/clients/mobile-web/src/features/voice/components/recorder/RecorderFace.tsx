@@ -23,6 +23,7 @@ import { TypedLink, TypedSheet, TypedTag } from './TypedEntry';
 import type { RecorderFlowV2 } from './flowV2Types';
 import { MicCard } from './MicCard';
 import { SathiRecording } from './SathiRecording';
+import { SathiListening } from './SathiListening';
 import { NothingUnderstood } from './NothingUnderstood';
 import { HintSlot, useSilenceHelp, type AutoCancelReason } from './SilenceHelp';
 import { AUTO_START_SEC, noteLevelUnmeasurable, noteMicGranted, useAutoStartCountdown } from './useAutoStartCountdown';
@@ -69,6 +70,8 @@ export interface RecorderFaceProps {
     flowV2?: RecorderFlowV2;
     /** spec plr-d10 (voice live words) — the words heard so far in what he is saying; the v2 recording screen's words strip shows them. Empty = none yet. */
     liveWords?: string;
+    /** spec plr-d10 (part 03, A3) — finished sentences so far in this recording (the phone's own phrase cut); the final screen buzzes once per new one. */
+    phrases?: number;
 }
 
 interface RecordingProps {
@@ -85,15 +88,24 @@ interface RecordingProps {
     place?: string;
     /** The words heard so far (v2 recording screen only). */
     liveWords?: string;
+    /** The founder's final recording screen (the log tab's flow, `flowV2.listening`). */
+    listening?: boolean;
+    phrases?: number;
 }
 
-const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel, silenceHelp = false, autoStarted = false, onAutoCancel, place, liveWords }) => {
+const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel, silenceHelp = false, autoStarted = false, onAutoCancel, place, liveWords, listening = false, phrases }) => {
     const [hintDismissed, setHintDismissed] = useState(false);
     const language = useOptionalLanguage()?.language;
-    const help = useSilenceHelp({ on: silenceHelp || autoStarted, level, autoStarted, onAutoCancel });
+    // spec plr-d10 (part 03, A2): on the v2 recording screen, 3 s of quiet after at least 1 s of real speech is the same stop as his tap,
+    // and never a second one: once he has pressed stop, the quiet stop does nothing (the recorder is already closing).
+    const tappedStop = useRef(false);
+    const tapStop = () => { tappedStop.current = true; onStop(); };
+    const quietStop = () => { if (!tappedStop.current) onStop(); };
+    const help = useSilenceHelp({ on: silenceHelp || autoStarted, level, autoStarted, onAutoCancel, onQuietStop: silenceHelp ? quietStop : undefined });
     const hintOn = !silenceHelp && !hintDismissed && seconds >= STOP_HINT_AFTER_SEC && seconds < STOP_HINT_AFTER_SEC + STOP_HINT_FOR_SEC;
     // spec voice-flow-v2-2026-11-23 (F4): with the flow on, the recording screen is Sathi's (ring of the parts, bubble, field, bottom stop).
-    if (silenceHelp) return <SathiRecording seconds={seconds} level={level} onStop={onStop} onCancel={onCancel} help={help} place={place} liveWords={liveWords} />;
+    if (silenceHelp && listening) return <SathiListening seconds={seconds} level={level} onStop={tapStop} onCancel={onCancel} help={help} phrases={phrases} liveWords={liveWords} />;
+    if (silenceHelp) return <SathiRecording seconds={seconds} level={level} onStop={tapStop} onCancel={onCancel} help={help} place={place} liveWords={liveWords} />;
     return (
         <div data-testid="mic-ui" data-recording="yes" style={{ fontFamily: SANS }}
             className="relative flex w-full flex-col items-center overflow-hidden rounded-[28px] border border-emerald-200 bg-[#FCFCFC] px-3 pb-3 pt-3 text-stone-800 shadow-[0_8px_30px_rgba(16,185,129,0.12)]">
@@ -138,7 +150,7 @@ const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel,
 
 export const RecorderFace: React.FC<RecorderFaceProps> = ({
     isRecording, seconds, level, disabled, suggest, error, keptNote, errorCode, transcript, lastInputTyped, micRefused,
-    onStart, onStop, onCancel, onRequestContextSelection, onTextCaptured, flowV2, liveWords,
+    onStart, onStop, onCancel, onRequestContextSelection, onTextCaptured, flowV2, liveWords, phrases,
 }) => {
     const language = useOptionalLanguage()?.language;
     const [typedOpen, setTypedOpen] = useState(false);
@@ -146,21 +158,24 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
     const cancelTimer = useRef<number | null>(null);
     useEffect(() => () => { if (cancelTimer.current) window.clearTimeout(cancelTimer.current); }, []);
 
-    // spec voice-flow-v2-2026-11-23 — the mic card's ring. It lives HERE, above the recording branch, so the plot tap it
+    // spec voice-flow-v2-2026-11-23 — the mic card's ring. It lives HERE, above the recording branch, so the opening it
     // answered stays used up after the card unmounts: a cancel, a mic error or any recording holds it until the NEXT
-    // plot tap (B1). Without `flowV2.card` it never arms (armSeq 0) and nothing below changes today's face.
+    // opening of the mic page (B1). Without `flowV2.card` it never arms (armSeq 0) and nothing below changes today's face.
     const card = flowV2?.card;
     const v2On = flowV2 !== undefined;
     const [autoStarted, setAutoStarted] = useState(false);
     const [heldNote, setHeldNote] = useState(false);
-    // M1 — one start at a time: a tap at 6.9 s and the 7 s timer can never open two recorders.
+    // M1 — one start at a time: a tap at 2.9 s and the 3 s timer can never open two recorders.
     const startingRef = useRef(false);
+    // The same, for the card's look: from the start until the mic opened (or failed), the card shows the mic opening.
+    const [starting, setStarting] = useState(false);
     const startGuardTimer = useRef<number | null>(null);
     const startOnce = (auto: boolean) => {
         if (startingRef.current) return;
         startingRef.current = true;
+        setStarting(true);
         if (startGuardTimer.current) window.clearTimeout(startGuardTimer.current);
-        startGuardTimer.current = window.setTimeout(() => { startingRef.current = false; }, START_GUARD_MS);
+        startGuardTimer.current = window.setTimeout(() => { startingRef.current = false; setStarting(false); }, START_GUARD_MS);
         setAutoStarted(auto);
         onStart();
     };
@@ -174,7 +189,7 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
         },
     });
     // The start settled (the mic opened, or it failed and says so): the button may start again.
-    useEffect(() => { if (isRecording || error || micRefused) startingRef.current = false; }, [isRecording, error, micRefused]);
+    useEffect(() => { if (isRecording || error || micRefused) { startingRef.current = false; setStarting(false); } }, [isRecording, error, micRefused]);
     useEffect(() => () => { if (startGuardTimer.current) window.clearTimeout(startGuardTimer.current); }, []);
     useEffect(() => { if (v2On && isRecording) noteMicGranted(); }, [v2On, isRecording]);
     useEffect(() => { setHeldNote(false); }, [card?.armSeq]);
@@ -197,7 +212,7 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
         return (
             <Recording seconds={seconds} level={level} onStop={onStop} onCancel={cancel}
                 silenceHelp={!!flowV2?.silenceHelp} autoStarted={v2On && autoStarted} onAutoCancel={autoCancel}
-                place={card?.placeLabel(language)} liveWords={liveWords} />
+                place={card?.placeLabel(language)} liveWords={liveWords} listening={flowV2?.listening === true} phrases={phrases} />
         );
     }
     const instruction = disabled ? REC_WORDS.selectCropFirst : MIC_INSTRUCTION;
@@ -207,8 +222,8 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
             {error && flowV2?.silenceHelp && transcript && !errorCode && <NothingUnderstood transcript={transcript} />}
             {card ? (
                 <MicCard spec={card} disabled={disabled} suggest={suggest} secondsLeft={countdown.secondsLeft} total={AUTO_START_SEC} heldNote={heldNote}
+                    starting={starting}
                     onMicPress={() => { countdown.hold('tap'); startOnce(false); }}
-                    onHold={() => { countdown.hold('link'); setHeldNote(true); }}
                     onRequestContextSelection={onRequestContextSelection} />
             ) : (
             <div role="presentation" onClick={disabled ? onRequestContextSelection : onStart} data-testid="mic-ui" data-recording="no" data-disabled={disabled ? 'yes' : 'no'}
