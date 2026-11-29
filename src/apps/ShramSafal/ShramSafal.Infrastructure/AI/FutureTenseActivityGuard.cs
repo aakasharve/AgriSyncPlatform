@@ -165,6 +165,7 @@ internal static partial class FutureTenseActivityGuard
         var tokens = TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray();
         return tokens.Any(t => Orders.Contains(t)
                                || ComingTimes.Contains(t)
+                               || IsNecessityForm(t)
                                || t.Length > 5 && t.EndsWith("ल्यावर", StringComparison.Ordinal)
                                || IsThirdPersonFuture(t));
     }
@@ -174,6 +175,15 @@ internal static partial class FutureTenseActivityGuard
     /// -ेल / -ईल / -तील" (review round 4, S4): a product ("इथरेल", "डिझेल") and a place word ("बागेतील") end the same way.
     /// </summary>
     private static bool IsThirdPersonFuture(string token) => ThirdPersonFutures.Contains(token);
+
+    /// <summary>
+    /// "द्यावं (लागेल)", "करावं", "टाकावी", "करायला (हवी)": it ought to be done (round 9). Words of five letters and more, so "नावं"
+    /// (names) and "गावं" (villages) are not read as a necessity. "पाहिजे", "हवं", "लागेल" are already future words.
+    /// </summary>
+    private static bool IsNecessityForm(string token) =>
+        token.Length >= 5 && NecessitySuffixes.Any(suffix => token.EndsWith(suffix, StringComparison.Ordinal));
+
+    private static readonly string[] NecessitySuffixes = ["ावं", "ावे", "ावी", "ावा", "ाव्या", "ावेत", "ायला"];
 
     private static readonly HashSet<string> ThirdPersonFutures = new(StringComparer.Ordinal)
     {

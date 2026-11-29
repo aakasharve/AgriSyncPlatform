@@ -18,9 +18,11 @@ namespace ShramSafal.Infrastructure.AI;
 /// quote at all) the clause is the one whose words best overlap the task's title and words (words of three letters and more,
 /// no stop words, compared loosely by their first letters). Only a task that overlaps NO clause is not his: it is tagged
 /// <see cref="PlannedWorkProjection.TaskWordsMissingKey"/> and is never a reminder.</item>
-/// <item><b>Decide on that clause.</b> The task is tagged <see cref="PlannedWorkProjection.SaidAsDoneKey"/> ONLY when the clause
-/// is a completed past ("सल्फर फवारलं"), is not negated ("पाणी दिलं नाही"), and holds no look-ahead sign
-/// (<see cref="FutureTenseActivityGuard.LooksAhead"/>: an order, a future verb, a day or time to come). The clause decides, not
+/// <item><b>Decide on that clause.</b> A task is a reminder ONLY when the clause, its own words or its due hint hold a sign of
+/// intent (<see cref="FutureTenseActivityGuard.LooksAhead"/>: an order, a future verb, a necessity, a day or time to come);
+/// round 9. With no such sign it is tagged <see cref="PlannedWorkProjection.SaidAsDoneKey"/> when the clause is a completed
+/// past ("सल्फर फवारलं") that is not negated, and <see cref="PlannedWorkProjection.TaskWordsMissingKey"/> otherwise (a guess, a
+/// thing he saw, work that did not happen: a task made up FROM his words is still not his plan). The clause decides, not
 /// the quoted words alone: "पाणी दिलं" quoted out of "आज पाणी दिलं नाही" is not work done. So "सुतळी खरेदी करणे" over
 /// "सुतळीला सव्वाशे रुपये लागले" is found, is past, and is no reminder; "सल्फर फवारणे" over "उद्या सल्फर फवारायचं आहे" is found, looks
 /// ahead, and keeps its reminder with or without a quote.</item>
@@ -255,13 +257,22 @@ internal static partial class DoneWorkPlannedTaskGuard
             return Verdict.WordsMissing;
         }
 
-        // 2. Done only when that clause is a completed past, not negated, with nothing ahead.
-        return FutureTenseActivityGuard.SaysDone(clause)
-               && !FutureTenseActivityGuard.SaysNot(clause)
-               && !FutureTenseActivityGuard.LooksAhead(clause)
-               && !FutureTenseActivityGuard.LooksAhead(dueHint)
+        // 2. A reminder needs a sign of intent (CTO ruling, round 9): a day or time to come, a future form, an order, or a
+        //    necessity ("पाहिजे", "द्यावं लागेल", "करायला हवी") in the clause, the task's own words, or its due hint. Then it is his plan.
+        //    The task's own words count only when they ARE his words (in the transcript): a quote the model made up
+        //    ("सुतळी आणायची आहे" over "सुतळीला सव्वाशे रुपये लागले") proves no intent of his.
+        var quotedIntent = IsInTranscript(ownWords, transcript) && FutureTenseActivityGuard.LooksAhead(ownWords);
+        if (FutureTenseActivityGuard.LooksAhead(clause) || quotedIntent || FutureTenseActivityGuard.LooksAhead(dueHint))
+        {
+            return Verdict.Keep;
+        }
+
+        // 3. No intent. A completed past that is not negated is work he said was done (and gets its done row). Anything else -
+        //    a guess ("खत कमी पडलं असेल" came back as "खत देणे"), a thing he saw ("तांबेरा दिसला" as "... उपाययोजना करणे"), work that
+        //    did NOT happen ("खत टाकलं नाही" as "खत टाकणे") - is a task the model made up from it: never a reminder, and no row.
+        return FutureTenseActivityGuard.SaysDone(clause) && !FutureTenseActivityGuard.SaysNot(clause)
             ? Verdict.SaidAsDone
-            : Verdict.Keep;
+            : Verdict.WordsMissing;
     }
 
     /// <summary>The rules on a task known only by its own words (no title). Exposed for the tests.</summary>

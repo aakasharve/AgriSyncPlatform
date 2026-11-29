@@ -36,7 +36,7 @@ namespace ShramSafal.Application.UseCases.AI.ParseVoiceInput;
 /// become the row's <c>placeSaid</c>. In that reading an all-word counts only next to a place noun, so "सगळं एकत्र मिसळून" (everything
 /// mixed together) is not a place.</para>
 ///
-/// <para><b>Only another crop.</b> When every done-work row is <c>otherPlace</c> and they all resolve to the same single plot,
+/// <para><b>Only another crop.</b> When every done-work row and every observation is <c>otherPlace</c> and they all resolve to the same single plot,
 /// the answer's existing <c>suggestedContext</c> is set to that plot: the phone then does not save silently on the chosen plot
 /// and asks him to confirm the place.</para>
 /// </summary>
@@ -99,7 +99,10 @@ public static partial class PlaceSaidClassifier
         var otherRows = new List<Found?>();
         var changed = false;
 
-        foreach (var bucket in WorkBuckets)
+        // Round 9: what he SAW is placed like what he did ("ऊसाच्या प्लॉटमध्ये तांबेरा दिसला" with a grape plot chosen is a note about
+        // the sugarcane, and must not be saved silently on the grapes). Planned tasks get their place read too, but a plan is
+        // not something that happened somewhere: it never counts towards "this recording is only about another place".
+        foreach (var bucket in WorkBuckets.Append("observations").Append("plannedTasks"))
         {
             if (root[bucket] is not JsonArray rows)
             {
@@ -108,7 +111,7 @@ public static partial class PlaceSaidClassifier
 
             foreach (var row in rows.OfType<JsonObject>())
             {
-                var done = !(bucket == "cropActivities" && IsPlannedOnly(row));
+                var done = bucket != "plannedTasks" && !(bucket == "cropActivities" && IsPlannedOnly(row));
                 if (done)
                 {
                     workRows++;
@@ -159,7 +162,9 @@ public static partial class PlaceSaidClassifier
                         changed = true;
                     }
 
-                    found = farm.Find(OwnWordsWithClause(Text(row["sourceText"]), clauses), strictAllWord: true);
+                    // An observation's own words are its sourceText, else its textRaw.
+                    var ownWords = Text(row["sourceText"]) is { Length: > 0 } quoted ? quoted : bucket == "observations" ? Text(row["textRaw"]) : string.Empty;
+                    found = farm.Find(OwnWordsWithClause(ownWords, clauses), strictAllWord: true);
                     if (!found.Any)
                     {
                         // No crop, no plot, no all-word: no placeSaid and no placeKind. The row belongs to the choice, as before.
@@ -193,7 +198,7 @@ public static partial class PlaceSaidClassifier
         // A recording that is ONLY about another place must never be saved silently on the chosen plot (review round 1, H3).
         // Today's phone reads no placeKind. The one signal it honours is suggestedContext with BOTH a cropId and a plotId
         // (useVoiceAutoSave.ts `movesThePlot`): it then does not auto-save and opens "तपासा आणि जतन करा" with that place shown, for
-        // him to confirm or change. So when every done-work row is otherPlace, that signal is ALWAYS set:
+        // him to confirm or change. So when every done-work row AND every observation is otherPlace, that signal is ALWAYS set:
         //   - they all resolve to one plot: that plot (reason "otherPlaceSaid");
         //   - the other crop has two or more plots: that crop and its first plot, as a starting point he must confirm
         //     (reason "otherPlaceSaid:choosePlot"); the rows themselves carry NO targetPlotName, nothing is decided for him;

@@ -245,6 +245,14 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - problem / disease / deficiency => noteType "issue"
                        - future intent / tomorrow work => noteType "reminder"
                        A reminder's task goes ONLY in plannedTasks[] (keep its link to the note in sourceObservationId).
+                       SEEING is not a DISTURBANCE: a disease, a pest, damage, rain or cold he SAW is an observation (noteType
+                       "issue" or "observation") on an ordinary day. Use dayOutcome "DISTURBANCE_RECORDED" and the disturbance
+                       object ONLY when he says work did not happen or was blocked ("पाऊस आला म्हणून फवारणी झाली नाही").
+                       What he saw is never a task: "तांबेरा दिसला" is an issue, NOT a plannedTask "... उपाययोजना करणे"; a guess
+                       ("खत कमी पडलं असेल") is an observation, NOT a plannedTask "खत देणे". A plannedTask needs HIS words of intent.
+                       KEEP HIS DOUBT: textCleaned keeps every hedge he said (वाटतंय, असं वाटतं, असेल, कदाचित, बहुतेक, दिसतंय).
+                       "पाणी कमी पडतंय असं वाटतंय" is NEVER cleaned to "पाणी कमी पडत आहे".
+                       An observation about another crop or plot carries placeSaid like a work row does.
                        Leave that observation's extractedTasks EMPTY: the same task must never appear in both.
 
                        --- METHOD / ACTIVITY / DURATION ONLY IF SAID ---

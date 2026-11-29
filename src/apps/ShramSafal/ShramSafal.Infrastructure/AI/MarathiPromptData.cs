@@ -83,7 +83,7 @@ internal static class MarathiPromptData
         """,
         """
         Input: "आज थोडा पाऊस आला, line pressure कमी वाटला. उद्या pipe check कर. labour ला call करायचं आहे."
-        Output: {"dayOutcome":"DISTURBANCE_RECORDED","observations":[{"noteType":"observation","textRaw":"आज थोडा पाऊस आला"},{"noteType":"issue","textRaw":"line pressure कमी वाटला"}],"plannedTasks":[{"title":"Pipe check करणे","dueHint":"उद्या","sourceText":"उद्या pipe check कर"},{"title":"Labour ला call करणे","sourceText":"labour ला call करायचं आहे"}],"confidence":0.9}
+        Output: {"dayOutcome":"WORK_RECORDED","observations":[{"noteType":"observation","textRaw":"आज थोडा पाऊस आला"},{"noteType":"issue","textRaw":"line pressure कमी वाटला"}],"plannedTasks":[{"title":"Pipe check करणे","dueHint":"उद्या","sourceText":"उद्या pipe check कर"},{"title":"Labour ला call करणे","sourceText":"labour ला call करायचं आहे"}],"confidence":0.9}
         """,
         """
         Input: "आज 3 माणसांनी 4 तास फवारणी केली, 2 लिटर औषध वापरले."
@@ -103,7 +103,7 @@ internal static class MarathiPromptData
         """,
         """
         Input: "पानांवर किडे दिसले, फवारणी पाहिजे."
-        Output: {"dayOutcome":"DISTURBANCE_RECORDED","observations":[{"noteType":"issue","textRaw":"पानांवर किडे दिसले","severity":"urgent"}],"plannedTasks":[{"title":"कीटकनाशक फवारणी","category":"maintenance","sourceText":"फवारणी पाहिजे"}],"confidence":0.88}
+        Output: {"dayOutcome":"WORK_RECORDED","observations":[{"noteType":"issue","textRaw":"पानांवर किडे दिसले","severity":"urgent"}],"plannedTasks":[{"title":"कीटकनाशक फवारणी","category":"maintenance","sourceText":"फवारणी पाहिजे"}],"confidence":0.88}
         """,
         """
         Input: "आज 4 भाऊ आणि 2 बायका होत्या, निंदणी केली 6 तास."
@@ -123,7 +123,7 @@ internal static class MarathiPromptData
         """,
         """
         Input: "पाने पिवळी पडत आहेत, उद्या खत मारायचं आहे."
-        Output: {"dayOutcome":"DISTURBANCE_RECORDED","observations":[{"noteType":"issue","textRaw":"पाने पिवळी पडत आहेत","textCleaned":"पाने पिवळी पडत आहेत","severity":"important"},{"noteType":"reminder","textRaw":"उद्या खत मारायचं आहे","textCleaned":"उद्या खत मारायचं आहे","extractedTasks":[{"id":"task_future_fertilizer","title":"खत मारणे","dueDate":"tomorrow","plotId":"current_plot","priority":"normal","status":"suggested","confidence":92,"sourceNoteId":"obs_future_fertilizer","rawText":"उद्या खत मारायचं आहे"}]}],"plannedTasks":[{"title":"खत मारणे","dueHint":"उद्या","sourceText":"उद्या खत मारायचं आहे"}],"confidence":0.93}
+        Output: {"dayOutcome":"WORK_RECORDED","observations":[{"noteType":"issue","textRaw":"पाने पिवळी पडत आहेत","textCleaned":"पाने पिवळी पडत आहेत","severity":"important"},{"noteType":"reminder","textRaw":"उद्या खत मारायचं आहे","textCleaned":"उद्या खत मारायचं आहे","extractedTasks":[{"id":"task_future_fertilizer","title":"खत मारणे","dueDate":"tomorrow","plotId":"current_plot","priority":"normal","status":"suggested","confidence":92,"sourceNoteId":"obs_future_fertilizer","rawText":"उद्या खत मारायचं आहे"}]}],"plannedTasks":[{"title":"खत मारणे","dueHint":"उद्या","sourceText":"उद्या खत मारायचं आहे"}],"confidence":0.93}
         """,
         """
         Input: "आज कालची बाब झाली नाही अजून."

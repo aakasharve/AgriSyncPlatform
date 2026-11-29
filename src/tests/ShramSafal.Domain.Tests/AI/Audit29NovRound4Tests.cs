@@ -155,7 +155,9 @@ public sealed class Audit29NovRound4Tests
     [InlineData("फवारणी झाली नव्हती", "फवारणी झाली")]
     public void Words_quoted_out_of_a_negated_clause_are_not_work_done_and_make_no_irrigation_row(string words, string taskWords)
     {
-        Assert.Equal(DoneWorkPlannedTaskGuard.Verdict.Keep, DoneWorkPlannedTaskGuard.Judge(taskWords, string.Empty, words));
+        // Round 9: a negated clause with no sign of intent is not work done AND not a plan - a task made up from it is tagged
+        // "not his words" (never "said as done").
+        Assert.Equal(DoneWorkPlannedTaskGuard.Verdict.WordsMissing, DoneWorkPlannedTaskGuard.Judge(taskWords, string.Empty, words));
 
         var root = Normalize($$"""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"पाणी देणे","sourceText":"{{taskWords}}"}]}""", words);
 

@@ -154,10 +154,22 @@ internal sealed class AiResponseNormalizer
         SaidAmountGuard.Apply(root);
         DoneWorkPlannedTaskGuard.Apply(root);
 
+        // Audit 29 Nov round 9 - what he saw is kept with his own doubt in it ("... असं वाटतंय" is not "... आहे").
+        ObservationHedgeGuard.Apply(root);
+
         var dayOutcome = NormalizeDayOutcome(root["dayOutcome"]?.GetValue<string>());
         if (!HasAnyWork(root) && root["disturbance"] is JsonObject)
         {
             dayOutcome = "DISTURBANCE_RECORDED";
+        }
+        else if (dayOutcome == "DISTURBANCE_RECORDED" && root["disturbance"] is not JsonObject && !SaysSomethingDidNotHappen(root))
+        {
+            // Audit 29 Nov round 9 (live O01, O02, O03, O05 ...) - "पानांवर भुरीचे डाग दिसले" came back as DISTURBANCE_RECORDED with no
+            // disturbance at all: seeing a disease, a pest, damage or rain is an observation, and calling the day "work blocked"
+            // says something he never said. A disturbance stands only when the answer carries the disturbance itself, or his
+            // own words say something did NOT happen ("पाणी देता आले नाही", "कोणी आलं नाही"). Otherwise the neutral label, and the
+            // rows speak for the day.
+            dayOutcome = "WORK_RECORDED";
         }
         else if (dayOutcome == "IRRELEVANT_INPUT" && HasWorkInHisOwnWords(root))
         {
@@ -412,7 +424,15 @@ internal sealed class AiResponseNormalizer
 
     private static readonly string[] WorkBucketNames = ["cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses"];
 
-    /// <summary>Is there a work row that quotes him, with the quote really in the transcript?</summary>
+    /// <summary>Do his own words say something did not happen ("... नाही", "... नव्हतं")?</summary>
+    private static bool SaysSomethingDidNotHappen(JsonObject root) =>
+        FutureTenseActivityGuard.SaysNot(ReadNullableString(root["fullTranscript"]) ?? string.Empty);
+
+    /// <summary>
+    /// Is there a work row - or an observation - that quotes him, with the quote really in the transcript? An observation is
+    /// real content (round 9): what he saw, or did not see, keeps the answer exactly as a work row does. It is read by its
+    /// <c>sourceText</c>, else its <c>textRaw</c>.
+    /// </summary>
     private static bool HasWorkInHisOwnWords(JsonObject root)
     {
         var transcript = ReadNullableString(root["fullTranscript"]);
@@ -422,11 +442,16 @@ internal sealed class AiResponseNormalizer
         }
 
         var normalizedTranscript = NormalizeProvenanceText(transcript);
+        bool Quoted(JsonNode? words) =>
+            !string.IsNullOrWhiteSpace(ReadNullableString(words))
+            && NormalizeProvenanceText(ReadNullableString(words)!).Length >= ProvenanceMinSegmentLength
+            && IsSourceTextVerified(words, normalizedTranscript);
+
         return WorkBucketNames
-            .SelectMany(name => root[name] is JsonArray rows ? rows.OfType<JsonObject>() : [])
-            .Any(row => !string.IsNullOrWhiteSpace(ReadNullableString(row["sourceText"]))
-                        && NormalizeProvenanceText(ReadNullableString(row["sourceText"])!).Length >= ProvenanceMinSegmentLength
-                        && IsSourceTextVerified(row["sourceText"], normalizedTranscript));
+                   .SelectMany(name => root[name] is JsonArray rows ? rows.OfType<JsonObject>() : [])
+                   .Any(row => Quoted(row["sourceText"]))
+               || root["observations"] is JsonArray notes
+               && notes.OfType<JsonObject>().Any(note => Quoted(note["sourceText"]) || Quoted(note["textRaw"]));
     }
 
     private static bool HasAnyArrayItems(JsonObject root, string propertyName)
