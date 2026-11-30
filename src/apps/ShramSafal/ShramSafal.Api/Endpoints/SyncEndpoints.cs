@@ -93,6 +93,7 @@ public static class SyncEndpoints
             string? farmSetup,
             string? seenBy,
             string? people,
+            string? experiments,
             ClaimsPrincipal user,
             ILoggerFactory loggerFactory,
             PullSyncChangesHandler handler,
@@ -148,7 +149,9 @@ public static class SyncEndpoints
                     // pilot lane PERM - `seenBy=1`: the phone asks for each farm's name-free "who sees this". A QUERY parameter (CORS untouched), read as
                     // leniently; a phone that does not ask is never sent the key.
                     PullSyncChangesQuery.ParseScheduleFormat(seenBy),
-                    PullSyncChangesQuery.ParseScheduleFormat(people)),
+                    PullSyncChangesQuery.ParseScheduleFormat(people),
+                    // FIS Task S5 - `experiments=1`: the phone asks for its experiments (शेतीतील प्रयोग). The same lenient reader; never a key otherwise.
+                    ExperimentsFormat: PullSyncChangesQuery.ParseScheduleFormat(experiments)),
                 ct);
             if (!result.IsSuccess)
             {

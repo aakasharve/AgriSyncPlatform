@@ -36,7 +36,10 @@ public sealed record PullSyncChangesQuery(
     // spec: plr-d10 pilot lane PERM (contract S3) - the phone ASKS for each farm's name-free "who sees this" (seenBy=1; a QUERY parameter, read
     // leniently by the same reader). null = the phone did not ask (1.0.17, today's test build, an unreadable value): no seenBy anywhere (P11).
     int? SeenByFormat = null,
-    int? PeopleFormat = null)
+    int? PeopleFormat = null,
+    // spec: farmer-experiments-fis-2026-11-30 (Task S5) - the phone ASKS for its experiments (experiments=1, the same lenient reader). null = it did not ask:
+    // no experiments key and no read made for it (P11).
+    int? ExperimentsFormat = null)
 {
     /// <summary>
     /// Reads the <c>scheduleFormat</c> query value leniently (P11: an older or odd client is never refused for it): a positive whole number is

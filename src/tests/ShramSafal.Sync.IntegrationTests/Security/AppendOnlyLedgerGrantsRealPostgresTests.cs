@@ -385,6 +385,10 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    (answer_mode, answer_code, product_name) to ssf.question_events. It GRANTs and REVOKEs nothing, so that ledger stays append-only exactly as before (a new column
         //    inherits the table's privileges). Down() drops exactly those three, so on this harness's schema it reverts and re-applies.
         "20261128091742_AddProductPurposeAnswers",
+        // ── Reviewed 2026-11-30 by its author (spec: farmer-experiments-fis-2026-11-30, Task S2); Up() and Down() read in full: Up() adds seven new ssf.experiment* tables
+        //    (six of them append-only by its own GRANT/REVOKE with the effective-privilege guard) and one column on ssf.farm_memberships. It grants and revokes nothing on
+        //    an existing ledger. Down() refuses while any experiment row exists or any seat is switched on (none is in this proof) and otherwise drops exactly what Up() added.
+        "20261130071724_AddFarmerExperiments",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

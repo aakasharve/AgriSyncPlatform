@@ -109,6 +109,12 @@ public sealed class ManageMembershipHandler(
             return Invalid();
         }
 
+        // FIS (D-208) — प्रयोग on or off belongs to its own decision: required there, refused on every other (as the kinds of work above).
+        if ((command.Decision == MembershipDecision.SetMayStartExperiments) != command.MayStartExperiments.HasValue)
+        {
+            return Invalid();
+        }
+
         if (command.Decision == MembershipDecision.SetAccess
             && requestedRole is null && command.Permissions is null && !command.ResetPermissions
             && command.LabourGrant is null)
@@ -223,7 +229,8 @@ public sealed class ManageMembershipHandler(
 
         // ── 6d. pilot lane PERM — the kinds of work are chosen for a person who was let in (working or paused), never for the primary owner's label
         //        (he records every kind; refused as a bad request, contract §3.2).
-        if (command.Decision == MembershipDecision.SetWorkKinds)
+        // FIS (D-208) — and so is प्रयोग: the primary owner's label always may start, his switch is never chosen.
+        if (command.Decision is MembershipDecision.SetWorkKinds or MembershipDecision.SetMayStartExperiments)
         {
             if (seat.Status is not (MembershipStatus.Active or MembershipStatus.Suspended))
             {
@@ -259,7 +266,7 @@ public sealed class ManageMembershipHandler(
         // ── 9. Apply ─────────────────────────────────────────────────────────
         var before = new SeatSnapshot(
             seat.Status, seat.Role, seat.EffectivePermissions, seat.CanManageLabourRecords, AuthorityList(seat),
-            seat.PlotScope, seat.ScopePlotIds.Order().ToList(), seat.AllowedWorkKinds?.ToList());
+            seat.PlotScope, seat.ScopePlotIds.Order().ToList(), seat.AllowedWorkKinds?.ToList(), seat.MayStartExperiments);
         bool changed;
         try
         {
@@ -444,6 +451,10 @@ public sealed class ManageMembershipHandler(
                 // pilot lane PERM — the whole set; all six store no limit; a re-sent set changes nothing.
                 return seat.SetWorkKinds(workKinds!, now);
 
+            case MembershipDecision.SetMayStartExperiments:
+                // FIS (D-208) — प्रयोग on or off; a re-sent choice changes nothing (no second history row).
+                return seat.SetMayStartExperiments(command.MayStartExperiments!.Value, now);
+
             default:
                 // Unreachable: HandleAsync refuses an undefined decision first.
                 return false;
@@ -520,6 +531,7 @@ public sealed class ManageMembershipHandler(
                 MembershipDecision.Remove => "MemberRemoved",
                 MembershipDecision.SetAuthorities => "MemberAuthoritiesChanged",
                 MembershipDecision.SetPlotScope => "MemberPlotScopeChanged",
+                MembershipDecision.SetMayStartExperiments => "MemberMayStartExperimentsChanged",
                 _ => "MemberAccessChanged",
             },
             actorUserId: command.CallerUserId.Value,
@@ -549,6 +561,9 @@ public sealed class ManageMembershipHandler(
                 plotIdsBefore = before.PlotIds,
                 plotScope = seat.PlotScope.ToString(),
                 plotIds = seat.ScopePlotIds.Order().ToList(),
+                // FIS (D-208) — प्रयोग, before and after (P3).
+                mayStartExperimentsBefore = before.MayStartExperiments,
+                mayStartExperiments = seat.MayStartExperiments,
                 reason = seat.StatusReason,
             },
             farmId: command.FarmId.Value,
@@ -756,7 +771,8 @@ public sealed class ManageMembershipHandler(
         IReadOnlyList<object> Authorities,
         MembershipPlotScope PlotScope,
         IReadOnlyList<Guid> PlotIds,
-        IReadOnlyList<string>? WorkKinds);
+        IReadOnlyList<string>? WorkKinds,
+        bool MayStartExperiments = false);
 
     /// <summary>lane MU-4 — one parsed plot choice: the scope and its plots (empty unless chosen plots).</summary>
     private sealed record PlotChoice(MembershipPlotScope Scope, IReadOnlySet<Guid> PlotIds)

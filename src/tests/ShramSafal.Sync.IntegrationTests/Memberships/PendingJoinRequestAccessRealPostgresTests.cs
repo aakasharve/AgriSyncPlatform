@@ -728,6 +728,10 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // answer_code, product_name) to ssf.question_events. It creates and alters no policy, no farm_memberships or farm_join_requests object, no ssf.farms policy, no seat.
         // Down() drops exactly those three.
         "20261128091742_AddProductPurposeAnswers",
+        // spec: farmer-experiments-fis-2026-11-30 (Task S2) - Up() and Down() read in full (by their author): Up() adds seven new ssf.experiment* tables with their own
+        // policies, and ONE column on ssf.farm_memberships (may_start_experiments, NOT NULL DEFAULT false). It creates and alters no farm_memberships or farm_join_requests
+        // policy, no ssf.farms policy, no seat. Down() refuses while any experiment row exists or any seat is switched on (none is in this proof) and otherwise drops exactly those.
+        "20261130071724_AddFarmerExperiments",
     ];
 
     /// <summary>
@@ -789,6 +793,15 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (slice 5) - 20261123071136_AddScheduleFeed creates ssf.schedule_task_events with a p_user_select_* policy
         // written ALREADY narrowed (m.status = 3). Down() drops the table with its policy.
         "p_user_select_schedule_task_events",
+        // spec: farmer-experiments-fis-2026-11-30 (Task S2) - 20261130071724_AddFarmerExperiments creates the seven ssf.experiment* tables, each with a
+        // p_user_select_* policy written ALREADY narrowed (m.status = 3). Down() drops the tables with their policies.
+        "p_user_select_experiments",
+        "p_user_select_experiment_versions",
+        "p_user_select_experiment_answers",
+        "p_user_select_experiment_observations",
+        "p_user_select_experiment_observation_readings",
+        "p_user_select_experiment_observation_reviews",
+        "p_user_select_experiment_log_links",
     ];
 
     /// <summary>(user-scoped DATA policies still testing NOT IN (5,6), those testing status = 3) —

@@ -340,6 +340,17 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Farms.SetOwnBillApproval.SetOwnBillApprovalHandler>();
         // spec: plr-d10 pilot lane PERM (founder 27 Nov follow-up 2) - the farm's money-private switch (farm.money_private.set), the registrant's alone.
         services.AddScoped<ShramSafal.Application.UseCases.Farms.SetMoneyPrivate.SetMoneyPrivateHandler>();
+        // spec: farmer-experiments-fis-2026-11-30 (Task S3) - शेतीतील प्रयोग: the nine experiment.* doors (the store and the reading guard come from
+        // Infrastructure/Experiments/FisRegistrations; until the guard is registered a reading keeps no measurement: fail closed).
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.CreateExperimentHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.SaveExperimentAnswerHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.ConfirmExperimentHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.UpdateExperimentPlanHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.AddExperimentObjectiveHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.AddExperimentObservationHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.StructureExperimentObservationHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.ReviewExperimentObservationHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Experiments.CloseExperimentHandler>();
         services.AddScoped<GetCropTypesHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.ReferenceData.GetInputLibrary.GetInputLibraryHandler>();
         services.AddScoped<GetDeviationReasonCodesHandler>();

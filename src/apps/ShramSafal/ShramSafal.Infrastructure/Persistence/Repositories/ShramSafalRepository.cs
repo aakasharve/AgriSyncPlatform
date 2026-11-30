@@ -3193,6 +3193,8 @@ internal sealed class ShramSafalRepository(
                 ScopePlotIds = EF.Property<List<Guid>>(m, "_scopePlotIds"),
                 WorkKinds = EF.Property<List<string>?>(m, "_allowedWorkKinds"),
                 m.WorkKindsChangedAtUtc,
+                // spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat.
+                m.MayStartExperiments,
             })
             .FirstOrDefaultAsync(ct);
 
@@ -3218,7 +3220,8 @@ internal sealed class ShramSafalRepository(
                 seat.ScopePlotIds,
                 // pilot lane PERM — the kinds of work he may record (null = every kind) and when they last changed.
                 seat.WorkKinds,
-                seat.WorkKindsChangedAtUtc);
+                seat.WorkKindsChangedAtUtc,
+                seat.MayStartExperiments);
     }
 
     // lane MU-3 fix 1 (F12) — see the port: two queries for any number of farms (registrant farms, then
@@ -3265,6 +3268,8 @@ internal sealed class ShramSafalRepository(
                 ScopePlotIds = EF.Property<List<Guid>>(m, "_scopePlotIds"),
                 WorkKinds = EF.Property<List<string>?>(m, "_allowedWorkKinds"),
                 m.WorkKindsChangedAtUtc,
+                // spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat.
+                m.MayStartExperiments,
             })
             .ToListAsync(ct);
         foreach (var seat in seats)
@@ -3289,7 +3294,8 @@ internal sealed class ShramSafalRepository(
                 seat.ScopePlotIds,
                 // pilot lane PERM — the kinds of work he may record (null = every kind) and when they last changed.
                 seat.WorkKinds,
-                seat.WorkKindsChangedAtUtc);
+                seat.WorkKindsChangedAtUtc,
+                seat.MayStartExperiments);
         }
 
         return result;

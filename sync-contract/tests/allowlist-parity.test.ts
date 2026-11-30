@@ -69,7 +69,8 @@ const HANDLER_PATH = resolve(
 // 43 -> 46 on 2026-11-25 (schedule mechanism slice 12b): schedule.owner_message.heard / .decide / .answer, each its own PayloadHasOnly.
 // 46 -> 53 on 2026-11-27 (repair D-9 + D-177): six farmsetup.* names and farm.own_bill_approval.set, each its own PayloadHasOnly.
 // 53 -> 54 on 2026-11-27 (pilot lane PERM): farm.money_private.set, its own PayloadHasOnly.
-const EXPECTED_ALLOWLIST_COUNT = 54;
+// 54 -> 63 on 2026-11-30 (FIS Task S4, farmer-experiments-fis-2026-11-30): the nine experiment.* names, each its own PayloadHasOnly.
+const EXPECTED_ALLOWLIST_COUNT = 63;
 
 // The mutations that carry a server allow-list today. A mutation dispatched
 // to a handler with no `PayloadHasOnly` guard (jobcard.*, compliance.*) is
@@ -150,6 +151,16 @@ const EXPECTED_GUARDED_MUTATIONS = [
     'farm.own_bill_approval.set',
     // pilot lane PERM - the farm's money-private switch, the registrant's alone.
     'farm.money_private.set',
+    // FIS Task S4 - शेतीतील प्रयोग: the nine experiment mutations, each its own allow-list (the 0a keys).
+    'experiment.create',
+    'experiment.answer.save',
+    'experiment.confirm',
+    'experiment.plan.update',
+    'experiment.objective.add',
+    'experiment.observation.add',
+    'experiment.observation.structure',
+    'experiment.observation.review',
+    'experiment.close',
 ].sort();
 
 interface CatalogEntry {
