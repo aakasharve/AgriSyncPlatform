@@ -263,14 +263,11 @@ describe('Task 2 - the product rows, the card, and हो / नाही / फ�
         mount(props({ history: [ambiguous] }));
         open('inputs:ev-amb');
         const row = screen.getByTestId('vr-prow-m-amb');
-        // In-app test 30 Nov (item 1, CTO ruling): this viewer is the one who checks records (the owner). "मालक पाहतील" told the owner
-        // that the owner will look; he reads the library's existing "नक्की कुठलं ते सांगा" instead. An earlier round had removed that
-        // line here because nothing on this card lets him pick - that is still true, and is in the lane report. Someone who is not
-        // the owner still reads "मालक पाहतील" (`ambiguousOwnerWords.inapp30nov.test.ts`).
-        expect(row.querySelector('[data-testid="vr-prow-status"]')?.textContent).toBe('नक्की कुठलं ते सांगा');
+        expect(row.querySelector('[data-testid="vr-prow-status"]')?.textContent).toBe('लायब्ररीत एकापेक्षा जास्त जुळले — मालक पाहतील');
         tapRow('m-amb');
-        expect(screen.getByTestId('vr-card-unknown-note').textContent).toBe('नक्की कुठलं ते सांगा');
-        expect(document.body.textContent).not.toContain('मालक पाहतील');
+        // The old line told him to "say which one" - nothing on this card lets him. Not any more.
+        expect(screen.getByTestId('vr-card-unknown-note').textContent).toBe('लायब्ररीत एकापेक्षा जास्त जुळले — मालक पाहतील');
+        expect(document.body.textContent).not.toContain('नक्की कुठलं ते सांगा');
         expect(screen.queryByTestId('vr-answer-yes')).toBeNull();
     });
 

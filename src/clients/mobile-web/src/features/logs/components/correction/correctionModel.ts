@@ -33,6 +33,8 @@ import { LogFactory } from '../../../../core/domain/LogFactory';
 import { systemClock, type Clock } from '../../../../core/domain/services/Clock';
 import { idGenerator, type IdGenerator } from '../../../../core/domain/services/IdGenerator';
 import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
+import { getDateKey } from '../../../../core/domain/services/DateKeyService';
+import { spokenTaskId } from '../../../plannedWork/data/plannedWorkIds';
 import { entryText } from '../voiceResult/partNames';
 import { PARTS, blockersOf, isConfirmed, partEntriesOf, type BlockerEntry, type PartEntry, type PartKey } from '../voiceResult/resultModel';
 
@@ -101,15 +103,39 @@ const withIds = <T extends { id?: string }>(rows: readonly T[], idGen: IdGenerat
  * In-app test 30 Nov (item 2): a planned item he says again keeps the id it was saved under, so its reminder (whose id is made from the
  * log and this id) stays the SAME reminder and is not made a second time. Matched by the trimmed title, one-to-one, in the order said.
  * Its day is read from his cue against the LOG's day (the rule the server and the phone's reminder copy use), so "परवा" is a date.
+ *
+ * Review round 2:
+ *   - M2: a reminder that is FINISHED (ticked done, or cancelled) is not said again by its old id - that id's reminder would stay
+ *     finished and nothing new would appear. Said again, it is a new item (the id the factory gave it), so a new reminder is made;
+ *   - M3 (CTO ruling): the day is still read against the log's day, but a day EARLIER THAN TODAY is never applied (a correction made
+ *     today of an older entry must not date work in the past): the old date stays. A cue with no clear day keeps the old date too.
+ *     Only an item that is not the old one has no old date; it then has none (never today's, never a made-up one, P4).
  */
-export function keepPlannedIds(old: readonly PlannedTask[], fresh: readonly PlannedTask[], logDay: string): PlannedTask[] {
-    const free = [...old];
+export interface PlannedKeepRules {
+    /** Today (YYYY-MM-DD). */
+    today: string;
+    /** The ids of the entry's planned items whose reminder is finished (`finishedPlannedIds`). */
+    finished?: ReadonlySet<string>;
+}
+
+export function keepPlannedIds(old: readonly PlannedTask[], fresh: readonly PlannedTask[], logDay: string, rules: PlannedKeepRules): PlannedTask[] {
+    const free = old.filter(o => !rules.finished?.has(o.id) && o.status !== 'done' && o.status !== 'cancelled');
     return fresh.map(t => {
         const at = free.findIndex(o => o.title.trim() === t.title.trim());
         const kept = at >= 0 ? free.splice(at, 1)[0] : undefined;
         const due = t.dueHint ? resolveDueDate(t.dueHint, logDay) : null;
-        return { ...t, ...(kept && { id: kept.id }), ...(due && { dueDate: due }) };
+        const dueDate = due && due >= rules.today ? due : kept?.dueDate;
+        return { ...t, ...(kept && { id: kept.id }), dueDate };
     });
+}
+
+/**
+ * Review round 2 (M2): the entry's planned items whose reminder on the one list is finished. `tasks` is the one list as the app holds it
+ * (`plannedWorkAsTasks`): a reminder's id there is made from the log and the item (`spokenTaskId`).
+ */
+export function finishedPlannedIds(log: DailyLog, tasks: readonly PlannedTask[]): Set<string> {
+    const closed = new Set(tasks.filter(t => t.status === 'done' || t.status === 'cancelled').map(t => t.id));
+    return new Set((log.plannedTasks ?? []).filter(t => closed.has(spokenTaskId(log.id, t.id))).map(t => t.id));
 }
 
 const positive = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
@@ -154,7 +180,9 @@ export function correctLabour(old: readonly LabourEvent[], spoken: readonly Labo
     return out;
 }
 
-export function mergeCorrection(log: DailyLog, draft: AgriLogResponse, fresh: DailyLog, idGen: IdGenerator = idGenerator): CorrectionMerge {
+export function mergeCorrection(
+    log: DailyLog, draft: AgriLogResponse, fresh: DailyLog, idGen: IdGenerator = idGenerator, planned: Partial<PlannedKeepRules> = {},
+): CorrectionMerge {
     const updates: Partial<DailyLog> = {};
     const replaced: CorrectableBucket[] = [];
     for (const bucket of ['cropActivities', 'inputs', 'machinery', 'activityExpenses'] as const) {
@@ -179,7 +207,7 @@ export function mergeCorrection(log: DailyLog, draft: AgriLogResponse, fresh: Da
     const kinds = new Set<NoteKind>(freshNotes.map(noteKind));
     if (said(draft, 'plannedTasks') || kinds.has('reminder')) {
         kinds.add('reminder');
-        updates.plannedTasks = keepPlannedIds(log.plannedTasks ?? [], withIds(fresh.plannedTasks ?? [], idGen), log.date);
+        updates.plannedTasks = keepPlannedIds(log.plannedTasks ?? [], withIds(fresh.plannedTasks ?? [], idGen), log.date, { today: planned.today ?? getDateKey(), finished: planned.finished });
         replaced.push('plannedTasks');
     }
     if (kinds.size > 0) {

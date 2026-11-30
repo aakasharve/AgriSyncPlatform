@@ -19,6 +19,7 @@ import type { DailyLog } from '../../../types';
 import { logContentFor } from '../../logs/services/logContentPayload';
 import { resolveLogFarmId } from '../../logs/services/logSyncMutationService';
 import { projectSpokenReminders } from './spokenReminders';
+import { getDateKey } from '../../../core/domain/services/DateKeyService';
 
 /** Fired after a mirror was written, so the lists that read the store read it again. */
 export const PLANNED_WORK_CHANGED_EVENT = 'agrisync:planned-work-changed';
@@ -43,8 +44,9 @@ function wasSpoken(log: DailyLog, itemSourceType: string | null): boolean {
  * (never a second row). Only a row the server will re-date the same way: made from this log, still open, and either this phone's own
  * copy (`mirror`) or the speaker's own reminder; and only when his words give a clear day. Anything else is left as the server sent it.
  */
-function redated(row: PlannedWorkRow, logId: string, dueDate: string | null, userId: string | null): PlannedWorkRow | null {
-    if (dueDate === null || row.plannedDate === dueDate || row.status !== 'Open') return null;
+function redated(row: PlannedWorkRow, logId: string, dueDate: string | null, userId: string | null, today: string): PlannedWorkRow | null {
+    // Review round 2 (M3): a day earlier than today is never applied - the reminder keeps the day it has.
+    if (dueDate === null || dueDate < today || row.plannedDate === dueDate || row.status !== 'Open') return null;
     if ((row.sourceDailyLogId ?? '').toLowerCase() !== logId.toLowerCase()) return null;
     const own = row.mirror === true || (userId !== null && (row.createdByUserId ?? '').toLowerCase() === userId.toLowerCase());
     return own ? { ...row, plannedDate: dueDate, looseWhen: null } : null;
@@ -70,7 +72,7 @@ export async function mirrorSpokenReminders(
             for (const item of plan) {
                 const held = await db.plannedWork.get(item.id);
                 if (held) {
-                    const moved = options.redate ? redated(held, log.id, item.dueDate, userId) : null;
+                    const moved = options.redate ? redated(held, log.id, item.dueDate, userId, getDateKey(new Date(nowISO))) : null;
                     if (moved) { await db.plannedWork.put(moved); written++; }
                     continue;
                 }

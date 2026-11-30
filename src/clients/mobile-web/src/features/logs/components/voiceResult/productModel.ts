@@ -35,9 +35,7 @@ export type ProductBoxKind = 'spray' | 'drip' | 'other';
  */
 export type ProductAmount =
     | { spoken: string }
-    | { qty: number; unit: string; per?: { qty?: number; unit: string } }
-    /** In-app test 30 Nov (item 6): the tanks he said and the litres of ONE tank, as the parse recorded them. Never multiplied (P4). */
-    | { tanks: number; litresEach: number };
+    | { qty: number; unit: string; per?: { qty?: number; unit: string } };
 
 // PROPOSED (Marathi) — "each": a wage per person ("₹400 प्रत्येकी", `resultModel`), the litres of one tank ("४०० लि प्रत्येकी").
 export const EACH = 'प्रत्येकी';
@@ -66,7 +64,14 @@ export interface ProductItem {
 }
 
 /** Water he stated for the release: his words, or the number(s) as recorded. */
-export interface ProductWater { spoken?: string; litres?: number; hours?: number }
+export interface ProductWater {
+    spoken?: string; litres?: number; hours?: number;
+    /**
+     * In-app test 30 Nov (item 6; review round 2, H1): the tanks he said and the litres of ONE tank, as the parse recorded them - always
+     * both, on the release's WATER line, never in a product's amount (a product with no dose still has no dose). Never multiplied (P4).
+     */
+    tanks?: number; litresEach?: number;
+}
 
 /** One spray / drip release (or another way an input was given), with its products. */
 export interface ProductBox { id: string; kind: ProductBoxKind; water: ProductWater[]; items: ProductItem[] }
@@ -134,27 +139,27 @@ function rowWaterOf(e: ParsedRow): ProductWater | null {
 
 /**
  * In-app test 30 Nov (item 6): the tanks of a spray / drip row as the parse records them now (`tankCount`, and `tankVolume` + `tankUnit`
- * for ONE tank), when both are there and the size is in litres. Shown in the product's amount place when the product has no amount of
- * its own; the two numbers stay apart exactly as he said them, never a total.
+ * for ONE tank), when both are there and the size is in litres. They are the release's water as he said it: the two numbers stay apart,
+ * never a total.
  */
-function tankAmountOf(e: InputEvent): ProductAmount | undefined {
+function tankWaterOf(e: InputEvent): ProductWater | null {
     const row = e as ParsedRow;
-    if (kindOf(e.method) === 'other') return undefined;
+    if (kindOf(e.method) === 'other') return null;
     const count = typeof row.tankCount === 'number' ? row.tankCount : undefined;
     const volume = typeof row.tankVolume === 'number' ? row.tankVolume : undefined;
     const unit = typeof row.tankUnit === 'string' ? clean(row.tankUnit) : '';
-    return positive(count) && positive(volume) && LITRE_UNIT.test(unit) ? { tanks: count, litresEach: volume } : undefined;
+    return positive(count) && positive(volume) && LITRE_UNIT.test(unit) ? { tanks: count, litresEach: volume } : null;
 }
 
-/** The row's tanks stand in the amount place of its FIRST product, and only when that product has no amount of its own. */
-const withTanks = (items: ProductItem[], e: InputEvent): ProductItem[] => {
-    const tanks = tankAmountOf(e);
-    return tanks && items.length > 0 && !items[0].amount ? [{ ...items[0], amount: tanks }, ...items.slice(1)] : items;
-};
+/** "२ टाक्या · ४०० लि प्रत्येकी" for a water line that holds tanks; '' for one that does not. `digits` writes a number in the screen's script. */
+export function tankWaterText(w: ProductWater, language: string | null | undefined, digits: (text: string) => string = t => t): string {
+    if (!positive(w.tanks) || !positive(w.litresEach)) return '';
+    const [n, v] = [digits(asRecorded(w.tanks)), digits(asRecorded(w.litresEach))];
+    if (language === 'en') return w.tanks === 1 ? `${n} tank · ${v} L` : `${n} tanks · ${v} L each`; // PROPOSED (English)
+    return w.tanks === 1 ? `${n} टाकी · ${v} लि` : `${n} टाक्या · ${v} लि ${EACH}`;
+}
 
-const itemsOf = (e: InputEvent, index: number, logId: string): ProductItem[] => withTanks(ownItemsOf(e, index, logId), e);
-
-const ownItemsOf = (e: InputEvent, index: number, logId: string): ProductItem[] => {
+const itemsOf = (e: InputEvent, index: number, logId: string): ProductItem[] => {
     const base = e.id || `${logId}:inputs:${index}`;
     const mix = e.mix ?? [];
     if (mix.length > 0) {
@@ -204,10 +209,11 @@ export function productBoxesOf(log: DailyLog): ProductBox[] {
     };
     return inputs.map((e, i) => {
         const own = kinds[i] === 'other' ? null : rowWaterOf(e as ParsedRow);
+        const tanks = tankWaterOf(e);
         return {
             id: e.id || `${log.id}:inputs:${i}`,
             kind: kinds[i],
-            water: own ? [own] : waterFor(kinds[i]),
+            water: own ? [own] : [...(tanks ? [tanks] : []), ...waterFor(kinds[i])],
             items: itemsOf(e, i, log.id),
         };
     });
@@ -248,11 +254,6 @@ export function amountText(amount: ProductAmount | undefined, language: string |
     // number, only its script; English keeps 0-9. The check-and-save and correction screens read this too and do not ask (D-128 pending).
     const d = (text: string): string => (nativeDigits ? digitsFor(text, language) : text);
     if ('spoken' in amount) return d(amount.spoken);
-    if ('tanks' in amount) {
-        const [n, v] = [d(asRecorded(amount.tanks)), d(asRecorded(amount.litresEach))];
-        if (language === 'en') return amount.tanks === 1 ? `${n} tank · ${v} L` : `${n} tanks · ${v} L each`; // PROPOSED (English)
-        return amount.tanks === 1 ? `${n} टाकी · ${v} लि` : `${n} टाक्या · ${v} लि ${EACH}`;
-    }
     const unit = amount.unit ? unitIn(amount.unit, language) : '';
     if (!unit) return '';
     const per = amount.per ? unitIn(amount.per.unit, language) : '';

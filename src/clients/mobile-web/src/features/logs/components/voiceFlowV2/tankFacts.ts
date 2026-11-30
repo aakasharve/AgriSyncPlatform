@@ -46,8 +46,16 @@ const RANGE_BEFORE = new RegExp(`(?<![\\p{L}\\p{M}0-9०-९])${NUM}\\s*(?:-|–
  * In-app test 30 Nov (item 6): "एक टाकी चारशे लिटरची" says how big ONE tank is, not how many there were. A "one tank" followed by a
  * number and a litre unit is not a count (so it no longer contradicts "दोन टाक्या" in the same words).
  */
-const SIZE_TOKEN = '(?:[0-9०-९]+(?:[.,][0-9०-९]+)?|[\u0900-\u097F]+)';
-const SIZE_AFTER = new RegExp(`^\\s*(?:${SIZE_TOKEN}\\s+)?${SIZE_TOKEN}\\s*(?:लिटर|लीटर|lit(?:re|er)s?|ltr)`, 'iu');
+/**
+ * Review round 2: the size must come RIGHT after the tank word and be a NUMBER (digits, or a number word: the ones up to twenty, the
+ * tens, "…शे", "शंभर", "हजार", "दीड", "अडीच", "सव्वा", "साडे…", "पावणे…"), one to three of them. Any other word in between - "एक टाकी
+ * फवारली दोनशे लिटर" - means the litres belong to something else, and the count of one stays.
+ */
+const SIZE_WORDS = [...Object.keys(MR_NUMBERS), 'तीस', 'चाळीस', 'पन्नास', 'साठ', 'सत्तर', 'ऐंशी', 'नव्वद', 'शंभर', 'हजार', 'दीड', 'अडीच', 'सव्वा']
+    .sort((a, b) => b.length - a.length).join('|');
+const DEVA = '[ऀ-ॿ]';
+const SIZE_NUMBER = `(?:[0-9०-९]+(?:[.,][0-9०-९]+)?|(?:${SIZE_WORDS}|${DEVA}*शे|साडे${DEVA}*|पावणे${DEVA}*)(?!${DEVA}))`;
+const SIZE_AFTER = new RegExp(`^\\s*(?:${SIZE_NUMBER}\\s+){0,2}${SIZE_NUMBER}\\s*(?:लिटर|लीटर|lit(?:re|er)s?|ltr)`, 'iu');
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 /** Spacing and punctuation two of his phrases may be apart by and still be one stretch of his words. */
 const JOINER = /^[\s,.;:-]{0,3}$/;

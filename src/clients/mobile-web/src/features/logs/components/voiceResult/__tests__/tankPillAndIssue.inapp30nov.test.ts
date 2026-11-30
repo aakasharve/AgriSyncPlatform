@@ -13,7 +13,9 @@ import { isCompletedIrrigationEvent } from '../../../services/irrigationCompleti
 import { dayCategoryStates } from '../../shramsathi/understandingRing/dayCategoryCoverage';
 import { tankCountOf, tankPhrasesIn } from '../../voiceFlowV2/tankFacts';
 import { tapRows } from '../../correction/tapEdit';
-import { amountText, productBoxesOf } from '../productModel';
+import { amountText, productBoxesOf, tankWaterText } from '../productModel';
+import { releaseWaterOf } from '../../voiceFlowV2/SavedProducts';
+import { digitsFor } from '../../../../../shared/utils/marathiDigits';
 import { entryText } from '../partNames';
 import { blockersOf, partEntriesOf, ringNodesV2, toldParts } from '../resultModel';
 
@@ -31,38 +33,58 @@ const ROW_4 = {
 };
 const case4 = (row: Record<string, unknown> = ROW_4) => log({ fullTranscript: SAID_4, inputs: [row] });
 
-describe('item 6 - the tanks he said stand in the amount place of the row', () => {
-    it('case 4: "२ टाक्या · ४०० लि प्रत्येकी" (Marathi digits), "2 tanks · 400 L each" in English', () => {
-        const [item] = productBoxesOf(case4())[0].items;
-        expect(item.amount).toEqual({ tanks: 2, litresEach: 400 });
-        expect(amountText(item.amount, 'mr', true)).toBe('२ टाक्या · ४०० लि प्रत्येकी');
-        expect(amountText(item.amount, 'mr')).toBe('2 टाक्या · 400 लि प्रत्येकी');
-        expect(amountText(item.amount, 'en', true)).toBe('2 tanks · 400 L each');
-        expect(amountText({ tanks: 1, litresEach: 400 }, 'mr', true)).toBe('१ टाकी · ४०० लि');
+describe('item 6 - the tanks he said stand on the WATER line of the release (review round 2, H1)', () => {
+    const digits = (t: string) => digitsFor(t, 'mr');
+
+    it('case 4: the water line says "२ टाक्या · ४०० लि प्रत्येकी"; "2 tanks · 400 L each" in English', () => {
+        const box = productBoxesOf(case4())[0];
+        expect(box.water).toEqual([{ tanks: 2, litresEach: 400 }]);
+        expect(tankWaterText(box.water[0], 'mr', digits)).toBe('२ टाक्या · ४०० लि प्रत्येकी');
+        expect(tankWaterText(box.water[0], 'mr')).toBe('2 टाक्या · 400 लि प्रत्येकी');
+        expect(tankWaterText(box.water[0], 'en')).toBe('2 tanks · 400 L each');
+        expect(tankWaterText({ tanks: 1, litresEach: 400 }, 'mr', digits)).toBe('१ टाकी · ४०० लि');
+        expect(tankWaterText({ litres: 600 }, 'mr', digits)).toBe('');
+        // The saved screens read the same line (`SavedProducts.releaseWaterOf`).
+        expect(releaseWaterOf(box, 'mr')).toBe('२ टाक्या · ४०० लि प्रत्येकी');
+        expect(releaseWaterOf(box, 'en')).toBe('2 tanks · 400 L each');
     });
 
-    it('"800" appears nowhere: not in the row, not in the parts, not as the water of the release', () => {
+    it('H1: the product has NO amount - a dose he did not say is still missing for every reader of `amount`', () => {
+        const l = case4();
+        const [item] = productBoxesOf(l)[0].items;
+        expect(item.amount).toBeUndefined();
+        expect(amountText(item.amount, 'mr', true)).toBe(''); // ProductCard's dose fact, the row's amount pill
+        // `SavedPartsGrid.missingAmount`: a verified input with a product that has no amount asks "किती मात्रा वापरली ते सांगा".
+        const inputs = partEntriesOf(l, 'mr').filter(e => e.part === 'inputs');
+        expect(inputs.some(e => e.verified && (e.products?.items ?? []).some(i => !i.amount))).toBe(true);
+        // The part's own line names the product only: the tanks are not written beside it as if they were its dose.
+        expect(inputs.map(e => entryText(e, 'mr', true))).toEqual(['मॅन्कोझेब']);
+    });
+
+    it('"800" appears nowhere: not on the water line, not in the parts', () => {
         const l = case4();
         const box = productBoxesOf(l)[0];
-        expect(box.water).toEqual([]);
         const shown = [
-            ...box.items.map(i => amountText(i.amount, 'mr', true)), ...box.items.map(i => amountText(i.amount, 'en', true)),
+            releaseWaterOf(box, 'mr'), releaseWaterOf(box, 'en'),
+            ...box.items.map(i => amountText(i.amount, 'mr', true)),
             ...partEntriesOf(l, 'mr').map(e => `${entryText(e, 'mr', true)} ${e.value ?? ''}`), ...partEntriesOf(l, 'en').map(e => `${entryText(e, 'en')} ${e.value ?? ''}`),
         ].join(' | ');
         expect(shown).toContain('टाक्या');
         expect(shown).not.toMatch(/800|८००/);
     });
 
-    it('a dose he said stays the amount; a size with no litre unit, no count, or an input that is no spray shows no tanks', () => {
-        const dosed = productBoxesOf(case4({ ...ROW_4, quantity: 500, unit: 'g' }))[0].items[0];
-        expect(amountText(dosed.amount, 'mr', true)).toBe('५०० ग्रॅम');
-        expect(productBoxesOf(case4({ ...ROW_4, tankUnit: undefined }))[0].items[0].amount).toBeUndefined();
-        expect(productBoxesOf(case4({ ...ROW_4, tankCount: undefined }))[0].items[0].amount).toBeUndefined();
-        expect(productBoxesOf(case4({ ...ROW_4, tankCount: 0 }))[0].items[0].amount).toBeUndefined();
-        expect(productBoxesOf(case4({ ...ROW_4, method: 'Soil' }))[0].items[0].amount).toBeUndefined();
-        // In a mix, only the first product (when it has no amount of its own) carries the tanks of the row.
-        const mix = productBoxesOf(case4({ ...ROW_4, mix: [{ id: 'm1', productName: 'मॅन्कोझेब' }, { id: 'm2', productName: 'सल्फर' }] }))[0].items;
-        expect(mix.map(i => amountText(i.amount, 'mr', true))).toEqual(['२ टाक्या · ४०० लि प्रत्येकी', '']);
+    it('a dose he said is the amount, beside the tanks on the water line; no litre unit, no count, or no spray = no tanks', () => {
+        const dosed = productBoxesOf(case4({ ...ROW_4, quantity: 500, unit: 'g' }))[0];
+        expect(amountText(dosed.items[0].amount, 'mr', true)).toBe('५०० ग्रॅम');
+        expect(dosed.water).toEqual([{ tanks: 2, litresEach: 400 }]);
+        expect(productBoxesOf(case4({ ...ROW_4, tankUnit: undefined }))[0].water).toEqual([]);
+        expect(productBoxesOf(case4({ ...ROW_4, tankCount: undefined }))[0].water).toEqual([]);
+        expect(productBoxesOf(case4({ ...ROW_4, tankCount: 0 }))[0].water).toEqual([]);
+        expect(productBoxesOf(case4({ ...ROW_4, method: 'Soil' }))[0].water).toEqual([]);
+        // In a mix the tanks are the release's, once; no product of the mix gets an amount from them.
+        const mix = productBoxesOf(case4({ ...ROW_4, mix: [{ id: 'm1', productName: 'मॅन्कोझेब' }, { id: 'm2', productName: 'सल्फर' }] }))[0];
+        expect(mix.water).toEqual([{ tanks: 2, litresEach: 400 }]);
+        expect(mix.items.map(i => i.amount)).toEqual([undefined, undefined]);
     });
 
     it('the tank count is 2: from `tankCount` of the parse, and from his words when the parse has none', () => {
@@ -79,6 +101,12 @@ describe('item 6 - the tanks he said stand in the amount place of the row', () =
         expect(tankPhrasesIn('आज एक टाकी मारली')?.map(p => p.count)).toEqual([1]);
         expect(tankPhrasesIn('दोन टाक्या चारशे लिटरच्या')?.map(p => p.count)).toEqual([2]);
         expect(tankPhrasesIn('एक टाकी मारली, दोनशे लिटर पाणी')?.map(p => p.count)).toEqual([1]);
+        // Review round 2: a word that is not a number between the tank and the litres - the litres are not the tank's size.
+        expect(tankPhrasesIn('एक टाकी फवारली दोनशे लिटर')?.map(p => p.count)).toEqual([1]);
+        expect(tankPhrasesIn('एक टाकी औषध चारशे लिटर पाण्यात')?.map(p => p.count)).toEqual([1]);
+        expect(tankPhrasesIn('एक टाकी साडेचारशे लिटरची')?.map(p => p.count)).toEqual([]);
+        expect(tankPhrasesIn('एक टाकी एक हजार लिटरची')?.map(p => p.count)).toEqual([]);
+        expect(tankPhrasesIn('एक टाकी पाचशे लिटर')?.map(p => p.count)).toEqual([]);
     });
 });
 
@@ -121,6 +149,24 @@ describe('item 7 - an issue he SAW is not a stoppage', () => {
         expect(blockersOf(l, 'mr')[1].value).toBe('पानांवर भुरीचे डाग दिसले');
         expect(obsOf(l)).toEqual([]);
         expect(dayCategoryStates([l], DAY, COVERAGE).blockers).toBe('told');
+    });
+
+    it('review round 2 (M4): water that did not go out counts as a stoppage even when its phrase was NOT verified - on the ring and on the result screen alike', () => {
+        const l = case15({ irrigation: [{ id: 'w', method: 'drip', issue: { reason: 'लाईट नव्हती' }, provenanceVerified: false }] });
+        const blockers = blockersOf(l, 'mr');
+        expect(blockers.map(b => b.verified)).toEqual([false, true]);
+        expect(blockers[1].value).toBe('पानांवर भुरीचे डाग दिसले');
+        expect(obsOf(l)).toEqual([]);
+        const states = dayCategoryStates([l], DAY, COVERAGE);
+        expect(states.blockers).toBe('told');
+        expect(states.observations).not.toBe('told');
+        expect(ringNodesV2(states).find(n => n.id === 'blockers')).toMatchObject({ state: 'told' });
+        expect(noteRows(l)).toEqual([]);
+        // The unverified water alone (no note) is a blocker on both too, and is never counted as water given.
+        const alone = log({ irrigation: [{ id: 'w', method: 'drip', issue: { reason: 'लाईट नव्हती' }, provenanceVerified: false }] });
+        expect(blockersOf(alone, 'mr')).toHaveLength(1);
+        expect(dayCategoryStates([alone], DAY, COVERAGE).blockers).toBe('told');
+        expect(dayCategoryStates([alone], DAY, COVERAGE).water).not.toBe('told');
     });
 
     it('a disturbance in ANOTHER log of the day does not turn the note of this log into a stoppage', () => {

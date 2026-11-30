@@ -10,7 +10,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDatabase, resetDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { AgriLogResponse, CropProfile, DailyLog, FarmerProfile, PlannedTask } from '../../../types';
-import { keepPlannedIds, mergeCorrection, spokenAsLog } from '../../logs/components/correction/correctionModel';
+import { finishedPlannedIds, keepPlannedIds, mergeCorrection, spokenAsLog } from '../../logs/components/correction/correctionModel';
 import { saveSpokenCorrection } from '../../logs/components/correction/saveCorrection';
 import { reminderTasksOf } from '../../../core/domain/helpers/plannedTaskTags';
 import { buildTodoList, isHeldByList, mergeTasks, tickableIds } from '../../reflect/overview/todoModel';
@@ -28,6 +28,7 @@ const LOG = '66666666-6666-4666-8666-666666666661';
 const DAY = '2026-11-30';
 const TOMORROW = '2026-12-01';
 const DAY_AFTER = '2026-12-02';
+const NOW_ISO = `${DAY}T10:00:00.000Z`;
 
 let n = 0;
 const idGen = { generate: () => `new-${++n}` };
@@ -55,9 +56,9 @@ const CORRECTION: AgriLogResponse = {
     plannedTasks: [{ title: 'खत देणे', dueHint: 'परवा', category: 'general', sourceText: 'परवा खत द्यायचं', systemInterpretation: '' }],
 } as unknown as AgriLogResponse;
 
-const corrected = (log: DailyLog) => {
+const corrected = (log: DailyLog, today: string = DAY, finished?: ReadonlySet<string>) => {
     const fresh = spokenAsLog(CORRECTION, log, { crops: CROPS, profile: PROFILE, clock, idGen })!;
-    return mergeCorrection(log, CORRECTION, fresh, idGen);
+    return mergeCorrection(log, CORRECTION, fresh, idGen, { today, finished });
 };
 
 /** The to-do list exactly as `ReflectPage` builds it: the store's tasks, then the day's log items the list does not already hold. */
@@ -81,7 +82,7 @@ describe('the merge keeps the planned item it corrects', () => {
         expect(m.replaced).toEqual(['plannedTasks', 'observations']);
     });
 
-    it('a title he did not say before gets its own new id; titles match trimmed, one-to-one, in the order said', () => {
+    it('a title he did not say before gets its own new id; titles match trimmed, one-to-one, in the order said; no clear day keeps the old date', () => {
         const old = [OLD_TASK, { ...OLD_TASK, id: 't-old-2' }];
         const fresh = [
             { ...OLD_TASK, id: 'f1', title: ' खत देणे ', dueHint: 'परवा', dueDate: undefined },
@@ -89,8 +90,8 @@ describe('the merge keeps the planned item it corrects', () => {
             { ...OLD_TASK, id: 'f3', dueHint: 'नंतर', dueDate: undefined },
             { ...OLD_TASK, id: 'f4', title: 'फवारणी करणे', dueHint: 'उद्या', dueDate: undefined },
         ] as PlannedTask[];
-        const out = keepPlannedIds(old, fresh, DAY);
-        expect(out.map(t => [t.id, t.dueDate])).toEqual([['t-old', DAY_AFTER], ['t-old-2', undefined], ['f3', undefined], ['f4', TOMORROW]]);
+        const out = keepPlannedIds(old, fresh, DAY, { today: DAY });
+        expect(out.map(t => [t.id, t.dueDate])).toEqual([['t-old', DAY_AFTER], ['t-old-2', TOMORROW], ['f3', undefined], ['f4', TOMORROW]]);
     });
 });
 
@@ -101,7 +102,7 @@ describe('the reminder on this phone follows the correction - one row, re-dated,
         expect((await getLocalPlannedWork(FARM)).map(t => [t.id, t.plannedDate])).toEqual([[spokenTaskId(LOG, 't-old'), TOMORROW]]);
 
         const after = corrected(log).after;
-        expect(await mirrorSpokenReminders([after], ME, undefined, { redate: true })).toBe(1);
+        expect(await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true })).toBe(1);
         const rows = await getLocalPlannedWork(FARM);
         expect(rows.map(t => [t.id, t.title, t.plannedDate, t.status])).toEqual([[spokenTaskId(LOG, 't-old'), 'खत देणे', DAY_AFTER, 'Open']]);
     });
@@ -119,15 +120,15 @@ describe('the reminder on this phone follows the correction - one row, re-dated,
         const dateNow = async () => (await db.plannedWork.toArray()).map(r => r.plannedDate);
 
         await asServerRow({ createdByUserId: ME.toUpperCase() });
-        await mirrorSpokenReminders([after], ME, undefined, { redate: true });
+        await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true });
         expect(await dateNow()).toEqual([DAY_AFTER]);
 
         await asServerRow({ createdByUserId: OTHER });
-        await mirrorSpokenReminders([after], ME, undefined, { redate: true });
+        await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true });
         expect(await dateNow()).toEqual([TOMORROW]);
 
         await asServerRow({ createdByUserId: ME, status: 'Cancelled' });
-        await mirrorSpokenReminders([after], ME, undefined, { redate: true });
+        await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true });
         expect(await dateNow()).toEqual([TOMORROW]);
 
         await asServerRow({ createdByUserId: ME });
@@ -150,12 +151,75 @@ describe('the reminder on this phone follows the correction - one row, re-dated,
     });
 });
 
+describe('review round 2 - a finished reminder, and a day in the past', () => {
+    it('M2: ticked done, then said again with a new day: a NEW open reminder dated परवा; the finished one stays finished', async () => {
+        const log = savedLog();
+        await mirrorSpokenReminders([log], ME);
+        const db = getDatabase();
+        const [first] = await db.plannedWork.toArray();
+        await db.plannedWork.put({ ...first, mirror: undefined, createdByUserId: ME, status: 'Done' } as never);
+
+        const tasks = plannedWorkAsTasks(await getLocalPlannedWork(FARM), ME);
+        const finished = finishedPlannedIds(log, tasks);
+        expect([...finished]).toEqual(['t-old']);
+
+        const after = corrected(log, DAY, finished).after;
+        expect(after.plannedTasks).toHaveLength(1);
+        const said = after.plannedTasks![0];
+        expect(said.id).not.toBe('t-old');
+        expect(said).toMatchObject({ title: 'खत देणे', dueDate: DAY_AFTER });
+
+        expect(await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true })).toBe(1);
+        const rows = (await getLocalPlannedWork(FARM)).map(r => [r.id, r.status, r.plannedDate]).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+        expect(rows).toEqual([[spokenTaskId(LOG, 't-old'), 'Done', TOMORROW], [spokenTaskId(LOG, said.id), 'Open', DAY_AFTER]]);
+
+        const list = todoListOf(plannedWorkAsTasks(await getLocalPlannedWork(FARM), ME), [after]);
+        expect(list.later.map(i => [i.title, i.task.dueDate])).toEqual([['खत देणे', DAY_AFTER]]);
+        expect(list.done.map(i => i.title)).toEqual(['खत देणे']);
+        expect(list.openCount).toBe(1);
+        expect(list.total).toBe(2);
+    });
+
+    it('M2: an item the log itself holds as done or cancelled is not reused either; an open one still is', () => {
+        const done = { ...OLD_TASK, id: 't-done', status: 'done' } as PlannedTask;
+        const fresh = [{ ...OLD_TASK, id: 'f1', dueHint: 'परवा', dueDate: undefined }] as PlannedTask[];
+        expect(keepPlannedIds([done], fresh, DAY, { today: DAY }).map(t => t.id)).toEqual(['f1']);
+        expect(keepPlannedIds([done, OLD_TASK], fresh, DAY, { today: DAY }).map(t => t.id)).toEqual(['t-old']);
+        expect(keepPlannedIds([OLD_TASK], fresh, DAY, { today: DAY, finished: new Set(['t-old']) }).map(t => t.id)).toEqual(['f1']);
+        expect([...finishedPlannedIds(savedLog(), [])]).toEqual([]);
+    });
+
+    it('M3: an older entry corrected today - "परवा" of the LOG day is already past, so the old date stays (item and reminder)', async () => {
+        // The entry is of 27 Nov ("उद्या" = 28 Nov, already late); today is 30 Nov; "परवा" of the log day = 29 Nov, earlier than today.
+        const old = savedLog({ date: '2026-11-27', plannedTasks: [{ ...OLD_TASK, dueDate: '2026-11-28' }] });
+        await mirrorSpokenReminders([old], ME, NOW_ISO);
+        const after = corrected(old, DAY).after;
+        expect(after.plannedTasks![0]).toMatchObject({ id: 't-old', dueHint: 'परवा', dueDate: '2026-11-28' });
+
+        expect(await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true })).toBe(0);
+        expect((await getLocalPlannedWork(FARM)).map(r => r.plannedDate)).toEqual(['2026-11-28']);
+    });
+
+    it('M3: the day is applied when it is today or later; a NEW item with a past day has no date at all (never a made-up one)', () => {
+        const item = (id: string, dueHint: string | undefined) => ({ ...OLD_TASK, id, dueHint, dueDate: '2026-12-25' }) as PlannedTask;
+        // Log day 28 Nov, today 30 Nov: "परवा" = 30 Nov (today: applied); "उद्या" = 29 Nov (past: not applied).
+        const today = keepPlannedIds([OLD_TASK], [item('f1', 'परवा')], '2026-11-28', { today: DAY });
+        expect(today.map(t => [t.id, t.dueDate])).toEqual([['t-old', DAY]]);
+        const past = keepPlannedIds([OLD_TASK], [item('f1', 'उद्या')], '2026-11-28', { today: DAY });
+        expect(past.map(t => [t.id, t.dueDate])).toEqual([['t-old', TOMORROW]]);
+        const fresh = keepPlannedIds([], [{ ...item('f1', 'उद्या'), title: 'फवारणी करणे' }], '2026-11-28', { today: DAY });
+        expect(fresh.map(t => [t.id, t.dueDate])).toEqual([['f1', undefined]]);
+        const noCue = keepPlannedIds([OLD_TASK], [item('f1', 'नंतर')], DAY, { today: DAY });
+        expect(noCue.map(t => [t.id, t.dueDate])).toEqual([['t-old', TOMORROW]]);
+    });
+});
+
 describe('करायची कामे after the correction: ONE "खत देणे", dated परवा, and the Home count equals the list', () => {
     it('the corrected entry and its re-dated reminder are one to-do', async () => {
         const log = savedLog();
         await mirrorSpokenReminders([log], ME);
         const after = corrected(log).after;
-        await mirrorSpokenReminders([after], ME, undefined, { redate: true });
+        await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true });
 
         const rows = await getLocalPlannedWork(FARM);
         const list = todoListOf(plannedWorkAsTasks(rows, ME), [after]);

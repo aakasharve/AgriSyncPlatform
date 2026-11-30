@@ -71,7 +71,9 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
   const isDone = x.isCompletedIrrigation ?? deliveredWater;
   const water = ok(logs.flatMap((l) => l.irrigation ?? []));
   const irr = water.filter((e) => e.role !== 'spray-carrier' && isDone(e));
-  const waterIssue = water.filter((e) => e.role !== 'spray-carrier' && !isDone(e));   // tried, but no water went out
+  // Review round 2 (M4, CTO ruling): water that did not go out is a stoppage whether or not its phrase was verified - the result screen
+  // (`resultModel.blockersOf`) lists it either way (marked unsure), and a blocker must never be hidden. Verified or not, on BOTH.
+  const waterIssue = logs.flatMap((l) => l.irrigation ?? []).filter((e) => e.role !== 'spray-carrier' && !isDone(e));   // tried, but no water went out
   const sprayWater = water.some((e) => e.role === 'spray-carrier');   // water for a spray tank → a spray happened
   const mach = ok(logs.flatMap((l) => l.machinery ?? []));
   const exp = ok(logs.flatMap((l) => l.activityExpenses ?? []));
@@ -82,7 +84,7 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
   // In-app test 30 Nov (item 7): an "issue" note is a stoppage only in a log that holds one (a disturbance, or water that did not go
   // out); in any other log it is a note he made ("पानांवर भुरीचे डाग दिसले"). true = beside a stoppage, false = a note.
   const issueNotes = logs.flatMap((l) => {
-    const stopped = Boolean(l.disturbance) || ok(l.irrigation ?? []).some((e) => e.role !== 'spray-carrier' && !isDone(e));
+    const stopped = Boolean(l.disturbance) || (l.irrigation ?? []).some((e) => e.role !== 'spray-carrier' && !isDone(e));
     return ok(l.observations ?? []).filter((o) => o.noteType === 'issue').map(() => stopped);
   });
 

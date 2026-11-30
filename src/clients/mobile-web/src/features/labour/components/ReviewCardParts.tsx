@@ -83,7 +83,10 @@ export function changedFactLines(seen: SeenFacts | null, item: ReviewItem, words
     const plotText = (p: string | null) => (p === 'Farm' ? resolveOversightString(language, 'entireFarmLabel') : p);
     const lines: string[] = [];
     if ((seen.count ?? null) !== (item.points.count ?? null)) lines.push(`${words.factPeople}: ${show(seen.count)} → ${show(item.points.count)}`);
-    if ((seen.task ?? null) !== (item.points.task || null)) lines.push(`${words.factWork}: ${show(reviewTaskIn(seen.task, language))} → ${show(reviewTaskIn(item.points.task, language))}`);
+    // Review round 2: no work line when the two would read the same here (both words unknown to the table in this language, or two
+    // spellings of one work) - "— → —" says nothing.
+    const [workWas, workIs] = [reviewTaskIn(seen.task, language), reviewTaskIn(item.points.task, language)];
+    if ((seen.task ?? null) !== (item.points.task || null) && workWas !== workIs) lines.push(`${words.factWork}: ${show(workWas)} → ${show(workIs)}`);
     if ((seen.plot ?? null) !== plotNow) lines.push(`${words.factPlot}: ${show(plotText(seen.plot))} → ${show(plotText(plotNow))}`);
     if ((seen.amount ?? null) !== (item.points.amount ?? null)) lines.push(`${words.factCost}: ${show(seen.amount, true)} → ${show(item.points.amount, true)}`);
     return lines;

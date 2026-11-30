@@ -15,7 +15,7 @@
 import React from 'react';
 import { Camera, ChevronRight, CircleDot, CircleHelp, Clock, Droplets, FlaskConical, ShieldCheck, SprayCan, UserCheck, Waves, X } from 'lucide-react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
-import { amountText, nameIsPhrase, productName, type ProductBox, type ProductItem, type ProductWater } from './productModel';
+import { amountText, nameIsPhrase, productName, tankWaterText, type ProductBox, type ProductItem, type ProductWater } from './productModel';
 import { inputWords } from '../../../../domain/inputs/inputWords';
 import { ingredientLine, type ProductAnswerKit } from './ProductCard';
 import { answersOf, identityOf, isAnswerable, nameForMatching, statusOf, TYPE_STYLE, typeKeyOfItem, type ItemStatus } from './inputIdentityModel';
@@ -37,7 +37,8 @@ const shownOf = (boxes: readonly ProductBox[], language: string | undefined): Sh
 /** His words for the water, else the number(s) exactly as recorded; the digits follow the screen's language (IT-D2: Devanagari in Marathi mode). */
 const waterText = (w: ProductWater, copy: ResultCopy, language: string | undefined): string =>
     w.spoken !== undefined ? digitsFor(w.spoken, language)
-        : [w.litres ? copy.litres(digitsFor(w.litres, language)) : '', w.hours ? copy.hours(digitsFor(w.hours, language)) : ''].filter(Boolean).join(' · ');
+        // Review round 2 (H1): the tanks he said and the litres of one tank sit on the water line, never in a product's amount.
+        : [tankWaterText(w, language, t => digitsFor(t, language)), w.litres ? copy.litres(digitsFor(w.litres, language)) : '', w.hours ? copy.hours(digitsFor(w.hours, language)) : ''].filter(Boolean).join(' · ');
 
 /** "यातून काय समजलं": all the products of this recording on one row (design `AddedProducts`). */
 export const AddedProducts: React.FC<{ boxes: readonly ProductBox[] }> = ({ boxes }) => {
@@ -107,13 +108,6 @@ export const ProductBoxCard: React.FC<{ box: ProductBox }> = ({ box }) => {
 // वाढ नियंत्रक emerald, खत violet, unknown dashed stone.
 // ===================================================================================================================
 
-/**
- * In-app test 30 Nov (item 1): the line for a name the library holds more than once. The person who checks records (the owner) is not told
- * "the owner will look" - he is asked, in the library's own existing words, to say which one. Everyone else reads the line as before.
- */
-export const ambiguousWords = (canCheck: boolean, language: string | undefined): string =>
-    canCheck ? inputWords(language === 'en' ? 'en' : 'mr').ambiguous : resultCopy(language).ambiguousLine;
-
 /** The status line of a row, in words and with its icon. Real names only (never "तुम्ही"). */
 export const statusWords = (status: ItemStatus, kit: ProductAnswerKit, language: string | undefined): { text: string; tone: string; icon: 'shield' | 'camera' | 'help' | 'ask' | 'clock' | 'user' | 'x' } | null => {
     const copy = resultCopy(language);
@@ -124,7 +118,7 @@ export const statusWords = (status: ItemStatus, kit: ProductAnswerKit, language:
         case 'notFound':
             return status.photo ? { text: words.photoKept, tone: 'text-emerald-800', icon: 'camera' } : { text: words.notFound, tone: 'text-stone-600', icon: 'help' };
         case 'ambiguous':
-            return status.photo ? { text: words.photoKept, tone: 'text-emerald-800', icon: 'camera' } : { text: ambiguousWords(kit.canCheck, language), tone: 'text-stone-600', icon: 'help' };
+            return status.photo ? { text: words.photoKept, tone: 'text-emerald-800', icon: 'camera' } : { text: copy.ambiguousLine, tone: 'text-stone-600', icon: 'help' };
         case 'ask':
             return { text: copy.statusAsk, tone: 'text-amber-800', icon: 'ask' };
         case 'ownerWillCheck':

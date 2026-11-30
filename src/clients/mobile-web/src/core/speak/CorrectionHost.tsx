@@ -23,7 +23,7 @@ import { requestLabourOpening } from '../../features/labour/labourOpening';
 import CorrectionScreen from '../../features/logs/components/correction/CorrectionScreen';
 import { correctionWords } from '../../features/logs/components/correction/correctionWords';
 import {
-    blockerChange, isLabourDoorLog, mergeCorrection, revisionUpdates, saysAnything, spokenAsLog,
+    blockerChange, finishedPlannedIds, isLabourDoorLog, mergeCorrection, revisionUpdates, saysAnything, spokenAsLog,
 } from '../../features/logs/components/correction/correctionModel';
 import { saveSpokenCorrection, type SaveCorrectionDeps, type SaveOutcome } from '../../features/logs/components/correction/saveCorrection';
 import { refusalLines, useRefusedChange, type RefusedChange } from '../../features/logs/components/correction/refusedRevision';
@@ -138,7 +138,8 @@ export const CorrectionHost: React.FC<{
         if (!log || !proposal || applied.current === proposal || !base) return;
         applied.current = proposal;
         const fresh = spokenAsLog(proposal.draft, log, { crops: ctx.crops, profile: ctx.farmerProfile });
-        const merged = fresh ? mergeCorrection(base, proposal.draft, fresh) : null;
+        // Review round 2 (M2): a planned item whose reminder is already finished is not said again under its old id.
+        const merged = fresh ? mergeCorrection(base, proposal.draft, fresh, undefined, { finished: finishedPlannedIds(log, ctx.plannedTasks ?? []) }) : null;
         const before = JSON.stringify(afterOf(base, removed));
         const next = merged?.after ?? base;
         const shown = pricesLocked ? keepSavedPrices(log, next) : next; // a price he said is not taken (call 1)
@@ -149,7 +150,7 @@ export const CorrectionHost: React.FC<{
             labourNotChanged: merged?.labourNotChanged,
         });
         setWorking(next);
-    }, [log, proposal, base, removed, ctx.crops, ctx.farmerProfile, pricesLocked]);
+    }, [log, proposal, base, removed, ctx.crops, ctx.farmerProfile, ctx.plannedTasks, pricesLocked]);
 
     const rows = useMemo(() => {
         if (!log || !base) return [];

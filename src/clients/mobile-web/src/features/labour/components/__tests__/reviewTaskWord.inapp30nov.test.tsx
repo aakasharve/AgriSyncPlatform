@@ -54,6 +54,17 @@ describe('the work word of an approval card', () => {
         expect(lines[0]).not.toMatch(/[A-Za-z]/);
     });
 
+    it('review round 2: no work line when both words would read the same here (two unknown English words, or two spellings of one work)', () => {
+        const words = approvalWords('mr');
+        const seen = (task: string) => ({ version: 1, count: 5, task, plot: 'द्राक्ष 1', amount: null });
+        expect(changedFactLines(seen('desuckering'), item('trellising'), words, 'mr')).toEqual([]);
+        expect(changedFactLines(seen('weeding'), item('hoeing'), words, 'mr')).toEqual([]);
+        // In English both words are readable, so the change is said.
+        expect(changedFactLines(seen('desuckering'), item('trellising'), approvalWords('en'), 'en')).toHaveLength(1);
+        // One readable side is still a change worth saying.
+        expect(changedFactLines(seen('desuckering'), item('weeding'), words, 'mr')).toHaveLength(1);
+    });
+
     it('the Home attendance card maps the same word the same way (`TodayAttendanceCard` reads the names through this call)', () => {
         expect(workTypeNameIn('weeding', 'mr', { strict: true })).toBe('खुरपणी');
     });
