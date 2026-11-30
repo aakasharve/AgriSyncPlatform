@@ -638,6 +638,40 @@ public sealed class ManageMembershipHandlerTests
         Assert.Contains("ManageReminders", other.Value!.Permissions!);
     }
 
+    /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (D-208, Task S3) — the registrant switches प्रयोग on for a मुकादम seat (one audit row, from and to); the same
+    /// choice again writes nothing; the primary owner's own seat and a missing value are bad requests; a value on another decision is refused.
+    /// </summary>
+    [Fact]
+    public async Task Registrant_sets_may_start_and_owner_seat_is_refused()
+    {
+        var repo = new Repo();
+        var mukadam = new UserId(Guid.NewGuid());
+        var seat = repo.AddActive(mukadam, AppRole.Mukadam);
+
+        var on = await Handle(repo, Decision(MembershipDecision.SetMayStartExperiments, mukadam) with { MayStartExperiments = true });
+        Assert.True(on.IsSuccess, on.IsFailure ? on.Error.Code : null);
+        Assert.True(seat.MayStartExperiments);
+        var audit = Assert.Single(repo.Audits);
+        Assert.Equal("MemberMayStartExperimentsChanged", audit.Action);
+        Assert.Contains("\"mayStartExperimentsBefore\":false", audit.Payload);
+        Assert.Contains("\"mayStartExperiments\":true", audit.Payload);
+
+        var again = await Handle(repo, Decision(MembershipDecision.SetMayStartExperiments, mukadam) with { MayStartExperiments = true });
+        Assert.True(again.IsSuccess);
+        Assert.Single(repo.Audits);
+
+        var owner = new UserId(Guid.NewGuid());
+        repo.AddActive(owner, AppRole.PrimaryOwner);
+        AssertRefusedWith(await Handle(repo, Decision(MembershipDecision.SetMayStartExperiments, owner) with { MayStartExperiments = true }),
+            ShramSafalErrors.InvalidCommand);
+        AssertRefusedWith(await Handle(repo, Decision(MembershipDecision.SetMayStartExperiments, mukadam)), ShramSafalErrors.InvalidCommand);
+        AssertRefusedWith(await Handle(repo, Decision(MembershipDecision.Suspend, mukadam) with { MayStartExperiments = false }),
+            ShramSafalErrors.InvalidCommand);
+        Assert.True(seat.MayStartExperiments, "nothing refused moved the switch");
+        Assert.Single(repo.Audits);
+    }
+
     // ── harness ──────────────────────────────────────────────────────────────
 
     private static ManageMembershipCommand Decision(MembershipDecision decision, UserId? target = null) =>

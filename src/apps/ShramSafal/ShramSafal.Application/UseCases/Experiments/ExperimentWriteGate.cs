@@ -1,0 +1,115 @@
+using AgriSync.BuildingBlocks.Results;
+using AgriSync.SharedKernel.Contracts.Roles;
+using ShramSafal.Application.Ports;
+using ShramSafal.Application.Services;
+using ShramSafal.Domain.Common;
+using ShramSafal.Domain.Experiments;
+
+namespace ShramSafal.Application.UseCases.Experiments;
+
+// spec: farmer-experiments-fis-2026-11-30 (FIS build plan rev 2, Task S3; D-208 who may start; CTO call 5 who may read)
+
+/// <summary>What a change does to an experiment, for <see cref="ExperimentWriteGate"/>.</summary>
+public enum WriteKind
+{
+    /// <summary>Start one: create, its answers and its confirm (D-208).</summary>
+    Start,
+
+    /// <summary>Record on it: an observation and its reading. Anyone who may record on the plot.</summary>
+    Record,
+
+    /// <summary>Govern it: a plan change, one more objective, a review, a close.</summary>
+    Govern,
+}
+
+/// <summary>
+/// THE write question of शेतीतील प्रयोग, asked inside every experiment handler before anything is written. One read of the caller's standing on the farm.
+/// <list type="bullet">
+/// <item>The registrant, or an Active seat; anything else (waiting, paused, ended, no seat) is <see cref="ShramSafalErrors.Forbidden"/>.</item>
+/// <item>The seat covers the plot (a chosen-plots seat covers only its plots; an own-work seat records on any plot), else
+/// <see cref="ShramSafalErrors.PlotScopeForbidden"/>.</item>
+/// <item><see cref="WriteKind.Start"/>: the registrant, the primary owner, a co-owner, or a seat with प्रयोग switched on
+/// (<see cref="FarmAccess.MayStartExperiments"/>), else <see cref="ShramSafalErrors.ExperimentStartNotAllowed"/>. Answers and the confirm of an
+/// experiment that exists are its creator's alone (<see cref="ShramSafalErrors.Forbidden"/>).</item>
+/// <item><see cref="WriteKind.Govern"/>: the creator, the registrant, the primary owner or a co-owner, else <see cref="ShramSafalErrors.Forbidden"/>.</item>
+/// <item><see cref="WriteKind.Record"/>: nothing more; when the change touches someone's record (<paramref name="recordAuthorId"/>), the seat must be
+/// allowed to read it (<see cref="FarmReadScope.MayReadRecordOf"/>).</item>
+/// </list>
+/// </summary>
+public static class ExperimentWriteGate
+{
+    public static async Task<Error?> RefuseAsync(
+        IShramSafalRepository repository,
+        Guid farmId,
+        Guid plotId,
+        Experiment? experiment,
+        Guid userId,
+        WriteKind kind,
+        DateTime now,
+        CancellationToken ct = default,
+        Guid? recordAuthorId = null)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        if (farmId == Guid.Empty || plotId == Guid.Empty || userId == Guid.Empty)
+        {
+            return ShramSafalErrors.Forbidden;
+        }
+
+        var access = await repository.GetFarmAccessForUserAsync(farmId, userId, ct);
+        var scope = FarmReadScope.Of(farmId, access, now);
+        if (access is null || scope is null)
+        {
+            return ShramSafalErrors.Forbidden;
+        }
+
+        if (!scope.CoversPlot(plotId))
+        {
+            return ShramSafalErrors.PlotScopeForbidden;
+        }
+
+        var ownerSeat = access.IsRegistrant || access.Role is AppRole.PrimaryOwner or AppRole.SecondaryOwner;
+        var isCreator = experiment is not null && (Guid)experiment.CreatedBy == userId;
+        switch (kind)
+        {
+            case WriteKind.Start:
+                if (!ownerSeat && !access.MayStartExperiments)
+                {
+                    return ShramSafalErrors.ExperimentStartNotAllowed;
+                }
+
+                return experiment is not null && !isCreator ? ShramSafalErrors.Forbidden : null;
+
+            case WriteKind.Govern:
+                return ownerSeat || isCreator ? null : ShramSafalErrors.Forbidden;
+
+            default:
+                return recordAuthorId is { } author && !scope.MayReadRecordOf(userId, author) ? ShramSafalErrors.Forbidden : null;
+        }
+    }
+
+    /// <summary>The caller's start rule on one farm (D-208), for the pull's <c>experimentStart</c>: the same answer <see cref="WriteKind.Start"/> gives.</summary>
+    public static bool MayStart(FarmAccess? access) =>
+        FarmAccessPolicy.MayRead(access)
+        && (access!.IsRegistrant || access.Role is AppRole.PrimaryOwner or AppRole.SecondaryOwner || access.MayStartExperiments);
+}
+
+/// <summary>
+/// THE read rule of शेतीतील प्रयोग (CTO call 5). The header and plan (title, criteria, objectives, plan items, versions, status) are read by every seat
+/// that covers the plot; an observation, an answer and the closing words follow <see cref="FarmReadScope.MayReadRecordOf"/>. The pull (S5) and the
+/// observation photos (S6) ask these.
+/// </summary>
+public static class ExperimentReadRule
+{
+    public static bool MayReadHeader(FarmReadScope scope, Experiment experiment)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(experiment);
+        return scope.CoversPlot(experiment.PlotId);
+    }
+
+    public static bool MayReadRecord(FarmReadScope scope, Guid plotId, Guid readerUserId, Guid authorUserId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.CoversPlot(plotId) && scope.MayReadRecordOf(readerUserId, authorUserId);
+    }
+}
