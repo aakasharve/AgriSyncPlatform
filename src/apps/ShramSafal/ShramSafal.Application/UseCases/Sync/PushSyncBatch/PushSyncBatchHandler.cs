@@ -1,5 +1,7 @@
 using AgriSync.BuildingBlocks.Analytics;
 using System.Diagnostics;
+using Fis = ShramSafal.Domain.Experiments;
+using FisCases = ShramSafal.Application.UseCases.Experiments;
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
@@ -219,7 +221,18 @@ public sealed class PushSyncBatchHandler(
     // spec: plr-d10 repair D-177 (founder 27 Nov, B1.4) - the farm's own-bill switch, the primary owner's alone (farm.own_bill_approval.set).
     ShramSafal.Application.UseCases.Farms.SetOwnBillApproval.SetOwnBillApprovalHandler setOwnBillApprovalHandler,
     // spec: plr-d10 pilot lane PERM (founder 27 Nov follow-up 2) - the farm's money-private switch, the registrant's alone (farm.money_private.set).
-    ShramSafal.Application.UseCases.Farms.SetMoneyPrivate.SetMoneyPrivateHandler setMoneyPrivateHandler)
+    ShramSafal.Application.UseCases.Farms.SetMoneyPrivate.SetMoneyPrivateHandler setMoneyPrivateHandler,
+    // spec: farmer-experiments-fis-2026-11-30 (Task S4) - शेतीतील प्रयोग: the nine experiment.* doors, and the store that finds an experiment's farm.
+    FisCases.CreateExperimentHandler createExperimentHandler,
+    FisCases.SaveExperimentAnswerHandler saveExperimentAnswerHandler,
+    FisCases.ConfirmExperimentHandler confirmExperimentHandler,
+    FisCases.UpdateExperimentPlanHandler updateExperimentPlanHandler,
+    FisCases.AddExperimentObjectiveHandler addExperimentObjectiveHandler,
+    FisCases.AddExperimentObservationHandler addExperimentObservationHandler,
+    FisCases.StructureExperimentObservationHandler structureExperimentObservationHandler,
+    FisCases.ReviewExperimentObservationHandler reviewExperimentObservationHandler,
+    FisCases.CloseExperimentHandler closeExperimentHandler,
+    IExperimentStore experimentStore)
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -1329,6 +1342,25 @@ public sealed class PushSyncBatchHandler(
             // spec: plr-d10 pilot lane PERM (founder 27 Nov follow-up 2) - the farm's money-private switch.
             case "farm.money_private.set":
                 return await HandleFarmMoneyPrivateSetAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            // spec: farmer-experiments-fis-2026-11-30 (Task S4) - शेतीतील प्रयोग. NEW names for EVERY farm; each change carries its own id (FIS_REQUEST_ID_KEY).
+            case "experiment.create":
+                return await HandleExperimentCreateAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            case "experiment.answer.save":
+                return await HandleExperimentAnswerSaveAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            case "experiment.confirm":
+                return await HandleExperimentConfirmAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            case "experiment.plan.update":
+                return await HandleExperimentPlanUpdateAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            case "experiment.objective.add":
+                return await HandleExperimentObjectiveAddAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            case "experiment.observation.add":
+                return await HandleExperimentObservationAddAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            case "experiment.observation.structure":
+                return await HandleExperimentObservationStructureAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            case "experiment.observation.review":
+                return await HandleExperimentObservationReviewAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            case "experiment.close":
+                return await HandleExperimentCloseAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
             // Schedule-template publish + Plan mutations (Sub-plan 03 wires real handlers; plan.* is lane L8c-1).
             case "schedule.publish":
             case "plan.add":
@@ -3989,6 +4021,382 @@ public sealed class PushSyncBatchHandler(
             ct);
         return ToOutcome(result);
     }
+
+    // ── spec: farmer-experiments-fis-2026-11-30 (Task S4) - the nine experiment.* doors ──────────────────────────────────────────────────────────
+    // Each: its allow-list (exactly the 0a keys; one line each, allowlist-parity.test.ts parses them), its required keys and words, then the farm's
+    // scope (create names its farm; every other change names only its experiment, so the experiment is found under his user scope first and its farm's
+    // scope is set from it), then the handler (ExperimentWriteGate decides who). A change that arrives before its experiment answers
+    // ShramSafal.Experiment.NotFound: the phone keeps it and sends it again (parked, never dropped). Every refusal parks visibly on the phone (P10).
+
+    private async Task<MutationExecutionOutcome> HandleExperimentCreateAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "experimentId", "farmId", "plotId", "cropCycleId", "ideaText", "ideaMode", "startKind", "createdAtUtc"))
+        {
+            return ExperimentInvalidPayload("experiment.create", unsupported: true);
+        }
+
+        if (!PayloadHasAll(payload, "experimentId", "farmId", "plotId", "ideaText", "ideaMode", "startKind", "createdAtUtc")
+            || !TryDeserializeSchedulePayload<ExperimentCreatePayload>(payload, out var request) || request is null || request.FarmId == Guid.Empty
+            || !TryFisWord<Fis.IdeaMode>(request.IdeaMode, out var ideaMode) || !TryFisWord<Fis.StartKind>(request.StartKind, out var startKind))
+        {
+            return ExperimentInvalidPayload("experiment.create");
+        }
+
+        var (isMember, _) = await EstablishFarmScopeForDerivationAsync(request.FarmId, actorUserId, ct);
+        if (!isMember)
+        {
+            return MutationExecutionOutcome.Failure(Domain.Common.ShramSafalErrors.Forbidden.Code, "User is not a member of the target farm.");
+        }
+
+        return ToOutcome(await createExperimentHandler.HandleAsync(
+            new FisCases.CreateExperimentCommand(
+                request.ExperimentId, request.FarmId, request.PlotId, request.CropCycleId, request.IdeaText, ideaMode, startKind, request.CreatedAtUtc,
+                ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    private async Task<MutationExecutionOutcome> HandleExperimentAnswerSaveAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "answerId", "experimentId", "question", "answer", "questionSource", "promptVersion", "promptHash", "answeredAtUtc"))
+        {
+            return ExperimentInvalidPayload("experiment.answer.save", unsupported: true);
+        }
+
+        if (!PayloadHasAll(payload, "answerId", "experimentId", "question", "answer", "questionSource", "answeredAtUtc")
+            || PayloadValue(payload, "question") is not { ValueKind: JsonValueKind.Object } question
+            || PayloadValue(payload, "answer") is not { ValueKind: JsonValueKind.Object } answer || !PayloadHasOnly(answer, "key", "text", "mode", "fromKey")
+            || !TryDeserializeSchedulePayload<ExperimentAnswerSavePayload>(payload, out var request) || request is null || request.Answer is null
+            || !TryFisWord<Fis.QuestionSource>(request.QuestionSource, out var source) || !TryFisWord<Fis.AnswerMode>(request.Answer.Mode, out var mode)
+            || PayloadValue(question, "key") is not { ValueKind: JsonValueKind.String } questionKey || questionKey.GetString() != request.Answer.Key)
+        {
+            return ExperimentInvalidPayload("experiment.answer.save");
+        }
+
+        var scope = await EstablishExperimentScopeAsync(request.ExperimentId, actorUserId, ct);
+        if (scope is not null)
+        {
+            return scope;
+        }
+
+        return ToOutcome(await saveExperimentAnswerHandler.HandleAsync(
+            new FisCases.SaveExperimentAnswerCommand(
+                request.AnswerId, request.ExperimentId, request.Answer.Key, question.GetRawText(), source, request.PromptVersion, request.PromptHash,
+                request.Answer.Text ?? string.Empty, mode, request.Answer.FromKey, request.AnsweredAtUtc,
+                ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    private async Task<MutationExecutionOutcome> HandleExperimentConfirmAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "versionId", "experimentId", "draft", "startDate", "remindersOn", "promptVersion", "promptHash", "model"))
+        {
+            return ExperimentInvalidPayload("experiment.confirm", unsupported: true);
+        }
+
+        if (!PayloadHasAll(payload, "versionId", "experimentId", "draft", "startDate", "remindersOn")
+            || PayloadValue(payload, "draft") is not { ValueKind: JsonValueKind.Object } draft
+            || PayloadValue(payload, "remindersOn") is not { ValueKind: JsonValueKind.True or JsonValueKind.False }
+            || !TryDeserializeSchedulePayload<ExperimentConfirmPayload>(payload, out var request) || request is null
+            || !TryFisStamp(request.PromptVersion, request.PromptHash, request.Model, required: false, out var stamp))
+        {
+            return ExperimentInvalidPayload("experiment.confirm");
+        }
+
+        var scope = await EstablishExperimentScopeAsync(request.ExperimentId, actorUserId, ct);
+        if (scope is not null)
+        {
+            return scope;
+        }
+
+        return ToOutcome(await confirmExperimentHandler.HandleAsync(
+            new FisCases.ConfirmExperimentCommand(
+                request.VersionId, request.ExperimentId, draft.GetRawText(), request.StartDate, request.RemindersOn, stamp,
+                ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    private async Task<MutationExecutionOutcome> HandleExperimentPlanUpdateAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "versionId", "experimentId", "baseVersionNo", "plan", "changeNote"))
+        {
+            return ExperimentInvalidPayload("experiment.plan.update", unsupported: true);
+        }
+
+        if (!PayloadHasAll(payload, "versionId", "experimentId", "baseVersionNo", "plan", "changeNote")
+            || PayloadValue(payload, "plan") is not { ValueKind: JsonValueKind.Array } plan
+            || !TryDeserializeSchedulePayload<ExperimentPlanUpdatePayload>(payload, out var request) || request is null)
+        {
+            return ExperimentInvalidPayload("experiment.plan.update");
+        }
+
+        var scope = await EstablishExperimentScopeAsync(request.ExperimentId, actorUserId, ct);
+        if (scope is not null)
+        {
+            return scope;
+        }
+
+        return ToOutcome(await updateExperimentPlanHandler.HandleAsync(
+            new FisCases.UpdateExperimentPlanCommand(
+                request.VersionId, request.ExperimentId, request.BaseVersionNo, plan.GetRawText(), request.ChangeNote,
+                ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    private async Task<MutationExecutionOutcome> HandleExperimentObjectiveAddAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "versionId", "experimentId", "baseVersionNo", "objective", "criterion", "placement", "saidText"))
+        {
+            return ExperimentInvalidPayload("experiment.objective.add", unsupported: true);
+        }
+
+        var criterion = PayloadValue(payload, "criterion");
+        if (!PayloadHasAll(payload, "versionId", "experimentId", "baseVersionNo", "objective", "placement", "saidText")
+            || PayloadValue(payload, "objective") is not { ValueKind: JsonValueKind.Object } objective || !PayloadHasOnly(objective, "id", "text")
+            || (criterion is { ValueKind: not JsonValueKind.Null } c && (c.ValueKind != JsonValueKind.Object || !PayloadHasOnly(c, "id", "text")))
+            || !TryDeserializeSchedulePayload<ExperimentObjectiveAddPayload>(payload, out var request) || request is null)
+        {
+            return ExperimentInvalidPayload("experiment.objective.add");
+        }
+
+        var scope = await EstablishExperimentScopeAsync(request.ExperimentId, actorUserId, ct);
+        if (scope is not null)
+        {
+            return scope;
+        }
+
+        return ToOutcome(await addExperimentObjectiveHandler.HandleAsync(
+            new FisCases.AddExperimentObjectiveCommand(
+                request.VersionId, request.ExperimentId, request.BaseVersionNo, objective.GetRawText(),
+                criterion is { ValueKind: JsonValueKind.Object } named ? named.GetRawText() : null, request.Placement, request.SaidText,
+                ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    private async Task<MutationExecutionOutcome> HandleExperimentObservationAddAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "observationId", "experimentId", "planItemId", "dayNumber", "recordedAtUtc", "said", "saidMode", "outcome", "followUp", "reading", "reviewed", "readingPromptVersion", "readingPromptHash", "readingModel"))
+        {
+            return ExperimentInvalidPayload("experiment.observation.add", unsupported: true);
+        }
+
+        var followUp = PayloadValue(payload, "followUp");
+        var readingJson = PayloadValue(payload, "reading");
+        if (!PayloadHasAll(payload, "observationId", "experimentId", "dayNumber", "recordedAtUtc", "said", "saidMode", "reviewed")
+            || PayloadValue(payload, "reviewed") is not { ValueKind: JsonValueKind.True or JsonValueKind.False }
+            || (followUp is { ValueKind: not JsonValueKind.Null } f && (f.ValueKind != JsonValueKind.Object || !PayloadHasOnly(f, "question", "answer", "mode")))
+            || (readingJson is { ValueKind: not JsonValueKind.Null } r && !FisReadingHasOnlyKnownKeys(r))
+            || !TryDeserializeSchedulePayload<ExperimentObservationAddPayload>(payload, out var request) || request is null
+            || !TryFisWord<Fis.SaidMode>(request.SaidMode, out var saidMode) || !TryFisOptionalWord<Fis.Outcome>(request.Outcome, out var outcome)
+            || !TryFisStamp(request.ReadingPromptVersion, request.ReadingPromptHash, request.ReadingModel, required: request.Reading is not null, out var stamp)
+            || (request.Reading is null && stamp is not null))
+        {
+            return ExperimentInvalidPayload("experiment.observation.add");
+        }
+
+        var scope = await EstablishExperimentScopeAsync(request.ExperimentId, actorUserId, ct);
+        if (scope is not null)
+        {
+            return scope;
+        }
+
+        return ToOutcome(await addExperimentObservationHandler.HandleAsync(
+            new FisCases.AddExperimentObservationCommand(
+                request.ObservationId, request.ExperimentId, request.PlanItemId, request.DayNumber, request.RecordedAtUtc, request.Said ?? string.Empty, saidMode,
+                outcome, followUp is { ValueKind: JsonValueKind.Object } asked ? asked.GetRawText() : null, FisReadingOf(request.Reading), request.Reviewed,
+                stamp, ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    private async Task<MutationExecutionOutcome> HandleExperimentObservationStructureAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "readingId", "observationId", "experimentId", "reading", "promptVersion", "promptHash", "model"))
+        {
+            return ExperimentInvalidPayload("experiment.observation.structure", unsupported: true);
+        }
+
+        if (!PayloadHasAll(payload, "readingId", "observationId", "experimentId", "reading", "promptVersion", "promptHash", "model")
+            || PayloadValue(payload, "reading") is not { } readingJson || !FisReadingHasOnlyKnownKeys(readingJson)
+            || !TryDeserializeSchedulePayload<ExperimentObservationStructurePayload>(payload, out var request) || request is null || request.Reading is null
+            || !TryFisStamp(request.PromptVersion, request.PromptHash, request.Model, required: true, out var stamp))
+        {
+            return ExperimentInvalidPayload("experiment.observation.structure");
+        }
+
+        var scope = await EstablishExperimentScopeAsync(request.ExperimentId, actorUserId, ct);
+        if (scope is not null)
+        {
+            return scope;
+        }
+
+        return ToOutcome(await structureExperimentObservationHandler.HandleAsync(
+            new FisCases.StructureExperimentObservationCommand(
+                request.ReadingId, request.ObservationId, request.ExperimentId, FisReadingOf(request.Reading)!, stamp!,
+                ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    private async Task<MutationExecutionOutcome> HandleExperimentObservationReviewAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "reviewId", "experimentId", "observationId", "decision", "outcome", "reviewedAtUtc"))
+        {
+            return ExperimentInvalidPayload("experiment.observation.review", unsupported: true);
+        }
+
+        if (!PayloadHasAll(payload, "reviewId", "experimentId", "observationId", "decision", "reviewedAtUtc")
+            || !TryDeserializeSchedulePayload<ExperimentObservationReviewPayload>(payload, out var request) || request is null
+            || !TryFisWord<Fis.ReviewDecision>(request.Decision, out var decision) || !TryFisOptionalWord<Fis.Outcome>(request.Outcome, out var outcome))
+        {
+            return ExperimentInvalidPayload("experiment.observation.review");
+        }
+
+        var scope = await EstablishExperimentScopeAsync(request.ExperimentId, actorUserId, ct);
+        if (scope is not null)
+        {
+            return scope;
+        }
+
+        return ToOutcome(await reviewExperimentObservationHandler.HandleAsync(
+            new FisCases.ReviewExperimentObservationCommand(
+                request.ReviewId, request.ExperimentId, request.ObservationId, decision, outcome, request.ReviewedAtUtc,
+                ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    private async Task<MutationExecutionOutcome> HandleExperimentCloseAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "closeId", "experimentId", "kind", "conclusion", "conclusionMode", "outcome", "closedAtUtc"))
+        {
+            return ExperimentInvalidPayload("experiment.close", unsupported: true);
+        }
+
+        if (!PayloadHasAll(payload, "closeId", "experimentId", "kind", "conclusion", "conclusionMode", "outcome", "closedAtUtc")
+            || !TryDeserializeSchedulePayload<ExperimentClosePayload>(payload, out var request) || request is null
+            || !TryFisWord<Fis.CloseKind>(request.Kind, out var kind) || !TryFisWord<Fis.InputMode>(request.ConclusionMode, out var mode)
+            || !TryFisWord<Fis.Outcome>(request.Outcome, out var outcome))
+        {
+            return ExperimentInvalidPayload("experiment.close");
+        }
+
+        var scope = await EstablishExperimentScopeAsync(request.ExperimentId, actorUserId, ct);
+        if (scope is not null)
+        {
+            return scope;
+        }
+
+        return ToOutcome(await closeExperimentHandler.HandleAsync(
+            new FisCases.CloseExperimentCommand(
+                request.CloseId, request.ExperimentId, kind, request.Conclusion, mode, outcome, request.ClosedAtUtc,
+                ExperimentCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct));
+    }
+
+    /// <summary>
+    /// The farm scope of a change that names only its experiment: the experiment is read under his user scope (another farm's reads as nothing), and
+    /// its farm's scope is set so the handler can write. Null when set; otherwise the refusal (ShramSafal.Experiment.NotFound parks it for a retry).
+    /// </summary>
+    private async Task<MutationExecutionOutcome?> EstablishExperimentScopeAsync(Guid experimentId, Guid actorUserId, CancellationToken ct)
+    {
+        if (experimentId == Guid.Empty)
+        {
+            return ExperimentInvalidPayload("experiment");
+        }
+
+        var found = await EstablishFarmScopeForOwnedEntityAsync(
+            actorUserId, c => experimentStore.GetAsync(experimentId, c), e => (Guid)e.FarmId, Domain.Common.ShramSafalErrors.ExperimentNotFound, ct);
+        return found.IsSuccess ? null : MutationExecutionOutcome.Failure(found.Error.Code, found.Error.Description);
+    }
+
+    private static MutationExecutionOutcome ExperimentInvalidPayload(string mutationType, bool unsupported = false) =>
+        MutationExecutionOutcome.Failure(
+            "ShramSafal.SyncInvalidPayload",
+            unsupported ? $"{mutationType} payload contains unsupported fields." : $"Invalid payload for {mutationType}.");
+
+    private static FisCases.ExperimentCaller ExperimentCallerOf(string deviceId, string clientRequestId, Guid actorUserId, string? appVersion) =>
+        new(actorUserId, clientRequestId, string.IsNullOrWhiteSpace(appVersion) ? "unknown" : appVersion, deviceId);
+
+    /// <summary>A contract word (camelCase: "voice", "photoOnly", "notThis") as its enum member; a number or an unknown word is refused.</summary>
+    private static bool TryFisWord<TEnum>(string? word, out TEnum value)
+        where TEnum : struct, Enum
+    {
+        value = default;
+        return !string.IsNullOrEmpty(word) && char.IsAsciiLetterLower(word[0]) && word.All(char.IsAsciiLetter)
+            && Enum.TryParse(word, ignoreCase: true, out value) && Enum.IsDefined(value);
+    }
+
+    private static bool TryFisOptionalWord<TEnum>(string? word, out TEnum? value)
+        where TEnum : struct, Enum
+    {
+        value = null;
+        if (word is null)
+        {
+            return true;
+        }
+
+        if (!TryFisWord<TEnum>(word, out var known))
+        {
+            return false;
+        }
+
+        value = known;
+        return true;
+    }
+
+    /// <summary>A Sathi stamp: all three parts or none (none only when not <paramref name="required"/>); the domain checks each part's shape.</summary>
+    private static bool TryFisStamp(string? promptVersion, string? promptHash, string? model, bool required, out Fis.AiStamp? stamp)
+    {
+        stamp = null;
+        if (promptVersion is null && promptHash is null && model is null)
+        {
+            return !required;
+        }
+
+        if (promptVersion is null || promptHash is null || model is null)
+        {
+            return false;
+        }
+
+        stamp = new Fis.AiStamp(promptVersion, promptHash, model);
+        return stamp.Problem() is null;
+    }
+
+    /// <summary>A reading's nested keys are strict too: a key the contract does not name, at any level, is refused.</summary>
+    private static bool FisReadingHasOnlyKnownKeys(JsonElement reading)
+    {
+        if (reading.ValueKind != JsonValueKind.Object || !PayloadHasOnly(reading, "measurements", "seen", "sathiLine", "followUp"))
+        {
+            return false;
+        }
+
+        if (PayloadValue(reading, "measurements") is { } measurements)
+        {
+            if (measurements.ValueKind != JsonValueKind.Array
+                || measurements.EnumerateArray().Any(m => m.ValueKind != JsonValueKind.Object || !PayloadHasOnly(m, "label", "value", "number", "unit", "part")))
+            {
+                return false;
+            }
+        }
+
+        return PayloadValue(reading, "followUp") is not { ValueKind: not JsonValueKind.Null } asked
+            || (asked.ValueKind == JsonValueKind.Object && PayloadHasOnly(asked, "question", "why", "hint", "chips", "criterionId"));
+    }
+
+    private static FisReading? FisReadingOf(ExperimentReadingItem? reading) =>
+        reading is null
+            ? null
+            : new FisReading(
+                (reading.Measurements ?? []).Select(m => new FisMeasurement(m.Label, m.Value, m.Number, m.Unit, m.Part)).ToList(),
+                reading.Seen,
+                reading.SathiLine,
+                reading.FollowUp is { } f ? new FisReadingFollowUp(f.Question, f.Why, f.Hint, f.Chips ?? [], f.CriterionId) : null);
 
     /// <summary>The stage line is strict too (F5): an entry with a key the contract does not name is refused, never silently dropped.</summary>
     private static bool OwnScheduleStageLineHasOnlyKnownKeys(JsonElement payload)
