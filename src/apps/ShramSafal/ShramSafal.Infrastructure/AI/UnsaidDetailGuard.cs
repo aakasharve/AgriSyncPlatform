@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace ShramSafal.Infrastructure.AI;
 
@@ -17,7 +18,7 @@ namespace ShramSafal.Infrastructure.AI;
 /// he said stood in neither quote, and was deleted from both. A method now stays when the row's own words OR the transcript
 /// sentence those words came from carry a word for it. A method found nowhere in that sentence is removed as before.</para>
 /// </summary>
-internal static class UnsaidDetailGuard
+internal static partial class UnsaidDetailGuard
 {
     private static readonly string[] FloodWords = ["पाट", "flood"];
     private static readonly string[] DripWords = ["ठिबक", "ड्रिप", "ड्रीप", "drip"];
@@ -68,11 +69,78 @@ internal static class UnsaidDetailGuard
     }
 
     /// <summary>
-    /// Is this method said in the row's own words, or in the transcript sentence those words came from? Exposed for the tests.
+    /// Is this method said for THIS row: in the row's own words, or in the transcript sentence those words came from?
+    /// Round 13 (review U7): with few full stops a "sentence" is most of the recording, so a method said for ANOTHER row's
+    /// crop or product must not support this one. Inside the sentence the row's own clause decides first (clauses end at a
+    /// mark and at "आणि"):
+    /// <list type="bullet">
+    /// <item>the method's word stands in the row's clause: said;</item>
+    /// <item>the row's clause names a DIFFERENT method of the same kind ("द्राक्षाला पाट पाणी दिलं" against Drip, "युरिया
+    /// टाकलं" against Spray): not said;</item>
+    /// <item>the row's clause and the clause that holds the method are two finished statements, each with its own verb
+    /// ("द्राक्षाला पाणी दिलं आणि उसाला ठिबकने दिलं"): the method belongs to the other one, not said;</item>
+    /// <item>otherwise the method was said once for the whole list ("आज ठिबक माणिक चमनला अडीच तास आणि सुपर सोनाकाला दीड तास
+    /// दिलं": one verb at the end): said.</item>
+    /// </list>
+    /// Exposed for the tests.
     /// </summary>
-    internal static bool MethodIsSaid(string method, string sourceText, string transcript) =>
-        MethodIsSupported(method, sourceText)
-        || transcript.Length > 0 && MethodIsSupported(method, DoneWorkPlannedTaskGuard.SentenceOf(sourceText, transcript));
+    internal static bool MethodIsSaid(string method, string sourceText, string transcript)
+    {
+        if (MethodIsSupported(method, sourceText))
+        {
+            return true;
+        }
+
+        if (NamesAnotherMethod(method, sourceText) || transcript.Length == 0)
+        {
+            return false;
+        }
+
+        var sentence = DoneWorkPlannedTaskGuard.SentenceOf(sourceText, transcript);
+        if (!MethodIsSupported(method, sentence))
+        {
+            return false;
+        }
+
+        var own = Squeezed(sourceText);
+        var clauses = FineClause().Split(sentence).Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
+        var mine = clauses.FirstOrDefault(c => Squeezed(c).Contains(own, StringComparison.Ordinal)) ?? sourceText;
+        if (MethodIsSupported(method, mine))
+        {
+            return true;
+        }
+
+        if (NamesAnotherMethod(method, mine))
+        {
+            return false;
+        }
+
+        var holding = clauses.Where(c => !ReferenceEquals(c, mine) && MethodIsSupported(method, c)).ToList();
+        return !(FutureTenseActivityGuard.SaysDone(mine) && holding.Count > 0 && holding.All(FutureTenseActivityGuard.SaysDone));
+    }
+
+    private static readonly string[][] MethodKinds =
+    [
+        ["flood", "drip", "sprinkler"],
+        ["spray", "drenching", "soil", "paste_manual"],
+    ];
+
+    /// <summary>Do these words name another method of the same kind (and not this one)?</summary>
+    private static bool NamesAnotherMethod(string method, string words)
+    {
+        var key = method.Trim().ToLowerInvariant() switch { "drench" => "drenching", "paste" => "paste_manual", var other => other };
+        var kind = MethodKinds.FirstOrDefault(k => k.Contains(key));
+        return kind is not null && kind.Any(other => other != key && MethodIsSupported(other, words));
+    }
+
+    private static string Squeezed(string text) =>
+        string.Join(' ', NotAWord().Split(text.ToLowerInvariant()).Where(t => t.Length > 0));
+
+    [GeneratedRegex(@"[^\p{L}\p{M}\p{Nd}]+")]
+    private static partial Regex NotAWord();
+
+    [GeneratedRegex(@"[,;।.!?\n]+|\s+(?:आणि|व|अन्|मग)\s+")]
+    private static partial Regex FineClause();
 
     /// <summary>Do the row's words name a task? Exposed for the tests.</summary>
     internal static bool NamesATask(string sourceText) =>

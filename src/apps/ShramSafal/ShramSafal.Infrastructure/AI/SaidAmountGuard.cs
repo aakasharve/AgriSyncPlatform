@@ -270,12 +270,27 @@ internal static class SaidAmountGuard
                 continue;
             }
 
+            // Round 13 (review U8): "एकाला दोनशे रुपये उचल दिली, पाच गडी होते" is an advance to ONE man, not two hundred each.
+            // "For each" is read only for pay or a treat (मजुरी, रोज, पगार, चहा ...), never for an advance or a loan.
             if (AmountSaidToOnePerson(words) is { } each
+                && IsPayNotAnAdvance(words + " " + ClauseHolding(words, transcript))
                 && (HeadCountIn(words) ?? HeadCountIn(ClauseHolding(words, transcript))) is { } heads)
             {
                 KeepAsEach(expense, each, said, heads);
             }
         }
+    }
+
+    private static readonly string[] PayStems = ["मजुरी", "मजूरी", "रोज", "पगार", "हजेरी", "चहा", "नाश्त", "नाष्ट", "जेवण"];
+
+    private static readonly string[] AdvanceStems = ["उचल", "ॲडव्हान्स", "अॅडव्हान्स", "अ‍ॅडव्हान्स", "ऍडव्हान्स", "advance", "उसने", "उसनं", "उधार", "कर्ज"];
+
+    /// <summary>Do these words speak of pay or a treat, and of no advance or loan? Exposed for the tests.</summary>
+    internal static bool IsPayNotAnAdvance(string words)
+    {
+        var tokens = SaidNumbers.Tokens(words);
+        return tokens.Any(t => PayStems.Any(stem => t.StartsWith(stem, StringComparison.Ordinal)))
+               && !tokens.Any(t => AdvanceStems.Any(stem => t.StartsWith(stem, StringComparison.Ordinal)));
     }
 
     private static void KeepAsEach(JsonObject expense, decimal each, HashSet<decimal> said, decimal? heads)

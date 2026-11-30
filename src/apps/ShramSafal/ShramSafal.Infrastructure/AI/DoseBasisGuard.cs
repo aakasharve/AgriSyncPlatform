@@ -22,17 +22,35 @@ namespace ShramSafal.Infrastructure.AI;
 /// words for the row say per pump or per tank ("पंपाला", "प्रत्येक पंपाला", "टाकीला", "एका टाकीत"), or the model's own
 /// <c>doseBasis</c> says so, AND his words do not say per litre ("लिटरला", "प्रति लिटर", "per litre"). Nothing is computed:
 /// no dose is ever divided by a tank size.</para>
+///
+/// <para><b>Round 13 (review U6): a real per-litre dose must never become per-tank.</b> "Per litre" is looked for in the
+/// row's words AND in the transcript sentence they came from (a row often quotes only a fragment), and it knows "प्रति
+/// लिटरप्रमाणे", "लिटरसाठी", "लिटर प्रमाणे". A plain "in the tank / in the pump" ("टाकीत", "पंपात") counts as per-tank only
+/// when no litre word stands in the same clause: "दोनशे लिटरच्या टाकीत बाविस्टीन एक ग्रॅम प्रति लिटरप्रमाणे टाकलं" is one
+/// gram per litre. When in doubt the row is left as the model wrote it.</para>
 /// </summary>
 internal static partial class DoseBasisGuard
 {
     private static readonly HashSet<string> PerPumpWords = new(StringComparer.Ordinal)
     {
-        "पंपाला", "पंपास", "पंपामागे", "पंपामागं", "पंपात", "पंपामध्ये",
+        "पंपाला", "पंपास", "पंपामागे", "पंपामागं",
     };
+
+    // "In the pump / in the tank": a per-pump or per-tank dose only when no litre word stands in the same clause.
+    private static readonly HashSet<string> InThePumpWords = new(StringComparer.Ordinal) { "पंपात", "पंपामध्ये" };
+
+    private static readonly HashSet<string> InTheTankWords = new(StringComparer.Ordinal)
+    {
+        "टाकीत", "टाकीमध्ये", "टँकमध्ये", "टॅंकमध्ये", "ड्रममध्ये", "ड्रमात",
+    };
+
+    private static readonly string[] LitreStems = ["लिटर", "लीटर", "litre", "liter", "ltr"];
+
+    private static readonly string[] PerLitreEndings = ["ला", "स", "मागे", "मागं", "साठी", "प्रमाणे"];
 
     private static readonly HashSet<string> PerTankWords = new(StringComparer.Ordinal)
     {
-        "टाकीला", "टाकीस", "टाकीमागे", "टाकीमागं", "टाकीत", "टाकीमध्ये", "टँकला", "टँकमध्ये", "टॅंकला", "ड्रमला", "ड्रममध्ये",
+        "टाकीला", "टाकीस", "टाकीमागे", "टाकीमागं", "टँकला", "टॅंकला", "ड्रमला",
     };
 
     private static readonly HashSet<string> PerLitreWords = new(StringComparer.Ordinal)
@@ -54,6 +72,8 @@ internal static partial class DoseBasisGuard
             return;
         }
 
+        var transcript = Text(root["fullTranscript"]);
+
         foreach (var row in inputs.OfType<JsonObject>())
         {
             foreach (var (key, basis) in new[] { ("dosePerPump", "pump"), ("dosePerTank", "tank") })
@@ -70,8 +90,9 @@ internal static partial class DoseBasisGuard
                 continue;
             }
 
+            // Per litre said in his words for the row, or anywhere in the sentence they came from: the dose stays as it is.
             var words = Text(row["sourceText"]);
-            if (SaysPerLitre(words))
+            if (SaysPerLitre(words) || transcript.Length > 0 && SaysPerLitre(DoneWorkPlannedTaskGuard.SentenceOf(words, transcript)))
             {
                 continue;
             }
@@ -87,27 +108,38 @@ internal static partial class DoseBasisGuard
     /// <summary>"pump" or "tank" when his words give the dose for one pump or one tank; null otherwise. Exposed for the tests.</summary>
     internal static string? BasisSaid(string words)
     {
-        var tokens = Tokens(words);
-        for (var i = 0; i < tokens.Count; i++)
+        var clauses = ClauseSplit().Split(words).Select(Tokens).Where(t => t.Count > 0).ToList();
+        foreach (var tokens in clauses)
         {
-            if (PerPumpWords.Contains(tokens[i]) || PerWords.Contains(tokens[i]) && i + 1 < tokens.Count && tokens[i + 1].StartsWith("पंप", StringComparison.Ordinal)
-                || tokens[i] == "per" && i + 1 < tokens.Count && tokens[i + 1] == "pump")
+            var litreNear = tokens.Any(IsALitreWord);
+            for (var i = 0; i < tokens.Count; i++)
             {
-                return "pump";
+                if (PerPumpWords.Contains(tokens[i]) || InThePumpWords.Contains(tokens[i]) && !litreNear
+                    || PerWords.Contains(tokens[i]) && i + 1 < tokens.Count && (tokens[i + 1].StartsWith("पंप", StringComparison.Ordinal) || tokens[i + 1] == "pump"))
+                {
+                    return "pump";
+                }
             }
         }
 
-        for (var i = 0; i < tokens.Count; i++)
+        foreach (var tokens in clauses)
         {
-            if (PerTankWords.Contains(tokens[i])
-                || PerWords.Contains(tokens[i]) && i + 1 < tokens.Count && (tokens[i + 1].StartsWith("टाकी", StringComparison.Ordinal) || tokens[i + 1] is "tank" or "टँक" or "ड्रम" or "drum"))
+            var litreNear = tokens.Any(IsALitreWord);
+            for (var i = 0; i < tokens.Count; i++)
             {
-                return "tank";
+                if (PerTankWords.Contains(tokens[i]) || InTheTankWords.Contains(tokens[i]) && !litreNear
+                    || PerWords.Contains(tokens[i]) && i + 1 < tokens.Count && (tokens[i + 1].StartsWith("टाकी", StringComparison.Ordinal) || tokens[i + 1] is "tank" or "टँक" or "ड्रम" or "drum"))
+                {
+                    return "tank";
+                }
             }
         }
 
         return null;
     }
+
+    private static bool IsALitreWord(string token) =>
+        token == "l" || LitreStems.Any(stem => token.StartsWith(stem, StringComparison.Ordinal));
 
     /// <summary>Do his words give the dose per litre? Exposed for the tests.</summary>
     internal static bool SaysPerLitre(string words)
@@ -120,7 +152,15 @@ internal static partial class DoseBasisGuard
         var tokens = Tokens(words);
         for (var i = 0; i < tokens.Count; i++)
         {
-            if (PerLitreWords.Contains(tokens[i]) || PerWords.Contains(tokens[i]) && i + 1 < tokens.Count && LitreWords.Contains(tokens[i + 1]))
+            if (PerLitreWords.Contains(tokens[i]) || PerWords.Contains(tokens[i]) && i + 1 < tokens.Count && (LitreWords.Contains(tokens[i + 1]) || IsALitreWord(tokens[i + 1])))
+            {
+                return true;
+            }
+
+            // "लिटरला", "लिटरमागे", "लिटरसाठी", "लिटरप्रमाणे" as one word, and "लिटर प्रमाणे" as two.
+            if (LitreStems.Any(stem => tokens[i].StartsWith(stem, StringComparison.Ordinal) && tokens[i].Length > stem.Length
+                    && PerLitreEndings.Any(ending => tokens[i].AsSpan(stem.Length).SequenceEqual(ending)))
+                || IsALitreWord(tokens[i]) && i + 1 < tokens.Count && tokens[i + 1] is "प्रमाणे" or "मागे" or "मागं" or "साठी")
             {
                 return true;
             }
@@ -175,4 +215,7 @@ internal static partial class DoseBasisGuard
 
     [GeneratedRegex(@"[^\p{L}\p{M}\p{Nd}]+")]
     private static partial Regex TokenSplit();
+
+    [GeneratedRegex(@"[,;।!?\n]+|\.(?!\p{Nd})")]
+    private static partial Regex ClauseSplit();
 }
