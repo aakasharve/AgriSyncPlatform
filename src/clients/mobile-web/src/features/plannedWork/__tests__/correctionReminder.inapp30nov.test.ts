@@ -192,12 +192,35 @@ describe('review round 2 - a finished reminder, and a day in the past', () => {
     it('M3: an older entry corrected today - "परवा" of the LOG day is already past, so the old date stays (item and reminder)', async () => {
         // The entry is of 27 Nov ("उद्या" = 28 Nov, already late); today is 30 Nov; "परवा" of the log day = 29 Nov, earlier than today.
         const old = savedLog({ date: '2026-11-27', plannedTasks: [{ ...OLD_TASK, dueDate: '2026-11-28' }] });
-        await mirrorSpokenReminders([old], ME, NOW_ISO);
+        await mirrorSpokenReminders([old], ME, '2026-11-27T10:00:00.000Z'); // saved that day
         const after = corrected(old, DAY).after;
         expect(after.plannedTasks![0]).toMatchObject({ id: 't-old', dueHint: 'परवा', dueDate: '2026-11-28' });
 
         expect(await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true })).toBe(0);
         expect((await getLocalPlannedWork(FARM)).map(r => r.plannedDate)).toEqual(['2026-11-28']);
+    });
+
+    it('review round 3 (N2): a NEW reminder is never made with a day before today - it is undated, like an unclear cue', async () => {
+        // An entry of 27 Nov saved today (30 Nov) with "उद्या खत द्यायचं": "उद्या" of the log day is 28 Nov, already past.
+        const past = savedLog({ date: '2026-11-27', plannedTasks: [{ ...OLD_TASK, dueDate: undefined }] });
+        expect(await mirrorSpokenReminders([past], ME, NOW_ISO)).toBe(1);
+        expect((await getLocalPlannedWork(FARM)).map(r => [r.title, r.status, r.plannedDate])).toEqual([['खत देणे', 'Open', null]]);
+
+        // The same words on an entry of 29 Nov: "उद्या" is today - a real day, kept. And on today's entry: tomorrow.
+        await getDatabase().plannedWork.clear();
+        await mirrorSpokenReminders([savedLog({ date: '2026-11-29' })], ME, NOW_ISO);
+        expect((await getLocalPlannedWork(FARM)).map(r => r.plannedDate)).toEqual([DAY]);
+        await getDatabase().plannedWork.clear();
+        await mirrorSpokenReminders([savedLog()], ME, NOW_ISO);
+        expect((await getLocalPlannedWork(FARM)).map(r => r.plannedDate)).toEqual([TOMORROW]);
+
+        // A correction that says a NEW piece of work on an old entry, with a day already past: the item and its new reminder are undated.
+        await getDatabase().plannedWork.clear();
+        const old = savedLog({ date: '2026-11-27', plannedTasks: [], observations: [] });
+        const after = corrected(old, DAY).after;
+        expect(after.plannedTasks!.map(t => t.dueDate)).toEqual([undefined]);
+        expect(await mirrorSpokenReminders([after], ME, NOW_ISO, { redate: true })).toBe(1);
+        expect((await getLocalPlannedWork(FARM)).map(r => [r.title, r.plannedDate])).toEqual([['खत देणे', null]]);
     });
 
     it('M3: the day is applied when it is today or later; a NEW item with a past day has no date at all (never a made-up one)', () => {

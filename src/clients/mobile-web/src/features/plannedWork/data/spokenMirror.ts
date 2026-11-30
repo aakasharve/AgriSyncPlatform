@@ -69,10 +69,11 @@ export async function mirrorSpokenReminders(
             if (plan.length === 0) continue;
             const farmId = await resolveLogFarmId(log);
             if (!farmId) continue;
+            const today = getDateKey(new Date(nowISO));
             for (const item of plan) {
                 const held = await db.plannedWork.get(item.id);
                 if (held) {
-                    const moved = options.redate ? redated(held, log.id, item.dueDate, userId, getDateKey(new Date(nowISO))) : null;
+                    const moved = options.redate ? redated(held, log.id, item.dueDate, userId, today) : null;
                     if (moved) { await db.plannedWork.put(moved); written++; }
                     continue;
                 }
@@ -82,7 +83,9 @@ export async function mirrorSpokenReminders(
                     farmId,
                     title: item.title,
                     scope: 'Unspecified',
-                    plannedDate: item.dueDate,
+                    // Review round 3 (N2): a NEW reminder is never dated before today either - a cue that resolves (against the log's
+                    // day) to a day already past leaves it undated, exactly like a cue with no clear day.
+                    plannedDate: item.dueDate !== null && item.dueDate < today ? null : item.dueDate,
                     looseWhen: null,
                     plannedTime: null,
                     assigneeUserId: null,

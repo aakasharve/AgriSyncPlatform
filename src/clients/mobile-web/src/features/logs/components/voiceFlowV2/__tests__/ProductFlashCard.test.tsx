@@ -118,6 +118,18 @@ describe('the flash card — one page, in the design\'s order', () => {
         expect(within(row()).getByTestId(`${CARD}-check-title`).textContent).toBe('तपासायची');
     });
 
+    it('review round 3 (N4): tanks held on the water line are said ONCE - the count is not added a second time', () => {
+        const log = logOf({
+            irrigation: [],
+            inputs: [{ id: 'ev-spray', method: 'Spray', tankCount: 2, tankVolume: 400, tankUnit: 'L',
+                mix: [{ id: 'm-conf', productName: 'कॉन्फिडॉर', dose: 250, unit: 'ml', numbers: { dose: { certainty: 'reported', quantity: 250, spokenText: 'अडीचशे एमएल' } } }] }],
+        });
+        mount({ log, words: { ...WORDS, tanks: 2 } });
+        const release = screen.getByTestId(`${CARD}-release`).textContent ?? '';
+        expect(release).toBe('फवारणी · पाणी: २ टाक्या · ४०० लि प्रत्येकी');
+        expect(release.split('टाक्या')).toHaveLength(2);
+    });
+
     it('someone else\'s talk: "<name> यांनी दिलं"', () => {
         mount({ speaker: { name: 'रमेश', you: false } });
         expect(screen.getByTestId(`${CARD}-gave`).textContent).toContain('रमेश यांनी दिलं');

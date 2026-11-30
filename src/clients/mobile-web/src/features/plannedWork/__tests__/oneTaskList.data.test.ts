@@ -84,7 +84,7 @@ beforeEach(async () => {
 
 describe('the mirror - a spoken reminder shows at once, under the id the server will give it', () => {
     it('is in the store as "kept on the phone", with the server\'s id, spoken, dated by its clear cue and carrying no words of the log', async () => {
-        const written = await mirrorSpokenReminders([logWith([item('t1', 'पाईपलाईन दुरुस्त करायची', { dueHint: 'उद्या', sourceText: 'उद्या पाईपलाईन', systemInterpretation: 'pipeline' })])], ME);
+        const written = await mirrorSpokenReminders([logWith([item('t1', 'पाईपलाईन दुरुस्त करायची', { dueHint: 'उद्या', sourceText: 'उद्या पाईपलाईन', systemInterpretation: 'pipeline' })])], ME, '2026-11-08T05:00:00.000Z'); // saved that day (review round 3, N2: a day before today is not applied)
         expect(written).toBe(1);
 
         const items = await getLocalPlannedWork(FARM);

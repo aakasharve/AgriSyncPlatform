@@ -17,7 +17,7 @@
  */
 import type { DailyLog, InputEvent } from '../../../../types';
 import { findPhrase } from '../voiceResult/resultModel';
-import { productBoxesOf, type ProductBox, type ProductItem } from '../voiceResult/productModel';
+import { productBoxesOf, statedTankCountOf, type ProductBox, type ProductItem } from '../voiceResult/productModel';
 
 export interface TankCount {
     count: number;
@@ -70,7 +70,6 @@ const numberOf = (token: string): number | null => {
     return /^[0-9]{1,2}$/.test(ascii) ? Number(ascii) : null;
 };
 
-const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 interface Span { start: number; end: number }
 
@@ -140,12 +139,9 @@ export function tankCountOf(log: DailyLog | undefined, boxId: string, transcript
 
     // 1. The parse's own row.
     const fact = event.numbers?.carrierCount;
-    // A count the system worked out or assumed ('derived' / 'assumed') is not one he stated: it is never shown as his (P4, P8).
-    const stated = event.provenance === undefined || event.provenance === 'spoken' || event.provenance === 'confirmed';
-    // In-app test 30 Nov (item 6): the parse now says the tanks as `tankCount` (the older shape: `carrierType: 'Tank'` + `carrierCount`).
-    const tankCount = (event as { tankCount?: unknown }).tankCount;
-    const parsed = event.carrierType === 'Tank' && positive(event.carrierCount) ? event.carrierCount : positive(tankCount) ? tankCount : null;
-    if (parsed !== null && fact?.certainty !== 'unknown' && event.numbers?.tankCount?.certainty !== 'unknown' && stated) {
+    // The count he STATED, by the one rule the water line reads too (`productModel.statedTankCountOf`; review round 3, N1).
+    const parsed = statedTankCountOf(event);
+    if (parsed !== null) {
         const spoken = spanIn(transcript, fact?.spokenText ?? event.numbers?.tankCount?.spokenText);
         return { count: parsed, from: 'parse', words: spoken ? clauseAround(transcript, spoken) : sayingOf(parsed) };
     }

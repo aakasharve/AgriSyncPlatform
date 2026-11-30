@@ -106,7 +106,9 @@ const ProductBlock: React.FC<ProductBlockProps> = ({ item, logId, kit, box, word
     const amount = nameIsPhrase(item, language) ? '' : amountText(item.amount, language, true);
     const kind = box ? (box.kind === 'spray' ? copy.spray : box.kind === 'drip' ? copy.drip : '') : '';
     const waterLine = box ? releaseWaterOf(box, language) : '';
-    const release = [kind, waterLine ? `${copy.water}: ${waterLine}` : '', words && words.tanks !== null ? FW.tanks(words.tanks) : ''].filter(Boolean);
+    // Review round 3 (N4): when the water line itself holds the tanks ("२ टाक्या · ४०० लि प्रत्येकी") the count is not said a second time.
+    const tanksOnWaterLine = !!box && box.water.some(w => w.tanks !== undefined);
+    const release = [kind, waterLine ? `${copy.water}: ${waterLine}` : '', words && words.tanks !== null && !tanksOnWaterLine ? FW.tanks(words.tanks) : ''].filter(Boolean);
     const said = words?.saidOf(item) ?? [];
     const found = identity.state === 'found' ? identity.product : null;
     const groups = found ? targetGroupsOf(found, language) : [];

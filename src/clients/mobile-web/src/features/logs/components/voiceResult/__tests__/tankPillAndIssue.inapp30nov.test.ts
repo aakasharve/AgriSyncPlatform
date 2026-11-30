@@ -13,7 +13,7 @@ import { isCompletedIrrigationEvent } from '../../../services/irrigationCompleti
 import { dayCategoryStates } from '../../shramsathi/understandingRing/dayCategoryCoverage';
 import { tankCountOf, tankPhrasesIn } from '../../voiceFlowV2/tankFacts';
 import { tapRows } from '../../correction/tapEdit';
-import { amountText, productBoxesOf, tankWaterText } from '../productModel';
+import { amountText, productBoxesOf, statedTankCountOf, tankWaterText } from '../productModel';
 import { releaseWaterOf } from '../../voiceFlowV2/SavedProducts';
 import { digitsFor } from '../../../../../shared/utils/marathiDigits';
 import { entryText } from '../partNames';
@@ -85,6 +85,37 @@ describe('item 6 - the tanks he said stand on the WATER line of the release (rev
         const mix = productBoxesOf(case4({ ...ROW_4, mix: [{ id: 'm1', productName: 'मॅन्कोझेब' }, { id: 'm2', productName: 'सल्फर' }] }))[0];
         expect(mix.water).toEqual([{ tanks: 2, litresEach: 400 }]);
         expect(mix.items.map(i => i.amount)).toEqual([undefined, undefined]);
+    });
+
+    it('review round 3 (N1): the water line shows tanks only when HE stated them - the same rule as the header count, one helper', () => {
+        const waterOf = (row: Record<string, unknown>) => productBoxesOf(case4(row))[0].water;
+        const line = (row: Record<string, unknown>) => releaseWaterOf(productBoxesOf(case4(row))[0], 'mr');
+        // Stated (no provenance mark, or spoken / confirmed): shown, and the header has the same count.
+        expect(line(ROW_4)).toBe('२ टाक्या · ४०० लि प्रत्येकी');
+        expect(line({ ...ROW_4, provenance: 'spoken' })).toBe('२ टाक्या · ४०० लि प्रत्येकी');
+        expect(line({ ...ROW_4, provenance: 'confirmed' })).toBe('२ टाक्या · ४०० लि प्रत्येकी');
+        expect(statedTankCountOf(ROW_4 as never)).toBe(2);
+        // Worked out or assumed by the system: NO tank on the water line, and no count in the header (his words say none here).
+        for (const provenance of ['derived', 'assumed']) {
+            const row = { ...ROW_4, provenance };
+            expect(waterOf(row)).toEqual([]);
+            expect(line(row)).toBe('');
+            expect(statedTankCountOf(row as never)).toBeNull();
+            expect(tankCountOf(case4(row), 'ev-4', '')).toBeNull();
+        }
+        // A number he said he does not know (count or size): NO tank on the water line.
+        const unknownCount = { ...ROW_4, numbers: { tankCount: { certainty: 'unknown' } } };
+        expect(waterOf(unknownCount)).toEqual([]);
+        expect(line(unknownCount)).toBe('');
+        expect(tankCountOf(case4(unknownCount), 'ev-4', '')).toBeNull();
+        const unknownSize = { ...ROW_4, numbers: { tankVolume: { certainty: 'unknown' } } };
+        expect(waterOf(unknownSize)).toEqual([]);
+        expect(line(unknownSize)).toBe('');
+        // The older shape of the count obeys the same rule.
+        const older = { ...ROW_4, tankCount: undefined, carrierType: 'Tank', carrierCount: 3 };
+        expect(line(older)).toBe('३ टाक्या · ४०० लि प्रत्येकी');
+        expect(waterOf({ ...older, numbers: { carrierCount: { certainty: 'unknown' } } })).toEqual([]);
+        expect(waterOf({ ...older, provenance: 'derived' })).toEqual([]);
     });
 
     it('the tank count is 2: from `tankCount` of the parse, and from his words when the parse has none', () => {

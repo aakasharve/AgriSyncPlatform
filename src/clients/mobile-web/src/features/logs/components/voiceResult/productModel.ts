@@ -145,10 +145,26 @@ function rowWaterOf(e: ParsedRow): ProductWater | null {
 function tankWaterOf(e: InputEvent): ProductWater | null {
     const row = e as ParsedRow;
     if (kindOf(e.method) === 'other') return null;
-    const count = typeof row.tankCount === 'number' ? row.tankCount : undefined;
-    const volume = typeof row.tankVolume === 'number' ? row.tankVolume : undefined;
+    // Review round 3 (N1): the SAME stated-only rule as the header's tank count (`statedTankCountOf`), and the size under it too.
+    const count = statedTankCountOf(e);
+    const volume = typeof row.tankVolume === 'number' && !unknown(e.numbers, 'tankVolume') ? row.tankVolume : undefined;
     const unit = typeof row.tankUnit === 'string' ? clean(row.tankUnit) : '';
-    return positive(count) && positive(volume) && LITRE_UNIT.test(unit) ? { tanks: count, litresEach: volume } : null;
+    return count !== null && positive(volume) && LITRE_UNIT.test(unit) ? { tanks: count, litresEach: volume } : null;
+}
+
+/**
+ * Review round 3 (N1) - THE one rule for a tank count the parse holds on a spray / drip row (read by the release header,
+ * `tankFacts.tankCountOf`, and by the water line, `tankWaterOf`): the count HE stated, or null.
+ *   - the row says its tanks (`tankCount`; the older shape `carrierType: 'Tank'` + `carrierCount`), above 0;
+ *   - he did not say he does not know it (`numbers.carrierCount` / `numbers.tankCount` certainty is not 'unknown');
+ *   - the row is not marked as worked out or assumed ('derived' / 'assumed'): such a number is never shown as his (P4, P8).
+ */
+export function statedTankCountOf(e: InputEvent): number | null {
+    const tankCount = (e as ParsedRow).tankCount;
+    const count = e.carrierType === 'Tank' && positive(e.carrierCount) ? e.carrierCount
+        : typeof tankCount === 'number' && positive(tankCount) ? tankCount : null;
+    const stated = e.provenance === undefined || e.provenance === 'spoken' || e.provenance === 'confirmed';
+    return count !== null && stated && !unknown(e.numbers, 'carrierCount') && !unknown(e.numbers, 'tankCount') ? count : null;
 }
 
 /** "२ टाक्या · ४०० लि प्रत्येकी" for a water line that holds tanks; '' for one that does not. `digits` writes a number in the screen's script. */
