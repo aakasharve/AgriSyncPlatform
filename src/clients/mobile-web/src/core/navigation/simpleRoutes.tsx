@@ -50,6 +50,8 @@ import { buildNoWorkDayPayload } from './noWorkDay';
 import { PageBar } from '../../shared/components/ui/placeUi';
 import { PlanWorkPage } from '../../features/plannedWork/components/PlanWorkPage';
 import { ExperimentsPlace } from '../../features/experiments/screens/ExperimentsPlace';
+import { ExperimentPage } from '../../features/experiments/screens/ExperimentPage';
+import { ObservationDeck } from '../../features/experiments/screens/ObservationDeck';
 import { requestOwnScheduleMaker } from '../../features/scheduler/ownSchedule/makerHandoff';
 import { startTaskDone } from '../../features/plannedWork/doneFlow/startTaskDone';
 import { MoneyWithheldPage } from '../../features/finance/components/MoneyWithheldPage';
@@ -266,9 +268,13 @@ export const renderPlanWorkRoute = (ctx: AppRouterContext): React.ReactNode => {
 // pick, then the creation deck. The decks and the page are handed to the place here (`ExperimentsPlace` imports no other lane's screen).
 export const renderExperimentsRoute = (ctx: AppRouterContext): React.ReactNode => {
     if (ctx.currentRoute !== 'experiments') return null;
+    const people = ctx.farmPeople ?? ctx.farmerProfile.operators;
+    const nameOf = (userId: string | null) => (userId ? people.find(p => p.id === userId)?.name ?? null : null);
+    // CreationDeck (lane P-b, Task P6) is handed in here once it lands: `CreationDeck={CreationDeck}`.
     return (
         <div className="animate-in fade-in slide-in-from-right-4 duration-300">
-            <ExperimentsPlace farmId={ctx.activeFarmId} crops={ctx.crops} farmRole={ctx.farmRole ?? null} onBack={() => ctx.goBackOr('main')} />
+            <ExperimentsPlace farmId={ctx.activeFarmId} crops={ctx.crops} farmRole={ctx.farmRole ?? null} onBack={() => ctx.goBackOr('main')}
+                nameOf={nameOf} meUserId={ctx.meUserId ?? null} ExperimentPage={ExperimentPage} ObservationDeck={ObservationDeck} />
         </div>
     );
 };

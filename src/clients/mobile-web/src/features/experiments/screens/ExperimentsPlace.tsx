@@ -42,6 +42,8 @@ export interface ExperimentPageSlotProps {
     onBack: () => void;
     onObserve: () => void;
     onChanged: () => void;
+    nameOf?: (userId: string | null) => string | null;
+    meUserId?: string | null;
 }
 
 export interface ExperimentsPlaceProps {
@@ -49,6 +51,9 @@ export interface ExperimentsPlaceProps {
     crops: CropProfile[];
     farmRole?: string | null;
     onBack: () => void;
+    /** A person's name on this farm (who recorded what), or null when unknown. */
+    nameOf?: (userId: string | null) => string | null;
+    meUserId?: string | null;
     CreationDeck?: React.ComponentType<CreationDeckSlotProps>;
     ObservationDeck?: React.ComponentType<ObservationDeckSlotProps>;
     ExperimentPage?: React.ComponentType<ExperimentPageSlotProps>;
@@ -84,7 +89,7 @@ export function openingView(request: ExperimentsRequest | null, list: readonly L
     return mayStart ? { k: 'pick' } : { k: 'blocked' };
 }
 
-export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crops, farmRole = null, onBack, CreationDeck, ObservationDeck, ExperimentPage }) => {
+export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crops, farmRole = null, onBack, nameOf, meUserId = null, CreationDeck, ObservationDeck, ExperimentPage }) => {
     const language = useOptionalLanguage()?.language;
     const W = pageWords(language);
     const [list, setList] = useState<LocalExperiment[]>([]);
@@ -164,7 +169,7 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
             const e = find(view.id);
             if (!e) { body = null; break; }
             body = ExperimentPage
-                ? <ExperimentPage experiment={e} today={today} farmRole={farmRole} onBack={toList} onObserve={() => setView({ k: 'observe', id: e.id })} onChanged={() => { void load(); }} />
+                ? <ExperimentPage experiment={e} today={today} farmRole={farmRole} onBack={toList} onObserve={() => setView({ k: 'observe', id: e.id })} onChanged={() => { void load(); }} nameOf={nameOf} meUserId={meUserId} />
                 : null;
             break;
         }
