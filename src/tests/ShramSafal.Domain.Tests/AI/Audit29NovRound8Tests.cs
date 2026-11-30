@@ -1,6 +1,10 @@
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - audit 29 Nov, lane L1 (AI-SORT), ROUND 8.
 // The phone reviewer's condition: the phone draws no row for a planned task tagged "saidAsDone", so every task the server
 // tags that way must have a done row for the same clause in the same answer - or the farmer sees nothing for work he said.
+//
+// ROUND 12 (CTO ruling after the 1,549-log test) REVERSES the general row: of 10 rows the server wrote from a task on real
+// Gemini answers, 9 were wrong (advice, an injected sentence). The tag and the reminder suppression stay; the server writes
+// NO row from a task any more, except the watering row (ruling M8). These tests now assert exactly that.
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ShramSafal.Application.UseCases.AI.ParseVoiceInput;
@@ -78,70 +82,84 @@ public sealed class Audit29NovRound8Tests
         { "आज बोरॉन फवारलं, पाणी चारशे लिटर वापरलं", """{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"पाणी देणे","sourceText":"पाणी चारशे लिटर वापरलं"}]}""" },
         // two tasks about two done clauses
         { "आज छाटणी केली, खत टाकलं", """{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"छाटणी करणे","sourceText":"छाटणी केली"},{"title":"खत देणे"}]}""" },
-        // an answer the model called irrelevant
-        { "खत टाकलं", """{"dayOutcome":"IRRELEVANT_INPUT","plannedTasks":[{"title":"खत देणे","sourceText":"खत टाकलं"}]}""" },
     };
 
     [Theory]
     [MemberData(nameof(SaidAsDoneCases))]
-    public void Every_task_tagged_as_done_ends_with_a_done_row_for_its_clause(string words, string raw)
+    public void A_task_tagged_as_done_writes_no_row_except_for_a_watering(string words, string raw)
     {
+        var before = JsonNode.Parse(raw)!.AsObject();
         var root = Normalize(raw, words);
 
         var done = root["plannedTasks"]!.AsArray().OfType<JsonObject>().Where(t => Tagged(t, PlannedWorkProjection.SaidAsDoneKey)).ToList();
         Assert.NotEmpty(done); // each case really is a "said as done" case
         foreach (var task in done)
         {
-            var own = Text(task["sourceText"]);
-            var clause = DoneWorkPlannedTaskGuard.ClauseFor(Text(task["title"]), own, words);
+            var clause = DoneWorkPlannedTaskGuard.ClauseFor(Text(task["title"]), Text(task["sourceText"]), words);
             Assert.NotNull(clause);
             Assert.Contains(clause, words, StringComparison.Ordinal); // the clause is his words, as he said them
-            Assert.Contains(DoneRows(root), row => StandsFor(row, clause!));
-            Assert.True(DoneWorkPlannedTaskGuard.HasDoneRowFor(root, clause!));
         }
 
-        // A row the server wrote carries his clause and nothing he did not say.
+        // Round 12: the only row the server may write from a task is an irrigation row, for a watering he did, in his words.
         foreach (var row in WrittenRows(root))
         {
+            Assert.Contains(row, root["irrigation"]!.AsArray().OfType<JsonObject>());
+            Assert.Contains("पाणी", Text(row["sourceText"]), StringComparison.Ordinal);
             Assert.Contains(Text(row["sourceText"]), words, StringComparison.Ordinal);
-            Assert.All(row.Select(p => p.Key), key => Assert.Contains(key, new[] { "title", "sourceText", DoneWorkPlannedTaskGuard.FromPlannedTaskKey, "provenanceVerified" }));
+            Assert.All(row.Select(p => p.Key), key => Assert.Contains(key, new[] { "sourceText", DoneWorkPlannedTaskGuard.FromPlannedTaskKey, "provenanceVerified" }));
             Assert.True(row["provenanceVerified"]!.GetValue<bool>());
         }
 
-        // Work he said was done makes a work day, never "nothing understood".
+        // No crop activity, input, machine, labour or expense row is ever made up from a task: each of those buckets holds
+        // exactly the rows the model sent.
+        foreach (var bucket in new[] { "cropActivities", "inputs", "machinery", "labour", "activityExpenses" })
+        {
+            var sent = before[bucket] is JsonArray rows ? rows.Count : 0;
+            Assert.Equal(sent, root[bucket] is JsonArray now ? now.Count : 0);
+        }
+
         Assert.Equal("WORK_RECORDED", root["dayOutcome"]!.GetValue<string>());
     }
 
     // =============================================================================================== the new row
 
     [Fact]
-    public void A_misfiled_task_alone_gives_one_crop_activity_row_titled_with_his_own_clause()
+    public void A_misfiled_task_alone_is_tagged_and_no_row_is_written_for_it()
     {
         var words = "खत टाकलं";
         var root = Normalize("""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"खत देणे"}]}""", words);
 
-        Assert.True(Tagged(root["plannedTasks"]![0]!.AsObject(), PlannedWorkProjection.SaidAsDoneKey));
-        var row = Assert.Single(root["cropActivities"]!.AsArray())!.AsObject();
-        Assert.Equal("खत टाकलं", row["title"]!.GetValue<string>()); // his clause, not the task's title
-        Assert.Equal("खत टाकलं", row["sourceText"]!.GetValue<string>());
-        Assert.True(row[DoneWorkPlannedTaskGuard.FromPlannedTaskKey]!.GetValue<bool>());
-        Assert.Equal(["title", "sourceText", DoneWorkPlannedTaskGuard.FromPlannedTaskKey, "provenanceVerified"], row.Select(p => p.Key).ToArray());
-        Assert.Empty(root["inputs"]!.AsArray()); // no product, no method, no number is made up for it
+        Assert.True(Tagged(root["plannedTasks"]![0]!.AsObject(), PlannedWorkProjection.SaidAsDoneKey)); // still no reminder
+        Assert.Empty(root["cropActivities"]!.AsArray()); // round 12: no row is written from a task
+        Assert.Empty(root["inputs"]!.AsArray());
         Assert.Empty(root["irrigation"]!.AsArray());
-        Assert.Single(DoneRows(root));
+        Assert.Empty(DoneRows(root));
     }
 
     [Fact]
-    public void The_row_is_the_clause_of_a_longer_recording_as_he_said_it()
+    public void A_task_about_one_clause_of_a_longer_recording_writes_no_row_either()
     {
         var words = "आज आठ मजूर होते, दुपारी बागेतील तण काढलं";
         var root = Normalize(
             """{"dayOutcome":"WORK_RECORDED","labour":[{"type":"HIRED","count":8,"sourceText":"आठ मजूर होते"}],"plannedTasks":[{"title":"तण काढणे"}]}""",
             words);
 
-        var row = Assert.Single(root["cropActivities"]!.AsArray())!.AsObject();
-        Assert.Equal("दुपारी बागेतील तण काढलं", row["title"]!.GetValue<string>());
-        Assert.Equal("दुपारी बागेतील तण काढलं", row["sourceText"]!.GetValue<string>());
+        Assert.True(Tagged(root["plannedTasks"]![0]!.AsObject(), PlannedWorkProjection.SaidAsDoneKey));
+        Assert.Empty(root["cropActivities"]!.AsArray());
+        Assert.Empty(WrittenRows(root));
+        Assert.Single(DoneRows(root)); // the labour row the model sent, and nothing else
+    }
+
+    [Fact]
+    public void A_task_alone_in_an_answer_the_model_called_irrelevant_writes_no_row()
+    {
+        // Until round 12 the written row turned this answer into a work day. With no row there is no work row in his words:
+        // the answer stays what the model called it, and an irrelevant answer carries no rows at all.
+        var root = Normalize("""{"dayOutcome":"IRRELEVANT_INPUT","plannedTasks":[{"title":"खत देणे","sourceText":"खत टाकलं"}]}""", "खत टाकलं");
+
+        Assert.Equal("IRRELEVANT_INPUT", root["dayOutcome"]!.GetValue<string>());
+        Assert.Empty(DoneRows(root));
+        Assert.Empty(root["plannedTasks"]!.AsArray());
     }
 
     [Fact]
@@ -196,13 +214,23 @@ public sealed class Audit29NovRound8Tests
     }
 
     [Fact]
-    public void Two_tasks_about_the_same_clause_get_one_row_between_them()
+    public void Two_tasks_about_the_same_clause_are_both_tagged_and_no_row_is_written()
     {
         var words = "खत टाकलं";
         var root = Normalize("""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"खत देणे"},{"title":"खत टाकणे","sourceText":"खत टाकलं"}]}""", words);
 
         Assert.All(root["plannedTasks"]!.AsArray(), t => Assert.True(Tagged(t!.AsObject(), PlannedWorkProjection.SaidAsDoneKey)));
+        Assert.Empty(WrittenRows(root));
+    }
+
+    [Fact]
+    public void Two_tasks_about_the_same_watering_get_one_irrigation_row_between_them()
+    {
+        var words = "नेहमीप्रमाणे पाणी दिलं";
+        var root = Normalize("""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"पाणी देणे"},{"title":"पाणी देणे","sourceText":"नेहमीप्रमाणे पाणी दिलं"}]}""", words);
+
         Assert.Single(WrittenRows(root));
+        Assert.Single(root["irrigation"]!.AsArray());
     }
 
     [Fact]
@@ -218,11 +246,12 @@ public sealed class Audit29NovRound8Tests
     [Fact]
     public void A_correction_that_un_tags_the_entry_s_reminder_also_takes_back_the_row_written_for_it()
     {
-        // Round 7's case: the old reminder "युरिया टाकणे" is read against the correction's past-tense words and tagged as done,
-        // so the AI edge now also writes a done row for it. The correction path lifts the tag; the row must go with it.
-        var words = "खत टाकलं होतं, युरिया";
-        const string entryJson = """{"plannedTasks":[{"id":"t1","title":"युरिया टाकणे","sourceText":"युरिया टाकायचा आहे"}]}""";
-        var answer = """{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"id":"t1","title":"युरिया टाकणे","sourceText":"युरिया टाकायचा आहे"}]}""";
+        // Round 7's case, on a watering (the one row the server still writes since round 12): the old reminder "पाणी देणे" is
+        // read against the correction's past-tense words and tagged as done, so the AI edge writes the watering row for it.
+        // The correction path lifts the tag; the row must go with it.
+        var words = "पाणी दिलं होतं";
+        const string entryJson = """{"plannedTasks":[{"id":"t1","title":"पाणी देणे","sourceText":"पाणी द्यायचं आहे"}]}""";
+        var answer = """{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"id":"t1","title":"पाणी देणे","sourceText":"पाणी द्यायचं आहे"}]}""";
 
         var normalized = Normalize(answer, words);
         Assert.Single(WrittenRows(normalized)); // the AI edge alone: tagged, and a row written

@@ -206,9 +206,50 @@ internal static partial class FutureTenseActivityGuard
         "आढळला", "आढळलं", "आढळली", "आढळले", "सापडला", "सापडलं", "सापडली", "सापडले",
     };
 
-    internal static bool SaysNot(string words) =>
-        !string.IsNullOrWhiteSpace(words)
-        && TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).Any(NotWords.Contains);
+    internal static bool SaysNot(string words)
+    {
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            return false;
+        }
+
+        // Round 12 (G-0018: "डीएपी चोवीस नाय पंचवीस किलो टाकलं"): a "not" between two numbers corrects the number he just
+        // said ("twenty-four, no, twenty-five"). It does not say the work did not happen.
+        var tokens = TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray();
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            if (NotWords.Contains(tokens[i])
+                && !(i > 0 && i + 1 < tokens.Length && SaidNumbers.ValueOf(tokens[i - 1]) is not null && SaidNumbers.ValueOf(tokens[i + 1]) is not null))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // "परवा" is the day after tomorrow AND the day before yesterday; "काल" is yesterday (and, in some speech, tomorrow).
+    private static readonly HashSet<string> DayWordsThatCanBePast = new(StringComparer.Ordinal)
+    {
+        "परवा", "परवाच", "परवाला", "काल", "कालच",
+    };
+
+    /// <summary>
+    /// CTO ruling, round 12 (G-0061): a day word that can be past, in a clause that says the work was done ("परवा माणिक
+    /// चमनला फवारणी केली"), tells WHEN he did it. It is never a due date. Exposed for the tests.
+    /// </summary>
+    internal static bool IsThePastDayOfDoneWork(string dayWords, string clause)
+    {
+        if (string.IsNullOrWhiteSpace(dayWords) || string.IsNullOrWhiteSpace(clause))
+        {
+            return false;
+        }
+
+        var days = TokenSplit().Split(dayWords.ToLowerInvariant()).Where(t => t.Length > 0).ToArray();
+        return days.Length > 0 && days.All(DayWordsThatCanBePast.Contains)
+               && TokenSplit().Split(clause.ToLowerInvariant()).Any(days.Contains)
+               && SaysWorkDone(clause);
+    }
 
     /// <summary>
     /// Do these words carry ANY sign of work still to come? Wider than <see cref="IsFutureOnly"/> on purpose: the obligation form
@@ -223,6 +264,15 @@ internal static partial class FutureTenseActivityGuard
         }
 
         var tokens = TokenSplit().Split(words.ToLowerInvariant()).Where(t => t.Length > 0).ToArray();
+
+        // Round 12 (G-0061, G-0018): next to a completed work verb, "परवा" is the day he DID it. It is read out of the words
+        // before they are searched for a sign of work to come; any other sign in them ("... उद्या परत करायची") still counts.
+        if (tokens.Any(DayWordsThatCanBePast.Contains) && SaysWorkDone(words))
+        {
+            tokens = tokens.Where(t => !DayWordsThatCanBePast.Contains(t)).ToArray();
+            words = string.Join(' ', tokens);
+        }
+
         return HasFutureForm(tokens, words)
                || tokens.Any(t => LaterWords.Contains(t)
                                   || ConditionalWords.Contains(t)

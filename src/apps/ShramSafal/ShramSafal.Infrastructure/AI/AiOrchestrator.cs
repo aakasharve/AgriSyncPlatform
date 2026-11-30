@@ -8,6 +8,7 @@ using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Ports.External;
 using ShramSafal.Application.Storage;
+using ShramSafal.Application.UseCases.AI.ParseVoiceInput;
 using ShramSafal.Domain.AI;
 using ShramSafal.Domain.Common;
 using ShramSafal.Domain.Storage;
@@ -262,6 +263,21 @@ internal sealed class AiOrchestrator(
                 job.MarkFailed();
                 await aiJobRepository.SaveChangesAsync(ct);
                 return (primaryExecution.Result with { PromptContentHash = promptContentHash }, job.Id, primaryExecution.ProviderUsed, false);
+            }
+
+            // Round 12 (the 1,549-log test: 1,700 of 2,267 calls fell to the backup with no warning) - when the SORTER
+            // falls back, ONE warning line with both providers and the reason, and a count for /ai/health.
+            if (isTranscriptInput)
+            {
+                var reason = SortingFallbackMonitor.Record(
+                    primaryExecution.ProviderUsed.ToString(), fallback.ProviderType.ToString(), primaryExecution.Result.Error);
+                logger.LogWarning(
+                    "[sorting-fallback] {Primary} -> {Backup} for job {JobId} (failureClass={FailureClass}): {Reason}",
+                    primaryExecution.ProviderUsed,
+                    fallback.ProviderType,
+                    job.Id,
+                    primaryExecution.FailureClass,
+                    reason);
             }
         }
 
@@ -725,12 +741,16 @@ internal sealed class AiOrchestrator(
             failureClassifier.IsFallbackEligible(structurerExecution.FailureClass) &&
             ResolveTranscriptFallback(selection) is { } backupSorter)
         {
+            // Round 12 - ONE warning line for every fallback, with both providers and the reason, and a count for /ai/health.
+            var reason = SortingFallbackMonitor.Record(
+                structurerExecution.ProviderUsed.ToString(), backupSorter.ProviderType.ToString(), structurerExecution.Result.Error);
             logger.LogWarning(
-                "[parse-voice-two-stage] sorting by {Primary} failed for job {JobId} (failureClass={FailureClass}); sorting the same transcript once with {Backup}.",
+                "[sorting-fallback] {Primary} -> {Backup} for job {JobId} (failureClass={FailureClass}): {Reason}",
                 structurerExecution.ProviderUsed,
+                backupSorter.ProviderType,
                 job.Id,
                 structurerExecution.FailureClass,
-                backupSorter.ProviderType);
+                reason);
             structurerExecution = await ExecuteVoiceAttemptWithRetriesAsync(
                 job,
                 backupSorter,

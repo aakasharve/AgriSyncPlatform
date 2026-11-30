@@ -110,13 +110,15 @@ public sealed class Audit29NovRound11Tests
     }
 
     [Fact]
-    public void Real_done_work_misfiled_as_a_task_still_gets_its_done_row()
+    public void Real_done_work_misfiled_as_a_task_is_still_tagged_and_since_round_12_gets_no_row()
     {
+        // Round 12 (CTO ruling after the 1,549-log test): the tag and the reminder suppression stay; the server writes no
+        // done row from a task any more (9 of 10 such rows on real Gemini answers were wrong). Only a watering keeps its row.
         var words = "खत टाकलं";
         var root = Normalize("""{"dayOutcome":"WORK_RECORDED","plannedTasks":[{"title":"खत देणे"}]}""", words);
 
         Assert.True(Tagged(Row(root, "plannedTasks"), PlannedWorkProjection.SaidAsDoneKey));
-        Assert.Equal("खत टाकलं", Assert.Single(root["cropActivities"]!.AsArray())!["title"]!.GetValue<string>());
+        Assert.Empty(root["cropActivities"]!.AsArray());
     }
 
     // =============================================================================================== T2 an unplaced note is neutral

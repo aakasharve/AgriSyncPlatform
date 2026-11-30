@@ -34,7 +34,7 @@ internal static class SaidAmountGuard
 
     private static readonly (string Bucket, string[] Keys)[] CheckedKeys =
     [
-        ("activityExpenses", ["totalAmount", "amountEach"]),
+        ("activityExpenses", ["totalAmount", "amountEach", "rate"]),
         ("labour", ["wagePerPerson", "totalCost", "totalWage", "wage"]),
         ("machinery", ["rentalCost", "fuelCost", "hoursUsed", "fuelQuantity"]),
         ("inputs", ["cost", "totalCost", "price", "unitPrice"]),
@@ -79,6 +79,7 @@ internal static class SaidAmountGuard
         MoveWageSaidPerPerson(root, said);
         KeepTheAmountSaidForEach(root, said);
         AnAmountSaidOnceIsTheTotal(root, transcript);
+        ARateIsNotATotal(root, said, transcript);
         RemoveUnsaid(root, said);
         KeepTanksApart(root, said, transcript);
     }
@@ -192,6 +193,206 @@ internal static class SaidAmountGuard
                 expense["totalAmount"] = each;
             }
         }
+    }
+
+    public const string RateKey = "rate";
+    public const string RateUnitKey = "rateUnit";
+
+    private static readonly HashSet<string> RateWords = new(StringComparer.Ordinal) { "प्रति", "per" };
+
+    // "एकीला वीस रुपये": twenty to ONE woman. It is "each" only when the same words also count the heads (round 12).
+    private static readonly HashSet<string> ToOnePersonWords = new(StringComparer.Ordinal) { "एकीला", "एकाला", "एकीस", "एकास" };
+
+    private static readonly string[] PersonUnitStems =
+        ["माणूस", "माणस", "माणश", "व्यक्ती", "मजूर", "मजुर", "जण", "गडी", "गड्या", "बाई", "डोक", "person", "head", "worker", "labour"];
+
+    private static readonly HashSet<string> HeadWords = new(StringComparer.Ordinal)
+    {
+        "बायका", "बाया", "बायकांना", "महिला", "महिलांना", "पुरुष", "पुरुषांना", "गडी", "गड्यांना", "मजूर", "मजुरांना", "माणसं",
+        "माणसे", "माणसांना", "लोक", "लोकांना", "जण", "जणं", "जणी", "जणांना", "जणींना", "कामगार", "कामगारांना",
+    };
+
+    /// <summary>
+    /// CTO ruling, round 12 (the 1,549-log test). Two mistakes of the "an amount said once is the total" rule:
+    /// <list type="bullet">
+    /// <item>H-0027 "केळीच्या क्रेटचे भाडे आठ रुपये प्रति क्रेट, पन्नास क्रेट" was saved as a total of 8. "प्रति (unit)" makes the
+    /// amount a RATE: it is kept as <c>rate</c> 8 and <c>rateUnit</c> "क्रेट" (his word), and a <c>totalAmount</c> or
+    /// <c>amountEach</c> holding that same number is removed. The count he said of that unit ("पन्नास क्रेट") is kept as
+    /// <c>quantity</c> + <c>unit</c> when the row has none. Nothing is multiplied: 400 is nobody's word. "प्रति माणूस" is a
+    /// per-person amount and goes to <c>amountEach</c>.</item>
+    /// <item>H-0077 "एकीला वीस रुपये खर्च, तेरा बायका" was saved as a total of 20. "एकीला / एकाला (amount) रुपये" is FOR EACH
+    /// when the same words (or their sentence) also give a head count ("तेरा बायका"): <c>amountEach</c> 20, and no total. With
+    /// no head count it stays what round 6 made it, the total: "एकाला दवाखान्याला दोनशे रुपये दिले" is 200 to one man.</item>
+    /// </list>
+    /// </summary>
+    private static void ARateIsNotATotal(JsonObject root, HashSet<decimal> said, string transcript)
+    {
+        if (root["activityExpenses"] is not JsonArray expenses)
+        {
+            return;
+        }
+
+        foreach (var expense in expenses.OfType<JsonObject>())
+        {
+            var words = Text(expense["sourceText"]);
+            if (words.Length == 0)
+            {
+                continue;
+            }
+
+            if (RateSaid(words) is { } rate)
+            {
+                if (PersonUnitStems.Any(stem => rate.Unit.StartsWith(stem, StringComparison.Ordinal)))
+                {
+                    KeepAsEach(expense, rate.Amount, said, null);
+                    continue;
+                }
+
+                expense[RateKey] = rate.Amount;
+                expense[RateUnitKey] = rate.Unit;
+                foreach (var key in new[] { "totalAmount", "amountEach" })
+                {
+                    if (Number(expense[key]) == rate.Amount)
+                    {
+                        expense.Remove(key);
+                    }
+                }
+
+                if (expense["quantity"] is null && CountSaidOf(rate.Unit, words) is { } count)
+                {
+                    expense["quantity"] = count;
+                    if (Text(expense["unit"]).Length == 0)
+                    {
+                        expense["unit"] = rate.Unit;
+                    }
+                }
+
+                continue;
+            }
+
+            if (AmountSaidToOnePerson(words) is { } each
+                && (HeadCountIn(words) ?? HeadCountIn(ClauseHolding(words, transcript))) is { } heads)
+            {
+                KeepAsEach(expense, each, said, heads);
+            }
+        }
+    }
+
+    private static void KeepAsEach(JsonObject expense, decimal each, HashSet<decimal> said, decimal? heads)
+    {
+        expense["amountEach"] = each;
+        var total = Number(expense["totalAmount"]);
+        if (total == each || total is { } t && heads is { } h && t == each * h && !SaidNumbers.Holds(said, t))
+        {
+            expense.Remove("totalAmount");
+        }
+    }
+
+    /// <summary>
+    /// The money amount he said "प्रति (unit)" and that unit, in his word: "आठ रुपये प्रति क्रेट", "प्रति क्रेट आठ रुपये". Only an
+    /// amount with a money word beside it: "दोन ग्रॅम प्रति लिटर" is a dose, not money. Exposed for the tests.
+    /// </summary>
+    internal static (decimal Amount, string Unit)? RateSaid(string words)
+    {
+        var tokens = SaidNumbers.Tokens(words);
+        for (var at = 0; at + 1 < tokens.Count; at++)
+        {
+            if (!RateWords.Contains(tokens[at]))
+            {
+                continue;
+            }
+
+            var unit = tokens[at + 1];
+            if (unit == SaidNumbers.Break || IsPartOfANumber(unit) || IsMoneyWord(unit))
+            {
+                continue;
+            }
+
+            // "आठ रुपये प्रति क्रेट": the money stands right before the word.
+            var beforeEnd = at;
+            while (beforeEnd > 0 && IsMoneyWord(tokens[beforeEnd - 1]))
+            {
+                beforeEnd--;
+            }
+
+            var before = tokens.Take(beforeEnd).Reverse().TakeWhile(IsPartOfANumber).Reverse().ToList();
+            if (beforeEnd < at && before.Count > 0)
+            {
+                return (SaidNumbers.In(string.Join(" ", before)).Max(), unit);
+            }
+
+            // "प्रति क्रेट आठ रुपये": the money stands right after the unit.
+            var after = tokens.Skip(at + 2).TakeWhile(IsPartOfANumber).ToList();
+            if (after.Count > 0 && at + 2 + after.Count < tokens.Count && IsMoneyWord(tokens[at + 2 + after.Count]))
+            {
+                return (SaidNumbers.In(string.Join(" ", after)).Max(), unit);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>How many of that unit he said ("पन्नास क्रेट"), other than the unit right after "प्रति". Null when he said none.</summary>
+    private static decimal? CountSaidOf(string unit, string words)
+    {
+        var tokens = SaidNumbers.Tokens(words);
+        for (var at = 1; at < tokens.Count; at++)
+        {
+            if (tokens[at] != unit || RateWords.Contains(tokens[at - 1]))
+            {
+                continue;
+            }
+
+            var before = tokens.Take(at).Reverse().TakeWhile(IsPartOfANumber).Reverse().ToList();
+            if (before.Count > 0)
+            {
+                return SaidNumbers.In(string.Join(" ", before)).Max();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>"एकीला वीस रुपये": the money that stands right after the to-one-person word. Exposed for the tests.</summary>
+    internal static decimal? AmountSaidToOnePerson(string words)
+    {
+        var tokens = SaidNumbers.Tokens(words);
+        for (var at = 0; at < tokens.Count; at++)
+        {
+            if (!ToOnePersonWords.Contains(tokens[at]))
+            {
+                continue;
+            }
+
+            var after = tokens.Skip(at + 1).TakeWhile(IsPartOfANumber).ToList();
+            if (after.Count > 0 && at + 1 + after.Count < tokens.Count && IsMoneyWord(tokens[at + 1 + after.Count]))
+            {
+                return SaidNumbers.In(string.Join(" ", after)).Max();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A head count he said: a number of two or more right before a people word ("तेरा बायका"). Exposed for the tests.</summary>
+    internal static decimal? HeadCountIn(string words)
+    {
+        var tokens = SaidNumbers.Tokens(words);
+        for (var at = 1; at < tokens.Count; at++)
+        {
+            if (!HeadWords.Contains(tokens[at]))
+            {
+                continue;
+            }
+
+            var before = tokens.Take(at).Reverse().TakeWhile(IsPartOfANumber).Reverse().ToList();
+            if (before.Count > 0 && SaidNumbers.In(string.Join(" ", before)).Max() is var heads && heads >= 2m)
+            {
+                return heads;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The transcript clause a row's words came from; empty when none can be found.</summary>

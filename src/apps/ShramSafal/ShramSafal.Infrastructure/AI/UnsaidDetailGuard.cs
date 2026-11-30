@@ -11,17 +11,22 @@ namespace ShramSafal.Infrastructure.AI;
 /// never set to null: the phone's schema reads these as optional strings). Labour: the activity stays only when the row's
 /// words name a task. Irrigation / inputs: the method stays only when the row's words carry a word for that method. Everything
 /// else on the row is untouched.</para>
+///
+/// <para><b>Round 12 (the 1,549-log test): the whole sentence counts.</b> "आज ठिबक माणिक चमनला अडीच तास आणि सुपर सोनाकाला
+/// दीड तास दिलं" came back as two rows quoting "माणिक चमनला अडीच तास" and "सुपर सोनाकाला दीड तास दिलं" (G-0017): the drip
+/// he said stood in neither quote, and was deleted from both. A method now stays when the row's own words OR the transcript
+/// sentence those words came from carry a word for it. A method found nowhere in that sentence is removed as before.</para>
 /// </summary>
 internal static class UnsaidDetailGuard
 {
     private static readonly string[] FloodWords = ["पाट", "flood"];
-    private static readonly string[] DripWords = ["ठिबक", "drip"];
+    private static readonly string[] DripWords = ["ठिबक", "ड्रिप", "ड्रीप", "drip"];
     private static readonly string[] SprinklerWords = ["तुषार", "स्प्रिंकलर", "sprinkler", "rain gun", "रेन गन"];
     private static readonly string[] SprayWords = ["फवार", "spray", "स्प्रे", "पंप", "pump", "मारल", "मारून"];
     private static readonly string[] DrenchWords = ["ड्रेंच", "drench", "आळवण", "आळवल"];
     private static readonly string[] SoilWords = ["जमिनीत", "मातीत", "टाकल", "टाकून", "soil", "बेसल", "basal"];
     private static readonly string[] PasteWords = ["पेस्ट", "paste", "लावल", "लावून"];
-    private static readonly string[] FertigationWords = ["ठिबक", "फर्टिगेशन", "fertigation", "drip"];
+    private static readonly string[] FertigationWords = ["ठिबक", "ड्रिप", "ड्रीप", "फर्टिगेशन", "fertigation", "drip"];
 
     // A task word: what people DO in a vineyard. A head count alone ("आज 10 जण आली होती") names none.
     private static readonly string[] TaskWords =
@@ -36,8 +41,9 @@ internal static class UnsaidDetailGuard
 
     public static void Apply(JsonObject root)
     {
-        DropUnsaidMethods(root["irrigation"] as JsonArray);
-        DropUnsaidMethods(root["inputs"] as JsonArray);
+        var transcript = ReadString(root["fullTranscript"]);
+        DropUnsaidMethods(root["irrigation"] as JsonArray, transcript);
+        DropUnsaidMethods(root["inputs"] as JsonArray, transcript);
         DropUnsaidActivity(root["labour"] as JsonArray);
     }
 
@@ -61,11 +67,18 @@ internal static class UnsaidDetailGuard
         return ContainsAny(sourceText, words);
     }
 
+    /// <summary>
+    /// Is this method said in the row's own words, or in the transcript sentence those words came from? Exposed for the tests.
+    /// </summary>
+    internal static bool MethodIsSaid(string method, string sourceText, string transcript) =>
+        MethodIsSupported(method, sourceText)
+        || transcript.Length > 0 && MethodIsSupported(method, DoneWorkPlannedTaskGuard.SentenceOf(sourceText, transcript));
+
     /// <summary>Do the row's words name a task? Exposed for the tests.</summary>
     internal static bool NamesATask(string sourceText) =>
         !string.IsNullOrWhiteSpace(sourceText) && ContainsAny(sourceText, TaskWords);
 
-    private static void DropUnsaidMethods(JsonArray? rows)
+    private static void DropUnsaidMethods(JsonArray? rows, string transcript)
     {
         if (rows is null)
         {
@@ -83,7 +96,7 @@ internal static class UnsaidDetailGuard
             // provenance check treats it the same way): it is left as it is.
             var said = ReadString(row["sourceText"]);
             var method = ReadString(row["method"]);
-            if (said.Length > 0 && (method.Length == 0 || !MethodIsSupported(method, said)))
+            if (said.Length > 0 && (method.Length == 0 || !MethodIsSaid(method, said, transcript)))
             {
                 row.Remove("method");
             }

@@ -129,6 +129,9 @@ internal sealed class AiResponseNormalizer
         // First, so every guard below reads the canonical names.
         RowKeyCanonicalGuard.Apply(root);
 
+        // Round 12 (the 1,549-log test) - a dose said per pump or per tank is never stored as a dose per litre.
+        DoseBasisGuard.Apply(root);
+
         // PLR F22/F23 (lane AI-1) — a crowd word is never a worker name, and a 0 is never a count; the
         // spray's tank water is never a second, irrigation, entry. Deterministic, after the model, on
         // every provider. Before provenance so a moved "nobody came" note is checked like any other.
@@ -152,6 +155,10 @@ internal sealed class AiResponseNormalizer
         // Audit 29 Nov (lanes L1.4, L1.5) - no number he did not say (a wage said per person stays per person, a multiplied
         // amount is removed, tank size and tank count stay apart), and work he said was done is never a reminder to do it.
         SaidAmountGuard.Apply(root);
+
+        // Round 12 - buying, a delivery, a bill or advice is not an application: such a row is kept as what he said, not as
+        // a product put on the crop. Before the planned-task guard, which reads the observations.
+        BoughtNotAppliedGuard.Apply(root);
         DoneWorkPlannedTaskGuard.Apply(root);
 
         // Audit 29 Nov round 9 - what he saw is kept with his own doubt in it ("... असं वाटतंय" is not "... आहे").
@@ -198,6 +205,10 @@ internal sealed class AiResponseNormalizer
         }
 
         ApplyProvenanceVerification(root);
+
+        // Round 12 (decision D-55) - a spoken Aadhaar, phone or account number is hidden in every row text and in the
+        // summary. Last, so each row keeps the verdict it earned against the words he really said.
+        SpokenIdNumberGuard.Apply(root);
 
         root["_meta"] = new JsonObject
         {

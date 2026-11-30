@@ -190,7 +190,12 @@ public static class AiEndpoints
             return Results.Ok(new
             {
                 module = "ShramSafal.AI",
-                statuses
+                statuses,
+                // Audit 29 Nov, round 12 - the fallback is loud: how often the sorter fell back to its backup since this
+                // server started, and the last reason Gemini gave (first 120 characters, no key).
+                sortingFallbackCount = SortingFallbackMonitor.Count,
+                lastGeminiError = SortingFallbackMonitor.LastGeminiError,
+                lastGeminiErrorAtUtc = SortingFallbackMonitor.LastGeminiErrorAtUtc
             });
         })
         .WithName("GetAiHealth")

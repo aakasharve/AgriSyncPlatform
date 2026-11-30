@@ -169,6 +169,14 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          happened. It is NEVER a task to buy or bring that thing ("सुतळी खरेदी करणे", "डिझेल आणणे").
                        - What he says did NOT happen ("पाणी दिलं नाही", "पाणी देता आले नाही") is not work done and not a plan:
                          it is an observation (or the disturbance), nothing else.
+                       - Buying, bringing, sending, a delivery, a bill, a recommendation or advice is NOT work done and NOT an
+                         application: "दुकानातून युरिया आणलं", "तुमचं युरिया पाठवलं आहे, बिल 4200", "माल गाडीत टाकला",
+                         "गंधक फवारण्याची शिफारस केली आहे". NO inputs entry and NO cropActivities entry for it. Money spent goes in
+                         activityExpenses; advice still to follow is a plannedTask; anything else he says about it is an observation
+                         in his own words. inputs is ONLY for a product he says was put on the crop or the soil (फवारलं, टाकलं,
+                         दिलं, मारलं, सोडलं, घातलं).
+                       - A day word with a finished verb ("परवा फवारणी केली", "काल खत टाकलं") is work DONE on that day, never a
+                         plannedTask. "चोवीस नाय पंचवीस किलो टाकलं" corrects the number (25): the work is done.
 
                        --- MONEY AND QUANTITIES ONLY AS SAID: NEVER MULTIPLY, ADD OR DIVIDE ---
                        Every number in the answer is a number he said. You never work out a total.
@@ -181,6 +189,13 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - A total he did say himself ("एकूण बाराशे दिले") is written as he said it.
                        - Money said FOR EACH person that is NOT a wage ("प्रत्येकी पन्नास रुपये चहाला दिले") is ONE activityExpenses
                          entry with amountEach 50 and NO totalAmount. Never 150.
+                       - A RATE is not a total: "भाडे आठ रुपये प्रति क्रेट, पन्नास क्रेट" => rate 8, rateUnit "क्रेट", quantity 50, unit
+                         "क्रेट", and NO totalAmount (never 8, never 400). "एकीला वीस रुपये खर्च, तेरा बायका" => amountEach 20 and NO
+                         totalAmount.
+                       - A dose said PER PUMP or PER TANK ("प्रत्येक पंपाला 15 ग्रॅम", "टाकीला दोनशे मिली") is quantity + unit with
+                         basisQty 1 and basisUnit "pump" or "tank". NEVER dosePerLitre: that key is only for "लिटरला" / "प्रति लिटर".
+                       - The water's source he names ("विहिरीवरचं", "बोअरचं पाणी", "शेततळ्यातून") goes on the irrigation entry as source,
+                         and the way he watered ("ठिबक", "ड्रिप", "पाट") as method, even when he says it once for two plots.
 
                        --- PLACE ONLY IF SAID (placeSaid) ---
                        The farm's crops and plots are listed above; [CHOSEN] marks what he picked on the screen. He may still

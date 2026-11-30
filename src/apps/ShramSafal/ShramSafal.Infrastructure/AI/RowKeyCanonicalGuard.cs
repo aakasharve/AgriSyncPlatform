@@ -54,6 +54,13 @@ internal static partial class RowKeyCanonicalGuard
 
     private static readonly string[] ExpenseAmountKeys = ["amount", "cost", "total"];
 
+    // Round 12 (the 1,549-log test: G-0075, G-0153, H-0084, H-0227): the water's source came back as "waterSource" six times;
+    // the phone and the saved record read "source".
+    private static readonly (string Drifted, string Canonical)[] IrrigationKeys =
+    [
+        ("waterSource", "source"), ("sourceOfWater", "source"),
+    ];
+
     private static readonly (string Drifted, string Canonical)[] LabourKeys =
     [
         ("perPersonWage", "wagePerPerson"), ("wagePerHead", "wagePerPerson"), ("wageEach", "wagePerPerson"),
@@ -99,6 +106,11 @@ internal static partial class RowKeyCanonicalGuard
         foreach (var row in Rows(root, "labour"))
         {
             Rename(row, LabourKeys);
+        }
+
+        foreach (var row in Rows(root, "irrigation"))
+        {
+            Rename(row, IrrigationKeys);
         }
     }
 
