@@ -256,6 +256,27 @@ const add = (index: Map<string, string[]>, key: string, id: string): void => {
     else if (!ids.includes(id)) ids.push(id);
 };
 
+/**
+ * In-app test 30 Nov (item 1): the names an ingredient is known by, beyond the two the library prints.
+ *   - a name printed as "X (Y)" ("सल्फर (गंधक)", "Homobrassinolide (HBR)") is said as X or as Y: both halves are names of it. A bracket
+ *     that only qualifies the name ("टेक्निकल") is not a name;
+ *   - another spelling of the same word (the sorter writes "Sulfur"; the library prints "Sulphur").
+ * They follow the SAME ingredient rule as the printed names (one single-ingredient holder = found; several holders = ambiguous), so no
+ * product is ever picked for him. The library file itself is not edited: it is generated from `sync-contract/reference/inputs/catalog.json`
+ * and replaced by the server's published copy, and these names must hold for that copy too.
+ */
+const INGREDIENT_SPELLINGS: Readonly<Record<string, readonly string[]>> = { sulphur: ['sulfur'] };
+const BRACKET_QUALIFIERS = new Set(['technical', 'टेक्निकल']);
+const BRACKETED = /^([^()]+)\(([^()]+)\)$/;
+
+export function ingredientNamesOf(printed: string | null | undefined): string[] {
+    const whole = normaliseSpokenName(printed);
+    if (!whole) return [];
+    const halves = BRACKETED.exec(whole);
+    const names = [whole, ...(halves ? [halves[1].trim(), halves[2].trim()].filter(h => h.length > 0 && !BRACKET_QUALIFIERS.has(h)) : [])];
+    return [...new Set(names.flatMap(n => [n, ...(INGREDIENT_SPELLINGS[n] ?? [])]))];
+}
+
 function buildIndexes(catalog: CatalogFile): Indexes {
     const byId = new Map<string, CatalogProduct>(catalog.products.map(p => [p.id, p]));
     const order = new Map<string, number>(catalog.products.map((p, i) => [p.id, i]));
@@ -270,8 +291,7 @@ function buildIndexes(catalog: CatalogFile): Indexes {
         for (const b of p.brands) names.push(b.en, b.mr);
         for (const n of names) add(nameIndex, normaliseSpokenName(n), p.id);
         for (const a of p.activeIngredients) {
-            add(holderIndex, normaliseSpokenName(a.en), p.id);
-            add(holderIndex, normaliseSpokenName(a.mr), p.id);
+            for (const n of [...ingredientNamesOf(a.en), ...ingredientNamesOf(a.mr)]) add(holderIndex, n, p.id);
         }
         const grade = normaliseNpkGrade(p.npkGrade);
         if (grade) add(gradeIndex, grade, p.id);

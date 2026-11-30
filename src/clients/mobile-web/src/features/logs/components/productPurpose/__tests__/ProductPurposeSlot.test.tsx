@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
     apiFetch: vi.fn(),
     sync: 'onServer' as 'onPhone' | 'onServer' | 'needsFix',
+    waiting: false,
     native: false,
     transcribe: vi.fn(),
     notify: vi.fn(),
@@ -23,7 +24,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../../infrastructure/api/apiFetch', () => ({ apiFetch: h.apiFetch }));
-vi.mock('../../voiceResult/useRecordingTrust', () => ({ useLogSyncState: () => h.sync }));
+vi.mock('../../voiceResult/useRecordingTrust', () => ({ useLogSyncState: () => h.sync, isLogCreateWaiting: async () => h.waiting }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => h.native } }));
 vi.mock('../../../../../infrastructure/voice/DeviceSpeechRecognizer', () => ({ DeviceSpeechRecognizer: class { transcribe = h.transcribe; } }));
 vi.mock('../../../services/dfesAnswerSignal', () => ({ notifyDfesAnswered: h.notify, subscribeDfesAnswered: () => () => undefined }));
@@ -92,6 +93,7 @@ beforeEach(() => {
     h.transcribe.mockReset();
     h.notify.mockReset();
     h.sync = 'onServer';
+    h.waiting = false;
     h.native = false;
     h.lang = 'mr';
     h.observers = [];
@@ -179,6 +181,21 @@ describe('which product, and whether to ask at all', () => {
         view.rerender(<ProductPurposeSlot enabled farmId={FARM} log={LOG}>{hold => <div data-testid="other-question" data-hold={hold ? 'yes' : 'no'} />}</ProductPurposeSlot>);
         expect(await screen.findByTestId('pq-slot-question')).toHaveTextContent(QUESTION);
         expect(h.apiFetch).toHaveBeenCalledTimes(2);
+    });
+
+    // In-app test 30 Nov (item 3): the 404 seen right after every save.
+    it('a record whose create still waits on this phone is NOT read; it is read once, when it gets to the server', async () => {
+        h.sync = 'onPhone';
+        h.waiting = true;
+        serve([reply(200, purposes())]);
+        const view = mount();
+        await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+        expect(h.apiFetch).toHaveBeenCalledTimes(0);
+        expect(screen.queryByTestId('pq-slot')).toBeNull();
+        h.sync = 'onServer';
+        view.rerender(<ProductPurposeSlot enabled farmId={FARM} log={LOG}>{hold => <div data-testid="other-question" data-hold={hold ? 'yes' : 'no'} />}</ProductPurposeSlot>);
+        expect(await screen.findByTestId('pq-slot-question')).toHaveTextContent(QUESTION);
+        expect(h.apiFetch).toHaveBeenCalledTimes(1);
     });
 });
 

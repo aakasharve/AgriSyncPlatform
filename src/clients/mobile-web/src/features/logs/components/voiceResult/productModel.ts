@@ -37,6 +37,9 @@ export type ProductAmount =
     | { spoken: string }
     | { qty: number; unit: string; per?: { qty?: number; unit: string } };
 
+// PROPOSED (Marathi) — "each": a wage per person ("₹400 प्रत्येकी", `resultModel`), the litres of one tank ("४०० लि प्रत्येकी").
+export const EACH = 'प्रत्येकी';
+
 /**
  * One product as recorded: his word (when the parse kept it), the parser's label, the amount as said, and — for a
  * one-product row whose label has no Marathi — his own word for it from the row's verified phrase (`spokenName`;
@@ -61,7 +64,14 @@ export interface ProductItem {
 }
 
 /** Water he stated for the release: his words, or the number(s) as recorded. */
-export interface ProductWater { spoken?: string; litres?: number; hours?: number }
+export interface ProductWater {
+    spoken?: string; litres?: number; hours?: number;
+    /**
+     * In-app test 30 Nov (item 6; review round 2, H1): the tanks he said and the litres of ONE tank, as the parse recorded them - always
+     * both, on the release's WATER line, never in a product's amount (a product with no dose still has no dose). Never multiplied (P4).
+     */
+    tanks?: number; litresEach?: number;
+}
 
 /** One spray / drip release (or another way an input was given), with its products. */
 export interface ProductBox { id: string; kind: ProductBoxKind; water: ProductWater[]; items: ProductItem[] }
@@ -73,7 +83,7 @@ const asRecorded = (n: number): string => String(n);
 /** The parse may carry his own word for a product beside its label (`rawProductName`); the type does not list it. */
 const rawOf = (x: object): string => clean((x as { rawProductName?: unknown }).rawProductName as string | undefined);
 /** Fields a parse carries on an input row beyond the type (read by `normalizeInputDrift` into these names). */
-type ParsedRow = InputEvent & { dosePerLitre?: unknown; carrierVolume?: unknown; carrierUnit?: unknown };
+type ParsedRow = InputEvent & { dosePerLitre?: unknown; carrierVolume?: unknown; carrierUnit?: unknown; tankCount?: unknown; tankVolume?: unknown; tankUnit?: unknown };
 
 const LATIN = /[A-Za-z]/;
 const DEVANAGARI = /[ऀ-ॿ]/;
@@ -127,6 +137,44 @@ function rowWaterOf(e: ParsedRow): ProductWater | null {
     return positive(volume) && LITRE_UNIT.test(unit) ? { litres: volume } : null;
 }
 
+/**
+ * In-app test 30 Nov (item 6): the tanks of a spray / drip row as the parse records them now (`tankCount`, and `tankVolume` + `tankUnit`
+ * for ONE tank), when both are there and the size is in litres. They are the release's water as he said it: the two numbers stay apart,
+ * never a total.
+ */
+function tankWaterOf(e: InputEvent): ProductWater | null {
+    const row = e as ParsedRow;
+    if (kindOf(e.method) === 'other') return null;
+    // Review round 3 (N1): the SAME stated-only rule as the header's tank count (`statedTankCountOf`), and the size under it too.
+    const count = statedTankCountOf(e);
+    const volume = typeof row.tankVolume === 'number' && !unknown(e.numbers, 'tankVolume') ? row.tankVolume : undefined;
+    const unit = typeof row.tankUnit === 'string' ? clean(row.tankUnit) : '';
+    return count !== null && positive(volume) && LITRE_UNIT.test(unit) ? { tanks: count, litresEach: volume } : null;
+}
+
+/**
+ * Review round 3 (N1) - THE one rule for a tank count the parse holds on a spray / drip row (read by the release header,
+ * `tankFacts.tankCountOf`, and by the water line, `tankWaterOf`): the count HE stated, or null.
+ *   - the row says its tanks (`tankCount`; the older shape `carrierType: 'Tank'` + `carrierCount`), above 0;
+ *   - he did not say he does not know it (`numbers.carrierCount` / `numbers.tankCount` certainty is not 'unknown');
+ *   - the row is not marked as worked out or assumed ('derived' / 'assumed'): such a number is never shown as his (P4, P8).
+ */
+export function statedTankCountOf(e: InputEvent): number | null {
+    const tankCount = (e as ParsedRow).tankCount;
+    const count = e.carrierType === 'Tank' && positive(e.carrierCount) ? e.carrierCount
+        : typeof tankCount === 'number' && positive(tankCount) ? tankCount : null;
+    const stated = e.provenance === undefined || e.provenance === 'spoken' || e.provenance === 'confirmed';
+    return count !== null && stated && !unknown(e.numbers, 'carrierCount') && !unknown(e.numbers, 'tankCount') ? count : null;
+}
+
+/** "२ टाक्या · ४०० लि प्रत्येकी" for a water line that holds tanks; '' for one that does not. `digits` writes a number in the screen's script. */
+export function tankWaterText(w: ProductWater, language: string | null | undefined, digits: (text: string) => string = t => t): string {
+    if (!positive(w.tanks) || !positive(w.litresEach)) return '';
+    const [n, v] = [digits(asRecorded(w.tanks)), digits(asRecorded(w.litresEach))];
+    if (language === 'en') return w.tanks === 1 ? `${n} tank · ${v} L` : `${n} tanks · ${v} L each`; // PROPOSED (English)
+    return w.tanks === 1 ? `${n} टाकी · ${v} लि` : `${n} टाक्या · ${v} लि ${EACH}`;
+}
+
 const itemsOf = (e: InputEvent, index: number, logId: string): ProductItem[] => {
     const base = e.id || `${logId}:inputs:${index}`;
     const mix = e.mix ?? [];
@@ -177,10 +225,11 @@ export function productBoxesOf(log: DailyLog): ProductBox[] {
     };
     return inputs.map((e, i) => {
         const own = kinds[i] === 'other' ? null : rowWaterOf(e as ParsedRow);
+        const tanks = tankWaterOf(e);
         return {
             id: e.id || `${log.id}:inputs:${i}`,
             kind: kinds[i],
-            water: own ? [own] : waterFor(kinds[i]),
+            water: own ? [own] : [...(tanks ? [tanks] : []), ...waterFor(kinds[i])],
             items: itemsOf(e, i, log.id),
         };
     });

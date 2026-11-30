@@ -79,6 +79,18 @@ export function tickableIds(tasks: readonly PlannedTask[]): Set<string> {
     return new Set(tasks.filter(t => t.listSource?.tickable ?? true).map(t => t.id));
 }
 
+const sameWords = (a: string, b: string): boolean => a.trim() === b.trim();
+
+/**
+ * In-app test 30 Nov (item 2): is a log's planned item already on the one list? Yes when the list holds the reminder made from it
+ * (`reminderId`, the id the server makes it under), or holds a reminder made from the SAME log with the SAME words (the server matches a
+ * corrected item to its reminder by words, so an item re-keyed by a correction is still that reminder, not a second to-do).
+ */
+export function isHeldByList(store: readonly PlannedTask[], logId: string, item: PlannedTask, reminderId: string): boolean {
+    return store.some(t => t.id === reminderId
+        || ((t.listSource?.reminder?.sourceDailyLogId ?? '').toLowerCase() === logId.toLowerCase() && logId !== '' && sameWords(t.title, item.title)));
+}
+
 /** Store first, then the logs' tasks it does not already hold: the store's copy wins. */
 export function mergeTasks(store: readonly PlannedTask[], fromLogs: readonly PlannedTask[]): PlannedTask[] {
     const byId = new Map<string, PlannedTask>();

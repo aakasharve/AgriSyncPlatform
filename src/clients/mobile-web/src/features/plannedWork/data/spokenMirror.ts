@@ -19,6 +19,7 @@ import type { DailyLog } from '../../../types';
 import { logContentFor } from '../../logs/services/logContentPayload';
 import { resolveLogFarmId } from '../../logs/services/logSyncMutationService';
 import { projectSpokenReminders } from './spokenReminders';
+import { getDateKey } from '../../../core/domain/services/DateKeyService';
 
 /** Fired after a mirror was written, so the lists that read the store read it again. */
 export const PLANNED_WORK_CHANGED_EVENT = 'agrisync:planned-work-changed';
@@ -38,8 +39,26 @@ function wasSpoken(log: DailyLog, itemSourceType: string | null): boolean {
         || (typeof log.fullTranscript === 'string' && log.fullTranscript.trim().length > 0);
 }
 
-/** Writes the mirror rows for the planned items of `logs`; returns how many were written. Never throws (an optional extra, P9). */
-export async function mirrorSpokenReminders(logs: readonly DailyLog[], userId: string | null, nowISO: string = new Date().toISOString()): Promise<number> {
+/**
+ * In-app test 30 Nov (item 2): after a spoken correction, the reminder a planned item ALREADY has on this phone takes the item's new day
+ * (never a second row). Only a row the server will re-date the same way: made from this log, still open, and either this phone's own
+ * copy (`mirror`) or the speaker's own reminder; and only when his words give a clear day. Anything else is left as the server sent it.
+ */
+function redated(row: PlannedWorkRow, logId: string, dueDate: string | null, userId: string | null, today: string): PlannedWorkRow | null {
+    // Review round 2 (M3): a day earlier than today is never applied - the reminder keeps the day it has.
+    if (dueDate === null || dueDate < today || row.plannedDate === dueDate || row.status !== 'Open') return null;
+    if ((row.sourceDailyLogId ?? '').toLowerCase() !== logId.toLowerCase()) return null;
+    const own = row.mirror === true || (userId !== null && (row.createdByUserId ?? '').toLowerCase() === userId.toLowerCase());
+    return own ? { ...row, plannedDate: dueDate, looseWhen: null } : null;
+}
+
+/**
+ * Writes the mirror rows for the planned items of `logs`; returns how many were written. Never throws (an optional extra, P9).
+ * `redate` (a correction of a saved log): a reminder already here for an item is moved to the item's new day, in place.
+ */
+export async function mirrorSpokenReminders(
+    logs: readonly DailyLog[], userId: string | null, nowISO: string = new Date().toISOString(), options: { redate?: boolean } = {},
+): Promise<number> {
     let written = 0;
     try {
         const db = getDatabase();
@@ -50,15 +69,23 @@ export async function mirrorSpokenReminders(logs: readonly DailyLog[], userId: s
             if (plan.length === 0) continue;
             const farmId = await resolveLogFarmId(log);
             if (!farmId) continue;
+            const today = getDateKey(new Date(nowISO));
             for (const item of plan) {
-                if (await db.plannedWork.get(item.id)) continue;
+                const held = await db.plannedWork.get(item.id);
+                if (held) {
+                    const moved = options.redate ? redated(held, log.id, item.dueDate, userId, today) : null;
+                    if (moved) { await db.plannedWork.put(moved); written++; }
+                    continue;
+                }
                 const spoken = wasSpoken(log, item.itemSourceType);
                 const row: PlannedWorkRow = {
                     id: item.id,
                     farmId,
                     title: item.title,
                     scope: 'Unspecified',
-                    plannedDate: item.dueDate,
+                    // Review round 3 (N2): a NEW reminder is never dated before today either - a cue that resolves (against the log's
+                    // day) to a day already past leaves it undated, exactly like a cue with no clear day.
+                    plannedDate: item.dueDate !== null && item.dueDate < today ? null : item.dueDate,
                     looseWhen: null,
                     plannedTime: null,
                     assigneeUserId: null,

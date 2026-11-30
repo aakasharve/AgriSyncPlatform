@@ -12,6 +12,8 @@ import type { DailyLog, FarmerProfile } from '../../../../types';
 import type { UpdateLogResponse } from '../../../../application/usecases/UpdateLog';
 import { buildEditSavedMessage } from '../../../../app/helpers/saveToastMessages';
 import type { Language } from '../../../../i18n/translations';
+import { mirrorSpokenReminders } from '../../../plannedWork/data/spokenMirror';
+import { readActiveUserId } from '../../../../infrastructure/storage/activeUserId';
 
 /** Recorded with the new version (server history, the phone's audit row) — never shown to the farmer. */
 export const SPOKEN_CORRECTION_REASON = 'Spoken correction';
@@ -23,7 +25,16 @@ export interface SaveCorrectionDeps {
     language: Language;
     /** The app's toast (success / partial) — the same words the old form's edit said. */
     toast?: (message: string, type: 'success' | 'partial') => void;
+    /**
+     * In-app test 30 Nov (item 2): the saved entry's reminders on this phone follow the correction - a planned item's reminder takes its
+     * new day in place (never a second row), a new item gets its own. Default: the real store. Never throws.
+     */
+    followReminders?: (saved: DailyLog) => void;
 }
+
+const followRemindersInStore = (saved: DailyLog): void => {
+    void mirrorSpokenReminders([saved], readActiveUserId(), undefined, { redate: true });
+};
 
 /** What the save did: saved, or not — and when not, whether the labour numbers were part of it (they need the internet). */
 export type SaveOutcome = { ok: true } | { ok: false; reason: 'labour' | 'other' };
@@ -35,6 +46,7 @@ export async function saveSpokenCorrection(deps: SaveCorrectionDeps, log: DailyL
     if (!result || !result.success || !result.log) return failed;
     const saved = result.log;
     deps.setHistory(prev => [saved, ...prev.filter(l => l.id !== log.id)]);
+    if (updates.plannedTasks) (deps.followReminders ?? followRemindersInStore)(saved);
     const unsent = result.hasUnsentChanges ?? false;
     deps.toast?.(
         buildEditSavedMessage(result.persistedLabourCorrections ?? 0, deps.language, unsent, !(result.labourEngagementSetChanged ?? false)),

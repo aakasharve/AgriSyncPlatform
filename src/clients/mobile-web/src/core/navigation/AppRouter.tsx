@@ -229,6 +229,8 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         setHistory: data.setHistory,
         profile: farmerProfile,
         toast: (message, type) => window.dispatchEvent(new CustomEvent('agrisync:toast', { detail: { message, type } })),
+        // In-app test 30 Nov (item 2): demo data never reaches the reminder store (as `rememberLogTasks`).
+        ...(isDemoMode && { followReminders: () => undefined }),
     };
     // Lane OF-S — the result screen's day chip moves the recording's entries through the SAME queued move as "दिवस बदला".
     const moveSavedDay = async (logs: readonly DailyLog[], dateKey: string): Promise<void> => {

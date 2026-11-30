@@ -21,7 +21,7 @@ import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import { answersOf, identityOf, isAnswerable, nameForMatching, statusOf, TYPE_STYLE, typeKeyOfItem, type TypeKey } from '../voiceResult/inputIdentityModel';
 import { ingredientLine, type ProductAnswerKit } from '../voiceResult/ProductCard';
 import { statusWords } from '../voiceResult/ProductRows';
-import { amountText, nameIsPhrase, productName, type ProductBox, type ProductItem, type ProductWater } from '../voiceResult/productModel';
+import { amountText, nameIsPhrase, productName, tankWaterText, type ProductBox, type ProductItem, type ProductWater } from '../voiceResult/productModel';
 import { resultCopy, type ResultCopy } from '../voiceResult/resultCopy';
 import { PartIcon } from '../voiceResult/HisWords';
 import { partMeta } from '../voiceResult/resultModel';
@@ -44,7 +44,8 @@ const STATUS_ICON = { shield: ShieldCheck, camera: Camera, help: CircleHelp, ask
 /** His words for the water, else the number(s) exactly as recorded (the result screen's rule). */
 const waterText = (w: ProductWater, copy: ResultCopy, language: string | undefined): string =>
     w.spoken !== undefined ? digitsFor(w.spoken, language)
-        : [w.litres ? copy.litres(digitsFor(w.litres, language)) : '', w.hours ? copy.hours(digitsFor(w.hours, language)) : ''].filter(Boolean).join(' · ');
+        // Review round 2 (H1): the tanks he said and the litres of one tank sit on the water line, never in a product's amount.
+        : [tankWaterText(w, language, t => digitsFor(t, language)), w.litres ? copy.litres(digitsFor(w.litres, language)) : '', w.hours ? copy.hours(digitsFor(w.hours, language)) : ''].filter(Boolean).join(' · ');
 
 /** The design's spray can and drip waves. */
 const KindIcon: React.FC<{ kind: ProductBox['kind'] }> = ({ kind }) => (

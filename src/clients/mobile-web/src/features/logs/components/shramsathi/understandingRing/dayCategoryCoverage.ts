@@ -71,13 +71,22 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
   const isDone = x.isCompletedIrrigation ?? deliveredWater;
   const water = ok(logs.flatMap((l) => l.irrigation ?? []));
   const irr = water.filter((e) => e.role !== 'spray-carrier' && isDone(e));
-  const waterIssue = water.filter((e) => e.role !== 'spray-carrier' && !isDone(e));   // tried, but no water went out
+  // Review round 2 (M4, CTO ruling): water that did not go out is a stoppage whether or not its phrase was verified - the result screen
+  // (`resultModel.blockersOf`) lists it either way (marked unsure), and a blocker must never be hidden. Verified or not, on BOTH.
+  const waterIssue = logs.flatMap((l) => l.irrigation ?? []).filter((e) => e.role !== 'spray-carrier' && !isDone(e));   // tried, but no water went out
   const sprayWater = water.some((e) => e.role === 'spray-carrier');   // water for a spray tank → a spray happened
   const mach = ok(logs.flatMap((l) => l.machinery ?? []));
   const exp = ok(logs.flatMap((l) => l.activityExpenses ?? []));
   const obs = ok(logs.flatMap((l) => l.observations ?? []));
   // Audit 29 Nov, lane L4a: an item tagged "said as done" / "not in his words" is not planned work, so it is counted nowhere.
   const tasks = ok(logs.flatMap((l) => reminderTasksOf(l.plannedTasks))).filter((t) => t.status !== 'cancelled');
+
+  // In-app test 30 Nov (item 7): an "issue" note is a stoppage only in a log that holds one (a disturbance, or water that did not go
+  // out); in any other log it is a note he made ("पानांवर भुरीचे डाग दिसले"). true = beside a stoppage, false = a note.
+  const issueNotes = logs.flatMap((l) => {
+    const stopped = Boolean(l.disturbance) || (l.irrigation ?? []).some((e) => e.role !== 'spray-carrier' && !isDone(e));
+    return ok(l.observations ?? []).filter((o) => o.noteType === 'issue').map(() => stopped);
+  });
 
   const planned = x.plannedCategories ?? new Set<PlannedCategory>();
   const invites = new Set(x.inviteOnWorkDay ?? DEFAULT_INVITES);
@@ -99,9 +108,9 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
     cropNote: obs.some((o) => o.noteType === 'observation'),
     expenses: exp.length > 0 || (logs.some((l) => (l.manualTotalCost ?? 0) > 0))
       || lab.some((e) => e.totalCost || e.wagePerPerson || e.rate) || inp.some((e) => e.cost) || mach.some((e) => e.rentalCost || e.fuelCost),
-    observations: obs.some((o) => o.noteType === 'tip' || o.noteType === 'unknown'),
+    observations: obs.some((o) => o.noteType === 'tip' || o.noteType === 'unknown') || issueNotes.some((stopped) => !stopped),
     reminders: tasks.length > 0 || obs.some((o) => o.noteType === 'reminder'),
-    blockers: logs.some((l) => l.disturbance) || obs.some((o) => o.noteType === 'issue') || waterIssue.length > 0
+    blockers: logs.some((l) => l.disturbance) || issueNotes.some((stopped) => stopped) || waterIssue.length > 0
       || [...crop, ...water, ...inp, ...mach, ...lab].some((e) => e.issue),
   } satisfies Record<CategoryId, boolean>;
 

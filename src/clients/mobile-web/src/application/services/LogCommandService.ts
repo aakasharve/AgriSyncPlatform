@@ -29,6 +29,7 @@ import { takeOutClosedKinds } from '../../features/workKinds/closedKinds';
 // being erased by a narrower inline structural type.
 import type { UpdateLogResponse } from '../usecases/UpdateLog';
 import type { PlotGeo } from '../../domain/types';
+import { isFarmCentreMissing } from '../../infrastructure/weather/WeatherFetchError';
 
 /**
  * LABOUR_PHASE2 B1d — where to ask about the weather for a record that names no
@@ -385,7 +386,10 @@ export class LogCommandServiceImpl implements LogCommandService {
         try {
             const stamp = await getWeatherForLocation(geo, weatherProvider);
             log.weatherStamp = { ...stamp, plotId };
-        } catch (e) { console.error("Weather enrichment failed", e); }
+        } catch (e) {
+            // In-app test 30 Nov (item 4): a farm with no drawn boundary and no other place has no weather to stamp. That is not a fault.
+            if (!isFarmCentreMissing(e)) console.error("Weather enrichment failed", e);
+        }
     }
 
     private async captureMoneyEventsFromLog(log: DailyLog): Promise<void> {

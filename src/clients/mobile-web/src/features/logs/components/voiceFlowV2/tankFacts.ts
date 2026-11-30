@@ -17,7 +17,7 @@
  */
 import type { DailyLog, InputEvent } from '../../../../types';
 import { findPhrase } from '../voiceResult/resultModel';
-import { productBoxesOf, type ProductBox, type ProductItem } from '../voiceResult/productModel';
+import { productBoxesOf, statedTankCountOf, type ProductBox, type ProductItem } from '../voiceResult/productModel';
 
 export interface TankCount {
     count: number;
@@ -42,6 +42,20 @@ const TANK = '(?:टाक्या|टाक्यां[\\p{L}\\p{M}]*|टा�
 const TANK_PHRASE = new RegExp(`(?<![\\p{L}\\p{M}0-9०-९])(${NUM})\\s*${TANK}`, 'giu');
 /** A number right before the matched one: "दोन-तीन टाक्या", "दोन ते तीन टाक्या", "2 or 3 tanks" — a range, never one count. */
 const RANGE_BEFORE = new RegExp(`(?<![\\p{L}\\p{M}0-9०-९])${NUM}\\s*(?:-|–|—|/|ते|किंवा|or|to)?\\s*$`, 'iu');
+/**
+ * In-app test 30 Nov (item 6): "एक टाकी चारशे लिटरची" says how big ONE tank is, not how many there were. A "one tank" followed by a
+ * number and a litre unit is not a count (so it no longer contradicts "दोन टाक्या" in the same words).
+ */
+/**
+ * Review round 2: the size must come RIGHT after the tank word and be a NUMBER (digits, or a number word: the ones up to twenty, the
+ * tens, "…शे", "शंभर", "हजार", "दीड", "अडीच", "सव्वा", "साडे…", "पावणे…"), one to three of them. Any other word in between - "एक टाकी
+ * फवारली दोनशे लिटर" - means the litres belong to something else, and the count of one stays.
+ */
+const SIZE_WORDS = [...Object.keys(MR_NUMBERS), 'तीस', 'चाळीस', 'पन्नास', 'साठ', 'सत्तर', 'ऐंशी', 'नव्वद', 'शंभर', 'हजार', 'दीड', 'अडीच', 'सव्वा']
+    .sort((a, b) => b.length - a.length).join('|');
+const DEVA = '[ऀ-ॿ]';
+const SIZE_NUMBER = `(?:[0-9०-९]+(?:[.,][0-9०-९]+)?|(?:${SIZE_WORDS}|${DEVA}*शे|साडे${DEVA}*|पावणे${DEVA}*)(?!${DEVA}))`;
+const SIZE_AFTER = new RegExp(`^\\s*(?:${SIZE_NUMBER}\\s+){0,2}${SIZE_NUMBER}\\s*(?:लिटर|लीटर|lit(?:re|er)s?|ltr)`, 'iu');
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 /** Spacing and punctuation two of his phrases may be apart by and still be one stretch of his words. */
 const JOINER = /^[\s,.;:-]{0,3}$/;
@@ -56,7 +70,6 @@ const numberOf = (token: string): number | null => {
     return /^[0-9]{1,2}$/.test(ascii) ? Number(ascii) : null;
 };
 
-const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 interface Span { start: number; end: number }
 
@@ -96,6 +109,7 @@ export function tankPhrasesIn(transcript: string): Array<{ count: number; span: 
         if (RANGE_BEFORE.test(transcript.slice(0, start))) return null;
         const count = numberOf(m[1]);
         if (count === null || count <= 0) continue;
+        if (count === 1 && SIZE_AFTER.test(transcript.slice(start + m[0].length))) continue;
         out.push({ count, span: { start, end: start + m[0].length } });
     }
     return out;
@@ -125,11 +139,11 @@ export function tankCountOf(log: DailyLog | undefined, boxId: string, transcript
 
     // 1. The parse's own row.
     const fact = event.numbers?.carrierCount;
-    // A count the system worked out or assumed ('derived' / 'assumed') is not one he stated: it is never shown as his (P4, P8).
-    const stated = event.provenance === undefined || event.provenance === 'spoken' || event.provenance === 'confirmed';
-    if (event.carrierType === 'Tank' && positive(event.carrierCount) && fact?.certainty !== 'unknown' && stated) {
-        const spoken = spanIn(transcript, fact?.spokenText);
-        return { count: event.carrierCount, from: 'parse', words: spoken ? clauseAround(transcript, spoken) : sayingOf(event.carrierCount) };
+    // The count he STATED, by the one rule the water line reads too (`productModel.statedTankCountOf`; review round 3, N1).
+    const parsed = statedTankCountOf(event);
+    if (parsed !== null) {
+        const spoken = spanIn(transcript, fact?.spokenText ?? event.numbers?.tankCount?.spokenText);
+        return { count: parsed, from: 'parse', words: spoken ? clauseAround(transcript, spoken) : sayingOf(parsed) };
     }
 
     // 2. His words, only when they can belong to this release alone.
