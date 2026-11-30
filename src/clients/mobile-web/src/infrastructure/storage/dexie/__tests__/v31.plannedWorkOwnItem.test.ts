@@ -41,6 +41,7 @@ import { applyV28 } from '../versions/v28';
 import { applyV29 } from '../versions/v29';
 import { applyV30 } from '../versions/v30';
 
+const FIS_V34_STORES = ['experimentAnswers', 'experimentLogLinks', 'experimentObservations', 'experimentReadings', 'experimentReviews', 'experimentVersions', 'experiments', 'fisDrafts', 'fisPendingAi']; // v34 (FIS)
 const NAME = 'agrisync-v31-test';
 
 /** A database exactly as v30 left it. */
@@ -79,7 +80,7 @@ describe('Dexie v31 - plans made from an own work are found by the work', () => 
         const db = new AgriLogDatabase(NAME);
         await db.open();
         expect(db.verno).toBeGreaterThanOrEqual(31);
-        expect(db.tables.map(t => t.name).sort()).toEqual([...before, 'scheduleDayCards', 'farmMachines', 'farmPowerTimes', 'farmWaterSources', 'plotWater'].sort()); // scheduleDayCards is v32's (slice 8)
+        expect(db.tables.map(t => t.name).sort()).toEqual([...before, 'scheduleDayCards', 'farmMachines', 'farmPowerTimes', 'farmWaterSources', 'plotWater', ...FIS_V34_STORES].sort()); // v34 (FIS) adds nine; scheduleDayCards is v32's (slice 8)
         expect((await db.appMeta.get('kept'))?.value).toBe(1);
         expect((await db.plannedWork.get('task-1'))?.status).toBe('Open');
         expect(await db.ownScheduleItems.count()).toBe(1);

@@ -44,6 +44,7 @@ import { applyV30 } from '../versions/v30';
 import { applyV31 } from '../versions/v31';
 import { applyV32 } from '../versions/v32';
 
+const FIS_V34_STORES = ['experimentAnswers', 'experimentLogLinks', 'experimentObservations', 'experimentReadings', 'experimentReviews', 'experimentVersions', 'experiments', 'fisDrafts', 'fisPendingAi']; // v34 (FIS)
 const NAME = 'agrisync-v33-test';
 const NEW_STORES = ['farmMachines', 'farmPowerTimes', 'farmWaterSources', 'plotWater'];
 
@@ -61,9 +62,9 @@ afterEach(async () => { await Dexie.delete(NAME); });
 
 describe('Dexie v33 - the farm setup as the server holds it', () => {
     it('is the current version and keys the four stores as the paper says', () => {
-        expect(DATABASE_VERSION).toBe(33);
+        expect(DATABASE_VERSION).toBeGreaterThanOrEqual(33); // v34 (FIS) follows; its own test pins the number
         const db = new AgriLogDatabase(NAME);
-        expect(db.verno).toBe(33);
+        expect(db.verno).toBe(DATABASE_VERSION);
         expect(db.table('farmWaterSources').schema.primKey.name).toBe('id');
         expect(db.table('farmWaterSources').schema.indexes.map(i => i.name)).toEqual(['farmId']);
         expect(db.table('farmMachines').schema.primKey.name).toBe('id');
@@ -87,8 +88,8 @@ describe('Dexie v33 - the farm setup as the server holds it', () => {
 
         const db = new AgriLogDatabase(NAME);
         await db.open();
-        expect(db.tables.map(t => t.name).sort()).toEqual([...before, ...NEW_STORES].sort());
-        for (const t of db.tables.filter(t => !NEW_STORES.includes(t.name))) {
+        expect(db.tables.map(t => t.name).sort()).toEqual([...before, ...NEW_STORES, ...FIS_V34_STORES].sort()); // v34 (FIS) adds nine more on the real chain
+        for (const t of db.tables.filter(t => !NEW_STORES.includes(t.name) && !FIS_V34_STORES.includes(t.name))) {
             expect([t.schema.primKey.src, ...t.schema.indexes.map(i => i.src).sort()]).toEqual(v32Schemas[t.name]);
         }
         expect((await db.table('farmerProfile').get('self')).profile.waterResources).toEqual([{ id: 'w_1' }]);

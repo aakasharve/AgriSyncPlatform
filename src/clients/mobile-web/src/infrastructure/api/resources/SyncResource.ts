@@ -3,6 +3,7 @@
 
 import type { SyncPullResponse, SyncPushRequest, SyncPushResponse } from '../dtos';
 import { normalizeSyncCursorForApi, type HttpTransport } from '../transport';
+import { FEATURE_FLAGS } from '../../../app/featureFlags';
 
 export async function pushSyncBatch(t: HttpTransport, request: SyncPushRequest): Promise<SyncPushResponse> {
     const response = await t.http.post<SyncPushResponse>('/sync/push', request);
@@ -29,6 +30,11 @@ export const FARM_SETUP_FORMAT = 1;
  * that does not send it is sent no `seenBy` key at all (its pull is byte for byte what it was).
  */
 export const SEEN_BY_FORMAT = 1;
+/**
+ * spec: farmer-experiments-fis-2026-11-30 (Task P2) - this build reads शेतीतील प्रयोग from the server (`experiments`, FULL on every pull, and
+ * `experimentStart`). Asked only while the client switch `VITE_FIS_EXPERIMENTS` is on; a phone that does not ask is sent no such key.
+ */
+export const EXPERIMENTS_FORMAT = 1;
 
 const normalizedCursorOrEmpty = (sinceCursorIso?: string): string | undefined => normalizeSyncCursorForApi(sinceCursorIso) || undefined;
 
@@ -48,6 +54,7 @@ export async function pullSyncChanges(
         scheduleFormat: SCHEDULE_FORMAT,
         farmSetup: FARM_SETUP_FORMAT,
         seenBy: SEEN_BY_FORMAT,
+        ...(FEATURE_FLAGS.fisExperiments ? { experiments: EXPERIMENTS_FORMAT } : {}),
     };
     const response = await t.http.get<SyncPullResponse>('/sync/pull', { params });
     return response.data;

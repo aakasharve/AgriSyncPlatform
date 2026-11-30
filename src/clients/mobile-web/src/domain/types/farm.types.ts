@@ -468,7 +468,9 @@ export type AppRoute =
      * confirm or discard them. */
     | 'ai-drafts'
     /** Lane L8c-2 - the plan section: "कामांचे नियोजन करा" for a planner, "तुमच्यावर सोपवलेली कामे" for everyone else. */
-    | 'plan-work';
+    | 'plan-work'
+    /** spec: farmer-experiments-fis-2026-11-30 (Task P5) - शेतीतील प्रयोग: the list of experiments, or the crop and plot pick for a new one. */
+    | 'experiments';
 
 export interface AudioData {
     blob: Blob;
