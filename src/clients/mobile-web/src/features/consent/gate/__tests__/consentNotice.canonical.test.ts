@@ -84,7 +84,8 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         // D-36 replaced the voice promise: a material change, so the version moved again.
         // 28 Nov: the AI-service line (CTO-approved) is material too, so it moved once more, and the page moved with it.
         expect(NOTICE_VERSION).toBe('notice-2026-11-28.1');
-        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-11-28.2');
+        // FIS R1 (D-207): the page gained its third switch (reminders) - a page EDITION, not material.
+        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-11-30.1');
         expect(NOTICE_VERSION).not.toBe(PAGE_NOTICE_VERSION);
         expect(NOTICE_VERSION).not.toBe('notice-2026-11-06.1');
         expect(PAGE_NOTICE_VERSION).not.toBe('notice-2026-11-27.1');
@@ -98,9 +99,10 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         // version stands alone and a farmer who accepted notice-2026-11-02.2 is asked once.
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane JOIN, V6c-A): the permissions page is a second EDITION
         // (its own version and hashed text), not a change to this one - it counts beside it and re-asks nobody.
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION]);
+        // FIS R1 (D-207): the reminder switch is not material, so the page's previous edition still counts.
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION, 'notice-2026-11-28.2']);
         // 28 Nov, the AI-service line (material): both editions' earlier versions are asked once.
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-11-28.1', 'notice-2026-11-28.2']);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-11-28.1', 'notice-2026-11-30.1', 'notice-2026-11-28.2']);
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-06.1');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-27.1');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-02.2');

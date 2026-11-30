@@ -26,6 +26,8 @@ import { useReadToEnd } from './useReadToEnd';
 export interface SwitchChoices {
     voicePlayback: boolean;
     improvement: boolean;
+    /** FIS R1 (D-207): reminders on observation days. His wish only, kept on the phone; never asks the OS here. */
+    reminders: boolean;
 }
 
 export interface PermissionsPageProps {
@@ -59,7 +61,7 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
     const w = permissionsPageWords(language);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const [view, setView] = useState<'page' | LegalDocument>('page');
-    const [choices, setChoices] = useState<SwitchChoices>({ voicePlayback: true, improvement: true });
+    const [choices, setChoices] = useState<SwitchChoices>({ voicePlayback: true, improvement: true, reminders: true });
     const { progress, reachedEnd } = useReadToEnd(scrollRef, `${language}:${view}`);
     useHardwareBack(() => (view === 'page' ? onDecline() : setView('page')));
 
