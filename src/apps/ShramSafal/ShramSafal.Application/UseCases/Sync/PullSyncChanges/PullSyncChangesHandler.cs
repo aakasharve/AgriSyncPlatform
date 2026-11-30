@@ -40,7 +40,9 @@ public sealed class PullSyncChangesHandler(
     // which farms have the owner's own-bill switch on.
     IFarmSetupStore farmSetupStore,
     // spec: plr-d10 pilot lane IDENT (S3) - the Active seats of his farms: whose face he may see (the picture rule).
-    IFarmMateSeatReader farmMateSeats)
+    IFarmMateSeatReader farmMateSeats,
+    // spec: farmer-experiments-fis-2026-11-30 (Task S5) - the experiments of his farms (शेतीतील प्रयोग), for a phone that asks.
+    IExperimentStore experimentStore)
 {
     // Sub-plan 03 Task 10 — stable component identifiers used in
     // DegradedComponent.ComponentName. Frontend keys on these.
@@ -903,6 +905,19 @@ public sealed class PullSyncChangesHandler(
             farmSetup = window.FarmIds.Select(farmId => PullFarmSetup.Of(farmId, rows, window.Scopes[farmId])).ToList();
         }
 
+        // spec: farmer-experiments-fis-2026-11-30 (Task S5) - ONLY for a phone that asks (experiments=1). FULL on every pull, read under his user scope;
+        // each experiment only where his seat covers its plot, each person's observations, answers and closing words only where he may read that person's
+        // records (ExperimentReadRule). Phase-1 style like the farm setup above: a failed read fails the pull and the phone retries (an empty list would
+        // tell it his experiments are gone). His start rule per farm (D-208) rides with it.
+        IReadOnlyList<UseCases.Experiments.ExperimentSyncDto>? experiments = null;
+        IReadOnlyList<UseCases.Experiments.ExperimentStartSyncDto>? experimentStart = null;
+        if (query.ExperimentsFormat is >= 1)
+        {
+            var experimentRows = await experimentStore.GetOfFarmsAsync(window.FarmIds, ct);
+            experiments = PullExperiments.Of(experimentRows, window.Scopes, query.UserId);
+            experimentStart = PullExperiments.StartRules(window.FarmIds, accesses);
+        }
+
         // spec: plr-d10 repair D-177 - the farms of this pull whose owner turned the own-bill switch on (FULL every pull: a flip moves no cursor he reads).
         var ownBillApprovalFarms = await farmSetupStore.GetFarmsAllowingOwnBillApprovalAsync(window.FarmIds, ct);
 
@@ -1030,7 +1045,10 @@ public sealed class PullSyncChangesHandler(
             OwnerClips: ownerClips,
             OwnerMessageStates: ownerMessageStates,
             // repair D-9 - each farm's setup, only for a phone that asked (farmSetup=1); never a key otherwise.
-            FarmSetup: farmSetup);
+            FarmSetup: farmSetup,
+            // FIS Task S5 - his experiments and his start rule per farm, only for a phone that asked (experiments=1); never a key otherwise.
+            Experiments: experiments,
+            ExperimentStart: experimentStart);
 
         return Result.Success(response);
     }

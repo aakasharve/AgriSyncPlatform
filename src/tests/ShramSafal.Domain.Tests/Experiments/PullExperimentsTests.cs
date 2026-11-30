@@ -1,0 +1,146 @@
+// spec: farmer-experiments-fis-2026-11-30 (FIS build plan rev 2, Task S5; CTO call 5 the read rule)
+// The pull's experiments over in-memory rows: only experiments whose plot the seat covers; an own-records-only मुकादम sees the plan and only his own
+// observations (no answers, no closing words of another); every observation carries its day and plan item (the phone skips one without a day); a
+// work-log observation comes unreviewed with its log id; another farm's rows never travel. The start rule per farm follows D-208.
+using AgriSync.SharedKernel.Contracts.Ids;
+using AgriSync.SharedKernel.Contracts.Roles;
+using FluentAssertions;
+using ShramSafal.Application.Ports;
+using ShramSafal.Application.Services;
+using ShramSafal.Application.UseCases.Sync.PullSyncChanges;
+using ShramSafal.Domain.Experiments;
+using ShramSafal.Domain.Farms;
+using Xunit;
+
+namespace ShramSafal.Domain.Tests.Experiments;
+
+public sealed class PullExperimentsTests
+{
+    private static readonly Guid Farm = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    private static readonly Guid OtherFarm = Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    private static readonly Guid Plot = Guid.Parse("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+    private static readonly Guid OtherPlot = Guid.Parse("cccccccc-cccc-4ccc-8ccc-cccccccccc02");
+    private static readonly Guid Owner = Guid.Parse("11111111-1111-4111-8111-111111111111");
+    private static readonly Guid Mukadam = Guid.Parse("33333333-3333-4333-8333-333333333333");
+    private static readonly DateTime T0 = new(2026, 12, 1, 2, 30, 0, DateTimeKind.Utc);
+    private static readonly Guid LogId = Guid.Parse("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+    private static readonly AiStamp Stamp = new("fis-logfeed.v1", new string('c', 64), "gemini-3.5-flash-lite");
+
+    private static Experiment Running(Guid farm, Guid plot)
+    {
+        var e = Experiment.Create(Guid.NewGuid(), new FarmId(farm), plot, null, "माझी कल्पना", IdeaMode.Voice, StartKind.Now, new UserId(Owner), T0).Value!;
+        e.Confirm(
+            Guid.NewGuid(), ExperimentProtocol.Create("""{"protocolSchema":1,"title":"चाचणी"}""").Value!, new DateOnly(2026, 12, 1), true, null,
+            new UserId(Owner), T0.AddMinutes(1)).IsSuccess.Should().BeTrue();
+        return e;
+    }
+
+    private static ExperimentObservation Observe(Experiment e, Guid by, ExperimentObservationSource source = ExperimentObservationSource.Farmer) =>
+        ExperimentObservation.Record(
+            Guid.NewGuid(), e, "p2", 3, source == ExperimentObservationSource.WorkLog ? "फवारणी केली" : "वजन ३४८ ग्रॅम", SaidMode.Voice, Outcome.Up, null,
+            new UserId(by), T0.AddDays(3), T0.AddDays(3), source, source == ExperimentObservationSource.WorkLog ? LogId : null,
+            reviewedAtRecord: false).Value!;
+
+    private static FarmReadScope Scope(FarmAccess access) => FarmReadScope.Of(Farm, access, T0.AddDays(10))!;
+
+    private static readonly FarmAccess OwnerAccess = new(AppRole.PrimaryOwner, MembershipStatus.Active, IsRegistrant: true, StoredPermissions: null);
+
+    private static readonly FarmAccess OwnRecordsMukadam = new(
+        AppRole.Mukadam, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, PlotScope: MembershipPlotScope.OwnWork);
+
+    private static readonly FarmAccess ChosenPlotsMukadam = new(
+        AppRole.Mukadam, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, PlotScope: MembershipPlotScope.ChosenPlots,
+        ScopePlotIds: [OtherPlot], MayStartExperiments: true);
+
+    private sealed record World(ExperimentRows Rows, Experiment Mine, Experiment OnOtherPlot, Experiment OnOtherFarm, ExperimentObservation OwnersObs,
+        ExperimentObservation MukadamsObs, ExperimentObservation LogObs);
+
+    private static World Build()
+    {
+        var mine = Running(Farm, Plot);
+        var otherPlot = Running(Farm, OtherPlot);
+        var otherFarm = Running(OtherFarm, Plot);
+        var ownersObs = Observe(mine, Owner);
+        var mukadamsObs = Observe(mine, Mukadam);
+        var logObs = Observe(mine, Owner, ExperimentObservationSource.WorkLog);
+        var answer = ExperimentAnswer.Create(
+            Guid.NewGuid(), mine, "dose", """{"key":"dose"}""", QuestionSource.Bank, null, null, "दोन किलो", AnswerMode.Voice, null, new UserId(Owner), T0, T0).Value!;
+        mine.Close(Guid.NewGuid(), CloseKind.Done, "फरक दिसला नाही.", InputMode.Voice, Outcome.Same, new UserId(Owner), T0.AddDays(9)).IsSuccess.Should().BeTrue();
+        var link = ExperimentLogLink.Create(Guid.NewGuid(), mine, LogId, FeedOutcome.Observation, logObs.Id, Stamp, T0.AddDays(3)).Value!;
+        var rows = new ExperimentRows(
+            [mine, otherPlot, otherFarm], [answer], [ownersObs, mukadamsObs, logObs, Observe(otherFarm, Owner)], [], [], [link]);
+        return new World(rows, mine, otherPlot, otherFarm, ownersObs, mukadamsObs, logObs);
+    }
+
+    [Fact]
+    public void Pull_never_sends_other_farm_or_other_plot_experiments()
+    {
+        var w = Build();
+
+        var owner = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(OwnerAccess) }, Owner);
+        owner.Select(e => e.Id).Should().BeEquivalentTo([w.Mine.Id, w.OnOtherPlot.Id], "another farm's experiment never travels");
+
+        var chosen = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(ChosenPlotsMukadam) }, Mukadam);
+        chosen.Select(e => e.Id).Should().Equal([w.OnOtherPlot.Id], "a chosen-plots seat reads only its plots");
+    }
+
+    [Fact]
+    public void Own_records_only_mukadam_sees_plan_and_only_his_observations()
+    {
+        var w = Build();
+
+        var dto = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(OwnRecordsMukadam) }, Mukadam)
+            .Single(e => e.Id == w.Mine.Id);
+
+        dto.Versions.Should().ContainSingle().Which.VersionNo.Should().Be(1);
+        dto.Status.Should().Be("done");
+        dto.Observations.Select(o => o.Id).Should().Equal([w.MukadamsObs.Id]);
+        dto.Answers.Should().BeNull("the owner's answers are his records");
+        dto.Close.Should().NotBeNull();
+        dto.Close!.Conclusion.Should().BeNull("the owner's closing words are his records");
+        dto.LogLinks.Should().ContainSingle().Which.ObservationId.Should().BeNull("the link never names an observation he may not read");
+    }
+
+    [Fact]
+    public void Mukadam_observation_carries_his_user_id_day_and_plan_item()
+    {
+        var w = Build();
+
+        var dto = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(OwnerAccess) }, Owner).Single(e => e.Id == w.Mine.Id);
+
+        var his = dto.Observations.Single(o => o.Id == w.MukadamsObs.Id);
+        his.ByUserId.Should().Be(Mukadam);
+        his.DayNumber.Should().Be(3);
+        his.PlanItemId.Should().Be("p2");
+        his.Said.Should().Be("वजन ३४८ ग्रॅम");
+        his.Outcome.Should().Be("up");
+        dto.Answers.Should().ContainSingle();
+        dto.Close!.Conclusion.Should().Be("फरक दिसला नाही.");
+    }
+
+    [Fact]
+    public void Work_log_observation_comes_unreviewed_with_its_log_id()
+    {
+        var w = Build();
+
+        var dto = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(OwnerAccess) }, Owner).Single(e => e.Id == w.Mine.Id);
+
+        var fed = dto.Observations.Single(o => o.Id == w.LogObs.Id);
+        fed.Source.Should().Be("work_log");
+        fed.DailyLogId.Should().Be(LogId);
+        fed.ReviewedAtRecord.Should().BeFalse();
+        fed.LatestReview.Should().BeNull();
+        dto.LogLinks.Single().ObservationId.Should().Be(w.LogObs.Id);
+    }
+
+    [Fact]
+    public void Start_rule_per_farm_follows_D208()
+    {
+        var mukadamOff = OwnRecordsMukadam;
+        var rules = PullExperiments.StartRules(
+            [Farm, OtherFarm, Guid.Empty],
+            new Dictionary<Guid, FarmAccess?> { [Farm] = mukadamOff, [OtherFarm] = ChosenPlotsMukadam });
+
+        rules.Select(r => r.MayStart).Should().Equal([false, true, false]);
+    }
+}
