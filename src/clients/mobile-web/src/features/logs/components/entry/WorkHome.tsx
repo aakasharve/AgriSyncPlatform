@@ -30,6 +30,10 @@
  * the solid green record door (the biggest block); the solid blue "नियोजन करा" door under it (`PlanDoor`); the हजेरी card, only
  * when a head count was said - and until then a small note that says when हजेरी works (work first, then the head count),
  * never nothing (founder follow-up 2026-11-19); the money as a full-width light card (not dark: founder 2026-11-19).
+ *
+ * FIS (spec farmer-experiments-fis-2026-11-30, Task P5; founder D-150 kept): the two big doors stay exactly as they are. "शेतीतील प्रयोग" is a
+ * smaller WHITE third card drawn right under the plan door (`ExperimentHomeDoor`), only when the caller hands `experimentCard` (switch
+ * VITE_FIS_EXPERIMENTS on and a farm open).
  */
 import React from 'react';
 import { ChevronRight, Mic, Users } from 'lucide-react';
@@ -43,6 +47,7 @@ import { attendanceCardWords } from './attendanceCardWords';
 import { homeAttendanceShape } from './homeAttendanceShape';
 import { PlanDoor, type PlanDoorProps } from '../../../plannedWork/components/PlanDoor';
 import type { TodayAttendance } from './todayAttendance';
+import { ExperimentHomeDoor, type ExperimentHomeDoorProps } from '../../../experiments/components/ExperimentHomeCard';
 
 export interface WorkHomeProps {
     onTell: () => void;
@@ -61,6 +66,8 @@ export interface WorkHomeProps {
      * हजेरी part, above the money card: never louder than the doors (lane UI-6), never over anything. Absent = nothing in its place.
      */
     dayCard?: React.ReactNode;
+    /** FIS (D-150) - the white third card "शेतीतील प्रयोग" under the plan door; absent = not drawn (switch off, or no farm). */
+    experimentCard?: ExperimentHomeDoorProps;
 }
 
 /**
@@ -117,7 +124,7 @@ const RestDayLine: React.FC<{ onTap: () => void }> = ({ onTap }) => {
     );
 };
 
-export const WorkHome: React.FC<WorkHomeProps> = ({ onTell, onAttendance, attendance, onAttendanceNames, cost, planDoor, dayCard }) => {
+export const WorkHome: React.FC<WorkHomeProps> = ({ onTell, onAttendance, attendance, onAttendanceNames, cost, planDoor, dayCard, experimentCard }) => {
     // Only a person handed the हजेरी door (and its state) gets any हजेरी part; the others get none at all.
     const shape = onAttendance && attendance ? homeAttendanceShape(attendance) : null;
     return (
@@ -136,6 +143,8 @@ export const WorkHome: React.FC<WorkHomeProps> = ({ onTell, onAttendance, attend
             </Tap>
 
             {planDoor && <PlanDoor {...planDoor} />}
+
+            {experimentCard && <ExperimentHomeDoor {...experimentCard} />}
 
             {onAttendance && attendance && shape && (
                 <div data-testid="home-attendance" data-shape={shape}>

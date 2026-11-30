@@ -75,6 +75,8 @@ const KNOWN_ROUTES: readonly AppRoute[] = [
     'piiReview',
     // lane L8c-2 - the plan section.
     'plan-work',
+    // spec: farmer-experiments-fis-2026-11-30 (Task P5) - शेतीतील प्रयोग.
+    'experiments',
 ];
 
 const readInitialRouteFromUrl = (): AppRoute => {

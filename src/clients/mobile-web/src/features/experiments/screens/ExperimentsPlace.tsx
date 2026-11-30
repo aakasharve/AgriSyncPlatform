@@ -1,0 +1,183 @@
+// spec: farmer-experiments-fis-2026-11-30 (Task P5; founder D-211b, D-211c) - the host of the route 'experiments'. What opens:
+//   - one or more experiments of the open farm on this phone -> the LIST, straight away (even with one); the wizard is never drawn for them;
+//   - none -> the CTX-1 crop -> plot wizard (`ExperimentPlaceStep`) -> the creation deck;
+//   - "+ नवीन प्रयोग" on the list -> the wizard -> the creation deck;
+//   - a one-shot request (`experimentsNav.ts`): experimentId + deck 'observation' (a reminder tap) -> that experiment's observation deck; an
+//     experimentId alone -> its page; deck 'new' -> the wizard. An unknown or unreadable id -> the list (or the wizard when there is none).
+// A seat the server says may not start (`appMeta['fis.mayStart.<farmId>']` = false, D-208) never gets the wizard: the list's greyed button says why,
+// and with no experiment at all the place shows that line instead. Before the first pull answers, the owner tiers may start (the server decides).
+// The decks are handed in, so this file never imports another lane's screens; `simpleRoutes.tsx` wires the real ones.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { CropProfile } from '../../../types';
+import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { PageBar, SANS } from '../../../shared/components/ui/placeUi';
+import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
+import { fisMayStartKey } from '../../sync/pull/reconcilers/experimentsReconciler';
+import { getLocalExperiments, localToday, type LocalExperiment } from '../data/experimentsLocal';
+import { EXPERIMENTS_OPEN_EVENT, takeExperimentsRequest, type ExperimentsRequest } from '../experimentsNav';
+import { ExperimentList } from './ExperimentList';
+import { ExperimentPlaceStep } from './ExperimentPlaceStep';
+import { pageWords } from './pageWords';
+
+/** Lane P-b's creation deck (Task P6) takes these. */
+export interface CreationDeckSlotProps {
+    farmId: string;
+    plotId: string;
+    cropCycleId: string | null;
+    onDone: (experimentId: string) => void;
+    onOpenExisting: (experimentId: string) => void;
+}
+
+export interface ObservationDeckSlotProps {
+    experiment: LocalExperiment;
+    today: string;
+    onDone: () => void;
+    onClose: () => void;
+}
+
+export interface ExperimentPageSlotProps {
+    experiment: LocalExperiment;
+    today: string;
+    farmRole: string | null;
+    onBack: () => void;
+    onObserve: () => void;
+    onChanged: () => void;
+}
+
+export interface ExperimentsPlaceProps {
+    farmId: string | null;
+    crops: CropProfile[];
+    farmRole?: string | null;
+    onBack: () => void;
+    CreationDeck?: React.ComponentType<CreationDeckSlotProps>;
+    ObservationDeck?: React.ComponentType<ObservationDeckSlotProps>;
+    ExperimentPage?: React.ComponentType<ExperimentPageSlotProps>;
+}
+
+type View =
+    | { k: 'loading' }
+    | { k: 'list' }
+    | { k: 'pick' }
+    | { k: 'blocked' }
+    | { k: 'create'; plotId: string; cropCycleId: string | null }
+    | { k: 'page'; id: string }
+    | { k: 'observe'; id: string };
+
+const OWNER_TIERS = new Set(['PrimaryOwner', 'SecondaryOwner']);
+
+async function readMayStart(farmId: string, farmRole: string | null | undefined): Promise<boolean> {
+    try {
+        const entry = await getDatabase().appMeta.get(fisMayStartKey(farmId));
+        if (entry && typeof entry.value === 'boolean') return entry.value;
+    } catch {
+        // falls to the role below
+    }
+    return OWNER_TIERS.has(farmRole ?? '');
+}
+
+/** Where the place opens, from the request and what this phone holds. */
+export function openingView(request: ExperimentsRequest | null, list: readonly LocalExperiment[], mayStart: boolean): View {
+    const known = request?.experimentId ? list.find(e => e.id === request.experimentId) : undefined;
+    if (known) return request?.deck === 'observation' && known.status === 'running' ? { k: 'observe', id: known.id } : { k: 'page', id: known.id };
+    if (request?.deck === 'new' && mayStart) return { k: 'pick' };
+    if (list.length > 0) return { k: 'list' };
+    return mayStart ? { k: 'pick' } : { k: 'blocked' };
+}
+
+export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crops, farmRole = null, onBack, CreationDeck, ObservationDeck, ExperimentPage }) => {
+    const language = useOptionalLanguage()?.language;
+    const W = pageWords(language);
+    const [list, setList] = useState<LocalExperiment[]>([]);
+    const [mayStart, setMayStart] = useState(false);
+    const [view, setView] = useState<View>({ k: 'loading' });
+    const [today] = useState(localToday);
+    const alive = useRef(true);
+
+    const load = useCallback(async (): Promise<{ list: LocalExperiment[]; mayStart: boolean }> => {
+        if (!farmId) return { list: [], mayStart: false };
+        const [all, may] = await Promise.all([
+            getLocalExperiments(getDatabase(), { today }).catch(() => [] as LocalExperiment[]),
+            readMayStart(farmId, farmRole),
+        ]);
+        const mine = all.filter(e => e.farmId === farmId);
+        if (alive.current) { setList(mine); setMayStart(may); }
+        return { list: mine, mayStart: may };
+    }, [farmId, farmRole, today]);
+
+    const openFromRequest = useCallback(async () => {
+        const request = takeExperimentsRequest();
+        const got = await load();
+        if (alive.current) setView(openingView(request, got.list, got.mayStart));
+    }, [load]);
+
+    useEffect(() => {
+        alive.current = true;
+        void openFromRequest();
+        const onRequest = () => { void openFromRequest(); };
+        const onPull = () => { void load(); };
+        window.addEventListener(EXPERIMENTS_OPEN_EVENT, onRequest);
+        window.addEventListener('agrisync:sync-reconciled', onPull);
+        return () => {
+            alive.current = false;
+            window.removeEventListener(EXPERIMENTS_OPEN_EVENT, onRequest);
+            window.removeEventListener('agrisync:sync-reconciled', onPull);
+        };
+    }, [openFromRequest, load]);
+
+    const backLabel = language === 'en' ? 'Back' : 'मागे';
+    const toList = () => {
+        void load().then(got => {
+            if (!alive.current) return;
+            if (got.list.length > 0) setView({ k: 'list' });
+            else onBack();
+        });
+    };
+    const openPage = (id: string) => { void load().then(() => { if (alive.current) setView({ k: 'page', id }); }); };
+    const find = (id: string) => list.find(e => e.id === id) ?? null;
+
+    if (!farmId || view.k === 'loading') return <div data-testid="experiments-place" data-view="loading" style={{ fontFamily: SANS }} />;
+
+    let body: React.ReactNode = null;
+    switch (view.k) {
+        case 'list':
+            body = <ExperimentList experiments={list} today={today} mayStart={mayStart} onOpen={id => setView({ k: 'page', id })}
+                onNew={() => setView({ k: 'pick' })} onBack={onBack} />;
+            break;
+        case 'pick':
+            body = <ExperimentPlaceStep crops={crops} onPick={(plotId, cropCycleId) => setView({ k: 'create', plotId, cropCycleId })}
+                onClose={() => (list.length > 0 ? setView({ k: 'list' }) : onBack())} />;
+            break;
+        case 'blocked':
+            body = (
+                <div className="px-4 pb-8">
+                    <PageBar title={W.place.title} onBack={onBack} backLabel={backLabel} />
+                    <p data-testid="experiment-may-not-start" data-words="page" className="m-0 px-1 pt-4 text-center text-[16px] font-bold leading-snug text-stone-700">{W.list.mayNotStart}</p>
+                </div>
+            );
+            break;
+        case 'create':
+            body = CreationDeck
+                ? <CreationDeck farmId={farmId} plotId={view.plotId} cropCycleId={view.cropCycleId} onDone={openPage} onOpenExisting={openPage} />
+                : <div className="px-4"><PageBar title={W.place.title} onBack={() => setView({ k: 'pick' })} backLabel={backLabel} /></div>;
+            break;
+        case 'page': {
+            const e = find(view.id);
+            if (!e) { body = null; break; }
+            body = ExperimentPage
+                ? <ExperimentPage experiment={e} today={today} farmRole={farmRole} onBack={toList} onObserve={() => setView({ k: 'observe', id: e.id })} onChanged={() => { void load(); }} />
+                : null;
+            break;
+        }
+        case 'observe': {
+            const e = find(view.id);
+            if (!e) { body = null; break; }
+            body = ObservationDeck
+                ? <ObservationDeck experiment={e} today={today} onDone={() => openPage(e.id)} onClose={() => setView({ k: 'page', id: e.id })} />
+                : null;
+            break;
+        }
+    }
+    return <div data-testid="experiments-place" data-view={view.k} style={{ fontFamily: SANS }}>{body}</div>;
+};
+
+export default ExperimentsPlace;

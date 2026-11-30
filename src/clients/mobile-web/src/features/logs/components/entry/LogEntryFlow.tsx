@@ -40,6 +40,7 @@ import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { SathiAskBand } from './SathiAskBand';
 import { WorkHome } from './WorkHome';
 import type { PlanDoorProps } from '../../../plannedWork/components/PlanDoor';
+import type { ExperimentHomeDoorProps } from '../../../experiments/components/ExperimentHomeCard';
 import type { RunningCost } from './RunningCostCard';
 import type { TodayAttendance } from './todayAttendance';
 import { SegmentBanner, SegmentCancel } from './SegmentBanner';
@@ -91,6 +92,8 @@ export interface LogEntryFlowProps {
     cost?: RunningCost;
     /** Lane L8c-2 - the plan door on the work home (its kind follows the server's authorities); absent = none. */
     planDoor?: PlanDoorProps;
+    /** FIS (D-150) - the white "शेतीतील प्रयोग" card under the plan door; passed straight to WorkHome. */
+    experimentCard?: ExperimentHomeDoorProps;
     /** Repair R1-g Part 2 - the day card on the work home (under the doors); absent = none. */
     dayCard?: React.ReactNode;
     /** Sathi's question he chose to answer by speaking (wave-3.7) — stays visible above the mic. */
@@ -128,7 +131,7 @@ export const hasOnlyOnePlot = (crops: readonly { plots: readonly unknown[] }[]):
 export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     const {
         crops, logScope, setLogScope, onChooseVoice, labourIntent, onBackToLabour, onClearLabourIntent,
-        recordingSegment, onCancelSegment, homeRequested = false, onHomeRequestHandled, onOpenAttendance, attendance, onOpenAttendanceNames, cost, planDoor, dayCard,
+        recordingSegment, onCancelSegment, homeRequested = false, onHomeRequestHandled, onOpenAttendance, attendance, onOpenAttendanceNames, cost, planDoor, dayCard, experimentCard,
         pinnedQuestion, micLead, renderRecorder, startAt, onExit, forDay, fullScreen = false, history,
     } = props;
     const hasSelection = logScope.selectedCropIds.length > 0;
@@ -218,7 +221,7 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
             <div data-testid="log-entry-flow" data-step="home">
                 {/* The हजेरी card's button is this same "झालेले काम सांगा" step: the crop question first (rule CTX-1). */}
                 <WorkHome onTell={() => { setLogScope(EMPTY_SCOPE); setEntryStep('crop'); setStep('entry'); }} onAttendance={onOpenAttendance}
-                    attendance={attendance} onAttendanceNames={onOpenAttendanceNames} cost={cost} planDoor={planDoor} dayCard={dayCard} />
+                    attendance={attendance} onAttendanceNames={onOpenAttendanceNames} cost={cost} planDoor={planDoor} dayCard={dayCard} experimentCard={experimentCard} />
             </div>
         );
     }

@@ -42,6 +42,15 @@ import { ReflectPage, ComparePage } from './lazyComponents';
 import { compareTabProps } from './compareTab';
 import { farmDayCardFor } from './farmDayCardSlot';
 import { requestSpeak } from '../speak/speakStore';
+import { experimentCardSlot } from '../../features/experiments/components/ExperimentHomeCard';
+import { startExperimentsWorkerOnce } from '../../features/experiments/experimentsNav';
+import { installFisPendingWorker } from '../../features/experiments/data/fisPendingWorker';
+import { getDatabase } from '../../infrastructure/storage/DexieDatabase';
+import { agriSyncClient } from '../../infrastructure/api/AgriSyncClient';
+
+// spec: farmer-experiments-fis-2026-11-30 (Task P5, for lane P-a) - the प्रयोग साथी waiting work (an observation or idea kept while offline is read by
+// Sathi after every pull and when the phone comes online) is started ONCE, when the app loads this module, and only with VITE_FIS_EXPERIMENTS on.
+startExperimentsWorkerOnce(FEATURE_FLAGS.fisExperiments === true, () => installFisPendingWorker(getDatabase, agriSyncClient));
 
 /*
  * The four components this module renders live in `./mainViewComponents`.
@@ -294,6 +303,9 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             planDoor={ctx.activeFarmId
                                 ? { kind: ctx.mayOpenPlanner ? 'plan' : 'mine', farmId: ctx.activeFarmId, userId: ctx.meUserId ?? null, onOpen: () => setCurrentRoute('plan-work') }
                                 : undefined}
+                            // FIS (D-150, Task P5) - the white "शेतीतील प्रयोग" card under the plan door; switch on and a farm open only. Opens the route
+                            // 'experiments' (the list once any exists, else the crop and plot pick).
+                            experimentCard={experimentCardSlot(FEATURE_FLAGS.fisExperiments === true, ctx.activeFarmId, () => setCurrentRoute('experiments'))}
                             // wave-3.7, founder decision 3 — the question stays VISIBLE while he answers it.
                             // Read straight from the stash, so it survives a reload.
                             pinnedQuestion={mode === 'voice' ? readPendingQuestionAnswer()?.selected.resolvedPromptMr ?? null : null}

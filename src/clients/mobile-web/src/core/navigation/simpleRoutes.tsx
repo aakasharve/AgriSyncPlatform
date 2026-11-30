@@ -49,6 +49,7 @@ import { todaysLabourAnchor } from '../../features/logs/components/entry/todayAt
 import { buildNoWorkDayPayload } from './noWorkDay';
 import { PageBar } from '../../shared/components/ui/placeUi';
 import { PlanWorkPage } from '../../features/plannedWork/components/PlanWorkPage';
+import { ExperimentsPlace } from '../../features/experiments/screens/ExperimentsPlace';
 import { requestOwnScheduleMaker } from '../../features/scheduler/ownSchedule/makerHandoff';
 import { startTaskDone } from '../../features/plannedWork/doneFlow/startTaskDone';
 import { MoneyWithheldPage } from '../../features/finance/components/MoneyWithheldPage';
@@ -257,6 +258,17 @@ export const renderPlanWorkRoute = (ctx: AppRouterContext): React.ReactNode => {
                 onBack={() => ctx.goBackOr('main')}
                 onOpenConflicts={() => ctx.setCurrentRoute('offline-conflicts')}
             />
+        </div>
+    );
+};
+
+// spec: farmer-experiments-fis-2026-11-30 (Task P5; founder D-211c) - शेतीतील प्रयोग: the list once any experiment exists, else the CTX-1 crop and plot
+// pick, then the creation deck. The decks and the page are handed to the place here (`ExperimentsPlace` imports no other lane's screen).
+export const renderExperimentsRoute = (ctx: AppRouterContext): React.ReactNode => {
+    if (ctx.currentRoute !== 'experiments') return null;
+    return (
+        <div className="animate-in fade-in slide-in-from-right-4 duration-300">
+            <ExperimentsPlace farmId={ctx.activeFarmId} crops={ctx.crops} farmRole={ctx.farmRole ?? null} onBack={() => ctx.goBackOr('main')} />
         </div>
     );
 };
@@ -650,6 +662,7 @@ export const SIMPLE_ROUTE_RENDERERS: Array<(ctx: AppRouterContext) => React.Reac
     renderReferralsRoute,
     renderOfflineConflictsRoute,
     renderPlanWorkRoute,
+    renderExperimentsRoute,
     renderScheduleRoute,
     renderProcurementRoute,
     renderTestE2ERoute,
