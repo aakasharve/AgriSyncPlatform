@@ -257,9 +257,16 @@ export const TERMS_VERSION = 'terms-2026-11-06.1';
  * processors line from this notice, so it moved in the same commit. `.2`, not `.1`, because one version string names exactly
  * one text and `.1` is the tick edition's. `notice-2026-11-27.1` no longer counts: he is asked once.
  */
-export const PAGE_NOTICE_VERSION = 'notice-2026-11-28.2';
+/*
+ * `notice-2026-11-30.1` - FIS R1 (D-207): the page gained a third optional switch, a reminder on the phone on observation
+ * days, ON by default like the other two. A page EDITION, NOT material: no purpose, data category, processor, right or
+ * "will not do" promise changed; the switch is his wish kept on the phone, and the phone asks its own permission later.
+ * So `notice-2026-11-28.2` still counts and nobody is asked again; `NOTICE_VERSION` is unchanged and no `noticeChanges.ts`
+ * line is added. LEGAL CHECK NEEDED before release (the third switch ON by default).
+ */
+export const PAGE_NOTICE_VERSION = 'notice-2026-11-30.1';
 
-export const ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT: readonly string[] = [NOTICE_VERSION, PAGE_NOTICE_VERSION];
+export const ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT: readonly string[] = [NOTICE_VERSION, PAGE_NOTICE_VERSION, 'notice-2026-11-28.2'];
 
 /**
  * The data fiduciary, as registered. One copy, shared by both languages, because a

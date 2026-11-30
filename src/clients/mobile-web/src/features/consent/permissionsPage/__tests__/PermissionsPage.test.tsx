@@ -15,6 +15,10 @@ import { permissionsPageWords } from '../permissionsPageWords';
 import { canonicalPermissionsPageText } from '../permissionsPageNotice';
 import { AI_SERVICE_EN, AI_SERVICE_MR, PAGE_NOTICE_VERSION } from '../../gate/consentNotice';
 
+// FIS R1 (D-207): the page must never ask the phone for the notification permission; the plugin is watched here.
+const notify = vi.hoisted(() => ({ requestPermissions: vi.fn(), checkPermissions: vi.fn() }));
+vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: notify }));
+
 vi.mock('../../../legal/LegalDocumentView', () => ({
     default: ({ doc }: { doc: string }) => <div data-testid={`legal-${doc}`}>doc</div>,
 }));
@@ -55,11 +59,11 @@ describe('V6c-A: switches ON by default, and the words say so', () => {
         renderPage();
         const mr = permissionsPageWords('mr');
         expect(screen.getByTestId('permissions-page-switches-on')).toHaveTextContent(mr.switchesOn);
-        expect(mr.switchesOn).toBe('खालची दोन्ही बटणं आत्ता चालू आहेत. नको असेल तर बंद करा.');
+        expect(mr.switchesOn).toBe('खालची तिन्ही बटणं आत्ता चालू आहेत. नको असेल तर बंद करा.');
         const text = screen.getByTestId('permissions-page').textContent ?? '';
         expect(text).not.toContain('फक्त तुम्ही चालू केलं तरच');
         expect(canonicalPermissionsPageText('en')).not.toMatch(/only if you turn it on/i);
-        expect(permissionsPageWords('en').switchesOn).toBe('Both switches below are on now. Turn either off if you do not want it.');
+        expect(permissionsPageWords('en').switchesOn).toBe('All three switches below are on now. Turn any of them off if you do not want it.');
     });
 
     it('shows no percentage anywhere (founder: no % sign)', () => {
@@ -67,6 +71,47 @@ describe('V6c-A: switches ON by default, and the words say so', () => {
         sizeScrollBox(700);
         expect(screen.getByTestId('permissions-page').textContent).not.toMatch(/%/);
         expect(canonicalPermissionsPageText('mr')).not.toMatch(/%/);
+    });
+});
+
+describe('FIS R1 (D-207): the third switch, reminders on observation days', () => {
+    it('page shows three switches, all on', () => {
+        renderPage();
+        const ids = permissionsPageWords('mr').switches.map((s) => s.id);
+        expect(ids).toEqual(['voicePlayback', 'improvement', 'reminders']);
+        for (const id of ids) expect(screen.getByTestId(`permissions-switch-${id}`)).toHaveAttribute('aria-checked', 'true');
+        expect(permissionsPageWords('mr').switches[2].title).toBe('निरीक्षणाच्या दिवशी फोनवर आठवण');
+        expect(permissionsPageWords('en').switches[2].title).toBe('A reminder on the phone on observation days');
+        expect(canonicalPermissionsPageText('mr')).toContain('switch:reminders:default-on');
+    });
+
+    it('one language at a time, no emoji and no AI wording on the reminder switch', () => {
+        for (const language of ['mr', 'en'] as const) {
+            const s = permissionsPageWords(language).switches[2];
+            const text = `${s.title} ${s.body}`;
+            expect(text).not.toMatch(/\bAI\b|एआय/);
+            expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
+            if (language === 'mr') expect(text).not.toMatch(/[A-Za-z]/);
+        }
+    });
+
+    it('the page never triggers the OS prompt', async () => {
+        const props = renderPage();
+        await userEvent.click(screen.getByTestId('permissions-switch-reminders'));
+        await userEvent.click(screen.getByTestId('permissions-switch-reminders'));
+        sizeScrollBox(1400);
+        await userEvent.click(screen.getByTestId('permissions-page-go'));
+        expect(props.onAccept).toHaveBeenCalledWith({ voicePlayback: true, improvement: true, reminders: true });
+        expect(notify.requestPermissions).not.toHaveBeenCalled();
+        expect(notify.checkPermissions).not.toHaveBeenCalled();
+    });
+
+    it('reminders turned off is sent off', async () => {
+        const props = renderPage();
+        await userEvent.click(screen.getByTestId('permissions-switch-reminders'));
+        sizeScrollBox(1400);
+        await userEvent.click(screen.getByTestId('permissions-page-go'));
+        expect(props.onAccept).toHaveBeenCalledWith({ voicePlayback: true, improvement: true, reminders: false });
     });
 });
 
@@ -101,7 +146,7 @@ describe('V6c-A: the button is grey until the end has been on screen', () => {
         expect(props.onAccept).not.toHaveBeenCalled(); // reaching the end records nothing
         await userEvent.click(go);
         expect(props.onAccept).toHaveBeenCalledTimes(1);
-        expect(props.onAccept).toHaveBeenCalledWith({ voicePlayback: true, improvement: true });
+        expect(props.onAccept).toHaveBeenCalledWith({ voicePlayback: true, improvement: true, reminders: true });
     });
 
     it('a switch he turned off is sent off', async () => {
@@ -111,7 +156,7 @@ describe('V6c-A: the button is grey until the end has been on screen', () => {
         const box = sizeScrollBox(1400);
         expect(box).toBeTruthy();
         await userEvent.click(screen.getByTestId('permissions-page-go'));
-        expect(props.onAccept).toHaveBeenCalledWith({ voicePlayback: true, improvement: false });
+        expect(props.onAccept).toHaveBeenCalledWith({ voicePlayback: true, improvement: false, reminders: true });
     });
 
     it('while the acceptance is being written the button is held (no second tap)', async () => {
@@ -175,7 +220,7 @@ describe('one language at a time, and the hash covers exactly what is drawn', ()
             const canonical = canonicalPermissionsPageText(language);
             expect(canonical).toContain(sentence);
             expect(canonical).toContain(`notice-version:${PAGE_NOTICE_VERSION}`);
-            expect(PAGE_NOTICE_VERSION).toBe('notice-2026-11-28.2');
+            expect(PAGE_NOTICE_VERSION).toBe('notice-2026-11-30.1');
             expect(canonical).not.toContain('notice-2026-11-27.1');
             // the other categories stay
             expect(canonical).toContain(language === 'mr' ? 'OTP, सुरक्षित क्लाउड, आवाज समजणे, हवामान, फाइल' : 'OTP, secure cloud hosting, speech processing, weather, file storage');

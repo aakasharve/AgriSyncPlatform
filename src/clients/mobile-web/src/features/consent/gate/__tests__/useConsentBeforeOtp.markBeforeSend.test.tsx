@@ -75,7 +75,7 @@ const MARK_KEY = 'shramsafal_consent_gate_accepted_notice';
 const PRE_LOGIN = UNIDENTIFIED_DATABASE_NAME;
 const FARMER_DB = perUserDatabaseName('test');
 const IDS = { termsAcceptanceEventId: 't-1', consentGrantEventId: 'c-1' };
-const BOTH_ON = { voicePlayback: true, improvement: true };
+const BOTH_ON = { voicePlayback: true, improvement: true, reminders: true };
 
 const markInActiveDatabase = async (): Promise<unknown> => (await getDatabase().uiPrefs.get(MARK_KEY))?.value;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
@@ -307,7 +307,7 @@ describe('(s) the two switches are held with the acceptance', () => {
         h.record.mockImplementation(() => new Promise((resolve) => { landAccept = resolve; }));
         const { result } = renderHook(() => useConsentBeforeOtp('9876543210'));
         const { call } = await ask(result);
-        act(() => result.current.accept({ voicePlayback: false, improvement: true }));
+        act(() => result.current.accept({ voicePlayback: false, improvement: true, reminders: true }));
         await waitFor(() => expect(h.record).toHaveBeenCalledTimes(1));
         await settle();
         expect(await readHeldSwitchChoices()).toBeNull();

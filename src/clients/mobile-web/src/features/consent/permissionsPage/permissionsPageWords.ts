@@ -16,7 +16,10 @@
 //     `earlierChoiceStays` (an earlier choice in the app is never turned over by this page) and `acceptanceMeaning`
 //     (one tap writes two records - said, as the notice has always said it about the tick).
 //
-// LEGAL CHECK NEEDED before release: the whole page, and both switches ON by default (founder decision after the DPDP
+// FIS R1 (D-207, 30 Nov): a THIRD switch, reminders on observation days (`REMINDER_SWITCH_WORDS`); the switch-count
+// line now says three. His reminder choice stays on the phone and is not a server switch (`reminderPermission.ts`).
+//
+// LEGAL CHECK NEEDED before release: the whole page, and all three switches ON by default (founder decision after the DPDP
 // risk was shown; CTO ruling 2 in R3-SIX-SCREENS-BUILD-PLAN.md).
 //
 // One language at a time: Marathi mode shows only the Marathi, English mode only the English.
@@ -31,6 +34,7 @@ import {
     SWITCH_TITLE_EN,
     SWITCH_TITLE_MR,
 } from '../../../i18n/voiceSwitchWords';
+import { REMINDER_SWITCH_WORDS } from '../../experiments/reminders/reminderWords';
 
 /** One phone permission and its plain reasons. */
 export interface PagePermission {
@@ -41,7 +45,7 @@ export interface PagePermission {
 
 /** One optional switch on the page. */
 export interface PageSwitch {
-    id: 'voicePlayback' | 'improvement';
+    id: 'voicePlayback' | 'improvement' | 'reminders';
     title: string;
     body: string;
 }
@@ -114,8 +118,8 @@ const MR_ONLY = {
     // PROPOSED (new word on the V6c drawing): replaces the notice's third "will not do" line on THIS page, because the
     // switch it speaks of now sits right under it and is ON.
     voiceUseLine: 'तुमच्या आवाजाच्या नोंदी श्रमसफलची भाषा व काम समजण्याची क्षमता सुधारण्यासाठी वापरायच्या की नाही, हे खालचं दुसरं बटण ठरवतं.',
-    // PROPOSED (new word on the V6c drawing)
-    switchesOn: 'खालची दोन्ही बटणं आत्ता चालू आहेत. नको असेल तर बंद करा.',
+    // PROPOSED (new word on the V6c drawing; "तिन्ही" since FIS R1 added the reminder switch)
+    switchesOn: 'खालची तिन्ही बटणं आत्ता चालू आहेत. नको असेल तर बंद करा.',
     // PROPOSED (this lane; CTO-RULING-NEEDED in the lane report)
     earlierChoiceStays: 'आधी ॲपमध्ये तुम्ही यातलं काही निवडलं असेल, तर तुमची ती निवड तशीच राहते.',
     // PROPOSED (new word on the V6c drawing)
@@ -153,8 +157,10 @@ const EN_ONLY: typeof MR_ONLY = {
         'Others can do only what the owner allows.',
     ],
     voiceUseLine: 'Whether your voice recordings are used to improve how well Shram Safal understands language and work is decided by the second switch below.',
-    switchesOn: 'Both switches below are on now. Turn either off if you do not want it.',
-    earlierChoiceStays: 'If you already made either choice in the app before, that earlier choice stays as it is.',
+    // PROPOSED (English)
+    switchesOn: 'All three switches below are on now. Turn any of them off if you do not want it.',
+    // PROPOSED (English)
+    earlierChoiceStays: 'If you already made any of these choices in the app before, that earlier choice stays as it is.',
     notNow: 'Promotional messages, and sharing information with lenders or insurers: we do not do this now. If we ever want to, we will first ask for a separate permission.',
     acceptanceMeaning: 'Tapping “I have read this, continue” means (1) you accept the Terms of Use, and (2) you consent to use of only the data needed for the purposes above. The two are stored separately and can be withdrawn just as easily.',
     statement: 'I have read and understood the permissions and privacy information above, and I give my consent.',
@@ -199,6 +205,7 @@ export function permissionsPageWords(language: NoticeLanguage): PermissionsPageW
                     : `${SWITCH_MEANING_MR} ${firstSentence(D2_DESCRIPTION_MR)}`,
             },
             { id: 'improvement', title: IMPROVEMENT_COPY[language].title, body: IMPROVEMENT_COPY[language].body },
+            { id: 'reminders', title: REMINDER_SWITCH_WORDS[language].title, body: REMINDER_SWITCH_WORDS[language].body },
         ],
         notNow: own.notNow,
         entityLine: `${DATA_FIDUCIARY.legalName} · ${n.entity.contactLabel}: ${DATA_FIDUCIARY.contact}`,
