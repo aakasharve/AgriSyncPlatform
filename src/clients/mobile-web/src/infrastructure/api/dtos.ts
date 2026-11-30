@@ -546,6 +546,46 @@ export interface SyncPullResponse extends PullAudienceFields {
     farmRates?: unknown[];
     // lane BILL-1 fix round 1 (M4) — true from a server that sends every bill with its version (`billVersionsMarker`).
     billVersions?: boolean;
+    /**
+     * spec: farmer-experiments-fis-2026-11-30 (Task P2; server Task S5) - every experiment this person may read, FULL on every pull, only for a phone
+     * that asks with `experiments=1`. Absent (an older server, or not asked) = leave the stores as they are. Read row by row by `experimentRowsFromDto`.
+     */
+    experiments?: ExperimentSyncDto[];
+    /** spec: farmer-experiments-fis-2026-11-30 (D-208) - the caller's start rule per farm, so `+ नवीन प्रयोग` can be shown or greyed offline. */
+    experimentStart?: ExperimentStartDto[];
+}
+
+/** spec: farmer-experiments-fis-2026-11-30 (Task S5 interface) - one experiment as the pull sends it. Answers and the closing words are null when this reader may not read them. */
+export interface ExperimentSyncDto {
+    id: string;
+    farmId: string;
+    plotId: string;
+    cropCycleId: string | null;
+    status: string;
+    ideaText: string;
+    ideaMode: string;
+    startKind: string;
+    startDate: string | null;
+    remindersOn: boolean;
+    createdByUserId: string | null;
+    createdAtUtc: string;
+    close: { kind: string; outcome: string | null; byUserId: string | null; atUtc: string; conclusion: string | null } | null;
+    versions: Array<{
+        id: string; versionNo: number; protocol: unknown; changeNote: string | null; byUserId: string | null; atUtc: string;
+        promptVersion: string | null; promptHash: string | null; model: string | null;
+    }>;
+    answers: Array<{ id: string; question?: unknown; answer: unknown; questionSource?: string | null; byUserId?: string | null; answeredAtUtc: string }> | null;
+    observations: Array<{
+        id: string; source: string; dailyLogId: string | null; planItemId?: string | null; dayNumber?: number; byUserId: string | null;
+        recordedAtUtc: string; said: string; saidMode: string; outcome: string | null; reading: unknown | null; reviewedAtRecord: boolean;
+        latestReview: { decision: string; outcome: string | null; byUserId: string | null; atUtc: string } | null;
+    }>;
+    logLinks: Array<{ id: string; dailyLogId: string; observationId?: string | null }>;
+}
+
+export interface ExperimentStartDto {
+    farmId: string;
+    mayStart: boolean;
 }
 
 export interface AiParseResponse {

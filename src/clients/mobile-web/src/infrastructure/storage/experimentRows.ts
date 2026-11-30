@@ -8,8 +8,9 @@
 // and `fisDrafts` (a creation deck in progress; it keeps the `versionId` minted once for confirm, so confirming twice queues one mutation).
 //
 // Farmer words, Sathi text and measurements stay in separate fields, exactly as the contract keeps them.
-import type {
-    FisAnswerType, FisDraftType, FisQuestionType, FisReadingType, OutcomeType,
+import {
+    FisAnswer, FisDraft, FisQuestion, FisReading,
+    type FisAnswerType, type FisDraftType, type FisQuestionType, type FisReadingType, type OutcomeType,
 } from '../../../../../../sync-contract/schemas/payloads/_fis.zod';
 
 export type ExperimentStatus = 'idea' | 'running' | 'done' | 'stopped';
@@ -129,7 +130,17 @@ export interface FisPendingAiRow {
     saidMode: 'voice' | 'typed' | 'photoOnly';
     recordedAtUtc: string;
     language: 'mr' | 'en';
+    /** Minted and stored BEFORE the structure call; a restart reuses it, so one observation is structured once. */
     readingId: string | null;
+    /** kind 'observation': where it sits in the plan, and the farmer's own choice of outcome. */
+    observation: {
+        planItemId: string | null;
+        dayNumber: number;
+        outcome: OutcomeType | null;
+        followUp: { question: string; answer: string; mode: 'voice' | 'typed' | 'chip' | 'unknown' | 'skip' } | null;
+    } | null;
+    /** kind 'observation': true once its `experiment.observation.add` is queued (a voice-only one waits until its words are heard). */
+    addQueued: boolean;
 }
 
 /** A creation deck in progress. `versionId` is minted once and reused by every confirm of this draft. */
@@ -148,6 +159,152 @@ export interface FisDraftRow {
     answers: FisAnswerType[];
     draft: FisDraftType | null;
     draftStamp: { promptVersion: string | null; promptHash: string | null; model: string | null } | null;
+    /** The type Sathi named with the questions (`FisExperimentType`), sent back with the draft request. */
+    experimentType: string | null;
     versionId: string;
+    /** Set when confirm was queued; the row is kept so a second confirm reuses the same versionId. */
+    confirmedAtUtc: string | null;
     updatedAt: string;
+}
+
+// ---- reading one pull entry ---------------------------------------------------------------------------------------------------------------------
+
+export interface ExperimentRowSet {
+    experiment: ExperimentRow;
+    versions: ExperimentVersionRow[];
+    answers: ExperimentAnswerRow[];
+    observations: ExperimentObservationRow[];
+    readings: ExperimentReadingRow[];
+    reviews: ExperimentReviewRow[];
+    logLinks: ExperimentLogLinkRow[];
+    /** Child rows that could not be read (skipped, never stored half). */
+    skipped: number;
+}
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isGuid = (v: unknown): v is string => typeof v === 'string' && GUID.test(v);
+const isText = (v: unknown): v is string => typeof v === 'string';
+const guidOrNull = (v: unknown): string | null => (isGuid(v) ? v : null);
+const textOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+const asRecord = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+/** The server may send an enum as `Running` / `WorkLog` / `running` / `work_log`: one spelling here. */
+const word = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\s_-]/g, '').toLowerCase() : '');
+
+const STATUS: Record<string, ExperimentStatus> = { idea: 'idea', running: 'running', done: 'done', stopped: 'stopped' };
+const OUTCOMES: Record<string, OutcomeType> = { base: 'base', up: 'up', same: 'same', down: 'down', odd: 'odd', maybe: 'maybe' };
+const outcomeOf = (v: unknown): OutcomeType | null => OUTCOMES[word(v)] ?? null;
+const SAID_MODES: Record<string, ExperimentObservationRow['saidMode']> = { voice: 'voice', typed: 'typed', photoonly: 'photoOnly' };
+const DECISIONS: Record<string, ReviewDecision> = { keep: 'keep', notthis: 'notThis' };
+
+/** One `experiments[]` entry of the pull as the seven stores' rows, or null when the experiment itself cannot be read. */
+export function experimentRowsFromDto(input: unknown): ExperimentRowSet | null {
+    const dto = asRecord(input);
+    if (!dto || !isGuid(dto.id) || !isGuid(dto.farmId) || !isGuid(dto.plotId) || !isText(dto.ideaText) || !isText(dto.createdAtUtc)) return null;
+    const status = STATUS[word(dto.status)];
+    if (!status) return null;
+    const experimentId = dto.id;
+    let skipped = 0;
+
+    const closeDto = asRecord(dto.close);
+    const closeKind = word(closeDto?.kind);
+    const closeOutcome = outcomeOf(closeDto?.outcome);
+    const close: ExperimentCloseRow | null = closeDto && (closeKind === 'done' || closeKind === 'stopped') && isText(closeDto.atUtc)
+        ? {
+            kind: closeKind,
+            outcome: closeOutcome === 'base' ? null : closeOutcome,
+            byUserId: guidOrNull(closeDto.byUserId),
+            atUtc: closeDto.atUtc,
+            conclusion: textOrNull(closeDto.conclusion),
+        }
+        : null;
+
+    const experiment: ExperimentRow = {
+        id: experimentId,
+        farmId: dto.farmId,
+        plotId: dto.plotId,
+        cropCycleId: guidOrNull(dto.cropCycleId),
+        status,
+        ideaText: dto.ideaText,
+        ideaMode: word(dto.ideaMode) === 'voice' ? 'voice' : 'typed',
+        startKind: word(dto.startKind) === 'started' ? 'started' : 'now',
+        startDate: typeof dto.startDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dto.startDate) ? dto.startDate.slice(0, 10) : null,
+        remindersOn: dto.remindersOn === true,
+        createdByUserId: guidOrNull(dto.createdByUserId),
+        createdAtUtc: dto.createdAtUtc,
+        close,
+        answersReadable: Array.isArray(dto.answers),
+    };
+
+    const versions: ExperimentVersionRow[] = [];
+    for (const raw of list(dto.versions)) {
+        const v = asRecord(raw);
+        const protocol = FisDraft.safeParse(v?.protocol);
+        if (!v || !isGuid(v.id) || typeof v.versionNo !== 'number' || !Number.isInteger(v.versionNo) || v.versionNo < 1 || !isText(v.atUtc) || !protocol.success) {
+            skipped += 1;
+            continue;
+        }
+        versions.push({
+            id: v.id, experimentId, versionNo: v.versionNo, protocol: protocol.data, changeNote: textOrNull(v.changeNote), byUserId: guidOrNull(v.byUserId),
+            atUtc: v.atUtc, promptVersion: textOrNull(v.promptVersion), promptHash: textOrNull(v.promptHash), model: textOrNull(v.model),
+        });
+    }
+
+    const answers: ExperimentAnswerRow[] = [];
+    for (const raw of list(dto.answers)) {
+        const a = asRecord(raw);
+        const answer = FisAnswer.safeParse(a?.answer);
+        if (!a || !isGuid(a.id) || !isText(a.answeredAtUtc) || !answer.success) { skipped += 1; continue; }
+        const question = FisQuestion.safeParse(a.question);
+        const source = word(a.questionSource);
+        answers.push({
+            id: a.id, experimentId, question: question.success ? question.data : null, answer: answer.data,
+            questionSource: source === 'sathi' || source === 'bank' ? source : null, byUserId: guidOrNull(a.byUserId), answeredAtUtc: a.answeredAtUtc,
+        });
+    }
+
+    const observations: ExperimentObservationRow[] = [];
+    const readings: ExperimentReadingRow[] = [];
+    const reviews: ExperimentReviewRow[] = [];
+    for (const raw of list(dto.observations)) {
+        const o = asRecord(raw);
+        const source = word(o?.source);
+        const saidMode = SAID_MODES[word(o?.saidMode)];
+        if (!o || !isGuid(o.id) || !isText(o.recordedAtUtc) || !(source === 'farmer' || source === 'worklog') || !saidMode
+            || typeof o.dayNumber !== 'number' || !Number.isInteger(o.dayNumber) || o.dayNumber < 0) {
+            skipped += 1;
+            continue;
+        }
+        const isWorkLog = source === 'worklog';
+        observations.push({
+            id: o.id, experimentId, source: isWorkLog ? 'work_log' : 'farmer', dailyLogId: guidOrNull(o.dailyLogId), planItemId: textOrNull(o.planItemId),
+            dayNumber: o.dayNumber, byUserId: guidOrNull(o.byUserId), recordedAtUtc: o.recordedAtUtc, said: isText(o.said) ? o.said : '', saidMode,
+            outcome: outcomeOf(o.outcome),
+            // A work-log observation is never reviewed at record (D-209b), whatever a row says.
+            reviewedAtRecord: !isWorkLog && o.reviewedAtRecord === true,
+        });
+        if (o.reading !== null && o.reading !== undefined) {
+            const reading = FisReading.safeParse(o.reading);
+            if (reading.success) readings.push({ observationId: o.id, experimentId, reading: reading.data });
+            else skipped += 1;
+        }
+        const r = asRecord(o.latestReview);
+        if (r) {
+            const decision = DECISIONS[word(r.decision)];
+            if (decision && isText(r.atUtc)) {
+                reviews.push({ id: `${o.id}|${r.atUtc}`, observationId: o.id, experimentId, decision, outcome: outcomeOf(r.outcome), byUserId: guidOrNull(r.byUserId), atUtc: r.atUtc });
+            } else {
+                skipped += 1;
+            }
+        }
+    }
+
+    const logLinks: ExperimentLogLinkRow[] = [];
+    for (const raw of list(dto.logLinks)) {
+        const l = asRecord(raw);
+        if (!l || !isGuid(l.id) || !isGuid(l.dailyLogId)) { skipped += 1; continue; }
+        logLinks.push({ id: l.id, experimentId, dailyLogId: l.dailyLogId, observationId: guidOrNull(l.observationId) });
+    }
+
+    return { experiment, versions, answers, observations, readings, reviews, logLinks, skipped };
 }
