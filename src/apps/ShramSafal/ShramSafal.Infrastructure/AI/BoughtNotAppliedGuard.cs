@@ -28,11 +28,15 @@ namespace ShramSafal.Infrastructure.AI;
 /// दिलं"); "द्राक्षाला दिला" counts whatever money was spoken of earlier in the same breath. "गाडीत टाकला" is loading. A
 /// negated clause ("मी आत्ता काही फवारलेलं नाही") applies nothing.</para>
 ///
-/// <para><b>Nothing he said is lost.</b> Money he said on the removed row (<c>cost</c> / <c>totalCost</c> / <c>price</c>, only
+/// <para><b>Nothing he said is lost.</b> Money he said on the removed row (<c>cost</c> / <c>totalCost</c>, never the per-unit <c>price</c>; only
 /// a number the said-amount guard left there) becomes an <c>activityExpenses</c> line with that amount and his words, marked
 /// <see cref="FromRemovedRowKey"/>, unless an expense of the answer already holds that amount (review round 12, U4).
 /// Otherwise the row's words are kept as an observation in his own words, with the same mark, unless an observation or an
 /// expense already carries them. With no transcript, or a row with no words of its own, nothing is checked or removed.</para>
+///
+/// <para>Known limits (re-review of round 13, accepted): the applied verbs are a list, so an application said with a verb
+/// that is not on it, beside a buy word, still leaves <c>inputs</c> (its words and its said cost are kept). And "told to
+/// put it" with no finished verb ("साहेबांनी युरिया टाकायला सांगितलं") is read as advice, not as work he then did.</para>
 /// </summary>
 internal static partial class BoughtNotAppliedGuard
 {
@@ -94,7 +98,11 @@ internal static partial class BoughtNotAppliedGuard
         "नाही", "नाहीत", "नाहीये", "नाय", "नव्हतं", "नव्हते", "नव्हता", "नव्हती", "नको", "not", "no", "didn't", "never",
     };
 
-    private static readonly string[] CostKeys = ["cost", "totalCost", "price"];
+    // A TOTAL he paid. NOT "price" (re-review of round 13, V3): a price is per unit ("बाराशे रुपये पोतं, दोन पोती") and is
+    // never written as a total; it stays in his words, which are kept as the observation.
+    private static readonly string[] CostKeys = ["cost", "totalCost"];
+
+    private static readonly string[] AmountKeys = ["totalAmount", "amountEach", "rate"];
 
     public static void Apply(JsonObject root)
     {
@@ -275,7 +283,8 @@ internal static partial class BoughtNotAppliedGuard
             root["activityExpenses"] = expenses;
         }
 
-        if (expenses.OfType<JsonObject>().Any(e => Number(e["totalAmount"]) == amount))
+        // Already on an expense line, as its total, its amount for each, or its rate: no second line for the same money.
+        if (expenses.OfType<JsonObject>().Any(e => AmountKeys.Any(key => Number(e[key]) == amount)))
         {
             return true;
         }

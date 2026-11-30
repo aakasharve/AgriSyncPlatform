@@ -28,6 +28,8 @@ namespace ShramSafal.Infrastructure.AI;
 /// लिटरप्रमाणे", "लिटरसाठी", "लिटर प्रमाणे". A plain "in the tank / in the pump" ("टाकीत", "पंपात") counts as per-tank only
 /// when no litre word stands in the same clause: "दोनशे लिटरच्या टाकीत बाविस्टीन एक ग्रॅम प्रति लिटरप्रमाणे टाकलं" is one
 /// gram per litre. When in doubt the row is left as the model wrote it.</para>
+/// <para>Known limit (re-review of round 13, accepted): with a litre word beside "टाकीत" the row is left alone, so a wrong
+/// <c>dosePerLitre</c> the model wrote there ("दोनशे लिटरच्या टाकीत शंभर ग्रॅम" as 100 per litre) stays.</para>
 /// </summary>
 internal static partial class DoseBasisGuard
 {

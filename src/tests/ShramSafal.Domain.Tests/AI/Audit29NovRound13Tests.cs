@@ -378,14 +378,16 @@ public sealed class Audit29NovRound13Tests
     }
 
     [Theory]
-    [InlineData("चहा दिला, एकीला वीस रुपये खर्च, तेरा बायका", true)] // H-0077
-    [InlineData("एकाला तीनशे रुपये रोज, चार गडी", true)]
-    [InlineData("एकाला दोनशे रुपये उचल दिली, पाच गडी होते", false)]
-    [InlineData("एकाला पाचशे रुपये उसने दिले, तीन गडी होते", false)]
-    [InlineData("एकाला मजुरीतून दोनशे रुपये ॲडव्हान्स दिला", false)]
-    [InlineData("एकाला दवाखान्याला दोनशे रुपये दिले", false)]
-    public void Each_of_N_is_read_only_for_pay_or_a_treat(string words, bool pay)
+    // round 14 (H-0077 reopened): only an advance or a loan stops "each of N"; a pay or treat word is not needed
+    [InlineData("चहा दिला, एकीला वीस रुपये खर्च, तेरा बायका", false)] // H-0077
+    [InlineData("एकीला वीस रुपये खर्च, तेरा बायका", false)]
+    [InlineData("एकाला तीनशे रुपये रोज, चार गडी", false)]
+    [InlineData("एकाला दोनशे रुपये उचल दिली, पाच गडी होते", true)]
+    [InlineData("एकाला पाचशे रुपये उसने दिले, तीन गडी होते", true)]
+    [InlineData("एकाला मजुरीतून दोनशे रुपये ॲडव्हान्स दिला", true)]
+    [InlineData("एकाला हजार रुपये कर्ज दिलं, चार जण होते", true)]
+    public void Only_an_advance_or_a_loan_stops_each_of_N(string words, bool advance)
     {
-        Assert.Equal(pay, SaidAmountGuard.IsPayNotAnAdvance(words));
+        Assert.Equal(advance, SaidAmountGuard.SaysAnAdvanceOrLoan(words));
     }
 }

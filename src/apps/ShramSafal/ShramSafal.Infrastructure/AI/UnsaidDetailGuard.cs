@@ -82,6 +82,8 @@ internal static partial class UnsaidDetailGuard
     /// <item>otherwise the method was said once for the whole list ("आज ठिबक माणिक चमनला अडीच तास आणि सुपर सोनाकाला दीड तास
     /// दिलं": one verb at the end): said.</item>
     /// </list>
+    /// Known limit (re-review of round 13, accepted): "two finished statements" is read off a fixed verb list; it is a
+    /// reading of speech, not a proof, and a method said in the second of two such clauses is taken off the first.
     /// Exposed for the tests.
     /// </summary>
     internal static bool MethodIsSaid(string method, string sourceText, string transcript)
