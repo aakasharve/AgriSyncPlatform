@@ -628,6 +628,18 @@
 //     existing disposition.
 //     KEEP - conscious gate-4 disposition. No scrub action.
 //
+//   - ssf.experiments, ssf.experiment_versions, ssf.experiment_answers, ssf.experiment_observations, ssf.experiment_observation_readings,
+//     ssf.experiment_observation_reviews and ssf.experiment_log_links (spec farmer-experiments-fis-2026-11-30, शेतीतील प्रयोग; migration AddFarmerExperiments)
+//     - KEEP. The rows are a FARM's experiments on its plots: the idea, the plan versions, the answers to the helper's questions, what was seen on each day,
+//     the readings of it, the farmer's review of a reading, the links to the work logs that fed one, and the closing words. Rule: anonymise the person, never
+//     the work - the words are farm knowledge, the same disposition as ssf.observation_events above (D-FREETEXT-PRESERVE-2026-06-29): erasing a मुकादम who
+//     recorded an observation must not take the experiment away from the farm that runs it. The only person columns are opaque ids (created_by_user_id,
+//     by_user_id, closed_by_user_id) with no name beside them, as ssf.own_schedule_items above. Six of the seven tables are APPEND-ONLY BY PRIVILEGE (SELECT +
+//     INSERT for the application role) and experiments grants no DELETE, so nothing is scrubbed and nothing is deleted. The प्रयोग switch
+//     ssf.farm_memberships.may_start_experiments (D-208) is a rule of the seat (true or false), no person's data: it rides the membership row's existing
+//     disposition.
+//     KEEP - conscious gate-4 disposition. No scrub action.
+//
 //   - public.user_identity_profiles (plr-d10 pilot lane IDENT, the User context's table) — DELETE, an ACTION (DeleteIdentityProfileAsync). One
 //     row is a person's own identity card, typed by HIM on his own login: his name in Marathi and in English letters (with how each came to be),
 //     his Farmer ID (always Unverified), his village, taluka and district (an LGD code and the list's names, or what he typed) and his PIN.

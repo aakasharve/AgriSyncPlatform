@@ -1500,6 +1500,10 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         // answer_code, product_name) to ssf.question_events and nothing else. It never touches ssf.audit_events, its policies or its grants. Down() drops exactly those three.
         // Safe mid-proof.
         "20261128091742_AddProductPurposeAnswers",
+        // spec: farmer-experiments-fis-2026-11-30 (Task S2) - Up() and Down() read in full (by their author): Up() adds seven new ssf.experiment* tables, two trigger
+        // functions, their policies and grants, and one boolean column on ssf.farm_memberships. It never touches ssf.audit_events, its policies or its grants. Down()
+        // refuses while any experiment row exists or any seat is switched on (none is in this proof) and otherwise drops exactly what Up() added. Safe mid-proof.
+        "20261130071724_AddFarmerExperiments",
     ];
 
     /// <summary>
