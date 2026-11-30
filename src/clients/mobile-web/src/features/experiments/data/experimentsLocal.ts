@@ -13,6 +13,7 @@ import type {
     FisAnswerType, FisDraftType, FisQuestionType, FisReadingType, OutcomeType,
 } from '../../../../../../../sync-contract/schemas/payloads/_fis.zod';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
+import { nextDue as nextDueOf, type DueItem } from '../model/experimentModel';
 
 export interface LocalReview {
     decision: ReviewDecision;
@@ -83,7 +84,7 @@ export interface LocalExperiment {
     pending: boolean;
     sathiPending: boolean;
     /** The next plan point due on or after today (local), or null. */
-    nextDue: { planItemId: string; day: number; date: string } | null;
+    nextDue: DueItem | null;
 }
 
 const WAITING: ReadonlySet<MutationQueueStatus> = new Set<MutationQueueStatus>(['PENDING', 'SENDING', 'FAILED']);
@@ -263,7 +264,7 @@ async function buildAll(db: AgriLogDatabase, today: string): Promise<LocalExperi
             ? await db.cropCycles.get(e.cropCycleId)
             : (await db.cropCycles.where('plotId').equals(e.plotId).toArray())[0];
         e.cropName = nameOf(cycle?.payload, 'cropName');
-        void today; // Task P3 fills nextDue from the plan
+        e.nextDue = nextDueOf(e, today);
     }
     return list.sort((a, b) => a.farmId.localeCompare(b.farmId) || a.displayNo - b.displayNo);
 }

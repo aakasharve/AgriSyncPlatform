@@ -56,6 +56,12 @@ describe('experiments as this phone knows them', () => {
         expect(e?.observations.map(o => [o.id, o.pending, o.reviewed, o.said])).toEqual([[obsId, true, false, '३१२ ग्रॅम']]);
     });
 
+    it('carries the next plan point due from the local day', async () => {
+        const db = getDatabase();
+        await reconcileExperiments(db, pull([serverExperiment()]));
+        expect((await getLocalExperiment(db, EXP, '2026-12-02'))?.nextDue).toMatchObject({ planItemId: 'p2', day: 7, date: '2026-12-07' });
+    });
+
     it('a server observation is reviewed only by the farmer: at record, or a keep review', async () => {
         const db = getDatabase();
         const obs = (id: string, extra: Record<string, unknown>) => ({
