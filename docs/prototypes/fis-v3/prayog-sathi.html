@@ -1,0 +1,829 @@
+<title>प्रयोग साथी</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&display=swap">
+<style>/* Layout: the test app's phone (approved schedule-day card language: full-height snap cards, 24px white panels, black-weight type, right progress rail) beside founder notes; on a phone the app fills the screen. */
+:root{
+  --ink:#1C1917; --ink2:#292524; --mut:#78716C; --line:#E7E5E4; --line2:#F5F5F4; --paper:#F5F5F0;
+  --green:#047857; --green2:#10B981; --green-d:#065F46; --green-50:#ECFDF5; --blue:#1448E6; --amber:#F59E0B; --amber-50:#FFFBEB; --amber-d:#92400E;
+  --said:#065F46; --said-bg:#D1FAE5; --ai:#1E40AF; --ai-bg:#DBEAFE; --unk:#57534E; --unk-bg:#F5F5F4; --ms:#92400E; --ms-bg:#FEF3C7;
+  --panel:#ECEEE8; --font:'Noto Sans Devanagari',system-ui,-apple-system,'Segoe UI',sans-serif; --ui:system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--panel);color:var(--ink);font-family:var(--font);margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--green2);outline-offset:2px}
+.wrap{display:flex;gap:28px;justify-content:center;align-items:flex-start;padding-block:22px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.devbar{display:none}
+.phone{width:390px;max-width:100%;height:844px;background:var(--paper);border:1px solid #D6D3D1;border-radius:34px;overflow:hidden;position:relative;box-shadow:0 30px 60px -20px #1c191744;display:flex;flex-direction:column}
+#screen{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.top{display:flex;align-items:center;gap:10px;padding:12px 14px 8px;background:var(--paper);flex:none;z-index:4}
+.iconbtn{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center;flex:none;color:var(--ink2)}
+.top h1{font-size:18px;margin:0;font-weight:900;line-height:1.2}
+.top small{display:block;font-size:12.5px;color:var(--mut);font-weight:600}
+.body{flex:1;overflow-y:auto;padding:4px 14px 20px;display:flex;flex-direction:column;gap:12px}
+.foot{padding:10px 14px 14px;flex:none;display:flex;flex-direction:column;gap:8px}
+.btn{min-height:52px;border-radius:18px;border:0;font-weight:900;font-size:16.5px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px}
+.btn.big{min-height:60px;font-size:18px;border-radius:20px}
+.btn.pri{background:linear-gradient(160deg,var(--green2),var(--green));color:#fff;box-shadow:0 14px 28px -12px rgba(4,120,87,.8)}
+.btn.sec{background:#fff;border:2px solid var(--line);color:var(--ink2)}
+.btn.sm{min-height:46px;font-size:15px;border-radius:15px}
+.btn:disabled{opacity:.45;box-shadow:none}
+.btn:active,.tile:active,.vbig:active,.gobig:active{transform:scale(.96)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.mut{color:var(--mut)}.lbl{font-size:13px;font-weight:800;color:var(--mut)}.small{font-size:12.5px;color:#5b6b62}
+.p{font-size:16px;line-height:1.6;margin:0}.p.sm{font-size:15px}
+.tag{display:inline-flex;align-items:center;font-size:11.5px;font-weight:800;border-radius:8px;padding:2px 8px;white-space:nowrap;vertical-align:middle}
+.tag.said{background:var(--said-bg);color:var(--said)}.tag.ai{background:var(--ai-bg);color:var(--ai)}.tag.unk,.tag.est{background:var(--unk-bg);color:var(--unk)}.tag.ms{background:var(--ms-bg);color:var(--ms)}.tag.auto{background:#EDE9FE;color:#5B21B6}.tag.kb{background:#F5F5F4;color:#44403C}.tag.sample{background:#F3E8FF;color:#6B21A8}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;font-size:14px;color:var(--ink2)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.mini{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:800;color:var(--ink2);display:inline-flex;gap:5px;align-items:center;align-self:flex-start}
+.notice{font-size:13.5px;line-height:1.55;color:#44403C;background:#F5F5F4;border-radius:14px;padding:10px 12px}
+.notice.warn{background:var(--amber-50);color:var(--amber-d)}
+/* Home — as WorkHome.tsx */
+.board{margin:8px 14px 0;border-radius:16px;background:linear-gradient(160deg,#14532d,#0f3d23);padding:12px 14px;color:#f5e9c8;display:flex;align-items:center;gap:12px;box-shadow:inset 0 0 0 2px #b8955a66;flex:none}
+.board b{font-size:18px;font-weight:900}.board small{display:block;font-size:11.5px;color:#e5d6ae}
+.homet{font-size:22px;font-weight:900;margin:6px 2px 0}
+.door{width:100%;text-align:left;border:0;border-radius:22px;display:flex;align-items:center;gap:14px;padding:18px}
+.door .ic{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;flex:none}
+.door.tell{min-height:144px;background:var(--green);color:#fff;box-shadow:0 8px 20px rgba(4,120,87,.28)}
+.door.tell .ic{background:#ffffff33}.door.tell b{font-size:26px;font-weight:900;display:block;line-height:1.2}.door.tell small{font-size:14px;opacity:.92;display:block;margin-top:4px}
+.door.plan{min-height:96px;background:var(--blue);color:#fff}
+.door.plan .ic{background:#ffffff2e}.door.plan b{font-size:24px;font-weight:900;display:block}.door.plan small{font-size:13.5px;opacity:.9}
+.door.exp{min-height:84px;background:linear-gradient(120deg,#fff 0%,#fff 55%,#ECFDF5 100%);border:2px solid #A7F3D0;color:var(--ink);padding:14px 16px;position:relative;overflow:hidden}
+.door.exp::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.7) 50%,transparent 60%);background-size:250% 100%;animation:sheen 3.2s ease-in-out infinite}
+.door.exp .ic{width:48px;height:48px;background:linear-gradient(160deg,var(--green2),var(--green));color:#fff;box-shadow:0 8px 16px -8px rgba(4,120,87,.8)}
+.door.exp b{font-size:20px;font-weight:900;display:block}.door.exp small{font-size:13.5px;color:var(--mut);font-weight:600}
+.pill{margin-left:auto;font-size:12px;font-weight:900;background:#ffffff2e;padding:4px 10px;border-radius:999px;white-space:nowrap;position:relative;z-index:1}
+.door.exp .pill{background:var(--green-50);color:var(--green-d)}.door.exp .pill.new{background:var(--amber);color:#fff}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--amber);display:inline-block;margin-right:5px}
+.ghostcard{border:1px dashed #D6D3D1;border-radius:16px;padding:12px;font-size:13px;color:var(--mut)}
+.nav{display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-top:1px solid var(--line);padding:6px 4px 10px;align-items:end;flex:none}
+.nav span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;font-weight:700;color:#78716c}
+.nav .mid{transform:translateY(-14px)}.nav .mid i{width:54px;height:54px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 6px #fff,0 6px 14px #04785750}
+/* Sathi + pickers */
+.sathi{display:flex;gap:10px;align-items:flex-start;background:var(--green-50);border:1px solid #A7F3D0;border-radius:18px;padding:12px}
+.sathi p{margin:0;font-size:15.5px;line-height:1.55;font-weight:700}
+.face{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#6EE7B7,#047857 72%);flex:none;display:grid;place-items:center;color:#fff;font-weight:900;font-size:15px;box-shadow:0 6px 14px -6px rgba(4,120,87,.9)}
+.face.big{width:56px;height:56px;font-size:20px;animation:bob 2.4s ease-in-out infinite}
+.pick{display:flex;flex-wrap:wrap;gap:10px}
+.pick button{flex:1 1 40%;min-height:76px;border-radius:20px;border:2px solid var(--line);background:#fff;font-weight:900;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.pick button small{font-size:12px;font-weight:700;color:var(--mut)}
+.pick button.on{border-color:var(--green);background:var(--green-50);color:var(--green-d);animation:pop3 .45s cubic-bezier(.2,1.5,.4,1)}
+/* ---- the deck ---- */
+.deckwrap{flex:1;min-height:0;position:relative}
+.story{position:absolute;inset:0;overflow-y:auto;scroll-snap-type:y mandatory;scroll-behavior:auto;overscroll-behavior:contain}
+.story::-webkit-scrollbar{display:none}.story{scrollbar-width:none}
+.vp{height:100%;scroll-snap-align:start;scroll-snap-stop:always;padding:8px 26px 14px 12px;display:flex;flex-direction:column}
+.tail{height:1px}
+.cardx{flex:1;min-height:0;overflow-y:auto;background:#fff;border-radius:26px;box-shadow:0 4px 18px -8px rgba(28,25,23,.18);border:1px solid var(--line2);padding:18px;display:flex;flex-direction:column;gap:12px}
+.cardx.center{align-items:center;justify-content:center;text-align:center}
+.cardx h2{margin:0;font-size:27px;line-height:1.22;font-weight:900;text-wrap:balance}
+.cardx h2.xl{font-size:32px;line-height:1.18}
+.cardx .why{margin:0;font-size:17px;line-height:1.55;color:var(--ink2)}.cardx .why.sm{font-size:15px;color:#57534E}
+.kick{font-size:13px;font-weight:900;color:var(--green-d);letter-spacing:.01em;display:flex;align-items:center;gap:6px}
+.herotop{display:flex;align-items:center;gap:10px}
+.typechip{align-self:flex-start;font-size:13px;font-weight:800;background:var(--ai-bg);color:var(--ai);border-radius:999px;padding:4px 12px}
+.quote{margin:0;font-size:21px;line-height:1.5;font-weight:800;color:var(--ink);border-left:5px solid var(--green2);padding-left:12px}
+.quote.sm{font-size:17px}
+.downhint{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--mut);font-size:13px;font-weight:800;animation:bob 1.6s ease-in-out infinite}
+/* entrance: approved askin/pnew, once per card */
+.vp.enter .cardx{animation:pnew .55s cubic-bezier(.2,1.2,.4,1) both}
+.vp.ask .cardx{box-shadow:0 0 0 3px var(--amber),0 18px 40px -20px rgba(28,25,23,.5)}
+.vp.ask.enter .cardx{animation:askin .6s cubic-bezier(.2,1.4,.4,1) both}
+.vp.reveal .cardx{box-shadow:0 0 0 3px var(--green2),0 18px 40px -20px rgba(4,120,87,.45)}
+.vp.done .cardx{opacity:.98}
+.rail{position:absolute;right:9px;top:14px;bottom:18px;width:8px;border-radius:4px;background:var(--line);z-index:5;overflow:hidden}
+.rail b{position:absolute;left:0;right:0;top:0;border-radius:4px;background:linear-gradient(180deg,#1448E6,#3B82F6);transition:height .45s cubic-bezier(.2,1.2,.4,1)}
+.rail.full b{background:linear-gradient(180deg,#047857,#10B981,#047857);background-size:100% 200%;animation:shinev 1.4s linear infinite}
+/* flashcard */
+.flash .fhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.qnum{font-size:15px;font-weight:900;color:var(--amber-d);background:var(--amber-50);border-radius:999px;padding:4px 12px}.qnum i{font-style:normal;opacity:.6}
+.okmark{width:32px;height:32px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;animation:pop .45s cubic-bezier(.2,1.4,.4,1) both}
+.fq{font-size:30px!important;line-height:1.24!important}
+.hint{display:flex;flex-direction:column;gap:3px;background:linear-gradient(135deg,#FFFBEB,#FEF3C7);border-radius:16px;padding:10px 12px}
+.hint b{font-size:12px;font-weight:900;color:var(--amber-d)}.hint span{font-size:16px;font-weight:700;line-height:1.5;color:#78350F}
+.stamp{background:var(--green-50);border:2px solid #6EE7B7;border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.stamp small{font-size:12px;font-weight:900;color:var(--green-d);display:flex;gap:6px;align-items:center}.stamp b{font-size:19px;line-height:1.45;font-weight:800}
+.stamp.pnew{animation:stampin .5s cubic-bezier(.2,1.5,.4,1) both}
+.fillnote{font-size:13.5px;font-weight:700;color:#5B21B6;background:#F5F3FF;border-radius:12px;padding:8px 10px;display:flex;gap:6px;align-items:flex-start}
+.minor{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.minor button{border:0;background:transparent;color:var(--mut);font-weight:800;font-size:14px;padding:2px 0;text-decoration:underline;text-underline-offset:3px;display:inline-flex;gap:4px;align-items:center}
+.whytxt{font-size:14.5px;line-height:1.55;color:#57534E;background:#F5F5F4;border-radius:12px;padding:9px 11px}
+/* answer tiles (approved qbig, sized for choices) */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tiles.one{grid-template-columns:1fr}.tiles.three{grid-template-columns:1fr 1fr 1fr}
+.tile{min-height:68px;border-radius:20px;border:2.5px solid #D6D3D1;background:#fff;font-weight:900;font-size:17px;line-height:1.3;color:#44403C;padding:8px;display:flex;align-items:center;justify-content:center;text-align:center;position:relative}
+.tile.sm{min-height:52px;font-size:14.5px;border-radius:16px}
+.tile.on{background:linear-gradient(160deg,var(--green2),var(--green));border-color:transparent;color:#fff;box-shadow:0 14px 28px -14px rgba(4,120,87,.9);animation:pop3 .45s cubic-bezier(.2,1.5,.4,1)}
+.qbig{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+.qbig button{min-height:128px;border-radius:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:32px;font-weight:900;text-align:center}
+.qbig .qy{background:linear-gradient(160deg,#10B981,#047857);color:#fff;border:0;box-shadow:0 14px 28px -12px rgba(4,120,87,.8);animation:glowy 1.6s ease-in-out infinite}
+.qbig .qn{background:#fff;color:#44403C;border:3px solid #D6D3D1}.qbig .on{outline:4px solid var(--amber);outline-offset:3px}
+.qbig small{font-size:14px;font-weight:800;opacity:.9}
+/* voice-first */
+.vin{display:flex;flex-direction:column;gap:12px}
+.micstage{display:flex;align-items:center;gap:14px;background:linear-gradient(135deg,#ECFDF5,#fff);border:2px solid #A7F3D0;border-radius:24px;padding:12px}
+.micstage.on{background:linear-gradient(135deg,#FEF2F2,#fff);border-color:#FCA5A5}
+.vbig{width:88px;height:88px;border-radius:50%;border:0;background:linear-gradient(160deg,#10B981,#047857);color:#fff;display:grid;place-items:center;flex:none;position:relative;animation:glowy 1.8s ease-in-out infinite}
+.vbig.on{background:linear-gradient(160deg,#EF4444,#B91C1C);animation:none;box-shadow:0 14px 28px -12px rgba(185,28,28,.8)}
+.vbig .rng{position:absolute;inset:-6px;border-radius:50%;border:3px solid #F87171;animation:ring 1.3s ease-out infinite}.vbig .r2{animation-delay:.65s}
+.miccap{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.miccap b{font-size:19px;font-weight:900;line-height:1.25}.miccap small{font-size:13px;color:var(--mut);font-weight:700}
+.kbbtn{width:58px;min-height:58px;border-radius:16px;border:2px solid var(--line);background:#fff;color:var(--ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex:none;font-size:11.5px;font-weight:800}
+.kbbox{display:flex;flex-direction:column;gap:8px}
+.kbin{width:100%;border:2.5px solid #6EE7B7;border-radius:18px;padding:12px 14px;font:18px/1.55 var(--font);font-weight:600;resize:vertical;background:#fff}
+.wave{display:flex;gap:5px;align-items:center;height:26px}
+.wave i{width:6px;border-radius:4px;background:#EF4444;height:8px;animation:wv 1s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:.12s}.wave i:nth-child(3){animation-delay:.24s}.wave i:nth-child(4){animation-delay:.36s}.wave i:nth-child(5){animation-delay:.48s}.wave i:nth-child(6){animation-delay:.6s}.wave i:nth-child(7){animation-delay:.72s}
+.examples{display:flex;flex-direction:column;gap:8px;background:#F5F5F4;border-radius:18px;padding:12px;margin-top:auto}
+/* understood card */
+.flow{display:flex;flex-direction:column;align-items:stretch;gap:4px}
+.fbox{background:#F5F5F4;border-radius:18px;padding:12px 14px}.fbox small{display:block;font-size:12px;font-weight:900;color:var(--mut)}.fbox b{font-size:20px;font-weight:900;line-height:1.35}
+.fbox.g{background:var(--green-50)}.fbox.g b{color:var(--green-d)}
+.farrow{align-self:center;color:var(--green2)}
+.known{border-top:1px dashed var(--line);padding-top:10px}.known small{display:block;font-size:12px;font-weight:900;color:var(--mut)}.known b{font-size:14.5px;font-weight:700;line-height:1.5}
+.startq{display:flex;align-items:center;gap:8px}.startq span{font-size:14px;font-weight:900;color:var(--mut)}.startq .tile{flex:1}
+.bigcount{display:flex;align-items:center;gap:12px;margin-top:auto}.bigcount b{font-size:58px;line-height:1;font-weight:900;color:var(--green)}.bigcount span{font-size:19px;font-weight:900;line-height:1.25}.bigcount small{display:block;font-size:13px;color:var(--mut);font-weight:700}
+/* thinking */
+.tk{display:flex;flex-direction:column;gap:10px;align-self:stretch;max-width:280px;margin:0 auto;text-align:left}
+.tk div{display:flex;gap:10px;align-items:center;font-size:17px;font-weight:800;color:#A8A29E}
+.tk div.ok{color:var(--ink);animation:stepin .45s cubic-bezier(.2,1.2,.4,1) both}
+.tk i{width:26px;height:26px;border-radius:50%;border:2.5px solid #D6D3D1;display:grid;place-items:center;flex:none}
+.tk div.ok i{background:var(--green);border-color:var(--green);color:#fff}
+/* review cards */
+.cardx.grad{background:linear-gradient(165deg,#065F46 0%,#047857 45%,#10B981 100%);border:0;color:#fff}
+.lt{color:#fff!important}.typechip.lt{background:rgba(255,255,255,.18)}.quote.lt{border-color:#FDE68A}.op{opacity:.85;font-weight:700;font-size:13.5px}
+.kick.lt{color:#D1FAE5!important}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line2);font-size:17px;line-height:1.5}
+.steps li:first-child{border-top:0}
+.steps li:before{content:counter(s);flex:none;width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:900;font-size:15px;margin-top:1px}
+.vp .steps li,.vp .plansteps li{opacity:0;transform:translateY(12px)}
+.vp.live .steps li,.vp.live .plansteps li{animation:stepin .45s cubic-bezier(.2,1.2,.4,1) forwards}
+.vp.live li:nth-child(1){animation-delay:.1s}.vp.live li:nth-child(2){animation-delay:.35s}.vp.live li:nth-child(3){animation-delay:.6s}.vp.live li:nth-child(4){animation-delay:.85s}.vp.live li:nth-child(5){animation-delay:1.1s}.vp.live li:nth-child(6){animation-delay:1.35s}
+.vp.lived .steps li,.vp.lived .plansteps li{animation:none;opacity:1;transform:none}
+.body .steps li,.body .plansteps li,.ovl .steps li{opacity:1;transform:none}
+.say{background:#F5F5F4;border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:3px}.say small{font-size:12px;font-weight:900;color:var(--mut);display:flex;gap:6px;align-items:center}.say b{font-size:16px;line-height:1.5;font-weight:800}
+.say .steps li{font-size:15px}
+.picbox{border-radius:20px;padding:10px;display:grid;place-items:center}.picbox svg{width:100%;max-width:260px;height:auto}
+.vp.live .picbox svg{animation:pop3 .7s cubic-bezier(.2,1.5,.4,1)}
+.plansteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.plansteps li{display:grid;grid-template-columns:58px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line2)}.plansteps li:first-child{border-top:0}
+.dbadge{background:linear-gradient(160deg,#ECFDF5,#D1FAE5);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 2px;height:fit-content;color:var(--green-d)}
+.dbadge small{font-size:11px;font-weight:800}.dbadge b{font-size:22px;font-weight:900;line-height:1.1}
+.plansteps b{font-size:17px;font-weight:900}.plansteps small{display:block;font-size:13.5px;color:#57534E;line-height:1.5;font-weight:600}
+.plansteps .ops{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.evrow{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.ev{font-size:11.5px;font-weight:800;background:#F5F5F4;color:#57534E;border-radius:8px;padding:2px 8px}.ev.crit{background:var(--ms-bg);color:var(--ms)}
+.techsum{display:grid;grid-template-columns:1fr;gap:8px}.techsum div{background:#F5F5F4;border-radius:14px;padding:9px 12px;font-family:var(--ui)}.techsum small{display:block;font-size:11px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}.techsum b{font-size:14px;line-height:1.45}
+.gobig{border:0;border-radius:28px;min-height:120px;width:100%;background:linear-gradient(160deg,#10B981,#047857);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:26px;font-weight:900;animation:glowy 1.6s ease-in-out infinite;position:relative}
+.gobig.sm{min-height:76px;flex-direction:row;font-size:20px;border-radius:22px}
+.toggle{display:flex;align-items:center;gap:12px;background:#fff;border:2px solid var(--line);border-radius:18px;padding:12px 14px;width:100%;text-align:left}
+.sw{width:50px;height:30px;border-radius:999px;background:#D6D3D1;position:relative;flex:none;transition:.15s}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:.2s cubic-bezier(.2,1.4,.4,1)}
+.toggle.on .sw{background:var(--green)}.toggle.on .sw::after{left:23px}
+.toggle b{font-size:15.5px;display:block;font-weight:900}.toggle small{font-size:13px;color:var(--mut);font-weight:600}
+/* experiment page */
+.hero2{flex:none;overflow:visible}.erow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.status{font-size:12.5px;font-weight:900;border-radius:999px;padding:4px 11px;background:var(--green-50);color:var(--green-d)}
+.status.done{background:#EEF2FF;color:#3730A3}.status.stop{background:#F3F4F6;color:#4B5563}
+.rchip{font-size:12.5px;font-weight:900;border-radius:999px;padding:4px 11px;background:var(--ai-bg);color:var(--ai)}
+.bigc{display:flex;align-items:center;gap:14px;border-radius:24px;padding:18px 16px;color:#fff;border:0;text-align:left;width:100%;position:relative;overflow:hidden}
+.bigc.g{background:linear-gradient(160deg,#047857,#065F46);box-shadow:0 18px 36px -18px rgba(4,120,87,.9)}
+.bigc::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.18) 50%,transparent 60%);background-size:250% 100%;animation:sheen 3s ease-in-out infinite}
+.bigc .bi{flex:none;width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;animation:glowy 1.8s ease-in-out infinite}
+.bigc>div{flex:1;min-width:0;position:relative;z-index:1}.bigc b{display:block;font-size:23px;line-height:1.2;font-weight:900}.bigc small{display:block;font-size:14px;font-weight:700;opacity:.92;margin-top:4px}
+.bigc em{display:inline-block;font-style:normal;margin-top:8px;background:rgba(255,255,255,.2);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:900}
+.jr{display:flex;flex-direction:column}
+.jri{display:grid;grid-template-columns:18px 1fr;gap:10px;padding-bottom:14px;position:relative}
+.jri::before{content:'';position:absolute;left:8px;top:18px;bottom:0;width:2px;background:var(--line)}
+.jri:last-child::before{display:none}
+.jri i{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--green);margin-top:3px}
+.jri.miss i{border-color:#A8A29E;border-style:dashed}.jri.link i{border-color:var(--blue)}.jri.obj i{border-color:#7C3AED}.jri.end i{background:var(--green)}
+.jri b{font-size:16px;display:block;font-weight:900}.jri small{font-size:13.5px;color:#57534E;line-height:1.5;display:block}
+.meas{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14.5px;margin-top:4px}
+.meas span:nth-child(even){font-weight:900;font-variant-numeric:tabular-nums}
+.measbig{display:grid;grid-template-columns:1fr 1fr;gap:8px}.measbig div{background:var(--ms-bg);border-radius:16px;padding:10px 12px}.measbig small{display:block;font-size:12px;font-weight:800;color:var(--ms)}.measbig b{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
+.jtags{margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.photo{width:64px;height:48px;border-radius:10px;display:inline-block;margin-top:6px;margin-right:6px;background:#dfe9d6 center/cover;border:1px solid #cdd8c6;vertical-align:middle}
+.ladder{display:flex;flex-direction:column;gap:6px}
+.ladder div{display:flex;gap:10px;align-items:center;font-size:15px;color:#A8A29E;font-weight:800}
+.ladder div i{width:14px;height:14px;border-radius:50%;border:2.5px solid #D6D3D1;flex:none}
+.ladder div.ok{color:#44403C}.ladder div.ok i{background:#6EE7B7;border-color:#6EE7B7}
+.ladder div.cur{color:var(--green-d)}.ladder div.cur i{background:var(--green);border-color:var(--green);box-shadow:0 0 0 4px #D1FAE5}
+details.sec{background:#fff;border:1px solid var(--line2);border-radius:20px;box-shadow:0 4px 18px -10px rgba(28,25,23,.18)}
+details summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:900;font-size:16px;color:var(--ink2);padding:15px 16px}
+details summary::-webkit-details-marker{display:none}details[open] summary svg:last-child{transform:rotate(180deg)}
+.secb{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+.secb .cardx{box-shadow:none;border:0;padding:0}
+.xcard{flex:none}.xt{margin:0;font-size:20px;line-height:1.35;font-weight:900}
+/* overlay deck */
+.ovl{position:absolute;inset:0;background:var(--paper);z-index:20;display:flex;flex-direction:column;animation:hpin .4s cubic-bezier(.2,1.2,.4,1)}
+.endc{background:linear-gradient(180deg,#ECFDF5,#fff 62%)!important}
+.endc .ok{width:116px;height:116px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;animation:pop .55s cubic-bezier(.2,1.4,.4,1) both;box-shadow:0 18px 36px -14px rgba(4,120,87,.9)}
+.burst{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;z-index:6}
+.burst i{width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,rgba(16,185,129,.55),rgba(16,185,129,0) 70%);animation:burst .65s ease-out forwards}
+.cardx{position:relative}
+.conf{position:absolute;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+.conf i{position:absolute;width:10px;height:14px;border-radius:3px;animation:conf 1.2s cubic-bezier(.2,.8,.3,1) forwards}
+/* sheet */
+.sheetbg{position:absolute;inset:0;background:#1c191766;z-index:40;display:flex;align-items:flex-end}
+.sheet{background:#fff;border-radius:26px 26px 0 0;max-height:88%;width:100%;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;animation:hpin .35s cubic-bezier(.2,1.2,.4,1)}
+.shh{display:flex;align-items:center;justify-content:space-between}.shh b{font-size:19px;font-weight:900}
+.en{font-family:var(--ui);font-size:13.5px;line-height:1.55;color:#292524}
+.en h4{margin:12px 0 2px;font-size:11.5px;color:#57534E;text-transform:uppercase;letter-spacing:.06em}
+.en p{margin:0}.en table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:4px}.en th,.en td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}.en th{background:#F5F5F4}
+.tw{overflow-x:auto}
+/* notification + toast */
+#notif{position:absolute;left:10px;right:10px;top:10px;z-index:50;transform:translateY(-140%);transition:transform .45s cubic-bezier(.2,1.3,.4,1)}
+#notif.show{transform:none}
+.nbox{background:#ffffffee;backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:22px;box-shadow:0 18px 36px #1c191733;padding:12px;display:flex;flex-direction:column;gap:8px;font-family:var(--ui)}
+.nbox .h{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut)}.nbox .h i{width:20px;height:20px;border-radius:6px;background:var(--green);display:inline-block}
+.nbox b{font-family:var(--font);font-size:16px;font-weight:900}.nbox p{margin:0;font-family:var(--font);font-size:14px;color:#44403C}
+.nbox .a{display:flex;gap:8px}.nbox .a button{flex:1;border:0;border-radius:14px;padding:10px;font-weight:900;font-family:var(--font)}
+#toast{position:absolute;left:14px;right:14px;bottom:24px;background:var(--ink);color:#fff;font-size:14.5px;font-weight:700;padding:12px 14px;border-radius:16px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:55;line-height:1.5}
+#toast.show{opacity:1;transform:none}
+/* keyframes — the approved schedule-day set, plus stampin and sheen */
+@keyframes pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes pop3{0%{transform:scale(.9) rotate(-2deg)}60%{transform:scale(1.06) rotate(1deg)}100%{transform:none}}
+@keyframes askin{0%{transform:scale(.92) translateY(30px);opacity:.3}100%{transform:none;opacity:1}}
+@keyframes pnew{0%{transform:scale(.94);opacity:0}100%{transform:none;opacity:1}}
+@keyframes stepin{to{opacity:1;transform:none}}
+@keyframes hpin{0%{transform:translateY(40px);opacity:0}100%{transform:none;opacity:1}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}
+@keyframes burst{0%{transform:scale(.3);opacity:1}100%{transform:scale(2.4);opacity:0}}
+@keyframes glowy{0%,100%{box-shadow:0 14px 28px -12px rgba(4,120,87,.8),0 0 0 0 rgba(16,185,129,.5)}50%{box-shadow:0 14px 28px -12px rgba(4,120,87,.8),0 0 0 14px rgba(16,185,129,0)}}
+@keyframes ring{0%{transform:scale(.9);opacity:1}100%{transform:scale(1.4);opacity:0}}
+@keyframes shinev{0%{background-position:0 0}100%{background-position:0 200%}}
+@keyframes conf{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+@keyframes wv{50%{height:26px}}
+@keyframes stampin{0%{transform:scale(1.25) rotate(-3deg);opacity:0}60%{transform:scale(.97) rotate(.5deg);opacity:1}100%{transform:none}}
+@keyframes sheen{0%,60%{background-position:150% 0}100%{background-position:-60% 0}}
+/* founder panel */
+.panel{width:430px;max-width:100%;font-family:var(--ui);color:#1f2d26;display:flex;flex-direction:column;gap:12px}
+.panel .tagline{display:inline-block;background:var(--ink);color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;width:fit-content}
+.panel h2{font-size:21px;margin:0;line-height:1.3;text-wrap:balance}
+.panel p{margin:0;font-size:14px;line-height:1.55;color:#3b4a42}
+.pbox{background:#fff;border:1px solid #dbe1d7;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.pbox h3{margin:0;font-size:14px}
+.jumps{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.jumps button{text-align:left;border:1px solid #dbe1d7;background:#fafbf8;border-radius:10px;padding:7px 9px;font-size:12.5px;font-weight:600;display:flex;gap:6px;align-items:center;font-family:var(--font)}
+.jumps button.cur{border-color:var(--green);background:var(--green-50)}
+.jumps em{font-style:normal;width:8px;height:8px;border-radius:50%;background:#d1d5db;flex:none}.jumps em.ok{background:#10b981}.jumps em.ch{background:#f59e0b}
+.verd{display:flex;gap:8px}.verd button{flex:1;border:1.5px solid #dbe1d7;background:#fff;border-radius:10px;padding:8px;font-weight:700;font-size:13px}
+.verd button.on.ok{background:var(--green);border-color:var(--green);color:#fff}.verd button.on.ch{background:#b45309;border-color:#b45309;color:#fff}
+.panel textarea{width:100%;min-height:74px;border:1px solid #cfd6cb;border-radius:10px;padding:8px;font:14px/1.5 var(--font);resize:vertical}
+.panel .btn{font-family:var(--ui)}
+.savel{font-size:12.5px;color:#5b6b62}
+.demo{display:flex;gap:6px;flex-wrap:wrap}.demo button{border:1px solid #cfd6cb;background:#fff;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:600}
+.facts{margin:0;padding-left:18px;font-size:13px;line-height:1.55;color:#33463b}.facts li{margin:3px 0}
+@media (max-width:900px){
+  .wrap{flex-direction:column;align-items:stretch;padding-block:0;gap:0;padding-left:0;padding-right:0;height:100%}
+  .devbar{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-left,0px));background:var(--ink);color:#fff;font:600 13px var(--ui);flex:none}
+  .devbar button{margin-left:auto;border:0;background:#ffffff22;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700}
+  .phone{width:100%;height:auto;flex:1;border-radius:0;border:0;box-shadow:none}
+  .panel{position:fixed;inset:0;z-index:70;background:var(--panel);overflow-y:auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 40px;width:100%;display:none}
+  .panel.open{display:flex}
+}
+@media (min-width:901px){.panel .closep{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.vp .steps li,.vp .plansteps li{opacity:1;transform:none}}
+/* flashcard: question on top, answer controls at the bottom near the thumb */
+.flash>.vin{margin-top:auto}
+.flash>.vin+.minor{margin-top:0}
+.flash .fq+.hint{margin-top:2px}
+/* scrolling pages (not decks): cards keep their natural height */
+.body>*{flex-shrink:0}
+.body .cardx{flex:none;overflow:visible;min-height:auto}
+</style>
+<div class="wrap">
+  <div class="devbar"><span>प्रयोग साथी · नमुना v3, खरा ॲप नाही</span><button id="openPanel" type="button">टिपणी व पानं</button></div>
+  <div class="phone"><div id="screen"></div><div id="notif"></div><div id="toast"></div></div>
+  <aside class="panel" id="panel"></aside>
+</div>
+<script>
+(()=>{
+/* ---------- content: three example ideas from different domains (scripted examples, not agronomic advice) ---------- */
+/* question: id, g = 'u' (understanding) | 'e' (evaluation), q = short farmer question, dim = what it resolves (shown under "का विचारतोय?"),
+   chips = tap answers, ex = example spoken answer, fills = later question ids this answer already answers (with the words that answer them) */
+const DOM={
+ nut:{key:'nut',label:'सोयाबीन आणि द्राक्ष',crop:'g',plot:'p1',type:'पीक पोषण · शेतकऱ्याने बनवलेलं जैविक मिश्रण',typeEn:'Crop nutrition — farmer-made biological preparation',
+  idea:'मला असं वाटतं की सोयाबीन आंबवून द्राक्षाला दिलं, तर मण्यांचं वजन वाढेल. हा प्रयोग करून बघायचा आहे.',
+  heard:[['काय बदलणार','आंबवलेलं सोयाबीन देणार'],['काय अपेक्षित','मण्यांचं वजन वाढेल'],['कुठे','द्राक्ष · प्लॉट १']],
+  known:'सुपर सोनाका · प्लॉट १, २ एकर · ठिबक आहे · मागच्या ३० दिवसांच्या कामाच्या नोंदी',
+  title:'आंबवलेल्या सोयाबीनचा द्राक्षाच्या मण्यांच्या वजनावर परिणाम',
+  qs:[
+ {id:'o',q:'ही कल्पना कुठून आली?',hint:'‘मागच्या वर्षी केलं’ · ‘शेजाऱ्याचं पाहिलं’ · ‘नवी कल्पना’',dim:'Origin — prior experience vs a new belief',chips:['मी आधी केलंय','दुसऱ्याचं पाहिलं','नवी कल्पना'],ex:'शेजारच्या गावात एकाने केलेलं पाहिलं.'},
+ {id:'i',q:'नेमकं काय, किती आणि किती वेळा देणार?',hint:'‘२ किलो सोयाबीन, ८ दिवस आंबवून, आठवड्याला एकदा ठिबकने’',dim:'Intervention — what, dose, frequency, route',chips:[],ex:'दोन किलो सोयाबीन आठ दिवस आंबवून, आठवड्यातून एकदा ठिबकने. बाकी खत-पाणी नेहमीसारखं.',fills:{x:'बाकी खत-पाणी नेहमीसारखं'}},
+ {id:'c',q:'कोणत्या ओळींत करणार, आणि कोणत्या नेहमीसारख्या ठेवणार?',hint:'‘ओळ १ ते ४ प्रयोग, ५ ते ८ नेहमीसारख्या’',dim:'Experimental unit and comparison',chips:['तुलना ठेवणार नाही'],ex:'एक ते चार ओळींत प्रयोग, पाच ते आठ नेहमीसारख्या.',noComp:['तुलना ठेवणार नाही']},
+ {id:'b',q:'आत्ता १०० मण्यांचं वजन किती?',hint:'आकडा सांगा — किंवा ‘अजून मोजलं नाही’',dim:'Baseline',chips:['अजून मोजलं नाही','काटा नाही'],ex:'अजून मोजलं नाही, उद्या मोजेन.'},
+ {id:'m',q:'किती फरक दिसला तर ‘उपयोगी’ म्हणाल?',hint:'‘दहा टक्के जास्त’ · ‘२० ग्रॅम जास्त’',dim:'Minimum meaningful effect',chips:['थोडा फरकही','१०% पेक्षा जास्त','माहीत नाही'],ex:'दहा टक्क्यांपेक्षा जास्त वाढलं तर.'},
+ {id:'f',q:'फरक दिसला नाही, किंवा पानं बिघडली — तर काय कराल?',hint:'एका वाक्यात',dim:'Falsification and stop rule',chips:[],ex:'फरक नाही दिसला तर पुढच्या वर्षी करणार नाही. पानं बिघडली तर लगेच थांबवीन.'},
+ {id:'x',q:'याच काळात पाणी, खत किंवा फवारणीत दुसरा बदल?',hint:'हो / नाही',dim:'Confounders',chips:['नाही','हो'],ex:'नाही.'},
+  ],
+  objectives:[{id:'O1',t:'मण्यांचं वजन वाढतं का?'}],
+  criteria:[{id:'C1',t:'१०० मण्यांचं वजन — प्रयोग विरुद्ध नेहमीचा भाग, सलग दोन मोजमापांत फरक'},{id:'C2',t:'चव, गोडवा आणि तडे — गुणवत्ता घटू नये'},{id:'C3',t:'खर्च — प्रति ओळ ₹'},{id:'C4',t:'पानं आणि मुळांजवळ वाईट परिणाम नसावा'}],
+  plan:[
+   {id:'r1',day:0,what:'सुरुवातीचं वजन',how:'दोन्ही भागांतून ठरलेल्या ५ वेलींवरचे १०० मणी, तोलून',unit:'ग्रॅम',ev:['meas','photo'],crit:['C1']},
+   {id:'r2',day:null,when:'प्रत्येक वेळी द्रावण दिल्यावर',what:'द्रावण दिल्याची नोंद',how:'रोजच्या कामाच्या नोंदीतून आपोआप जोडली जाईल · प्रमाण सांगा',unit:'लिटर',ev:['link'],crit:['C3'],auto:true},
+   {id:'r3',day:7,what:'वाढ आणि पानं',how:'दोन्ही भागांचे फोटो · पानांवर काही बदल?',unit:'—',ev:['photo','voice'],crit:['C4']},
+   {id:'r4',day:14,what:'वजन',how:'त्याच ५ वेलींवरचे १०० मणी, त्याच वेळी',unit:'ग्रॅम',ev:['meas','photo'],crit:['C1']},
+   {id:'r5',day:21,what:'वजन, पानं, चव',how:'१०० मणी · पानं · चव कशी वाटली',unit:'ग्रॅम',ev:['meas','photo','voice'],crit:['C1','C2','C4']},
+   {id:'r6',day:null,when:'काढणीच्या वेळी',what:'उत्पादन आणि दर्जा',how:'दोन्ही भागांचं उत्पादन प्रति ओळ',unit:'किलो',ev:['meas','voice'],crit:['C1','C2','C3']},
+  ],
+  obs:{
+   0:{said:'दोन्ही भागांतून शंभर-शंभर मणी तोलले. प्रयोगाच्या ओळीत तीनशे बारा ग्रॅम, नेहमीच्या ओळीत तीनशे आठ ग्रॅम.',meas:[['प्रयोगाचा भाग · १०० मणी','३१२ ग्रॅम'],['नेहमीचा भाग · १०० मणी','३०८ ग्रॅम']],out:'base',sathi:'सुरुवातीचं वजन दोन्ही भागांत जवळपास सारखं आहे. पुढच्या तुलनेसाठी ही नोंद आधार ठरेल.'},
+   7:{said:'प्रयोगाच्या ओळीत मणी थोडे मोठे वाटतायत, पण नक्की सांगता येत नाही. पानं ठीक आहेत. दोन्हीचे फोटो काढले.',meas:[],seen:'मणी थोडे मोठे वाटतात · पानं ठीक',out:'maybe',by:'रामू (मुकादम)',sathi:'हा फरक डोळ्यांनी दिसलेला आहे, मोजलेला नाही. दिवस १४ चं वजन तो पक्का करेल किंवा खोडेल.'},
+   14:{said:'आज प्रयोगाच्या ओळीत शंभर मण्यांचं वजन तीनशे अठ्ठेचाळीस ग्रॅम आलं.',meas:[['प्रयोगाचा भाग · १०० मणी','३४८ ग्रॅम']],out:'maybe',
+     follow:{q:'नेहमीच्या भागाचं वजन किती आलं?',why:'निकष C1 साठी दोन्ही भागांचं वजन लागतं.',chips:['मोजलं नाही'],ex:'नेहमीच्या भागात तीनशे एकतीस ग्रॅम.',add:['नेहमीचा भाग · १०० मणी','३३१ ग्रॅम'],out:'up'},
+     sathi:'प्रयोगाच्या भागात १०० मण्यांचं वजन १७ ग्रॅम जास्त आहे (सुमारे ५%). तुम्ही ठरवलेला उंबरठा १०% आहे. दोन्ही भाग एकाच प्लॉटमधल्या चार-चार ओळी आहेत, त्यामुळे ओळीनुसार पाणी आणि उन्हाचा फरकही असू शकतो.'},
+   21:{said:'आज वजन केलं. प्रयोगाच्या ओळीत तीनशे पासष्ट, नेहमीच्या ओळीत तीनशे पन्नास ग्रॅम. पानं ठीक, चव सारखीच वाटली.',meas:[['प्रयोगाचा भाग · १०० मणी','३६५ ग्रॅम'],['नेहमीचा भाग · १०० मणी','३५० ग्रॅम']],seen:'पानं ठीक · चव सारखी',out:'up',sathi:'या वेळीही १५ ग्रॅम (सुमारे ४%) जास्त. दोन मोजमापांत कल एकसारखा आहे, पण तुम्ही ठरवलेल्या १०% पेक्षा कमी.'},
+  },
+  science:'सोयाबीनमध्ये प्रथिने असतात, जी नत्राचा एक स्रोत आहेत. आंबवलेल्या सोयाबीनचा द्राक्षाच्या मण्यांच्या वजनावर नेमका काय परिणाम होतो, हे उपलब्ध माहितीवरून निश्चित सांगता येत नाही.',
+  watch:'मण्यांचं वजन व आकार · दोन्ही भागांतला फरक · पानांवर किंवा मुळांजवळ अनपेक्षित बदल (वास, बुरशी, पिवळेपणा)',
+  newObj:{said:'मण्यांचा गोडवा पण वाढतो का, ते बघायचं आहे.',kind:'same',why:'पद्धत तीच राहते; फक्त एक नवीन मोजमाप (गोडवा) वाढतं.',t:'गोडवा वाढतो का?',crit:'C5 · गोडवा — ब्रिक्स मीटर असल्यास आकडा, नसल्यास चव'},
+  end:'प्रयोगाच्या ओळीत मणी थोडे जड झाले. पण दहा टक्के फरक नाही आला, म्हणून पुढच्या वर्षी दुसऱ्या प्लॉटवर परत करून बघेन.',
+  logSay:'आज चार ओळींना आंबवलेल्या सोयाबीनचं पाणी ठिबकमधून दिलं. मण्यांचं वजन वाढतं का ते बघायचं आहे.',logRow:'खत / इतर · आंबवलेल्या सोयाबीनचं पाणी · ४ ओळी · ठिबकमधून · प्रमाण सांगितलं नाही',
+ },
+ irr:{key:'irr',label:'पहाटे ठिबक',crop:'d',plot:'p3',type:'पाणी व्यवस्थापन · ठिबकची वेळ',typeEn:'Irrigation management — drip scheduling',
+  idea:'दुपारऐवजी पहाटे ठिबक चालवलं, तर पाणी कमी लागेल आणि डाळिंबाची वाढ तशीच राहील, असं मला वाटतं.',
+  heard:[['काय बदलणार','ठिबकची वेळ — दुपारऐवजी पहाटे'],['काय अपेक्षित','पाणी कमी लागेल, वाढ तशीच'],['कुठे','डाळिंब · प्लॉट ३']],
+  known:'भगवा · प्लॉट ३, १.५ एकर · दोन व्हॉल्व्ह · मोटर ५ HP · मागच्या पाणी देण्याच्या नोंदी',
+  title:'ठिबकची वेळ (पहाटे विरुद्ध दुपारी) आणि डाळिंबाचा पाणीवापर',
+  qs:[
+ {id:'o',q:'ही कल्पना कुठून आली?',hint:'‘स्वतःचा अनुभव’ · ‘कोणी सांगितलं’',dim:'Origin',chips:['स्वतःचा अनुभव','कोणी सांगितलं','वाचलं / पाहिलं'],ex:'कृषी सहायकाने सांगितलं.'},
+ {id:'i',q:'आत्ता ठिबक कधी आणि किती वेळ, आणि पुढे कधी?',hint:'‘आत्ता दुपारी १२ ते २, पुढे पहाटे ५ ते ७’',dim:'Standard practice vs intervention (timing, duration)',chips:[],ex:'आत्ता दुपारी बारा ते दोन; पुढे पहाटे पाच ते सात, तेवढाच वेळ. खत-फवारणी नेहमीसारखी.',fills:{x:'खत-फवारणी नेहमीसारखी'}},
+ {id:'c',q:'कोणता व्हॉल्व्ह नवीन वेळेवर, कोणता जुन्या?',hint:'‘व्हॉल्व्ह १ पहाटे, व्हॉल्व्ह २ दुपारीच’',dim:'Experimental unit and comparison',chips:['दोन्ही बदलणार'],ex:'व्हॉल्व्ह एक पहाटे, व्हॉल्व्ह दोन दुपारीच.',noComp:['दोन्ही बदलणार']},
+ {id:'b',q:'पाणी कसं मोजणार?',hint:'मीटर · मोटरचे तास',dim:'Measurement method',chips:['पाण्याचा मीटर','मोटरचे तास','मोजता येत नाही'],ex:'पाण्याचा मीटर आहे.'},
+ {id:'m',q:'किती पाणी वाचलं तर ‘उपयोगी’ म्हणाल?',hint:'‘पाव भाग’ · ‘दिवसाला ५०० लिटर’',dim:'Minimum meaningful effect',chips:['थोडं जरी','पाव भाग','माहीत नाही'],ex:'पाव भाग वाचलं तर.'},
+ {id:'f',q:'झाडाला ताण आला तर कसं ओळखाल, आणि मग काय कराल?',hint:'एका वाक्यात',dim:'Adverse effect, falsification, stop rule',chips:[],ex:'दुपारी पानं मान टाकली तर परत दुपारची वेळ ठेवीन.'},
+ {id:'x',q:'याच काळात खत किंवा फवारणीत बदल?',hint:'हो / नाही',dim:'Confounders',chips:['नाही','हो'],ex:'नाही.'},
+  ],
+  objectives:[{id:'O1',t:'पहाटे ठिबक चालवल्याने पाणी कमी लागतं का?'},{id:'O2',t:'वाढ तशीच राहते का?'}],
+  criteria:[{id:'C1',t:'पाणी — लिटर प्रति आठवडा, पहाटेचा विरुद्ध दुपारचा व्हॉल्व्ह'},{id:'C2',t:'मातीतील ओल — दोन्ही व्हॉल्व्हमध्ये सारखी'},{id:'C3',t:'वाढ — नवीन फूट आणि १० खुणा केलेल्या फळांचा आकार कमी होऊ नये'},{id:'C4',t:'उत्पादन — प्रति झाड किलो'}],
+  plan:[
+   {id:'r1',day:0,what:'सुरुवातीचं मीटर आणि झाडं',how:'दोन्ही व्हॉल्व्हचं मीटर रीडिंग · प्रत्येकी ५ झाडांना खूण, फोटो',unit:'लिटर',ev:['meas','photo'],crit:['C1','C3']},
+   {id:'r2',day:7,what:'आठवड्याचं पाणी आणि ओल',how:'मीटर रीडिंग · दोन्हीकडे खुरप्याने ओल',unit:'लिटर',ev:['meas','voice'],crit:['C1','C2']},
+   {id:'r3',day:14,what:'पाणी, ओल, नवीन फूट',how:'मीटर · ओल · खुणेच्या झाडांचे फोटो',unit:'लिटर',ev:['meas','photo','voice'],crit:['C1','C2','C3']},
+   {id:'r4',day:28,what:'फळाचा आकार',how:'प्रत्येकी १० खुणेची फळं, दोऱ्याने घेर',unit:'सेमी',ev:['meas'],crit:['C3']},
+   {id:'r5',day:null,when:'काढणीच्या वेळी',what:'उत्पादन',how:'खुणेच्या झाडांचं उत्पादन',unit:'किलो',ev:['meas'],crit:['C4']},
+  ],
+  obs:{
+   0:{said:'आज दोन्ही व्हॉल्व्हचं मीटर लिहून घेतलं, आणि दोन्हीकडे पाच-पाच झाडांना खूण केली.',meas:[['पहाटेचा व्हॉल्व्ह · मीटर','१२,४१०'],['दुपारचा व्हॉल्व्ह · मीटर','८,९२०']],out:'base',sathi:'सुरुवातीचे आकडे नोंदले. पुढचे पाणी याच आकड्यांपासून मोजलं जाईल.'},
+   7:{said:'या आठवड्यात पहाटेच्या व्हॉल्व्हला चार हजार दोनशे लिटर, दुपारच्या व्हॉल्व्हला पाच हजार शंभर लिटर गेलं. ओल दोन्हीकडे सारखी वाटली.',meas:[['पहाटेचा व्हॉल्व्ह · आठवडा','४,२०० लिटर'],['दुपारचा व्हॉल्व्ह · आठवडा','५,१०० लिटर']],seen:'ओल दोन्हीकडे सारखी',out:'up',sathi:'या आठवड्यात पहाटेच्या भागात ९०० लिटर (सुमारे १८%) कमी गेलं. हा एका आठवड्याचा आकडा आहे; ढगाळ हवा असेल तर बाष्पीभवनही कमी असतं. पुढचे आठवडे कल ठरवतील.'},
+  },
+  science:'दुपारी ऊन आणि वारा जास्त असल्याने ठिबकचं काही पाणी बाष्पीभवनाने जाऊ शकतं, असं सामान्यपणे मानलं जातं. तुमच्या प्लॉटमध्ये किती फरक पडतो, ते तुमच्या मीटरचे आकडेच सांगतील.',
+  watch:'आठवड्याचं पाणी दोन्ही व्हॉल्व्हचं · मातीतील ओल · दुपारी पानं मान टाकतात का · फळाचा आकार',
+  newObj:{said:'मोटरचं वीजबिलपण कमी होतं का, ते बघायचं आहे.',kind:'same',why:'तीच तुलना; फक्त एक नवीन मोजमाप (मोटरचे तास / वीज) वाढतं.',t:'वीज खर्च कमी होतो का?',crit:'C5 · मोटरचे तास किंवा वीजबिल'},
+  end:'पहाटे पाणी कमी लागलं आणि झाडांची वाढ सारखी दिसली. पुढे पूर्ण प्लॉट पहाटे चालवणार.',
+  logSay:'आज पहाटे पाच ते सात दुसरा व्हॉल्व्ह चालवला. पाणी कमी लागतं का ते बघायचं आहे.',logRow:'पाणी दिलं · व्हॉल्व्ह २ · पहाटे ५ ते ७ · २ तास',
+ },
+ mac:{key:'mac',label:'छाटणीची बॅटरी कात्री',crop:'g',plot:'p2',type:'यंत्र · कामाचा वेळ आणि सुरक्षा',typeEn:'Machinery innovation — labour efficiency and safety',
+  idea:'छाटणीसाठी मी बॅटरीवर चालणारी कात्री बनवली आहे. यामुळे मजुरांचा वेळ अर्धा होईल, असं मला वाटतं.',
+  heard:[['काय बदलणार','हाताच्या कात्रीऐवजी बॅटरी कात्री'],['काय अपेक्षित','छाटणीचा वेळ अर्धा'],['कुठे','द्राक्ष · प्लॉट २']],
+  known:'प्लॉट २, १ एकर · मागच्या हंगामातील छाटणीच्या कामाच्या नोंदी (मजूर, दिवस)',
+  title:'शेतकऱ्याने बनवलेली बॅटरी कात्री: छाटणीचा वेळ, गुणवत्ता आणि सुरक्षा',
+  qs:[
+ {id:'o',q:'कात्री कशापासून बनवली — मोटर, बॅटरी, खर्च?',hint:'‘ड्रिलची मोटर, १२ व्होल्ट, २८०० रुपये’',dim:'Design and build cost — reproducibility',chips:[],ex:'जुन्या ड्रिलची मोटर, बारा व्होल्टची बॅटरी. सगळं मिळून अठ्ठावीसशे रुपये.'},
+ {id:'i',q:'एक मजूर हाताने तासाला किती वेली करतो?',hint:'आकडा सांगा',dim:'Standard practice rate (baseline)',chips:['माहीत नाही'],ex:'तासाला पंधरा वेली.'},
+ {id:'c',q:'तुलना कशी — तोच मजूर, अर्धा दिवस हात, अर्धा कात्री?',hint:'हो — किंवा तुमचा मार्ग सांगा',dim:'Comparison and counterbalancing',chips:['हो, असंच','तुलना नाही'],ex:'हो, रामूला अर्धा दिवस हाताने, अर्धा कात्रीने.',noComp:['तुलना नाही']},
+ {id:'b',q:'इजा होऊ नये म्हणून काय सोय आहे?',hint:'‘बटण सोडलं की बंद’',dim:'Safety',chips:['लॉक आहे','काही नाही'],ex:'बटण सोडलं की बंद होते.'},
+ {id:'m',q:'किती वेळ वाचला तर ‘उपयोगी’ म्हणाल?',hint:'‘पाव भाग’ · ‘अर्धा’',dim:'Minimum meaningful effect',chips:['पाव भाग','अर्धा','माहीत नाही'],ex:'पाव भाग वाचला तरी चालेल.'},
+ {id:'f',q:'कात्री अडकली किंवा हात दुखला — तर काय कराल?',hint:'एका वाक्यात',dim:'Adverse effect and decision rule',chips:[],ex:'कात्रीत बदल करून परत बघेन; हात दुखला तर वापर थांबवीन.'},
+ {id:'x',q:'कात्री किती वेळ चालते, एका चार्जवर?',hint:'तास',dim:'Reliability',chips:['दोन तास','चार तास','माहीत नाही'],ex:'सुमारे चार तास.'},
+  ],
+  objectives:[{id:'O1',t:'कात्रीने छाटणीचा वेळ कमी होतो का?'},{id:'O2',t:'गुणवत्ता आणि सुरक्षा टिकते का?'}],
+  criteria:[{id:'C1',t:'वेग — वेली प्रति तास, तोच मजूर, हाताने विरुद्ध कात्रीने'},{id:'C2',t:'गुणवत्ता — २० वेलींत योग्य डोळे राखले'},{id:'C3',t:'सुरक्षा — इजा किंवा जवळपास इजा'},{id:'C4',t:'खर्च आणि बिघाड — बनवण्याचा खर्च, दिवसाचे बिघाड'}],
+  plan:[
+   {id:'r1',day:0,what:'कात्रीची माहिती',how:'बनवण्याचा खर्च · बॅटरी किती तास चालली · फोटो',unit:'₹ · तास',ev:['meas','photo'],crit:['C4']},
+   {id:'r2',day:1,what:'पहिला तुलना दिवस',how:'सकाळी हाताने ३ तास, दुपारी कात्रीने ३ तास · वेली मोजा',unit:'वेली',ev:['meas','voice'],crit:['C1','C3','C4']},
+   {id:'r3',day:2,what:'उलट क्रम',how:'सकाळी कात्री, दुपारी हात · वेली मोजा',unit:'वेली',ev:['meas','voice'],crit:['C1','C3']},
+   {id:'r4',day:3,what:'गुणवत्ता तपासणी',how:'प्रत्येक पद्धतीच्या २० वेली, योग्य डोळे',unit:'वेली',ev:['meas','photo'],crit:['C2']},
+   {id:'r5',day:null,when:'छाटणी संपल्यावर',what:'हंगामाचा हिशोब',how:'एकूण दिवस · बिघाड · इजा · खर्च',unit:'दिवस',ev:['meas','voice'],crit:['C1','C3','C4']},
+  ],
+  obs:{
+   0:{said:'कात्री बनवायला दोन हजार आठशे रुपये लागले. बॅटरी चार तास चालली.',meas:[['बनवण्याचा खर्च','₹२,८००'],['एका चार्जवर','४ तास']],out:'base',sathi:'यंत्राची माहिती नोंदली. पुढचे वेळ आणि बिघाड याच यंत्राशी जोडले जातील.'},
+   1:{said:'आज रामूने सकाळी हाताने तीन तासांत पंचेचाळीस वेली, दुपारी कात्रीने तीन तासांत सत्तर वेली केल्या. कात्री एकदा अडकली.',meas:[['हाताने · ३ तास','४५ वेली'],['कात्रीने · ३ तास','७० वेली']],seen:'कात्री एकदा अडकली',out:'up',by:'रामू (मुकादम)',sathi:'या दिवशी कात्रीने २५ वेली जास्त झाल्या. पण सकाळ-दुपार थकवा आणि वेलींच्या जाडीत फरक असू शकतो; उद्या क्रम उलटा केल्यास तुलना जास्त विश्वासार्ह होईल.'},
+  },
+  science:'हाताच्या कात्रीत ताकद हाताची लागते; यांत्रिक कात्रीत ती मोटर देते, त्यामुळे वेग वाढू शकतो. पण वेलींची जाडी, मजुराचा सराव आणि बॅटरी यांचा वेगावर परिणाम होतो.',
+  watch:'वेली प्रति तास · छाटणीची गुणवत्ता · बिघाड · हाताला त्रास किंवा इजा',
+  newObj:{said:'या कात्रीने खोडाला जखम कमी होते का, ते पण बघायचं आहे.',kind:'new',why:'हा वेगळा प्रश्न आहे (वेलीचं आरोग्य); त्याला वेगळं मोजमाप आणि जास्त वेळ लागेल.',t:'खोडाला जखम कमी होते का?',crit:'वेगळा प्रयोग म्हणून'},
+  end:'कात्रीने वेळ सुमारे पाव भाग वाचला, पण दिवसातून एक-दोनदा अडकते. अडकणं दूर करून पुढच्या हंगामात परत बघेन.',
+  logSay:'आज रामूने दुपारी बॅटरी कात्रीने सत्तर वेलींची छाटणी केली. वेळ किती वाचतो ते बघतोय.',logRow:'छाटणी · रामू · ७० वेली · बॅटरी कात्री',
+ },
+};
+const OUT={base:'सुरुवातीची नोंद',up:'फरक दिसतो',same:'फरक नाही',down:'कमी झालं',odd:'अनपेक्षित बदल',maybe:'अजून सांगता येत नाही'};
+const READY=['कल्पना नोंदली','शोधक निरीक्षण','तुलनात्मक अभ्यास','रचनाबद्ध चाचणी','तज्ज्ञ तपासणीसाठी तयार'];
+const READY_EN=['Idea documented','Exploratory investigation','Comparative investigation','Structured trial','Ready for expert review'];
+const EVI={meas:'मोजमाप',photo:'फोटो',voice:'बोलून',link:'कामाची नोंद'};
+
+/* ---------- icons (Lucide, the app's set) ---------- */
+const P={
+ mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+ kb:'<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 17h8"/><path d="M10 13h4"/>',
+ clip:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+ sprout:'<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
+ back:'<path d="m15 18-6-6 6-6"/>',x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',check:'<path d="M20 6 9 17l-5-5"/>',
+ cam:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+ plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',help:'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+ pencil:'<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+ trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+ lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+ alert:'<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',bag:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+ rupee:'<path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>',flask:'<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+ cal:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',book:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+ target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',flag:'<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+ down:'<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',chev:'<path d="m6 9 6 6 6-6"/>',arrow:'<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+ scale:'<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+};
+const I=(k,s=20,sw=2)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k]}</svg>`;
+const md=n=>String(n).replace(/\d/g,d=>'०१२३४५६७८९'[d]);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const TAGS={said:'तुम्ही सांगितलं',sathi:'साथीने मांडलं',unk:'माहीत नाही',meas:'मोजलेलं',est:'अंदाज · मोजलेलं नाही',auto:'आधीच्या उत्तरातून',kb:'लिहिलेलं',sample:'नमुना नोंद'};
+const tag=(k,t)=>`<span class="tag ${({sathi:'ai',meas:'ms'})[k]||k}">${t||TAGS[k]}</span>`;
+const PHOTO=(v)=>{let c='';for(let i=0;i<14;i++){const x=20+(i%4)*7+((i>>2)%2)*3,y=10+Math.floor(i/4)*7;c+=`<circle cx="${x}" cy="${y}" r="4.2" fill="${v?'#4d7c3a':'#5b8a44'}"/>`}return `<span class="photo" style="background-image:url('data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48"><rect width="64" height="48" fill="#cfe0c3"/><path d="M32 2v8" stroke="#6b4f2a" stroke-width="2"/>${c}</svg>`)}')" role="img" aria-label="फोटो"></span>`};
+const CROPS=[{id:'g',mr:'द्राक्ष',sub:'सुपर सोनाका',plots:[['p1','प्लॉट १','२ एकर'],['p2','प्लॉट २','१ एकर']]},{id:'d',mr:'डाळिंब',sub:'भगवा',plots:[['p3','प्लॉट ३','१.५ एकर']]}];
+const plotName=p=>{for(const c of CROPS)for(const [id,n] of c.plots)if(id===p)return `${c.mr} · ${n}`;return ''};
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* why each question is asked, in the farmer's words */
+const WHY={nut:{o:'अंदाज कुठून आला ते कळलं, की प्रयोग नीट मांडता येतो.',i:'नेमका बदल आणि प्रमाण लिहिलं, तरच तोच प्रयोग पुन्हा करता येतो.',c:'तुलनेशिवाय फरक प्रयोगामुळे की हवामानामुळे, ते कळत नाही.',b:'सुरुवात माहीत असली, तरच नंतरचा फरक मोजता येतो.',m:'किती फरक महत्त्वाचा, ते आधी ठरवलं तर निकाल पाहून मत बदलत नाही.',f:'अंदाज चुकीचा ठरला तर काय, हे ठरवलं की प्रयोग प्रामाणिक राहतो.',x:'एकाच वेळी दोन बदल झाले, तर फरक कशामुळे ते कळत नाही.'},
+ irr:{o:'अंदाज कुठून आला ते कळलं, की प्रयोग नीट मांडता येतो.',i:'आधीची आणि नवी पद्धत दोन्ही कळल्या, तरच तुलना होते.',c:'एक व्हॉल्व्ह जुन्या वेळेवर ठेवला, तर फरक हवामानामुळे नाही हे कळतं.',b:'मोजल्याशिवाय पाणी वाचलं हे सांगता येत नाही.',m:'किती बचत महत्त्वाची, ते आधी ठरवलं तर निकाल स्पष्ट होतो.',f:'झाडाला त्रास झाला तर काय, हे ठरवलं की पीक सुरक्षित राहतं.',x:'एकाच वेळी दोन बदल झाले, तर फरक कशामुळे ते कळत नाही.'},
+ mac:{o:'रचना लिहून ठेवली, तर दुसरा कोणीही ही कात्री बनवू शकेल.',i:'हाताचा वेग माहीत असला, तरच कात्रीचा फायदा मोजता येतो.',c:'तोच माणूस दोन्ही पद्धती वापरेल, तर फरक कात्रीमुळे आहे हे कळतं.',b:'यंत्र वापरणाऱ्याची सुरक्षा पहिली.',m:'किती वेळ वाचणं महत्त्वाचं, ते आधी ठरवलं तर निकाल स्पष्ट होतो.',f:'बिघाड आणि त्रास नोंदवले, तर खरा फायदा कळतो.',x:'दिवसभर चालते का, हे पाहिल्याशिवाय कात्री उपयोगी आहे का ते कळत नाही.'}};
+
+/* ---------- state ---------- */
+const SAMPLE_EXP={id:'s1',no:'०२',title:'मल्चिंगचा जमिनीतील ओलाव्यावर परिणाम',plot:'p2',status:'done',sample:true,obsCount:9,outcome:'फरक दिसतो'};
+let S;
+function fresh(){return{scr:'home',stack:[],crop:null,plot:null,mode:'exp',today:0,dom:'nut',c:null,mic:null,kb:null,exp:null,exps:[SAMPLE_EXP],reminders:true,linkCtx:false,notif:null,ov:null,editPlan:false,logLinked:'',logText:null,whyOpen:null,sheet:null,seen:{},go:null}}
+S=fresh();
+const D=()=>DOM[S.dom];
+const ans=id=>S.c&&S.c.answers[id];
+const said=id=>{const a=ans(id);return a&&a.k!=='unknown'&&a.k!=='skip'?a.t:null};
+function hasComp(){const q=D().qs.find(x=>x.id==='c'),a=ans('c');if(!a||a.k==='unknown'||a.k==='skip')return false;return !(q.noComp||[]).includes(a.t)}
+const asked=()=>D().qs.filter(q=>!(S.c.answers[q.id]&&S.c.answers[q.id].k==='auto'));
+function curQ(){if(!S.c)return null;if(S.c.edit)return D().qs.find(q=>q.id===S.c.edit);return D().qs.find(q=>!S.c.answers[q.id])||null}
+
+/* ---------- shell ---------- */
+function page({title,sub,back=true,body,foot='',nav=false,top=true,pre=''}){
+ return `${pre}${top?topbar(title,sub,back):''}<div class="body" id="scrollbody">${body}</div>${foot?`<div class="foot">${foot}</div>`:''}${nav?navBar():''}`}
+const topbar=(title,sub,back=true,close)=>`<div class="top">${back?`<button class="iconbtn" data-act="${close?'ovClose':'back'}" aria-label="${close?'बंद':'मागे'}">${I(close?'x':'back')}</button>`:''}<div style="min-width:0"><h1>${title}</h1>${sub?`<small>${sub}</small>`:''}</div></div>`;
+const navBar=()=>`<div class="nav"><span>${I('alert',22)}लक्ष द्या</span><span>${I('bag',22)}खरेदी</span><span class="mid"><i>${I('cal',24)}</i>शेड्यूल</span><span>${I('rupee',22)}उत्पन्न</span><span>${I('flask',22)}तपासण्या</span></div>`;
+const face=(big)=>`<div class="face ${big?'big':''}">सा</div>`;
+function go(scr,push=true){if(push&&S.scr!==scr)S.stack.push(S.scr);S.scr=scr;S.mic=null;S.kb=null;S.seen={};render();const b=$('scrollbody');if(b)b.scrollTop=0;const st=$('story');if(st)st.scrollTop=0}
+function back(){const p=S.stack.pop();S.mic=null;S.kb=null;S.scr=p||'home';S.seen={};render()}
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),3400)}
+function confetti(){if(RM)return;const box=document.createElement('div');box.className='conf';const cols=['#10B981','#F59E0B','#1448E6','#EC4899','#047857','#FBBF24'];for(let i=0;i<34;i++){const e=document.createElement('i');const a=Math.random()*Math.PI*2,d=120+Math.random()*220;e.style.left='50%';e.style.top='42%';e.style.background=cols[i%cols.length];e.style.setProperty('--dx',Math.cos(a)*d+'px');e.style.setProperty('--dy',(Math.sin(a)*d-80)+'px');e.style.setProperty('--r',(Math.random()*720-360)+'deg');e.style.animationDelay=(Math.random()*.15)+'s';box.appendChild(e)}document.querySelector('.phone').appendChild(box);setTimeout(()=>box.remove(),1600)}
+function burstAt(el){if(RM||!el)return;const b=document.createElement('div');b.className='burst';b.innerHTML='<i></i>';el.appendChild(b);setTimeout(()=>b.remove(),700)}
+
+/* ---------- the voice-first input: one big glowing mic, keyboard beside it, big answer tiles ---------- */
+function vin(id,{chips=[],sel,label='बोलून सांगा',sub='',minor=true}={}){
+ const on=S.mic===id,kb=S.kb===id;
+ return `<div class="vin">
+  ${chips.length?`<div class="tiles ${chips.length===1?'one':''}">${chips.map(c=>`<button class="tile ${sel===c?'on':''}" data-act="vChip" data-id="${id}" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:''}
+  ${kb?`<div class="kbbox"><textarea id="kb-${id}" class="kbin" rows="3" placeholder="इथे लिहा…" aria-label="लिहून सांगा"></textarea><div class="row"><button class="btn sec sm" data-act="kbCancel">रद्द</button><button class="btn pri sm" data-act="kbSave" data-id="${id}">हे ठेवा</button></div></div>`
+  :`<div class="micstage ${on?'on':''}">
+     <button class="vbig ${on?'on':''}" data-act="${on?'vStop':'vStart'}" data-id="${id}" aria-label="${on?'थांबा':label}">${on?'<span class="rng"></span><span class="rng r2"></span><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>':I('mic',38,2.2)}</button>
+     <div class="miccap">${on?`<div class="wave" aria-label="ऐकतोय"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><b>ऐकतोय… झालं की थांबा</b>`:`<b>${label}</b>${sub?`<small>${sub}</small>`:''}`}</div>
+     ${on?'':`<button class="kbbtn" data-act="kbOpen" data-id="${id}" aria-label="लिहून सांगा">${I('kb',22)}<span>लिहा</span></button>`}
+   </div>`}
+ </div>`}
+
+/* ---------- the deck (approved schedule-day cards: full-height snap pages, progress rail) ---------- */
+function deck(cards,pct){return `<div class="deckwrap"><div class="story" id="story">${cards.map(c=>{const fresh=!S.seen[c.id];return `<section class="vp ${c.cls||''} ${fresh?'enter':''}" data-card="${c.id}">${c.html}</section>`}).join('')}<div class="tail"></div></div><div class="rail ${pct>=100?'full':''}"><b style="height:${Math.min(100,pct)}%"></b></div></div>`}
+const steps=(items)=>`<ol class="steps">${items.map(t=>`<li>${t}</li>`).join('')}</ol>`;
+const thinkCard=(id,list,n)=>({id,cls:'think',html:`<div class="cardx center">${face(true)}<h2>श्रम साथी समजून घेत आहे</h2><div class="tk">${list.map((s,i)=>`<div class="${i<n?'ok':''}"><i>${i<n?I('check',14,3):''}</i>${s}</div>`).join('')}</div></div>`});
+
+/* ---------- screens ---------- */
+const SCR={};
+SCR.home=()=>{const run=S.exps.filter(e=>e.status==='run').length,due=!!dueToday();
+ return page({back:false,top:false,nav:true,pre:`<div class="board">${I('sprout',26)}<div><b>पाटील मळा</b><small>पिंपळगाव बसवंत · ३ प्लॉट</small></div></div>`,body:`
+ <div class="homet">काय करायचं आहे?</div>
+ <button class="door tell" data-act="startLog"><span class="ic">${I('mic',26)}</span><span><b>झालेले काम सांगा</b><small>आज शेतात काय काम झालं ते बोलून किंवा लिहून सांगा</small></span></button>
+ <button class="door plan" data-act="noop"><span class="ic">${I('clip',24)}</span><span><b>नियोजन करा</b><small>पुढची कामे ठरवा आणि मुकादमाला सोपवा</small></span><span class="pill">३ कामे चालू</span></button>
+ <button class="door exp" data-act="startExp"><span class="ic">${I('sprout',26)}</span><span><b>शेतीतील प्रयोग</b><small>नवीन काय करून पाहत आहात?</small></span>${run?`<span class="pill">${due?'<span class="dot"></span>आज निरीक्षण':`${md(run)} चालू`}</span>`:'<span class="pill new">नवीन</span>'}</button>
+ <div class="ghostcard">हजेरी, आजचा दिवस आणि खर्चाची कार्डं इथे खाली असतात (या नमुन्यात दाखवली नाहीत).</div>`})};
+SCR.place=()=>{const c=CROPS.find(x=>x.id===S.crop),log=S.mode==='log';
+ return page({title:log?'झालेले काम सांगा':'शेतीतील प्रयोग',sub:'पीक आणि प्लॉट',body:`
+ <div class="sathi">${face()}<p>${log?'कोणत्या पिकात काम झालं?':'कोणत्या पिकात प्रयोग?'}</p></div>
+ <div class="pick">${CROPS.map(x=>`<button class="${S.crop===x.id?'on':''}" data-act="crop" data-v="${x.id}">${x.mr}<small>${x.sub}</small></button>`).join('')}</div>
+ ${c?`<div class="pick">${c.plots.map(([id,n,a])=>{const k=S.exps.filter(e=>e.plot===id).length;return `<button class="${S.plot===id?'on':''}" data-act="plot" data-v="${id}">${n}<small>${a}${!log&&k?` · ${md(k)} प्रयोग`:''}</small></button>`}).join('')}</div>`:''}`,
+ foot:`<button class="btn pri big" data-act="placeNext" ${S.plot?'':'disabled'}>पुढे</button>`})};
+SCR.list=()=>{const list=S.exps.filter(e=>e.plot===S.plot);
+ return page({title:'माझे प्रयोग',sub:plotName(S.plot),body:`${list.map(e=>`<div class="cardx xcard"><div class="erow"><span class="lbl">प्रयोग ${e.no}</span><span class="status ${e.status}">${e.status==='run'?'सुरू आहे':e.status==='done'?'पूर्ण झाला':'थांबवला'}</span></div><h3 class="xt">${e.title}</h3>${e.sample?tag('sample'):''}<small class="mut">${md(e.sample?e.obsCount:e.obs.length)} निरीक्षणे${e.outcome?` · परिणाम: ${e.outcome}`:''}</small>${e.sample?`<button class="btn sec" data-act="noop">अहवाल पहा</button>`:`<button class="btn ${e.status==='run'?'pri':'sec'}" data-act="openExp">${e.status==='run'?'उघडा':'पहा'}</button>`}</div>`).join('')}`,
+ foot:`<button class="btn sec big" data-act="newExp">${I('plus',20)} नवीन प्रयोग सांगा</button>`})};
+
+/* ---- creation deck ---- */
+function createCards(){const c=S.c,d=D(),cards=[];
+ if(c.stage==='idea')cards.push({id:'idea',cls:'hero',html:`<div class="cardx">
+   <div class="herotop">${face(true)}<span class="kick">शेतीतील प्रयोग · ${plotName(S.plot)}</span></div>
+   <h2 class="xl">तुमचा प्रयोग सांगा</h2>
+   <p class="why">काय करून पाहताय, आणि काय फरक अपेक्षित आहे — एक-दोन वाक्यांत.</p>
+   ${vin('idea',{label:'बोलून सांगा',sub:'साथी ऐकेल आणि लिहून घेईल'})}
+   <div class="examples"><span class="lbl">नमुन्यासाठी उदाहरण</span><div class="chips">${Object.values(DOM).map(x=>`<button class="chip ${S.dom===x.key?'on':''}" data-act="pickDom" data-v="${x.key}">${x.label}</button>`).join('')}</div></div></div>`});
+ else cards.push({id:'idea',html:`<div class="cardx"><span class="kick">तुमचा प्रयोग ${c.ideaKind==='kb'?tag('kb'):''}</span><blockquote class="quote">“${esc(c.idea)}”</blockquote><button class="mini" data-act="ideaRedo">${I('pencil',14)} परत सांगा</button><div class="downhint">${I('down',20)} खाली सरकवा</div></div>`});
+ if(c.stage==='think1')cards.push(thinkCard('t1',['बोलणं लिहून घेतलं','प्रयोगाचा प्रकार ओळखला','फक्त गरजेचे प्रश्न ठरवले'],c.n||1));
+ if(['q','think2','review'].includes(c.stage)){
+  cards.push({id:'got',html:`<div class="cardx">${c.own?`<div class="notice warn">नमुना: तुमच्या शब्दांवरून नवे प्रश्न बनत नाहीत; “${d.label}” चे प्रश्न दाखवले आहेत.</div>`:''}
+   <span class="kick">साथीला समजलं</span><span class="typechip">${d.type}</span>
+   <div class="flow"><div class="fbox"><small>तुम्ही बदलणार</small><b>${d.heard[0][1]}</b></div><div class="farrow">${I('arrow',24,2.6)}</div><div class="fbox g"><small>तुम्हाला अपेक्षित</small><b>${d.heard[1][1]}</b></div></div>
+   <div class="known"><small>आधीच माहीत, परत विचारणार नाही</small><b>${d.known}</b></div>
+   <div class="startq"><span>प्रयोग</span><button class="tile sm ${c.start==='now'?'on':''}" data-act="startK" data-v="now">आता करणार</button><button class="tile sm ${c.start==='started'?'on':''}" data-act="startK" data-v="started">सुरू केलाय</button></div>
+   <div class="bigcount"><b>${md(asked().length)}</b><span>छोटे प्रश्न<small>एका-एका वाक्यात उत्तर</small></span></div></div>`});
+  const cq=curQ(),list=asked(),total=list.length;
+  list.forEach((q,ix)=>{const a=c.answers[q.id];if(!a&&q!==cq)return;const active=q===cq&&c.stage==='q';
+   const fill=a&&q.fills?Object.keys(q.fills).filter(k=>c.answers[k]&&c.answers[k].k==='auto'):[];
+   cards.push({id:'q-'+q.id,cls:active?'ask':'done',html:`<div class="cardx flash">
+    <div class="fhead"><span class="qnum">प्रश्न ${md(ix+1)}<i>/${md(total)}</i></span>${a&&!active?`<span class="okmark">${I('check',16,3)}</span>`:''}</div>
+    <h2 class="fq">${q.q}</h2>
+    ${active?`<div class="hint"><b>असं सांगा</b><span>${q.hint}</span></div>`:''}
+    ${a&&!(active&&c.edit)?`<div class="stamp ${S.seen['q-'+q.id+'a']?'':'pnew'}"><small>तुमचं उत्तर ${a.k==='unknown'?tag('unk'):a.k==='kb'?tag('kb'):''}</small><b>${a.k==='skip'?'सोडला':esc(a.t)}</b></div>`:''}
+    ${fill.length?`<div class="fillnote">${I('check',14,3)} या उत्तरातून “${d.qs.find(x=>x.id===fill[0]).q}” याचंही उत्तर मिळालं — ते विचारणार नाही.</div>`:''}
+    ${active?vin('q:'+q.id,{chips:q.chips,sel:a&&a.t,label:'बोलून सांगा',sub:'एका वाक्यात पुरे'})+`<div class="minor"><button data-act="vUnk" data-id="q:${q.id}">माहीत नाही</button><button data-act="vSkip" data-id="q:${q.id}">सोडा</button><button data-act="why" data-v="${q.id}">${I('help',14)} का विचारतोय?</button></div>${S.whyOpen===q.id?`<div class="whytxt">${WHY[S.dom][q.id]}</div>`:''}`
+     :`<button class="mini" data-act="qEdit" data-v="${q.id}">${I('pencil',14)} बदला</button>`}
+   </div>`})});
+ }
+ if(c.stage==='think2')cards.push(thinkCard('t2',['उत्तरं जुळवली','निकष ठरवले','निरीक्षण योजना बनवली'],c.n||1));
+ if(c.stage==='review'){const comp=hasComp(),retro=c.start==='started';
+  cards.push({id:'r-title',cls:'reveal',html:`<div class="cardx grad">${face(true)}<span class="kick lt">तुमचा प्रयोग तयार</span><h2 class="xl lt">${d.title}</h2><span class="typechip lt">${d.type}</span><blockquote class="quote lt">“${esc(c.idea)}”</blockquote><small class="lt op">कल्पना तुमच्या नावाने · ${retro?'प्रयोग आधीच सुरू — अंदाज सुरुवातीनंतर नोंदवला':'अंदाज निकालाआधी नोंदवला'}</small><div class="downhint lt">${I('down',20)} खाली सरकवा</div></div>`});
+  cards.push({id:'r-crit',html:`<div class="cardx"><span class="kick">${I('target',16)} निकाल कसा ठरणार</span><h2>तुमच्या उत्तरांवरून ${md(d.criteria.length)} निकष</h2>${steps(d.criteria.map(x=>`<b>${x.id}</b> ${x.t}`))}
+   ${said('m')?`<div class="say"><small>उपयोगी फरक ${tag('said')}</small><b>“${esc(said('m'))}”</b></div>`:''}${said('f')?`<div class="say"><small>अंदाज चुकला तर ${tag('said')}</small><b>“${esc(said('f'))}”</b></div>`:''}</div>`});
+  cards.push({id:'r-design',html:`<div class="cardx"><span class="kick">प्रयोगाची रचना</span><h2>${comp?'तुलनात्मक अभ्यास':'शोधक निरीक्षण'}</h2>${designPic(comp)}<p class="why">${comp?'प्रयोगाचा भाग आणि नेहमीचा भाग शेजारी-शेजारी. फरक मोजता येईल; तो फक्त याच बदलामुळे आहे, हे मात्र एका जोडीवरून सिद्ध होत नाही.':'तुलनेसाठी वेगळा भाग नाही. बदल दिसेल, पण तो कशामुळे ते सांगता येणार नाही.'}</p>
+   <div class="say"><small>साथीच्या सूचना (हव्या तर) ${tag('sathi')}</small>${steps(improve())}</div></div>`});
+  cards.push({id:'r-plan',html:planCard(c.plan,true)});
+  cards.push({id:'r-tech',html:`<div class="cardx"><span class="kick">${I('book',16)} संशोधन आराखडा · तांत्रिक</span><h2>संस्थांसाठी इंग्रजीतलं रूप</h2>
+   <div class="techsum"><div><small>Design</small><b>${comp?'Comparative, non-randomised paired':'Exploratory before/after'}</b></div><div><small>Hypothesis</small><b>${esc(techT().h1)}</b></div><div><small>Unit</small><b>${esc(techT().unitShort)}</b></div><div><small>Readiness</small><b>${READY_EN[0]}</b></div></div>
+   <button class="btn sec" data-act="sheetTech">${I('book',18)} संपूर्ण आराखडा वाचा</button></div>`});
+  cards.push({id:'r-go',cls:'final',html:`<div class="cardx center"><h2>हा प्रयोग सुरू करायचा?</h2><p class="why">उत्तरं, निकष आणि योजना “आवृत्ती १” म्हणून पक्की होतील. पुढचे बदल तारखेसह वेगळे दिसतील.</p><button class="gobig" data-act="confirm">${I('check',34,3)}<span>हो, सुरू करा</span></button><button class="mini" data-act="toTop">${I('pencil',14)} वर जाऊन बदला</button></div>`});
+ }
+ return cards}
+function designPic(comp){const row=(x,col,lab,n)=>`<g>${[0,1,2,3].map(i=>`<rect x="${x+i*22}" y="22" width="12" height="78" rx="6" fill="${col}"/>${[0,1,2,3,4].map(j=>`<circle cx="${x+i*22+6}" cy="${32+j*15}" r="4" fill="#fff" opacity=".85"/>`).join('')}`).join('')}<text x="${x+40}" y="118" text-anchor="middle" font-size="12" font-weight="800" fill="#1C1917">${lab}</text></g>`;
+ return `<div class="picbox" style="background:#ECFDF5"><svg viewBox="0 0 220 128" role="img" aria-label="रचना">${row(12,'#10B981','प्रयोग')}${comp?row(122,'#A8A29E','नेहमीसारखं'):`<text x="165" y="64" text-anchor="middle" font-size="12" font-weight="800" fill="#78716C">तुलना नाही</text>`}</svg></div>`}
+function improve(){return {nut:['प्रत्येक भागात ५ वेलींना खूण करा; दर वेळी त्याच वेलींवरून मणी घ्या.','शक्य असल्यास आणखी एक प्रयोग-जोडी ठेवा — म्हणजे खरी पुनरावृत्ती होईल.'],irr:['दोन्ही व्हॉल्व्हचा दाब एकदा तपासा.','मीटरचा आकडा दर आठवड्याला त्याच दिवशी घ्या.'],mac:['दुसऱ्या दिवशी क्रम उलटा करा (सकाळी कात्री).','शक्य असल्यास दुसऱ्या मजुरासोबतही एक दिवस तुलना करा.']}[S.dom]}
+function planCard(items,editable){return `<div class="cardx"><span class="kick">${I('cal',16)} निरीक्षण आणि पुरावा</span><h2>${md(items.filter(t=>t.day!==null).length)} ठरलेले दिवस</h2><p class="why sm">प्रत्येक निरीक्षण कोणता निकष तपासतं, ते सोबत. रोज नोंद नको.</p>
+ <ol class="plansteps">${items.map((t,i)=>`<li class="${t.status||''}"><span class="dbadge">${t.day===null?'<small>नंतर</small>':`<small>दिवस</small><b>${md(t.day)}</b>`}</span><div><b>${t.what}</b>${t.status==='done'?` ${tag('meas','झालं')}`:''}<small>${t.day===null?esc(t.when)+' · ':''}${t.how}</small><div class="evrow">${t.ev.map(e=>`<span class="ev">${EVI[e]}</span>`).join('')}<span class="ev crit">तपासतं ${t.crit.join(', ')}</span></div>
+  ${editable&&S.editPlan?`<div class="ops">${t.day!==null?`<button class="mini" data-act="dayM" data-v="${i}">− दिवस</button><button class="mini" data-act="dayP" data-v="${i}">+ दिवस</button>`:''}${t.auto?'':`<button class="mini" data-act="plDel" data-v="${i}">${I('trash',13)}</button>`}</div>`:''}</div></li>`).join('')}</ol>
+ ${editable?`<div class="row"><button class="btn sec sm" data-act="planEdit">${I('pencil',15)} ${S.editPlan?'झालं':'दिवस बदला'}</button>${S.editPlan?`<button class="btn sec sm" data-act="plAdd">${I('plus',15)} जोडा</button>`:''}</div>
+ <button class="toggle ${S.reminders?'on':''}" data-act="remT"><span class="sw"></span><span><b>त्या दिवशी फोनवर आठवण</b><small>सूचना दाबली की थेट हे निरीक्षण उघडेल.</small></span></button>`:''}</div>`}
+SCR.create=()=>{const c=S.c,list=c.stage==='idea'||c.stage==='think1'?[]:asked(),done=list.filter(q=>c.answers[q.id]).length;
+ const pct=c.stage==='review'?100:c.stage==='think2'?96:list.length?Math.round(done/list.length*90):c.stage==='think1'?6:2;
+ return topbar('नवीन प्रयोग',plotName(S.plot))+deck(createCards(),pct)};
+
+/* ---- experiment page (scrolling, bold) ---- */
+function nextDue(){return S.exp&&S.exp.plan.find(t=>t.status==='due'&&t.day!==null&&t.day>=S.today)}
+function dueToday(){return S.exp&&S.exp.plan.find(t=>t.status==='due'&&t.day===S.today)}
+function readiness(){const e=S.exp;if(!e)return 0;const paired=e.obs.filter(o=>o.meas.length>=2);const base=e.obs.some(o=>o.out==='base');const after=paired.filter(o=>o.out!=='base').length;let l=e.obs.length?1:0;if(hasComp()&&paired.length)l=2;if(hasComp()&&base&&after>=2)l=3;if(e.status==='done'&&l>=3)l=4;return l}
+function nextNeed(l){return ['पहिलं निरीक्षण नोंदवा.','तुलनेच्या दोन्ही भागांचं एक मोजमाप.','सुरुवातीचं मोजमाप आणि आणखी दोन तुलना-मोजमापं.','प्रयोग पूर्ण करून निष्कर्ष नोंदवा.','तज्ज्ञांकडे पाठवणं तुमच्या होकारानंतरच — पायलटमध्ये हे नाही.'][l]}
+SCR.exp=()=>{const e=S.exp,d=D(),l=readiness(),nd=dueToday()||nextDue();const jr=[...e.journey].sort((a,b)=>a.day-b.day||(a.ord||0)-(b.ord||0));const missed=e.plan.filter(t=>t.status==='due'&&t.day!==null&&t.day<S.today);
+ const sec=(key,title,body)=>`<details class="sec" ${S.open&&S.open[key]?'open':''} data-key="${key}"><summary>${title} ${I('chev',18)}</summary><div class="secb">${body}</div></details>`;
+ return page({title:`प्रयोग ${e.no}`,sub:plotName(e.plot),body:`
+ <div class="cardx hero2"><div class="erow"><span class="status ${e.status}">${e.status==='run'?'सुरू आहे':e.status==='done'?'पूर्ण झाला':'थांबवला'}</span><span class="rchip">${READY[l]}</span><span class="lbl" style="margin-left:auto">दिवस ${md(S.today)}</span></div><h2 class="xl">${e.title}</h2><small class="mut">${e.objectives.map(o=>o.t).join(' · ')}</small></div>
+ ${e.status==='run'?`<button class="bigc g" data-act="obsOpen"><span class="bi">${I('mic',26)}</span><div><b>आजचं निरीक्षण सांगा</b><small>${nd?`${nd.day===null?esc(nd.when):'दिवस '+md(nd.day)}${nd.day===S.today?' · आज':''} · ${nd.what}`:'कधीही सांगता येतं'}</small>${nd?`<em>तपासतं ${nd.crit.join(', ')}</em>`:''}</div></button>`:''}
+ ${missed.length?`<div class="notice warn">${missed.map(t=>`दिवस ${md(t.day)}: “${t.what}” राहिलं`).join(' · ')}. ते “राहिलं” म्हणूनच दिसेल; साथी भरून काढत नाही.</div>`:''}
+ <div class="cardx"><span class="kick">प्रयोगाचा प्रवास</span><div class="jr">${jr.map(j=>`<div class="jri ${j.kind}"><i></i><div><b>दिवस ${md(j.day)} — ${j.t}</b>${j.s?`<small>${esc(j.s)}</small>`:''}${j.meas?`<div class="meas">${j.meas.map(m=>`<span>${m[0]}</span><span>${m[1]}</span>`).join('')}</div>`:''}${j.photo?PHOTO(0)+PHOTO(1):''}${j.out?`<div class="jtags">${tag(j.out==='base'?'sathi':'said',OUT[j.out])} <span class="lbl">${j.by&&j.by!=='तुम्ही'?j.by+' यांनी नोंदवलं':'तुम्ही नोंदवलं'}</span></div>`:''}</div></div>`).join('')}${missed.map(t=>`<div class="jri miss"><i></i><div><b>दिवस ${md(t.day)} — ${t.what}</b><small>राहिलं · नोंद नाही</small></div></div>`).join('')}</div></div>
+ ${sec('ready',`स्थिती · ${READY[l]}`,`<div class="ladder">${READY.map((r,i)=>`<div class="${i<l?'ok':i===l?'cur':''}"><i></i>${r}</div>`).join('')}</div><div class="notice">पुढच्या पायरीसाठी: ${nextNeed(l)} ही पद्धतीची स्थिती आहे, “सिद्ध झालं” असा अर्थ नाही.</div>`)}
+ ${sec('plan','निरीक्षण आणि पुरावा योजना',planCard(e.plan,false))}
+ ${sec('objs','उद्दिष्टं आणि निकष',`${e.objectives.map(o=>`<div class="say"><small>${o.day?`दिवस ${md(o.day)} ला जोडलं`:'सुरुवातीपासून'}</small><b>${o.t}</b></div>`).join('')}${steps(e.criteria.map(x=>`<b>${x.id}</b> ${x.t}`))}${e.status==='run'?`<button class="btn sec" data-act="objOpen">${I('target',18)} नवीन उद्दिष्ट सांगा</button>`:''}`)}
+ ${sec('sci','या प्रयोगामागचं विज्ञान · प्राथमिक',`<p class="p sm">${d.science}</p><p class="p sm"><b>पुढे काय पाहावं:</b> ${d.watch}</p><div class="notice">कोणत्याही संशोधनपत्रातून तपासलेलं नाही. साथी प्रमाण, कृती किंवा फवारणी सुचवत नाही.</div>`)}
+ <button class="btn sec" data-act="sheetTech">${I('book',18)} संशोधन आराखडा (तांत्रिक)</button>
+ <button class="toggle ${S.linkCtx?'on':''}" data-act="ctxT"><span class="sw"></span><span><b>पिकाच्या इतर नोंदी जोडायच्या?</b><small>${S.linkCtx?'जोडल्या: पाणी ६ · खत/औषध ३ · हवामान: नोंद नाही. फक्त दुवा, कॉपी नाही.':'पाणी, खत, फवारणी, हवामान — दुव्याने.'}</small></span></button>
+ ${e.status==='run'?`<button class="btn sec" data-act="endOpen">${I('flag',18)} प्रयोग पूर्ण करा / थांबवा</button>`:''}
+ <div class="notice">${I('lock',14)} फक्त तुमच्या शेतातल्या परवानगी असलेल्या लोकांना दिसतो. तुमच्या होकाराशिवाय बाहेर कोणालाही नाही.</div>`})};
+
+/* ---- overlay decks: observation, new objective, finish ---- */
+function ovCards(){const ov=S.ov,d=D(),e=S.exp,cards=[];
+ if(ov.type==='obs'){const due=ov.due;
+  cards.push({id:'o1',cls:ov.stage==='rec'?'ask':'done',html:`<div class="cardx flash"><div class="fhead"><span class="qnum">${due?`दिवस ${md(S.today)}`:'निरीक्षण'}</span>${due?`<span class="ev crit">तपासतं ${due.crit.join(', ')}</span>`:''}</div>
+   <h2 class="fq">${due?due.what:'आज काय दिसलं?'}</h2>${due?`<div class="hint"><b>असं सांगा</b><span>${due.how}${due.unit&&due.unit!=='—'?` · आकडा ${due.unit}मध्ये`:''}</span></div>`:''}
+   ${ov.stage==='rec'?vin('o',{label:'निरीक्षण बोलून सांगा',sub:'काय दिसलं, काय नाही, आकडे'})+`<button class="btn sec" data-act="photoOnly">${I('cam',18)} फक्त फोटो</button>`:`<div class="stamp"><small>तुमचं बोलणं${ov.draft&&ov.draft.by!=='तुम्ही'?' · '+ov.draft.by:''}</small><b>${esc(ov.draft?ov.draft.said:'')}</b></div>`}</div>`});
+  if(ov.stage==='think')cards.push(thinkCard('o2',['बोलणं लिहून घेतलं','योजनेशी जुळवलं'],1));
+  if(['follow','rev','saved'].includes(ov.stage)){const dr=ov.draft;
+   if(dr.follow)cards.push({id:'of',cls:ov.stage==='follow'?'ask':'done',html:`<div class="cardx flash"><div class="fhead"><span class="qnum">छोटा प्रश्न</span><span class="ev crit">${dr.follow.why}</span></div><h2 class="fq">${dr.follow.q}</h2>${ov.stage==='follow'?`<div class="hint"><b>असं सांगा</b><span>‘तीनशे एकतीस ग्रॅम’</span></div>`+vin('of',{chips:dr.follow.chips,label:'आकडा सांगा'}):`<div class="stamp"><small>तुमचं उत्तर</small><b>${esc(ov.followText)}</b></div>`}</div>`});
+   if(ov.stage!=='follow'){const out=ov.out||dr.out;cards.push({id:'or',cls:ov.stage==='rev'?'reveal':'done',html:`<div class="cardx"><span class="kick">नोंद अशी होईल</span>
+    ${dr.meas.length?`<div class="measbig">${dr.meas.map(m=>`<div><small>${m[0]}</small><b>${m[1]}</b></div>`).join('')}</div><div>${tag('meas')}</div>`:''}
+    ${dr.seen?`<div class="say"><small>दिसलेलं ${tag('est')}</small><b>${esc(dr.seen)}</b></div>`:''}
+    <div class="lbl">परिणाम — तुम्ही निवडा</div><div class="tiles three">${Object.entries(OUT).filter(([k])=>k!=='base'||S.today===0).map(([k,v])=>`<button class="tile sm ${out===k?'on':''}" data-act="oOut" data-v="${k}">${v}</button>`).join('')}</div>
+    <div>${ov.photo?PHOTO(0)+PHOTO(1)+' <span class="lbl">२ फोटो</span>':`<button class="mini" data-act="oPhoto">${I('cam',14)} फोटो जोडा</button>`}</div>
+    ${dr.sathi?`<div class="sathi">${face()}<p>${dr.sathi}</p></div>`:''}
+    ${ov.stage==='rev'?`<button class="gobig sm" data-act="oSave">${I('check',26,3)}<span>असं नोंदवा</span></button>`:''}</div>`})}
+   if(ov.stage==='saved'){const n=e.plan.find(t=>t.status==='due'&&t.day!==null&&t.day>S.today);cards.push({id:'oe',cls:'endc',html:`<div class="cardx center endc"><div class="ok">${I('check',56,3)}</div><h2>निरीक्षण नोंदलं</h2><p class="why">आधीची निरीक्षणं तशीच आहेत.${n?`<br>पुढचं: दिवस ${md(n.day)} — ${n.what}${S.reminders?' · फोनवर आठवण येईल':''}`:''}</p><button class="btn pri big" data-act="ovClose">प्रयोगावर परत</button></div>`})}
+  }}
+ if(ov.type==='obj'){const n=d.newObj;
+  cards.push({id:'j1',cls:ov.stage==='rec'?'ask':'done',html:`<div class="cardx flash"><span class="qnum">नवीन उद्दिष्ट</span><h2 class="fq">आणखी काय तपासायचं आहे?</h2><div class="hint"><b>असं सांगा</b><span>‘गोडवा पण वाढतो का ते बघायचंय’</span></div>${ov.stage==='rec'?vin('obj',{label:'बोलून सांगा'}):`<div class="stamp"><small>तुमचं बोलणं</small><b>${esc(ov.text)}</b></div>`}</div>`});
+  if(ov.stage==='rev'||ov.stage==='saved')cards.push({id:'j2',cls:ov.stage==='rev'?'reveal':'done',html:`<div class="cardx"><span class="kick">साथीची सूचना</span><h2>${n.kind==='same'?'याच प्रयोगात जोडता येईल':'हा वेगळा प्रयोग असावा'}</h2><p class="why">${n.why}</p>
+   <div class="tiles"><button class="tile ${ov.choice==='same'?'on':''}" data-act="objC" data-v="same">याच प्रयोगात</button><button class="tile ${ov.choice==='new'?'on':''}" data-act="objC" data-v="new">वेगळा प्रयोग</button></div>
+   <div class="notice">${ov.choice==='same'?`नवा निकष: ${n.crit}. “दिवस ${md(S.today)} ला जोडलं” असं दिसेल; मूळ अंदाज बदलत नाही.`:'नवा प्रयोग तयार होईल आणि दुव्याने जोडला जाईल (नमुन्यात तयार होत नाही).'}</div>
+   ${ov.stage==='rev'?`<button class="gobig sm" data-act="objOk">${I('check',26,3)}<span>हो, जोडा</span></button>`:''}</div>`});
+  if(ov.stage==='saved')cards.push({id:'je',cls:'endc',html:`<div class="cardx center endc"><div class="ok">${I('check',56,3)}</div><h2>उद्दिष्ट जोडलं</h2><p class="why">दिवस ${md(S.today)} ची नोंद. आधीचं सगळं तसंच.</p><button class="btn pri big" data-act="ovClose">प्रयोगावर परत</button></div>`});
+ }
+ if(ov.type==='end'){
+  cards.push({id:'k1',cls:ov.kind?'done':'ask',html:`<div class="cardx flash"><span class="qnum">प्रयोग</span><h2 class="fq">प्रयोगाचं काय झालं?</h2><div class="qbig"><button class="qy ${ov.kind==='done'?'on':''}" data-act="endK" data-v="done">पूर्ण<small>निकाल मिळाला</small></button><button class="qn ${ov.kind==='stop'?'on':''}" data-act="endK" data-v="stop">थांबवला<small>मध्येच</small></button></div></div>`});
+  if(ov.kind)cards.push({id:'k2',cls:ov.stage==='rec'?'ask':'done',html:`<div class="cardx flash"><span class="qnum">तुमचा निष्कर्ष</span><h2 class="fq">${ov.kind==='done'?'या प्रयोगातून काय समजलं?':'का थांबवला?'}</h2><div class="hint"><b>असं सांगा</b><span>${ov.kind==='done'?'‘फरक दिसला पण दहा टक्के नाही; पुढच्या वर्षी परत’':'‘पावसामुळे ठिबक बंद ठेवावं लागलं’'}</span></div>${ov.stage==='rec'?vin('end',{label:'बोलून सांगा'}):`<div class="stamp"><small>तुमचे शब्द</small><b>${esc(ov.text)}</b></div>`}</div>`});
+  if(ov.stage==='rev'||ov.stage==='saved'){const ms=e.obs.filter(o=>o.meas.length>=2&&o.out!=='base'),l=readiness();cards.push({id:'k3',cls:ov.stage==='rev'?'reveal':'done',html:`<div class="cardx"><span class="kick">नोंद अशी होईल</span>${ms.length?`<div class="measbig">${ms.map(o=>`<div><small>दिवस ${md(o.day)}</small><b>${o.meas.map(m=>m[1]).join(' / ')}</b></div>`).join('')}</div>`:''}
+   <div class="lbl">परिणाम — तुम्ही निवडा</div><div class="tiles three">${['up','same','down','odd','maybe'].map(k=>`<button class="tile sm ${ov.out===k?'on':''}" data-act="endO" data-v="${k}">${OUT[k]}</button>`).join('')}</div>
+   <div class="ladder">${READY.map((r,i)=>`<div class="${i<l?'ok':i===l?'cur':''}"><i></i>${r}</div>`).join('')}</div>
+   <div class="notice">“हो” म्हटल्याने तुमचं म्हणणं बरोबर लिहिलं गेलं, एवढंच नक्की होतं — विज्ञानाने सिद्ध झालं असा अर्थ नाही.</div>${ov.stage==='rev'?`<button class="gobig sm" data-act="endOk">${I('check',26,3)}<span>हो, नोंदवा</span></button>`:''}</div>`})}
+  if(ov.stage==='saved')cards.push({id:'ke',cls:'endc',html:`<div class="cardx center endc"><div class="ok">${I('flag',50,2.6)}</div><h2>${ov.kind==='done'?'प्रयोग पूर्ण':'प्रयोग थांबवला'}</h2><p class="why">तुमचा निष्कर्ष तुमच्या नावाने जतन. पुराव्यासह संपूर्ण प्रवास कधीही पाहता येईल.</p><button class="btn pri big" data-act="ovClose">प्रयोगावर परत</button></div>`});
+ }
+ return cards}
+function overlay(){const ov=S.ov;if(!ov)return'';const cards=ovCards(),title={obs:'आजचं निरीक्षण',obj:'नवीन उद्दिष्ट',end:'प्रयोग पूर्ण करा'}[ov.type];
+ const pct=Math.round(((cards.findIndex(c=>c.cls==='ask'||c.cls==='reveal'||c.cls==='endc')+1)||cards.length)/Math.max(cards.length,1)*100);
+ return `<div class="ovl">${topbar(title,`प्रयोग ${S.exp.no}`,true,true)}${deck(cards,ov.stage==='saved'?100:pct)}</div>`}
+
+/* ---- technical protocol (English) ---- */
+function techT(){return {nut:{rq:'Is application of a farmer-prepared fermented soybean steep through drip associated with higher mean berry weight in Super Sonaka grapes, relative to adjacent rows under standard practice?',h1:'Treated rows show higher mean berry weight than standard rows.',h0:'No difference in mean berry weight between treated and standard rows.',iv:'Fermented soybean steep, applied via drip.',unitShort:'Row block (4 vs 4 rows), n = 1 per arm',unit:'Row block (rows 1–4 treated, 5–8 standard). n = 1 block per arm: no independent replication. Berries are sub-samples of the block (pseudo-replication caution).',dv:'Primary: mean weight of 100 berries (g) from 5 marked vines per arm. Secondary: berry size (photo), sweetness/taste, cracking, leaf and root-zone condition, cost per row (₹), yield per row (kg).',conf:'Row position, irrigation uniformity, sun exposure, disease pressure, sampling time of day.',safety:'Unknown biological preparation: possible odour, fungal growth, emitter clogging, leaf scorch. Farmer stop rule recorded.',ref:['Mark 5 vines per arm and sample the same vines each time.','Add a second treated/standard block pair to obtain replication.']},
+ irr:{rq:'Does shifting drip irrigation from midday to early morning reduce weekly water use in pomegranate without reducing growth, relative to a valve kept at midday?',h1:'Early-morning valve uses less water per week with equal soil moisture and growth.',h0:'No difference in weekly water use, or growth is reduced.',iv:'Irrigation timing shifted to early morning, same duration.',unitShort:'Valve section, n = 1 per arm',unit:'Valve section (valve 1 early morning, valve 2 midday). n = 1 per arm: no independent replication.',dv:'Primary: water volume per week (L, meter). Secondary: soil moisture (hand/khurpi index), new shoot growth (photo, 5 marked trees), fruit girth (cm, 10 marked fruits), yield per tree (kg).',conf:'Weather (cloud, wind, rain), valve pressure and emitter differences, soil variability, fertigation events.',safety:'Low risk; watch for water stress (midday leaf wilting).',ref:['Check both valves for equal pressure once.','Read meters on the same weekday each week.']},
+ mac:{rq:'Does the farmer-built battery pruning shear increase pruning rate (vines/hour) without reducing pruning quality or safety, relative to manual shears used by the same worker?',h1:'Vines pruned per hour are higher with the battery shear, with equal quality and no safety incidents.',h0:'No difference in rate, or quality/safety is worse.',iv:'Battery shear (drill motor + commercial shear, 12 V) vs manual shear.',unitShort:'Worker-session (3 h), same worker',unit:'Worker-session (3-hour block). Same worker; method order alternated across days (counterbalancing).',dv:'Primary: vines pruned per hour. Secondary: pruning quality (correct buds, 20 vines/method), safety incidents and near-misses, breakdowns per day, battery hours, build and running cost (₹).',conf:'Time-of-day fatigue, vine thickness and row differences, worker learning curve, battery charge state.',safety:'Powered cutting tool: hand-injury risk. Dead-man switch reported; record all near-misses.',ref:['Alternate morning/afternoon order between methods.','Repeat with a second worker if possible.']}}[S.dom]}
+function protocol(){const d=D(),A=S.c?S.c.answers:{},comp=hasComp(),e=S.exp,plan=(e&&e.plan)||(S.c&&S.c.plan)||d.plan,l=readiness(),T=techT();
+ const q=id=>{const a=A[id];return a?(a.k==='unknown'?'unknown':a.k==='skip'?'not answered':a.t):'—'};
+ return `<div class="en">
+ <h4>Title</h4><p>${esc(d.title)} <i>(${d.typeEn})</i></p>
+ <h4>Contributor and attribution</h4><p>Idea originated by the farmer (Patil farm). Each observation attributed to the person who recorded it. No external sharing without consent.</p>
+ <h4>Study type</h4><p>${S.c&&S.c.start==='started'?'Retrospective case documentation (hypothesis recorded after the intervention started).':'Prospective on-farm investigation (hypothesis recorded before outcomes).'} ${comp?'Comparative, non-randomised, paired.':'Exploratory, before/after; no comparison arm.'}</p>
+ <h4>Origin of hypothesis</h4><p>${esc(q('o'))}</p>
+ <h4>Research question</h4><p>${T.rq}</p>
+ <h4>Hypotheses</h4><p><b>H1 (farmer):</b> ${T.h1}<br><b>H0:</b> ${T.h0}</p>
+ <h4>Intervention</h4><p>${T.iv} Farmer's description: “${esc(q('i'))}”.</p>
+ <h4>Comparator and unit</h4><p>${comp?'Standard practice, adjacent, same period.':'None. Changes cannot be separated from normal development or weather.'} ${T.unit} Farmer: “${esc(q('c'))}”.</p>
+ <h4>Baseline / method</h4><p>“${esc(q('b'))}”</p>
+ <h4>Outcome measures</h4><p>${T.dv}</p>
+ <h4>Minimum meaningful effect (farmer)</h4><p>${esc(q('m'))}</p>
+ <h4>Evaluation criteria</h4><table><tr><th>ID</th><th>Criterion</th></tr>${(e?e.criteria:d.criteria).map(c=>`<tr><td>${c.id}</td><td>${esc(c.t)}</td></tr>`).join('')}</table>
+ <h4>Evidence plan</h4><div class="tw"><table><tr><th>When</th><th>Observation</th><th>Unit</th><th>Evidence</th><th>Tests</th><th>Status</th></tr>${plan.map(t=>`<tr><td>${t.day===null?esc(t.when):'Day '+t.day}</td><td>${esc(t.what)}</td><td>${esc(t.unit)}</td><td>${t.ev.map(x=>({meas:'measure',photo:'photo',voice:'voice',link:'work log link'})[x]).join(', ')}</td><td>${t.crit.join(', ')}</td><td>${t.status==='done'?'done':'due'}</td></tr>`).join('')}</table></div>
+ <h4>Confounders</h4><p>${T.conf} Farmer: “${esc(q('x'))}”.</p>
+ <h4>Falsification / decision rule (farmer)</h4><p>${esc(q('f'))}</p>
+ <h4>Safety</h4><p>${T.safety}</p>
+ <h4>Limitations</h4><p>${comp?'Single comparison pair, not randomised':'No comparison arm'}. Results show association, not cause.</p>
+ <h4>AI-proposed refinements (optional)</h4><p>${T.ref.join(' ')}</p>
+ <h4>Research readiness</h4><p>${READY_EN[l]} — a methodological status, not validity. No scores.</p>
+ <h4>Data integrity</h4><p>Farmer statements, measurements, photos, linked records and AI text stored separately; protocol v1 locked at confirmation; later changes dated; missed observations stay missed.</p>
+ <h4>Literature</h4><p>Not checked. No references claimed.</p></div>`}
+const sheetHTML=()=>S.sheet==='tech'?`<div class="sheetbg" data-act="sheetClose"><div class="sheet" data-stop="1"><div class="shh"><b>संशोधन आराखडा</b><button class="iconbtn" data-act="sheetClose" aria-label="बंद">${I('x')}</button></div><div class="notice">याच उत्तरांचं इंग्रजीतलं तांत्रिक रूप, पुढे संस्थांसाठी. शेतकऱ्याला भरायचं नसतं.</div>${protocol()}</div></div>`:'';
+
+/* ---- ordinary work log with the experiment suggestion ---- */
+SCR.logMic=()=>page({title:'झालेले काम सांगा',sub:plotName(S.plot),body:`<div class="cardx"><h2>आज काय काम झालं?</h2>${vin('log',{label:'काम बोलून सांगा'})}</div>`});
+SCR.logRes=()=>{const d=D(),e=S.exps.find(x=>x.plot===S.plot&&x.status==='run'&&!x.sample);
+ return page({title:'झालेले काम',sub:plotName(S.plot),body:`
+ <div class="cardx"><span class="kick" style="color:var(--green)">${I('check',16,3)} जतन झालं</span><blockquote class="quote sm">“${esc(S.logText||d.logSay)}”</blockquote><div class="say"><small>नोंद</small><b>${d.logRow}</b></div></div>
+ ${S.logLinked?`<div class="notice">${S.logLinked}</div>`:`<div class="cardx flash askonce"><span class="qnum">साथीची सूचना</span><h2 class="fq">हा एक प्रयोग आहे का?</h2><p class="why sm">या कामातून तुम्ही काही नवीन परिणाम पाहत आहात, असं वाटतं.</p>
+  ${e?`<button class="gobig sm" data-act="logLink">${I('link',24)}<span>प्रयोग ${e.no} मध्ये जोडा</span></button>`:''}<div class="tiles"><button class="tile" data-act="logNew">नवीन प्रयोग</button><button class="tile" data-act="logNo">नाही, नेहमीचं काम</button></div></div>`}`,
+ foot:`<button class="btn sec big" data-act="home">होमवर जा</button>`})};
+
+/* ---------- actions ---------- */
+let timers=[];const later=(f,ms)=>timers.push(setTimeout(f,ms));
+function startCreate(text,kind,own){S.c={stage:'think1',idea:text,ideaKind:kind,own,start:'now',answers:{},n:1,edit:null,plan:null};S.go='t1';render();
+ later(()=>{if(S.c&&S.c.stage==='think1'){S.c.n=2;render()}},650);later(()=>{if(S.c&&S.c.stage==='think1'){S.c.n=3;render()}},1300);
+ later(()=>{if(S.c&&S.c.stage==='think1'){S.c.stage='q';S.go='got';render();later(()=>{if(S.c&&S.c.stage==='q'){S.go='q-'+curQ().id;render()}},1400)}},1850)}
+function answer(qid,t,k){const c=S.c,q=D().qs.find(x=>x.id===qid);c.answers[qid]={t,k};
+ if(q.fills&&k!=='unknown'&&k!=='skip')for(const [to,txt] of Object.entries(q.fills))if(!c.answers[to]||c.answers[to].k==='auto')c.answers[to]={t:txt,k:'auto',from:qid};
+ c.edit=null;S.whyOpen=null;S.mic=null;S.kb=null;
+ const nq=curQ();render();burstAt(document.querySelector(`[data-card="q-${qid}"] .cardx`));
+ if(!nq){later(()=>{c.stage='think2';c.n=1;S.go='t2';render();later(()=>{c.n=2;render()},600);later(()=>{c.n=3;render()},1150);later(()=>{c.plan=D().plan.map(x=>({...x,status:x.auto?'auto':'due'}));c.stage='review';S.go='r-title';render()},1700)},550);return}
+ later(()=>{S.go='q-'+nq.id;render()},480)}
+function routeInput(id,t,k){S.mic=null;S.kb=null;
+ if(id==='idea'){let own=false;if(k==='kb'){own=true;if(/ठिबक|पाणी|व्हॉल्व्ह/.test(t))S.dom='irr';else if(/कात्री|यंत्र|मशीन|बनवल/.test(t))S.dom='mac'}else t=D().idea;S.plot=S.plot||D().plot;return startCreate(t,k,own)}
+ if(id.startsWith('q:'))return answer(id.slice(2),t,k);
+ const ov=S.ov;
+ if(id==='o'){const sc=D().obs[S.today];ov.stage='think';ov.kind=k;S.go='o2';render();
+  later(()=>{let dr=sc&&k!=='kb'?JSON.parse(JSON.stringify(sc)):null;
+   if(!dr)dr={said:k==='kb'?t:'आज विशेष फरक दिसला नाही.',meas:[],seen:k==='kb'?t:'विशेष फरक दिसला नाही.',out:'same',sathi:k==='kb'?'लिहिलेलं निरीक्षण तसंच ठेवलं. खऱ्या ॲपमध्ये यातले आकडे वेगळे काढले जातील.':'“फरक नाही” हीसुद्धा उपयोगी नोंद आहे.'};
+   if(!dr.by)dr.by='तुम्ही';ov.draft=dr;ov.out=null;ov.stage=dr.follow?'follow':'rev';S.go=dr.follow?'of':'or';render()},1100);return}
+ if(id==='of'){const f=ov.draft.follow;if(k==='chip'&&/मोजलं नाही/.test(t)){ov.followText='मोजलं नाही';ov.draft.sathi='नेहमीच्या भागाचं वजन नसल्याने C1 तपासता येत नाही; हे मोजमाप “अपूर्ण” म्हणून दिसेल.'}else{ov.draft.meas.push(f.add);ov.out=f.out;ov.followText=k==='kb'?t:f.ex}ov.stage='rev';S.go='or';render();return}
+ if(id==='obj'){ov.text=k==='kb'?t:D().newObj.said;ov.choice=D().newObj.kind;ov.stage='rev';S.go='j2';render();return}
+ if(id==='end'){ov.text=k==='kb'?t:(ov.kind==='done'?D().end:'पावसामुळे काम थांबवावं लागलं, म्हणून प्रयोग थांबवला.');ov.stage='rev';S.go='k3';render();return}
+ if(id==='log'){S.logText=k==='kb'?t:null;S.logLinked='';return go('logRes')}
+}
+function makeExp(){const d=D();S.exp={id:'e1',no:'०१',title:d.title,plot:S.plot||d.plot,status:'run',plan:S.c.plan.map(x=>({...x})),objectives:d.objectives.map(o=>({...o})),criteria:d.criteria.map(c=>({...c})),obs:[],journey:[{kind:'start',day:0,t:'प्रयोग सुरू केला',s:'मूळ अंदाज, उत्तरं आणि योजना “आवृत्ती १” म्हणून पक्की केली.'}]};S.exps=S.exps.filter(e=>e.id!=='e1');S.exps.unshift(S.exp)}
+const ACT={
+ back,noop:()=>toast('हा भाग या नमुन्यात नाही; खऱ्या ॲपमध्ये आजसारखाच आहे.'),home:()=>{S.stack=[];go('home',false)},
+ startExp:()=>{S.mode='exp';go('place')},startLog:()=>{S.mode='log';go('place')},
+ crop:v=>{S.crop=v;S.plot=null;render()},plot:v=>{S.plot=v;render()},
+ placeNext:()=>{if(S.mode==='log'){S.dom=S.crop==='d'?'irr':S.plot==='p2'?'mac':'nut';return go('logMic')}if(S.exps.some(e=>e.plot===S.plot))return go('list');ACT.newExp()},
+ newExp:()=>{S.dom=S.crop==='d'?'irr':S.plot==='p2'?'mac':'nut';S.c={stage:'idea',start:'now',answers:{}};go('create')},
+ openExp:()=>{if(S.exp)go('exp')},
+ pickDom:v=>{S.dom=v;S.crop=DOM[v].crop;S.plot=DOM[v].plot;render()},
+ ideaRedo:()=>{timers.forEach(clearTimeout);S.c={stage:'idea',start:'now',answers:{}};S.seen={};render();const st=$('story');if(st)st.scrollTop=0},
+ vStart:(v,el)=>{S.mic=el.dataset.id;S.kb=null;render()},
+ vStop:(v,el)=>routeInput(el.dataset.id,null,'voice'),
+ kbOpen:(v,el)=>{S.kb=el.dataset.id;S.mic=null;render();const t=$('kb-'+S.kb);if(t)t.focus({preventScroll:true})},
+ kbCancel:()=>{S.kb=null;render()},
+ kbSave:(v,el)=>{const id=el.dataset.id,t=($('kb-'+id)||{}).value||'';if(!t.trim()){toast('आधी काहीतरी लिहा.');return}routeInput(id,t.trim(),'kb')},
+ vChip:(v,el)=>{const id=el.dataset.id;if(id.startsWith('q:'))return answer(id.slice(2),v,'chip');routeInput(id,v,'chip')},
+ vUnk:(v,el)=>answer(el.dataset.id.slice(2),'माहीत नाही','unknown'),vSkip:(v,el)=>answer(el.dataset.id.slice(2),'','skip'),
+ why:v=>{S.whyOpen=S.whyOpen===v?null:v;render()},
+ startK:v=>{S.c.start=v;render()},
+ qEdit:v=>{if(S.c.stage!=='q'&&S.c.stage!=='review')return;S.c.edit=v;S.c.stage='q';S.go='q-'+v;render()},
+ toTop:()=>{const st=$('story');if(st)st.scrollTo({top:0,behavior:RM?'auto':'smooth'})},
+ sheetTech:()=>{S.sheet='tech';render()},sheetClose:()=>{S.sheet=null;render()},
+ planEdit:()=>{S.editPlan=!S.editPlan;render()},
+ dayM:v=>{const t=S.c.plan[+v];t.day=Math.max(0,t.day-1);render()},dayP:v=>{S.c.plan[+v].day++;render()},
+ plDel:v=>{S.c.plan.splice(+v,1);render()},
+ plAdd:()=>{const days=S.c.plan.filter(t=>t.day!==null).map(t=>t.day);S.c.plan.splice(S.c.plan.length-1,0,{id:'rx'+Date.now(),day:Math.max(0,...days)+7,what:'आणखी निरीक्षण',how:'फोटो · काय दिसलं ते सांगा',unit:'—',ev:['photo','voice'],crit:[D().criteria[0].id],status:'due'});render()},
+ remT:()=>{S.reminders=!S.reminders;render()},ctxT:()=>{S.linkCtx=!S.linkCtx;render()},
+ confirm:()=>{makeExp();confetti();burstAt(document.querySelector('[data-card="r-go"] .cardx'));later(()=>{S.stack=['home'];S.editPlan=false;go('exp',false);toast(S.reminders?'प्रयोग सुरू झाला. निरीक्षणाच्या दिवशी फोनवर आठवण येईल.':'प्रयोग सुरू झाला.')},950)},
+ obsOpen:()=>{S.ov={type:'obs',stage:'rec',due:dueToday()||null};S.seen={};render()},
+ photoOnly:()=>{const ov=S.ov;ov.photo=true;ov.draft={said:'(फक्त फोटो)',meas:[],seen:'',out:'maybe',by:'तुम्ही',sathi:'फोटो जोडला. काय दिसलं ते सांगितलं, तर तुलना सोपी होईल.'};ov.stage='rev';S.go='or';render()},
+ oOut:v=>{S.ov.out=v;render()},oPhoto:()=>{S.ov.photo=true;render()},
+ oSave:()=>{const ov=S.ov,dr=ov.draft,e=S.exp,out=ov.out||dr.out,due=dueToday();e.obs.push({day:S.today,meas:dr.meas,out});if(due)due.status='done';
+  e.journey.push({kind:'obs',day:S.today,ord:e.journey.length,t:due?due.what:'निरीक्षण',s:dr.seen||(!dr.meas.length?dr.said:''),meas:dr.meas.length?dr.meas:null,photo:ov.photo,out,by:dr.by});
+  ov.stage='saved';S.go='oe';S.notif=null;showNotif();render()},
+ objOpen:()=>{S.ov={type:'obj',stage:'rec'};S.seen={};render()},objC:v=>{S.ov.choice=v;render()},
+ objOk:()=>{const e=S.exp,n=D().newObj;if(S.ov.choice==='same'){e.objectives.push({id:'O'+(e.objectives.length+1),t:n.t,day:S.today});e.criteria.push({id:'C'+(e.criteria.length+1),t:n.crit.replace(/^C\d+ · /,'')});e.journey.push({kind:'obj',day:S.today,ord:e.journey.length,t:'नवीन उद्दिष्ट जोडलं',s:n.t+' · मूळ अंदाज तसाच'})}else toast('वेगळा प्रयोग नमुन्यात तयार होत नाही; खऱ्या ॲपमध्ये दुव्याने तयार होईल.');S.ov.stage='saved';S.go='je';render()},
+ endOpen:()=>{S.ov={type:'end',stage:'kind'};S.seen={};render()},
+ endK:v=>{S.ov.kind=v;S.ov.out=v==='done'?'up':'maybe';S.ov.stage='rec';S.go='k2';render()},endO:v=>{S.ov.out=v;render()},
+ endOk:()=>{const e=S.exp,ov=S.ov;e.status=ov.kind;e.outcome=OUT[ov.out];e.journey.push({kind:'end',day:S.today,ord:e.journey.length,t:ov.kind==='done'?'प्रयोग पूर्ण केला':'प्रयोग थांबवला',s:`निष्कर्ष: “${ov.text}” · परिणाम: ${OUT[ov.out]}`});ov.stage='saved';S.go='ke';render();if(ov.kind==='done')confetti()},
+ ovClose:()=>{S.ov=null;S.seen={};render()},
+ logLink:()=>{const e=S.exps.find(x=>x.plot===S.plot&&x.status==='run'&&!x.sample);e.journey.push({kind:'link',day:S.today,ord:e.journey.length,t:'कामाची नोंद जोडली',s:D().logRow+' (दुवा)'});S.logLinked=`प्रयोग ${e.no} मध्ये जोडलं. काम एकदाच नोंदलं आहे; प्रयोगात फक्त दुवा. खर्च आणि प्रमाण दुप्पट मोजलं जाणार नाही.`;render()},
+ logNew:()=>{if(S.exp){toast('नमुन्यात एकच नवा प्रयोग आहे; तोच उघडतो.');return go('exp')}S.mode='exp';S.stack=['home'];S.scr='create';startCreate(S.logText||D().logSay,'voice',false)},
+ logNo:()=>{S.logLinked='ठीक आहे. हे नेहमीचं काम म्हणून राहिलं; काहीच बदललं नाही.';render()},
+ jump:()=>{if(!S.exp){toast('आधी प्रयोग सुरू करा.');return}const nx=S.exp.plan.find(t=>t.status==='due'&&t.day!==null&&t.day>S.today);if(!nx){toast('पुढचं निरीक्षण उरलेलं नाही.');return}S.today=nx.day;S.ov=null;S.notif={what:nx.what};showNotif();render();toast(`दिवस ${md(S.today)}: फोनवर आठवण आली.`)},
+ notifOpen:()=>{S.notif=null;showNotif();S.stack=['home'];S.scr='exp';S.ov={type:'obs',stage:'rec',due:dueToday()||null};S.seen={};render()},
+ notifLater:()=>{S.notif=null;showNotif();toast('ठीक आहे. निरीक्षण “बाकी” म्हणून राहिलं.')},
+};
+function showNotif(){const n=S.notif,el=$('notif');if(!n){el.classList.remove('show');return}
+ el.innerHTML=`<div class="nbox" role="alert"><div class="h"><i></i>श्रमसफल · आता</div><b>प्रयोग ${S.exp.no} — आज निरीक्षणाचा दिवस</b><p>${n.what} (${plotName(S.exp.plot)}). दाबलं की थेट निरीक्षण उघडेल.</p><div class="a"><button style="background:var(--green);color:#fff" data-act="notifOpen">नोंद करा</button><button style="background:#eef1ec" data-act="notifLater">नंतर</button></div></div>`;
+ requestAnimationFrame(()=>el.classList.add('show'))}
+
+/* ---------- founder panel ---------- */
+const JUMPS=[['home','Home: third card'],['idea','Speak the idea'],['questions','Flashcard questions'],['review','Your experiment (cards)'],['tech','Technical protocol'],['exp','Experiment page'],['notif','Reminder on the phone'],['obs','Observation + follow-up'],['objective','Add an objective'],['complete','Finish the experiment'],['entryB','From an ordinary work log'],['list','माझे प्रयोग list'],['irr','Other kind: irrigation'],['mac','Other kind: machine']];
+function curKey(){if(S.sheet)return'tech';if(S.notif)return'notif';if(S.ov)return {obs:'obs',obj:'objective',end:'complete'}[S.ov.type];if(S.scr==='create'){const st=S.c&&S.c.stage;return st==='idea'||st==='think1'?'idea':st==='review'?'review':'questions'}
+ return {home:'home',place:'home',list:'list',exp:'exp',logMic:'entryB',logRes:'entryB'}[S.scr]||'home'}
+const FB={screens:{},general:''};let DB=null,dbState='connecting';
+function autoAnswer(){const d=D();S.c={stage:'review',idea:d.idea,ideaKind:'voice',own:false,start:'now',answers:{},edit:null};d.qs.forEach(q=>{if(S.c.answers[q.id])return;S.c.answers[q.id]={t:q.ex.replace(/\.$/,''),k:'voice'};if(q.fills)for(const [to,t] of Object.entries(q.fills))S.c.answers[to]={t,k:'auto',from:q.id}});S.c.plan=d.plan.map(x=>({...x,status:x.auto?'auto':'due'}))}
+function ensureExp(dom){if(dom&&dom!==S.dom){S.dom=dom;S.exp=null}const d=D();S.crop=d.crop;S.plot=d.plot;if(!S.exp){autoAnswer();makeExp()}}
+function clearAll(){timers.forEach(clearTimeout);timers=[];S.mic=null;S.kb=null;S.ov=null;S.sheet=null;S.notif=null;S.seen={};showNotif()}
+function jumpTo(k){clearAll();
+ if(k==='home'){S.scr='home';S.stack=[]}
+ else if(k==='idea'){S.dom='nut';S.crop='g';S.plot='p1';S.c={stage:'idea',start:'now',answers:{}};S.stack=['home','place'];S.scr='create'}
+ else if(k==='questions'||k==='irr'||k==='mac'){const dm=k==='questions'?'nut':k;if(k!=='questions'){S.exp=null;S.exps=S.exps.filter(e=>e.id!=='e1')}S.dom=dm;S.crop=DOM[dm].crop;S.plot=DOM[dm].plot;S.c={stage:'q',idea:DOM[dm].idea,ideaKind:'voice',own:false,start:'now',answers:{},edit:null};S.stack=['home','place'];S.scr='create';S.go='got';render();later(()=>{S.go='q-'+curQ().id;render()},900);return closeP()}
+ else if(k==='review'){const d=D();S.crop=d.crop;S.plot=d.plot;autoAnswer();S.stack=['home','place'];S.scr='create';S.go='r-title'}
+ else if(k==='tech'){ensureExp();S.stack=['home'];S.scr='exp';S.sheet='tech'}
+ else if(k==='exp'){ensureExp();S.stack=['home'];S.scr='exp'}
+ else if(k==='notif'){ensureExp();S.stack=['home'];S.scr='exp';render();ACT.jump();return closeP()}
+ else if(k==='obs'){ensureExp('nut');S.stack=['home'];S.scr='exp';const e=S.exp;
+  const rec=(day,cb)=>{S.today=day;S.ov={type:'obs',stage:'rec',due:dueToday()||null};routeInput('o',null,'voice');later(cb,1300)};
+  if(!e.obs.length){render();rec(0,()=>{ACT.oSave();rec(7,()=>{ACT.oSave();rec(14,()=>{})})});return closeP()}
+  const nx=e.plan.find(t=>t.status==='due'&&t.day!==null);if(nx)S.today=nx.day;S.ov={type:'obs',stage:'rec',due:dueToday()||null}}
+ else if(k==='objective'){ensureExp();S.stack=['home'];S.scr='exp';S.ov={type:'obj',stage:'rec'}}
+ else if(k==='complete'){ensureExp();S.stack=['home'];S.scr='exp';S.ov={type:'end',stage:'kind'}}
+ else if(k==='entryB'){ensureExp();S.mode='log';S.logLinked='';S.logText=null;S.stack=['home'];S.scr='logRes'}
+ else if(k==='list'){S.crop=S.exp?D().crop:'g';S.plot=S.exp?S.exp.plot:'p2';S.stack=['home','place'];S.scr='list'}
+ render();closeP()}
+function closeP(){if(innerWidth<=900)$('panel').classList.remove('open')}
+function renderPanel(){const k=curKey(),f=FB.screens[k]||{},name=(JUMPS.find(j=>j[0]===k)||['',k])[1];
+ $('panel').innerHTML=`<button class="btn sec closep" data-pact="close">${I('x',16)} ॲपकडे परत</button>
+ <span class="tagline">Prototype v3 · not the live app</span>
+ <h2>शेतीतील प्रयोग, with प्रयोग साथी</h2>
+ <p>Swipe up through the cards as a farmer. Questions are flashcards in the approved schedule-day style. The mic is the big button; the keyboard beside it types for real.</p>
+ <div class="pbox"><h3>This screen: ${esc(name)}</h3>
+  <div class="verd"><button class="ok ${f.v==='ok'?'on':''}" data-pact="v" data-v="ok">OK as is</button><button class="ch ${f.v==='ch'?'on':''}" data-pact="v" data-v="ch">Needs a change</button></div>
+  <textarea id="fbNote" placeholder="What should change here? (saved for me to read)">${esc(f.note||'')}</textarea>
+  <button class="btn pri sm" data-pact="save">Save note</button><span class="savel" id="saveL">${dbState==='ok'?'Notes save to this page; I read them from here.':dbState==='off'?'Saving works only when this page is opened on claude.ai.':'Connecting…'}</span></div>
+ <div class="pbox"><h3>Jump to</h3><div class="jumps">${JUMPS.map(([key,label])=>{const v=(FB.screens[key]||{}).v;return `<button class="${key===k?'cur':''}" data-pact="jump" data-v="${key}"><em class="${v||''}"></em>${esc(label)}</button>`}).join('')}</div></div>
+ <div class="pbox"><h3>Demo controls</h3><div class="demo"><button data-pact="days">Next observation day (fires the reminder)</button><button data-pact="reset">Start over</button></div><p class="small">Demo day: ${S.today}. Example: ${esc(D().label)}.</p></div>
+ <div class="pbox"><h3>What changed in v3</h3><ul class="facts">
+  <li>Full-height snap cards, copied from the approved schedule-day screen: 24px white panels, black-weight titles, the right-hand progress rail that turns shimmering green, numbered steps sliding in, the amber-ring pop for the active question.</li>
+  <li>Enhanced: one bold flashcard per question, an answer that stamps onto the card with a burst, automatic slide to the next card, a glowing mic with rings while listening, confetti and a popping tick when the experiment starts or finishes.</li>
+  <li>Questions cut to 6 pointed ones (7 for the machine), each with “असं सांगा” and an example answer, so one short reply carries what, how much and how often. One answer that covers a later question skips it.</li>
+  <li>“Started already?” is one tap on the summary card, so retrospective records are marked without a question.</li>
+  <li>Observation, new objective and finishing open as their own short card decks over the experiment page; the reminder opens the observation deck directly.</li></ul></div>
+ <div class="pbox"><h3>Decided</h3><ul class="facts"><li>D-207: observation reminders reach the pilot farmer's phone (plugin, Android 13+ permission ask, new APK).</li><li>Home rule D-150: two big doors, so experiments are a smaller third card.</li></ul></div>
+ <div class="pbox"><h3>Any other note</h3><textarea id="fbGen" placeholder="Anything about the whole flow">${esc(FB.general||'')}</textarea><button class="btn sec sm" data-pact="saveGen">Save</button></div>`}
+async function saveFB(){if(!DB){$('saveL').textContent='Not saved: open this page on claude.ai to save notes.';return}
+ try{await DB.doc('feedback/founder').set({screens:FB.screens,general:FB.general,at:new Date().toISOString(),version:3});$('saveL').textContent='Saved.'}catch(e){$('saveL').textContent='Could not save ('+(e&&e.code||'error')+'). Try again.'}}
+document.addEventListener('click',e=>{
+ const p=e.target.closest('[data-pact]');
+ if(p){const a=p.dataset.pact,k=curKey();FB.screens[k]=FB.screens[k]||{};
+  if(a==='v'){FB.screens[k].v=p.dataset.v;renderPanel();saveFB()}
+  else if(a==='save'){FB.screens[k].note=$('fbNote').value;FB.screens[k].at=new Date().toISOString();saveFB();renderPanel()}
+  else if(a==='saveGen'){FB.general=$('fbGen').value;saveFB()}
+  else if(a==='jump')jumpTo(p.dataset.v);
+  else if(a==='days'){if(!S.exp)ensureExp();if(S.scr!=='exp'){S.stack=['home'];S.scr='exp'}ACT.jump();closeP()}
+  else if(a==='reset'){clearAll();S=fresh();render()}
+  else if(a==='close')$('panel').classList.remove('open');
+  return}
+ const b=e.target.closest('[data-act]');if(!b||b.disabled)return;if(b.classList.contains('sheetbg')&&e.target.closest('[data-stop]'))return;const f=ACT[b.dataset.act];if(f)f(b.dataset.v,b)});
+document.addEventListener('input',e=>{const k=curKey();if(e.target.id==='fbNote'){FB.screens[k]=FB.screens[k]||{};FB.screens[k].note=e.target.value}else if(e.target.id==='fbGen')FB.general=e.target.value});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details[data-key]')){S.open=S.open||{};S.open[d.dataset.key]=d.open}},true);
+$('openPanel').addEventListener('click',()=>{renderPanel();$('panel').classList.add('open')});
+let obs=null,lastKey='';
+function render(){
+ const stories=document.querySelectorAll('#screen .story'),old=stories[stories.length-1],oldTop=old?old.scrollTop:0;
+ const key=S.ov?'ov-'+S.ov.type:S.scr;
+ $('screen').innerHTML=(SCR[S.scr]||SCR.home)()+overlay()+sheetHTML();renderPanel();
+ const all=document.querySelectorAll('#screen .story'),st=all[all.length-1];
+ if(st){if(key===lastKey)st.scrollTop=oldTop;
+  if(obs)obs.disconnect();obs=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting&&en.intersectionRatio>.5)en.target.classList.add('live')}),{root:st,threshold:[.5,.8]});
+  st.querySelectorAll('.vp').forEach(v=>{obs.observe(v);if(S.seen[v.dataset.card+'L'])v.classList.add('live','lived')});
+  if(S.go){const t=st.querySelector(`[data-card="${S.go}"]`);S.go=null;if(t)requestAnimationFrame(()=>st.scrollTo({top:t.offsetTop,behavior:RM?'auto':'smooth'}))}
+  st.querySelectorAll('.vp').forEach(v=>{S.seen[v.dataset.card]=true;const id=v.dataset.card;if(id.startsWith('q-'))S.seen[id+'a']=!!(S.c&&S.c.answers[id.slice(2)]);setTimeout(()=>{if(v.classList.contains('live'))S.seen[id+'L']=true},1800)})}
+ lastKey=key;
+ const box=$('scrollbody');if(box&&!st){}}
+render();
+(async()=>{try{DB=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){DB=null}
+ if(!DB){dbState='off';renderPanel();return}
+ try{const s=await DB.doc('feedback/founder').get();if(s.exists){const d=s.data();FB.screens=JSON.parse(JSON.stringify(d.screens||{}));FB.general=d.general||''}}catch(e){}
+ dbState='ok';renderPanel()})();
+
+})();
+</script>

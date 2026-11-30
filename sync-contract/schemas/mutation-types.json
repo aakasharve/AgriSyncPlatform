@@ -1,7 +1,7 @@
 {
   "$schema": "./mutation-types.meta.json",
-  "version": "1.19.0",
-  "lastUpdated": "2026-11-24",
+  "version": "1.20.0",
+  "lastUpdated": "2026-11-30",
   "mutationTypes": [
     { "name": "create_farm",            "ownerAggregate": "Farm",             "sinceVersion": "0.1.0", "payloadSchema": "CreateFarm" },
     { "name": "create_plot",            "ownerAggregate": "Plot",             "sinceVersion": "0.1.0", "payloadSchema": "CreatePlot" },
@@ -69,6 +69,15 @@
     { "name": "farmsetup.machine.remove",      "ownerAggregate": "FarmMachine",     "sinceVersion": "1.0.18", "payloadSchema": "FarmsetupMachineRemove" },
     { "name": "farmsetup.plot_water.set",      "ownerAggregate": "PlotWaterSetup",  "sinceVersion": "1.0.18", "payloadSchema": "FarmsetupPlotWaterSet" },
     { "name": "farm.own_bill_approval.set",    "ownerAggregate": "Farm",            "sinceVersion": "1.0.18", "payloadSchema": "FarmOwnBillApprovalSet" },
-    { "name": "farm.money_private.set",        "ownerAggregate": "Farm",            "sinceVersion": "1.0.18", "payloadSchema": "FarmMoneyPrivateSet" }
+    { "name": "farm.money_private.set",        "ownerAggregate": "Farm",            "sinceVersion": "1.0.18", "payloadSchema": "FarmMoneyPrivateSet" },
+    { "name": "experiment.create",                "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentCreate" },
+    { "name": "experiment.answer.save",           "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentAnswerSave" },
+    { "name": "experiment.confirm",               "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentConfirm" },
+    { "name": "experiment.plan.update",           "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentPlanUpdate" },
+    { "name": "experiment.objective.add",         "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentObjectiveAdd" },
+    { "name": "experiment.observation.add",       "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentObservationAdd" },
+    { "name": "experiment.observation.structure", "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentObservationStructure" },
+    { "name": "experiment.observation.review",    "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentObservationReview" },
+    { "name": "experiment.close",                 "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentClose" }
   ]
 }
