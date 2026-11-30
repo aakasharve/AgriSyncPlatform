@@ -16,6 +16,7 @@ import type { LocalExperiment, LocalObservation } from '../data/experimentsLocal
 import { dayIndex, dueToday, missed, nextDue, readinessOf } from '../model/experimentModel';
 import { Tag } from '../deck/DeckBits';
 import { FinishDeck } from './FinishDeck';
+import { ObjectiveDeck } from './ObjectiveDeck';
 import { WorkLogReview } from './WorkLogReview';
 import { pageWords } from './pageWords';
 import { experimentTitle } from './ExperimentList';
@@ -44,6 +45,7 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
     const W = pageWords(language);
     const F = FIS_WORDS[language === 'en' ? 'en' : 'mr'];
     const [finishing, setFinishing] = useState(false);
+    const [objective, setObjective] = useState(false);
     const stage = readinessOf(e);
     const day = e.startDate ? Math.max(0, dayIndex(e.startDate, today)) : null;
     const due = dueToday(e, today) ?? nextDue(e, today);
@@ -55,6 +57,10 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
 
     if (finishing) {
         return <FinishDeck experiment={e} onClose={() => setFinishing(false)} onDone={() => { setFinishing(false); onChanged(); }} />;
+    }
+
+    if (objective) {
+        return <ObjectiveDeck experiment={e} today={today} onClose={() => setObjective(false)} onDone={() => { setObjective(false); onChanged(); }} />;
     }
 
     const journey = e.observations.filter(inJourney);
@@ -155,6 +161,9 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
                     <ul className="m-0 mt-2 list-none space-y-1 p-0">
                         {e.version.criteria.map(c => <li key={c.id} className="text-[13.5px] font-semibold text-stone-700"><b>{c.id}</b> {c.text}</li>)}
                     </ul>
+                    {e.status === 'running' && (
+                        <div className="mt-3"><BigButton onClick={() => setObjective(true)} tone="white" testId="experiment-new-objective">{W.objective.open}</BigButton></div>
+                    )}
                 </CollapsibleBlock>
             )}
 

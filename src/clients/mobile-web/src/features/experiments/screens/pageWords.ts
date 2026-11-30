@@ -90,6 +90,22 @@ export interface PageWords {
         savedWhy: string;
         back: string;
     };
+    objective: {
+        open: string;
+        title: string;
+        question: string;
+        sayLike: string;
+        speak: string;
+        yourWords: string;
+        same: string;
+        fresh: string;
+        sameNote: (day: number) => string;
+        newNote: string;
+        save: string;
+        saved: string;
+        savedWhy: (day: number) => string;
+        back: string;
+    };
 }
 
 const mrNum = (n: number): string => toDevanagariDigits(n);
@@ -208,6 +224,22 @@ const mr: PageWords = {
         savedWhy: 'तुमचा निष्कर्ष तुमच्या नावाने जतन. पुराव्यासह संपूर्ण प्रवास कधीही पाहता येईल.',
         back: 'प्रयोगावर परत',
     },
+    objective: {
+        open: 'नवीन उद्दिष्ट सांगा',
+        title: 'नवीन उद्दिष्ट',
+        question: 'आणखी काय तपासायचं आहे?',
+        sayLike: '‘गोडवा पण वाढतो का ते बघायचंय’',
+        speak: 'बोलून सांगा',
+        yourWords: 'तुमचं बोलणं',
+        same: 'याच प्रयोगात',
+        fresh: 'वेगळा प्रयोग',
+        sameNote: day => `“दिवस ${mrNum(day)} ला जोडलं” असं दिसेल; मूळ अंदाज बदलत नाही.`,
+        newNote: 'वेगळ्या प्रयोगासाठी ही नोंद म्हणून ठेवली जाईल; हा प्रयोग बदलत नाही.', // PROPOSED (Marathi)
+        save: 'हो, जोडा',
+        saved: 'उद्दिष्ट जोडलं',
+        savedWhy: day => `दिवस ${mrNum(day)} ची नोंद. आधीचं सगळं तसंच.`,
+        back: 'प्रयोगावर परत',
+    },
 };
 
 // PROPOSED (English)
@@ -314,6 +346,22 @@ const en: PageWords = {
         savedDone: 'Experiment finished',
         savedStopped: 'Experiment stopped',
         savedWhy: 'Your conclusion is saved in your name. The whole journey with its evidence can be seen any time.',
+        back: 'Back to the experiment',
+    },
+    objective: {
+        open: 'Tell a new objective',
+        title: 'New objective',
+        question: 'What else do you want to check?',
+        sayLike: '"I want to see if the sweetness goes up too"',
+        speak: 'Speak it',
+        yourWords: 'Your words',
+        same: 'In this experiment',
+        fresh: 'A separate experiment',
+        sameNote: day => `It will show "added on day ${day}"; the original expectation does not change.`,
+        newNote: 'It is kept as a note for a separate experiment; this experiment does not change.',
+        save: 'Yes, add it',
+        saved: 'Objective added',
+        savedWhy: day => `Recorded on day ${day}. Everything before stays as it was.`,
         back: 'Back to the experiment',
     },
 };
