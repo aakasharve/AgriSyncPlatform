@@ -36,17 +36,40 @@ public sealed class StartOtpResendHintTests
     }
 
     [Fact]
-    public async Task The_first_and_second_code_say_zero_because_no_minimum_gap_exists_and_the_next_one_is_really_allowed_at_once()
+    public async Task The_first_and_second_code_say_sixty_seconds_of_pacing_and_the_server_still_allows_an_earlier_request()
     {
         var world = new World(T0);
 
         var first = await world.StartAsync();
         first.IsSuccess.Should().BeTrue();
-        first.Value!.ResendAfterSeconds.Should().Be(0, "it used to say 300; the policy has no minimum gap");
+        first.Value!.ResendAfterSeconds.Should().Be(60, "it used to say 300; the policy has room, so the hint is the 60 s of pacing");
 
         var second = await world.StartAsync();
-        second.IsSuccess.Should().BeTrue("the hint said 0: the very next request, in the same instant, is issued");
-        second.Value!.ResendAfterSeconds.Should().Be(0);
+        second.IsSuccess.Should().BeTrue("pacing is the phone's: the server still issues a code asked for in the same instant");
+        second.Value!.ResendAfterSeconds.Should().Be(60);
+    }
+
+    [Fact]
+    public void The_hint_is_sixty_while_the_real_wait_is_shorter_and_the_real_wait_once_that_is_longer()
+    {
+        var policy = new OtpPolicyOptions();
+        OtpResendHint.MinimumHintSeconds.Should().Be(60);
+
+        // Room in both windows: the real wait is 0, the hint is 60.
+        OtpResendHint.SecondsUntilNextAllowed([T0], T0, policy).Should().Be(0);
+        OtpResendHint.HintSeconds([T0], T0, policy).Should().Be(60);
+
+        // The window is full but frees in 31 s (the oldest of three was issued 870 s ago): the real wait is shorter than the pacing.
+        var soon = T0.AddSeconds(870);
+        DateTime[] freesSoon = [T0, T0.AddSeconds(400), soon];
+        OtpResendHint.SecondsUntilNextAllowed(freesSoon, soon, policy).Should().Be(31);
+        OtpResendHint.HintSeconds(freesSoon, soon, policy).Should().Be(60);
+
+        // The window is full and frees in 781 s: the real wait is longer, and it is the hint.
+        var late = T0.AddSeconds(120);
+        DateTime[] freesLate = [T0, T0.AddSeconds(60), late];
+        OtpResendHint.SecondsUntilNextAllowed(freesLate, late, policy).Should().Be(781);
+        OtpResendHint.HintSeconds(freesLate, late, policy).Should().Be(781);
     }
 
     [Fact]
@@ -82,7 +105,7 @@ public sealed class StartOtpResendHintTests
             world.Now = T0.AddMinutes(20 * i);
             var earlier = await world.StartAsync();
             earlier.IsSuccess.Should().BeTrue();
-            earlier.Value!.ResendAfterSeconds.Should().Be(0, "twenty minutes apart: neither window is full yet");
+            earlier.Value!.ResendAfterSeconds.Should().Be(60, "twenty minutes apart: neither window is full yet, so only the pacing");
         }
 
         world.Now = T0.AddMinutes(100);

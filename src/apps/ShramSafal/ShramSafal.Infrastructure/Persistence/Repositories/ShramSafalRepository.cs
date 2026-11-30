@@ -2807,8 +2807,21 @@ internal sealed class ShramSafalRepository(
         _supersededLinesOfFarm.Clear(); // this save IS a revision: the farm-wide live-line lookup is made afresh
         try
         {
-            await db.SaveChangesAsync(ct);
-            return true;
+            // L2b round 2 (review M2) - a planner edit of one of the record's reminders that lands at the same moment must
+            // never fail his correction. The correction is the truth being saved; what this unit meant to do to that task (a
+            // spoken re-date, a resend stamp) is let go, said in the log, and the save is made again without it. The task
+            // keeps what the other edit gave it; at most one let-go per task this unit touched.
+            for (var letGo = 0; ; letGo++)
+            {
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                    return true;
+                }
+                catch (DbUpdateConcurrencyException raced) when (letGo < MaxRacedPlannedWork && LetGoOfRacedPlannedWork(raced))
+                {
+                }
+            }
         }
         catch (DbUpdateException ex) when (IsUniqueViolationOn(ex, "ux_daily_log_contents_log_version"))
         {
@@ -2824,6 +2837,48 @@ internal sealed class ShramSafalRepository(
 
             return false;
         }
+    }
+
+    /// <summary>How many raced reminders one content revision lets go of before the conflict is thrown as before.</summary>
+    private const int MaxRacedPlannedWork = 20;
+
+    /// <summary>
+    /// L2b round 2 (review M2) - the save of a content revision lost a race on planned work ONLY (another change to the same
+    /// task was saved first). Drops what this unit staged for those tasks - the task, its plot rows and the planned-work audit
+    /// rows staged for it (a re-date that did not happen must not be claimed in the ledger) - and says so. <c>false</c> when
+    /// the conflict is on anything else: that is not this rule's to swallow.
+    /// </summary>
+    private bool LetGoOfRacedPlannedWork(DbUpdateConcurrencyException raced)
+    {
+        var entities = raced.Entries.Select(e => e.Entity).ToList();
+        if (entities.Count == 0 || entities.Any(e => e is not PlannedWork and not PlannedWorkPlot))
+        {
+            return false;
+        }
+
+        var ids = entities.Select(e => e is PlannedWork work ? work.Id : ((PlannedWorkPlot)e).PlannedWorkId).ToHashSet();
+        foreach (var entry in db.ChangeTracker.Entries().ToList())
+        {
+            var mine = entry.Entity switch
+            {
+                PlannedWork work => ids.Contains(work.Id),
+                PlannedWorkPlot plot => ids.Contains(plot.PlannedWorkId),
+                AuditEvent audit => entry.State == EntityState.Added
+                    && audit.EntityType == Domain.RecordPrivacy.RecordKinds.PlannedWork
+                    && ids.Contains(audit.EntityId),
+                _ => false,
+            };
+            if (mine)
+            {
+                entry.State = EntityState.Detached;
+            }
+        }
+
+        logger?.LogWarning(
+            "A content revision raced another change to planned work {PlannedWorkIds}: the correction is saved, this revision's change to those tasks (a spoken re-date) is skipped.",
+            string.Join(", ", ids));
+        System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent("planned_work.spoken.redate_skipped_race"));
+        return true;
     }
 
     public async Task<bool> TryAddRecordMoneyAsync(CostEntry entry, AuditEvent created, CancellationToken ct = default)

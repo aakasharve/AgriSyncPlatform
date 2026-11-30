@@ -128,8 +128,9 @@ public sealed class StartOtpHandler(
         return Result.Success(new StartOtpResult(
             PhoneNumberNormalized: phone.Value,
             ExpiresAtUtc: challenge.ExpiresAtUtc,
-            // The truth under the real policy (no minimum gap): 0 while both windows have room, else the time until one frees.
-            ResendAfterSeconds: OtpResendHint.SecondsUntilNextAllowed(issuedBefore.Append(utcNow), utcNow, _policy),
+            // The real wait under the policy when a window is full; otherwise 60 s of pacing (SMS is slow in villages, and three
+            // quick taps would lock him out for fifteen minutes). Never a wait the policy would outlast: see OtpResendHint.
+            ResendAfterSeconds: OtpResendHint.HintSeconds(issuedBefore.Append(utcNow), utcNow, _policy),
             ProviderName: dispatchResult.Value.ProviderName));
     }
 

@@ -332,7 +332,8 @@ public sealed class ReviseLogContentHandler(
             stamp,
             // Lines only for items no line stands for yet, and for items this version restates (see TaskLines).
             TaskLines.NewSince(current?.DocumentJson),
-            ct);
+            ct,
+            previousDocumentJson: current?.DocumentJson);
 
         // Lane L2 (audit D4; P3) — a line whose item this version removed or restated is SUPERSEDED, never deleted: it stays as it
         // was written, the stored versions say what it stood for, and this row says when it stopped being current and by whom.

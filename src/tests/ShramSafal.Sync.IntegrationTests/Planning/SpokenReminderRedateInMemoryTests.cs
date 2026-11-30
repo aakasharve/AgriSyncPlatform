@@ -11,6 +11,9 @@ using AgriSync.SharedKernel.Contracts.Ids;
 using AgriSync.SharedKernel.Contracts.Roles;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Ports.External;
@@ -168,11 +171,14 @@ public sealed class SpokenReminderRedateInMemoryTests
         // A later version of the SAME log written by ANOTHER person, staged through the one place both paths use.
         var repo = new ShramSafalRepository(db);
         var record = (await repo.GetDailyLogByIdAsync(log))!;
+        // The version before is given, and THIS version does change the item's day: only the ownership rule can hold it back.
+        using (var before0 = JsonDocument.Parse(Content(Item("old-1", Khat, "उद्या"))))
         using (var content = JsonDocument.Parse(Content(Item("new-1", Khat, "परवा"))))
         {
             await SpokenReminders.StageFromContentAsync(
                 repo, record, content.RootElement, isRevision: true, DateTime.UtcNow,
-                new ContentAuditStamp(Other, "SecondaryOwner", "cmd-other", "1.0.18", "device-other", "iphash"), CancellationToken.None);
+                new ContentAuditStamp(Other, "SecondaryOwner", "cmd-other", "1.0.18", "device-other", "iphash"), CancellationToken.None,
+                before0.RootElement);
         }
 
         await repo.SaveChangesAsync();
@@ -213,7 +219,165 @@ public sealed class SpokenReminderRedateInMemoryTests
         (await db.AuditEvents.AsNoTracking().CountAsync(a => a.Action == "PlannedWorkRedatedFromVoice")).Should().Be(0);
     }
 
+    // ── round 2, review H1: only when THIS revision changed that item's day ───────────────────────────
+
+    [Theory]
+    [InlineData("t1")]    // the phone kept the item's id
+    [InlineData("new-1")] // the phone's correction flow minted a fresh id for the same words
+    public async Task A_day_he_chose_in_the_planner_survives_a_later_correction_of_something_else(string itemIdInTheRevision)
+    {
+        await using var db = await SeededAsync();
+        var log = await CreateAsync(db, Content(Item("t1", Khat, "उद्या")));
+        var taskId = PlannedWorkIds.ForSpokenItem(log, "t1");
+        await PlannerMovesAsync(db, taskId, Friday);
+        var moved = (await TasksAsync(db, log)).Single();
+        moved.PlannedDate.Should().Be(Friday, "control: the planner's day is stored");
+
+        // He corrects the spray product: the reminder's item says exactly what it said before ("उद्या").
+        await ReviseAsync(db, log, 1, ContentSaying("आज मॅन्कोझेब मारलं, उद्या खत द्यायचं", Item(itemIdInTheRevision, Khat, "उद्या")));
+
+        var after = (await TasksAsync(db, log)).Should().ContainSingle().Subject;
+        after.PlannedDate.Should().Be(Friday, "the item's day did not change in this version: his own planner day stays");
+        after.ModifiedAtUtc.Should().Be(moved.ModifiedAtUtc, "the task is not touched at all");
+        (await db.AuditEvents.AsNoTracking().CountAsync(a => a.Action == "PlannedWorkRedatedFromVoice")).Should().Be(0,
+            "no row may claim he re-dated it by voice");
+    }
+
+    [Fact]
+    public async Task A_spoken_re_date_then_a_planner_re_date_then_an_unrelated_correction_keeps_the_planners_day()
+    {
+        await using var db = await SeededAsync();
+        var log = await CreateAsync(db, Content(Item("old-1", Khat, "उद्या")));
+        var taskId = PlannedWorkIds.ForSpokenItem(log, "old-1");
+        await ReviseAsync(db, log, 1, Content(Item("new-1", Khat, "परवा")));
+        (await TasksAsync(db, log)).Single().PlannedDate.Should().Be(DayAfter, "control: the spoken re-date happened");
+        await PlannerMovesAsync(db, taskId, Friday);
+        var moved = (await TasksAsync(db, log)).Single();
+
+        // An unrelated correction; the item still says "परवा", under yet another fresh id.
+        await ReviseAsync(db, log, 2, ContentSaying("आज मॅन्कोझेब मारलं, परवा खत द्यायचं", Item("new-2", Khat, "परवा")));
+
+        var after = (await TasksAsync(db, log)).Should().ContainSingle().Subject;
+        after.PlannedDate.Should().Be(Friday);
+        after.ModifiedAtUtc.Should().Be(moved.ModifiedAtUtc);
+        (await AuditAsync(db, taskId)).Count(a => a.Action == "PlannedWorkRedatedFromVoice").Should().Be(1, "only the one real spoken re-date");
+    }
+
+    [Fact]
+    public async Task After_a_planner_re_date_a_correction_that_does_change_the_day_still_re_dates()
+    {
+        await using var db = await SeededAsync();
+        var log = await CreateAsync(db, Content(Item("t1", Khat, "उद्या")));
+        var taskId = PlannedWorkIds.ForSpokenItem(log, "t1");
+        await PlannerMovesAsync(db, taskId, Friday);
+
+        await ReviseAsync(db, log, 1, Content(Item("new-1", Khat, "परवा")));
+
+        var after = (await TasksAsync(db, log)).Should().ContainSingle().Subject;
+        after.PlannedDate.Should().Be(DayAfter, "this version changed the item's day: the latest thing he said wins");
+        var row = (await AuditAsync(db, taskId)).Single(a => a.Action == "PlannedWorkRedatedFromVoice");
+        Field(row.Payload, "wasPlannedDate").Should().Be("2026-12-04", "the history keeps the planner's day it replaced");
+        Field(row.Payload, "isPlannedDate").Should().Be("2026-12-01");
+    }
+
+    [Fact]
+    public async Task Moving_the_log_to_another_day_never_re_dates_its_reminders()
+    {
+        await using var db = await SeededAsync();
+        var log = await CreateAsync(db, Content(Item("t1", Khat, "उद्या")));
+        var before = (await TasksAsync(db, log)).Single();
+        before.PlannedDate.Should().Be(Tomorrow);
+
+        var repo = new ShramSafalRepository(db);
+        var record = (await repo.GetDailyLogForChangeAsync(log))!;
+        record.MoveTo(record.Scope, record.PlotIds.ToList(), record.PlotId, record.CropCycleId, LogDay.AddDays(-3), DateTime.UtcNow);
+        await repo.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var movedRecord = (await new ShramSafalRepository(db).GetDailyLogByIdAsync(log))!;
+        movedRecord.LogDate.Should().Be(LogDay.AddDays(-3), "control: the log is on another day now, so \"उद्या\" resolves to another day");
+
+        await ReviseAsync(db, log, movedRecord.ContentVersion, ContentSaying("आज मॅन्कोझेब मारलं, उद्या खत द्यायचं", Item("t1", Khat, "उद्या")));
+
+        var after = (await TasksAsync(db, log)).Should().ContainSingle().Subject;
+        after.PlannedDate.Should().Be(Tomorrow, "the item says what it said before: the reminder stays where it was");
+        after.ModifiedAtUtc.Should().Be(before.ModifiedAtUtc);
+        (await db.AuditEvents.AsNoTracking().CountAsync(a => a.Action == "PlannedWorkRedatedFromVoice")).Should().Be(0);
+    }
+
+    // ── round 2, review M2: a planner edit landing at the same moment never breaks his correction ──────
+
+    [Fact]
+    public async Task A_planner_edit_that_wins_the_race_for_the_task_leaves_the_correction_saved_and_the_re_date_skipped()
+    {
+        var name = $"spoken-reminder-race-{Guid.NewGuid()}";
+        var root = new InMemoryDatabaseRoot();
+        var race = new PlannerWinsTheRaceOnce(() => NewContext(name, root), Friday);
+        await using var db = await SeededAsync(name, root, race);
+        var log = await CreateAsync(db, Content(Item("old-1", Khat, "उद्या")));
+        var taskId = PlannedWorkIds.ForSpokenItem(log, "old-1");
+        race.Fired.Should().BeFalse("control: nothing raced the create");
+
+        // His correction would re-date the task; at the moment of its save the planner's edit of the same task is saved first.
+        await ReviseAsync(db, log, 1, Content(Item("new-1", Khat, "परवा")));
+
+        race.Fired.Should().BeTrue("control: the save really met a concurrency conflict on the task");
+        var versions = await new ShramSafalRepository(db).GetDailyLogContentVersionsAsync(log);
+        versions.Should().HaveCount(2, "the correction itself is saved");
+        versions.Last().DocumentJson.Should().Contain("new-1");
+        var task = (await TasksAsync(db, log)).Should().ContainSingle().Subject;
+        task.Id.Should().Be(taskId);
+        task.PlannedDate.Should().Be(Friday, "the planner's edit won; the spoken re-date was skipped, not forced over it");
+        (await db.AuditEvents.AsNoTracking().CountAsync(a => a.Action == "PlannedWorkRedatedFromVoice")).Should().Be(0,
+            "a re-date that did not happen is not claimed in the ledger");
+        (await db.AuditEvents.AsNoTracking().CountAsync(a => a.EntityId == log && a.Action == "ContentRevised")).Should().Be(1);
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────────────────────────────
+
+    private static readonly DateOnly Friday = new(2026, 12, 4);
+
+    /// <summary>The planner's own edit of the day (the record's <see cref="PlannedWork.Edit"/>, as the edit door calls it).</summary>
+    private static async Task PlannerMovesAsync(ShramSafalDbContext db, Guid taskId, DateOnly day)
+    {
+        var task = await db.PlannedWork.Include(w => w.Plots).SingleAsync(w => w.Id == taskId);
+        task.Edit(
+            new PlannedWorkDetails(task.Title, task.Scope, [], day, null, null, null, null, null, null, null, null),
+            DateTime.UtcNow).Should().Be(PlannedWorkStep.Applied);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// Stands in for Postgres' row version (<c>xmin</c>), which the in-memory provider does not have: at the first save that
+    /// carries a changed task, another unit of work saves the planner's edit of that task, and this save is told it lost.
+    /// </summary>
+    private sealed class PlannerWinsTheRaceOnce(Func<ShramSafalDbContext> another, DateOnly day) : SaveChangesInterceptor
+    {
+        public bool Fired { get; private set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            var changed = eventData.Context!.ChangeTracker.Entries<PlannedWork>().FirstOrDefault(e => e.State == EntityState.Modified);
+            if (Fired || changed is null)
+            {
+                return result;
+            }
+
+            Fired = true;
+            await using (var rival = another())
+            {
+                await PlannerMovesAsync(rival, changed.Entity.Id, day);
+            }
+
+#pragma warning disable EF1001 // the entry of the row that lost, exactly as the provider reports it
+            throw new DbUpdateConcurrencyException("simulated: the planner's edit of this task was saved first", [changed.GetInfrastructure()]);
+#pragma warning restore EF1001
+        }
+    }
+
+    private static string ContentSaying(string said, params string[] planned) =>
+        "{\"schema\":1,\"fullTranscript\":\"" + said + "\",\"plannedTasks\":[" + string.Join(',', planned) + "]}";
 
     private static string Item(string id, string title, string? dueHint) => JsonSerializer.Serialize(new Dictionary<string, object?>
     {
@@ -279,11 +443,20 @@ public sealed class SpokenReminderRedateInMemoryTests
             .SingleOrDefault();
     }
 
-    private static async Task<ShramSafalDbContext> SeededAsync()
+    private static ShramSafalDbContext NewContext(string name, InMemoryDatabaseRoot root, params IInterceptor[] interceptors)
     {
-        var db = new ShramSafalDbContext(new DbContextOptionsBuilder<ShramSafalDbContext>()
-            .UseInMemoryDatabase($"spoken-reminder-redate-{Guid.NewGuid()}")
-            .Options);
+        var options = new DbContextOptionsBuilder<ShramSafalDbContext>().UseInMemoryDatabase(name, root);
+        if (interceptors.Length > 0)
+        {
+            options.AddInterceptors(interceptors);
+        }
+
+        return new ShramSafalDbContext(options.Options);
+    }
+
+    private static async Task<ShramSafalDbContext> SeededAsync(string? name = null, InMemoryDatabaseRoot? root = null, params IInterceptor[] interceptors)
+    {
+        var db = NewContext(name ?? $"spoken-reminder-redate-{Guid.NewGuid()}", root ?? new InMemoryDatabaseRoot(), interceptors);
         db.Add(Farm.Create(FarmGuid, "Patil Farm", Owner, Seeded));
         db.Add(FarmMembership.Create(Guid.NewGuid(), new FarmId(FarmGuid), new UserId(Owner), AppRole.PrimaryOwner, Seeded));
         db.Add(Plot.Create(PlotGuid, FarmGuid, "द्राक्ष 1", 1.0m, Seeded));

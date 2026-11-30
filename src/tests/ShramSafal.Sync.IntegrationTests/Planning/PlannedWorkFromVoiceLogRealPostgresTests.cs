@@ -335,6 +335,42 @@ public sealed class PlannedWorkFromVoiceLogRealPostgresTests(ITestOutputHelper o
         (await CountAsync("SELECT count(*) FROM ssf.audit_events WHERE entity_type = 'PlannedWork' AND action = 'PlannedWorkRedatedFromVoice'")).Should().Be(1);
     }
 
+    // L2b round 2 (review H1): a reminder is re-dated only when THIS revision changed its item's day. A day he chose in the
+    // planner survives a later correction of something else in the same log, and no audit row claims a spoken re-date.
+    [Fact]
+    public async Task A_day_he_chose_in_the_planner_survives_a_later_correction_of_something_else_in_the_same_log()
+    {
+        await AssertAppRoleIsNotVacuousAsync();
+        var log = await SaveLogAsync(Mukadam, Content(Item("old-1", "खत देणे", "उद्या")));
+        var id = IdOf(log, "old-1");
+
+        // He says "परवा" (a real spoken re-date), then moves the reminder to another day by hand in the planner.
+        await ReviseAsync(Mukadam, log, 1, Content(Item("new-1", "खत देणे", "परवा")));
+        (await TasksOfLogAsync(log)).Single().PlannedDate.Should().Be("2026-11-10", "control: the spoken re-date happened");
+        var edited = await PushAsync(Mukadam, "plannedwork.edit", $"l2b-edit-{Guid.NewGuid():N}", new Dictionary<string, object?>
+        {
+            ["plannedWorkId"] = id,
+            ["farmId"] = FarmA,
+            ["title"] = "खत देणे",
+            ["scope"] = "Unspecified",
+            ["plotIds"] = Array.Empty<Guid>(),
+            ["plannedDate"] = "2026-11-13",
+        });
+        edited.Status.Should().Be("applied", $"{edited.ErrorCode}: {edited.ErrorMessage}");
+        var planned = (await TasksOfLogAsync(log)).Single();
+        planned.PlannedDate.Should().Be("2026-11-13", "control: the planner's day is stored");
+
+        // An unrelated correction of the same log: other words were fixed; the reminder's item still says "परवा" (fresh id).
+        var unrelated = (Dictionary<string, object?>)Content(Item("new-2", "खत देणे", "परवा"));
+        unrelated["fullTranscript"] = "आज मॅन्कोझेब मारलं, परवा खत द्यायचं";
+        await ReviseAsync(Mukadam, log, 2, unrelated);
+
+        var after = (await TasksOfLogAsync(log)).Should().ContainSingle().Subject;
+        after.Should().Be(planned, "the item's day did not change in this version: the planner's day stays");
+        (await CountAsync("SELECT count(*) FROM ssf.audit_events WHERE entity_type = 'PlannedWork' AND action = 'PlannedWorkRedatedFromVoice'"))
+            .Should().Be(1, "only the one real spoken re-date; the unrelated correction claims none");
+    }
+
     [Fact]
     public async Task A_correction_of_the_day_leaves_a_done_and_a_cancelled_reminder_exactly_as_they_were()
     {

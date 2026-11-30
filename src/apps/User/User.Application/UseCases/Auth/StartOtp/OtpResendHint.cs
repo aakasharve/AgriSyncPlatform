@@ -9,6 +9,22 @@ namespace User.Application.UseCases.Auth.StartOtp;
 public static class OtpResendHint
 {
     /// <summary>
+    /// The least the phone is told to wait before it offers "send again" (CTO ruling, L2b round 2, review M1). An SMS is slow
+    /// to arrive in a village; a button offered at once invites three quick taps, and three codes in fifteen minutes lock the
+    /// farmer out for the rest of them. This is PACING inside the policy, not a statement about it: the phone shows the button
+    /// after this long, and the server still issues a code asked for earlier whenever the policy has room.
+    /// </summary>
+    public const int MinimumHintSeconds = 60;
+
+    /// <summary>
+    /// What the phone is told: the real wait under the policy (<see cref="SecondsUntilNextAllowed"/>), and never less than
+    /// <see cref="MinimumHintSeconds"/>. So the hint is 60 while the policy has room, and the true, longer wait once a window
+    /// is full - never a number the policy would contradict by refusing after it.
+    /// </summary>
+    public static int HintSeconds(IEnumerable<DateTime> issuedAtUtc, DateTime nowUtc, OtpPolicyOptions policy) =>
+        Math.Max(MinimumHintSeconds, SecondsUntilNextAllowed(issuedAtUtc, nowUtc, policy));
+
+    /// <summary>
     /// Whole seconds from <paramref name="nowUtc"/> until <see cref="StartOtpHandler"/> would issue another code to this phone.
     /// </summary>
     /// <param name="issuedAtUtc">When each code of this phone was issued, INCLUDING the one just issued. Any order; times outside the windows are ignored.</param>

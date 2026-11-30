@@ -27,8 +27,11 @@ namespace ShramSafal.Application.UseCases.Logs.Content;
 /// words (trimmed, case-insensitive) are those of a task this log already made is that task, not a second one.</item>
 /// <item><b>A spoken correction of the day (in-app test 30 Nov, 2c; CTO ruling).</b> On a revision, an item with the SAME words
 /// as a task this log made (by its id, or by its words under a fresh id) and a clear cue for ANOTHER day re-dates that task -
-/// only when it is still Open, handed to nobody and the one correcting made it. One <c>PlannedWorkRedatedFromVoice</c> audit
-/// row says was and is (P3). Never a second task; done, cancelled and someone else's tasks stay as they were.</item>
+/// only when it is still Open, handed to nobody and the one correcting made it, AND only when THIS version changed that
+/// item's day against the version before it (round 2, review H1): an item that says what it said before never moves its
+/// task, so a day he chose by hand in the planner survives every later correction of something else, and moving the log to
+/// another day never re-dates its reminders. One <c>PlannedWorkRedatedFromVoice</c> audit row says was and is (P3). Never a
+/// second task; done, cancelled and someone else's tasks stay as they were.</item>
 /// <item><b>A day only from a clear cue</b> (<see cref="DueHintResolver"/>, from the log's day); otherwise undated - never
 /// "today by default" (D-29).</item>
 /// <item><b>A place only when it can be trusted (E4).</b> <c>Unspecified</c> unless the item itself names a plot, other than the
@@ -51,6 +54,7 @@ public static class SpokenReminders
     /// <summary>
     /// Stages the reminders for the planned items of <paramref name="content"/> (staged, never saved: the caller's own save
     /// commits them with the log). <paramref name="isRevision"/>: this is a later version of the log.
+    /// <paramref name="previousContent"/>: the version this one replaces; without it no reminder is ever re-dated.
     /// </summary>
     public static async Task StageFromContentAsync(
         IShramSafalRepository repository,
@@ -59,7 +63,8 @@ public static class SpokenReminders
         bool isRevision,
         DateTime nowUtc,
         ContentAuditStamp audit,
-        CancellationToken ct)
+        CancellationToken ct,
+        JsonElement? previousContent = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(log);
@@ -76,7 +81,13 @@ public static class SpokenReminders
             || (content.TryGetProperty("fullTranscript", out var said)
                 && said.ValueKind == JsonValueKind.String
                 && !string.IsNullOrWhiteSpace(said.GetString()));
-        await StageAsync(repository, log, found, spokenLog, isRevision, nowUtc, audit, ct);
+
+        // What the version before this one said, read against the log's day AS IT IS NOW (both versions against the same day:
+        // a log moved to another day changes neither item, so it re-dates nothing).
+        IReadOnlyList<SpokenReminder> saidBefore = isRevision && previousContent is { } previous
+            ? PlannedWorkProjection.Project(log.Id, log.LogDate, previous)
+            : [];
+        await StageAsync(repository, log, found, saidBefore, spokenLog, isRevision, nowUtc, audit, ct);
     }
 
     /// <summary>
@@ -115,7 +126,7 @@ public static class SpokenReminders
 
         if (found.Count > 0)
         {
-            await StageAsync(repository, log, found, spokenLog: true, isRevision: false, nowUtc, audit, ct);
+            await StageAsync(repository, log, found, saidBefore: [], spokenLog: true, isRevision: false, nowUtc, audit, ct);
         }
     }
 
@@ -123,6 +134,7 @@ public static class SpokenReminders
         IShramSafalRepository repository,
         DailyLog log,
         IReadOnlyList<SpokenReminder> found,
+        IReadOnlyList<SpokenReminder> saidBefore,
         bool spokenLog,
         bool isRevision,
         DateTime nowUtc,
@@ -159,7 +171,7 @@ public static class SpokenReminders
             if (await repository.GetPlannedWorkByIdAsync(reminder.TaskId, ct) is { } own)
             {
                 // A correction that keeps the item's id and its words and names another day is the same re-dating.
-                if (isRevision && Words(own.Title) == Words(reminder.Title))
+                if (isRevision && Words(own.Title) == Words(reminder.Title) && DayChangedInThisVersion(reminder, saidBefore))
                 {
                     await RedateAsync(repository, own, reminder, nowUtc, caller, ct);
                 }
@@ -172,13 +184,17 @@ public static class SpokenReminders
                 // The same words under a fresh id: it is the task this log already made, never a second one. Which one, when the
                 // log made several with these words: the one already on the item's day, else one that may be re-dated, else any.
                 var same = made.Where(t => !claimed.Contains(t.Id) && Words(t.Title) == Words(reminder.Title)).ToList();
+                var dayChanged = DayChangedInThisVersion(reminder, saidBefore);
                 var match = same.FirstOrDefault(t => t.PlannedDate == reminder.DueDate)
-                    ?? same.FirstOrDefault(t => MayRedate(t, reminder, audit.ActorUserId))
+                    ?? (dayChanged ? same.FirstOrDefault(t => MayRedate(t, reminder, audit.ActorUserId)) : null)
                     ?? same.FirstOrDefault();
                 if (match is not null)
                 {
                     claimed.Add(match.Id);
-                    await RedateAsync(repository, match, reminder, nowUtc, caller, ct);
+                    if (dayChanged)
+                    {
+                        await RedateAsync(repository, match, reminder, nowUtc, caller, ct);
+                    }
                 }
 
                 continue;
@@ -215,6 +231,24 @@ public static class SpokenReminders
             await repository.AddPlannedWorkAsync(task, ct);
             await PlannedWorkDoor.AuditAsync(repository, task, CreatedFromVoiceStep, caller, ct);
         }
+    }
+
+    /// <summary>
+    /// Round 2 (review H1; CTO ruling): did THIS version change the item's day? The same item of the version before is the one
+    /// with its id, else (the correction flow's fresh ids) the ones with its words. Changed = the version before held the item
+    /// and none of those said this day. An item the version before did not hold at all has no earlier day to differ from, so it
+    /// re-dates nothing. The day is the RESOLVED day, both versions read against the log's present day: a cue reworded to the
+    /// same day ("उद्या" / "उद्या सकाळी") is not a change, and neither is a log moved to another day.
+    /// </summary>
+    private static bool DayChangedInThisVersion(SpokenReminder reminder, IReadOnlyList<SpokenReminder> saidBefore)
+    {
+        var same = saidBefore.Where(b => b.TaskId == reminder.TaskId).ToList();
+        if (same.Count == 0)
+        {
+            same = saidBefore.Where(b => Words(b.Title) == Words(reminder.Title)).ToList();
+        }
+
+        return same.Count > 0 && same.All(b => b.DueDate != reminder.DueDate);
     }
 
     /// <summary>
