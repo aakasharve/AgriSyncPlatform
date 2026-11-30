@@ -2,7 +2,7 @@ import { WeatherPort } from '../../application/ports/WeatherPort';
 import { PlotGeo } from '../../domain/types';
 import { WeatherStamp, DailyForecast } from '../../features/weather/weather.types';
 import { getAuthSession } from '../storage/AuthTokenStore';
-import { WeatherFetchError } from './WeatherFetchError';
+import { WeatherFetchError, isFarmCentreMissing } from './WeatherFetchError';
 import { idGenerator } from '../../core/domain/services/IdGenerator';
 import { systemClock } from '../../core/domain/services/Clock';
 
@@ -58,6 +58,10 @@ interface DailyForecastDto {
 const CURRENT_TTL_MS = 60 * 60 * 1000;
 const FORECAST_TTL_MS = 3 * 60 * 60 * 1000;
 
+/** A place that was really given: numbers, and not the (0, 0) the app writes when it has none. */
+const hasPlace = (geo: PlotGeo | undefined): geo is PlotGeo =>
+    !!geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lon) && !(geo.lat === 0 && geo.lon === 0);
+
 const coerceForecastCondition = (raw: string): DailyForecast['condition'] => {
     const c = raw.toLowerCase();
     if (c.includes('rain') || c.includes('drizzle') || c.includes('storm') || c.includes('thunder')) return 'Rain';
@@ -74,6 +78,8 @@ const coerceProvider = (raw: string): WeatherStamp['provider'] => {
 export class BackendWeatherClient implements WeatherPort {
     private currentCache = new Map<string, { stamp: WeatherStamp; expiresAt: number }>();
     private forecastCache = new Map<string, { forecast: DailyForecast[]; expiresAt: number }>();
+    /** In-app test 30 Nov (item 4): farms the server said have no centre (no drawn boundary), so the farm route is not asked again for a while. */
+    private centreMissingUntil = new Map<string, number>();
 
     constructor(private readonly getActiveFarmId: () => string | null | undefined) {}
 
@@ -90,7 +96,12 @@ export class BackendWeatherClient implements WeatherPort {
         throw new WeatherFetchError(response.status, code, message);
     }
 
-    async getCurrentWeather(_geo: PlotGeo): Promise<WeatherStamp> {
+    /**
+     * The farm's weather, by its centre. In-app test 30 Nov (item 4): a farm with no drawn boundary has no centre, and the server refuses
+     * (`FarmCentreMissing`); the log's weather then comes from the place the caller gave (the plot's, else the profile's), through the
+     * coordinate route. With no real place (0, 0) the refusal is thrown as before - the caller skips the stamp; nothing is guessed (P4).
+     */
+    async getCurrentWeather(geo: PlotGeo): Promise<WeatherStamp> {
         const farmId = this.getActiveFarmId();
         if (!farmId) throw new Error('No active farm selected; cannot fetch weather.');
 
@@ -98,14 +109,24 @@ export class BackendWeatherClient implements WeatherPort {
         const cached = this.currentCache.get(farmId);
         if (cached && cached.expiresAt > now) return cached.stamp;
 
+        const centreMissing = (): Promise<WeatherStamp> => {
+            if (hasPlace(geo)) return this.getCurrentWeatherByCoords(geo.lat, geo.lon);
+            throw new WeatherFetchError(400, 'ShramSafal.FarmCentreMissing');
+        };
+        if ((this.centreMissingUntil.get(farmId) ?? 0) > now) return centreMissing();
+
         const base = resolveBaseUrl();
         const response = await fetch(`${base}/shramsafal/farms/${farmId}/weather/current`, {
             method: 'GET',
             headers: authHeaders(),
         });
         if (!response.ok) {
-            await this.throwFromResponse(response);
+            const refusal = await this.throwFromResponse(response).catch((e: unknown) => e);
+            if (!isFarmCentreMissing(refusal)) throw refusal;
+            this.centreMissingUntil.set(farmId, now + CURRENT_TTL_MS);
+            return centreMissing();
         }
+        this.centreMissingUntil.delete(farmId);
         const dto = await response.json() as WeatherSnapshotDto;
         const stamp: WeatherStamp = {
             id: `wx_${idGenerator.generate()}`,

@@ -59,6 +59,21 @@ export function useLogSyncState(logIds: readonly string[]): LogSyncState {
     return state;
 }
 
+/**
+ * In-app test 30 Nov (item 3): is this log's create still waiting on this phone (queued, being sent, or failed and to be tried again)?
+ * Then the server does not have the record yet, and a question about it would only be refused (404). No row at all is NOT waiting: an
+ * older record, or one made on another phone, has no row here and is on the server. A queue that cannot be read answers "not waiting".
+ */
+export async function isLogCreateWaiting(logId: string): Promise<boolean> {
+    try {
+        const rows = await getDatabase().mutationQueue.where('mutationType').equals(SyncMutationName.CreateDailyLog).toArray();
+        return rows.some(r => String((r.payload as { dailyLogId?: unknown } | null)?.dailyLogId ?? '') === logId
+            && (r.status === 'PENDING' || r.status === 'SENDING' || r.status === 'FAILED'));
+    } catch {
+        return false;
+    }
+}
+
 export interface ConfirmDeps {
     verifierUserId: string | null;
     repository: LogsRepository;

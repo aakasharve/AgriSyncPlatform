@@ -22,6 +22,7 @@ import { resolveOversightString } from '../../../i18n/oversightTranslations';
 import { DeviceSpeechRecognizer } from '../../../infrastructure/voice/DeviceSpeechRecognizer';
 import { numberIn, type ApprovalWords } from '../../approval/approvalWords';
 import type { SeenFacts } from '../../approval/approvalQueue';
+import { workTypeNameIn } from '../../../shared/names/namesIn';
 
 export type ConfirmKind = 'approve' | 'query' | 'approveAll';
 
@@ -41,13 +42,25 @@ const Fact: React.FC<{ testId: string; icon: React.ReactNode; value: string; kno
     </div>
 );
 
+/**
+ * In-app test 30 Nov (item 5): the work of an approval card in the screen's language. The server joins the labour rows' work words with
+ * " · " exactly as the sorter stored them ("weeding"); each goes through the app's one work-word table (`workTypeNameIn`, strict: a word
+ * the table does not know is shown only when it is written in this language - never an English work word in Marathi mode). The stored
+ * value (`points.task`, `labourClient.mapReview`) is left as it came: "what changed" compares it, and it must not move with the language.
+ */
+export function reviewTaskIn(task: string | null | undefined, language: string | null | undefined): string {
+    const words = (task ?? '').split(' · ').map(w => workTypeNameIn(w, language, { strict: true })).filter(Boolean);
+    return [...new Set(words)].join(' · ');
+}
+
 /** The plot as the card states it: संपूर्ण शेत (a stated scope), a plot name, or nothing known. */
 export function plotLabelOf(item: ReviewItem, language: Language): string | null {
     return item.plotScope === 'Farm' ? resolveOversightString(language, 'entireFarmLabel') : (item.plot || null);
 }
 
 export const ReviewFacts: React.FC<{ item: ReviewItem; words: ApprovalWords; language: Language }> = ({ item, words, language }) => {
-    const { count, task, amount } = item.points;
+    const { count, amount } = item.points;
+    const task = reviewTaskIn(item.points.task, language); // in-app test 30 Nov (item 5): the work in the screen's language
     const plotLabel = plotLabelOf(item, language);
     const unknown = words.unknownMark;
     return (
@@ -70,7 +83,7 @@ export function changedFactLines(seen: SeenFacts | null, item: ReviewItem, words
     const plotText = (p: string | null) => (p === 'Farm' ? resolveOversightString(language, 'entireFarmLabel') : p);
     const lines: string[] = [];
     if ((seen.count ?? null) !== (item.points.count ?? null)) lines.push(`${words.factPeople}: ${show(seen.count)} → ${show(item.points.count)}`);
-    if ((seen.task ?? null) !== (item.points.task || null)) lines.push(`${words.factWork}: ${show(seen.task)} → ${show(item.points.task)}`);
+    if ((seen.task ?? null) !== (item.points.task || null)) lines.push(`${words.factWork}: ${show(reviewTaskIn(seen.task, language))} → ${show(reviewTaskIn(item.points.task, language))}`);
     if ((seen.plot ?? null) !== plotNow) lines.push(`${words.factPlot}: ${show(plotText(seen.plot))} → ${show(plotText(plotNow))}`);
     if ((seen.amount ?? null) !== (item.points.amount ?? null)) lines.push(`${words.factCost}: ${show(seen.amount, true)} → ${show(item.points.amount, true)}`);
     return lines;

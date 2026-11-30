@@ -107,6 +107,13 @@ export const ProductBoxCard: React.FC<{ box: ProductBox }> = ({ box }) => {
 // वाढ नियंत्रक emerald, खत violet, unknown dashed stone.
 // ===================================================================================================================
 
+/**
+ * In-app test 30 Nov (item 1): the line for a name the library holds more than once. The person who checks records (the owner) is not told
+ * "the owner will look" - he is asked, in the library's own existing words, to say which one. Everyone else reads the line as before.
+ */
+export const ambiguousWords = (canCheck: boolean, language: string | undefined): string =>
+    canCheck ? inputWords(language === 'en' ? 'en' : 'mr').ambiguous : resultCopy(language).ambiguousLine;
+
 /** The status line of a row, in words and with its icon. Real names only (never "तुम्ही"). */
 export const statusWords = (status: ItemStatus, kit: ProductAnswerKit, language: string | undefined): { text: string; tone: string; icon: 'shield' | 'camera' | 'help' | 'ask' | 'clock' | 'user' | 'x' } | null => {
     const copy = resultCopy(language);
@@ -117,7 +124,7 @@ export const statusWords = (status: ItemStatus, kit: ProductAnswerKit, language:
         case 'notFound':
             return status.photo ? { text: words.photoKept, tone: 'text-emerald-800', icon: 'camera' } : { text: words.notFound, tone: 'text-stone-600', icon: 'help' };
         case 'ambiguous':
-            return status.photo ? { text: words.photoKept, tone: 'text-emerald-800', icon: 'camera' } : { text: copy.ambiguousLine, tone: 'text-stone-600', icon: 'help' };
+            return status.photo ? { text: words.photoKept, tone: 'text-emerald-800', icon: 'camera' } : { text: ambiguousWords(kit.canCheck, language), tone: 'text-stone-600', icon: 'help' };
         case 'ask':
             return { text: copy.statusAsk, tone: 'text-amber-800', icon: 'ask' };
         case 'ownerWillCheck':

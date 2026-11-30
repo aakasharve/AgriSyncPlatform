@@ -340,14 +340,21 @@ describe('round 3 — ONE rule for the ring and the eight parts (I13-V2-M1)', ()
         expect(ringTold([l]).has('irrigation')).toBe(false);
     });
 
-    it('a spray tank\'s water belongs to the spray; an "issue" note is a stoppage, not an observation', () => {
-        const l = log('SPRAY', {
+    it('a spray tank\'s water belongs to the spray; an "issue" note is a stoppage only beside a stoppage, else an observation', () => {
+        // In-app test 30 Nov (item 7): an "issue" note is a stoppage only in a log that holds one (a disturbance, or water not given).
+        const day = {
             irrigation: [{ id: 'carrier', role: 'spray-carrier', waterVolumeLitres: 600 }],
             inputs: [{ id: 'i', productName: 'गंधक' }],
             observations: [{ id: 'o', noteType: 'issue', textRaw: 'घडांवर डाग' }],
-        });
-        expect(partEntriesOf(l).map(e => e.part)).toEqual(['inputs']);
-        expect(blockersOf(l).map(b => b.value)).toEqual(['घडांवर डाग']);
+        };
+        const seen = log('SPRAY', day);
+        expect(partEntriesOf(seen).map(e => e.part)).toEqual(['inputs', 'observation']);
+        expect(partEntriesOf(seen).find(e => e.part === 'observation')?.value).toBe('घडांवर डाग');
+        expect(blockersOf(seen)).toEqual([]);
+
+        const stopped = log('SPRAY', { ...day, disturbance: { scope: 'FULL_DAY', group: 'WEATHER', reason: 'पाऊस आला', blockedSegments: [] } });
+        expect(partEntriesOf(stopped).map(e => e.part)).toEqual(['inputs']);
+        expect(blockersOf(stopped).map(b => b.value)).toEqual(['पाऊस आला', 'घडांवर डाग']);
     });
 
     it('for every kind of day, a part is told on the grid EXACTLY when the ring says so', () => {

@@ -176,12 +176,25 @@ describe('the merge rule — a bucket he mentions is replaced, the rest stays', 
         expect(goneValues(obsRow)).toEqual(['पानं पिवळी']);
     });
 
+    // In-app test 30 Nov (item 7): an "issue" note is a stoppage only in a log that holds one (here: a disturbance).
     it('B003: a stoppage his words replace is shown struck through (gone), never silently dropped', () => {
-        const log = entry({ observations: [{ id: 'stop', plotId: 'g1', dateKey: '2026-10-25', timestamp: '', textRaw: 'पाऊस आला', noteType: 'issue', severity: 'normal', source: 'voice' }] });
+        const stopped = { disturbance: { scope: 'FULL_DAY', group: 'WEATHER', reason: 'काम थांबलं', blockedSegments: [] } as never };
+        const log = entry({ ...stopped, observations: [{ id: 'stop', plotId: 'g1', dateKey: '2026-10-25', timestamp: '', textRaw: 'पाऊस आला', noteType: 'issue', severity: 'normal', source: 'voice' }] });
         const m = merge(log, draft({ observations: [{ id: 'n', textRaw: 'लाईट गेली', noteType: 'issue', severity: 'normal', source: 'voice' } as never] }));
         const change = blockerChange(log, m.after);
         expect(change.gone.map(b => b.value)).toEqual(['पाऊस आला']);
-        expect(change.after.map(b => b.value)).toEqual(['लाईट गेली']);
+        expect(change.after.map(b => b.value)).toEqual(['काम थांबलं', 'लाईट गेली']);
+    });
+
+    it('item 7: with no stoppage in the log the same note is an observation - replaced, it is struck through in the observation row, and no stoppage is claimed', () => {
+        const log = entry({ observations: [{ id: 'stop', plotId: 'g1', dateKey: '2026-10-25', timestamp: '', textRaw: 'पाऊस आला', noteType: 'issue', severity: 'normal', source: 'voice' }] });
+        const m = merge(log, draft({ observations: [{ id: 'n', textRaw: 'लाईट गेली', noteType: 'issue', severity: 'normal', source: 'voice' } as never] }));
+        const change = blockerChange(log, m.after);
+        expect(change.before).toEqual([]);
+        expect(change.after).toEqual([]);
+        const obsRow = correctionRows(log, m.after).find(r => r.part === 'observation')!;
+        expect(obsRow.after.map(e => e.value)).toEqual(['लाईट गेली']);
+        expect(goneValues(obsRow)).toEqual(['पाऊस आला']);
     });
 
     it('B010: water he says was NOT given becomes the stoppage he said; the given water it replaces is struck through', () => {

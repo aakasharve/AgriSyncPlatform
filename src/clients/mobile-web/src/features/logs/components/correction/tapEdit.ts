@@ -26,7 +26,7 @@ import type { CropActivityEvent, DailyLog, InputEvent, IrrigationEvent, LabourEv
 import type { IdGenerator } from '../../../../core/domain/services/IdGenerator';
 import { workTypeNameIn } from '../../../../shared/names/namesIn';
 import { namesNoMachine, saidMachineWord } from '../../../../shared/names/machineWord';
-import { plannedOnce, type PartKey } from '../voiceResult/resultModel';
+import { issueIsStoppage, plannedOnce, type PartKey } from '../voiceResult/resultModel';
 
 /** The buckets a row can stand for, in the screen's order. */
 export const TAP_BUCKETS = ['cropActivities', 'labour', 'irrigation', 'inputs', 'activityExpenses', 'machinery', 'observations', 'plannedTasks'] as const;
@@ -139,9 +139,11 @@ const rowFilter = (log: DailyLog) => {
     const once = plannedOnce(log);
     const notes = new Set(once.observations.map(o => o.id));
     const tasks = new Set(once.tasks.map(t => t.id));
+    const stopped = issueIsStoppage(log);
     return (bucket: TapBucket, item: Item): boolean => {
         if (bucket === 'irrigation') return (item as IrrigationEvent).role !== 'spray-carrier';
-        if (bucket === 'observations') return (item as { noteType?: string }).noteType !== 'issue' && notes.has(item.id as string);
+        // In-app test 30 Nov (item 7): an "issue" note is a stoppage only in a log that holds one; else it is a note, a row like the others.
+        if (bucket === 'observations') return ((item as { noteType?: string }).noteType !== 'issue' || !stopped) && notes.has(item.id as string);
         if (bucket === 'plannedTasks') return tasks.has(item.id as string);
         return true;
     };

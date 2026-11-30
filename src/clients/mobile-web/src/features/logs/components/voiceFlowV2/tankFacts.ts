@@ -42,6 +42,12 @@ const TANK = '(?:टाक्या|टाक्यां[\\p{L}\\p{M}]*|टा�
 const TANK_PHRASE = new RegExp(`(?<![\\p{L}\\p{M}0-9०-९])(${NUM})\\s*${TANK}`, 'giu');
 /** A number right before the matched one: "दोन-तीन टाक्या", "दोन ते तीन टाक्या", "2 or 3 tanks" — a range, never one count. */
 const RANGE_BEFORE = new RegExp(`(?<![\\p{L}\\p{M}0-9०-९])${NUM}\\s*(?:-|–|—|/|ते|किंवा|or|to)?\\s*$`, 'iu');
+/**
+ * In-app test 30 Nov (item 6): "एक टाकी चारशे लिटरची" says how big ONE tank is, not how many there were. A "one tank" followed by a
+ * number and a litre unit is not a count (so it no longer contradicts "दोन टाक्या" in the same words).
+ */
+const SIZE_TOKEN = '(?:[0-9०-९]+(?:[.,][0-9०-९]+)?|[\u0900-\u097F]+)';
+const SIZE_AFTER = new RegExp(`^\\s*(?:${SIZE_TOKEN}\\s+)?${SIZE_TOKEN}\\s*(?:लिटर|लीटर|lit(?:re|er)s?|ltr)`, 'iu');
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 /** Spacing and punctuation two of his phrases may be apart by and still be one stretch of his words. */
 const JOINER = /^[\s,.;:-]{0,3}$/;
@@ -96,6 +102,7 @@ export function tankPhrasesIn(transcript: string): Array<{ count: number; span: 
         if (RANGE_BEFORE.test(transcript.slice(0, start))) return null;
         const count = numberOf(m[1]);
         if (count === null || count <= 0) continue;
+        if (count === 1 && SIZE_AFTER.test(transcript.slice(start + m[0].length))) continue;
         out.push({ count, span: { start, end: start + m[0].length } });
     }
     return out;
@@ -127,9 +134,12 @@ export function tankCountOf(log: DailyLog | undefined, boxId: string, transcript
     const fact = event.numbers?.carrierCount;
     // A count the system worked out or assumed ('derived' / 'assumed') is not one he stated: it is never shown as his (P4, P8).
     const stated = event.provenance === undefined || event.provenance === 'spoken' || event.provenance === 'confirmed';
-    if (event.carrierType === 'Tank' && positive(event.carrierCount) && fact?.certainty !== 'unknown' && stated) {
-        const spoken = spanIn(transcript, fact?.spokenText);
-        return { count: event.carrierCount, from: 'parse', words: spoken ? clauseAround(transcript, spoken) : sayingOf(event.carrierCount) };
+    // In-app test 30 Nov (item 6): the parse now says the tanks as `tankCount` (the older shape: `carrierType: 'Tank'` + `carrierCount`).
+    const tankCount = (event as { tankCount?: unknown }).tankCount;
+    const parsed = event.carrierType === 'Tank' && positive(event.carrierCount) ? event.carrierCount : positive(tankCount) ? tankCount : null;
+    if (parsed !== null && fact?.certainty !== 'unknown' && event.numbers?.tankCount?.certainty !== 'unknown' && stated) {
+        const spoken = spanIn(transcript, fact?.spokenText ?? event.numbers?.tankCount?.spokenText);
+        return { count: parsed, from: 'parse', words: spoken ? clauseAround(transcript, spoken) : sayingOf(parsed) };
     }
 
     // 2. His words, only when they can belong to this release alone.

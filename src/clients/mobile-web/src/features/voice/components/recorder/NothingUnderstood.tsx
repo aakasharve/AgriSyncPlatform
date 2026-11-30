@@ -65,17 +65,21 @@ const OwnClip: React.FC = () => {
     return <SavedClip clipKey={clip.id} durationSec={clip.seconds} playing={playing} big onToggle={toggle} testId="nu-play" />;
 };
 
-export const NothingUnderstood: React.FC<{ transcript?: string }> = ({ transcript }) => {
+/**
+ * In-app test 30 Nov (item 10): `typed` = he wrote this answer ("लिहून सांगा"). No voice was recorded for it, so the "आवाज जतन झाला" line
+ * is not said and no clip is offered (the newest clip on the phone would be some OTHER recording). Everything else is as it was.
+ */
+export const NothingUnderstood: React.FC<{ transcript?: string; typed?: boolean }> = ({ transcript, typed = false }) => {
     const language = useOptionalLanguage()?.language;
     const W = voiceFlowWords(language);
     const serverQuestion = useNoWorkQuestion(language);
     return (
         <div className="mt-3 flex w-full flex-col gap-2.5" style={{ fontFamily: SANS }} data-testid="nothing-understood">
             <div className="rounded-2xl border-[1.5px] border-[#B7E4C7] bg-[#E9F8EE] px-3.5 py-2.5">
-                <b className="block text-[20px] leading-[1.25] text-[#0F6B3A]" style={{ fontFamily: SERIF }} data-testid="nu-title">{W.nuTitle}</b>
+                {!typed && <b className="block text-[20px] leading-[1.25] text-[#0F6B3A]" style={{ fontFamily: SERIF }} data-testid="nu-title">{W.nuTitle}</b>}
                 <span className="mt-0.5 block text-[14px] font-bold leading-snug text-[#1C1917]" data-testid="nu-sub">{W.nuSub}</span>
             </div>
-            <OwnClip />
+            {!typed && <OwnClip />}
             {transcript && (
                 <p className="m-0 rounded-2xl border border-[#DDE3DA] bg-white px-3.5 py-2 text-[15px] leading-snug text-[#1C1917]" data-testid="nu-heard">
                     <span className="block text-[12px] font-extrabold text-[#5F6B63]">{W.nuHeard}</span>

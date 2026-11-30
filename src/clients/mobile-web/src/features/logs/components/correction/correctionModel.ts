@@ -26,7 +26,8 @@
  *
  * Before → after is shown the result screen's way (`partEntriesOf`): a part is "changed" when what it says differs.
  */
-import { LogVerificationStatus, type AgriLogResponse, type CropProfile, type DailyLog, type FarmerProfile, type LabourEvent, type LogScope, type ObservationNote } from '../../../../types';
+import { LogVerificationStatus, type AgriLogResponse, type CropProfile, type DailyLog, type FarmerProfile, type LabourEvent, type LogScope, type ObservationNote, type PlannedTask } from '../../../../types';
+import { resolveDueDate } from '../../../../core/domain/dueDateResolver';
 import { isCompletedIrrigationEvent } from '../../services/irrigationCompletion';
 import { LogFactory } from '../../../../core/domain/LogFactory';
 import { systemClock, type Clock } from '../../../../core/domain/services/Clock';
@@ -70,7 +71,7 @@ export interface SpokenDeps {
 /** His words read as a normal utterance in the entry's crop / plot: the log they would make there (never saved). */
 export function spokenAsLog(draft: AgriLogResponse, log: DailyLog, deps: SpokenDeps): DailyLog | undefined {
     const scope = scopeOfLog(log);
-    const logs = LogFactory.createFromVoiceResult(draft, scope, deps.crops, deps.profile, undefined, undefined, deps.clock ?? systemClock, deps.idGen ?? idGenerator, false);
+    const logs = LogFactory.createFromVoiceResult(draft, scope, deps.crops, deps.profile, undefined, undefined, deps.clock ?? systemClock, deps.idGen ?? idGenerator, true);
     const plotId = scope.selectedPlotIds[0];
     return logs.find(l => !plotId || (l.context?.selection ?? []).some(s => (s.selectedPlotIds ?? []).includes(plotId))) ?? logs[0];
 }
@@ -95,6 +96,21 @@ const said = (draft: AgriLogResponse, bucket: CorrectableBucket): boolean => {
 
 /** Every item keeps an id (the record's rows are keyed by it). */
 const withIds = <T extends { id?: string }>(rows: readonly T[], idGen: IdGenerator): T[] => rows.map(r => (r.id ? r : { ...r, id: idGen.generate() }));
+
+/**
+ * In-app test 30 Nov (item 2): a planned item he says again keeps the id it was saved under, so its reminder (whose id is made from the
+ * log and this id) stays the SAME reminder and is not made a second time. Matched by the trimmed title, one-to-one, in the order said.
+ * Its day is read from his cue against the LOG's day (the rule the server and the phone's reminder copy use), so "परवा" is a date.
+ */
+export function keepPlannedIds(old: readonly PlannedTask[], fresh: readonly PlannedTask[], logDay: string): PlannedTask[] {
+    const free = [...old];
+    return fresh.map(t => {
+        const at = free.findIndex(o => o.title.trim() === t.title.trim());
+        const kept = at >= 0 ? free.splice(at, 1)[0] : undefined;
+        const due = t.dueHint ? resolveDueDate(t.dueHint, logDay) : null;
+        return { ...t, ...(kept && { id: kept.id }), ...(due && { dueDate: due }) };
+    });
+}
 
 const positive = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 /** The engagement's kind, in the newer field's words (the older `type` maps onto it). */
@@ -163,7 +179,7 @@ export function mergeCorrection(log: DailyLog, draft: AgriLogResponse, fresh: Da
     const kinds = new Set<NoteKind>(freshNotes.map(noteKind));
     if (said(draft, 'plannedTasks') || kinds.has('reminder')) {
         kinds.add('reminder');
-        updates.plannedTasks = withIds(fresh.plannedTasks ?? [], idGen);
+        updates.plannedTasks = keepPlannedIds(log.plannedTasks ?? [], withIds(fresh.plannedTasks ?? [], idGen), log.date);
         replaced.push('plannedTasks');
     }
     if (kinds.size > 0) {

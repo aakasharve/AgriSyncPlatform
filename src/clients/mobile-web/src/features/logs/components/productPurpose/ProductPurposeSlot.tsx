@@ -36,7 +36,7 @@ import { answersOf, identityOf } from '../voiceResult/inputIdentityModel';
 import { productBoxesOf, productName } from '../voiceResult/productModel';
 import { resultCopy } from '../voiceResult/resultCopy';
 import { SathiQuestionCard, type AnswerStatus } from '../voiceResult/SathiQuestionCard';
-import { useLogSyncState } from '../voiceResult/useRecordingTrust';
+import { isLogCreateWaiting, useLogSyncState } from '../voiceResult/useRecordingTrust';
 import { PRODUCT_PURPOSE_MR as W, purposeAnswerText, purposeChips, purposeQuestion } from './productPurposeWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -126,13 +126,25 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
         return r.data.items;
     }, [farmId, log.id]);
 
-    useEffect(() => { void load(); }, [load]);
-    // Just after the save the record may not be on the server yet: read once more when it GETS there, if nothing is asked yet.
+    // In-app test 30 Nov (item 3): just after the save the record is not on the server yet, and asking then is only refused (a 404).
+    // The first read waits while this log's create is still waiting on this phone; it is made when the record GETS there (below).
+    const firstRead = useRef(false);
+    useEffect(() => {
+        let off = false;
+        void isLogCreateWaiting(log.id).then(waiting => {
+            if (off || waiting || firstRead.current) return;
+            firstRead.current = true;
+            void load();
+        });
+        return () => { off = true; };
+    }, [load, log.id]);
     const reachedServer = useRef(sync === 'onServer');
     useEffect(() => {
-        if (sync !== 'onServer' || reachedServer.current) return;
+        if (sync !== 'onServer' || (reachedServer.current && firstRead.current)) return;
+        const first = !firstRead.current;
         reachedServer.current = true;
-        if (!asked) void load();
+        firstRead.current = true;
+        if (first || !asked) void load();
     }, [sync, asked, load]);
 
     const item = read.state === 'ok' && asked ? read.items.find(i => same(i, asked)) ?? null : null;

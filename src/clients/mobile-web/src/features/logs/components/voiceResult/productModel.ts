@@ -35,7 +35,12 @@ export type ProductBoxKind = 'spray' | 'drip' | 'other';
  */
 export type ProductAmount =
     | { spoken: string }
-    | { qty: number; unit: string; per?: { qty?: number; unit: string } };
+    | { qty: number; unit: string; per?: { qty?: number; unit: string } }
+    /** In-app test 30 Nov (item 6): the tanks he said and the litres of ONE tank, as the parse recorded them. Never multiplied (P4). */
+    | { tanks: number; litresEach: number };
+
+// PROPOSED (Marathi) — "each": a wage per person ("₹400 प्रत्येकी", `resultModel`), the litres of one tank ("४०० लि प्रत्येकी").
+export const EACH = 'प्रत्येकी';
 
 /**
  * One product as recorded: his word (when the parse kept it), the parser's label, the amount as said, and — for a
@@ -73,7 +78,7 @@ const asRecorded = (n: number): string => String(n);
 /** The parse may carry his own word for a product beside its label (`rawProductName`); the type does not list it. */
 const rawOf = (x: object): string => clean((x as { rawProductName?: unknown }).rawProductName as string | undefined);
 /** Fields a parse carries on an input row beyond the type (read by `normalizeInputDrift` into these names). */
-type ParsedRow = InputEvent & { dosePerLitre?: unknown; carrierVolume?: unknown; carrierUnit?: unknown };
+type ParsedRow = InputEvent & { dosePerLitre?: unknown; carrierVolume?: unknown; carrierUnit?: unknown; tankCount?: unknown; tankVolume?: unknown; tankUnit?: unknown };
 
 const LATIN = /[A-Za-z]/;
 const DEVANAGARI = /[ऀ-ॿ]/;
@@ -127,7 +132,29 @@ function rowWaterOf(e: ParsedRow): ProductWater | null {
     return positive(volume) && LITRE_UNIT.test(unit) ? { litres: volume } : null;
 }
 
-const itemsOf = (e: InputEvent, index: number, logId: string): ProductItem[] => {
+/**
+ * In-app test 30 Nov (item 6): the tanks of a spray / drip row as the parse records them now (`tankCount`, and `tankVolume` + `tankUnit`
+ * for ONE tank), when both are there and the size is in litres. Shown in the product's amount place when the product has no amount of
+ * its own; the two numbers stay apart exactly as he said them, never a total.
+ */
+function tankAmountOf(e: InputEvent): ProductAmount | undefined {
+    const row = e as ParsedRow;
+    if (kindOf(e.method) === 'other') return undefined;
+    const count = typeof row.tankCount === 'number' ? row.tankCount : undefined;
+    const volume = typeof row.tankVolume === 'number' ? row.tankVolume : undefined;
+    const unit = typeof row.tankUnit === 'string' ? clean(row.tankUnit) : '';
+    return positive(count) && positive(volume) && LITRE_UNIT.test(unit) ? { tanks: count, litresEach: volume } : undefined;
+}
+
+/** The row's tanks stand in the amount place of its FIRST product, and only when that product has no amount of its own. */
+const withTanks = (items: ProductItem[], e: InputEvent): ProductItem[] => {
+    const tanks = tankAmountOf(e);
+    return tanks && items.length > 0 && !items[0].amount ? [{ ...items[0], amount: tanks }, ...items.slice(1)] : items;
+};
+
+const itemsOf = (e: InputEvent, index: number, logId: string): ProductItem[] => withTanks(ownItemsOf(e, index, logId), e);
+
+const ownItemsOf = (e: InputEvent, index: number, logId: string): ProductItem[] => {
     const base = e.id || `${logId}:inputs:${index}`;
     const mix = e.mix ?? [];
     if (mix.length > 0) {
@@ -221,6 +248,11 @@ export function amountText(amount: ProductAmount | undefined, language: string |
     // number, only its script; English keeps 0-9. The check-and-save and correction screens read this too and do not ask (D-128 pending).
     const d = (text: string): string => (nativeDigits ? digitsFor(text, language) : text);
     if ('spoken' in amount) return d(amount.spoken);
+    if ('tanks' in amount) {
+        const [n, v] = [d(asRecorded(amount.tanks)), d(asRecorded(amount.litresEach))];
+        if (language === 'en') return amount.tanks === 1 ? `${n} tank · ${v} L` : `${n} tanks · ${v} L each`; // PROPOSED (English)
+        return amount.tanks === 1 ? `${n} टाकी · ${v} लि` : `${n} टाक्या · ${v} लि ${EACH}`;
+    }
     const unit = amount.unit ? unitIn(amount.unit, language) : '';
     if (!unit) return '';
     const per = amount.per ? unitIn(amount.per.unit, language) : '';

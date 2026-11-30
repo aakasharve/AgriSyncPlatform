@@ -79,6 +79,13 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
   // Audit 29 Nov, lane L4a: an item tagged "said as done" / "not in his words" is not planned work, so it is counted nowhere.
   const tasks = ok(logs.flatMap((l) => reminderTasksOf(l.plannedTasks))).filter((t) => t.status !== 'cancelled');
 
+  // In-app test 30 Nov (item 7): an "issue" note is a stoppage only in a log that holds one (a disturbance, or water that did not go
+  // out); in any other log it is a note he made ("पानांवर भुरीचे डाग दिसले"). true = beside a stoppage, false = a note.
+  const issueNotes = logs.flatMap((l) => {
+    const stopped = Boolean(l.disturbance) || ok(l.irrigation ?? []).some((e) => e.role !== 'spray-carrier' && !isDone(e));
+    return ok(l.observations ?? []).filter((o) => o.noteType === 'issue').map(() => stopped);
+  });
+
   const planned = x.plannedCategories ?? new Set<PlannedCategory>();
   const invites = new Set(x.inviteOnWorkDay ?? DEFAULT_INVITES);
   const workDay = crop.length + inp.length + irr.length + mach.length + lab.length > 0 || sprayWater;
@@ -99,9 +106,9 @@ export function dayCategoryStates(dayLogs: readonly DayLogLike[], date: string |
     cropNote: obs.some((o) => o.noteType === 'observation'),
     expenses: exp.length > 0 || (logs.some((l) => (l.manualTotalCost ?? 0) > 0))
       || lab.some((e) => e.totalCost || e.wagePerPerson || e.rate) || inp.some((e) => e.cost) || mach.some((e) => e.rentalCost || e.fuelCost),
-    observations: obs.some((o) => o.noteType === 'tip' || o.noteType === 'unknown'),
+    observations: obs.some((o) => o.noteType === 'tip' || o.noteType === 'unknown') || issueNotes.some((stopped) => !stopped),
     reminders: tasks.length > 0 || obs.some((o) => o.noteType === 'reminder'),
-    blockers: logs.some((l) => l.disturbance) || obs.some((o) => o.noteType === 'issue') || waterIssue.length > 0
+    blockers: logs.some((l) => l.disturbance) || issueNotes.some((stopped) => stopped) || waterIssue.length > 0
       || [...crop, ...water, ...inp, ...mach, ...lab].some((e) => e.issue),
   } satisfies Record<CategoryId, boolean>;
 

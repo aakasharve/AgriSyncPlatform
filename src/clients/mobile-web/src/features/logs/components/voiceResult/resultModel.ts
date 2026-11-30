@@ -33,7 +33,7 @@ import { buildNodes, CATEGORY_META, type CategoryId, type RingNodeData } from '.
 import { FEATURE_FLAGS } from '../../../../app/featureFlags';
 import { dayCategoryStates, type CoverageExtras } from '../shramsathi/understandingRing/dayCategoryCoverage';
 import type { IconName } from '../shramsathi/understandingRing/icons';
-import { productBoxesOf, withoutTaskPrefix, type ProductBox } from './productModel';
+import { EACH, productBoxesOf, withoutTaskPrefix, type ProductBox } from './productModel';
 import { workTypeNameIn } from '../../../../shared/names/namesIn';
 import { ruleWithheldCopy } from '../../../../i18n/ruleWithheldTranslations';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
@@ -225,7 +225,7 @@ const DAY_TOTAL = t('reflectPage.totalCost', 'mr');
 const PEOPLE = 'जण'; // PROPOSED (Marathi) — "4 जण"
 const HOURS = 'तास'; // PROPOSED (Marathi) — "2 तास"
 const LITRES = 'लिटर'; // PROPOSED (Marathi) — "600 लिटर"
-const EACH = 'प्रत्येकी'; // PROPOSED (Marathi) — a wage per person, "₹400 प्रत्येकी"
+// EACH ('प्रत्येकी', PROPOSED (Marathi) — a wage per person, "₹400 प्रत्येकी") lives in `productModel` (the tank pill uses the same word).
 const RATE = 'दर'; // PROPOSED (Marathi) — a rate he stated, "₹30 दर"
 
 /** spec I18 — the unit words of this screen per language (English: APPROVED where the app has them, else PROPOSED (English)). */
@@ -283,6 +283,12 @@ const labourMoney = (
 const isGivenWater = (e: IrrigationEvent): boolean => e.role !== 'spray-carrier' && isCompletedIrrigationEvent(e);
 /** Water he tried to give and could not ("लाईट नव्हती, पाणी दिलं नाही"): a stoppage, as the ring reads it. */
 const isWaterStoppage = (e: IrrigationEvent): boolean => e.role !== 'spray-carrier' && !isCompletedIrrigationEvent(e);
+
+/**
+ * In-app test 30 Nov (item 7): an "issue" note is a STOPPAGE ("अडथळा") only in a log that holds one - a day-level disturbance, or water
+ * he could not give. In any other log it is something he saw ("पानांवर भुरीचे डाग दिसले"): it stays a note, among the observations.
+ */
+export const issueIsStoppage = (log: DailyLog): boolean => !!log.disturbance || (log.irrigation ?? []).some(isWaterStoppage);
 
 // The log factories write every planned task TWICE: once as the task and once as a mirrored "reminder" note
 // (voice tag 'planned_task', manual tag 'manual_task'); and a reminder note becomes a task that points back
@@ -393,8 +399,10 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
     // A day total he typed on the form (no voice behind it): shown as typed, under its approved name.
     if (positive(log.manualTotalCost)) costs.push({ id: `${log.id}:manualTotal`, logId: log.id, part: 'expense', value: `${u.dayTotal} ${rupees(log.manualTotalCost, '', num)}`, verified: true });
     const { observations, tasks, titleOf } = plannedOnce(log);
-    // An "issue" note is a stoppage (blockersOf), as the ring reads it. A reminder he said with English words shows under the app's own Marathi wording of its task (F8).
-    observations.forEach((o, i) => { if (o.noteType !== 'issue') add(o.noteType === 'reminder' ? 'planned' : 'observation', i, o, (o.noteType === 'reminder' && /[A-Za-z]/.test(o.textRaw ?? '') && inLang(titleOf(o.id))) || saidIn(lang)(o.textRaw)); });
+    // An "issue" note is a stoppage (blockersOf) only in a log that holds one (`issueIsStoppage`); else it is a note he made, as the ring
+    // reads it. A reminder he said with English words shows under the app's own Marathi wording of its task (F8).
+    const stopped = issueIsStoppage(log);
+    observations.forEach((o, i) => { if (o.noteType !== 'issue' || !stopped) add(o.noteType === 'reminder' ? 'planned' : 'observation', i, o, (o.noteType === 'reminder' && /[A-Za-z]/.test(o.textRaw ?? '') && inLang(titleOf(o.id))) || saidIn(lang)(o.textRaw)); });
     tasks.forEach((task, i) => add('planned', i, task, inLang(task.title)));
 
     const order = new Map(PARTS.map((p, i) => [p.key, i]));
@@ -411,7 +419,7 @@ export function blockerOf(log: DailyLog, language: string | null | undefined = '
     return { id: `${log.id}:blocker`, logId: log.id, value: value || quote || null, quote, verified: true };
 }
 
-/** Every stoppage in a log, as the ring reads them: its disturbance, water that was not given, an "issue" note. */
+/** Every stoppage in a log, as the ring reads them: its disturbance, water that was not given, and - only beside one of those - an "issue" note. */
 export function blockersOf(log: DailyLog, language: string | null | undefined = 'mr'): BlockerEntry[] {
     const lang = language === 'en' ? 'en' : 'mr';
     const transcript = log.fullTranscript;
@@ -426,8 +434,9 @@ export function blockersOf(log: DailyLog, language: string | null | undefined = 
             value: join(partLabelIn('irrigation', lang), firstIn(lang, e.issue?.reason, e.issue?.note, e.notes)),
         });
     });
+    const stopped = issueIsStoppage(log);
     (log.observations ?? []).forEach((o, i) => {
-        if (o.noteType !== 'issue') return;
+        if (o.noteType !== 'issue' || !stopped) return;
         const quote = verifiedPhrase(o, transcript);
         out.push({ id: `${o.id || `${log.id}:issue:${i}`}:issue`, logId: log.id, value: saidIn(lang)(o.textRaw) || quote || null, quote, verified: o.provenanceVerified !== false });
     });

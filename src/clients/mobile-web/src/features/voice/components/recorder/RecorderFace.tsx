@@ -219,7 +219,7 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
     return (
         <div className="flex w-full flex-col" style={{ fontFamily: SANS }}>
             {/* F7: with the flow on, an answer with no work (he said something, nothing was found) is Sathi's calm screen, not the red box. */}
-            {error && flowV2?.silenceHelp && transcript && !errorCode && <NothingUnderstood transcript={transcript} />}
+            {error && flowV2?.silenceHelp && transcript && !errorCode && <NothingUnderstood transcript={transcript} typed={lastInputTyped} />}
             {card ? (
                 <MicCard spec={card} disabled={disabled} suggest={suggest} secondsLeft={countdown.secondsLeft} total={AUTO_START_SEC} heldNote={heldNote}
                     starting={starting}

@@ -47,9 +47,8 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type { Language } from '../../../i18n/language';
 import { resolveOversightString } from '../../../i18n/oversightTranslations';
-import { resolveDataFreshnessString } from '../../../i18n/dataFreshnessTranslations';
-import { formatOversightTemplate } from '../formatOversightTemplate';
-import { formatUpToWhen } from '../formatUpToWhen';
+import { freshnessLine } from '../freshnessLine';
+import { useOnline } from '../../compare/useOnline';
 import WaitingDrawer from './WaitingDrawer';
 import type { OversightAcknowledgementStatus } from '../useOversightAcknowledgement';
 import type { OversightDecision, OversightModel } from '../oversightSelectors';
@@ -100,6 +99,8 @@ const OversightOverlay: React.FC<OversightOverlayProps> = ({
     onClose,
     lastSyncAt = null,
 }) => {
+    // In-app test 30 Nov (item 10): the "check your internet" hint is said only offline or when the last sync is stale (`freshnessLine`).
+    const online = useOnline();
     if (!isOpen || typeof document === 'undefined') return null;
 
     const titleText = resolveOversightString(language, 'waitingLabel');
@@ -108,13 +109,7 @@ const OversightOverlay: React.FC<OversightOverlayProps> = ({
     // it — same helper, same two forms — so the sentence a farmer reads here
     // can never disagree with the one the strip still announces to a screen
     // reader through its `aria-label`.
-    const upToWhenText = formatUpToWhen(lastSyncAt, language);
-    const freshnessText = upToWhenText === null
-        ? resolveDataFreshnessString(language, 'showingWorkUpToUnknown')
-        : formatOversightTemplate(
-            resolveDataFreshnessString(language, 'showingWorkUpTo'),
-            { when: upToWhenText },
-        );
+    const freshnessText = freshnessLine(language, lastSyncAt, online);
 
     return createPortal(
         <div

@@ -261,7 +261,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
                         <div className="flex items-center gap-2 text-[15px] font-bold text-stone-700">
                             {photoKept ? <Camera size={18} aria-hidden="true" /> : <CircleHelp size={18} aria-hidden="true" />}
                             <span data-testid="vr-card-unknown-note">
-                                {photoKept ? words.photoKept : identity.state === 'ambiguous' ? copy.ambiguousLine : words.notFound}
+                                {photoKept ? words.photoKept : identity.state === 'ambiguous' ? (kit.canCheck ? words.ambiguous : copy.ambiguousLine) : words.notFound}
                             </span>
                         </div>
                         {amount && <Fact label={copy.factDose} testId="vr-fact-dose">{amount}</Fact>}

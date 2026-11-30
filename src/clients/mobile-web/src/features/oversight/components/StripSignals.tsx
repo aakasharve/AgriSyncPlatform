@@ -28,9 +28,9 @@ import React from 'react';
 import { ChevronDown, CircleAlert, CloudUpload, CreditCard, TriangleAlert } from 'lucide-react';
 import type { Language } from '../../../i18n/language';
 import { resolveOversightString } from '../../../i18n/oversightTranslations';
-import { resolveDataFreshnessString } from '../../../i18n/dataFreshnessTranslations';
 import { formatOversightTemplate } from '../formatOversightTemplate';
-import { formatUpToWhen } from '../formatUpToWhen';
+import { freshnessLine } from '../freshnessLine';
+import { useOnline } from '../../compare/useOnline';
 import { approvalWords, numberIn } from '../../approval/approvalWords';
 import { ApprovalChip } from '../../approval/ApprovalChip';
 import { useApprovalQueue } from '../../approval/useApprovalQueue';
@@ -58,6 +58,7 @@ const StripSignals: React.FC<StripSignalsProps> = ({
     const words = approvalWords(language);
     const approval = useApprovalQueue(farmId);
     const unsent = useUnsentRecordCount();
+    const online = useOnline();
     const heldApprovals = useHeldApprovalCount(farmId);
     const showApproval = (approval.count ?? 0) > 0;
     const showUnsent = unsent > 0;
@@ -74,10 +75,8 @@ const StripSignals: React.FC<StripSignalsProps> = ({
         else if (!listIsCurrent) restLine = words.listUnknown;
     }
 
-    const upToWhen = formatUpToWhen(lastSyncAt, language);
-    const freshness = upToWhen === null
-        ? resolveDataFreshnessString(language, 'showingWorkUpToUnknown')
-        : formatOversightTemplate(resolveDataFreshnessString(language, 'showingWorkUpTo'), { when: upToWhen });
+    // In-app test 30 Nov (item 10): the same sentence the drawer shows, with its internet hint only offline or when the sync is stale.
+    const freshness = freshnessLine(language, lastSyncAt, online);
 
     return (
         <div data-testid="strip-signals" className="flex w-full items-center gap-2 rounded-2xl border border-stone-200 bg-white px-2 py-1.5">
