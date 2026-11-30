@@ -1,0 +1,145 @@
+using System.Globalization;
+using System.Text.Json;
+using ShramSafal.Application.Ports;
+using ShramSafal.Domain.Experiments;
+
+namespace ShramSafal.Infrastructure.AI.Fis;
+
+// spec: farmer-experiments-fis-2026-11-30 (FIS build plan rev 2, Task A2; CTO call 6, D-209a)
+
+/// <summary>
+/// What प्रयोग साथी is told about the plot. <see cref="KnownAsync"/>: the facts the app already holds (plot, area, crop, stage, variety, water method),
+/// as labelled lines the farmer sees and the normaliser reads back (a question about a known fact is dropped). <see cref="RunningAsync"/>: the plot's
+/// running experiments for the one-experiment-per-idea match, loaded by the server (the phone never sends them).
+/// </summary>
+internal sealed class FisContextBuilder(IShramSafalRepository repository, IFarmSetupStore farmSetup, IExperimentStore experiments)
+{
+    public const int MaxKnown = 6;
+    public const int MaxRunning = 6;
+
+    public const string TopicCrop = "crop";
+    public const string TopicVariety = "variety";
+    public const string TopicArea = "area";
+    public const string TopicWater = "water";
+
+    private static readonly IReadOnlyDictionary<string, string> TopicByLabel = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["पीक"] = TopicCrop,
+        ["Crop"] = TopicCrop,
+        ["जात"] = TopicVariety,
+        ["Variety"] = TopicVariety,
+        ["क्षेत्र"] = TopicArea,
+        ["Area"] = TopicArea,
+        ["पाणी"] = TopicWater,
+        ["Water"] = TopicWater,
+    };
+
+    private static readonly IReadOnlyDictionary<string, (string Mr, string En)> WaterWords = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+    {
+        ["drip"] = ("ठिबक", "drip"),
+        ["flood"] = ("पाट", "flood"),
+        ["sprinkler"] = ("तुषार", "sprinkler"),
+        ["none"] = ("नाही", "none"),
+    };
+
+    public static string? TopicOfLabel(string label) => TopicByLabel.TryGetValue(label, out var topic) ? topic : null;
+
+    /// <summary>The known facts of the plot as "label: value" lines (at most <see cref="MaxKnown"/>, each at most 120 characters).</summary>
+    public async Task<IReadOnlyList<string>> KnownAsync(
+        Guid farmId, Guid plotId, Guid? cropCycleId, string? varietyHint, string language, CancellationToken ct = default)
+    {
+        var en = language == "en";
+        var lines = new List<string>();
+        void Add(string mr, string english, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                lines.Add(FisNormaliser.Cap($"{(en ? english : mr)}: {value.Trim()}", 120));
+            }
+        }
+
+        var plot = await repository.GetPlotByIdAsync(plotId, ct);
+        if (plot is not null && plot.FarmId.Value == farmId)
+        {
+            Add("प्लॉट", "Plot", plot.Name);
+            if (plot.AreaInAcres > 0)
+            {
+                Add("क्षेत्र", "Area", $"{plot.AreaInAcres.ToString("0.##", CultureInfo.InvariantCulture)} {(en ? "acres" : "एकर")}");
+            }
+        }
+
+        if (cropCycleId is { } cycleId && await repository.GetCropCycleByIdAsync(cycleId, ct) is { } cycle && cycle.FarmId.Value == farmId)
+        {
+            Add("पीक", "Crop", cycle.CropName);
+            if (!ShramSafal.Domain.Crops.CropCycle.IsUnstatedStage(cycle.Stage))
+            {
+                Add("टप्पा", "Stage", cycle.Stage);
+            }
+        }
+
+        Add("जात", "Variety", varietyHint);
+
+        if (plot is not null && await farmSetup.GetPlotWaterAsync(plotId, ct) is { } water && WaterWords.TryGetValue(water.Method, out var words))
+        {
+            Add("पाणी", "Water", en ? words.En : words.Mr);
+        }
+
+        return lines.Take(MaxKnown).ToArray();
+    }
+
+    /// <summary>
+    /// The Running experiments of the plot (at most <see cref="MaxRunning"/>, newest first), as the match reads them. The header of an experiment is
+    /// readable by every Active seat whose scope covers the plot (Global Constraints, CTO call 5), so the caller must have passed the plot-scope gate
+    /// for <paramref name="plotId"/> before this is called (the /fis/questions endpoint does); <paramref name="readerUserId"/> is kept for the
+    /// read rule's later narrowing.
+    /// </summary>
+    public async Task<IReadOnlyList<FisRunningExperiment>> RunningAsync(Guid farmId, Guid plotId, Guid readerUserId, CancellationToken ct = default)
+    {
+        _ = readerUserId;
+        var running = await experiments.GetRunningOnPlotAsync(farmId, plotId, ct);
+        return running
+            .Where(e => e.FarmId.Value == farmId && e.PlotId == plotId && e.Status == ExperimentStatus.Running)
+            .OrderByDescending(e => e.CreatedAtUtc)
+            .Take(MaxRunning)
+            .Select(Describe)
+            .ToArray();
+    }
+
+    /// <summary>Title, change and expectation of one experiment: from its latest version's protocol, with his idea as the change.</summary>
+    internal static FisRunningExperiment Describe(Experiment e)
+    {
+        string? title = null, expectation = null;
+        var latest = e.Versions.OrderByDescending(v => v.VersionNo).FirstOrDefault();
+        if (latest is not null)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(latest.ProtocolJson);
+                var root = doc.RootElement;
+                title = root.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                if (root.TryGetProperty("objectives", out var o) && o.ValueKind == JsonValueKind.Array)
+                {
+                    expectation = o.EnumerateArray()
+                        .Select(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("text", out var tx) ? tx.GetString() : null)
+                        .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+                }
+
+                if (expectation is null && root.TryGetProperty("protocol", out var p) && p.ValueKind == JsonValueKind.Object &&
+                    p.TryGetProperty("h1", out var h1) && h1.ValueKind == JsonValueKind.String)
+                {
+                    expectation = h1.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+                // A protocol that does not parse still has his idea as its change.
+            }
+        }
+
+        return new FisRunningExperiment(
+            e.Id,
+            FisNormaliser.Cap(string.IsNullOrWhiteSpace(title) ? e.IdeaText : title, 120),
+            FisNormaliser.Cap(e.IdeaText, 300),
+            FisNormaliser.Cap(expectation, 200));
+    }
+}

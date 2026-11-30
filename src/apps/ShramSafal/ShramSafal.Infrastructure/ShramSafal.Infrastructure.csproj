@@ -37,6 +37,15 @@
     <EmbeddedResource Include="Privacy\Resources\*.txt" />
   </ItemGroup>
 
+  <!-- spec: farmer-experiments-fis-2026-11-30 (Task A2, CTO call 8) - the fixed प्रयोग साथी question bank, linked from the sync contract (the phone
+       reads the same file). FisQuestionBank reads it when Sathi is not available. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\..\sync-contract\schemas\fis-question-bank.json">
+      <LogicalName>ShramSafal.Infrastructure.Fis.fis-question-bank.json</LogicalName>
+      <Link>AI\Fis\fis-question-bank.json</Link>
+    </EmbeddedResource>
+  </ItemGroup>
+
   <!-- spec: plr-d10 lane DFES-Q (founder D-B, D-G) - Shram Safal's own published schedule, as DFES reads it (look lines and their
        sources, projected by sync-contract/scripts/project-dfes-schedule.mjs). Linked, never copied: the phone reads the same file.
        ScheduleSourceResolver turns the line ids a phone names into the sources those lines carry. -->

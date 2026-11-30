@@ -1,0 +1,293 @@
+using System.Text;
+using System.Text.Json;
+using AgriSync.BuildingBlocks.Auditing;
+using ShramSafal.Application.Ports;
+using ShramSafal.Domain.Experiments;
+
+namespace ShramSafal.Infrastructure.AI.Fis;
+
+// spec: farmer-experiments-fis-2026-11-30 (FIS build plan rev 2, Task A2; Global Constraints: an AI failure never blocks)
+
+/// <summary>The work-log feed could not reach प्रयोग साथी: nothing is written, and the feed worker tries the log again on its next pass.</summary>
+public sealed class FisUnavailable(string message) : Exception(message);
+
+/// <summary>
+/// The four प्रयोग साथी calls (<see cref="IFisAiService"/>). Each one: builds the user text, calls the model through <see cref="FisAudit"/> (one
+/// <c>AiOperationType.FisSathi</c> job row), cleans the answer with <see cref="FisNormaliser"/>, and stamps Sathi text with the prompt version, hash
+/// and model. Never blocks: questions fall back to the fixed bank, a draft or reading is pending, and only the feed throws
+/// <see cref="FisUnavailable"/> so its worker retries.
+/// </summary>
+internal sealed class FisAiService(
+    FisModelCaller caller,
+    FisAudit audit,
+    FisNormaliser normaliser,
+    FisPromptSet prompts,
+    FisQuestionBank bank,
+    FisContextBuilder context) : IFisAiService
+{
+    public const int DraftRetryAfterSeconds = 60;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    // ---- questions + match -----------------------------------------------------------------------------------------------------------------------
+
+    public async Task<FisQuestionsResult> QuestionsAsync(FisQuestionsInput input, CancellationToken ct = default)
+    {
+        var language = Language(input.Language);
+        IReadOnlyList<string> known = [];
+        try
+        {
+            known = await context.KnownAsync(input.FarmId, input.PlotId, input.CropCycleId, input.VarietyHint, language, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Known context is a help, never a gate.
+        }
+
+        try
+        {
+            var running = input.RunningExperiments.Take(FisContextBuilder.MaxRunning).ToArray();
+            var user = new StringBuilder()
+                .AppendLine($"LANGUAGE: {language}")
+                .AppendLine("KNOWN CONTEXT:").AppendLine(known.Count == 0 ? "(none)" : string.Join("\n", known.Select(k => $"- {k}")))
+                .AppendLine("RUNNING EXPERIMENTS ON THIS PLOT:")
+                .AppendLine(JsonSerializer.Serialize(
+                    running.Select(r => new { id = r.ExperimentId, title = r.Title, change = r.Change, expectation = r.Expectation }), Json))
+                .AppendLine($"IDEA ({input.IdeaMode}):").Append(input.IdeaText.Trim())
+                .ToString();
+
+            var raw = await CallAsync("questions", Hash(user + input.CallerUserId), input.CallerUserId, input.FarmId, prompts.Questions, input.IdeaMode, user, ct);
+            if (FisNormaliser.ParseObject(raw) is not { } answer)
+            {
+                return Bank(null, language, known);
+            }
+
+            var type = FisQuestionBank.Normalise(Text(answer, "experimentType"));
+            var (questions, usedBank) = normaliser.CleanQuestions(
+                answer.TryGetProperty("questions", out var q) ? q : null, known, type);
+            var labels = FisQuestionBank.LabelOf(type, language);
+            var understood = answer.TryGetProperty("understood", out var u) && u.ValueKind == JsonValueKind.Object ? u : default;
+            var match = FisNormaliser.CleanMatch(
+                answer.TryGetProperty("match", out var m) ? m : null, running.Select(r => r.ExperimentId).ToArray());
+
+            return new FisQuestionsResult(
+                type,
+                Label(Text(answer, "typeLabel"), labels.Label, 80),
+                Label(Text(answer, "typeEn"), labels.En, 120),
+                understood.ValueKind == JsonValueKind.Object ? FisNormaliser.Cap(FisBanned.StripBanned(Text(understood, "change")), 200) : string.Empty,
+                understood.ValueKind == JsonValueKind.Object ? FisNormaliser.Cap(FisBanned.StripBanned(Text(understood, "expectation")), 200) : string.Empty,
+                known,
+                match,
+                MatchChecked: true,
+                questions,
+                usedBank ? "bank" : "sathi",
+                Stamp(prompts.Questions));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return Bank(null, language, known);
+        }
+    }
+
+    private FisQuestionsResult Bank(string? type, string language, IReadOnlyList<string> known)
+    {
+        var t = FisQuestionBank.Normalise(type);
+        var labels = FisQuestionBank.LabelOf(t, language);
+        return new FisQuestionsResult(t, labels.Label, labels.En, string.Empty, string.Empty, known, null, false, bank.For(t), "bank", null);
+    }
+
+    // ---- draft -----------------------------------------------------------------------------------------------------------------------------------
+
+    public async Task<FisDraftResult> DraftAsync(FisDraftInput input, CancellationToken ct = default)
+    {
+        try
+        {
+            var language = Language(input.Language);
+            IReadOnlyList<string> known = [];
+            try
+            {
+                known = await context.KnownAsync(input.FarmId, input.PlotId, input.CropCycleId, null, language, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Known context is a help, never a gate.
+            }
+
+            var answers = new StringBuilder();
+            foreach (var question in input.Questions)
+            {
+                var a = input.Answers.FirstOrDefault(x => x.Key == question.Key);
+                var answerText = a is null ? "(not answered)" : a.Mode switch { "unknown" => "माहीत नाही", "skip" => "सोडा", _ => a.Text.Trim() };
+                answers.AppendLine($"- [{question.Key}] {question.Text}").AppendLine($"  answer: {answerText}");
+            }
+
+            var user = new StringBuilder()
+                .AppendLine($"LANGUAGE: {language}")
+                .AppendLine("KNOWN CONTEXT:").AppendLine(known.Count == 0 ? "(none)" : string.Join("\n", known.Select(k => $"- {k}")))
+                .AppendLine($"START: {input.StartKind}")
+                .AppendLine($"TYPE: {FisQuestionBank.Normalise(input.ExperimentType)}")
+                .AppendLine("IDEA:").AppendLine(input.IdeaText.Trim())
+                .AppendLine("ANSWERS:").Append(answers)
+                .ToString();
+
+            var raw = await CallAsync(
+                "draft", $"{input.ExperimentId:N}:{Hash(user)[..16]}", input.CallerUserId, input.FarmId, prompts.Draft, "typed", user, ct);
+
+            // Numbers he (or the app) said: the idea, the answers and the known context. The plan's own days are added by the normaliser.
+            var said = SaidNumbers.In(string.Join("\n", new[] { input.IdeaText }
+                .Concat(input.Answers.Where(a => a.Mode is not ("unknown" or "skip")).Select(a => a.Text))
+                .Concat(known)));
+            var draft = normaliser.CleanDraft(FisNormaliser.ParseObject(raw), said, FisQuestionBank.Normalise(input.ExperimentType), language);
+            return draft is null
+                ? Pending()
+                : new FisDraftResult(draft, "sathi", null, Stamp(prompts.Draft));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return Pending();
+        }
+
+        static FisDraftResult Pending() => new(null, "pending", DraftRetryAfterSeconds, null);
+    }
+
+    // ---- observation -----------------------------------------------------------------------------------------------------------------------------
+
+    public async Task<FisObservationResult> ObservationAsync(FisObservationInput input, CancellationToken ct = default)
+    {
+        var pending = new FisObservationResult(null, "pending", null);
+        try
+        {
+            var language = Language(input.Language);
+            var due = input.DueItem is null
+                ? "(none)"
+                : $"what: {input.DueItem.What}; how: {input.DueItem.How}; unit: {input.DueItem.Unit}; evidence: {string.Join(", ", input.DueItem.Evidence)}";
+            var user = new StringBuilder()
+                .AppendLine($"LANGUAGE: {language}")
+                .AppendLine("SAID:").AppendLine(input.Said.Trim())
+                .AppendLine($"DUE ITEM: {due}")
+                .AppendLine("CRITERIA:").AppendLine(string.Join("\n", input.Criteria.Select(c => $"- {c.Id}: {c.Text}")))
+                .AppendLine($"DESIGN: {input.DesignKind}")
+                .Append("FOLLOW-UP ANSWER: ")
+                .Append(input.FollowUpAnswer is null ? "(none)" : $"{input.FollowUpAnswer.Question} -> {input.FollowUpAnswer.Text}")
+                .ToString();
+
+            var source = input.SaidMode == "voice" ? "voice" : "typed";
+            var raw = await CallAsync(
+                "observation", $"{input.ObservationId:N}:{Hash(user)[..16]}", input.CallerUserId, input.FarmId, prompts.Observation, source, user, ct);
+            if (FisNormaliser.ParseObject(raw) is not { } answer || FisNormaliser.ReadReading(answer) is not { } reading)
+            {
+                return pending;
+            }
+
+            // Everything he said for this observation, the follow-up answer included, is "said".
+            var saidWords = input.FollowUpAnswer is null ? input.Said : $"{input.Said}\n{input.FollowUpAnswer.Text}";
+            var planUnits = input.DueItem is null ? Array.Empty<string>() : new[] { input.DueItem.Unit };
+            var clean = normaliser.Clean(saidWords, reading, planUnits);
+            clean = clean with { FollowUp = KeepFollowUp(clean, input) };
+            return new FisObservationResult(clean, "sathi", Stamp(prompts.Observation));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return pending;
+        }
+    }
+
+    /// <summary>
+    /// At most one follow-up, and only when the due item expects a measurement and a comparison part is missing (comparative: a part with no
+    /// measurement; exploratory: no measurement at all). Never after he answered a follow-up.
+    /// </summary>
+    internal static FisReadingFollowUp? KeepFollowUp(FisReading reading, FisObservationInput input)
+    {
+        if (reading.FollowUp is not { } followUp || input.FollowUpAnswer is not null || input.DueItem is not { } due || !due.Evidence.Contains("meas"))
+        {
+            return null;
+        }
+
+        var missing = input.DesignKind == "comparative"
+            ? !(reading.Measurements.Any(m => m.Part == "trial") && reading.Measurements.Any(m => m.Part == "normal"))
+            : reading.Measurements.Count == 0;
+        if (!missing)
+        {
+            return null;
+        }
+
+        return followUp.CriterionId is { } id && input.Criteria.All(c => c.Id != id) ? followUp with { CriterionId = null } : followUp;
+    }
+
+    // ---- work-log feed ---------------------------------------------------------------------------------------------------------------------------
+
+    public async Task<FisLogFeedResult> LogFeedAsync(FisLogFeedInput input, CancellationToken ct = default)
+    {
+        var language = Language(input.Language);
+        var logWords = string.Join("\n", input.ActivityTypes.Concat(input.Notes).Append(input.Transcript ?? string.Empty)
+            .Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()));
+        var planUnits = input.Plan.Select(p => p.Unit).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToArray();
+        var stamp = Stamp(prompts.LogFeed);
+        if (logWords.Length == 0)
+        {
+            return new FisLogFeedResult(false, [], null, stamp);
+        }
+
+        var user = new StringBuilder()
+            .AppendLine($"LANGUAGE: {language}")
+            .AppendLine("EXPERIMENT:")
+            .AppendLine($"- title: {input.ExperimentTitle}")
+            .AppendLine($"- criteria: {string.Join("; ", input.Criteria.Select(c => $"{c.Id} {c.Text}"))}")
+            .AppendLine($"- plan units: {string.Join(", ", planUnits)}")
+            .AppendLine("LOG WORDS:").Append(logWords)
+            .ToString();
+
+        string? raw;
+        try
+        {
+            raw = await CallAsync(
+                "logfeed", $"{input.ExperimentId:N}:{input.DailyLogId:N}", SystemActor.Worker, input.FarmId, prompts.LogFeed, "voice", user, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            throw new FisUnavailable($"FIS work-log feed failed: {ex.GetType().Name}");
+        }
+
+        if (FisNormaliser.ParseObject(raw) is not { } answer)
+        {
+            throw new FisUnavailable("FIS work-log feed: no usable answer from Sathi.");
+        }
+
+        var (relevant, clauses, reading) = FisNormaliser.CleanLogFeed(logWords, answer, planUnits);
+        return new FisLogFeedResult(relevant, clauses, reading, stamp);
+    }
+
+    // ---- shared ----------------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>One audited model call; null when AI processing is off or the call failed.</summary>
+    private async Task<string?> CallAsync(
+        string kind, string requestId, Guid userId, Guid farmId, FisPrompt prompt, string mode, string user, CancellationToken ct)
+    {
+        var source = mode == "voice" ? ShramSafal.Domain.Common.Source.Voice : ShramSafal.Domain.Common.Source.Manual;
+        var (ok, json) = await audit.RunAsync(
+            kind, requestId, userId, farmId, ShramSafal.Infrastructure.AI.AiPromptLineage.ComputeFullContentHash(user), prompt, caller.ModelId,
+            source, appVersion: null,
+            async () =>
+            {
+                var (callOk, callJson, _) = await caller.CallAsync(prompt.Text, user, ct);
+                return (callOk, callJson);
+            },
+            ct);
+        return ok ? json : null;
+    }
+
+    private AiStamp Stamp(FisPrompt prompt) => new(prompt.Version, prompt.ContentHash, caller.ModelId);
+
+    private static string Language(string? language) => language == "en" ? "en" : "mr";
+
+    private static string Hash(string text) => ShramSafal.Infrastructure.AI.AiPromptLineage.ComputeFullContentHash(text)[..32];
+
+    private static string? Text(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static string Label(string? fromModel, string fallback, int max) =>
+        FisNormaliser.Cap(FisBanned.StripBanned(fromModel), max) is { Length: > 0 } label ? label : fallback;
+}
