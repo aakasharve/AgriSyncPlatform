@@ -370,6 +370,7 @@ public sealed class NewPhoneQuestionTests
         public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, CancellationToken ct = default) => Task.FromResult<OtpChallenge?>(_challenge);
         public Task AddAsync(OtpChallenge c, CancellationToken ct = default) => Task.CompletedTask;
         public Task<int> CountIssuedSinceAsync(string p, DateTime since, CancellationToken ct = default) => Task.FromResult(0);
+        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, DateTime since, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DateTime>>([]);
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 

@@ -278,6 +278,124 @@ public sealed class PlannedWorkFromVoiceLogRealPostgresTests(ITestOutputHelper o
         (await TasksOfLogAsync(log)).Should().ContainSingle("the same words are the same reminder");
     }
 
+    // In-app test 30 Nov, fault 2c (CTO ruling; P3): "उद्या नाही, परवा खत द्यायचं" - the speaker's own correction re-dates his own
+    // open reminder. One task, on the new day, with one audit row that says was and is; never a second task.
+    [Fact]
+    public async Task A_spoken_correction_of_the_day_re_dates_his_own_open_reminder_with_one_audit_row_and_never_makes_a_second()
+    {
+        await AssertAppRoleIsNotVacuousAsync();
+        var log = await SaveLogAsync(Mukadam, Content(Item("old-1", "खत देणे", "उद्या")));
+        var before = (await TasksOfLogAsync(log)).Should().ContainSingle().Subject;
+        before.PlannedDate.Should().Be("2026-11-09", "control: उद्या from the log's day");
+
+        // The phone's correction flow: the SAME words under a NEW item id, and another day.
+        await ReviseAsync(Mukadam, log, 1, Content(Item("new-1", "खत देणे", "परवा")));
+
+        var after = (await TasksOfLogAsync(log)).Should().ContainSingle("the same words are the same reminder, never a second one").Subject;
+        after.Id.Should().Be(IdOf(log, "old-1"), "the task he already has, not one under the new item id");
+        after.Status.Should().Be("Open");
+        after.PlannedDate.Should().Be("2026-11-10", "परवा = the log's day + 2");
+        after.Should().Be(before with { PlannedDate = "2026-11-10" }, "only the day moved");
+        (await TaskCountAsync()).Should().Be(1, "no stray task anywhere");
+
+        await using var db = new NpgsqlConnection(SuperuserConn);
+        await db.OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT entity_id, action, actor_user_id, payload::text, farm_id FROM ssf.audit_events WHERE entity_type = 'PlannedWork'";
+        var rows = new List<(Guid Id, string Action, Guid Actor, string Payload, Guid Farm)>();
+        await using (var reader = await cmd.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                rows.Add((reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), reader.GetString(3), reader.GetGuid(4)));
+            }
+        }
+
+        rows.Select(r => r.Action).Should().BeEquivalentTo(["PlannedWorkCreatedFromVoice", "PlannedWorkRedatedFromVoice"]);
+        var redated = rows.Single(r => r.Action == "PlannedWorkRedatedFromVoice");
+        redated.Id.Should().Be(after.Id);
+        redated.Actor.Should().Be(Mukadam, "who: the speaker");
+        redated.Farm.Should().Be(FarmA);
+        using var payload = JsonDocument.Parse(redated.Payload);
+        string? Field(string name) => payload.RootElement.EnumerateObject()
+            .Where(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.String)
+            .Select(p => p.Value.GetString()).SingleOrDefault();
+        Field("wasPlannedDate").Should().Be("2026-11-09");
+        Field("isPlannedDate").Should().Be("2026-11-10");
+        Field("step").Should().Be("RedatedFromVoice");
+        redated.Payload.Should().NotContain("खत", "days only, never the words");
+
+        // Every phone hears of it: the task is past the cursor with its new day.
+        var pulled = TasksOf((await PullAsync(Mukadam)).Root).Single(t => t.GetProperty("id").GetGuid() == after.Id);
+        pulled.GetProperty("plannedDate").GetString().Should().Be("2026-11-10");
+
+        // The same correction again (a replay under yet another id) changes nothing and writes no second row.
+        await ReviseAsync(Mukadam, log, 2, Content(Item("new-2", "खत देणे", "परवा")));
+        (await TasksOfLogAsync(log)).Should().ContainSingle().Which.Should().Be(after);
+        (await CountAsync("SELECT count(*) FROM ssf.audit_events WHERE entity_type = 'PlannedWork' AND action = 'PlannedWorkRedatedFromVoice'")).Should().Be(1);
+    }
+
+    // L2b round 2 (review H1): a reminder is re-dated only when THIS revision changed its item's day. A day he chose in the
+    // planner survives a later correction of something else in the same log, and no audit row claims a spoken re-date.
+    [Fact]
+    public async Task A_day_he_chose_in_the_planner_survives_a_later_correction_of_something_else_in_the_same_log()
+    {
+        await AssertAppRoleIsNotVacuousAsync();
+        var log = await SaveLogAsync(Mukadam, Content(Item("old-1", "खत देणे", "उद्या")));
+        var id = IdOf(log, "old-1");
+
+        // He says "परवा" (a real spoken re-date), then moves the reminder to another day by hand in the planner.
+        await ReviseAsync(Mukadam, log, 1, Content(Item("new-1", "खत देणे", "परवा")));
+        (await TasksOfLogAsync(log)).Single().PlannedDate.Should().Be("2026-11-10", "control: the spoken re-date happened");
+        var edited = await PushAsync(Mukadam, "plannedwork.edit", $"l2b-edit-{Guid.NewGuid():N}", new Dictionary<string, object?>
+        {
+            ["plannedWorkId"] = id,
+            ["farmId"] = FarmA,
+            ["title"] = "खत देणे",
+            ["scope"] = "Unspecified",
+            ["plotIds"] = Array.Empty<Guid>(),
+            ["plannedDate"] = "2026-11-13",
+        });
+        edited.Status.Should().Be("applied", $"{edited.ErrorCode}: {edited.ErrorMessage}");
+        var planned = (await TasksOfLogAsync(log)).Single();
+        planned.PlannedDate.Should().Be("2026-11-13", "control: the planner's day is stored");
+
+        // An unrelated correction of the same log: other words were fixed; the reminder's item still says "परवा" (fresh id).
+        var unrelated = (Dictionary<string, object?>)Content(Item("new-2", "खत देणे", "परवा"));
+        unrelated["fullTranscript"] = "आज मॅन्कोझेब मारलं, परवा खत द्यायचं";
+        await ReviseAsync(Mukadam, log, 2, unrelated);
+
+        var after = (await TasksOfLogAsync(log)).Should().ContainSingle().Subject;
+        after.Should().Be(planned, "the item's day did not change in this version: the planner's day stays");
+        (await CountAsync("SELECT count(*) FROM ssf.audit_events WHERE entity_type = 'PlannedWork' AND action = 'PlannedWorkRedatedFromVoice'"))
+            .Should().Be(1, "only the one real spoken re-date; the unrelated correction claims none");
+    }
+
+    [Fact]
+    public async Task A_correction_of_the_day_leaves_a_done_and_a_cancelled_reminder_exactly_as_they_were()
+    {
+        await AssertAppRoleIsNotVacuousAsync();
+        var log = await SaveLogAsync(Mukadam, Content(Item("d", "खत देणे", "उद्या"), Item("c", "औषध घ्यायचं", "उद्या")));
+        var done = await PushAsync(Mukadam, "plannedwork.complete", $"l2b-done-{Guid.NewGuid():N}", new Dictionary<string, object?>
+        {
+            ["plannedWorkId"] = IdOf(log, "d"),
+            ["farmId"] = FarmA,
+            ["plotIds"] = Array.Empty<Guid>(),
+            ["dailyLogIds"] = Array.Empty<Guid>(),
+            ["somethingLeft"] = false,
+        });
+        done.Status.Should().Be("applied", $"{done.ErrorCode}: {done.ErrorMessage}");
+        (await StepAsync(Mukadam, "cancel", IdOf(log, "c"))).Status.Should().Be("applied");
+        var before = await TasksOfLogAsync(log);
+
+        await ReviseAsync(Mukadam, log, 1, Content(Item("d2", "खत देणे", "परवा"), Item("c2", "औषध घ्यायचं", "परवा")));
+
+        var after = await TasksOfLogAsync(log);
+        after.Should().BeEquivalentTo(before, "done and cancelled are history: not re-dated, and no second task is made");
+        after.Select(t => t.PlannedDate).Should().OnlyContain(d => d == "2026-11-09");
+        (await CountAsync("SELECT count(*) FROM ssf.audit_events WHERE entity_type = 'PlannedWork' AND action = 'PlannedWorkRedatedFromVoice'")).Should().Be(0);
+    }
+
     // ── D-31: nothing of the log's words, no money, no labour ─────────────────────────────
 
     [Fact]

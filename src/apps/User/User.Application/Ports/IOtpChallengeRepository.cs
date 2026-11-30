@@ -21,5 +21,11 @@ public interface IOtpChallengeRepository
     /// </summary>
     Task<int> CountIssuedSinceAsync(string phoneNumberNormalized, DateTime sinceUtc, CancellationToken ct = default);
 
+    /// <summary>
+    /// When each challenge of a phone was issued, at or after <paramref name="sinceUtc"/> (the same rows
+    /// <see cref="CountIssuedSinceAsync"/> counts). Read only to tell the phone truthfully when the next code is allowed.
+    /// </summary>
+    Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string phoneNumberNormalized, DateTime sinceUtc, CancellationToken ct = default);
+
     Task SaveChangesAsync(CancellationToken ct = default);
 }

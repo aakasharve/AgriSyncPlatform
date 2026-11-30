@@ -44,7 +44,10 @@ public static class LogContentStaging
         DateTime nowUtc,
         ContentAuditStamp audit,
         TaskLines taskLines,
-        CancellationToken ct)
+        CancellationToken ct,
+        // L2b round 2 (review H1) - the version this one replaces (a revision only): a reminder is re-dated only when THIS
+        // version changed its item's day against it. Null = nothing is ever re-dated.
+        string? previousDocumentJson = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(log);
@@ -74,9 +77,10 @@ public static class LogContentStaging
         // unit of work, for every app version (see SpokenReminders). Independent of the task LINES above: an older phone's
         // manual draft writes no line here, but its planned items still become reminders.
         using (var reminded = JsonDocument.Parse(documentJson))
+        using (var before = string.IsNullOrWhiteSpace(previousDocumentJson) ? null : JsonDocument.Parse(previousDocumentJson))
         {
             await SpokenReminders.StageFromContentAsync(
-                repository, log, reminded.RootElement, isRevision: baseVersion is not null, nowUtc, audit, ct);
+                repository, log, reminded.RootElement, isRevision: baseVersion is not null, nowUtc, audit, ct, before?.RootElement);
         }
 
         // spec: plr-d10 lane REM-1 (founder D-79, R14) - work he said was only half done leaves ONE reminder of the speaker behind, in

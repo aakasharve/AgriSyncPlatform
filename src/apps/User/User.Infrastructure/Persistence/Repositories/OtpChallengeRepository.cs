@@ -27,5 +27,15 @@ internal sealed class OtpChallengeRepository(UserDbContext db) : IOtpChallengeRe
                 && x.CreatedAtUtc >= sinceUtc, ct);
     }
 
+    public async Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string phoneNumberNormalized, DateTime sinceUtc, CancellationToken ct = default)
+    {
+        return await db.OtpChallenges
+            .AsNoTracking()
+            .Where(x => x.PhoneNumberNormalized == phoneNumberNormalized
+                && x.CreatedAtUtc >= sinceUtc)
+            .Select(x => x.CreatedAtUtc)
+            .ToListAsync(ct);
+    }
+
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 }

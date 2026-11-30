@@ -143,6 +143,41 @@ internal static class PlannedWorkDoor
                 sourceAiJobId: null),
             ct);
 
+    /// <summary>
+    /// The audit row of a re-dating by the speaker's own spoken correction (in-app test 30 Nov, 2c; P3): the four fields of
+    /// <see cref="AuditAsync"/> plus the day it WAS (and the loose word it had, if any) and the day it IS. Days only - still no
+    /// title, no words, no person. Who and when are the row's own actor and time.
+    /// </summary>
+    public static Task AuditRedateAsync(
+        IShramSafalRepository repository, Domain.Planning.PlannedWork work, string step, PlannedWorkCaller caller,
+        DateOnly? wasPlannedDate, PlannedWorkLooseWhen? wasLooseWhen, DateOnly isPlannedDate, CancellationToken ct) =>
+        repository.AddAuditEventAsync(
+            AuditEventFactory.Create(
+                entityType: AuditEntityType,
+                entityId: work.Id,
+                action: $"PlannedWork{step}",
+                actorUserId: caller.ActorUserId,
+                actorRole: caller.ActorRole,
+                payload: new
+                {
+                    PlannedWorkId = work.Id,
+                    FarmId = (Guid)work.FarmId,
+                    Status = work.Status.ToString(),
+                    Step = step,
+                    WasPlannedDate = wasPlannedDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    WasLooseWhen = wasLooseWhen?.ToString(),
+                    IsPlannedDate = isPlannedDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                },
+                farmId: (Guid)work.FarmId,
+                clientCommandId: caller.ClientMutationId,
+                appVersion: string.IsNullOrWhiteSpace(caller.ClientAppVersion) || caller.ClientAppVersion == "unknown"
+                    ? AgriSync.BuildingBlocks.Persistence.AppVersionProvider.Current
+                    : caller.ClientAppVersion,
+                deviceId: caller.AuditDeviceId,
+                ipHash: caller.AuditIpHash,
+                sourceAiJobId: null),
+            ct);
+
     /// <summary>The task as the sender sees it (with the owner's word on its logs: lane L8c-3).</summary>
     public static async Task<PlannedWorkDto> DtoAsync(
         IShramSafalRepository repository, Domain.Planning.PlannedWork work, PlannedWorkSeat seat, CancellationToken ct)
