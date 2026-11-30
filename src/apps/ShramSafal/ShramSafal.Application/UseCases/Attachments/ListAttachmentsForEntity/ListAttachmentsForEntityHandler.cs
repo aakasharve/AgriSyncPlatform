@@ -8,7 +8,10 @@ using ShramSafal.Domain.Common;
 namespace ShramSafal.Application.UseCases.Attachments.ListAttachmentsForEntity;
 
 /// <summary>The attachments of one record / receipt / farm. lane MU-3: each read where its parent is read.</summary>
-public sealed class ListAttachmentsForEntityHandler(IShramSafalRepository repository, IClock? clock = null)
+public sealed class ListAttachmentsForEntityHandler(
+    IShramSafalRepository repository,
+    IClock? clock = null,
+    IExperimentStore? experiments = null)
 {
     public async Task<Result<IReadOnlyList<AttachmentDto>>> HandleAsync(
         ListAttachmentsForEntityQuery query,
@@ -39,7 +42,8 @@ public sealed class ListAttachmentsForEntityHandler(IShramSafalRepository reposi
             attachments.Where(a => farmIdSet.Contains((Guid)a.FarmId)).ToList(),
             query.RequestedByUserId,
             clock?.UtcNow ?? DateTime.UtcNow,
-            ct);
+            ct,
+            experiments); // spec: farmer-experiments-fis-2026-11-30 (Task S6) — observation photos by the same rule
 
         var visible = readable
             .OrderBy(a => a.CreatedAtUtc)
@@ -62,6 +66,7 @@ public sealed class ListAttachmentsForEntityHandler(IShramSafalRepository reposi
             "bill" => "Bill",
             "dailylog" => "DailyLog",
             "costentry" => "CostEntry",
+            "experimentobservation" => "ExperimentObservation",
             _ => null
         };
     }

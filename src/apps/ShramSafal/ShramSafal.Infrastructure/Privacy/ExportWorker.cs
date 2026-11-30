@@ -287,6 +287,11 @@ public sealed class ExportWorker(
             // and receives none of it. Admin context, so row security does not hide the farm rows; the filter is the farm's owner.
             await WriteFarmSetupAsync(zip, admin, userId, ct).ConfigureAwait(false);
 
+            // experiments (spec farmer-experiments-fis-2026-11-30, शेतीतील प्रयोग): every experiment HE created with its versions, every answer he gave,
+            // every observation he recorded with its reading, and every review he made - the rows as stored. Admin context, so row security does not
+            // hide another farm's row he wrote; the filter is the person. Read-only.
+            await WriteExperimentsAsync(zip, admin, userId, ct).ConfigureAwait(false);
+
             // identity_profile (pilot lane IDENT): his own identity card, the whole row as stored (or null when he never saved one).
             await WriteIdentityProfileAsync(zip, admin, userId, ct).ConfigureAwait(false);
 
@@ -570,6 +575,39 @@ VALUES ({0}, {1}, {2}, {3}, {4});";
     }
 
     /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (Task S6; DPDP export). Writes <c>experiments.json</c>: the experiments this person CREATED and the versions
+    /// of those (and any version he made himself), every answer he gave, every observation he recorded and the readings of those, and every review he
+    /// made, each row exactly as stored. Another person's experiment, observation, answer or review is not his data and is not written.
+    /// </summary>
+    internal static async Task WriteExperimentsAsync(ZipArchive zip, ShramSafalDbContext db, Guid userId, CancellationToken ct)
+    {
+        async Task<List<JsonElement>> RowsAsync(string sql) =>
+            (await db.Database.SqlQueryRaw<string>(sql, userId).ToListAsync(ct).ConfigureAwait(false))
+                .Select(row => JsonSerializer.Deserialize<JsonElement>(row))
+                .ToList();
+
+        await WriteJsonEntryAsync(zip, "experiments.json",
+            new
+            {
+                experiments = await RowsAsync(
+                    "SELECT row_to_json(e)::text AS \"Value\" FROM ssf.experiments e WHERE e.created_by_user_id = {0} ORDER BY e.created_at_utc, e.id"),
+                versions = await RowsAsync(
+                    "SELECT row_to_json(v)::text AS \"Value\" FROM ssf.experiment_versions v WHERE v.created_by_user_id = {0} "
+                    + "OR v.experiment_id IN (SELECT e.id FROM ssf.experiments e WHERE e.created_by_user_id = {0}) ORDER BY v.experiment_id, v.version_no"),
+                answers = await RowsAsync(
+                    "SELECT row_to_json(a)::text AS \"Value\" FROM ssf.experiment_answers a WHERE a.by_user_id = {0} ORDER BY a.answered_at_utc, a.id"),
+                observations = await RowsAsync(
+                    "SELECT row_to_json(o)::text AS \"Value\" FROM ssf.experiment_observations o WHERE o.by_user_id = {0} ORDER BY o.recorded_at_utc, o.id"),
+                readings = await RowsAsync(
+                    "SELECT row_to_json(r)::text AS \"Value\" FROM ssf.experiment_observation_readings r "
+                    + "WHERE r.observation_id IN (SELECT o.id FROM ssf.experiment_observations o WHERE o.by_user_id = {0}) ORDER BY r.created_at_utc, r.id"),
+                reviews = await RowsAsync(
+                    "SELECT row_to_json(w)::text AS \"Value\" FROM ssf.experiment_observation_reviews w WHERE w.by_user_id = {0} ORDER BY w.at_utc, w.id"),
+            },
+            ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// spec: plr-d10 pilot lane IDENT (S1; DPDP export). Writes <c>identity_profile.json</c>: <c>{ "card": ... }</c>, his own identity card
     /// (<c>public.user_identity_profiles</c>, the User context's table) exactly as stored, every column, or <c>null</c> when he never saved one.
     /// Only his row: the filter is the person.
@@ -692,6 +730,7 @@ VALUES ({0}, {1}, {2}, {3}, {4});";
         - `/own_schedule_items.json` — the works of your own schedule (and any you wrote on another farm), each with every change made to it
         - `/schedule_task_events.json` — every answer you gave about a sign in a schedule (seen, not yet, not sure) and the day you looked
         - `/farm_setup.json` — the setup of the farms you own: water sources and their motors, power times, machines, and how each plot gets its water
+        - `/experiments.json` — your farm experiments: the ones you started with their plan versions, your answers, the observations you recorded with their readings, and your reviews
         - `/transcripts/` — speech-to-text outputs (Phase 08 placeholder)
         - `/parsed/` — structured parses derived from your voice (Phase 08 placeholder)
         - `/voice/` — raw voice clips (deferred until Phase 07)

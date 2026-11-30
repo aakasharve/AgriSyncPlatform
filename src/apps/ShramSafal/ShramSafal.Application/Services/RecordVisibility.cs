@@ -551,7 +551,11 @@ public sealed class RecordVisibility
         {
             AttachmentParentRule.RecordParent => MaySeeLog(attachment.LinkedEntityId),
             AttachmentParentRule.MoneyParent => MaySeeCost(attachment.LinkedEntityId),
-            _ => true,
+            // spec: farmer-experiments-fis-2026-11-30 (Task S6) — explicit arms, and an unknown type fails closed. A farm or bill photo: the bill
+            // rules above have already run. An observation has no audience: its place and maker are judged by AttachmentParentRule.MayRead.
+            AttachmentParentRule.FarmParent or AttachmentParentRule.BillParent => true,
+            AttachmentParentRule.ExperimentObservationParent => true,
+            _ => false,
         };
     }
 

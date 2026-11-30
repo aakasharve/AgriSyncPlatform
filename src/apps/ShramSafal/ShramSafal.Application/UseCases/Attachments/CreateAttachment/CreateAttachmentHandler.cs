@@ -12,7 +12,8 @@ namespace ShramSafal.Application.UseCases.Attachments.CreateAttachment;
 public sealed class CreateAttachmentHandler(
     IShramSafalRepository repository,
     IIdGenerator idGenerator,
-    IClock clock)
+    IClock clock,
+    IExperimentStore? experiments = null)
     : IHandler<CreateAttachmentCommand, AttachmentDto>
 {
     public async Task<Result<AttachmentDto>> HandleAsync(CreateAttachmentCommand command, CancellationToken ct = default)
@@ -153,6 +154,29 @@ public sealed class CreateAttachmentHandler(
                 : Result.Failure(ShramSafalErrors.RecordAudienceClosed);
         }
 
+        // spec: farmer-experiments-fis-2026-11-30 (Task S6) — a photo on an experiment observation: it must exist, be on this farm, and be read
+        // by the sender (its plot, and its author's records: ExperimentReadRule.MayReadRecord's two terms, the same as AttachmentParentRule).
+        if (linkedEntityType.Equals("experimentobservation", StringComparison.OrdinalIgnoreCase))
+        {
+            var place = experiments is null
+                ? null
+                : (await experiments.GetObservationPlacesAsync([linkedEntityId], ct)).GetValueOrDefault(linkedEntityId);
+            if (place is null)
+            {
+                return Result.Failure(ShramSafalErrors.ExperimentObservationNotFound);
+            }
+
+            if (place.FarmId != farmId)
+            {
+                return Result.Failure(ShramSafalErrors.Forbidden);
+            }
+
+            var scope = await Services.FarmReadGate.ScopeAsync(repository, farmId, actorUserId, clock.UtcNow, ct);
+            return scope is not null && scope.CoversPlot(place.PlotId) && scope.MayReadRecordOf(actorUserId, place.ByUserId)
+                ? Result.Success()
+                : Result.Failure(ShramSafalErrors.RecordAudienceClosed);
+        }
+
         return Result.Failure(ShramSafalErrors.InvalidCommand);
     }
 
@@ -170,6 +194,7 @@ public sealed class CreateAttachmentHandler(
             "bill" => "Bill",
             "dailylog" => "DailyLog",
             "costentry" => "CostEntry",
+            "experimentobservation" => "ExperimentObservation",
             _ => null
         };
     }
