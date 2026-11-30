@@ -573,6 +573,7 @@ public static class DependencyInjection
         services.AddScoped<IOwnScheduleStore, OwnScheduleStore>();
         // spec: plr-d10 repair D-9 - a farm's setup on the server, per farm (water sources with their motors, power times, machines, plot water).
         services.AddScoped<IFarmSetupStore, FarmSetupStore>();
+        ShramSafal.Infrastructure.Experiments.FisRegistrations.AddFarmerExperiments(services, configuration); // spec: farmer-experiments-fis-2026-11-30 (D-210)
         // spec: plr-d10 schedule slice 12b - the schedule owner's voice: messages, clips' metadata and the farms' own state of each.
         services.AddScoped<IOwnerVoiceStore, OwnerVoiceStore>();
         // spec: plr-d10 schedule slice 13 - the totals of who follows a schedule: the ONE cross-farm read, a SECURITY DEFINER function that returns aggregates only.

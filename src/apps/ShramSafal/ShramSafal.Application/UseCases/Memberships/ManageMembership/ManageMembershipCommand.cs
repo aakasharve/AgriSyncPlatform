@@ -46,6 +46,12 @@ public enum MembershipDecision
     /// set; all six = no limit). The label, the authorities and the plots are untouched; what he may read does not move.
     /// </summary>
     SetWorkKinds,
+
+    /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (D-208) - switch प्रयोग on or off for a let-in person (may he START an experiment). The label, the
+    /// authorities, the plots and the kinds of work are untouched. Wired by lane S-sync (T1); until then no route sends it.
+    /// </summary>
+    SetMayStartExperiments,
 }
 
 /// <param name="FarmId">The farm.</param>
@@ -73,6 +79,7 @@ public enum MembershipDecision
 /// <param name="PlotIds">lane MU-4 — with <c>ChosenPlots</c> only: one or more plots, each of THIS farm (E4).</param>
 /// <param name="WorkKinds">pilot lane PERM — SetWorkKinds only (required there, refused elsewhere): the WHOLE set of kinds he may record, each a
 /// <c>WorkKinds</c> name; all six = no limit; empty, unknown or repeated names are refused.</param>
+/// <param name="MayStartExperiments">FIS (D-208) - SetMayStartExperiments only (required there, refused elsewhere): प्रयोग on or off for this seat.</param>
 public sealed record ManageMembershipCommand(
     FarmId FarmId,
     UserId TargetUserId,
@@ -90,4 +97,5 @@ public sealed record ManageMembershipCommand(
     IReadOnlyList<ShramSafal.Application.Contracts.Dtos.AuthorityGrantDto>? Authorities = null,
     string? PlotScope = null,
     IReadOnlyList<Guid>? PlotIds = null,
-    IReadOnlyList<string>? WorkKinds = null);
+    IReadOnlyList<string>? WorkKinds = null,
+    bool? MayStartExperiments = null);

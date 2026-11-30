@@ -329,6 +329,38 @@ public static class ShramSafalErrors
     public static Error OwnScheduleInvalid(string rule, string words) =>
         Error.Validation("ShramSafal.OwnScheduleInvalid", $"{rule}: {words} Nothing was saved.");
 
+    // spec: farmer-experiments-fis-2026-11-30 (FIS build plan rev 2, Task 0c) - the refusals of शेतीतील प्रयोग. Each code ends in a segment the phone's
+    // RejectionPolicy already reads by its tail: CONFLICT / FORBIDDEN / INVALIDCOMMAND are parked with their words and never re-sent; NOTFOUND waits
+    // (an observation may arrive before its experiment). Nothing was saved in every case.
+
+    /// <summary>No experiment with this id is visible to the caller (or it is still on its way from another phone).</summary>
+    public static readonly Error ExperimentNotFound = Error.NotFound(
+        "ShramSafal.Experiment.NotFound", "This experiment was not found. Nothing was saved.");
+
+    /// <summary>The experiment already holds a different version 1, reading or row for this change (no silent overwrite).</summary>
+    public static readonly Error ExperimentConflict = Error.Conflict(
+        "ShramSafal.Experiment.Conflict", "This experiment was already changed in another way. Nothing was saved.");
+
+    /// <summary>The experiment is not running: not confirmed yet, or already finished or stopped.</summary>
+    public static readonly Error ExperimentNotRunning = Error.Conflict(
+        "ShramSafal.ExperimentNotRunning.Conflict", "This experiment is not running. Nothing was saved.");
+
+    /// <summary>A plan change or objective made on an older version than the experiment's current one.</summary>
+    public static readonly Error ExperimentVersionStale = Error.Conflict(
+        "ShramSafal.ExperimentVersionStale.Conflict", "This experiment's plan was changed from another phone first. Nothing was saved.");
+
+    /// <summary>D-208: only the owner, a co-owner, or a seat with प्रयोग switched on may start an experiment.</summary>
+    public static readonly Error ExperimentStartNotAllowed = Error.Forbidden(
+        "ShramSafal.ExperimentStartNotAllowed.Forbidden", "Starting an experiment is not switched on for this person on this farm. Nothing was saved.");
+
+    /// <summary>No observation with this id is visible to the caller (or it is still on its way).</summary>
+    public static readonly Error ExperimentObservationNotFound = Error.NotFound(
+        "ShramSafal.ExperimentObservation.NotFound", "This observation was not found. Nothing was saved.");
+
+    /// <summary>An experiment change that does not hold together as sent (command shape): the same bytes are refused again. The rule is named.</summary>
+    public static Error ExperimentInvalid(string rule) =>
+        Error.Validation("ShramSafal.ExperimentInvalid.InvalidCommand", $"{rule}: this experiment change does not hold together. Nothing was saved.");
+
     /// <summary>
     /// spec: plr-d10 repair D-9 (farm setup on the server) - no silent overwrite. A farm-setup change whose base revision is not the stored one (and whose
     /// content is not already there), a change that lost the race to another save in the same instant, or one that names a source, motor or machine that is
