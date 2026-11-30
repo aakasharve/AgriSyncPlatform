@@ -38,6 +38,7 @@ import { applyV24 } from '../versions/v24';
 import { applyV25 } from '../versions/v25';
 import { applyV26 } from '../versions/v26';
 
+const FIS_V34_STORES = ['experimentAnswers', 'experimentLogLinks', 'experimentObservations', 'experimentReadings', 'experimentReviews', 'experimentVersions', 'experiments', 'fisDrafts', 'fisPendingAi']; // v34 (FIS)
 const NAME = 'agrisync-v27-test';
 
 /** A database exactly as v26 left it. */
@@ -74,7 +75,7 @@ describe('Dexie v27 - the plot\'s chosen schedule', () => {
         const db = new AgriLogDatabase(NAME);
         await db.open();
         expect(db.verno).toBeGreaterThanOrEqual(27);
-        expect(db.tables.map(t => t.name).sort()).toEqual([...before, 'scheduleSubscriptions', 'plannedWork', 'schedulePictures', 'ownScheduleItems', 'ownScheduleItemRevisions', 'scheduleDayCards', 'farmMachines', 'farmPowerTimes', 'farmWaterSources', 'plotWater'].sort()); // scheduleDayCards is v32's (slice 8); plannedWork is v28's (lane L8c-1), schedulePictures v29's (lane SCH-ID-P), the own schedule stores v30's (slice 3)
+        expect(db.tables.map(t => t.name).sort()).toEqual([...before, 'scheduleSubscriptions', 'plannedWork', 'schedulePictures', 'ownScheduleItems', 'ownScheduleItemRevisions', 'scheduleDayCards', 'farmMachines', 'farmPowerTimes', 'farmWaterSources', 'plotWater', ...FIS_V34_STORES].sort()); // v34 (FIS) adds nine; scheduleDayCards is v32's (slice 8); plannedWork is v28's (lane L8c-1), schedulePictures v29's (lane SCH-ID-P), the own schedule stores v30's (slice 3)
         expect((await db.appMeta.get('kept'))?.value).toBe(1);
         expect(await db.table('inputLibrary').get('current')).toBeDefined();
         expect(await db.scheduleSubscriptions.count()).toBe(0);

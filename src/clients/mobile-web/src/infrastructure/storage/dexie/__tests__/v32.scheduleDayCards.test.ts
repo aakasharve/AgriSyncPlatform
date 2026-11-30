@@ -42,6 +42,7 @@ import { applyV29 } from '../versions/v29';
 import { applyV30 } from '../versions/v30';
 import { applyV31 } from '../versions/v31';
 
+const FIS_V34_STORES = ['experimentAnswers', 'experimentLogLinks', 'experimentObservations', 'experimentReadings', 'experimentReviews', 'experimentVersions', 'experiments', 'fisDrafts', 'fisPendingAi']; // v34 (FIS)
 const NAME = 'agrisync-v32-test';
 
 /** A database exactly as v31 left it. */
@@ -77,7 +78,7 @@ describe('Dexie v32 - the day-card detail of a schedule version is kept for offl
 
         const db = new AgriLogDatabase(NAME);
         await db.open();
-        expect(db.tables.map(t => t.name).sort()).toEqual([...before, 'scheduleDayCards', 'farmMachines', 'farmPowerTimes', 'farmWaterSources', 'plotWater'].sort()); // v33 (repair D-9) adds four more on the real chain
+        expect(db.tables.map(t => t.name).sort()).toEqual([...before, 'scheduleDayCards', 'farmMachines', 'farmPowerTimes', 'farmWaterSources', 'plotWater', ...FIS_V34_STORES].sort()); // v33 (repair D-9) adds four more on the real chain, v34 (FIS) nine
         expect((await db.table('appMeta').get('kept')).value).toBe(1);
         expect((await db.table('plannedWork').get('task-1')).farmId).toBe('f');
         expect(await db.table('mutationQueue').count()).toBe(1);
