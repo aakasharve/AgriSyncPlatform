@@ -7,6 +7,10 @@ import { SessionStore } from '../storage/SessionStore';
 import { getAuthSession } from '../storage/AuthTokenStore';
 import { getLastCachedMeContext } from '../../core/session/MeContextService';
 import { AgriLogResponseSchema } from '../../domain/ai/contracts/AgriLogResponseSchema';
+import { normalizePlanHeard } from '../../domain/ai/contracts/PlanHeard';
+import { noteVoiceJourney } from '../voice/voiceJourneySignal';
+import { endVoiceTiming } from '../voice/voiceTiming';
+import type { LogScope } from '../../domain/types/log.types';
 import type { AgriLogResponse } from '../../types';
 
 // voice-safetrim-harden-2026-06-10 — a .trim() on a non-string (response/input
@@ -36,6 +40,27 @@ export type VoiceUploadMaterial = {
     // null and the structurer prompt substitutes "unknown".
     recordedAtUtc?: string;
 };
+
+/**
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit A9; founder D-205: one record shown on each plot) — the
+ * server's single `plotId` can name one plot only. With several picked none of them is "the" plot, so none is named
+ * (never the first): every picked plot already travels in the parse context (`farmContext.selection[].selectedPlotIds`).
+ */
+export function onlyPlotId(scope: LogScope): string | undefined {
+    return scope.selectedPlotIds.length === 1 ? scope.selectedPlotIds[0] : undefined;
+}
+
+/**
+ * The screen's 'kept' ("जतन झालं") for words that now WAIT on this phone. Call it only after the write has finished.
+ * No request follows, so this recording's timing is dropped: a job sent hours later must never be measured from this
+ * stop (`voice_timing`). Display only: it never throws into the save path.
+ */
+export function noteKeptForLater(input: 'audio' | 'text', durationMs?: number): void {
+    try {
+        noteVoiceJourney({ kind: 'kept', input, durationMs });
+        endVoiceTiming();
+    } catch { /* display only */ }
+}
 
 export function normalizeSuggestedAction(action?: string): 'auto_confirm' | 'manual_review' | 'ask_clarification' {
     const normalized = safeTrim(action, 'suggestedAction').toLowerCase();
@@ -128,7 +153,7 @@ export function normalizeParsedLog(rawParsedLog: unknown): AgriLogResponse {
     // what the rest of the app consumes. The schema and the TS interface are
     // kept in lockstep by the AgriLogResponseSchema header invariant.
     if (parseResult.success) {
-        return normalizeInputDrift(parseResult.data as unknown as AgriLogResponse);
+        return normalizePlanHeard(normalizeInputDrift(parseResult.data as unknown as AgriLogResponse));
     }
 
     // ROBUSTNESS_2026-06-10 (Option A): the server parsed the log fine, but its
@@ -140,7 +165,7 @@ export function normalizeParsedLog(rawParsedLog: unknown): AgriLogResponse {
         '[voice-parse] AgriLogResponse schema drift — using normalized raw parse instead of discarding.',
         parseResult.error?.issues,
     );
-    return normalizeInputDrift(normalizeDriftedParsedLog(rawParsedLog) as unknown as AgriLogResponse);
+    return normalizePlanHeard(normalizeInputDrift(normalizeDriftedParsedLog(rawParsedLog) as unknown as AgriLogResponse));
 }
 
 export async function resolveFarmIdFromCache(): Promise<string | undefined> {
