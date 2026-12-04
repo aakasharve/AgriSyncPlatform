@@ -317,13 +317,16 @@ public sealed class RlsIdentityScopeRules
 
     /// <summary>
     /// GET /shramsafal/attachments (+ /{id}, /{id}/download) read ssf.attachments,
-    /// which is RLS ENABLED and FORCED, from a prefix that is admin-elevated for
-    /// the sake of its POST writes. Without the verb-scoped user-scoped entry the
-    /// list returns `[]` and metadata/download return 404 for rows that exist on
-    /// the caller's own farm.
+    /// which is RLS ENABLED and FORCED, from a prefix that is also on the skip-list.
+    /// Without the verb-scoped user-scoped entry the list returns `[]` and
+    /// metadata/download return 404 for rows that exist on the caller's own farm.
+    /// The upload had the same fault until 4 Dec 2026: on the skip branch it got no
+    /// transaction and no GUC and answered 404 to everyone. It now takes the request
+    /// transaction and opens the caller's farm scope. Behaviour is proven by
+    /// AttachmentUploadFarmScopeRealPostgresTests; these are only the pins.
     /// </summary>
     [Fact]
-    public void Attachment_reads_stay_user_scoped_while_attachment_writes_stay_admin_elevated()
+    public void Attachment_reads_stay_user_scoped_and_the_upload_runs_in_a_farm_scope()
     {
         var middleware = File.ReadAllText(Path.Combine(
             TestPathHelper.GetSolutionRoot(),
@@ -333,8 +336,21 @@ public sealed class RlsIdentityScopeRules
             "the attachment READS must enter user-scoped mode so the p_user_select_attachments " +
             "policy can surface the caller's own rows");
         middleware.Should().Contain(@"""/shramsafal/attachments"",",
-            "the attachment WRITES (POST create + upload) must stay on the admin skip-list — " +
-            "user-scoped mode is read-only and sets no agrisync.farm_id for their WITH CHECK");
+            "the attachment CREATE stays on the skip-list — user-scoped mode is read-only and " +
+            "sets no agrisync.farm_id for its WITH CHECK");
+        middleware.Should().Contain("IsAttachmentUpload(context.Request)",
+            "the upload must be taken OUT of the skip branch, which opens no transaction: a farm " +
+            "scope set outside one is lost and FORCE-RLS hides the photo's own row");
+
+        var endpoints = File.ReadAllText(Path.Combine(
+            TestPathHelper.GetSolutionRoot(),
+            "apps", "ShramSafal", "ShramSafal.Api", "Endpoints", "AttachmentEndpoints.cs"));
+
+        endpoints.Should().Contain("RouteFarmScope.OpenForRecordAsync",
+            "the upload must open the caller's membership-validated scope of the photo's farm");
+        endpoints.Should().Contain("IHandler<UploadAttachmentCommand, AttachmentDto> handler",
+            "the upload must run through the pipeline, so UploadAttachmentAuthorizer (record " +
+            "audience and plot rules) is asked");
     }
 
     private static IEnumerable<string> ProductionSourceFiles()

@@ -200,6 +200,22 @@ public static class DependencyInjection
             .LinkConsentGateToUserHandler>();
         services.AddScoped<CreateAttachmentHandler>();
         services.AddScoped<UploadAttachmentHandler>();
+        // spec: plr-d10-redesign-real-integration-2026-10-25 — attachment upload under RLS (4 Dec 2026). The upload
+        // route resolves the pipeline, so its own gate runs: UploadAttachmentAuthorizer (member of the photo's farm; and no
+        // bytes into a photo of a record kept from him by its audience or his plots, except one he took himself). The gate
+        // was written (PRV fix pass 1/3) but never registered, so the route asked about farm membership alone.
+        services.AddScoped<IValidator<UploadAttachmentCommand>, UploadAttachmentValidator>();
+        services.AddScoped<IAuthorizationCheck<UploadAttachmentCommand>, UploadAttachmentAuthorizer>();
+        services.AddScoped<IHandler<UploadAttachmentCommand, ShramSafal.Application.Contracts.Dtos.AttachmentDto>>(sp =>
+            HandlerPipeline.Build(
+                sp.GetRequiredService<UploadAttachmentHandler>(),
+                new LoggingBehavior<UploadAttachmentCommand, ShramSafal.Application.Contracts.Dtos.AttachmentDto>(
+                    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<
+                        LoggingBehavior<UploadAttachmentCommand, ShramSafal.Application.Contracts.Dtos.AttachmentDto>>>()),
+                new ValidationBehavior<UploadAttachmentCommand, ShramSafal.Application.Contracts.Dtos.AttachmentDto>(
+                    sp.GetServices<IValidator<UploadAttachmentCommand>>()),
+                new AuthorizationBehavior<UploadAttachmentCommand, ShramSafal.Application.Contracts.Dtos.AttachmentDto>(
+                    sp.GetServices<IAuthorizationCheck<UploadAttachmentCommand>>())));
         services.AddScoped<GetAttachmentMetadataHandler>();
         services.AddScoped<GetAttachmentFileHandler>();
         services.AddScoped<ListAttachmentsForEntityHandler>();
