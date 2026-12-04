@@ -9,7 +9,7 @@
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
     nav: {
@@ -19,8 +19,8 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../features/context/components/AppHeader', () => ({
-    default: (p: { onNavigate: (r: string) => void }) => (
-        <div>
+    default: (p: { onNavigate: (r: string) => void; disabled?: boolean }) => (
+        <div data-testid="stub-header" data-disabled={p.disabled ? 'yes' : 'no'}>
             {/* the header's सेट-अप केंद्र button and its sync drawer's "not synced" link */}
             <button type="button" data-testid="stub-hub" onClick={() => p.onNavigate('profile')} />
             <button type="button" data-testid="stub-conflicts" onClick={() => p.onNavigate('offline-conflicts')} />
@@ -28,8 +28,8 @@ vi.mock('../features/context/components/AppHeader', () => ({
     ),
 }));
 vi.mock('../features/context/components/BottomNavigation', () => ({
-    default: (p: { onNavigate: (r: string) => void }) => (
-        <button type="button" data-testid="stub-bar-procurement" onClick={() => p.onNavigate('procurement')} />
+    default: (p: { onNavigate: (r: string) => void; hidden?: boolean }) => (
+        <button type="button" data-testid="stub-bar-procurement" data-hidden={p.hidden ? 'yes' : 'no'} onClick={() => p.onNavigate('procurement')} />
     ),
 }));
 vi.mock('../features/context/components/MeAlertRail', () => ({ default: () => null }));
@@ -69,7 +69,12 @@ vi.mock('../app/helpers/appContentContextDisplay', () => ({ buildContextColorInd
 vi.mock('../app/helpers/appContentOversightInputs', () => ({
     buildOversightHeaderInputs: () => ({ operatorNameById: {}, plotCount: 0, unverifiedCount: 0, yesterdayNotClosed: false }),
 }));
-vi.mock('../shared/utils/recordingPathBusy', () => ({ isRecordingPathBusy: () => false }));
+// Only the status predicate is stood in; the rest is the real module, so the shell asks the real "mic is open" fact (voice repair
+// round 2, 4 Dec). A whole-module stand-in broke the mount the moment the shell asked it for one more thing.
+vi.mock('../shared/utils/recordingPathBusy', async orig => ({
+    ...(await orig<typeof import('../shared/utils/recordingPathBusy')>()),
+    isRecordingPathBusy: () => false,
+}));
 vi.mock('../app/compositionRoot', () => ({
     useAgriLogApp: () => ({
         navigation: { ...h.nav },
@@ -89,6 +94,7 @@ vi.mock('../app/compositionRoot', () => ({
 }));
 
 import AppContent from '../AppContent';
+import { holdMicOpen } from '../shared/utils/recordingPathBusy';
 
 const mount = () => <AppContent crops={[]} setCrops={vi.fn()} />;
 
@@ -123,6 +129,18 @@ describe('the app shell wires the bar and the header to the one back model', () 
         fireEvent.click(screen.getByTestId('stub-conflicts'));
         expect(h.nav.setCurrentRoute).toHaveBeenCalledWith('offline-conflicts');
         expect(h.nav.openPlace).not.toHaveBeenCalled();
+    });
+
+    it('while a recorder holds the microphone the header is disabled and the bar steps away; both come back', () => {
+        render(mount());
+        const header = () => screen.getByTestId('stub-header').getAttribute('data-disabled');
+        const bar = () => screen.getByTestId('stub-bar-procurement').getAttribute('data-hidden');
+        expect([header(), bar()]).toEqual(['no', 'no']);
+        let release: () => void = () => undefined;
+        act(() => { release = holdMicOpen(); });
+        expect([header(), bar()]).toEqual(['yes', 'yes']);
+        act(() => { release(); });
+        expect([header(), bar()]).toEqual(['no', 'no']);
     });
 
     it('a re-tap reset (same route, new reset key) opens the first screen at its TOP', () => {
