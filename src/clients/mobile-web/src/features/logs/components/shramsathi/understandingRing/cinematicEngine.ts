@@ -20,7 +20,9 @@
  *
  * Register S8 (4 Dec 2026): waiting is drawn at the approved screen 4's own sizes (`WAIT_SHAPE`, `WAIT_BRAIN`), with no card of its own
  * (the screen's panel shows through), and the brain stays the pale one: colour comes only when a part has been understood. Its rows,
- * discs, ring, core and names are the drawing's own paint (`drawnRows`, `drawnDisc`, `drawnCore`), at rest flat and square.
+ * discs, ring, core and names are the drawing's own paint (`drawnRows`, `drawnDisc`, `drawnCore`), at rest flat and square. Once
+ * risen the parts stand still; what moves while the app works is the brain, the motes and the light stepping round (`chaseAt`),
+ * and it all stops the moment the caller takes the scene down (repair requirement 04: real processing, no added waiting).
  */
 import { ICONS, type IconName } from './icons';
 import { defaultMessage, digits, type MessageFn, type Numerals } from './messages';
@@ -68,8 +70,16 @@ const BUILD = 1500;                              // the brain is alone on the pa
 const BURST_Y = -1.6;                            // world height of the hovering brain: the celebration bursts from here
 const WAIT_BUILT_MS = 4600;                      // waiting: by here the whole scene stands (also the reduced-motion still)
 const WAIT_CHASE_FROM_MS = BUILD + 1000;         // waiting: the quiet light starts once the parts have risen
-export const WAIT_CHASE_STEP_MS = 700;           // waiting: one part about every 0.7 s (the calm pace of the 28 Nov ring)
+export const WAIT_CHASE_STEP_MS = 230;           // waiting: the light moves on to the next part every 0.23 s, as screen 4 does
+const WAIT_CHASE_FADE_MS = 350;                  // ... and takes the drawing's 0.35 s to come and to go (`.bo`'s transition)
 const WAIT_LIGHT: [number, number, number] = [245, 196, 81];   // the chase's own warm light (the drawing's #F5C451): never a "told" colour
+/** How strongly the light is on part `i` of `n`, `since` ms after it set off: one part's turn per step, soft in and out. */
+function chaseAt(since: number, i: number, n: number): number {
+  const own = since - i * WAIT_CHASE_STEP_MS;
+  if (own < 0) return 0;
+  const into = own % (n * WAIT_CHASE_STEP_MS), soft = (ms: number) => ease.outCubic(clamp(ms / WAIT_CHASE_FADE_MS));
+  return into < WAIT_CHASE_STEP_MS ? soft(into) : soft(WAIT_CHASE_STEP_MS) * (1 - soft(into - WAIT_CHASE_STEP_MS));
+}
 const TONE_RGB: Record<Tone, [number, number, number]> = { g: [30, 158, 90], b: [45, 127, 249], o: [240, 138, 36] };
 const EMBER: [number, number, number] = [229, 72, 77];
 const rgba = (c: [number, number, number], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
@@ -244,7 +254,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       const k = prog(t, st.t + 80 + st.spinDur * 0.9, 260); if (k > 0 && k < 1) { const a = (1 - k) * 2.2 * scale; sx += Math.sin(k * 40 + i) * a; sy += Math.cos(k * 33 + i) * a; }
     });
     const kl = prog(t, P.lock, 520); if (kl > 0 && kl < 1) { const a = (1 - kl) * 5 * scale; sx += Math.sin(kl * 50) * a; sy += Math.cos(kl * 41) * a; }
-    return { pitch, yaw, dist, f: 700, px: 0, py: mix(0.55, 0, intro) + noise(t, 4.1) * 0.01, sx: sx / scale, sy: sy / scale + SY };
+    return { pitch, yaw, dist, f: 700, px: 0, py: mix(0.55, 0, intro) + (waiting ? 0 : noise(t, 4.1) * 0.01), sx: sx / scale, sy: sy / scale + SY };
   }
 
   // ---- the brain's place and size over time: alone in the middle → above the ring (between it and the top orb) →
@@ -394,8 +404,9 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     // orbs + beams, depth-sorted
     const order = data.nodes.map((nd, i) => {
       const ang = -Math.PI / 2 + (i * Math.PI * 2) / N, sd = orbSeed[i];
-      const rise = ease.outCubic(prog(t, sd.rise, 900)), bob = Math.sin(t / 1300 + sd.bob) * 0.06 * rise;
-      const wx = Math.cos(ang) * RX, wy = Math.sin(ang) * RY + (1 - rise) * 0.9 + bob, wz = (1 - rise) * 1.4 + Math.sin(t / 1700 + sd.bob) * 0.08;
+      const float = waiting ? 0 : 1;                    // waiting: once risen a part stands still, as the drawing's do
+      const rise = ease.outCubic(prog(t, sd.rise, 900)), bob = Math.sin(t / 1300 + sd.bob) * 0.06 * rise * float;
+      const wx = Math.cos(ang) * RX, wy = Math.sin(ang) * RY + (1 - rise) * 0.9 + bob, wz = (1 - rise) * 1.4 + Math.sin(t / 1700 + sd.bob) * 0.08 * float;
       return { nd, i, ang, rise, p: project(wx, wy, wz, c), w: { x: wx, y: wy, z: wz } };
     }).sort((a, b) => b.p.z - a.p.z);
     hitTargets.length = 0;
@@ -427,12 +438,9 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         ctx.setLineDash([1.5, 5]); strokePts(ctx, beamPts, 1, `rgba(150,170,158,${(0.45 * rise).toFixed(3)})`); ctx.setLineDash([]);
       }
 
-      // waiting: a quiet light goes round the parts (a part is never filled or ticked: nothing is understood yet)
-      let chase = 0;
-      if (waiting && t > WAIT_CHASE_FROM_MS) {
-        const at = ((t - WAIT_CHASE_FROM_MS) / WAIT_CHASE_STEP_MS) % N, gapTo = Math.abs(at - i);
-        chase = Math.pow(clamp(1 - Math.min(gapTo, N - gapTo)), 1.5);
-      }
+      // waiting: a quiet light goes round the parts (a part is never filled or ticked: nothing is understood yet). Where motion
+      // is switched off the picture is a still, and a light standing on one part would read as that part picked up: none then.
+      const chase = waiting && !reduce ? chaseAt(t - WAIT_CHASE_FROM_MS, i, N) : 0;
       // orb
       const rad = ORB * p.k * (0.65 + 0.35 * rise) * (lt && lit > 0 && lit < 1 ? 1 + Math.sin(lit * Math.PI) * 0.16 : 1) * (1 + chase * 0.1);
       orbAt[i] = rise > 0.5 ? { x: p.x, y: p.y, r: rad } : undefined;
