@@ -1138,9 +1138,20 @@ public sealed class PullSyncChangesHandler(
             makers[log.Id] = new RecordMaker(log.Id, (Guid)log.FarmId, log.OperatorUserId.Value);
         }
 
+        // spec: farmer-experiments-fis-2026-11-30 (Task S5) - an experiment observation's photo follows its observation (plot and author): the places
+        // of the batch's observation photos are read ONCE; a photo whose observation he cannot see has no place and fails closed.
+        var observationIds = attachments
+            .Where(a => a.LinkedEntityType == AttachmentParentRule.ExperimentObservationParent)
+            .Select(a => a.LinkedEntityId)
+            .Distinct()
+            .ToList();
+        IReadOnlyDictionary<Guid, ExperimentObservationPlace> places = observationIds.Count == 0
+            ? new Dictionary<Guid, ExperimentObservationPlace>()
+            : await experimentStore.GetObservationPlacesAsync(observationIds, ct);
+
         return attachments
             .Where(a => AttachmentParentRule.MayRead(
-                window.ScopeOf((Guid)a.FarmId), readerUserId, a, makers.GetValueOrDefault(a.LinkedEntityId)))
+                window.ScopeOf((Guid)a.FarmId), readerUserId, a, makers.GetValueOrDefault(a.LinkedEntityId), places.GetValueOrDefault(a.LinkedEntityId)))
             .ToList();
     }
 

@@ -2,6 +2,7 @@
 // farm's experiments never travel; an own-records-only seat sees the plan and only his own observations; each observation carries its author, day and
 // plan item; a work-log observation comes unreviewed with its log id; his start rule per farm rides with it (D-208).
 using System;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -10,6 +11,8 @@ using System.Threading.Tasks;
 using AgriSync.SharedKernel.Contracts.Ids;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using ShramSafal.Application.Ports.External;
 using ShramSafal.Domain.Experiments;
 using ShramSafal.Infrastructure.Persistence;
 using ShramSafal.Infrastructure.Persistence.Repositories;
@@ -158,5 +161,88 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         observation.GetProperty("reviewedAtRecord").GetBoolean().Should().BeFalse();
         observation.GetProperty("dayNumber").GetInt32().Should().Be(4);
         experimentDto.GetProperty("logLinks").EnumerateArray().Single().GetProperty("observationId").GetGuid().Should().Be(fedId);
+    }
+
+    private async Task<Guid> PhotoOnAsync(Guid by, Guid observationId)
+    {
+        var photo = Guid.NewGuid();
+        var saved = await PushAsync(by, "create_attachment", photo.ToString(), new()
+        {
+            ["attachmentId"] = photo,
+            ["farmId"] = FarmA,
+            ["linkedEntityId"] = observationId,
+            ["linkedEntityType"] = "ExperimentObservation",
+            ["fileName"] = "obs.jpg",
+            ["mimeType"] = "image/jpeg",
+        });
+        saved.Status.Should().Be("applied", saved.ErrorCode);
+        return photo;
+    }
+
+    private static Guid[] PhotosIn(JsonElement root) =>
+        root.GetProperty("attachments").EnumerateArray().Select(a => a.GetProperty("id").GetGuid()).ToArray();
+
+    private async Task<(HttpStatusCode Status, byte[] Body)> DoorAsync(Guid user, string url)
+    {
+        using var response = await SendAsync(HttpMethod.Get, url, user);
+        return (response.StatusCode, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    private async Task<Guid[]> ListedAsync(Guid user, Guid observationId)
+    {
+        var (status, body) = await DoorAsync(user, $"/shramsafal/attachments?entityId={observationId}&entityType=ExperimentObservation");
+        status.Should().Be(HttpStatusCode.OK);
+        return JsonDocument.Parse(body).RootElement.EnumerateArray().Select(a => a.GetProperty("id").GetGuid()).ToArray();
+    }
+
+    private async Task StoreFileAsync(Guid attachmentId, byte[] bytes)
+    {
+        var path = $"fis-test/{attachmentId:N}.jpg";
+        await HostServices.GetRequiredService<IAttachmentStorageService>().SaveAsync(path, new MemoryStream(bytes), "image/jpeg");
+        await using var db = NewSuperuserContext();
+        var row = await db.Attachments.SingleAsync(a => a.Id == attachmentId);
+        row.MarkUploaded(path, bytes.Length, DateTime.UtcNow);
+        row.FinalizeUpload(DateTime.UtcNow);
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Pull_sends_observation_photo_to_owner()
+    {
+        var id = await RunningAsync(Owner, FarmA, PlotA);
+        var photo = await PhotoOnAsync(Owner, await ObserveAsync(Owner, id));
+
+        PhotosIn(await PullAsync(Owner)).Should().Contain(photo, "he may see his own observation");
+        PhotosIn(await PullAsync(Mukadam)).Should().Contain(photo, "a seat on every plot reads every observation");
+        PhotosIn(await PullAsync(Worker)).Should().NotContain(photo, "an own-records-only seat never sees the owner's observation photo");
+    }
+
+    [Fact]
+    public async Task Pull_never_sends_observation_photo_of_others_to_own_records_only_seat()
+    {
+        var id = await RunningAsync(Owner, FarmA, PlotA);
+        var ownersObservation = await ObserveAsync(Owner, id);
+        var hisObservation = await ObserveAsync(Worker, id);
+        var owners = await PhotoOnAsync(Owner, ownersObservation);
+        var his = await PhotoOnAsync(Worker, hisObservation);
+
+        PhotosIn(await PullAsync(Worker)).Should().Contain(his).And.NotContain(owners);
+
+        // The same rule at the attachment doors, on the real host under row security. The owner's file is put where an upload puts it (the
+        // storage service, then the row finalised), so a refusal is about the reader and never about a missing file.
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0xFF, 0xD9];
+        await StoreFileAsync(owners, jpeg);
+
+        (await DoorAsync(Owner, $"/shramsafal/attachments/{owners}")).Status.Should().Be(HttpStatusCode.OK);
+        var served = await DoorAsync(Owner, $"/shramsafal/attachments/{owners}/download");
+        served.Status.Should().Be(HttpStatusCode.OK);
+        served.Body.Should().Equal(jpeg);
+        (await ListedAsync(Owner, ownersObservation)).Should().Equal([owners]);
+
+        (await DoorAsync(Worker, $"/shramsafal/attachments/{owners}")).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await DoorAsync(Worker, $"/shramsafal/attachments/{owners}/download")).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await ListedAsync(Worker, ownersObservation)).Should().BeEmpty();
+        (await DoorAsync(Worker, $"/shramsafal/attachments/{his}")).Status.Should().Be(HttpStatusCode.OK);
+        (await ListedAsync(Worker, hisObservation)).Should().Equal([his]);
     }
 }

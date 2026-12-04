@@ -188,7 +188,7 @@ public sealed class ExperimentPushRealPostgresTests(ITestOutputHelper output) : 
         (await PushAsync(Owner, "experiment.confirm", Guid.NewGuid().ToString(), confirm)).Status.Should().Be("applied");
 
         (await CountAsync("SELECT count(*) FROM ssf.experiment_versions WHERE experiment_id = @id", id)).Should().Be(1);
-        (await CountAsync("SELECT count(*) FROM ssf.experiments WHERE \"Id\" = @id", id)).Should().Be(1);
+        (await CountAsync("SELECT count(*) FROM ssf.experiments WHERE id = @id", id)).Should().Be(1);
     }
 
     [Theory]
