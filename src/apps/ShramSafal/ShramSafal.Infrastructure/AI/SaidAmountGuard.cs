@@ -206,7 +206,7 @@ internal static class SaidAmountGuard
     private static readonly string[] PersonUnitStems =
         ["माणूस", "माणस", "माणश", "व्यक्ती", "मजूर", "मजुर", "जण", "गडी", "गड्या", "बाई", "डोक", "person", "head", "worker", "labour"];
 
-    private static readonly HashSet<string> HeadWords = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> HeadWords = new(StringComparer.Ordinal)
     {
         "बायका", "बाया", "बायकांना", "महिला", "महिलांना", "पुरुष", "पुरुषांना", "गडी", "गड्यांना", "मजूर", "मजुरांना", "माणसं",
         "माणसे", "माणसांना", "लोक", "लोकांना", "जण", "जणं", "जणी", "जणांना", "जणींना", "कामगार", "कामगारांना",

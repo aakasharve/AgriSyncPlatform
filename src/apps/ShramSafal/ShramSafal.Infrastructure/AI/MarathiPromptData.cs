@@ -86,6 +86,10 @@ internal static class MarathiPromptData
         Output: {"dayOutcome":"WORK_RECORDED","observations":[{"noteType":"observation","textRaw":"आज थोडा पाऊस आला"},{"noteType":"issue","textRaw":"line pressure कमी वाटला"}],"plannedTasks":[{"title":"Pipe check करणे","dueHint":"उद्या","sourceText":"उद्या pipe check कर"},{"title":"Labour ला call करणे","sourceText":"labour ला call करायचं आहे"}],"confidence":0.9}
         """,
         """
+        Input: "रमेश, उद्या विहिरीजवळ गवत काढ."
+        Output: {"dayOutcome":"NO_WORK_PLANNED","plannedTasks":[{"title":"गवत काढणे","dueHint":"उद्या","placeWords":"विहिरीजवळ","assigneeWords":"रमेश","sourceText":"रमेश, उद्या विहिरीजवळ गवत काढ"}],"confidence":0.93}
+        """,
+        """
         Input: "आज 3 माणसांनी 4 तास फवारणी केली, 2 लिटर औषध वापरले."
         Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"फवारणी","workTypes":["Spraying"]}],"labour":[{"type":"HIRED","count":3,"hours":4}],"inputs":[{"productName":"औषध","quantity":2,"unit":"लिटर","method":"Spray","type":"pesticide"}],"confidence":0.95}
         """,
@@ -425,8 +429,8 @@ internal static class MarathiPromptData
         // DONE + PLANNED in one breath: the spray he did is inputs ONLY; the one task is the
         // thing still to do, with his own future words as sourceText. No task about the spray.
         """
-        Input: "आज बाविस्टीन फवारलं, उद्या युरिया टाकायचा आहे."
-        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","sourceText":"बाविस्टीन फवारलं"}],"plannedTasks":[{"title":"युरिया टाकणे","dueHint":"उद्या","sourceText":"उद्या युरिया टाकायचा आहे"}],"confidence":0.94}
+        Input: "आज बाविस्टीन फवारलं, उद्या चार बायका लावून युरिया टाकायचा आहे."
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","sourceText":"बाविस्टीन फवारलं"}],"plannedTasks":[{"title":"युरिया टाकणे","dueHint":"उद्या","headcount":4,"sourceText":"उद्या चार बायका लावून युरिया टाकायचा आहे"}],"confidence":0.94}
         """,
 
         // PLACE WORDS + "नेहमीप्रमाणे": every clause is work DONE. The watering is an irrigation

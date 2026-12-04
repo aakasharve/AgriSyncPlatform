@@ -211,9 +211,10 @@ internal static class AiPromptLineage
     private const string ModularVersionMarker = "AGRISYNC_PROMPT_VERSION";
     // The inline template in AiPromptBuilder (the prompt that runs while Ai:UseModularPrompt is off). The date is the day its
     // RULES last changed; the hash beside it follows every character. 2026-11-29: audit lane L1 (row shapes for machinery /
-    // expenses / wage, done-against-planned, money only as said, place words, the whole farm's plots). Same length as before:
-    // the stored prompt-version column is sized to this string.
-    private const string LegacyPromptVersion = "legacy-2026-11-30";
+    // expenses / wage, done-against-planned, money only as said, place words, the whole farm's plots). 2026-12-05: a planned
+    // task may carry the place, the person and the headcount he said. Same length as before: the stored prompt-version column
+    // is sized to this string.
+    private const string LegacyPromptVersion = "legacy-2026-12-05";
 
     public static string ResolvePromptVersion(string systemPrompt)
     {

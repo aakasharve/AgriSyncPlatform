@@ -18,13 +18,21 @@ namespace ShramSafal.Application.UseCases.AI.ParseVoiceInput;
 /// type) when exactly one entry row has it, else the only row of that part on both sides. A row that cannot be paired is left
 /// as the guard left it. A key the entry never had stays removed (the model made it up now, it was never his). Nothing else
 /// on the row is touched; a row with no counterpart in the entry is left as the guard left it.</para>
+///
+/// <para>A plan's <c>headcount</c>, <c>placeWords</c> and <c>assigneeWords</c> are not put back on trust: the old value may be
+/// exactly what he is taking back ("चार नाही, सहा", "रमेश नको, सुरेशराव करतील"). One returns only when his correction words are
+/// known, hold no number, name no people, say no "no", and do not speak of the old word. A new name said with none of these
+/// cannot be told from other talk.</para>
 /// </summary>
 internal static class CorrectionKeptAmounts
 {
     /// <summary>The list <c>SaidAmountGuard</c> writes on a row (the name is the wire contract between the two layers).</summary>
     public const string RemovedKey = "unsaidRemoved";
 
-    public static string Restore(string answerJson, JsonElement entry)
+    private static readonly string[] PlanKeys = ["headcount", "placeWords", "assigneeWords"];
+
+    /// <param name="correctionWords">What he said or typed for this correction. Without it no old plan value is put back.</param>
+    public static string Restore(string answerJson, JsonElement entry, string? correctionWords = null)
     {
         if (string.IsNullOrWhiteSpace(answerJson) || entry.ValueKind != JsonValueKind.Object
             || !answerJson.Contains(RemovedKey, StringComparison.Ordinal))
@@ -82,7 +90,8 @@ internal static class CorrectionKeptAmounts
                         continue;
                     }
 
-                    if (!saved.TryGetProperty(key, out var kept) || kept.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                    if (!saved.TryGetProperty(key, out var kept) || kept.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
+                        || (PlanKeys.Contains(key) && !OldPlanValueMayReturn(kept, correctionWords)))
                     {
                         continue;
                     }
@@ -100,6 +109,24 @@ internal static class CorrectionKeptAmounts
 
         return root.ToJsonString();
     }
+
+    /// <summary>Is the correction known, and plainly about something else than this old value of a plan?</summary>
+    private static bool OldPlanValueMayReturn(JsonElement old, string? correctionWords)
+    {
+        var said = SpokenPlanWords.Of(correctionWords);
+        if (said.Length == 0 || SpokenNumberWords.AnyIn(correctionWords) || SpokenPlanWords.NamePeople(correctionWords)
+            || SpokenPlanWords.SayNo(correctionWords))
+        {
+            return false;
+        }
+
+        return old.ValueKind != JsonValueKind.String || !SpeaksOf(said, SpokenPlanWords.Of(old.GetString()));
+    }
+
+    /// <summary>Does he speak of an old word: as it was or with an ending on it, or one that starts with the same three letters?</summary>
+    private static bool SpeaksOf(string[] said, string[] old) => old.Any(was => said.Any(word =>
+        word.StartsWith(was, StringComparison.Ordinal)
+        || (was.Length >= 3 && word.StartsWith(was[..3], StringComparison.Ordinal))));
 
     /// <summary>
     /// Review round 4, S2 - a correction must not kill a reminder. On a "बदला" parse the answer repeats the entry's planned

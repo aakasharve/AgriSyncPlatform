@@ -44,6 +44,9 @@ public sealed class DailyLogContentTests
         "wageSourceText",
         "alsoSaid",
         "typeSaid",
+        // a spoken plan: the words he said for WHERE and for WHO (a person's name).
+        "placeWords",
+        "assigneeWords",
     ];
 
     private static DailyLog FarmLog() => DailyLog.CreateForFarm(
@@ -215,7 +218,8 @@ public sealed class DailyLogContentTests
                            "alsoSaid":{"equipment":"ट्रॅक्टर","hours":5}}],
              "observations":[{"id":"o1","textRaw":"पानावर डाग","textCleaned":"Spots","sourceText":"पानावर डाग दिसले",
                               "extractedTasks":[{"id":"tc1","title":"फवारणी","rawText":"उद्या फवारू"}]}],
-             "plannedTasks":[{"id":"t1","title":"फवारणी","description":"उद्या फवारू","dueHint":"उद्या","dueDate":"2026-10-31"}],
+             "plannedTasks":[{"id":"t1","title":"फवारणी","description":"उद्या फवारू","dueHint":"उद्या","dueDate":"2026-10-31",
+                              "placeWords":"विहिरीजवळ","assigneeWords":"रमेश","headcount":4}],
              "disturbance":{"scope":"PARTIAL","group":"weather","reason":"पाऊस","note":"दुपारी थांबलो","impact":"अर्धा दिवस गेला",
                             "blockedSegments":["irrigation"],"sourceText":"पाऊस आला"}}
             """;

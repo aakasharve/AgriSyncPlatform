@@ -687,8 +687,9 @@ public static partial class PlaceSaidClassifier
     /// <summary>
     /// One spelling per word: lower-case, Devanagari digits as ASCII, long vowels as short ("ऊस" = "उस", "डाळींब" = "डाळिंब"), no
     /// nukta or joiner, punctuation as a space. For comparing words only; nothing normalised is ever written to the answer.
+    /// The AI edge's spoken-plan check compares words the same way.
     /// </summary>
-    internal static string Normalize(string? text)
+    public static string Normalize(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {

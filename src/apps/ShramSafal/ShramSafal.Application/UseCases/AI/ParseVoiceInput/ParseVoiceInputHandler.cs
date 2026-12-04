@@ -155,6 +155,29 @@ public sealed class ParseVoiceInputHandler(
             }
         }
 
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (audit A9) - with several plots picked the phone sends no PlotId:
+        // every picked plot is in the parse context. A picked plot the server can see on ANOTHER farm is refused. One it
+        // cannot see is not: a plot made on the phone may not be on the server yet, and refusing would fail the clip for
+        // good. Nothing is read by an ignored id (the context's own crop and plot list is all the parse uses).
+        foreach (var pickedPlotId in PickedPlotIds(command.ContextJson))
+        {
+            if (pickedPlotId == Guid.Empty)
+            {
+                return Result.Failure<VoiceParseResult>(ShramSafalErrors.InvalidCommand);
+            }
+
+            if (pickedPlotId == plot?.Id)
+            {
+                continue;
+            }
+
+            var picked = await repository.GetPlotByIdAsync(pickedPlotId, ct);
+            if (picked is not null && picked.FarmId != farm.Id)
+            {
+                return Result.Failure<VoiceParseResult>(ShramSafalErrors.PlotNotFound);
+            }
+        }
+
         Domain.Crops.CropCycle? cropCycle = null;
         if (command.CropCycleId.HasValue)
         {
@@ -321,7 +344,7 @@ public sealed class ParseVoiceInputHandler(
             // (review round 4, S2): a planned task of the entry is not judged against today's few words.
             var corrected = promptContext.CorrectionOf is { ValueKind: JsonValueKind.Object } correctedEntry
                 ? CorrectionKeptAmounts.KeepEntryReminders(
-                    CorrectionKeptAmounts.Restore(CorrectionGuard.Apply(integrityChecked, correctedEntry, heardWords), correctedEntry),
+                    CorrectionKeptAmounts.Restore(CorrectionGuard.Apply(integrityChecked, correctedEntry, heardWords), correctedEntry, heardWords),
                     correctedEntry)
                 : integrityChecked;
             // Audit 29 Nov (lane L1.6, D-204) - where he SAID each row happened, read against the farm's own crop and plot list
@@ -597,6 +620,23 @@ public sealed class ParseVoiceInputHandler(
         var textBytes = Encoding.UTF8.GetBytes(transcript ?? string.Empty);
         mimeType = "text/plain";
         return new MemoryStream(textBytes, writable: false);
+    }
+
+    /// <summary>
+    /// The plot ids he picked on the screen, as the phone sends them (<c>farmContext.selection[].selectedPlotIds</c>), read
+    /// exactly as the parse itself reads the context: with no context, or one the parse cannot use, there are none. A value
+    /// that is not a GUID is not a server plot id and is left alone.
+    /// </summary>
+    private static IReadOnlyList<Guid> PickedPlotIds(string? contextJson)
+    {
+        // No plot name is passed, so the server's own stand-in context (used when the phone's cannot be) holds no plot here.
+        var context = BuildPromptContext(contextJson, farmName: string.Empty, plotName: null, cropName: null);
+        return context.FarmContext?.Selection
+            .SelectMany(crop => crop.SelectedPlotIds)
+            .Select(id => Guid.TryParse(id, out var plotId) ? plotId : (Guid?)null)
+            .OfType<Guid>()
+            .Distinct()
+            .ToList() ?? [];
     }
 
     internal static VoiceParseContext BuildPromptContext(

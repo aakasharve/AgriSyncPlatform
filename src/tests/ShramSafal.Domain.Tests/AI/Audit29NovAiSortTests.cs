@@ -549,7 +549,7 @@ public sealed class Audit29NovAiSortTests
     {
         var version = AiPromptLineage.ResolvePromptVersion(new AiPromptBuilder().BuildVoiceParsingPrompt(Farm("द्राक्ष 1")));
 
-        Assert.StartsWith("legacy-2026-11-30;hash:", version, StringComparison.Ordinal);
+        Assert.StartsWith("legacy-2026-12-05;hash:", version, StringComparison.Ordinal);
         Assert.Equal("legacy-2026-02-22;hash:0123456789abcdef".Length, version.Length); // the stored column is sized to this
     }
 

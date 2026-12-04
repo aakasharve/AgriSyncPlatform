@@ -882,7 +882,8 @@ public sealed class SilenceNeverBecomesWordsTests
 }
 
 /// <summary>The parse handler over the scripted orchestrator rig: one farm, one member, nothing else.</summary>
-internal sealed record ParseWorld(ParseVoiceInputHandler Handler, CapturingAnalyticsWriter Analytics, Guid FarmId, Guid UserId)
+internal sealed record ParseWorld(
+    ParseVoiceInputHandler Handler, CapturingAnalyticsWriter Analytics, Guid FarmId, Guid UserId, InMemoryShramSafalRepository Repository)
 {
     public static ParseWorld Create(VsRig rig)
     {
@@ -905,7 +906,7 @@ internal sealed record ParseWorld(ParseVoiceInputHandler Handler, CapturingAnaly
             null!, // IConsentEnforcer: not read by this handler
             new ConfigurationBuilder().Build(),
             new DomainKnowledgePipelineAdapter());
-        return new ParseWorld(handler, analytics, farmId, userId);
+        return new ParseWorld(handler, analytics, farmId, userId, repository);
     }
 
     public ParseVoiceInputCommand AudioCommand(string? contextJson = null) => new(
