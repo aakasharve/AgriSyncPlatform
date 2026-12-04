@@ -82,11 +82,12 @@ public sealed record FisLogClause(string Text, FisClauseRole Role);
 
 /// <summary>
 /// One synced work log offered to one running experiment (D-209b): the log's words only (activity types, notes, and the source voice transcript) - never
-/// its cost, input quantity or labour (P7).
+/// its cost, input quantity or labour (P7). <see cref="OperatorUserId"/> is the person who made the log: the words are his, so the AI-job audit row of
+/// the call is recorded under him.
 /// </summary>
 public sealed record FisLogFeedInput(
-    Guid FarmId, Guid ExperimentId, Guid DailyLogId, string ExperimentTitle, IReadOnlyList<FisCriterion> Criteria, IReadOnlyList<FisPlanItem> Plan,
-    IReadOnlyList<string> ActivityTypes, IReadOnlyList<string> Notes, string? Transcript, string Language);
+    Guid FarmId, Guid ExperimentId, Guid DailyLogId, Guid OperatorUserId, string ExperimentTitle, IReadOnlyList<FisCriterion> Criteria,
+    IReadOnlyList<FisPlanItem> Plan, IReadOnlyList<string> ActivityTypes, IReadOnlyList<string> Notes, string? Transcript, string Language);
 
 public sealed record FisLogFeedResult(bool Relevant, IReadOnlyList<FisLogClause> Clauses, FisReading? Reading, AiStamp Stamp);
 
