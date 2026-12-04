@@ -55,7 +55,8 @@ export async function liveEncodedUpload(
             mimeType: audioData.mimeType,
             ...(ms > 0 && { inputSpeechDurationMs: ms, inputRawDurationMs: ms }),
             segmentMetadataJson: JSON.stringify(segmentMetadata),
-            idempotencyKey: material.deterministicKey,
+            // S7: a recording already kept on this phone (sent anyway after "nothing heard") keeps its clip and its key.
+            idempotencyKey: audioData.clipId ?? material.deterministicKey,
             requestPayloadHash: contentHash,
         },
         metadata,

@@ -119,6 +119,25 @@ export const captureWords = (language?: string | null) => (language === 'en'
         sentMaybeCut: 'रेकॉर्डिंग चालू असताना ॲप मागे गेलं होतं: काही बोलणं राहिलं असेल. तपासा आणि राहिलेलं सांगा.',
     });
 
+/** S7 (4 Dec 2026) — what is said when nothing was heard in a recording, so it was not sent (all PROPOSED, both languages). */
+export const nothingHeardWords = (language?: string | null) => (language === 'en'
+    ? {
+        title: 'Nothing was heard',
+        notSent: 'This recording was not sent to be understood.',
+        kept: 'Your voice is kept on this phone: Setup › Voice notes.',
+        notKept: 'This voice was not kept on the phone: it is gone if you leave this screen.',
+        again: 'Speak again',
+        send: 'Send it anyway',
+    }
+    : {
+        title: 'काही ऐकू आलं नाही',
+        notSent: 'हे रेकॉर्डिंग समजून घेण्यासाठी पाठवलं नाही.',
+        kept: 'तुमचा आवाज फोनमध्ये जतन आहे: सेट-अप केंद्र › आवाज नोंदी.',
+        notKept: 'हा आवाज फोनमध्ये जतन झाला नाही: हा पडदा सोडला तर तो जाईल.',
+        again: 'पुन्हा बोला',
+        send: 'तरीही पाठवा',
+    });
+
 /**
  * A recording of AT LEAST this many seconds is uploaded as the recorder encoded it while he spoke (`encodedLive`), not
  * re-encoded after the stop. Lane V-1 set it to 60: the re-encode plays the sound through the browser in real time

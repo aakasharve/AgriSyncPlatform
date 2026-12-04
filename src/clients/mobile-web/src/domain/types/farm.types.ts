@@ -498,6 +498,8 @@ export interface AudioData {
     encodedLive?: boolean;
     /** Lane V-1 — how long he spoke, as the recorder measured it (sent with an `encodedLive` recording). */
     durationMs?: number;
+    /** S7 — set when this recording is already kept on the phone as this clip (nothing was heard, he sends it anyway). */
+    clipId?: string;
 }
 
 export interface AppConfig {
