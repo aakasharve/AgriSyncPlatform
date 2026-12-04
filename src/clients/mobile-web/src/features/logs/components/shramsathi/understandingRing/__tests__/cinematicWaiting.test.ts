@@ -22,6 +22,9 @@ const baked = new WeakMap<object, string>();
 /** Lines stroked and shapes filled (the paint in hand at that moment), dashed settings, straight segments and gradient colours. */
 const stroked: { ink: string; cap: string }[] = [];
 const filled: string[] = [];
+/** The amber halo of the light going round: how strong, and where. */
+const halos: { alpha: number; x: number; y: number }[] = [];
+let round = { x: 0, y: 0 };
 const dashed: number[][] = [];
 const segments: { x0: number; y0: number; x1: number; y1: number }[] = [];
 const stops: string[] = [];
@@ -45,7 +48,13 @@ const paper = (owner: object): unknown => new Proxy({
         written.push({ text: String(text), x, y, font: String(ink.font), ink: String(ink.fillStyle) });
     },
     stroke(this: unknown) { const ink = this as Ink; stroked.push({ ink: String(ink.strokeStyle), cap: ink.lineCap }); },
-    fill(this: unknown) { filled.push(String((this as Ink).fillStyle)); },
+    arc: (x: number, y: number) => { round = { x, y }; },
+    fill(this: unknown) {
+        const ink = String((this as Ink).fillStyle);
+        filled.push(ink);
+        const amber = /^rgba\(245,196,81,([\d.]+)\)$/.exec(ink);
+        if (amber && Number(amber[1]) > 0) halos.push({ alpha: Number(amber[1]), ...round });
+    },
     setLineDash: (pattern: number[]) => { if (pattern.length) dashed.push(pattern); },
     moveTo: (x: number, y: number) => { pen = { x, y }; },
     lineTo: (x: number, y: number) => { segments.push({ x0: pen.x, y0: pen.y, x1: x, y1: y }); pen = { x, y }; },
@@ -71,7 +80,7 @@ const EIGHT: CineData = { nodes: Array.from({ length: 8 }, (_, i) => ({ id: `n${
 /** jsdom has no paths or matrices either. */
 class FakePath { addPath() {} moveTo() {} lineTo() {} closePath() {} arc() {} ellipse() {} rect() {} bezierCurveTo() {} quadraticCurveTo() {} }
 
-const forget = () => { written.length = 0; stroked.length = 0; filled.length = 0; dashed.length = 0; segments.length = 0; stops.length = 0; };
+const forget = () => { written.length = 0; stroked.length = 0; filled.length = 0; halos.length = 0; dashed.length = 0; segments.length = 0; stops.length = 0; };
 
 beforeEach(() => {
     forget(); boxPaints.length = 0; painted.length = 0;
@@ -197,10 +206,75 @@ describe('the cinematic brain while it waits', () => {
         expect(stops).not.toContain('#EEF8F1');
     });
 
+    /** The light set off 2500 ms in; `turn` counts its 230 ms steps from there. Looked at just before the next step. */
+    const endOfTurn = (turn: number) => 2500 + turn * 230 + 229;
+    /** Which of the eight parts the strongest halo is on (0 at the top, then clockwise), read from where it is painted. */
+    const litPart = () => {
+        const top = [...halos].sort((a, b) => b.alpha - a.alpha)[0];
+        return (Math.round(Math.atan2((top.y - 298) / 2.71, (top.x - 220) / 2.2) / (Math.PI / 4)) + 10) % 8;
+    };
+
     it('the light going round is an amber halo and rim on one part at a time', async () => {
-        await frameAt(true, 8100);                      // exactly on the first part
-        expect(inks().filter(i => i === 'rgba(245,196,81,1.000)')).toHaveLength(1);
-        expect(filled.filter(f => f === 'rgba(245,196,81,0.320)')).toHaveLength(1);
+        await frameAt(true, endOfTurn(8));
+        expect(halos.filter(h => h.alpha > 0.28)).toHaveLength(1);
+        expect(halos.filter(h => h.alpha <= 0.28).every(h => h.alpha < 0.05)).toBe(true);
+        expect(inks().filter(i => /^rgba\(24[2-5],19[6-9],8\d,1\.000\)$/.test(i))).toHaveLength(1);
+    });
+
+    it('it steps to the next part every 230 ms, as screen 4 does', async () => {
+        const { scene } = await mount(true, EIGHT);
+        const seen = Array.from({ length: 10 }, (_, k) => { forget(); scene.seek(endOfTurn(8 + k)); return litPart(); });
+        scene.destroy();
+        expect(seen).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1]);
+    });
+
+    /** Where every part name and the core's word are written, frame by frame. */
+    const places = async (waiting: boolean) => {
+        const { scene } = await mount(waiting, EIGHT);
+        const frames = [5000, 6100, 7350, 9000].map(at => {
+            forget(); scene.seek(at);
+            return written.filter(w => w.text.startsWith('भाग') || w.text === 'समजलं').map(w => `${w.text} ${w.x.toFixed(2)} ${w.y.toFixed(2)}`).sort();
+        });
+        scene.destroy();
+        return frames;
+    };
+
+    it('once risen the parts and the core stand still', async () => {
+        const [first, ...later] = await places(true);
+        expect(first).toHaveLength(9);
+        later.forEach(frame => expect(frame).toEqual(first));
+    });
+
+    it('control: the result scene\'s parts still float', async () => {
+        const [first, ...later] = await places(false);
+        expect(later.some(frame => frame.join() !== first.join())).toBe(true);
+    });
+
+    it('where motion is switched off, the still picture puts the light on no part', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+        const { scene } = await mount(true, EIGHT);
+        forget(); scene.play();
+        await scene.ready;
+        await Promise.resolve();
+        scene.destroy();
+        expect(words()).toContain('समजलं');             // the still was drawn
+        expect(halos).toEqual([]);
+        expect(filled.filter(f => f === '#FFFFFF').length).toBeGreaterThanOrEqual(8);
+    });
+
+    it('it is only ever motion while he waits: taken down, it asks for no further frame', async () => {
+        const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 7);
+        const cancelled = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+        const { scene } = await mount(true, EIGHT);
+        scene.play();
+        await scene.ready;
+        await Promise.resolve();
+        expect(frames).toHaveBeenCalled();
+        const asked = frames.mock.calls.length;
+        scene.destroy();
+        expect(cancelled).toHaveBeenLastCalledWith(7);
+        (frames.mock.calls[asked - 1][0] as FrameRequestCallback)(99_999);   // a frame already on its way draws nothing more
+        expect(frames).toHaveBeenCalledTimes(asked);
     });
 
     it('the ground is the drawing\'s flat rows: eight lines straight across the foot of the view', async () => {
