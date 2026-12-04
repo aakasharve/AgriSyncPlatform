@@ -21,6 +21,9 @@
  * its sound is handed on or dropped. For all of that time the app is told the mic is open (`holdMicOpen`); leaving mid-start
  * closes the microphone; a new start waits for the one before to finish, so Stop and Cancel are never left dead; the screen is
  * kept awake; lost or possibly lost sound is watched (`captureWatch`), said at once, and said again after Stop.
+ *
+ * S7 (founder test, 4 Dec 2026): after Stop the recorder's own samples say whether anything was heard (`heardCheck`). Nothing
+ * heard = not sent to be turned into words: kept on the phone, and he decides (`NothingHeard`). Silence never stops the mic.
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -35,6 +38,9 @@ import { forgetRecordingEnding, noteRecordingCut, noteRecordingLimitEnded } from
 import { holdMicOpen } from '../../../shared/utils/recordingPathBusy';
 import { startLiveEncoder, type LiveEncoder } from './recorder/liveEncoder';
 import { mulawWavOf, RAW_UPLOAD_MIME } from './recorder/rawSoundUpload';
+import { keepUnheard, nothingWasHeard, offerShorterWireCopy, type UnheardRecording } from './recorder/heardCheck';
+import { NothingHeard } from './recorder/NothingHeard';
+import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import { DEFAULT_VOICE_CONFIG } from '../../../infrastructure/voice/types';
 import { StreamingPcmRecorder } from '../../../infrastructure/voice/StreamingPcmRecorder';
 import { StreamingSilenceTrimmer } from '../../../infrastructure/voice/StreamingSilenceTrimmer';
@@ -131,6 +137,9 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
   const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
   const [micRefused, setMicRefused] = useState(false);
   const [lastInputTyped, setLastInputTyped] = useState(false);
+  // S7: the last recording, when nothing was heard in it: said so, kept, and waiting for what he decides.
+  const [unheard, setUnheard] = useState<UnheardRecording | null>(null);
+  const currentFarmId = useOptionalFarmContext()?.currentFarmId;
   const level = useMicLevel(isRecording ? liveStream : null);
   // Voice live words: the words heard so far in what he is saying (display only; his recording and its parse never depend on it).
   const [liveWords, setLiveWords] = useState('');
@@ -205,6 +214,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
     try {
       if (finishingRef.current) await finishingRef.current; // the recording before this one finishes first
       if (gone()) { await drop(); return; }
+      setUnheard(null); // he is speaking again (the clip of the one before stays on the phone)
       const trimmer = new StreamingSilenceTrimmer(DEFAULT_VOICE_CONFIG.silence);
       const hasher = new StreamingHasher();
       const recorder = new StreamingPcmRecorder(DEFAULT_VOICE_CONFIG.streamingPcm);
@@ -318,6 +328,22 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       // Round 2: a recording with sound missing is never passed off as whole: noted before the next screen is drawn.
       if (watched?.cut || watched?.maybeCut) noteRecordingCut(watched.cut ? 'certain' : 'possible');
 
+      // With sound missing, the length said is the sound there is, not the time that passed.
+      const durationMs = Math.round(watched?.cut && capturedMs !== undefined ? capturedMs : recording.durationMs || spokenSec * 1000);
+      // His sound as it travels and as it is kept: encoded while he spoke, or (that failed) a complete WAV of the samples.
+      const asRecorded = async (): Promise<AudioData> => {
+        const blob = liveBlob ?? mulawWavOf(recording.pcm, recording.sampleRate);
+        return { blob, base64: await blobToBase64NoPrefix(blob), mimeType: liveBlob ? 'audio/webm' : RAW_UPLOAD_MIME, encodedLive: true, durationMs };
+      };
+
+      // S7: nothing heard = nothing to turn into words (silence can come back as words he never said). Decided BEFORE the
+      // waiting screen: nothing is being understood.
+      if (nothingWasHeard(recording, liveBlob !== null)) {
+        const cut = watched?.cut ? 'certain' : watched?.maybeCut ? 'possible' : null;
+        setUnheard(await keepUnheard(await asRecorded(), liveWordsFarmId ?? currentFarmId ?? 'unknown-farm', cut));
+        return;
+      }
+
       // BANNER LATENCY FIX (voice-live-captions-banner-2026-06-10): the recorder
       // has stopped and we're committed to emitting — paint the processing banner
       // NOW, before the heavy processStreamingResult (encode) + base64 below that
@@ -331,16 +357,9 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       // own sound (a complete mu-law WAV, written in one pass). Either way it is complete; a wall-clock-cut encode is
       // never sent as whole. (`>=`: with the limit at 0 even a recording stopped at once takes this path.)
       if (spokenSec >= LIVE_ENCODE_AFTER_SEC) {
-        // With sound missing, the length said is the sound there is, not the time that passed.
-        const durationMs = Math.round(watched?.cut && capturedMs !== undefined ? capturedMs : recording.durationMs || spokenSec * 1000);
-        const blob = liveBlob ?? mulawWavOf(recording.pcm, recording.sampleRate);
-        capturedRef.current({
-          blob,
-          base64: await blobToBase64NoPrefix(blob),
-          mimeType: liveBlob ? 'audio/webm' : RAW_UPLOAD_MIME,
-          encodedLive: true,
-          durationMs,
-        });
+        const audio = await asRecorded();
+        await offerShorterWireCopy(recording, audio.blob, liveBlob !== null); // long dead stretches do not travel
+        capturedRef.current(audio);
         return;
       }
 
@@ -452,36 +471,52 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
     };
   }, [unprotect]);
 
+  // "तरीही पाठवा" — his choice: that same sound, under the same clip, down the same road as any recording.
+  const sendUnheard = () => {
+    if (!unheard) return;
+    setUnheard(null);
+    markVoice('stop'); // this recording's timing starts at his tap
+    if (unheard.cut) noteRecordingCut(unheard.cut); // noted afresh: the screen after this send says it too
+    processingRef.current?.();
+    capturedRef.current(unheard.audio);
+  };
+
   const sendTyped = useCallback((text: string) => {
     forgetRecordingEnding();
+    setUnheard(null);
     setLastInputTyped(true);
     onTextCaptured?.(text);
   }, [onTextCaptured]);
 
+  const notHeard = isRecording ? null : unheard;
   return (
-    <RecorderFace
-      isRecording={isRecording}
-      seconds={duration}
-      level={level}
-      disabled={disabled}
-      suggest={suggestInteraction}
-      error={displayError}
-      keptNote={keptNote}
-      errorCode={externalError ? null : internalErrorCode}
-      transcript={transcript}
-      lastInputTyped={lastInputTyped}
-      micRefused={micRefused}
-      onStart={() => { void startRecording(); }}
-      onStop={() => { void stopRecording(); }}
-      onCancel={cancelRecording}
-      capture={capture}
-      onRestart={restartRecording}
-      onRequestContextSelection={onRequestContextSelection}
-      onTextCaptured={onTextCaptured ? sendTyped : undefined}
-      flowV2={flowV2}
-      liveWords={liveWords}
-      phrases={phrases}
-    />
+    <>
+      {notHeard && <NothingHeard recording={notHeard} disabled={disabled} onSpeakAgain={() => { void startRecording(); }} onSendAnyway={sendUnheard} />}
+      <RecorderFace
+        isRecording={isRecording}
+        seconds={duration}
+        level={level}
+        disabled={disabled}
+        suggest={suggestInteraction}
+        // While "nothing was heard" stands, nothing said about an EARLIER recording stands beside it.
+        error={notHeard ? null : displayError}
+        keptNote={notHeard ? null : keptNote}
+        errorCode={externalError ? null : internalErrorCode}
+        transcript={notHeard ? undefined : transcript}
+        lastInputTyped={lastInputTyped}
+        micRefused={micRefused}
+        onStart={() => { void startRecording(); }}
+        onStop={() => { void stopRecording(); }}
+        onCancel={cancelRecording}
+        capture={capture}
+        onRestart={restartRecording}
+        onRequestContextSelection={onRequestContextSelection}
+        onTextCaptured={onTextCaptured ? sendTyped : undefined}
+        flowV2={flowV2}
+        liveWords={liveWords}
+        phrases={phrases}
+      />
+    </>
   );
 };
 

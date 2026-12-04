@@ -118,6 +118,7 @@ export async function understandPlanSpeech(audio: AudioData, deps: PlanVoiceDeps
                 mimeType: audio.mimeType,
                 recordedAtUtc: audio.recordedAtUtc,
                 ...(audio.durationMs !== undefined ? { inputSpeechDurationMs: audio.durationMs, inputRawDurationMs: audio.durationMs } : {}),
+                ...(audio.clipId ? { idempotencyKey: audio.clipId } : {}), // S7: sent anyway after "nothing heard": the same clip
             },
             NO_SCOPE, deps.crops, deps.profile,
         ));
