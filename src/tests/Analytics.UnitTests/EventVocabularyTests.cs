@@ -6,11 +6,11 @@ using Xunit;
 namespace Analytics.UnitTests;
 
 /// <summary>
-/// Lockdown coverage for the frozen 13-event vocabulary (DWC v2 §2.3 +
-/// ADR-2026-05-02). Three classes of assertion:
+/// Lockdown coverage for the frozen 17-event vocabulary (DWC v2 §2.3 +
+/// ADR-2026-05-02 + ADR 0029). Three classes of assertion:
 /// </summary>
 /// <list type="number">
-/// <item><b>Registry shape</b> — exactly 13 entries, every name matches the ADR.</item>
+/// <item><b>Registry shape</b> — exactly 17 entries, every name matches the ADR.</item>
 /// <item><b>Validator rejects</b> — unknown event_type and missing required prop.</item>
 /// <item><b>Round-trip</b> — every entry validates with its own RequiredProps populated.</item>
 /// </list>
@@ -21,12 +21,12 @@ public sealed class EventVocabularyTests
     // -----------------------------------------------------------------
 
     [Fact]
-    public void Registry_Has_Exactly_13_Entries()
+    public void Registry_Has_Exactly_17_Entries()
     {
-        // Adding a 14th event without a new ADR is a process violation —
-        // bump this number deliberately and only after the ADR is signed.
-        EventVocabulary.Registry.Should().HaveCount(13,
-            "ADR-2026-05-02 freezes the vocabulary at 13 events; a new ADR is required to extend it");
+        // Adding an event without a new ADR is a process violation —
+        // bump this number deliberately and only with the ADR written.
+        EventVocabulary.Registry.Should().HaveCount(17,
+            "ADR-2026-05-02 plus ADR 0029 freeze the vocabulary at 17 events; a new ADR is required to extend it");
     }
 
     [Fact]
@@ -38,6 +38,7 @@ public sealed class EventVocabularyTests
             "proof.attached", "closure_summary.viewed", "closure.verified",
             "next_action.created", "log.created", "ai.invocation",
             "api.error", "client.error", "worker.named", "admin.farmer_lookup",
+            "screen.viewed", "voice.timing", "reminder.shown", "reminder.opened",
         };
 
         EventVocabulary.Registry.Keys.Should().BeEquivalentTo(expected,

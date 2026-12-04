@@ -1,7 +1,7 @@
 namespace Analytics.Domain.Vocabulary;
 
 /// <summary>
-/// Frozen registry of the 13 closure-loop event names that may appear in
+/// Frozen registry of the 17 event names that may appear in
 /// <c>analytics.events.event_type</c>. Mirrors the Zod registry on
 /// <c>mobile-web/src/core/telemetry/eventSchema.ts</c>; both producers and
 /// consumers MUST read the same name set, enforced at CI time by the
@@ -9,9 +9,9 @@ namespace Analytics.Domain.Vocabulary;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Source of truth: <c>ADR-2026-05-02_event-vocabulary.md</c>. Adding a
-/// 14th event requires a new ADR — do not extend this dictionary
-/// silently. The parity gate fails the build the moment the C# and
+/// Source of truth: <c>ADR-2026-05-02_event-vocabulary.md</c>, extended by
+/// ADR 0029 (four pilot measurement events). A further event requires a new
+/// ADR — do not extend this dictionary silently. The parity gate fails the build the moment the C# and
 /// TypeScript registries drift.
 /// </para>
 /// <para>
@@ -28,7 +28,7 @@ namespace Analytics.Domain.Vocabulary;
 public static class EventVocabulary
 {
     /// <summary>
-    /// The 13 frozen event names mapped to their property contracts.
+    /// The 17 frozen event names mapped to their property contracts.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, EventDefinition> Registry =
         new Dictionary<string, EventDefinition>(StringComparer.Ordinal)
@@ -94,6 +94,26 @@ public static class EventVocabulary
             ["admin.farmer_lookup"] = new(
                 RequiredProps: ["actorUserId", "targetFarmId", "modeName"],
                 Optional: ["scope"]),
+
+            // ADR 0029 — pilot measurement (spec
+            // plr-d10-schedule-mechanism-pilot-2026-11-22). Ids, fixed codes and
+            // whole milliseconds only: analytics.events is append-only, so no
+            // name, word, number of money or phone number may ever ride here.
+            ["screen.viewed"] = new(
+                RequiredProps: ["farmId", "screen", "ts"],
+                Optional: []),
+
+            ["voice.timing"] = new(
+                RequiredProps: ["farmId", "recordingId", "stopToResultMs", "ts"],
+                Optional: ["jobId", "stopToAckMs", "uploadMs", "serverMs", "recordingMs", "net", "mem"]),
+
+            ["reminder.shown"] = new(
+                RequiredProps: ["farmId", "taskId", "category", "ts"],
+                Optional: []),
+
+            ["reminder.opened"] = new(
+                RequiredProps: ["farmId", "taskId", "category", "ts"],
+                Optional: []),
         };
 
     /// <summary>

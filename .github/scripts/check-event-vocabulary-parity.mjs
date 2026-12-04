@@ -7,7 +7,7 @@
  * silent in production (a matview returns zero rows; nobody knows why for
  * weeks) — this script makes drift loud at PR time.
  *
- * The C# side carries 13 entries; the TS side carries the 8 client-emitted
+ * The C# side carries 17 entries; the TS side carries the 12 client-emitted
  * events. We split the comparison: every TS event MUST appear in C#
  * (otherwise the backend would 400 the event), and the 5 server-only
  * events (log.created, ai.invocation, api.error, worker.named,
