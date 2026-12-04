@@ -3,9 +3,10 @@
 // थांबवला), the next observation ("पुढचं निरीक्षण: दिवस N · <date>" or "आज निरीक्षण") and "उघडा". Foot: "+ नवीन प्रयोग", greyed for a seat the
 // server says may not start one (D-208); a tap then says so ("मालकांनी "प्रयोग" चालू केल्यावर ..."), and nothing opens.
 // A draft that waits for his yes adds "तपासा आणि सुरू करा" (its review card). A spoken idea not yet an experiment has its own row: his words once heard,
-// else "साथी नंतर समजून घेईल".
+// else "साथी नंतर समजून घेईल". The crop's name is said in the language he reads (register S2); his plot's name is shown as he typed it.
 import React, { useState } from 'react';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { cropNameIn } from '../../../shared/names/namesIn';
 import { BigButton, Chip, GlassCard, PageBar, SANS, Tap } from '../../../shared/components/ui/placeUi';
 import type { LocalExperiment, WaitingIdea } from '../data/experimentsLocal';
 import { pageWords, type PageWords } from './pageWords';
@@ -40,7 +41,7 @@ export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, tod
             <PageBar title={W.list.title} onBack={onBack} backLabel={language === 'en' ? 'Back' : 'मागे'} />
             <div className="space-y-3">
                 {experiments.map(e => {
-                    const place = [e.cropName, e.plotName].filter(Boolean).join(' · ');
+                    const place = [cropNameIn(e.cropName, language), e.plotName].filter(Boolean).join(' · ');
                     const due = nextDueLine(e, today, W);
                     return (
                         <GlassCard key={e.id} testId={`experiment-row-${e.id}`}>
@@ -66,7 +67,7 @@ export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, tod
                     );
                 })}
                 {ideas.map(i => {
-                    const place = [i.cropName, i.plotName].filter(Boolean).join(' · ');
+                    const place = [cropNameIn(i.cropName, language), i.plotName].filter(Boolean).join(' · ');
                     return (
                         <GlassCard key={i.id} testId={`idea-row-${i.id}`}>
                             <h3 data-testid={`idea-title-${i.id}`} data-words={i.words ? undefined : 'page'} className="m-0 text-[18px] font-extrabold leading-snug text-stone-900">

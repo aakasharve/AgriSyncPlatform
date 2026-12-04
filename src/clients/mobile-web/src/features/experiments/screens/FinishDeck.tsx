@@ -2,14 +2,17 @@
 //   kind ("पूर्ण" / "थांबवला") -> his conclusion in his own words (voice or typing) -> the outcome HE chooses + the readiness ladder + the line that a "yes"
 //   proves nothing scientific -> "हो, नोंदवा" -> `closeExperiment` with ONE `closeId`, minted when the deck opens: pressing twice queues one close.
 // Confetti only for a finished one (and never under reduced motion).
+// A spoken conclusion that cannot be heard now is kept at once and not asked again (register S2): he only chooses the outcome; the close is sent
+// once his words are written down, and until then nothing says the experiment is finished. Opened again, the deck starts from the kept voice.
 import React, { useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import type { AudioData } from '../../../types';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
-import { BigButton, GlassCard, PageBar, SANS } from '../../../shared/components/ui/placeUi';
+import { BigButton, GlassCard, PageBar, SANS, Tap } from '../../../shared/components/ui/placeUi';
 import type { OutcomeType } from '../../../../../../../sync-contract/schemas/payloads/_fis.zod';
+import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { FIS_WORDS } from '../fisWords';
-import { closeExperiment, mintFisId } from '../data/experimentCommands';
+import { closeExperiment, decideKeptClose, keepCloseVoice, mintFisId, setAsideKept } from '../data/experimentCommands';
 import type { LocalExperiment } from '../data/experimentsLocal';
 import { readinessOf } from '../model/experimentModel';
 import { StoryDeck, type DeckCard } from '../deck/StoryDeck';
@@ -34,21 +37,49 @@ export const FinishDeck: React.FC<FinishDeckProps> = ({ experiment: e, onDone, o
     const language = useOptionalLanguage()?.language;
     const W = pageWords(language);
     const F = FIS_WORDS[language === 'en' ? 'en' : 'mr'];
-    const [closeId] = useState(mintFisId);
-    const [kind, setKind] = useState<Kind | null>(null);
+    // a conclusion kept as voice with no outcome chosen yet: it is not asked again
+    const [held] = useState(() => (e.keptClose && e.keptClose.outcome === null ? e.keptClose : null));
+    const [closeId] = useState(() => held?.closeId ?? mintFisId());
+    const [kind, setKind] = useState<Kind | null>(held?.kind ?? null);
     const [words, setWords] = useState<{ text: string; mode: 'voice' | 'typed' } | null>(null);
+    /** The row of a spoken conclusion that could not be heard, kept on this phone. */
+    const [kept, setKept] = useState<number | null>(held?.rowId ?? null);
+    const [hearing, setHearing] = useState(false);
     const [outcome, setOutcome] = useState<CloseOutcome | null>(null);
     const [saved, setSaved] = useState(false);
     const saving = useRef(false);
     const host = useRef<HTMLDivElement>(null);
     const stage = readinessOf(e);
+    const told = words !== null || kept !== null;
+
+    const onVoice = async (audio: AudioData) => {
+        if (!kind) return;
+        setHearing(true);
+        const text = await transcribe(audio, e.farmId);
+        if (text) setWords({ text, mode: 'voice' });
+        else {
+            setKept(await keepCloseVoice(getDatabase(), {
+                experimentId: e.id, farmId: e.farmId, closeId, kind, audio: audio.blob, recordedAtUtc: audio.recordedAtUtc ?? new Date().toISOString(),
+                language: language === 'en' ? 'en' : 'mr',
+            }));
+        }
+        setHearing(false);
+    };
+
+    const sayAgain = async () => {
+        if (kept === null || saving.current) return;
+        await setAsideKept(getDatabase(), kept);
+        setKept(null);
+        setOutcome(null);
+    };
 
     const save = async () => {
-        if (saving.current || !kind || !words || !outcome) return;
+        if (saving.current || !kind || !told || !outcome) return;
         saving.current = true;
-        await closeExperiment({ closeId, experimentId: e.id, kind, conclusion: words.text, conclusionMode: words.mode, outcome });
+        if (words) await closeExperiment({ closeId, experimentId: e.id, kind, conclusion: words.text, conclusionMode: words.mode, outcome });
+        else await decideKeptClose(getDatabase(), kept!, outcome);
         setSaved(true);
-        if (kind === 'done') confetti(host.current);
+        if (words && kind === 'done') confetti(host.current);
     };
 
     const cards: DeckCard[] = [{
@@ -57,26 +88,33 @@ export const FinishDeck: React.FC<FinishDeckProps> = ({ experiment: e, onDone, o
             <GlassCard testId="finish-kind" className="w-full space-y-3">
                 <h2 className="m-0 text-[24px] font-black leading-tight text-stone-900">{W.finish.kindQ}</h2>
                 <Tiles options={[{ key: 'done', label: `${W.finish.done} · ${W.finish.doneSub}` }, { key: 'stopped', label: `${W.finish.stopped} · ${W.finish.stoppedSub}` }]}
-                    selected={kind} onPick={k => setKind(k as Kind)} testId="finish-kind" disabled={saved} />
+                    selected={kind} onPick={k => setKind(k as Kind)} testId="finish-kind" disabled={saved || hearing || kept !== null} />
             </GlassCard>
         ),
     }];
     if (kind) {
         cards.push({
-            id: 'k2', kind: words ? 'done' : 'ask',
+            id: 'k2', kind: told ? 'done' : 'ask',
             node: (
                 <GlassCard testId="finish-words" className="w-full space-y-3">
                     <span className="text-[13px] font-extrabold text-stone-600">{W.finish.conclusion}</span>
                     <h2 className="m-0 text-[22px] font-black leading-tight text-stone-900">{kind === 'done' ? W.finish.doneQ : W.finish.stopQ}</h2>
                     <p className="m-0 text-[14px] font-semibold text-stone-600">{kind === 'done' ? W.finish.sayDone : W.finish.sayStop}</p>
                     {words ? <Stamp label={W.finish.yourWords} text={words.text} />
-                        : <DeckMic id="finish-said" label={W.finish.speak} onText={t => setWords({ text: t, mode: 'typed' })}
-                            onAudio={a => { void transcribe(a, e.farmId).then(t => { if (t) setWords({ text: t, mode: 'voice' }); }); }} />}
+                        : kept !== null ? (
+                            <>
+                                <Stamp label={W.finish.yourWords} text={W.kept.voice} testId="finish-voice-kept" />
+                                <p className="m-0 text-[14px] font-bold text-amber-800">{W.page.sathiPending}</p>
+                                {!saved && (
+                                    <Tap onClick={() => { void sayAgain(); }} data-testid="finish-say-again" className="min-h-[44px] self-start text-[14px] font-extrabold text-stone-500 underline underline-offset-[3px]">{W.kept.sayAgain}</Tap>
+                                )}
+                            </>
+                        ) : <DeckMic id="finish-said" label={W.finish.speak} disabled={hearing} onText={t => setWords({ text: t, mode: 'typed' })} onAudio={a => { void onVoice(a); }} />}
                 </GlassCard>
             ),
         });
     }
-    if (kind && words) {
+    if (kind && told) {
         cards.push({
             id: 'k3', kind: saved ? 'done' : 'reveal',
             node: (
@@ -101,8 +139,8 @@ export const FinishDeck: React.FC<FinishDeckProps> = ({ experiment: e, onDone, o
             id: 'ke', kind: 'endc',
             node: (
                 <GlassCard testId="finish-saved" className="w-full space-y-2 text-center">
-                    <h2 className="m-0 text-[24px] font-black text-stone-900">{kind === 'done' ? W.finish.savedDone : W.finish.savedStopped}</h2>
-                    <p className="m-0 text-[14px] font-semibold text-stone-600">{W.finish.savedWhy}</p>
+                    <h2 className="m-0 text-[24px] font-black text-stone-900">{!words ? W.kept.title : kind === 'done' ? W.finish.savedDone : W.finish.savedStopped}</h2>
+                    <p className="m-0 text-[14px] font-semibold text-stone-600">{words ? W.finish.savedWhy : W.kept.closeSaved}</p>
                     <BigButton onClick={onDone} testId="finish-back">{W.finish.back}</BigButton>
                 </GlassCard>
             ),

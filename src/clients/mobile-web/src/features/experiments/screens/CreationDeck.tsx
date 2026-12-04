@@ -8,11 +8,14 @@ import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { agriSyncClient } from '../../../infrastructure/api/AgriSyncClient';
 import { TranscribeStreamConsumer } from '../../../infrastructure/ai/TranscribeStreamConsumer';
 import type { AudioData } from '../../../domain/types/farm.types';
+import { localToday } from '../data/experimentsLocal';
+import { protocolSourceOfDeck } from '../model/protocolDoc';
 import { askReminderPermission } from '../reminders/reminderPermission';
 import { StoryDeck } from '../deck/StoryDeck';
 import { confetti, prefersReducedMotion } from '../deck/confetti';
 import { buildCreationCards, creationProgress } from './creationCards';
 import { creationWords } from './creationWords';
+import { ProtocolSheet } from './ProtocolSheet';
 import { useCreation, type CreationDeps } from './useCreation';
 
 export type { CreationDeps } from './useCreation';
@@ -28,6 +31,8 @@ export interface CreationDeckProps {
     onBack?: () => void;
     /** Opens this particular unfinished deck again (from the list or the experiment page) instead of the plot's latest. */
     resumeId?: string;
+    /** The name of the one telling the idea, for the technical sheet; null when this phone does not know it. */
+    authorName?: string | null;
     /** Stand-ins for tests; the app uses the real database, client, transcriber and permission ask. */
     deps?: Partial<CreationDeps>;
 }
@@ -46,7 +51,7 @@ const THINK_STEPS = 3;
 const THINK_TICK_MS = 650;
 const DONE_DELAY_MS = 950;
 
-export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, cropCycleId, onDone, onOpenExisting, onBack, resumeId, deps: over }) => {
+export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, cropCycleId, onDone, onOpenExisting, onBack, resumeId, authorName = null, deps: over }) => {
     const lang = useOptionalLanguage()?.language === 'en' ? 'en' : 'mr';
     const w = creationWords(lang);
     const reducedMotion = prefersReducedMotion();
@@ -89,8 +94,9 @@ export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, crop
         });
     };
 
+    const [sheetOpen, setSheetOpen] = useState(false);
     const cards = buildCreationCards({
-        c, language: lang, whyOpen, setWhyOpen, editPlan, setEditPlan, thinkDone, onConfirm, onLeave: onBack,
+        c, language: lang, whyOpen, setWhyOpen, editPlan, setEditPlan, thinkDone, onConfirm, onLeave: onBack, onOpenSheet: () => setSheetOpen(true),
         onPendingBack: () => { if (c.row?.created) onDone(c.row.experimentId); },
     });
 
@@ -100,6 +106,9 @@ export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, crop
                 <PageBar title={w.screenTitle} onBack={onBack} backLabel={lang === 'en' ? 'Back' : 'मागे'} />
             </div>
             {c.row && <StoryDeck cards={cards} progress={creationProgress(c)} goTo={c.goTo} testId="creation-story" />}
+            {sheetOpen && c.row?.draft && (
+                <ProtocolSheet source={protocolSourceOfDeck(c.row, localToday(), authorName)} db={deps.db} farmId={farmId} language={lang} onClose={() => setSheetOpen(false)} />
+            )}
         </div>
     );
 };

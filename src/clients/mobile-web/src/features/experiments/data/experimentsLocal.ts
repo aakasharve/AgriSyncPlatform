@@ -43,6 +43,8 @@ export interface LocalObservation {
     pending: boolean;
     /** Sathi has not read it yet (it waits for the network). */
     waitingForSathi: boolean;
+    /** Something he said here is still only his voice on this phone (the words, or the follow-up answer). */
+    voiceKept?: boolean;
 }
 
 export interface LocalAnswer {
@@ -87,6 +89,14 @@ export interface LocalExperiment {
     draftReady: boolean;
     /** The next plan point due on or after today (local), or null. */
     nextDue: DueItem | null;
+    /** true when the create is still queued on this phone: the one using it made the experiment. */
+    createdHere?: boolean;
+    /** Creation questions he answered by voice that is not written down yet. */
+    waitingAnswers?: { key: string; question: FisQuestionType }[];
+    /** His spoken conclusion kept on this phone; `outcome` is null until he has chosen it. */
+    keptClose?: { rowId: number; closeId: string; kind: 'done' | 'stopped'; outcome: Exclude<OutcomeType, 'base'> | null } | null;
+    /** His spoken new objective kept on this phone; `placement` is null until he has chosen it. */
+    keptObjective?: { rowId: number; placement: 'same' | 'new' | null; dayNumber: number } | null;
 }
 
 /** An idea he spoke that could not be heard then and is not an experiment yet. `words` is null while it has not been heard. */
@@ -160,7 +170,7 @@ function layOver(all: Map<string, LocalExperiment>, type: string, payload: Recor
             cropName: null, plotName: null, status: 'idea', ideaText: String(payload.ideaText ?? ''), ideaMode: payload.ideaMode === 'voice' ? 'voice' : 'typed',
             startKind: payload.startKind === 'started' ? 'started' : 'now', startDate: null, remindersOn: false, version: null, versionNo: 0, answers: [],
             answersReadable: true, observations: [], logLinks: [], close: null, createdByUserId: null, createdAtUtc: String(payload.createdAtUtc ?? ''),
-            pending: true, sathiPending: false, draftReady: false, nextDue: null,
+            pending: true, sathiPending: false, draftReady: false, nextDue: null, createdHere: true,
         });
         return;
     }
@@ -270,14 +280,26 @@ async function buildAll(db: AgriLogDatabase, today: string): Promise<LocalExperi
         const e = all.get(p.experimentId);
         if (!e) continue;
         e.sathiPending = true;
+        if (p.kind === 'answer' && p.answer) {
+            const key = p.answer.question.key;
+            e.waitingAnswers = [...(e.waitingAnswers ?? []).filter(a => a.key !== key), { key, question: p.answer.question }];
+        }
+        if (p.kind === 'close' && p.close && e.status === 'running') {
+            e.keptClose = { rowId: p.id!, closeId: p.close.closeId, kind: p.close.kind, outcome: p.close.outcome };
+        }
+        if (p.kind === 'objective' && p.objective && e.status === 'running') {
+            e.keptObjective = { rowId: p.id!, placement: p.objective.placement, dayNumber: p.objective.dayNumber };
+        }
         if (p.kind !== 'observation' || !p.observationId) continue;
+        const voiceKept = (p.said === null && p.audio !== null) || Boolean(p.followAudio);
         const o = e.observations.find(x => x.id === p.observationId);
-        if (o) { o.waitingForSathi = true; continue; }
+        if (o) { o.waitingForSathi = true; o.voiceKept = voiceKept; continue; }
         if (!p.addQueued && p.observation) {
             e.observations.push({
                 id: p.observationId, experimentId: e.id, source: 'farmer', dailyLogId: null, planItemId: p.observation.planItemId,
                 dayNumber: p.observation.dayNumber, byUserId: null, recordedAtUtc: p.recordedAtUtc, said: p.said ?? '', saidMode: p.saidMode,
                 outcome: p.observation.outcome, reading: null, reviewedAtRecord: false, latestReview: null, reviewed: false, pending: true, waitingForSathi: true,
+                voiceKept,
             });
         }
     }
