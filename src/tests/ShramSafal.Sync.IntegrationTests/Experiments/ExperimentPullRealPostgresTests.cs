@@ -3,10 +3,12 @@
 // plan item; a work-log observation comes unreviewed with its log id; his start rule per farm rides with it (D-208).
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using AgriSync.SharedKernel.Contracts.Ids;
 using FluentAssertions;
@@ -14,8 +16,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ShramSafal.Application.Ports.External;
 using ShramSafal.Domain.Experiments;
+using ShramSafal.Domain.Farms;
 using ShramSafal.Infrastructure.Persistence;
 using ShramSafal.Infrastructure.Persistence.Repositories;
+using ShramSafal.Infrastructure.Privacy;
 using ShramSafal.Sync.IntegrationTests.Memberships;
 using Xunit;
 using Xunit.Abstractions;
@@ -33,13 +37,30 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         return JsonDocument.Parse(body).RootElement.Clone();
     }
 
-    private async Task<Guid> RunningAsync(Guid by, Guid farm, Guid plot)
+    /// <summary>An experiment that is only an idea: created, not yet confirmed.</summary>
+    private async Task<Guid> IdeaAsync(Guid by, Guid farm, Guid plot, string? ideaText = null)
     {
         var id = Guid.NewGuid();
         var create = ExperimentPushRealPostgresTests.Create(id, farm, plot);
+        if (ideaText is not null)
+        {
+            create["ideaText"] = ideaText;
+        }
+
         (await PushAsync(by, "experiment.create", id.ToString(), create)).Status.Should().Be("applied");
+        return id;
+    }
+
+    private async Task ConfirmAsync(Guid by, Guid experimentId)
+    {
         var versionId = Guid.NewGuid();
-        (await PushAsync(by, "experiment.confirm", versionId.ToString(), ExperimentPushRealPostgresTests.Confirm(id, versionId))).Status.Should().Be("applied");
+        (await PushAsync(by, "experiment.confirm", versionId.ToString(), ExperimentPushRealPostgresTests.Confirm(experimentId, versionId))).Status.Should().Be("applied");
+    }
+
+    private async Task<Guid> RunningAsync(Guid by, Guid farm, Guid plot, string? ideaText = null)
+    {
+        var id = await IdeaAsync(by, farm, plot, ideaText);
+        await ConfirmAsync(by, id);
         return id;
     }
 
@@ -244,5 +265,218 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         (await ListedAsync(Worker, ownersObservation)).Should().BeEmpty();
         (await DoorAsync(Worker, $"/shramsafal/attachments/{his}")).Status.Should().Be(HttpStatusCode.OK);
         (await ListedAsync(Worker, hisObservation)).Should().Equal([his]);
+    }
+
+    // ASCII marks inside the words, so a search of the raw body finds them however the server escapes Devanagari.
+    private const string Mark = "-WORDS-5c1e";
+    private const string IdeaWords = "IDEA" + Mark + " माझी कल्पना";
+    private const string WhyWords = "WHY" + Mark + " पावसामुळे दिवस बदलला";
+    private const string SaidWords = "SAID" + Mark + " रंग पण बघायचा आहे";
+
+    /// <summary>His own experiment with a plan change (version 2) and one more objective (version 3), each with his words.</summary>
+    private async Task<Guid> ChangedTwiceAsync(Guid by)
+    {
+        var id = await RunningAsync(by, FarmA, PlotA, IdeaWords);
+        await ChangeTwiceAsync(by, id);
+        return id;
+    }
+
+    private async Task ChangeTwiceAsync(Guid by, Guid id)
+    {
+        var planVersion = Guid.NewGuid();
+        var plan = await PushAsync(by, "experiment.plan.update", planVersion.ToString(), new()
+        {
+            ["versionId"] = planVersion,
+            ["experimentId"] = id,
+            ["baseVersionNo"] = 1,
+            ["changeNote"] = WhyWords,
+            ["plan"] = JsonDocument.Parse("""[{"id":"p1","day":5,"when":null,"what":"वजन","how":"","unit":"ग्रॅम","evidence":["meas"],"criteria":["C1"],"fromLogs":false}]""").RootElement.Clone(),
+        });
+        plan.Status.Should().Be("applied", plan.ErrorCode);
+        var objectiveVersion = Guid.NewGuid();
+        var objective = await PushAsync(by, "experiment.objective.add", objectiveVersion.ToString(), new()
+        {
+            ["versionId"] = objectiveVersion,
+            ["experimentId"] = id,
+            ["baseVersionNo"] = 2,
+            ["objective"] = new System.Collections.Generic.Dictionary<string, object?> { ["id"] = "O2", ["text"] = "रंग" },
+            ["criterion"] = null,
+            ["placement"] = "same",
+            ["saidText"] = SaidWords,
+        });
+        objective.Status.Should().Be("applied", objective.ErrorCode);
+    }
+
+    private static string? TextOf(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) ? value.GetString() : null;
+
+    private async Task ShouldReadTheWordsAsync(Guid reader, Guid experimentId)
+    {
+        var experiment = ExperimentOf(await PullAsync(reader), experimentId);
+        experiment.GetProperty("ideaText").GetString().Should().Be(IdeaWords);
+        TextOf(experiment.GetProperty("versions")[1], "changeNote").Should().Be(WhyWords);
+        TextOf(experiment.GetProperty("versions")[2], "saidText").Should().Be(SaidWords);
+    }
+
+    private async Task ShouldReadThePlanButNoWordsAsync(Guid reader, Guid experimentId, Guid author)
+    {
+        var root = await PullAsync(reader);
+        var experiment = ExperimentOf(root, experimentId);
+        var versions = experiment.GetProperty("versions").EnumerateArray().ToList();
+
+        versions.Select(v => v.GetProperty("versionNo").GetInt32()).Should().Equal(1, 2, 3);
+        versions.Select(v => v.GetProperty("byUserId").GetGuid()).Should().Equal(author, author, author);
+        versions.Select(v => v.GetProperty("atUtc").GetDateTime()).Should().OnlyContain(at => at > DateTime.UnixEpoch);
+        versions[1].GetProperty("protocol").GetProperty("plan")[0].GetProperty("day").GetInt32().Should().Be(5, "the plan change itself travels");
+
+        experiment.GetProperty("ideaText").GetString().Should().BeEmpty();
+        versions.Select(v => TextOf(v, "changeNote")).Should().OnlyContain(text => text == null);
+        versions.Select(v => TextOf(v, "saidText")).Should().OnlyContain(text => text == null);
+        root.GetRawText().Should().NotContain(Mark, "nowhere else in his pull either");
+    }
+
+    [Fact]
+    public async Task Pull_sends_a_persons_own_words_only_to_those_who_may_read_his_records()
+    {
+        var owners = await ChangedTwiceAsync(Owner);
+
+        await ShouldReadThePlanButNoWordsAsync(Worker, owners, author: Owner);
+        await ShouldReadTheWordsAsync(Owner, owners);
+        await ShouldReadTheWordsAsync(Mukadam, owners);
+
+        // An own-records-only seat as the author: प्रयोग switched on for him (D-208). Another such seat sees the versions, not his words.
+        await SwitchStartOnAsync(Worker);
+        var his = await ChangedTwiceAsync(Worker);
+
+        await ShouldReadTheWordsAsync(Worker, his);
+        await ShouldReadTheWordsAsync(Owner, his);
+        await ShouldReadThePlanButNoWordsAsync(Worker2, his, author: Worker);
+    }
+
+    private async Task OnSeatAsync(Guid user, Action<FarmMembership> change)
+    {
+        await using var db = NewSuperuserContext();
+        var seat = await db.FarmMemberships.SingleAsync(m => m.FarmId == new FarmId(FarmA) && m.UserId == new UserId(user));
+        change(seat);
+        await db.SaveChangesAsync();
+    }
+
+    private Task SwitchStartOnAsync(Guid user) => OnSeatAsync(user, seat => seat.SetMayStartExperiments(true, DateTime.UtcNow).Should().BeTrue());
+
+    private Task NarrowToOwnRecordsAsync(Guid user) =>
+        OnSeatAsync(user, seat => seat.SetPlotScope(MembershipPlotScope.OwnWork, null, DateTime.UtcNow).Should().BeTrue());
+
+    private static Guid[] ExperimentIdsIn(JsonElement root) =>
+        root.GetProperty("experiments").EnumerateArray().Select(e => e.GetProperty("id").GetGuid()).ToArray();
+
+    private async Task ShouldHaveTheIdeaAsync(Guid reader, Guid experimentId) =>
+        ExperimentOf(await PullAsync(reader), experimentId).GetProperty("ideaText").GetString().Should().Be(IdeaWords);
+
+    [Fact]
+    public async Task Pull_never_sends_another_persons_unconfirmed_idea_to_a_seat_that_may_not_read_him()
+    {
+        var idea = await IdeaAsync(Owner, FarmA, PlotA, IdeaWords);
+
+        var before = await PullAsync(Worker);
+        ExperimentIdsIn(before).Should().NotContain(idea, "nothing of a plan exists yet");
+        before.GetRawText().Should().NotContain(Mark);
+        await ShouldHaveTheIdeaAsync(Owner, idea);
+        await ShouldHaveTheIdeaAsync(Mukadam, idea);
+
+        // A seat that held it: the मुकादम narrowed to his own records. The list is FULL, so it is simply not in his next pull.
+        await NarrowToOwnRecordsAsync(Mukadam);
+        ExperimentIdsIn(await PullAsync(Mukadam)).Should().NotContain(idea);
+
+        await ConfirmAsync(Owner, idea);
+        var after = await PullAsync(Worker);
+        var seen = ExperimentOf(after, idea);
+        seen.GetProperty("status").GetString().Should().Be("running");
+        seen.GetProperty("versions")[0].GetProperty("protocol").GetProperty("title").GetString().Should().NotBeNullOrWhiteSpace();
+        seen.GetProperty("ideaText").GetString().Should().BeEmpty();
+        after.GetRawText().Should().NotContain(Mark);
+        await ShouldHaveTheIdeaAsync(Owner, idea);
+
+        // An own-records-only creator has his own idea from the start, and so has the owner; another such seat has not.
+        await SwitchStartOnAsync(Worker);
+        var his = await IdeaAsync(Worker, FarmA, PlotA, IdeaWords);
+        await ShouldHaveTheIdeaAsync(Worker, his);
+        await ShouldHaveTheIdeaAsync(Owner, his);
+        ExperimentIdsIn(await PullAsync(Worker2)).Should().NotContain(his);
+    }
+
+    private const string EndWords = "END" + Mark + " फरक दिसला नाही";
+
+    private async Task CloseAsync(Guid by, Guid experimentId)
+    {
+        var closeId = Guid.NewGuid();
+        var closed = await PushAsync(by, "experiment.close", closeId.ToString(), new()
+        {
+            ["closeId"] = closeId,
+            ["experimentId"] = experimentId,
+            ["kind"] = "done",
+            ["conclusion"] = EndWords,
+            ["conclusionMode"] = "voice",
+            ["outcome"] = "same",
+            ["closedAtUtc"] = DateTime.UtcNow,
+        });
+        closed.Status.Should().Be("applied", closed.ErrorCode);
+    }
+
+    private async Task<JsonElement> ExportOfAsync(Guid user)
+    {
+        using var buffer = new MemoryStream();
+        await using (var db = NewSuperuserContext())
+        {
+            using var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true);
+            await ExportWorker.WriteExperimentsAsync(zip, db, user, CancellationToken.None);
+        }
+
+        buffer.Position = 0;
+        using var read = new ZipArchive(buffer, ZipArchiveMode.Read);
+        using var reader = new StreamReader(read.GetEntry("experiments.json")!.Open());
+        return JsonDocument.Parse(await reader.ReadToEndAsync()).RootElement.Clone();
+    }
+
+    private static void ShouldHoldTheOtherPersonsWords(JsonElement export)
+    {
+        export.GetProperty("experiments").EnumerateArray().Single().GetProperty("conclusion").GetString().Should().Be(EndWords);
+        TextOf(export.GetProperty("versions")[1], "change_note").Should().Be(WhyWords);
+        TextOf(export.GetProperty("versions")[2], "said_text").Should().Be(SaidWords);
+    }
+
+    private static void ShouldHoldHisRowsButNoneOfTheOtherPersonsWords(JsonElement export, Guid experimentId)
+    {
+        var experiment = export.GetProperty("experiments").EnumerateArray().Single();
+        experiment.GetProperty("id").GetGuid().Should().Be(experimentId);
+        experiment.GetProperty("idea_text").GetString().Should().Be(IdeaWords, "his own words stay");
+        experiment.GetProperty("conclusion").ValueKind.Should().Be(JsonValueKind.Null);
+        export.GetProperty("versions").GetArrayLength().Should().Be(3, "the versions and their plan stay");
+        export.GetRawText().Should().NotContain("WHY" + Mark).And.NotContain("SAID" + Mark).And.NotContain("END" + Mark);
+    }
+
+    [Fact]
+    public async Task Export_gives_a_creator_another_persons_words_only_where_he_may_read_that_persons_records()
+    {
+        await SwitchStartOnAsync(Worker);
+        await SwitchStartOnAsync(Mukadam);
+        var workers = await RunningAsync(Worker, FarmA, PlotA, IdeaWords);
+        var mukadams = await RunningAsync(Mukadam, FarmA, PlotA, IdeaWords);
+        foreach (var id in new[] { workers, mukadams })
+        {
+            await ChangeTwiceAsync(Owner, id);
+            await CloseAsync(Owner, id);
+        }
+
+        ShouldHoldHisRowsButNoneOfTheOtherPersonsWords(await ExportOfAsync(Worker), workers);
+        ShouldHoldTheOtherPersonsWords(await ExportOfAsync(Mukadam));
+
+        // Asked as of today: the same creator, narrowed to his own records, no longer gets them.
+        await NarrowToOwnRecordsAsync(Mukadam);
+        ShouldHoldHisRowsButNoneOfTheOtherPersonsWords(await ExportOfAsync(Mukadam), mukadams);
+
+        // The person who said them keeps them in his own export, on experiments that are not his.
+        var author = await ExportOfAsync(Owner);
+        author.GetProperty("experiments").GetArrayLength().Should().Be(0);
+        author.GetProperty("versions").EnumerateArray().Select(v => TextOf(v, "change_note")).Where(text => text is not null).Should().Equal(WhyWords, WhyWords);
     }
 }

@@ -3,9 +3,11 @@ using System.Text.Json;
 namespace ShramSafal.Application.UseCases.Experiments;
 
 // spec: farmer-experiments-fis-2026-11-30 (FIS build plan rev 2, Task S5) - one experiment as the pull sends it (the `experiments` key, experiments=1
-// only). FULL on every pull. The header, plan and versions go to every seat that covers the plot; observations, answers and the closing words only
-// where the reader may read that person's records (ExperimentReadRule). Words are the contract's camelCase words; protocol and question JSON travel as
-// JSON. His words, Sathi text and measurements stay in separate fields.
+// only). FULL on every pull. The header, plan and versions go to every seat that covers the plot; observations, answers, the closing words and every
+// other text in a person's own words only where the reader may read that person's records (ExperimentReadRule). An experiment with no version yet is
+// not sent at all to a reader who may not read its creator's records; once confirmed, IdeaText is empty for him (the phone needs a string) and a
+// version's ChangeNote and SaidText are null. Words are the contract's camelCase words; protocol and question JSON travel as JSON. His words, Sathi
+// text and measurements stay in separate fields.
 
 public sealed record ExperimentSyncDto(
     Guid Id,
