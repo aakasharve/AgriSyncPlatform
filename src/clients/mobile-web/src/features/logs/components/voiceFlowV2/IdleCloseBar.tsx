@@ -5,9 +5,9 @@
  * spec: voice-flow-v2-2026-11-23 (Task 10; amendment M4; design-fidelity pass F3) — the saved screen's bottom bar: the big round green mic
  * ("आणखी सांगा", the existing next recording), drawn as the approved design draws it (`.rbar2`, `.bigmic`).
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (part 03, B6; the founder's final design, 28 Nov) — the screen's self-move:
- *   - it waits his READING TIME (`waitMs`: 3 s + 0.17 s a word of what is shown, 5 to 20 s, `readingTime.ts`), not a fixed 30 s;
- *   - that rule is not drawn on the phone (the design shows it only beside the phone: "Reading-time rule (shown here only)"), so the
- *     old "३० सेकंदात बंद होईल" line and its draining bar are gone; the bar keeps the mic;
+ *   - it waits `waitMs` of real inactivity: 120 s since test-build repair 05 (founder 4 Dec 2026, `voiceTimeouts`), which replaced
+ *     the 5-20 s reading time that moved the screen while he was still reading it;
+ *   - the wait is not drawn on the phone, so the old "३० सेकंदात बंद होईल" line and its draining bar are gone; the bar keeps the mic;
  *   - when the wait runs out, a short note "आजच्या शेतीचा आढावा बघा" stays 2.4 s over the screen (the design's `.idlepop`), then
  *     `onClose` (the caller moves to पूर्ण शेतीचा आढावा).
  * The clock lives in THIS leaf (`useIdleClose`), so the screen above is never re-rendered by it. Its state is on the bar's `data-state`
@@ -20,7 +20,7 @@ import { logger } from '../../../../infrastructure/observability/Logger';
 import { BOTTOM_BAR_CLEARANCE } from '../../../../shared/utils/bottomBar';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
 import { useResultStr } from '../voiceResult/resultStrings';
-import { MOVE_NOTE_MS } from './readingTime';
+import { MOVE_NOTE_MS } from '../../../voice/voiceTimeouts';
 import { MicGlyph, SANS } from './savedBits';
 import { useIdleClose } from './useIdleClose';
 import { useVoiceLayerBottom } from './VoiceLayer';
@@ -32,7 +32,7 @@ const NOTE_CSS = '@keyframes vfNoteFade{0%{opacity:0}100%{opacity:1}}@keyframes 
 
 export interface IdleCloseBarProps {
     rootRef: RefObject<HTMLElement | null>;
-    /** How long the screen waits untouched before it moves (his reading time, `readingTimeMs`). */
+    /** How long the screen waits without any activity from him before it moves (`INACTIVITY_TIMEOUT_MS`). */
     waitMs: number;
     /** Why the clock is held now ('clip', 'product', 'day'); null = not held by the screen. */
     pauseReason: string | null;

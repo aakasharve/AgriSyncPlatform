@@ -43,10 +43,14 @@
  * the next render, which unmounts `AudioRecorder` and destroys the live
  * `MediaRecorder`. Required — not `disabled?:` — so a future caller cannot
  * quietly drop the guard: `npm run typecheck` refuses to compile without it.
+ *
+ * Founder 4 Dec 2026 (test-build repair 03): the status never reads 'recording' while the mic is open, so a swipe is
+ * also refused when a recorder holds the microphone (`isMicOpen`, asked at the moment of the swipe).
  */
 import React from 'react';
 import type { PageView } from '../../types';
 import { hapticFeedback } from '../../shared/utils/haptics';
+import { isMicOpen } from '../../shared/utils/recordingPathBusy';
 
 const VIEW_ORDER: readonly PageView[] = ['log', 'reflect', 'compare'];
 
@@ -136,7 +140,7 @@ const MainViewTransition: React.FC<MainViewTransitionProps> = ({ view, onChangeV
         // than at touch-start, so a gesture that BEGAN before recording started
         // is refused too. Pinned by
         // `refuses a swipe while the recording path is busy`.
-        if (disabled) return;
+        if (disabled || isMicOpen()) return;
         if (!gesture || gesture.ignore || gesture.decided !== 'horizontal') return;
 
         const touch = event.changedTouches[0];

@@ -8,6 +8,8 @@
  * clip plays or the page is hidden (and it starts again from 30), and off entirely when the caller says so.
  * spec: plr-d10 (part 03, B6) — a scroll resets it too (the founder: "any touch or scroll restarts the wait"); `totalMs` sets the
  * wait; `noteMs` holds a note up before the close, timed by the same deadline check.
+ * Test-build repair 05 (founder 4 Dec 2026): with no wait given it is the 120 s inactivity timeout, and any real activity of his
+ * anywhere on the page restarts it. The older cases below give 30 s to keep their arithmetic.
  */
 import React, { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +19,7 @@ import { useIdleClose, type IdleCloseOptions } from '../useIdleClose';
 type HarnessProps = Omit<IdleCloseOptions, 'rootRef'>;
 const Harness: React.FC<HarnessProps> = (p) => {
     const root = useRef<HTMLDivElement>(null);
-    const { secondsLeft, paused, noting } = useIdleClose({ ...p, rootRef: root });
+    const { secondsLeft, paused, noting } = useIdleClose({ seconds: 30, ...p, rootRef: root });
     return (
         <div ref={root} data-testid="root">
             <button type="button" data-testid="inside">x</button>
@@ -39,7 +41,40 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-describe('useIdleClose — the 30 s clock', () => {
+/** As the saved screen uses it when no wait is given. */
+const Bare: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+    const root = useRef<HTMLDivElement>(null);
+    const { secondsLeft } = useIdleClose({ pauseReason: null, onClose, rootRef: root });
+    return <div ref={root}><span data-testid="left">{secondsLeft}</span></div>;
+};
+
+describe('useIdleClose — 120 s of inactivity (repair 05)', () => {
+    it('with no wait given: nothing at 119 s, closes at 120 s', () => {
+        const onClose = vi.fn();
+        render(<Bare onClose={onClose} />);
+        expect(screen.getByTestId('left').textContent).toBe('120');
+        advance(119_500);
+        expect(onClose).not.toHaveBeenCalled();
+        advance(750);
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('his activity anywhere on the page (a bar outside the screen\'s element, a moving finger) starts the 120 s again', () => {
+        const onClose = vi.fn();
+        const outside = document.createElement('button');
+        document.body.appendChild(outside);
+        render(<Bare onClose={onClose} />);
+        for (const touch of [() => fireEvent.pointerDown(outside), () => fireEvent.touchMove(outside), () => fireEvent.keyDown(outside, { key: 'a' }), () => fireEvent.touchEnd(outside)]) {
+            advance(100_000);
+            act(() => { touch(); });
+            expect(screen.getByTestId('left').textContent).toBe('120');
+        }
+        expect(onClose).not.toHaveBeenCalled();
+        outside.remove();
+    });
+});
+
+describe('useIdleClose — the clock', () => {
     it('closes once at 30 s, never again', () => {
         const onClose = vi.fn();
         render(<Harness pauseReason={null} onClose={onClose} />);
@@ -116,11 +151,29 @@ describe('useIdleClose — the 30 s clock', () => {
         expect(screen.getByTestId('noting').textContent).toBe('no');
         advance(250);
         expect(screen.getByTestId('noting').textContent).toBe('yes');
-        // during the note a touch does not hold the move: it was announced
-        fireEvent.pointerDown(screen.getByTestId('inside'));
         advance(2250);
         expect(onClose).not.toHaveBeenCalled();
         advance(250);
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('round 2 (4 Dec): a touch during the note calls the move off, and the full wait starts again', () => {
+        const onClose = vi.fn();
+        render(<Harness pauseReason={null} totalMs={6400} noteMs={2400} onClose={onClose} />);
+        advance(6500);
+        expect(screen.getByTestId('noting').textContent).toBe('yes');
+        // the app's own focus or scroll does not call it off
+        fireEvent.focusIn(screen.getByTestId('inside'));
+        expect(screen.getByTestId('noting').textContent).toBe('yes');
+        fireEvent.pointerDown(screen.getByTestId('inside'));
+        advance(750);
+        expect(screen.getByTestId('noting').textContent).toBe('no');
+        advance(5500);
+        expect(onClose).not.toHaveBeenCalled();
+        // only a full wait of nothing, then the note again, then the move
+        advance(250);
+        expect(screen.getByTestId('noting').textContent).toBe('yes');
+        advance(2500);
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 

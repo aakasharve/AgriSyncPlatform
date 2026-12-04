@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * spec: voice-flow-v2-2026-11-23 (Task 6) — THE waiting screen (`renderProcessingScreen`, shared by the log tab and every
- * speak entry point): with `voiceFlowV2` on it is the calm step list; with it off it is exactly today's screen (the श्रम
- * साथी screen under `dailyLoop`, else the legacy spinner).
+ * speak entry point): with `voiceFlowV2` on it is the brain screen for every mic door (voice repair round 2, 4 Dec 2026; the step
+ * list before); with it off it is exactly today's screen (the श्रम साथी screen under `dailyLoop`, else the legacy spinner).
  */
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -25,6 +25,11 @@ vi.mock('../../../i18n/LanguageContext', () => {
     return { useOptionalLanguage: ctx, useLanguage: ctx };
 });
 
+/** The canvas scene itself cannot draw in jsdom. */
+vi.mock('../../../features/logs/components/shramsathi/understandingRing/cinematicEngine', () => ({
+    mountCinematicRing: () => ({ ready: Promise.resolve(), duration: 0, play: () => undefined, seek: () => undefined, setSound: () => undefined, destroy: () => undefined }),
+}));
+
 import { renderLogRecorder, renderProcessingScreen } from '../logRecorder';
 import type { AppRouterContext } from '../routeContext';
 import type { RecorderFlowV2 } from '../../../features/voice/components/recorder/flowV2Types';
@@ -38,19 +43,20 @@ const ctx = {
 afterEach(() => { cleanup(); flags.dailyLoop = true; flags.voiceFlowV2 = false; });
 
 describe('renderProcessingScreen — voice flow v2', () => {
-    it('flag on: the calm step list, not the श्रम साथी screen', () => {
+    it('flag on: the brain screen, not the श्रम साथी screen and not the step list', () => {
         flags.voiceFlowV2 = true;
         render(<>{renderProcessingScreen(ctx)}</>);
-        expect(screen.getByTestId('voice-journey')).toBeInTheDocument();
+        expect(screen.getByTestId('ring-wait')).toBeInTheDocument();
+        expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रम साथी समजून घेत आहे');
+        expect(screen.queryByTestId('voice-journey')).toBeNull();
         expect(screen.queryByTestId('shram-sathi-understanding')).toBeNull();
-        expect(screen.getByTestId('vj-step-kept')).toHaveAttribute('data-state', 'active');
     });
 
     it('flag on wins over dailyLoop off too (the legacy spinner is not drawn)', () => {
         flags.voiceFlowV2 = true;
         flags.dailyLoop = false;
         const { container } = render(<>{renderProcessingScreen(ctx)}</>);
-        expect(screen.getByTestId('voice-journey')).toBeInTheDocument();
+        expect(screen.getByTestId('ring-wait')).toBeInTheDocument();
         expect(container.querySelector('.animate-spin')).toBeNull();
     });
 
@@ -66,31 +72,6 @@ describe('renderProcessingScreen — voice flow v2', () => {
         expect(container.querySelector('.animate-spin')).not.toBeNull();
         expect(container).toHaveTextContent('श्रम साथी तुम्ही जे बोललात ते समजून घेत आहे');
         expect(screen.queryByTestId('voice-journey')).toBeNull();
-    });
-});
-
-/** spec plr-d10 (part 03, A4): the log tab's own flow gets the ring screen; everything else keeps its screen. */
-describe('renderProcessingScreen — the ring screen after stop (A4)', () => {
-    it('flag on + the log tab\'s own flow: the ring screen, not the step list and not the श्रम साथी video screen', () => {
-        flags.voiceFlowV2 = true;
-        render(<>{renderProcessingScreen(ctx, { ring: true })}</>);
-        expect(screen.getByTestId('ring-wait')).toBeInTheDocument();
-        expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रम साथी समजून घेत आहे');
-        expect(screen.queryByTestId('voice-journey')).toBeNull();
-        expect(screen.queryByTestId('shram-sathi-understanding')).toBeNull();
-    });
-
-    it('flag on without the ring (the हजेरी door, the ONE mic\'s own screen): the step list, as before', () => {
-        flags.voiceFlowV2 = true;
-        render(<>{renderProcessingScreen(ctx)}</>);
-        expect(screen.getByTestId('voice-journey')).toBeInTheDocument();
-        expect(screen.queryByTestId('ring-wait')).toBeNull();
-    });
-
-    it('flag off: the old waiting screen is still used, even when the ring is asked for', () => {
-        flags.voiceFlowV2 = false;
-        const { container } = render(<>{renderProcessingScreen(ctx, { ring: true })}</>);
-        expect(container.innerHTML).toBe('<div data-testid="shram-sathi-understanding"></div>');
     });
 });
 

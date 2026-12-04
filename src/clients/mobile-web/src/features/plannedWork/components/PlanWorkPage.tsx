@@ -43,6 +43,7 @@ import { useScheduleMechanism } from '../../../core/session/scheduleMechanism';
 import { OwnWorkList } from '../../scheduler/ownSchedule/OwnWorkList';
 import { useOwnWorkPlace } from '../../scheduler/ownSchedule/ownWorkPlace';
 import { WORK_MAKER_WORDS } from '../../scheduler/ownSchedule/form/workMakerWords';
+import { refuseTapWhileMicOpen } from '../../../shared/utils/recordingPathBusy';
 
 export interface PlanWorkPageProps {
     farmId: string | null;
@@ -189,7 +190,7 @@ export const PlanWorkPage: React.FC<PlanWorkPageProps> = ({
 
     if (ownFlow && mayMakeOwnSchedule && farmId) {
         return (
-            <div className="space-y-3 px-3 pb-6 pt-3" style={{ fontFamily: fontFor(language) }} data-testid="plan-work" data-can-plan={mayPlan ? 'yes' : 'no'} data-own-schedule={ownFlow.page}>
+            <div onClickCapture={refuseTapWhileMicOpen} className="space-y-3 px-3 pb-6 pt-3" style={{ fontFamily: fontFor(language) }} data-testid="plan-work" data-can-plan={mayPlan ? 'yes' : 'no'} data-own-schedule={ownFlow.page}>
                 <OwnScheduleFlow flow={ownFlow} setFlow={next => { setOwnFlow(next); if (!next) setOwnFromSchedulePage(false); }} farmId={farmId} userId={userId}
                     language={ownLanguage} crops={crops} farmerProfile={farmerProfile} understand={understand}
                     onLeave={() => { if (ownFromSchedulePage) onBack(); else { setOwnFlow(null); setOwnFromSchedulePage(false); } }}
@@ -199,9 +200,10 @@ export const PlanWorkPage: React.FC<PlanWorkPageProps> = ({
     }
 
     return (
-        <div className="space-y-3 px-3 pb-6 pt-3" style={{ fontFamily: fontFor(language) }} data-testid="plan-work" data-can-plan={mayPlan ? 'yes' : 'no'}>
+        // Voice repair round 2 (4 Dec): while a mic on this page is open, no tap outside the recorder leaves or replaces it.
+        <div onClickCapture={refuseTapWhileMicOpen} className="space-y-3 px-3 pb-6 pt-3" style={{ fontFamily: fontFor(language) }} data-testid="plan-work" data-can-plan={mayPlan ? 'yes' : 'no'}>
             <div className="flex items-center gap-2">
-                <button type="button" onClick={onBack} data-testid="plan-back" aria-label={words.back}
+                <button type="button" onClick={onBack} data-testid="plan-back" data-mic-exit aria-label={words.back}
                     className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-md active:scale-95">
                     <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} aria-hidden="true" /></span>
                     <span className="text-[17px] font-extrabold">{words.back}</span>

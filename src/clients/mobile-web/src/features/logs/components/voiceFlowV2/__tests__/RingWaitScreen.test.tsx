@@ -5,8 +5,9 @@
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (part 03, A4; founder 28 Nov) — the log tab's screen after stop:
  *   - "जतन झालं ✓" pops when his recording is really kept (the save path's 'kept' event), with ONE success buzz and ONE soft sound;
- *   - then Sathi's ring with "श्रम साथी समजून घेत आहे" and the quiet chase, for as long as the real answer is pending (no timer ends
- *     it: it leaves only when the app's status changes); it never lights a part by itself.
+ *   - then the app's brain animation, waiting, with "श्रम साथी समजून घेत आहे", for as long as the real answer is pending (no timer
+ *     ends it: it leaves only when the app's status changes); it never tells or lights a part by itself.
+ * Test-build repair 04 (founder 4 Dec 2026): the brain of the final design's screen 4 - the existing cinematic scene, not a new one.
  */
 import '@testing-library/jest-dom/vitest';
 import React, { useEffect, useState } from 'react';
@@ -14,6 +15,15 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sound = vi.hoisted(() => ({ play: vi.fn(() => true) }));
+/** The canvas scene itself cannot draw in jsdom: what is asked of it is recorded. */
+const brain = vi.hoisted(() => ({ mounts: [] as Array<{ data: { nodes: Array<{ id: string; label: string; state: string }> }; opts: { waiting?: boolean; haptics?: unknown; sound?: boolean; coreWord?: string }; destroyed: boolean }> }));
+vi.mock('../../shramsathi/understandingRing/cinematicEngine', () => ({
+    mountCinematicRing: (_el: HTMLElement, data: never, opts: never) => {
+        const m = { data, opts, destroyed: false };
+        brain.mounts.push(m);
+        return { ready: Promise.resolve(), duration: 0, play: () => undefined, seek: () => undefined, setSound: () => undefined, destroy: () => { m.destroyed = true; } };
+    },
+}));
 vi.mock('../../../../../shared/utils/softChime', () => ({ playSoftChime: sound.play }));
 vi.mock('../../../../../i18n/LanguageContext', () => {
     const ctx = () => ({ language: 'mr', setLanguage: () => undefined, t: (k: string) => k });
@@ -24,9 +34,11 @@ import { noteVoiceJourney, resetVoiceJourneyForTests } from '../../../../../infr
 import { hapticFeedback } from '../../../../../shared/utils/haptics';
 import type { AgriLogResponse } from '../../../../../domain/types/log.types';
 import { RingWaitScreen, SAVED_POP_MS } from '../RingWaitScreen';
+import { forgetRecordingLimitEnd, noteRecordingLimitEnded } from '../../../../voice/components/recorder/RecordingLimit';
 
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
-const litNodes = () => screen.getByTestId('sathi-ring').querySelectorAll('[data-state="told"],[data-state="missed"]');
+const alive = () => brain.mounts.filter(m => !m.destroyed);
+const told = () => alive().flatMap(m => m.data.nodes.filter(n => n.state !== 'neutral'));
 
 let success: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -35,21 +47,42 @@ beforeEach(() => {
     vi.setSystemTime(new Date('2026-11-28T10:00:00.000Z'));
     resetVoiceJourneyForTests();
     sound.play.mockClear();
+    brain.mounts.length = 0;
+    forgetRecordingLimitEnd();
     success = vi.spyOn(hapticFeedback, 'success');
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); resetVoiceJourneyForTests(); });
 
 describe('A4 — the screen after stop', () => {
-    it('Sathi\'s ring with "श्रम साथी समजून घेत आहे" and the quiet chase; nothing lit', () => {
+    it('the brain animation, waiting, with "श्रम साथी समजून घेत आहे": the existing scene, eight parts, none told', () => {
         render(<RingWaitScreen />);
+        // the approved screen 4: please wait over the brain, who is at work at its foot, "समजलं" (the default word) in the core
+        expect(screen.getByTestId('ring-wait-head')).toHaveTextContent('थोडं थांबा…');
+        expect(screen.getByTestId('ring-wait-head')).toHaveTextContent('पुन्हा बोलायची गरज नाही');
         expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रम साथी समजून घेत आहे');
-        expect(screen.getByTestId('sathi-ring')).toHaveAttribute('data-mode', 'chase');
-        expect(litNodes()).toHaveLength(0);
-        expect(screen.getByTestId('sathi-ring').textContent?.trim()).toBe('');
+        expect(screen.getByTestId('ring-wait-brain').compareDocumentPosition(screen.getByTestId('ring-wait-line')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(alive()[0].opts.coreWord).toBeUndefined();
+        expect(screen.getByTestId('ring-wait-brain')).toContainElement(screen.getByTestId('brain-waiting'));
+        expect(alive()).toHaveLength(1);
+        const [m] = alive();
+        expect(m.opts.waiting).toBe(true);
+        expect(m.opts.sound).toBe(false);
+        expect(m.opts.haptics).toBe(false);
+        expect(m.data.nodes.map(n => n.id)).toEqual(['work', 'labour', 'inputs', 'water', 'machinery', 'expenses', 'observations', 'reminders']);
+        expect(m.data.nodes[0].label).toBe('झालेली कामे');
+        expect(told()).toHaveLength(0);
+        expect(screen.queryByTestId('sathi-ring')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ring-wait-limit')).not.toBeInTheDocument();
         expect(document.body.textContent).not.toMatch(/\bAI\b/);
     });
 
-    it('"जतन झालं ✓" pops when the recording is really kept: ONE success buzz, ONE soft sound; then it steps aside, the ring stays', () => {
+    it('when the length limit ended the recording, the screen says so (never a silent stop)', () => {
+        noteRecordingLimitEnded(Date.now() - 2_000);
+        render(<RingWaitScreen />);
+        expect(screen.getByTestId('ring-wait-limit')).toHaveTextContent('१० मिनिटांची मर्यादा झाली म्हणून रेकॉर्डिंग थांबलं');
+    });
+
+    it('"जतन झालं ✓" pops when the recording is really kept: ONE success buzz, ONE soft sound; then it steps aside, the brain stays', () => {
         render(<RingWaitScreen />);
         expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
         expect(success).not.toHaveBeenCalled();
@@ -68,7 +101,9 @@ describe('A4 — the screen after stop', () => {
         expect(success).toHaveBeenCalledTimes(1);
         expect(sound.play).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
-        expect(litNodes()).toHaveLength(0);
+        expect(alive()).toHaveLength(1);
+        expect(brain.mounts).toHaveLength(1);
+        expect(told()).toHaveLength(0);
     });
 
     it('a tap closes the pop at once', () => {
@@ -76,7 +111,7 @@ describe('A4 — the screen after stop', () => {
         act(() => { noteVoiceJourney({ kind: 'kept', input: 'text' }); });
         fireEvent.click(screen.getByTestId('saved-pop'));
         expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
-        expect(screen.getByTestId('sathi-ring')).toHaveAttribute('data-mode', 'chase');
+        expect(alive()).toHaveLength(1);
     });
 
     it('nothing kept yet (offline, or a failure before the save): no pop, no buzz, no sound', () => {
@@ -96,8 +131,6 @@ describe('A4 — the screen after stop', () => {
     });
 
     it('it stays while the real answer is pending, however long: only the app\'s status takes it away (no timer)', async () => {
-        // The ring stands still here (reduced motion): fast-forwarding ten minutes of animation frames would only make the test slow.
-        vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
         let answer: () => void = () => undefined;
         const parse = new Promise<void>((resolve) => { answer = resolve; });
         const Router: React.FC = () => {
@@ -110,13 +143,13 @@ describe('A4 — the screen after stop', () => {
         for (const ms of [5_000, 60_000, 10 * 60_000]) {
             advance(ms);
             expect(screen.getByTestId('ring-wait')).toBeInTheDocument();
-            expect(screen.getByTestId('sathi-ring')).toHaveAttribute('data-mode', 'chase');
-            expect(litNodes()).toHaveLength(0);
+            expect(alive()).toHaveLength(1);
+            expect(told()).toHaveLength(0);
             expect(screen.queryByTestId('result')).not.toBeInTheDocument();
         }
         await act(async () => { answer(); await parse; });
         expect(screen.queryByTestId('ring-wait')).not.toBeInTheDocument();
         expect(screen.getByTestId('result')).toBeInTheDocument();
-        vi.unstubAllGlobals();
+        expect(alive()).toHaveLength(0);
     });
 });

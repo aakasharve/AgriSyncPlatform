@@ -29,7 +29,7 @@ export const SegmentBanner: React.FC<{ segment: LogSegment }> = ({ segment }) =>
 
 export const SegmentCancel: React.FC<{ onCancel: () => void }> = ({ onCancel }) => (
     <div className="mt-6 text-center">
-        <button type="button" onClick={onCancel} data-testid="segment-cancel" style={{ fontFamily: SANS }}
+        <button type="button" onClick={onCancel} data-testid="segment-cancel" data-mic-exit style={{ fontFamily: SANS }}
             className="min-h-[56px] rounded-full bg-stone-100 px-6 text-[16px] font-bold text-stone-700 active:bg-stone-200">
             {SEGMENT_WORDS.cancel}
         </button>

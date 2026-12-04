@@ -54,6 +54,29 @@ export class StreamingPcmRecorder {
         return this.audioContext?.sampleRate ?? null;
     }
 
+    /** The audio context's own state while recording ('running', 'suspended', 'interrupted'), else null. READ-ONLY. */
+    get contextState(): string | null {
+        return this.audioContext?.state ?? null;
+    }
+
+    /** Hears the context change state while recording (voice repair round 2: a suspended microphone is said, not hidden). */
+    watchContext(listener: (state: string) => void): () => void {
+        const context = this.audioContext;
+        if (!context?.addEventListener) return () => undefined;
+        const changed = () => listener(context.state);
+        context.addEventListener('statechange', changed);
+        return () => context.removeEventListener('statechange', changed);
+    }
+
+    /** Asks a suspended context to run again. Never throws. */
+    async resumeContext(): Promise<void> {
+        try {
+            await this.audioContext?.resume?.();
+        } catch {
+            // the watch says the sound has stopped if it stays suspended
+        }
+    }
+
     static isSupported(): boolean {
         if (typeof window === 'undefined') return false;
         const ctor = StreamingPcmRecorder.resolveAudioContextCtor();

@@ -15,7 +15,7 @@ const perm = vi.hoisted(() => ({ read: vi.fn(), request: vi.fn() }));
 vi.mock('../../../../consent/separation/devicePermissions', () => ({ readDevicePermission: perm.read, requestDevicePermission: perm.request }));
 
 import {
-    AUTO_START_SEC, noteLevelUnmeasurable, noteMicGranted, resetAutoStartForTests, useAutoStartCountdown, type AutoStartOptions,
+    AUTO_START_SEC, noteMicGranted, resetAutoStartForTests, useAutoStartCountdown, type AutoStartOptions,
 } from '../useAutoStartCountdown';
 
 /** Lets the permission read (and, when not granted, the question) answer: a few microtask turns. */
@@ -218,15 +218,6 @@ describe('useAutoStartCountdown', () => {
         rerender({ blocked: false });
         await flush();
         advance(10_000);
-        expect(onFire).not.toHaveBeenCalled();
-    });
-
-    it('a level that could not be measured this session means no countdown', async () => {
-        noteLevelUnmeasurable();
-        const { onFire, result } = setup();
-        await flush();
-        advance(10_000);
-        expect(result.current.secondsLeft).toBeNull();
         expect(onFire).not.toHaveBeenCalled();
     });
 

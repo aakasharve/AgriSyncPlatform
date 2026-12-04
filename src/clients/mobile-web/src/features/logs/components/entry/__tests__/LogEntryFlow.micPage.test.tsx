@@ -57,10 +57,10 @@ const Harness: React.FC<Partial<LogEntryFlowProps> & { initialScope?: LogScope }
 };
 
 const step = () => screen.getByTestId('log-entry-flow').getAttribute('data-step');
-/** A one-finger touch at `y` (the handler reads `touches[0].clientY`). */
-const touch = (el: Element, type: 'touchstart' | 'touchmove' | 'touchend', y: number) => {
+/** A one-finger touch at `x`, `y` (the handler reads `touches[0]`). */
+const touch = (el: Element, type: 'touchstart' | 'touchmove' | 'touchend', y: number, x = 200) => {
     const e = new Event(type, { bubbles: true });
-    Object.defineProperty(e, 'touches', { value: type === 'touchend' ? [] : [{ clientY: y }] });
+    Object.defineProperty(e, 'touches', { value: type === 'touchend' ? [] : [{ clientX: x, clientY: y }] });
     rtlAct(() => { el.dispatchEvent(e); });
 };
 const toPlotStep = () => {
@@ -125,13 +125,69 @@ describe('LogEntryFlow — the plot page and the mic page (A1)', () => {
         fireEvent.click(screen.getByTestId('flow-plot-grape-1'));
         const page = screen.getByTestId('log-entry-flow');
         touch(page, 'touchstart', 400);
-        touch(page, 'touchmove', 380);
-        touch(page, 'touchend', 380);
+        touch(page, 'touchmove', 330);
+        touch(page, 'touchend', 330);
         expect(step()).toBe('plot');
         touch(page, 'touchstart', 400);
-        touch(page, 'touchmove', 350);
+        touch(page, 'touchmove', 310);
         expect(step()).toBe('mic');
         expect(lastArm()).toBe(1);
+    });
+
+    it('repair 02 (4 Dec): the direction is drawn over the bar, and a swipe up ON the bar itself opens the mic page, armed', () => {
+        render(<Harness />);
+        toPlotStep();
+        fireEvent.click(screen.getByTestId('flow-plot-grape-1'));
+        const room = screen.getByTestId('flow-mic-bar-room');
+        expect(room).toContainElement(screen.getByTestId('flow-slide-guide'));
+        expect(screen.getAllByTestId('flow-slide-chevron')).toHaveLength(3);
+        expect(screen.getByTestId('flow-slide-finger')).toBeInTheDocument();
+        // decoration only: no new button anywhere in the bar's room
+        expect(room.querySelectorAll('button')).toHaveLength(1);
+        // the plot page fills the screen, so its empty part hears the swipe too
+        expect(screen.getByTestId('log-entry-flow').className).toContain('min-h-full');
+        const bar = screen.getByTestId('flow-mic-bar');
+        touch(bar, 'touchstart', 800);
+        touch(bar, 'touchmove', 780);
+        expect(screen.getByTestId('flow-mic-bar-lift').style.transform).toBe('translateY(-20px)');
+        touch(bar, 'touchend', 780);
+        expect(step()).toBe('plot');
+        expect(screen.getByTestId('flow-mic-bar-lift').style.transform).toBe('');
+        touch(bar, 'touchstart', 800);
+        touch(bar, 'touchmove', 710);
+        expect(step()).toBe('mic');
+        expect(lastArm()).toBe(1);
+    });
+
+    it('round 2 (4 Dec): a diagonal or sideways swipe never opens the mic, even when it goes far up afterwards', () => {
+        render(<Harness />);
+        toPlotStep();
+        fireEvent.click(screen.getByTestId('flow-plot-grape-1'));
+        const page = screen.getByTestId('log-entry-flow');
+        // diagonal: 100 up, 70 across
+        touch(page, 'touchstart', 400, 200);
+        touch(page, 'touchmove', 300, 130);
+        touch(page, 'touchend', 300, 130);
+        expect(step()).toBe('plot');
+        // a tab swipe that then bends upward
+        touch(page, 'touchstart', 400, 300);
+        touch(page, 'touchmove', 390, 240);
+        touch(page, 'touchmove', 100, 240);
+        touch(page, 'touchend', 100, 240);
+        expect(step()).toBe('plot');
+        // clearly upward, with the small sideways wobble of a thumb
+        touch(page, 'touchstart', 400, 200);
+        touch(page, 'touchmove', 300, 225);
+        expect(step()).toBe('mic');
+    });
+
+    it('round 2 (4 Dec): a plain wheel scroll on a computer does not open the mic', () => {
+        render(<Harness />);
+        toPlotStep();
+        fireEvent.click(screen.getByTestId('flow-plot-grape-1'));
+        fireEvent.wheel(screen.getByTestId('log-entry-flow'), { deltaY: 240 });
+        fireEvent.wheel(screen.getByTestId('flow-mic-bar'), { deltaY: 240 });
+        expect(step()).toBe('plot');
     });
 
     it('no swipe opens it before a place is chosen', () => {

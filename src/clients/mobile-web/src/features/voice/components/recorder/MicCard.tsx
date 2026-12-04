@@ -48,8 +48,6 @@ export interface MicCardProps {
     secondsLeft: number | null;
     /** The countdown's full length in seconds. */
     total: number;
-    /** Say that the mic now listens only on a press (a silent auto-start was cancelled). */
-    heldNote?: boolean;
     /** The countdown ran out (or he pressed): the recorder is opening the mic. */
     starting?: boolean;
     onMicPress: () => void;
@@ -57,7 +55,7 @@ export interface MicCardProps {
 }
 
 export const MicCard: React.FC<MicCardProps> = ({
-    spec, disabled, suggest, secondsLeft, total, heldNote, starting = false, onMicPress, onRequestContextSelection,
+    spec, disabled, suggest, secondsLeft, total, starting = false, onMicPress, onRequestContextSelection,
 }) => {
     const language = useOptionalLanguage()?.language;
     const w = voiceFlowWords(language);
@@ -82,7 +80,7 @@ export const MicCard: React.FC<MicCardProps> = ({
             ? 'bg-[radial-gradient(circle_at_35%_30%,#ff6b6b,#c81e1e)] shadow-[0_10px_24px_rgba(200,30,30,0.35)]'
             : 'bg-[radial-gradient(circle_at_35%_30%,#3ccf78,#0F6B3A)] shadow-[0_10px_24px_rgba(15,107,58,0.4)] motion-safe:[animation:vfBreath_1.8s_ease-in-out_infinite]';
     return (
-        <div data-testid="mic-ui" data-recording="no" data-disabled={disabled ? 'yes' : 'no'} className="w-full" style={{ fontFamily: SANS }}>
+        <div data-testid="mic-ui" data-recording="no" data-disabled={disabled ? 'yes' : 'no'} data-mic-safe className="w-full" style={{ fontFamily: SANS }}>
             <style>{CARD_CSS}</style>
             <section data-testid="mic-card" data-state={disabled ? 'disabled' : live ? 'live' : running ? 'counting' : 'ready'} aria-label={w.cardTitle}
                 className={`relative flex w-full flex-col items-center gap-1 rounded-[24px] border-2 px-3 pb-2.5 pt-3 text-center ${disabled ? 'border-stone-200 bg-stone-50' : 'border-[#A7DBBE] bg-white shadow-[0_8px_22px_rgba(15,107,58,0.10)]'}`}>
@@ -130,9 +128,7 @@ export const MicCard: React.FC<MicCardProps> = ({
                         </>
                     )}
                     {!running && !live && !disabled && (
-                        heldNote
-                            ? <p data-testid="mic-card-held" className="m-0 mt-px text-[12.5px] leading-[1.5] text-[#5F6B63]">{w.held}</p>
-                            : <p data-testid="mic-card-tap" className="m-0 mt-px text-[12.5px] leading-[1.5] text-[#5F6B63]">{w.tapToStart}</p>
+                        <p data-testid="mic-card-tap" className="m-0 mt-px text-[12.5px] leading-[1.5] text-[#5F6B63]">{w.tapToStart}</p>
                     )}
                 </div>
 
