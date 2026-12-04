@@ -33,6 +33,8 @@ import { getDateKey } from '../../../../core/domain/services/DateKeyService';
 import { openOverlayCount } from '../../../../core/navigation/backStack';
 import { NotQueuedForServerBadge } from '../../../../core/navigation/mainViewComponents';
 import { SHIPPABLE_RULES, type MixRule } from '../../../../domain/inputs/mixVerdict';
+import { isOpenPlaceLog } from '../../../../domain/logs/openPlace';
+import { openPlaceWords } from '../openPlace/openPlaceWords';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import type { VoiceClipCacheRecord } from '../../../../infrastructure/storage/DexieDatabase';
 import { BOTTOM_BAR_CLEARANCE } from '../../../../shared/utils/bottomBar';
@@ -132,8 +134,9 @@ export interface SavedScreenProps {
 const overlayOpen = (): boolean => openOverlayCount() > 0;
 
 /** The plots one log of this recording is about, as named on the farm (the result screen's own rule). */
-const plotsOf = (r: RecordingView, RS: ResultStr): string => {
-    const names = (r.log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean);
+const plotsOf = (r: RecordingView, RS: ResultStr, language: string | undefined): string => {
+    if (isOpenPlaceLog(r.log)) return openPlaceWords(language).undecided; // D-204
+    const names =(r.log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean);
     return names.length > 0 ? names.join(', ') : RS.wholeFarm;
 };
 
@@ -214,7 +217,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const addedEntries = day.current.flatMap(r => r.entries);
     const speakerDone = !!kit && !kit.canCheck && addedEntries.some(e => e.products?.items.some(i => !!i.ref));
     const showMeter = FEATURE_FLAGS.understandingMeter === true;
-    const plotIds = [...new Set((primary.log.context?.selection ?? []).flatMap(s => s.selectedPlotIds ?? []).filter(Boolean))];
+    // D-204: a talk whose place is not decided reads no plot's day.
+    const plotIds = isOpenPlaceLog(primary.log) ? [] : [...new Set((primary.log.context?.selection ?? []).flatMap(s => s.selectedPlotIds ?? []).filter(Boolean))];
 
     // "आजची बोलणी": the talk he just made, then the day's earlier talks (newest first) — only what is on this phone.
     const lengthIf = (r: RecordingView): number | null => (!r.typed && p.clips.get(r.id) ? p.lengthOf(r.id) : null);
@@ -279,7 +283,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                         {day.current.map(r => (
                             <div key={r.id} data-testid={`vr2-plot-${r.id}`}>
                                 <button type="button" onClick={() => p.onEdit(r.id)} data-testid={`vr2-edit-${r.id}`} className={`${REDO} justify-start text-left`}>
-                                    <LineGlyph name="pen" size={16} className="flex-none" /><span className="truncate">{FW.redo} · {plotsOf(r, RS)}</span>
+                                    <LineGlyph name="pen" size={16} className="flex-none" /><span className="truncate">{FW.redo} · {plotsOf(r, RS, language)}</span>
                                 </button>
                                 <NotQueuedForServerBadge syncQueued={p.syncQueuedOf(r.id)} />
                             </div>

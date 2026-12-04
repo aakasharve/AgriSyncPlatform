@@ -38,7 +38,7 @@ export const useVoiceRecorder = ({
     const [provenance, setProvenance] = useState<LogProvenance | null>(null);
     const [recordingSegment, setRecordingSegment] = useState<LogSegment | null>(null);
     const [clarificationNeeded, setClarificationNeeded] = useState<QuestionForUser | null>(null);
-    const [pendingTranscript, setPendingTranscript] = useState<string | null>(null);
+    const pendingTranscript = useRef<string | null>(null); // a ref, so words joined once are gone at once (state re-joined them on every re-entry)
     // VOICE_LATENCY_PIPELINE_V2 Phase 3 (§7 Task 3.12) — streaming UX state.
     // streamingPhase tracks the SSE lifecycle when DEFAULT_VOICE_CONFIG.useStreamingParse
     // is on; fieldsArrived collects the top-level field names from `field_complete`
@@ -546,10 +546,10 @@ export const useVoiceRecorder = ({
 
         // RE-ENTRY LOGIC (Audio Answer):
         // If we had a pending transcript and just parsed new audio -> Combine and Re-Process
-        if (pendingTranscript && response.fullTranscript) {
-            const combined = `${pendingTranscript} ${response.fullTranscript}`;
+        if (pendingTranscript.current && response.fullTranscript) {
+            const combined = `${pendingTranscript.current} ${response.fullTranscript}`;
             // F24: no console.log of `combined` here - it is what the farmer SAID, and a transcript never goes to a log.
-            setPendingTranscript(null);
+            pendingTranscript.current = null;
             setClarificationNeeded(null);
 
             // Recursive call with combined text
@@ -566,7 +566,7 @@ export const useVoiceRecorder = ({
                 setStatus('idle');
                 setClarificationNeeded(contextQuestion);
                 // Store the original intent (e.g., "Watered") to combine with the answer
-                setPendingTranscript(response.fullTranscript || originalData);
+                pendingTranscript.current = response.fullTranscript || originalData;
                 return true;
             }
 
@@ -678,12 +678,11 @@ export const useVoiceRecorder = ({
         // No, if input is AUDIO, we need to parse it first to get text.
         // If input is TEXT (clicked option), we can combine immediately.
         let payloadInput = input;
-        if (input.type === 'text' && pendingTranscript) {
-            const combined = `${pendingTranscript} ${input.data}`;
+        if (input.type === 'text' && pendingTranscript.current) {
+            const combined = `${pendingTranscript.current} ${input.data}`;
             payloadInput = { type: 'text', data: combined };
-            // We will clear pendingTranscript later to be safe, or right here?
-            // Let's clear it here.
-            setPendingTranscript(null);
+            // Cleared here: the answer is joined to it once.
+            pendingTranscript.current = null;
             setClarificationNeeded(null);
             // F24: the console.log of `combined` that was here printed the farmer's words; a transcript never goes to a log.
         }
@@ -796,7 +795,7 @@ export const useVoiceRecorder = ({
         setProvenance(null);
         setRecordingSegment(null);
         setClarificationNeeded(null);
-        setPendingTranscript(null);
+        pendingTranscript.current = null;
         lastVoiceSessionMetadataRef.current = null;
         lastVoiceIdempotencySeedRef.current = null;
         setStatus('idle');

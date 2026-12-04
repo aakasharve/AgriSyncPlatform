@@ -15,7 +15,7 @@
 import React from 'react';
 import { Camera, ChevronRight, CircleDot, CircleHelp, Clock, Droplets, FlaskConical, ShieldCheck, SprayCan, UserCheck, Waves, X } from 'lucide-react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
-import { amountText, nameIsPhrase, productName, tankWaterText, type ProductBox, type ProductItem, type ProductWater } from './productModel';
+import { amountText, libraryLabelOf, LIBRARY_NAME_WORDS, nameIsPhrase, productName, tankWaterText, type ProductBox, type ProductItem, type ProductWater } from './productModel';
 import { inputWords } from '../../../../domain/inputs/inputWords';
 import { ingredientLine, type ProductAnswerKit } from './ProductCard';
 import { answersOf, identityOf, isAnswerable, nameForMatching, statusOf, TYPE_STYLE, typeKeyOfItem, type ItemStatus } from './inputIdentityModel';
@@ -26,12 +26,22 @@ import { digitsFor } from '../../../../shared/utils/marathiDigits';
 const SANS = "'Noto Sans Devanagari', sans-serif";
 
 /** A product the screen can show: a name in this language, or at least the amount he said. */
-interface Shown { id: string; name: string; amount: string }
+interface Shown { id: string; name: string; amount: string; item: ProductItem }
+
+/** Test app S3: the library's name, small, UNDER his own word; drawn only when it says something else. */
+export const LibraryName: React.FC<{ item: ProductItem; language: string | undefined }> = ({ item, language }) => {
+    const name = libraryLabelOf(item, language);
+    return name ? (
+        <span className="mt-px block text-[12.5px] font-bold leading-snug text-stone-500" data-testid="vr-prow-library">
+            {LIBRARY_NAME_WORDS[language === 'en' ? 'en' : 'mr']}: {name}
+        </span>
+    ) : null;
+};
 
 const shownOf = (boxes: readonly ProductBox[], language: string | undefined): Shown[] =>
     boxes.flatMap(b => b.items)
         // His whole phrase standing for the name already holds the amount he said: not repeated beside it.
-        .map(i => ({ id: i.id, name: productName(i, language), amount: nameIsPhrase(i, language) ? '' : amountText(i.amount, language, true) }))
+        .map(i => ({ id: i.id, item: i, name: productName(i, language), amount: nameIsPhrase(i, language) ? '' : amountText(i.amount, language, true) }))
         .filter(p => p.name || p.amount);
 
 /** His words for the water, else the number(s) exactly as recorded; the digits follow the screen's language (IT-D2: Devanagari in Marathi mode). */
@@ -92,7 +102,7 @@ export const ProductBoxCard: React.FC<{ box: ProductBox }> = ({ box }) => {
             <ul className="m-0 list-none divide-y divide-stone-200 p-0">
                 {shown.map(p => (
                     <li key={p.id} className="flex items-baseline justify-between gap-2 border-l-4 border-violet-400 py-1.5 pl-2 pr-2.5" data-testid="vr-product-row">
-                        <span className="min-w-0 text-[18px] font-extrabold leading-tight text-stone-900">{p.name}</span>
+                        <span className="min-w-0 text-[18px] font-extrabold leading-tight text-stone-900">{p.name}<LibraryName item={p.item} language={language} /></span>
                         {p.amount && <span className="shrink-0 rounded-md bg-stone-100 px-2 py-0.5 text-[15px] font-extrabold text-stone-900" data-testid="vr-product-amount">{p.amount}</span>}
                     </li>
                 ))}
@@ -175,7 +185,8 @@ export const ProductRow: React.FC<ProductRowProps> = ({ item, logId, kit, onOpen
                     <span className="text-[18px] font-extrabold text-stone-900" data-testid="vr-prow-name">{name}</span>
                     {key !== 'unknown' && <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold ring-1 ${style.pill}`} data-testid="vr-prow-type">{copy.typeNames[key]}</span>}
                 </span>
-                {ingredient && <span className="mt-0.5 block text-[15px] font-bold text-stone-800" data-testid="vr-prow-ingredient">{ingredient}</span>}
+                <LibraryName item={item} language={language} />
+                {ingredient &&<span className="mt-0.5 block text-[15px] font-bold text-stone-800" data-testid="vr-prow-ingredient">{ingredient}</span>}
                 {status && Icon && (
                     <span className={`mt-0.5 flex items-center gap-1 text-[14px] font-extrabold ${status.tone}`} data-testid="vr-prow-status"
                         data-status={rawStatus.kind} data-verdict={'verdict' in rawStatus ? rawStatus.verdict : undefined}>

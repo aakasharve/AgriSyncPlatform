@@ -22,7 +22,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FEATURE_FLAGS } from '../../../../app/featureFlags';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { logger } from '../../../../infrastructure/observability/Logger';
-import type { CropProfile, DailyLog, FarmerProfile } from '../../../../types';
+import type { CropProfile, DailyLog, FarmerProfile, LogScope } from '../../../../types';
+import { isOpenPlaceLog } from '../../../../domain/logs/openPlace';
+import { OpenPlaceCard } from '../openPlace/OpenPlaceCard';
 import { useDataSource } from '../../../../app/providers/DataSourceProvider';
 import type { VoiceResultState } from '../../../../app/hooks/useVoiceAutoSave';
 import { resolveVerifierUserId } from '../../../../core/domain/verifierIdentity';
@@ -93,6 +95,8 @@ export interface VoiceResultContainerProps {
      * chosen day is queued as a move of each of its entries (`queueSavedEntryMove`). Absent = the day is shown, not offered.
      */
     onMoveDay?: (logs: readonly DailyLog[], dateKey: string) => Promise<void>;
+    /** D-204 - put a record whose place is not decided on the place he picked (`queueSavedEntryMove`). Absent = it is said, not asked. */
+    onAnswerPlace?: (log: DailyLog, scope: LogScope) => Promise<unknown>;
     /** Lane IT4 - the mixing rules the combination boxes use. Default: the shippable list (no red rule is reviewed yet, D-96). Test seam. */
     mixRules?: readonly MixRule[];
     /**
@@ -111,7 +115,7 @@ export interface VoiceResultContainerProps {
 
 export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     result, history, farmerProfile, operatorNameById, farmId, crops, farmRole, placeLabel, syncQueuedById,
-    onEdit, onBack, onAddAnother, onTellMore, questionPanel, extras, createAudio, onMoveDay, mixRules, onAutoClose, onOpenSetupHub, onFinish,
+    onEdit, onBack, onAddAnother, onTellMore, questionPanel, extras, createAudio, onMoveDay, onAnswerPlace, mixRules, onAutoClose, onOpenSetupHub, onFinish,
 }) => {
     const [pickingDay, setPickingDay] = useState(false);
     // spec voice-flow-v2 (M5): the recording whose detail page is open (null = the saved screen). Keyed by the recording, so a new
@@ -131,6 +135,14 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
         () => result.logIds.map(id => history.find(l => l.id === id)).filter((l): l is DailyLog => !!l),
         [result.logIds, history],
     );
+    // D-204 - a record whose place is not decided is asked about above the screen, and is never drawn or confirmed as the chosen
+    // plot's: the screen shows the records that have a place (all of them only when none has one).
+    const open = useMemo(() => current.filter(isOpenPlaceLog), [current]);
+    const shown = useMemo(() => {
+        const placed = current.filter(l => !open.includes(l));
+        return placed.length > 0 ? placed : current;
+    }, [current, open]);
+    const shownHistory = useMemo(() => history.filter(l => shown.includes(l) || !isOpenPlaceLog(l)), [history, shown]);
     const deps: WhoDeps = useMemo(() => ({
         youIds: new Set([farmerProfile.activeOperatorId, sessionUserId].filter((x): x is string => !!x)),
         nameOf: id => operatorNameById.get(id),
@@ -142,9 +154,9 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
         // Lane IT-D2 (founder D-123b): in Marathi mode this screen writes its numbers and times in Devanagari digits.
         nativeDigits: true,
     }), [farmerProfile.activeOperatorId, farmerProfile.name, sessionUserId, operatorNameById, RS, language]);
-    const day = useMemo(() => buildDayView(current, history, deps), [current, history, deps]);
-    const dayLogs = useMemo(() => sameDayLogs(current, history), [current, history]);
-    const nodes = useMemo(() => ringNodesForDay(dayLogs, current[0]?.date), [dayLogs, current]);
+    const day = useMemo(() => buildDayView(shown, shownHistory, deps), [shown, shownHistory, deps]);
+    const dayLogs = useMemo(() => sameDayLogs(shown, shownHistory), [shown, shownHistory]);
+    const nodes = useMemo(() => ringNodesForDay(dayLogs, shown[0]?.date), [dayLogs, shown]);
     const clipFloor = useMemo(() => clipScanFloor([...current, ...dayLogs]), [current, dayLogs]);
 
     const { clips, ready: clipsReady } = useLogClips([...day.current, ...day.earlier].map(r => r.id), clipFloor);
@@ -205,7 +217,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     // Only a log KNOWN to be on its way to the server can be verified there. `null` (the write held but the
     // enqueue threw, or a demo save) is no evidence either way: its verify would reach the server before any
     // create and be refused as "not found" — a row he would then be asked to fix. So no button for it (P5).
-    const confirmable = current.filter(l => syncQueuedById.get(l.id) === true);
+    const confirmable = current.filter(l => syncQueuedById.get(l.id) === true && !open.includes(l));
     const confirmed = confirmable.length > 0 && confirmable.every(l => trust.confirmed.has(l.id) || isConfirmed(l));
     const primary = current.find(l => !!l.fullTranscript) ?? current[0];
     // D-44: "whether they listened to the original voice or reviewed the text" — his clip played on this screen, or not.
@@ -238,9 +250,17 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
             {moneyNotFollowed.map(line => <p key={line} className="m-0">{line}</p>)}
         </div>
     ) : null;
+    // D-204 - "which crop was this?". Optional: the record is saved either way. It is answered by moving that record, so
+    // nothing is asked where he could not move it (the talk's 24 hours passed).
+    const answerPlace = onAnswerPlace && (crops?.length ?? 0) > 0 && canMoveSavedEntry() && talkWindowFor(open, sessionUserId) !== 'closed' ? onAnswerPlace : undefined;
+    const placeBanner = open.length > 0 ? (
+        <div className="mx-3 mt-2 flex flex-col gap-2" data-testid="vr-open-place">
+            {open.map(l => <OpenPlaceCard key={l.id} log={l} crops={crops ?? []} language={language} onAnswer={answerPlace} />)}
+        </div>
+    ) : null;
     // The old screen keeps its order (refusal, money). The v2 saved screen's audience slot (under "बदला", F6) is empty here.
-    const banners = <>{refusedBanner}{kindsBanner}{seenBy('mx-3 mt-2')}{moneyBanner}{firstRecordOffer && <div className="mx-3 mt-2">{firstRecordOffer}</div>}</>;
-    const bannersV2 = <>{refusedBanner}{kindsBanner}{moneyBanner}</>;
+    const banners = <>{refusedBanner}{placeBanner}{kindsBanner}{seenBy('mx-3 mt-2')}{moneyBanner}{firstRecordOffer && <div className="mx-3 mt-2">{firstRecordOffer}</div>}</>;
+    const bannersV2 = <>{refusedBanner}{placeBanner}{kindsBanner}{moneyBanner}</>;
     const daySheet = moveDay && pickingDay && (
         <DayPickSheet
             value={primary.date}
@@ -265,7 +285,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
         // first record's setup-hub line shows (ruling 3).
         const autoCloseOff = current.some(l => syncQueuedById.get(l.id) !== true) ? 'not_queued'
             : sync === 'needsFix' ? 'needs_fix' : refused ? 'refused' : notSaved.length > 0 ? 'kinds_not_saved' : moneyNotFollowed.length > 0 ? 'money_not_followed'
-            : firstRecordOffer ? 'first_record_offer' : null;
+            : open.length > 0 ? 'place_not_decided' : firstRecordOffer ? 'first_record_offer' : null;
         return (
             <>
             {bannersV2}

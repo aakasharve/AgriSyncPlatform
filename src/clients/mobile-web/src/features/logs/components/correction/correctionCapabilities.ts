@@ -21,6 +21,7 @@ import type { CropProfile, DailyLog, FarmContext, FarmerProfile, LogScope, Selec
 import type { UpdateLogResponse } from '../../../../application/usecases/UpdateLog';
 import { MoveDailyLogCommand } from '../../../../application/usecases/sync/MoveDailyLogCommand';
 import { assertNotAfterFarmToday } from '../../../../core/domain/services/farmDay';
+import { isOpenPlaceLog, placeAnsweredUpdates } from '../../../../domain/logs/openPlace';
 import { getDatabase } from '../../../../infrastructure/storage/DexieDatabase';
 
 const SWITCHES = {
@@ -34,6 +35,8 @@ const FARM_GLOBAL = 'FARM_GLOBAL';
 
 /** Recorded with the move (the phone's audit row; the server ledger keeps it as his reason) — never shown to him. */
 export const MOVE_REASON = 'Moved by tap';
+/** D-204 — recorded when he says an entry whose place was not decided belongs on the plots it already sits on. */
+export const PLACE_ANSWER_REASON = 'Place chosen by tap';
 
 /** Can this phone move a SAVED entry to another plot / day? */
 export const canMoveSavedEntry = (): boolean => SWITCHES.moveSavedEntry;
@@ -108,7 +111,7 @@ async function currentOf(log: DailyLog): Promise<DailyLog> {
  * nothing could be written (the caller says so — never a silent no-op).
  */
 export async function queueSavedEntryMove(log: DailyLog, move: SavedEntryMove, deps: SavedEntryMoveDeps): Promise<DailyLog> {
-    const current = await currentOf(log);
+    let current = await currentOf(log);
     const dateKey = move.dateKey && move.dateKey !== current.date ? move.dateKey : undefined;
     if (dateKey) assertNotAfterFarmToday(dateKey);
     // fix 1 (B006): the place it already has is not a move.
@@ -117,6 +120,8 @@ export async function queueSavedEntryMove(log: DailyLog, move: SavedEntryMove, d
     if (scope && !context) {
         throw new Error(`move of ${log.id}: a chosen plot is not on this phone`);
     }
+    // D-204 — the plots it already sits on, chosen for an entry whose place is not decided, IS the answer.
+    if (move.scope && !scope && isOpenPlaceLog(current)) current = await answerPlace(current, deps);
     if (!dateKey && !context) return current;
 
     const baseVersion = current.contentVersion ?? 1;
@@ -130,17 +135,28 @@ export async function queueSavedEntryMove(log: DailyLog, move: SavedEntryMove, d
         revisedAtUtc: new Date().toISOString(),
     });
 
-    const result = await deps.updateLog(log.id, {
+    const saved = await writeThrough(log.id, {
         ...(context && { context }),
         ...(dateKey && { date: dateKey }),
         contentVersion: baseVersion + 1,
-    }, deps.profile, MOVE_REASON);
-    if (!result.success || !result.log) {
-        throw new Error(`move of ${log.id} was queued but not written on this phone: ${result.error ?? 'unknown'}`);
-    }
-    const saved = result.log;
-    deps.setHistory(prev => [saved, ...prev.filter(l => l.id !== log.id)]);
+    }, deps);
     // Its money is NOT moved here (fix pass 2, N1): only once the server has moved it, and then exactly the entries the
     // server names (`BackgroundSyncWorker` → `movedMoney.ts`). A refused move therefore leaves the money book untouched.
+    // D-204 — chosen back onto the plots its open lines were saved on (after being placed elsewhere): an answer too.
+    return context && isOpenPlaceLog(saved) ? answerPlace(saved, deps) : saved;
+}
+
+/** One write through the edit path, put on the screen's history; throws when the phone did not write it. */
+async function writeThrough(logId: string, updates: Partial<DailyLog>, deps: SavedEntryMoveDeps, reason: string = MOVE_REASON): Promise<DailyLog> {
+    const result = await deps.updateLog(logId, updates, deps.profile, reason);
+    if (!result.success || !result.log) {
+        throw new Error(`move of ${logId} was queued but not written on this phone: ${result.error ?? 'unknown'}`);
+    }
+    const saved = result.log;
+    deps.setHistory(prev => [saved, ...prev.filter(l => l.id !== logId)]);
     return saved;
 }
+
+/** D-204 — "it was this plot": the open lines are marked answered (a content edit like any other; nothing else changes). */
+const answerPlace = (log: DailyLog, deps: SavedEntryMoveDeps): Promise<DailyLog> =>
+    writeThrough(log.id, placeAnsweredUpdates(log), deps, PLACE_ANSWER_REASON);

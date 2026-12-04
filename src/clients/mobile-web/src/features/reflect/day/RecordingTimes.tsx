@@ -15,6 +15,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { DailyLog } from '../../../types';
+import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
+import { openPlaceWords } from '../../logs/components/openPlace/openPlaceWords';
 import { AddedRow, BlockerRow, LegacyNote, TypedTag, WhoChip } from '../../logs/components/voiceResult/DayParts';
 import { ProductBoxCard } from '../../logs/components/voiceResult/ProductRows';
 import { withoutQuotes } from '../../logs/components/voiceResult/partNames';
@@ -39,7 +41,8 @@ const madeBySomeoneElse = (log: DailyLog): boolean => {
     return !!maker && !!self && maker !== self;
 };
 
-const plotOf = (log: DailyLog): string => (log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean).join(', ');
+const plotOf = (log: DailyLog, language: string | undefined): string => (isOpenPlaceLog(log) ? openPlaceWords(language).undecided
+    : (log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean).join(', '));
 
 /** One recording, opened under its time chip: one small line (who · status · ऐका · बदला), then its work as rows. */
 export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; testId: string; onEdit?: (log: DailyLog) => void }> = ({ rec, listen, testId, onEdit }) => {
@@ -58,13 +61,19 @@ export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; t
                 <WhoChip who={view.who} testId={`${testId}-who`} />
                 {view.typed && <TypedTag testId={`${testId}-typed`} />}
                 <StatusChip confirmed={view.confirmed} testId={`${testId}-state`} />
+                {/* D-204 — said about another place and not answered yet: "बदला" → "प्लॉट बदला" places it. */}
+                {rec.logs.some(isOpenPlaceLog) && (
+                    <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[12.5px] font-extrabold text-amber-900" data-testid={`${testId}-undecided`}>
+                        {openPlaceWords(language).undecided}
+                    </span>
+                )}
                 {/* lane PRV — a record the holder narrowed shows it in his list (only the holder is told). */}
                 <AudienceLockChip audience={rec.voiceLog.audience} madeBySomeoneElse={madeBySomeoneElse(rec.voiceLog)} testId={`${testId}-audience`} />
                 {!view.typed && <ListenControl rec={rec} listen={listen} testId={`${testId}-play`} />}
                 {onEdit && rec.logs.map(l => (
                     <button key={l.id} type="button" onClick={() => { listen.stop(); onEdit(l); }} data-testid={`${testId}-edit-${l.id}`}
                         className="ml-auto inline-flex min-h-[40px] items-center gap-1 rounded-full border border-stone-300 bg-white px-3 text-[14px] font-extrabold text-stone-700">
-                        <Pencil size={15} aria-hidden="true" /> {copy.edit}{rec.logs.length > 1 && plotOf(l) ? ` · ${plotOf(l)}` : ''}
+                        <Pencil size={15} aria-hidden="true" /> {copy.edit}{rec.logs.length > 1 && plotOf(l, language) ? ` · ${plotOf(l, language)}` : ''}
                     </button>
                 ))}
             </div>
