@@ -168,6 +168,10 @@ export interface PlannedWorkWords {
     voiceOffline: string;
     voiceFailed: string;
     heard: string;
+    /** The spoken-plan card's marks (approved drawing, 23 Nov): the row was heard / is still to be said / was filled and can be changed. */
+    markHeard: string;
+    markSay: string;
+    markChange: string;
     assigneeListOld: string;
     sendFailed: string;
     noWhere: string;
@@ -405,6 +409,9 @@ const mr: PlannedWorkWords = {
     voiceOffline: 'नेट नाही, म्हणून बोललेलं समजून घेता आलं नाही. खाली लिहा.', // PROPOSED (Marathi)
     voiceFailed: 'बोललेलं समजलं नाही. खाली लिहा किंवा पुन्हा बोला.', // PROPOSED (Marathi)
     heard: 'तुम्ही म्हणालात', // PROPOSED (Marathi)
+    markHeard: 'ऐकलं', // the approved drawing's
+    markSay: 'सांगा', // the approved drawing's
+    markChange: 'बदला', // the approved drawing's
     assigneeListOld: 'ही यादी नेट असताना घेतली होती.', // PROPOSED (Marathi)
     sendFailed: 'हे जतन करता आलं नाही. पुन्हा प्रयत्न करा.', // PROPOSED (Marathi)
     noWhere: 'प्लॉट निवडा किंवा संपूर्ण शेत', // PROPOSED (Marathi)
@@ -541,6 +548,9 @@ const en: PlannedWorkWords = {
     voiceOffline: 'No net, so what you said could not be understood. Write it below.', // PROPOSED (English)
     voiceFailed: 'What you said was not understood. Write it below or say it again.', // PROPOSED (English)
     heard: 'You said', // PROPOSED (English)
+    markHeard: 'Heard', // PROPOSED (English)
+    markSay: 'Say it', // PROPOSED (English)
+    markChange: 'Change', // PROPOSED (English)
     assigneeListOld: 'This list was taken when the net was on.', // PROPOSED (English)
     sendFailed: 'This could not be saved. Try again.', // PROPOSED (English)
     noWhere: 'Choose a plot or the whole farm', // PROPOSED (English)

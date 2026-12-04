@@ -17,8 +17,8 @@
  * strip under the photo in a group header; a number box carries none (fix round, 2026-11-20).
  *
  * Honesty: the quick buttons come in from the host (`quickButtons`), built from facts the phone holds (`buildQuickButtons`); this view
- * invents none and draws none whose count is zero. `groups` is an extension point that nothing feeds yet (a later lane): each named group
- * is drawn as one more quick button.
+ * invents none and draws none whose count is zero. `groups` (lane GRP-1b) are the owner's named plot groups, handed in by the host
+ * (`groupsOfCrop`): each is drawn as one more quick button.
  *
  * Words: Marathi first, English twin; every string here is PROPOSED.
  */
@@ -37,7 +37,7 @@ import {
 const NUM = "'DM Sans', sans-serif";
 
 export interface PlotSelectorQuick { id: string; label: string; plotIds: readonly string[] }
-/** A later lane (GRP-1) feeds named groups; today nothing does. Each one is drawn as one more quick button. */
+/** One of the owner's named plot groups (lane GRP-1b, `features/plotGroups`). Each one is drawn as one more quick button. */
 export interface PlotSelectorGroup { name: string; plotIds: readonly string[] }
 export type AllToggleMode = 'toggle' | 'select' | 'none';
 

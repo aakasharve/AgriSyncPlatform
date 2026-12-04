@@ -6,7 +6,8 @@
  * The founder's welcome voice note as a first-run step (between the phone permissions and the role
  * welcome). Pins what the founder asked for and what broke on the phone:
  *  - it starts by itself after the short intro (no play button);
- *  - the owner line shows only for an owner seat; no "लॉगिन यशस्वी" (not true at this step);
+ *  - a plain welcome for every seat: no ownership line (founder 26 Nov: the app never claims he is a verified legal
+ *    owner; R1 §06) and no "लॉगिन यशस्वी" (not true at this step);
  *  - the skip asks once, honestly, and promises no "listen later" place (doctrine P5);
  *  - the note is played from MEMORY. Streaming it from Capacitor's on-device server cut it off after
  *    a few seconds on the founder's phone (that server answers "from byte N" with byte 0).
@@ -29,7 +30,6 @@ vi.mock('../../../../i18n/LanguageContext', () => ({
 import WelcomeStory from '../WelcomeStory';
 import { CHAPTER_STARTS, STORY_DURATION } from '../welcomeTimeline';
 
-const OWNER_LINE = 'सुव्यवस्थित शेतीचा मालक होण्याच्या वाटेवर!';
 let loadedSrcs: string[] = [];
 let players: HTMLMediaElement[] = [];
 
@@ -48,19 +48,13 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.use
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
 describe('WelcomeStory — the welcome voice note step', () => {
-    it('owner seat: "अभिनंदन!" and the owner line; never "लॉगिन यशस्वी"', async () => {
-        render(<WelcomeStory onDone={vi.fn()} showOwnerLine />);
+    it('a plain welcome: "अभिनंदन!", no ownership claim for anyone, never "लॉगिन यशस्वी"', async () => {
+        render(<WelcomeStory onDone={vi.fn()} />);
         await flush();
-        expect(screen.getByText('अभिनंदन!')).toBeInTheDocument();
-        expect(screen.getByText(OWNER_LINE)).toBeInTheDocument();
-        expect(screen.queryByText(/लॉगिन यशस्वी/)).toBeNull();
-    });
-
-    it('worker / mukadam: the voice note without the owner line', async () => {
-        render(<WelcomeStory onDone={vi.fn()} showOwnerLine={false} />);
-        await flush();
-        expect(screen.getByTestId('welcome-intro')).toBeInTheDocument();
-        expect(screen.queryByText(OWNER_LINE)).toBeNull();
+        const intro = screen.getByTestId('welcome-intro');
+        expect(within(intro).getByText('अभिनंदन!')).toBeInTheDocument();
+        expect(intro.textContent).not.toMatch(/मालक|owner/i);
+        expect(intro.textContent).not.toMatch(/लॉगिन यशस्वी/);
     });
 
     it('plays the note from memory (a blob), not streamed from the app server', async () => {

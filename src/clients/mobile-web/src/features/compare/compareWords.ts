@@ -49,6 +49,8 @@ export interface CompareWords {
     chooseScheduleFirst: string;
     chooseSchedule: string;
     noStages: string;
+    /** D-149 note 9: the plot's days count, shown when there are no stages. Takes the number as the farmer reads it (start day = 1). */
+    plotDay: (day: number) => string;
     noFollowedSchedule: string;
     // --- primary card
     mainOwn: string;
@@ -147,6 +149,7 @@ const MR: CompareWords = {
     chooseScheduleFirst: 'आधी शेड्यूल निवडा', // plan word (D-83 = 1)
     chooseSchedule: 'शेड्यूल निवडा', // plan word
     noStages: 'या शेड्यूलमध्ये स्टेज नाहीत, म्हणून तुलना दाखवता येत नाही.', // PROPOSED (Marathi)
+    plotDay: d => `आज दिवस ${n('mr', d)}`, // the plot-start page's words
     noFollowedSchedule: 'या प्लॉटवर कोणतंही शेड्यूल लावलेलं नाही.', // PROPOSED (Marathi)
     mainOwn: 'माझं नियोजन · मुख्य', // PROPOSED (Marathi)
     mainOf: name => `${name} · मुख्य`, // PROPOSED (Marathi)
@@ -242,6 +245,7 @@ const EN: CompareWords = {
     chooseScheduleFirst: 'Choose a schedule first', // plan table English
     chooseSchedule: 'Choose a schedule', // plan table English
     noStages: 'This schedule has no stages, so the comparison cannot be shown.', // PROPOSED (English)
+    plotDay: d => `Day ${n('en', d)} today`, // the plot-start page's words
     noFollowedSchedule: 'No schedule is followed on this plot.', // PROPOSED (English)
     mainOwn: 'My plan · Main', // PROPOSED (English)
     mainOf: name => `${name} · Main`, // PROPOSED (English)

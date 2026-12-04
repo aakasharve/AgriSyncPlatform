@@ -333,12 +333,11 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
                 );
             }
             if (!voiceSeen) {
-                // Plays by itself after a short live intro; skip asks once, then moves on. The owner's
-                // line under "अभिनंदन!" is only for an owner or co-owner (D10).
-                const ownerSeat = ['owner', 'coOwner'].includes(toWelcomeRole(firstRunFarm.role));
+                // Plays by itself after a short live intro; skip asks once, then moves on. The same plain welcome for every
+                // seat: nothing here says who owns the farm (founder 26 Nov; R1 §06).
                 return (
                     <React.Suspense fallback={<RouteLoader />}>
-                        <WelcomeStory onDone={onWelcomeVoiceDone} showOwnerLine={ownerSeat} />
+                        <WelcomeStory onDone={onWelcomeVoiceDone} />
                     </React.Suspense>
                 );
             }

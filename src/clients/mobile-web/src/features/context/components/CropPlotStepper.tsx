@@ -24,6 +24,9 @@
  * (see `cropSelection.ts`). No Marathi is invented here: every string is an existing
  * oversight string, or arrives through `labels` from the caller (new words are PROPOSED
  * by the caller until the founder approves them).
+ *
+ * Lane GRP-1b (register F305): a chosen crop's named plot groups are offered as quick buttons (his own words on them); a tap chooses
+ * exactly that group's plots of that crop. A crop with no group draws nothing new.
  */
 import React, { useState } from 'react';
 import { Check, Plus, Sprout } from 'lucide-react';
@@ -36,7 +39,8 @@ import { cropNameIn } from '../../../shared/names/namesIn';
 import CropCard from './CropCard';
 import FlowBackButton from './FlowBackButton';
 import { ChosenCropStrip, CropPhotoFill, CropTile, PickerCropPhoto, PlotChip, PlotCount, cropColorOf } from './CropPlotPicker';
-import { PickedCountLine, PlotGroupHeader, PlotSelector, cropWordsOf } from './PlotSelector';
+import { PickedCountLine, PlotGroupHeader, PlotQuickRow, PlotSelector, cropWordsOf } from './PlotSelector';
+import { groupsOfCrop } from '../../plotGroups/groupsOfCrop';
 import { buildQuickButtons, photoOnceFor, pickedCountText, plotPickMode, sortedNaturally, type PlotWorkFacts } from './plotSelectorRules';
 import { usePlotWorkFacts } from './usePlotWorkFacts';
 import {
@@ -47,7 +51,7 @@ import {
 const SANS = "'Noto Sans Devanagari', sans-serif";
 
 /** A `CropProfile` fits. `color` (the crop's `bg-…` class) and `masterId` are what the shared look (UI-7) reads from it. */
-export interface StepperCrop { id: string; name: string; iconName: string; masterId?: string; color?: string; plots: readonly { id: string; name: string }[] }
+export interface StepperCrop { id: string; name: string; iconName: string; masterId?: string; color?: string; plots: readonly { id: string; name: string; groupName?: string | null }[] }
 export type StepperStep = 'crop' | 'plot';
 export interface StepperLabels {
     /** Select every crop and every plot. Hidden when absent. */
@@ -253,6 +257,7 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
                     chipSize="lg" disabled={disabled} language={countLanguage}
                     lead={multiCrop && !photoOnceFor(c.plots.length) ? <PickerCropPhoto crop={c} px={22} /> : undefined}
                     quickButtons={many ? buildQuickButtons({ plotIds: c.plots.map(p => p.id), facts: workFacts, kinds: ['yesterday', 'todayLeft'], language: countLanguage }) : undefined}
+                    groups={groupsOfCrop(c.plots)}
                     mark={(id, mode) => (marked?.plotIds.includes(id)
                         ? <span data-testid={`flow-plot-mark-${id}`} className={`absolute rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-extrabold leading-none text-amber-900 ${mode === 'grid' ? '-top-2 left-1/2 -translate-x-1/2 whitespace-nowrap' : '-right-1 -top-2'}`}>{marked.label}</span>
                         : undefined)}
@@ -361,6 +366,20 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
                     </div>
 
                     <div className="mt-3.5">{renderLead(chosen.map(c => c.name))}</div>
+
+                    {/* GRP-1b — plots drawn straight as chips (no section per crop): each chosen crop's groups as one row of quick buttons. */}
+                    {!classic && !sectioned && chosen.map(c => {
+                        const groups = groupsOfCrop(c.plots);
+                        if (groups.length === 0) return null;
+                        return (
+                            <div key={c.id} className="mb-2 flex items-center gap-2" data-testid={`flow-groups-${c.id}`}>
+                                {multiCrop && <PickerCropPhoto crop={c} px={22} />}
+                                <PlotQuickRow plotIds={c.plots.map(p => p.id)} chosen={plotsOf(sel, c.id)} allToggle="none" groups={groups} language={countLanguage} disabled={disabled}
+                                    onChange={next => emit({ crops: sel.crops, plots: { ...sel.plots, [c.id]: next } })}
+                                    testIds={{ quick: id => `flow-quick${multiCrop ? `-${c.id}` : ''}-${id}` }} />
+                            </div>
+                        );
+                    })}
 
                     <div className={classic ? `grid gap-2 ${cols}` : sectioned ? 'space-y-3' : 'flex flex-wrap gap-2'} data-testid="flow-plot-list" data-layout={sectioned ? 'sections' : undefined}>
                         {sectioned && chosen.map(sectionOf)}

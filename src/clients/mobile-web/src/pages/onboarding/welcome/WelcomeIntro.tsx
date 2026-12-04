@@ -10,6 +10,9 @@
  * voice starts by itself. Meanwhile the audio is loading underneath, so the
  * countdown doubles as honest buffering: if the file is slow, the ring keeps
  * spinning with "सुरू होत आहे…" instead of starting into silence.
+ *
+ * A plain welcome for everyone: the greeting says nothing about who owns the farm (founder 26 Nov: the app never claims he is a
+ * verified legal owner; repair R1 §06 took the owner line out of this intro).
  */
 import React from 'react';
 
@@ -19,13 +22,12 @@ interface WelcomeIntroProps {
     /** 0..1 fill of the countdown ring. */
     progress: number;
     leaving: boolean;
-    showOwnerLine: boolean;
     onSkip: () => void;
 }
 
 const RING = 2 * Math.PI * 46;
 
-const WelcomeIntro: React.FC<WelcomeIntroProps> = ({ count, progress, leaving, showOwnerLine, onSkip }) => (
+const WelcomeIntro: React.FC<WelcomeIntroProps> = ({ count, progress, leaving, onSkip }) => (
     <div className={`ws-intro${leaving ? ' leaving' : ''}`} data-testid="welcome-intro">
         <div className="ws-edge" aria-hidden="true"><i /></div>
         <div className="ws-intro-face">
@@ -41,7 +43,6 @@ const WelcomeIntro: React.FC<WelcomeIntroProps> = ({ count, progress, leaving, s
 
             <div className="ws-intro-greet">
                 <h1 className="ws-intro-title">अभिनंदन!</h1>
-                {showOwnerLine && <p className="ws-intro-sub">सुव्यवस्थित शेतीचा मालक होण्याच्या वाटेवर!</p>}
             </div>
 
             <div className="ws-intro-farmer">

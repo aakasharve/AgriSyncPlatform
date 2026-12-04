@@ -16,6 +16,9 @@
  * tick, and ONE count line for the whole farm at the end ("१८ पैकी ५ निवडले"). A plot no crop of this phone's crop list holds (`useFarmPlots`)
  * is drawn after the crops, under "इतर प्लॉट", never guessed into a crop. "ठेवा" stays off until at least one plot is chosen, and `onSave` still
  * receives exactly the chosen plot ids.
+ *
+ * Lane GRP-1b (register F305; ruling: access stays a LIST OF PLOT IDS): a crop's named groups are quick buttons that tick the plots the
+ * group holds NOW, and a line says a plot joining the group later is not included. A group name is never shown as anyone's access.
  */
 import React, { useState } from 'react';
 import { ChevronRight, MapPin } from 'lucide-react';
@@ -24,6 +27,8 @@ import type { Language } from '../../../i18n/language';
 import { Tap } from '../../../shared/components/ui/placeUi';
 import { PlotCount } from '../../context/components/CropPlotPicker';
 import { PickedCountLine, PlotGroupHeader, PlotSelector, cropWordsOf } from '../../context/components/PlotSelector';
+import { groupsOfCrop } from '../../plotGroups/groupsOfCrop';
+import { plotGroupWords } from '../../plotGroups/plotGroupWords';
 import type { PlotScopeChoice, PlotScopeName } from '../data/membershipAdminClient';
 import { plotScopeCopy, plotScopeSummary } from './plotScopeCopy';
 import type { FarmPlot, FarmPlotCrop } from './useFarmPlots';
@@ -89,6 +94,7 @@ export const PlotScopePicker: React.FC<PlotScopePickerProps> = ({ memberId, valu
     const canSave = !busy && (scope !== 'ChosenPlots' || pickedCount > 0);
     const offered = offeredChoices(choices);
     const fixedByLabel = !offered.includes('AllPlots');
+    const hasNamedGroup = groups.some(group => groupsOfCrop(group.plots).length > 0);
 
     const openSheet = () => {
         setScope(value.plotScope);
@@ -149,11 +155,12 @@ export const PlotScopePicker: React.FC<PlotScopePickerProps> = ({ memberId, valu
                                                     chosen={group.plots.filter(plot => ticked.has(plot.id)).map(plot => plot.id)}
                                                     onChange={next => setCropPlots(group, next)}
                                                     allToggle="toggle" color={group.crop?.color} cropNames={group.crop ? cropWordsOf(group.crop) : []}
-                                                    underHeader={!!group.crop} language={lang}
-                                                    testIds={{ plot: id => `plot-scope-plot-${id}-${memberId}`, all: `plot-scope-all-${key}-${memberId}`, grid: `plot-scope-grid-${key}-${memberId}` }} />
+                                                    underHeader={!!group.crop} language={lang} groups={groupsOfCrop(group.plots)}
+                                                    testIds={{ plot: id => `plot-scope-plot-${id}-${memberId}`, all: `plot-scope-all-${key}-${memberId}`, grid: `plot-scope-grid-${key}-${memberId}`, quick: id => `plot-scope-quick-${key}-${id}-${memberId}` }} />
                                             </section>
                                         );
                                     })}
+                                    {hasNamedGroup && <p className="m-0 text-[12.5px] font-semibold leading-snug text-stone-600" data-testid={`plot-scope-group-note-${memberId}`}>{plotGroupWords(lang).shortcutOnly}</p>}
                                     {farmPlots.length > 0 && <PickedCountLine total={farmPlots.length} picked={pickedCount} testId={`plot-scope-count-${memberId}`} language={lang} />}
                                     {pickedCount === 0 && farmPlots.length > 0 && (
                                         <p className="m-0 text-[14px] font-bold text-amber-800" data-testid={`plot-scope-pick-one-${memberId}`}>{copy.pickOne}</p>
