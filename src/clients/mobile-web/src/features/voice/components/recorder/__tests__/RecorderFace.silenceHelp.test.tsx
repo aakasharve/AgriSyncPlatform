@@ -12,6 +12,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecorderFace, type RecorderFaceProps } from '../RecorderFace';
 import { VOICE_FLOW_MR } from '../../../flowV2/voiceFlowWords';
+import { AUTO_STOP_SEC, AUTO_STOP_WARN_SEC } from '../recorderWords';
+import { __resetBackStackForTests, dismissTopOverlay } from '../../../../../core/navigation/backStack';
+import { isMicOpen } from '../../../../../shared/utils/recordingPathBusy';
 
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
@@ -25,7 +28,7 @@ function face(over: Partial<RecorderFaceProps> = {}) {
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); __resetBackStackForTests(); });
 
 describe('RecorderFace — silence help (flowV2.silenceHelp)', () => {
     it('the hint slot is there from t=0, before the stop, quiet for screen readers', () => {
@@ -104,86 +107,69 @@ describe('RecorderFace — silence help (flowV2.silenceHelp)', () => {
 });
 
 /**
- * spec plr-d10 (part 03, A2) — 3 s of quiet after at least 1 s of real speech ends the recording by itself; the ring fills round the
- * red stop while it runs. The model is stepped on every level change and every 500 ms, so the times below land on those steps.
+ * spec: plr-d10-redesign-real-integration-2026-10-25, test-build repair 03 (founder 4 Dec 2026) — the microphone never stops on its
+ * own: not on a pause, not on silence, not on a level it cannot measure, not on the phone's back button. Only his stop (or cancel)
+ * ends it; the one length limit is said for a whole minute first.
  */
-describe('RecorderFace — the quiet stop (A2)', () => {
-    /** Speaks at 0.3 for `ms`, then goes quiet (0.02). */
-    const speakThenQuiet = (ms: number) => {
-        const f = face({ level: 0.02 });
-        f.rerender({ level: 0.3 });
-        advance(ms);
-        f.rerender({ level: 0.02 });
-        return f;
-    };
+describe('RecorderFace — only he ends the recording (repair 03)', () => {
+    // Timers and the clock are faked; the ring's animation frames stay real (fast-forwarding minutes of frames is only slow).
+    beforeEach(() => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
 
-    it('1.5 s of speech, then 3 s of quiet: it stops by itself, ONCE, with the ring and the design\'s words while it runs', () => {
-        const { props } = speakThenQuiet(1500);
-        expect(screen.queryByTestId('mic-stop-quiet')).not.toBeInTheDocument();
-        expect(screen.getByTestId('mic-stop-instruction')).toHaveTextContent(VOICE_FLOW_MR.stopLabel);
-        advance(1000);                                     // 1 s of quiet: the ring and its words are up
-        expect(screen.getByTestId('mic-stop-quiet')).toBeInTheDocument();
-        expect(screen.getByTestId('mic-stop')).toContainElement(screen.getByTestId('mic-stop-quiet'));
-        expect(screen.getByTestId('mic-stop-instruction')).toHaveTextContent('शांत आहे… आपोआप थांबतोय');
-        expect(screen.getByTestId('mic-listening')).toHaveTextContent('अजून काही?');
-        expect(screen.getByTestId('sathi-bubble')).toHaveTextContent('नसेल तर साथी आपोआप थांबेल');
-        advance(1500);                                     // 2.5 s of quiet: still listening
-        expect(props.onStop).not.toHaveBeenCalled();
-        advance(500);                                      // 3 s of quiet
-        expect(props.onStop).toHaveBeenCalledTimes(1);
-        expect(props.onCancel).not.toHaveBeenCalled();
-        advance(10_000);
-        expect(props.onStop).toHaveBeenCalledTimes(1);
-    });
+    const FACES: Array<[string, RecorderFaceProps['flowV2']]> = [
+        ['the log tab\'s listening screen', { silenceHelp: true, listening: true, card: { armSeq: 1, placeLabel: () => 'द्राक्ष' } }],
+        ['the earlier v2 recording screen', { silenceHelp: true }],
+        ['today\'s recorder (flag off)', undefined],
+    ];
 
-    it('under 1 s of speech it never stops by itself: it keeps listening and asks "finished?" at 5 s', () => {
-        const { props } = speakThenQuiet(500);
-        advance(4000);
-        expect(screen.queryByTestId('mic-stop-quiet')).not.toBeInTheDocument();
-        expect(props.onStop).not.toHaveBeenCalled();
-        advance(1500);
-        expect(screen.getByTestId('mic-hint-doneAsk')).toBeInTheDocument();
-        advance(30_000);
-        expect(props.onStop).not.toHaveBeenCalled();
-    });
-
-    it('speaking again takes the ring away and the stop does not come while he speaks', () => {
-        const { props, rerender } = speakThenQuiet(1500);
-        advance(2000);
-        expect(screen.getByTestId('mic-stop-quiet')).toBeInTheDocument();
+    it.each(FACES)('%s: speech, then two minutes of quiet — still recording, nothing stopped or cancelled', (_n, flowV2) => {
+        const { props, rerender } = face({ level: 0.02, flowV2 });
         rerender({ level: 0.3 });
+        advance(1500);
+        rerender({ level: 0.02 });
+        advance(120_000);
+        expect(props.onStop).not.toHaveBeenCalled();
+        expect(props.onCancel).not.toHaveBeenCalled();
+        expect(screen.getByTestId('mic-ui')).toHaveAttribute('data-recording', 'yes');
         expect(screen.queryByTestId('mic-stop-quiet')).not.toBeInTheDocument();
-        expect(screen.getByTestId('mic-stop-instruction')).toHaveTextContent(VOICE_FLOW_MR.stopLabel);
-        advance(10_000);
-        expect(props.onStop).not.toHaveBeenCalled();
-        rerender({ level: 0.02 });                         // quiet again: a fresh 3 s
-        advance(2500);
-        expect(props.onStop).not.toHaveBeenCalled();
-        advance(500);
-        expect(props.onStop).toHaveBeenCalledTimes(1);
+        expect(document.body.textContent).not.toContain('आपोआप थांब');
     });
 
-    it('a tap on the red stop during the ring stops once; the quiet stop does not add a second', () => {
-        const { props } = speakThenQuiet(1500);
-        advance(1000);
+    it.each([['a quiet room', 0.02], ['a level stuck at exactly 0', 0], ['no level at all', undefined]] as const)(
+        'an AUTO-started recording with %s is never thrown away', async (_n, level) => {
+            const flowV2 = { silenceHelp: true, listening: true, card: { armSeq: 1, placeLabel: () => 'द्राक्ष' } };
+            const { props, rerender } = face({ isRecording: false, flowV2 });
+            await act(async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); });
+            rerender({ isRecording: true, level, flowV2 });
+            advance(90_000);
+            expect(props.onCancel).not.toHaveBeenCalled();
+            expect(props.onStop).not.toHaveBeenCalled();
+        });
+
+    it('his one tap on the red stop ends it', () => {
+        const { props } = face({ level: 0.02 });
+        advance(30_000);
         fireEvent.click(screen.getByTestId('mic-stop'));
         expect(props.onStop).toHaveBeenCalledTimes(1);
-        advance(5000);
-        expect(props.onStop).toHaveBeenCalledTimes(1);
     });
 
-    it('no level (the phone cannot measure): never stops by itself (P5)', () => {
-        const { props } = face({ level: undefined });
-        advance(60_000);
+    it('while the mic is open the phone\'s back button is swallowed and the page swipe is told; both end with the recording', () => {
+        const { props, rerender } = face({ level: 0.3 });
+        expect(isMicOpen()).toBe(true);
+        act(() => { expect(dismissTopOverlay()).toBe(true); });
+        act(() => { expect(dismissTopOverlay()).toBe(true); });
         expect(props.onStop).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('mic-stop-quiet')).not.toBeInTheDocument();
+        expect(props.onCancel).not.toHaveBeenCalled();
+        rerender({ isRecording: false });
+        expect(isMicOpen()).toBe(false);
+        expect(dismissTopOverlay()).toBe(false);
     });
 
-    it('without flowV2 (today\'s recorder) it never stops by itself', () => {
-        const { props, rerender } = face({ flowV2: undefined, level: 0.3 });
-        advance(2000);
-        rerender({ level: 0.02 });
-        advance(10_000);
-        expect(props.onStop).not.toHaveBeenCalled();
+    it('the length limit is said for its whole last minute, clearly, and not before', () => {
+        const { rerender } = face({ level: 0.3, seconds: AUTO_STOP_WARN_SEC - 1 });
+        expect(screen.queryByTestId('mic-limit-warning')).not.toBeInTheDocument();
+        rerender({ seconds: AUTO_STOP_WARN_SEC });
+        expect(AUTO_STOP_SEC - AUTO_STOP_WARN_SEC).toBe(60);
+        expect(screen.getByTestId('mic-limit-warning')).toHaveTextContent('१० मिनिटांची मर्यादा जवळ आली');
+        expect(screen.getByTestId('mic-auto-stop')).toHaveTextContent('६० सेकंदात आपोआप थांबेल');
     });
 });

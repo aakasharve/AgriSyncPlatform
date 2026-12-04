@@ -7,7 +7,7 @@
  * The real merge, the real factory, the real mirror over a fake-indexeddb phone database, the real list model.
  */
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDatabase, resetDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { AgriLogResponse, CropProfile, DailyLog, FarmerProfile, PlannedTask } from '../../../types';
 import { finishedPlannedIds, keepPlannedIds, mergeCorrection, spokenAsLog } from '../../logs/components/correction/correctionModel';
@@ -68,11 +68,16 @@ const todoListOf = (store: PlannedTask[], logs: DailyLog[]) => {
 };
 
 beforeEach(async () => {
+    // The days in this file are true only while today is 30 Nov, and some saves here pass no save time, so the code reads the
+    // phone's clock: it is pinned. Only Date is faked; the database's own timers run.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW_ISO));
     await resetDatabase();
     const db = getDatabase();
     await Promise.all([db.plannedWork.clear(), db.mutationQueue.clear(), db.appMeta.clear(), db.plots.clear()]);
     await db.plots.put({ id: PLOT, payload: { id: PLOT, farmId: FARM, name: 'द्राक्ष 1' }, modifiedAtUtc: '2026-10-01T00:00:00.000Z' } as never);
 });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('the merge keeps the planned item it corrects', () => {
     it('"उद्या नाही, परवा खत द्यायचं": the SAME item id, and "परवा" is the day after tomorrow of the log\'s day', () => {

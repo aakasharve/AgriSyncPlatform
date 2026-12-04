@@ -26,6 +26,7 @@ vi.mock('../../../shared/utils/haptics', () => ({
 
 import { hapticFeedback } from '../../../shared/utils/haptics';
 import MainViewTransition from '../MainViewTransition';
+import { holdMicOpen } from '../../../shared/utils/recordingPathBusy';
 
 afterEach(() => {
     cleanup();
@@ -235,5 +236,26 @@ describe('MainViewTransition — the recording path is sacred (spec §P-I)', () 
         fireSwipe(screen.getByTestId('main-view-transition'), [200, 400], [300, 400]);
 
         expect(onChangeView).not.toHaveBeenCalled();
+    });
+});
+
+/** spec: plr-d10-redesign-real-integration-2026-10-25, test-build repair 03 (4 Dec) — the app status never reads 'recording' while the
+ *  mic is open, so `disabled` alone let a sideways swipe throw a live recording away. */
+describe('MainViewTransition — an open microphone refuses the swipe (repair 03)', () => {
+    it('refused while a recorder holds the mic open, even with disabled={false}; allowed once released', () => {
+        const onChangeView = vi.fn();
+        render(
+            <MainViewTransition view="log" onChangeView={onChangeView} disabled={false}>
+                <div>content</div>
+            </MainViewTransition>,
+        );
+        const release = holdMicOpen();
+        fireSwipe(screen.getByTestId('main-view-transition'), [300, 400], [200, 400]);
+        expect(onChangeView).not.toHaveBeenCalled();
+        expect(hapticFeedback.medium).not.toHaveBeenCalled();
+        release();
+        release(); // releasing twice releases once
+        fireSwipe(screen.getByTestId('main-view-transition'), [300, 400], [200, 400]);
+        expect(onChangeView).toHaveBeenCalledExactlyOnceWith('reflect');
     });
 });

@@ -20,7 +20,6 @@ export interface VoiceFlowWords {
     exampleLabel: string;
     example: string;
     holdLink: string;
-    held: string;
     sathiListening: string;
     // recording screen (F4/F5)
     sathiListeningSub: string;
@@ -80,7 +79,7 @@ export interface VoiceFlowWords {
     paused: string;
     pausedSub: string;
     closedToast: string;
-    // spec plr-d10 (part 03, A1 / A2 / B6; the founder's final design, 28 Nov 2026) — the plot page, the mic page, the quiet stop, the end
+    // spec plr-d10 (part 03, A1 / A2 / B6; the founder's final design, 28 Nov 2026) — the plot page, the mic page, the end
     /** The mic card's line under the ring while it waits (the prototype's `cdT`). */
     sathiReady: string;
     /** The same line once the countdown has run out and the mic is opening. */
@@ -91,11 +90,6 @@ export interface VoiceFlowWords {
     barSwipe: string;
     /** On the mic page: back to the plot page. */
     changePlot: string;
-    /** Sathi's bubble while the quiet ring runs. */
-    moreAsk: string;
-    moreAskSub: string;
-    /** Beside the red stop while the quiet ring runs (instead of `stopLabel`). */
-    quietStopping: string;
     /** The result's end button. */
     finishTitle: string;
     finishSub: string;
@@ -122,7 +116,6 @@ export const VOICE_FLOW_MR: VoiceFlowWords = {
     exampleLabel: 'असं सांगा', // PROPOSED (Marathi)
     example: '“आज पाच मजूर होते, चार तास फवारणी केली, कॉन्फिडॉर अडीचशे एमएल.”', // PROPOSED (Marathi)
     holdLink: 'थांबा, अजून प्लॉट निवडायचे आहेत', // PROPOSED (Marathi)
-    held: 'माइक दाबल्यावरच ऐकेल', // PROPOSED (Marathi)
     sathiListening: 'आता बोला — मी ऐकतोय', // PROPOSED (Marathi)
     sathiListeningSub: 'आज शेतात काय काम झालं ते सांगा', // PROPOSED (Marathi)
     recOnPhone: (n: number) => `✓ ${digitsFor(String(n), 'mr')} सेकंद आवाज फोनवर`, // PROPOSED (Marathi) - "फोनवर" only: the server has not answered while he speaks (P10)
@@ -186,9 +179,6 @@ export const VOICE_FLOW_MR: VoiceFlowWords = {
     barChosen: (place: string) => `${place} — निवडले`,
     barSwipe: 'वर सरका — बोलायला सुरुवात',
     changePlot: 'प्लॉट बदला',
-    moreAsk: 'अजून काही?',
-    moreAskSub: 'नसेल तर साथी आपोआप थांबेल',
-    quietStopping: 'शांत आहे… आपोआप थांबतोय',
     finishTitle: 'झालं',
     finishSub: 'पूर्ण शेतीचा आढावा बघा',
     movingToReview: 'आजच्या शेतीचा आढावा बघा',
@@ -208,7 +198,6 @@ export const VOICE_FLOW_EN: VoiceFlowWords = {
     exampleLabel: 'Say it like this', // PROPOSED (English)
     example: '"Five workers today, sprayed for four hours, Confidor 250 ml."', // PROPOSED (English)
     holdLink: 'Wait, I want to choose more plots', // PROPOSED (English)
-    held: 'Listens only when you press the mic', // PROPOSED (English)
     sathiListening: 'Speak now — I am listening', // PROPOSED (English)
     sathiListeningSub: 'Tell me what work was done on the farm today', // PROPOSED (English)
     recOnPhone: (n: number) => `✓ ${n} seconds of voice on the phone`, // PROPOSED (English)
@@ -271,9 +260,6 @@ export const VOICE_FLOW_EN: VoiceFlowWords = {
     barChosen: (place: string) => `${place} — chosen`, // PROPOSED (English)
     barSwipe: 'Swipe up — start speaking', // PROPOSED (English)
     changePlot: 'Change plot', // PROPOSED (English)
-    moreAsk: 'Anything more?', // PROPOSED (English)
-    moreAskSub: 'If not, Sathi stops by itself', // PROPOSED (English)
-    quietStopping: 'Quiet… stopping by itself', // PROPOSED (English)
     finishTitle: 'Done', // PROPOSED (English)
     finishSub: 'See the whole farm review', // PROPOSED (English)
     movingToReview: 'See today\'s farm review', // PROPOSED (English)

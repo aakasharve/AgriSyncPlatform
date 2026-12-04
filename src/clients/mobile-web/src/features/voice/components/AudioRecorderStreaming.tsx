@@ -22,6 +22,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { AudioData } from '../../../types';
 import { useMicLevel } from '../hooks/useMicLevel';
 import RecorderFace from './recorder/RecorderFace';
+import { forgetRecordingLimitEnd, noteRecordingLimitEnded } from './recorder/RecordingLimit';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { AUTO_STOP_SEC, LIVE_ENCODE_AFTER_SEC, REC_WORDS, keptNoteOf, readableError } from './recorder/recorderWords';
 import { startLiveEncoder, type LiveEncoder } from './recorder/liveEncoder';
@@ -178,6 +179,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       setPhrases(0);
       phraseRef.current = phrasesOn && rate ? new PhraseChunker({ sampleRate: rate }) : null;
 
+      forgetRecordingLimitEnd();
       setIsRecording(true);
       setLastInputTyped(false);
       setLiveStream(recorder.liveStream ?? null);
@@ -189,6 +191,8 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
         const currentDuration = Math.floor((Date.now() - startTime) / 1000);
         setDuration(currentDuration);
         if (currentDuration >= AUTO_STOP_SEC) {
+          // The one LENGTH limit (never silence, never inactivity): warned for the whole last minute, and said after stop.
+          noteRecordingLimitEnded();
           // Auto-stop at the one limit — same as AudioRecorder.tsx. Through the ref: this timer is made
           // once, and the `stopRecording` of that first render still believed nothing was recording, so
           // the stop never came while the face counted down to "0 सेकंदात आपोआप थांबेल" (lane V-1, P5).

@@ -218,33 +218,29 @@ describe('RecorderFace — the mic card on the mic page', () => {
         expect(props.onStart).toHaveBeenCalledTimes(2);
     });
 
-    it('an auto-started recording that hears no speech in 20 s is cancelled silently and the card says it waits for a tap', async () => {
+    it('an auto-started recording that hears no speech is kept recording: nothing cancels it (repair 03)', async () => {
         const { props, rerender } = face();
         await flush();
         advance(3000);
         rerender({ isRecording: true, level: 0.05 });
         expect(screen.getByTestId('mic-hint-listening')).toHaveTextContent(VOICE_FLOW_MR.sathiListening);
-        advance(19_400);
+        advance(60_000);
         expect(props.onCancel).not.toHaveBeenCalled();
-        advance(600);
-        expect(props.onCancel).toHaveBeenCalledTimes(1);
-        rerender({ isRecording: false, level: undefined });
-        expect(screen.queryByTestId('mic-cancelled')).not.toBeInTheDocument();
-        expect(screen.getByTestId('mic-card-held')).toHaveTextContent(VOICE_FLOW_MR.held);
+        expect(props.onStop).not.toHaveBeenCalled();
+        expect(screen.getByTestId('mic-ui')).toHaveAttribute('data-recording', 'yes');
     });
 
-    it('an auto-started recording whose level is stuck at 0 is cancelled, and the next opening shows no ring', async () => {
+    it('a level stuck at 0 does not cancel it, and the next opening still starts by itself', async () => {
         const { props, rerender } = face();
         await flush();
         advance(3000);
         rerender({ isRecording: true, level: 0 });
-        advance(3000);
-        expect(props.onCancel).toHaveBeenCalledTimes(1);
+        advance(10_000);
+        expect(props.onCancel).not.toHaveBeenCalled();
         rerender({ isRecording: false, level: undefined, flowV2: card(2) });
         await flush();
-        advance(10_000);
-        expect(screen.queryByTestId('mic-card-ring')).not.toBeInTheDocument();
-        expect(props.onStart).toHaveBeenCalledTimes(1);
+        advance(3000);
+        expect(props.onStart).toHaveBeenCalledTimes(2);
     });
 
     it('a recording he started by tapping is never cancelled for silence', async () => {

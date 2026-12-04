@@ -5,8 +5,8 @@
  *
  * spec: voice-flow-v2-2026-11-23 (Task 10, amendment M4) — the saved screen's bottom bar: the big round mic ("आणखी सांगा"), its clock
  * ticking in THIS leaf only (the screen above it is not re-rendered by it).
- * spec: plr-d10 (part 03, B6; the founder's final design, 28 Nov) — it waits his reading time (`waitMs`), the rule is not drawn on the
- * phone, and when the wait runs out the note "आजच्या शेतीचा आढावा बघा" stays 2.4 s before `onClose`; a touch or a scroll starts the
+ * spec: plr-d10 (part 03, B6; the founder's final design, 28 Nov) — it waits `waitMs` (120 s since test-build repair 05, 4 Dec;
+ * the cases here use short waits for their arithmetic), the wait is not drawn on the phone, and when the wait runs out the note "आजच्या शेतीचा आढावा बघा" stays 2.4 s before `onClose`; a touch or a scroll starts the
  * wait again.
  */
 import '@testing-library/jest-dom/vitest';
@@ -22,7 +22,7 @@ vi.mock('../../../../../i18n/LanguageContext', async () => {
 });
 
 import IdleCloseBar, { type IdleCloseBarProps } from '../IdleCloseBar';
-import { MOVE_NOTE_MS } from '../readingTime';
+import { MOVE_NOTE_MS } from '../../../../voice/voiceTimeouts';
 
 const Host: React.FC<Omit<IdleCloseBarProps, 'rootRef'> & { onRender?: () => void }> = ({ onRender, ...p }) => {
     const root = useRef<HTMLDivElement>(null);
@@ -38,7 +38,7 @@ const state = () => screen.getByTestId('vr2-idle-bar').getAttribute('data-state'
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-23T10:00:00.000Z')); });
 afterEach(() => { cleanup(); vi.useRealTimers(); lng.v = 'mr'; });
 
-describe('IdleCloseBar — the reading-time move', () => {
+describe('IdleCloseBar — the inactivity move', () => {
     it('draws no countdown on the phone: only the mic', () => {
         render(<Host {...base()} />);
         expect(state()).toBe('running');

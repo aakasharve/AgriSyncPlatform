@@ -45,6 +45,7 @@ import { LogVerificationStatus, type DailyLog, type FarmerProfile } from '../../
 import { resetDetailBackForTests } from '../../voiceFlowV2/detailBack';
 import { VoiceResultContainer, type VoiceResultContainerProps } from '../VoiceResultContainer';
 import { forgetPlayedReveals } from '../RingStage';
+import { INACTIVITY_TIMEOUT_MS, MOVE_NOTE_MS } from '../../../../voice/voiceTimeouts';
 
 const ME = 'a1a1a1a1-0000-4000-8000-000000000001';
 const FIRST = 'c3c3c3c3-0000-4000-8000-000000000003';
@@ -136,7 +137,7 @@ describe('R1-g 1b — the FIRST record\'s saved screen offers the setup hub', ()
         await waitFor(async () => expect(await offerMark()).toBe('done'), DB_WAIT);
     });
 
-    it('"नंतर" closes the line only: the saved screen stays, and its 30-second close runs again as today', async () => {
+    it('"नंतर" closes the line only: the saved screen stays, and its inactivity close (120 s) runs again', async () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
         const p = props();
         mount(p);
@@ -147,7 +148,7 @@ describe('R1-g 1b — the FIRST record\'s saved screen offers the setup hub', ()
         await waitFor(async () => expect(await offerMark()).toBe('done'), DB_WAIT);
         expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-state')).toBe('running');
         await act(async () => { await Promise.resolve(); });
-        act(() => { vi.advanceTimersByTime(31_000); });
+        act(() => { vi.advanceTimersByTime(INACTIVITY_TIMEOUT_MS + MOVE_NOTE_MS + 600); });
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
     });
 
@@ -178,7 +179,7 @@ describe('R1-g 1b — the FIRST record\'s saved screen offers the setup hub', ()
         expect(screen.queryByTestId('vr2-first-record-offer')).toBeNull();
         expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-state')).toBe('running');
         await act(async () => { await Promise.resolve(); });
-        act(() => { vi.advanceTimersByTime(31_000); });
+        act(() => { vi.advanceTimersByTime(INACTIVITY_TIMEOUT_MS + MOVE_NOTE_MS + 600); });
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
     });
 

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * spec: voice-flow-v2-2026-11-23 (Task 4 + amendments H1, M1) — through the REAL streaming recorder: the ring opens ONE
- * recorder, and an auto-started recording that hears no speech in 20 s is cancelled with nothing sent.
+ * recorder. Test-build repair 03 (founder 4 Dec 2026): silence never ends or discards a recording; his stop does.
  * spec: plr-d10 (part 03, A1) — the countdown is 3 s (`AUTO_START_SEC`).
  */
 import '@testing-library/jest-dom/vitest';
@@ -36,7 +36,6 @@ vi.mock('../../../../infrastructure/voice/StreamingPcmRecorder', () => ({
 
 import AudioRecorderStreaming from '../AudioRecorderStreaming';
 import { AUTO_START_SEC, resetAutoStartForTests } from '../recorder/useAutoStartCountdown';
-import { VOICE_FLOW_MR } from '../../flowV2/voiceFlowWords';
 
 /** A quiet room: a real, non-zero level well under speech (≈0.05). */
 class QuietAudioContext {
@@ -60,19 +59,19 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('AudioRecorderStreaming — voice flow v2 mic card', () => {
-    it('an auto-started recording with no speech in 20 s is cancelled: nothing is sent', async () => {
+    it('an auto-started recording with minutes of silence keeps recording, the clock true; only his stop ends and sends it', async () => {
         const onAudioCaptured = vi.fn();
         render(<AudioRecorderStreaming onAudioCaptured={onAudioCaptured} flowV2={flowV2} />);
         await flush();
         await act(async () => { vi.advanceTimersByTime(AUTO_START_SEC * 1000); });
         expect(h.start).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('mic-ui')).toHaveAttribute('data-recording', 'yes');
-        await act(async () => { vi.advanceTimersByTime(20_000); });
-        expect(h.stop).toHaveBeenCalledTimes(1);
+        await act(async () => { vi.advanceTimersByTime(125_000); });
+        expect(h.stop).not.toHaveBeenCalled();
         expect(onAudioCaptured).not.toHaveBeenCalled();
-        expect(screen.getByTestId('mic-card-held')).toHaveTextContent(VOICE_FLOW_MR.held);
-        await act(async () => { vi.advanceTimersByTime(20_000); });
-        expect(h.start).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('mic-clock')).toHaveTextContent('02:05');
+        await act(async () => { fireEvent.click(screen.getByTestId('mic-stop')); });
+        expect(h.stop).toHaveBeenCalledTimes(1);
     });
 
     it('the ring and a tap while the mic is still opening open ONE recorder', async () => {

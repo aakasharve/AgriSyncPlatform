@@ -10,6 +10,12 @@
  *   · the lock: soft flash, shockwave, pale-lime light rays, a teal streak, a burst of leaves and sparks, the reward card
  *
  * Same data, timeline and handle as the flat renderer (understandingEngine.ts); pick with `variant`.
+ *
+ * `waiting` (founder 4 Dec 2026, test-build repair 04: the final design's screen 4, 28 Nov, "brain screen should remain unless
+ * and until the auto bucketing part is being done") is this SAME scene while the real answer is still on its way: the brain
+ * alone, then the ring and the parts round it, the brain breathing above them with its synapses twinkling and a quiet light
+ * going round the parts. There is no score, count, lit part, lock or celebration, and no timer ends it (P4): it runs until the
+ * caller destroys it.
  */
 import { ICONS, type IconName } from './icons';
 import { defaultMessage, digits, type MessageFn, type Numerals } from './messages';
@@ -33,6 +39,10 @@ export interface CineOptions {
   dpr?: number;
   message?: MessageFn;
   onMissedTap?: (node: CineNode) => void;
+  /** The answer is not here yet: the scene builds and then waits (see the header). The score and node states are not used. */
+  waiting?: boolean;
+  /** The word in the middle of the ring; default "समजलं". */
+  coreWord?: string;
 }
 export interface CineHandle { ready: Promise<void>; play(): void; seek(ms: number): void; readonly duration: number; setSound(on: boolean): void; destroy(): void }
 
@@ -43,6 +53,11 @@ const RX = 1.95, RY = 2.5, ORB = 0.36, RING = 1, RING_W = 0.17, GAP = 0.09, CORE
 const GROUND_Y = 3.35;
 const BUILD = 1500;                              // the brain is alone on the panel until here, then the world builds round it
 const BURST_Y = -1.6;                            // world height of the hovering brain: the celebration bursts from here
+const WAIT_BUILT_MS = 4600;                      // waiting: by here the whole scene stands (also the reduced-motion still)
+const WAIT_CHASE_FROM_MS = BUILD + 1000;         // waiting: the quiet light starts once the parts have risen
+export const WAIT_CHASE_STEP_MS = 700;           // waiting: one part about every 0.7 s (the calm pace of the 28 Nov ring)
+const WAIT_LIGHT: [number, number, number] = [240, 190, 90];   // the chase's own warm light: never a "told" colour
+const WAIT_BRAIN_SCALE = 1.3;                    // waiting: the brain is the whole point of the screen, drawn a size up
 const TONE_RGB: Record<Tone, [number, number, number]> = { g: [30, 158, 90], b: [45, 127, 249], o: [240, 138, 36] };
 const EMBER: [number, number, number] = [229, 72, 77];
 const rgba = (c: [number, number, number], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
@@ -84,7 +99,12 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   const nav = navigator as Navigator & { deviceMemory?: number };
   const high = opts.quality === 'high' || (opts.quality === 'auto' && !((nav.deviceMemory ?? 4) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 4));
   const N = data.nodes.length, total = data.total;
-  const P: Plan = plan(data.nodes, data.score, total, opts.ringMode, CINEMATIC_PACING);
+  const waiting = opts.waiting === true;
+  const planned = plan(data.nodes, waiting ? 0 : data.score, total, opts.ringMode, CINEMATIC_PACING);
+  // Waiting for the real answer: nothing is counted, lit, marked or locked - the lock never comes.
+  const P: Plan = waiting
+    ? { ...planned, lights: [], misses: [], lock: Number.POSITIVE_INFINITY, card: Number.POSITIVE_INFINITY, duration: WAIT_BUILT_MS }
+    : planned;
   const missedCount = data.nodes.filter((n) => n.state === 'missed').length;
   const [title, sub] = (opts.message ?? defaultMessage)(P.steps.length, total, missedCount);
   const lightOf = new Map(P.lights.map((l) => [l.ni, l])), missOf = new Map(P.misses.map((m) => [m.ni, m]));
@@ -107,6 +127,8 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   const live = document.createElement('p'); live.className = 'ssc-sr'; live.setAttribute('aria-live', 'polite');
   live.textContent = `समजलं ${digits(P.steps.length, opts.numerals)} / ${digits(total, opts.numerals)}. ${title}`;
   container.appendChild(live);
+  // While waiting there is no result to read out or to show in the card (the screen round it says what is happening).
+  if (waiting) { card.style.display = 'none'; live.textContent = ''; }
 
   const dpr = opts.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
   let scale = 1;
@@ -348,14 +370,21 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         ctx.setLineDash([1.5, 5]); strokePts(ctx, beamPts, 1, `rgba(150,170,158,${(0.45 * rise).toFixed(3)})`); ctx.setLineDash([]);
       }
 
+      // waiting: a quiet light goes round the parts (a part is never filled or ticked: nothing is understood yet)
+      let chase = 0;
+      if (waiting && t > WAIT_CHASE_FROM_MS) {
+        const at = ((t - WAIT_CHASE_FROM_MS) / WAIT_CHASE_STEP_MS) % N, gapTo = Math.abs(at - i);
+        chase = Math.pow(clamp(1 - Math.min(gapTo, N - gapTo)), 1.5);
+      }
       // orb
-      const rad = ORB * p.k * (0.65 + 0.35 * rise) * (lt && lit > 0 && lit < 1 ? 1 + Math.sin(lit * Math.PI) * 0.16 : 1);
+      const rad = ORB * p.k * (0.65 + 0.35 * rise) * (lt && lit > 0 && lit < 1 ? 1 + Math.sin(lit * Math.PI) * 0.16 : 1) * (1 + chase * 0.07);
       orbAt[i] = rise > 0.5 ? { x: p.x, y: p.y, r: rad } : undefined;
       if (rise <= 0) return;
       ctx.globalAlpha = rise;
       const pre = lt ? prog(t, lt.t - 160, 160) : 0;          // anticipation: a breath before it ignites
       if (lit > 0) glowDot(p.x, p.y, rad * 1.6, tone, 0.14 * lit + (lit < 1 ? Math.sin(lit * Math.PI) * 0.4 : 0));
       if (miss > 0) glowDot(p.x, p.y, rad * 1.9, EMBER, 0.32 * miss * (0.7 + 0.3 * Math.sin((t - ms!.t) / 420)));
+      if (chase > 0) glowDot(p.x, p.y, rad * 2, WAIT_LIGHT, 0.75 * chase);
       const body = ctx.createRadialGradient(p.x, p.y - rad * 0.15, rad * 0.2, p.x, p.y, rad);   // nearly flat fill
       if (lit > 0) {
         body.addColorStop(0, rgba(tone.map((v) => mix(255, v, 0.07 + 0.05 * lit)) as [number, number, number], 1));
@@ -370,6 +399,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       ctx.lineWidth = Math.max(0.8, rad * 0.07);
       ctx.strokeStyle = lit > 0 ? rgba(tone, 0.45 + 0.4 * lit) : miss > 0 ? rgba(EMBER, 0.45 + 0.3 * miss) : `rgba(196,208,200,${(0.9 + pre * 0.1).toFixed(3)})`;
       ctx.stroke();
+      if (chase > 0) { ctx.lineWidth = Math.max(1.2, rad * 0.11); ctx.strokeStyle = rgba(WAIT_LIGHT, 0.95 * chase); ctx.stroke(); }
       // icon inside the orb
       const img = imgs.get(nd.id);
       if (img) {
@@ -429,8 +459,8 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       ctx.strokeStyle = `rgba(43,182,115,${(0.18 + energy * 0.3).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
       glowDot(cp.x, cp.y, cr * 1.1, [40, 214, 160], 0.07 + energy * 0.16);
       ctx.font = `800 ${(cr * 0.27).toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#1E7F4F'; ctx.fillText('समजलं', cp.x, cp.y + cr * mix(-0.24, 0.12, home));
-      drawDrum(cp.x, cp.y + cr * mix(0.24, 0.52, home), cr * mix(0.5, 0.42, home), t);
+      ctx.fillStyle = '#1E7F4F'; ctx.fillText(opts.coreWord ?? 'समजलं', cp.x, cp.y + cr * (waiting ? 0 : mix(-0.24, 0.12, home)));
+      if (!waiting) drawDrum(cp.x, cp.y + cr * mix(0.24, 0.52, home), cr * mix(0.5, 0.42, home), t);
       ctx.globalAlpha = 1;
     }
     drawBrain(bp);
@@ -554,7 +584,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       let beatPh = t / 560;                                                                        // a heartbeat that quickens
       P.steps.forEach((st) => { beatPh += (1 / 240 - 1 / 560) * rampArea(t, st.t + 80 + st.spinDur * 0.5, 520) / Math.max(1, total); });
       const beat = Math.sin(beatPh) * 0.022 * (0.35 + power) * up;
-      const grow = 1 + 0.12 * power * up + gulp + blast + ch * 0.13 + beat;
+      const grow = (1 + 0.12 * power * up + gulp + blast + ch * 0.13 + beat) * (waiting ? WAIT_BRAIN_SCALE : 1);
       const bw = bp.w * grow * (1 + squash * 0.12), bh = bp.w * grow * (1 - squash * 0.1) * BRAIN_H / BRAIN_W;
       const jit = ch * 1.5;
       const bx = bp.x + Math.sin(t / 1300) * bp.w * 0.02 * up + Math.sin(t * 0.11) * jit;
@@ -563,7 +593,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       bx_ = bx; by_ = by; cx_ = bp.cx; cy_ = bp.cy;
       // presence: faint and alone on the first frame, firmer as the world builds, more solid with every told item,
       // fully solid once it is charged and celebrating
-      const firm = clamp(mix(0.4, 0.6, ease.inOutSine(prog(t, BUILD, 1400))) + power * 0.4 + ch);
+      const firm = waiting ? 0.95 : clamp(mix(0.4, 0.6, ease.inOutSine(prog(t, BUILD, 1400))) + power * 0.4 + ch);
       const fade = mix(firm, 1, prog(t, P.lock, 300));
       // aura: faint at first, stronger with every told item, blazing while it charges
       glowDot(bx, by, bw * (0.8 + 0.45 * power + 0.25 * ch), [40, 214, 160],
@@ -588,7 +618,8 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       ctx.globalAlpha = fade;
       ctx.drawImage(eF, -bw / 2, -bh / 2, bw, bh);
       ctx.shadowColor = 'transparent';
-      ctx.globalAlpha = fade * (0.3 + 0.12 * Math.sin(t / 700) * (1 - power));                  // the faint colour it starts with
+      // the faint colour it starts with; waiting, its green and blue breathe stronger (a breath, never a rising level)
+      ctx.globalAlpha = fade * (waiting ? 0.55 + 0.25 * Math.sin(t / 520) : 0.3 + 0.12 * Math.sin(t / 700) * (1 - power));
       ctx.drawImage(fF, -bw / 2, -bh / 2, bw, bh);
       ctx.globalAlpha = fade;
       ctx.scale(bw / BRAIN_W, bh / BRAIN_H); ctx.translate(-BRAIN_W / 2, -BRAIN_H / 2);
@@ -614,6 +645,10 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       if (ch > 0.3) BRAIN_SPARKS.forEach((_, q) => { if ((q + Math.floor(t / 90)) % 3 === 0) fire.push([q, ch, -3]); });
       if (bl > 0 && bl < 1) BRAIN_SPARKS.forEach((_, q) => fire.push([q, 1 - bl, -1]));
       if (bp.home > 0.95) { const q = Math.floor(t / 520) % BRAIN_SPARKS.length, g = (t % 520) / 520; if (BRAIN_SPARKS[q][1] > lvl) fire.push([q, Math.sin(g * Math.PI) * 0.6, -2]); }
+      if (waiting && t > 600) {                      // thinking: two linked synapses at a time, while the answer is on its way
+        const beatNo = Math.floor(t / 430), g = Math.sin(((t % 430) / 430) * Math.PI);
+        fire.push([(beatNo * 5) % BRAIN_SPARKS.length, g, -4], [(beatNo * 5 + 3) % BRAIN_SPARKS.length, g * 0.8, -4]);
+      }
       ctx.lineCap = 'round';
       for (let f = 1; f < fire.length; f++) {
         if (fire[f][2] !== fire[f - 1][2]) continue;
@@ -801,7 +836,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     if (!alive) return;
     const t = now - t0;
     try { frame(t, fx); } catch (e) { if (!warned) { warned = true; console.error(e); } }
-    if (t < P.duration + 8000) raf = requestAnimationFrame(loop);    // a few seconds of ambient motion, then hold
+    if (waiting || t < P.duration + 8000) raf = requestAnimationFrame(loop);    // a few seconds of ambient motion, then hold
   };
   const handle: CineHandle = {
     ready,

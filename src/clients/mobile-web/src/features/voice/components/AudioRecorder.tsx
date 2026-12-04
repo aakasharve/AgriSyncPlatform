@@ -21,6 +21,7 @@ import { useMicLevel } from '../hooks/useMicLevel';
 import RecorderFace from './recorder/RecorderFace';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { AUTO_STOP_SEC, LIVE_ENCODE_AFTER_SEC, REC_WORDS, keptNoteOf, readableError } from './recorder/recorderWords';
+import { forgetRecordingLimitEnd, noteRecordingLimitEnded } from './recorder/RecordingLimit';
 import type { RecorderFlowV2 } from './recorder/flowV2Types';
 
 interface AudioRecorderProps {
@@ -141,6 +142,7 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
       };
 
       mediaRecorder.start();
+      forgetRecordingLimitEnd();
       setIsRecording(true);
       setLastInputTyped(false);
       setLiveStream(stream);
@@ -153,6 +155,7 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
         setDuration(currentDuration);
 
         if (currentDuration >= AUTO_STOP_SEC) {
+          noteRecordingLimitEnded();
           if (mediaRecorder.state === 'recording') {
             mediaRecorder.stop();
           }

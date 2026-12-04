@@ -239,7 +239,8 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     }
 
     const entry = (
-        <div ref={plotPage} data-testid="log-entry-flow" data-step={entryStep} data-recording={recording ? 'yes' : 'no'}>
+        // Repair 02: on the two-page flow the plot page fills the screen, so a swipe up in its empty part opens the mic page too.
+        <div ref={plotPage} data-testid="log-entry-flow" data-step={entryStep} data-recording={recording ? 'yes' : 'no'} className={twoPages ? 'min-h-full' : undefined}>
             {entryStep === 'crop' && (
                 <div className="flex items-center gap-2 px-3 pt-2">
                     <FlowBackButton onClick={backFromCrop} testId="entry-back-home" />

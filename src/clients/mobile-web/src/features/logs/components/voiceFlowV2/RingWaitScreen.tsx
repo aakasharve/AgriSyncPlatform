@@ -6,8 +6,10 @@
  * screen after he stops, in place of the step list:
  *   1. "जतन झालं ✓" pops once his recording is really kept on this phone (the save path's own 'kept' event, `voiceJourneySignal`), with
  *      one success buzz and the short soft sound (`softChime`), then steps aside by itself;
- *   2. Sathi's ring (`SathiRing`, chase) with "श्रम साथी समजून घेत आहे": a quiet light steps round the 9 icons while his words are being
- *      understood.
+ *   2. the app's own brain animation (`BrainWaiting`: `brain.ts` + `cinematicEngine`) with "श्रम साथी समजून घेत आहे":
+ *      the brain alone, then above the ring of the parts, thinking, while a quiet light goes round the parts. Founder 4 Dec 2026
+ *      (test-build repair 04): the final design's screen 4 (28 Nov) is this brain; the first build of A4 drew Sathi's face ring here
+ *      and the brain was missing.
  * It stays exactly as long as the app is waiting for the real answer: it has NO timer that ends it (the founder: "brain screen should
  * remain unless and until the auto bucketing part is being done"). The router replaces it when the answer comes (the result screen then
  * lights the parts he told, `RingReveal`), or when the existing failure / offline paths take over. It never lights a part by itself.
@@ -15,7 +17,7 @@
  * The pop's sub-line in the final design ("छान! आजचं काम जतन झालं") is left out: at this moment only his voice is kept; the work is not yet
  * understood or written (P10). A journey that began before this screen (an earlier recording) is ignored.
  */
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { readVoiceJourney, subscribeVoiceJourney } from '../../../../infrastructure/voice/voiceJourneySignal';
 import { logger } from '../../../../infrastructure/observability/Logger';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
@@ -23,7 +25,10 @@ import { hapticFeedback } from '../../../../shared/utils/haptics';
 import { playSoftChime } from '../../../../shared/utils/softChime';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
 import { liveJourney } from './journeyModel';
-import { SathiRing } from './SathiRing';
+import { BrainWaiting, CATEGORY_META, type RingNodeData } from '../shramsathi/understandingRing';
+import { RING_V2_ORDER } from '../voiceResult/resultModel';
+import { recordingLimitJustEnded } from '../../../voice/components/recorder/RecordingLimit';
+import { limitWords } from '../../../voice/components/recorder/recorderWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const SERIF = "'Noto Serif Devanagari', serif";
@@ -59,9 +64,18 @@ const SavedPop: React.FC<{ title: string; onDone: () => void }> = ({ title, onDo
     </div>
 );
 
+/** The parts round the brain while it waits: the ring's own order and names, none told yet; अडथळा is drawn only when told. */
+const waitingNodes = (labels: Readonly<Record<string, string>>): RingNodeData[] => RING_V2_ORDER
+    .filter(id => id !== 'blockers')
+    .map(id => ({ ...CATEGORY_META[id], label: labels[id] ?? CATEGORY_META[id].label, state: 'neutral' as const }));
+
 export const RingWaitScreen: React.FC = () => {
-    const W = voiceFlowWords(useOptionalLanguage()?.language);
+    const language = useOptionalLanguage()?.language;
+    const W = voiceFlowWords(language);
+    const nodes = useMemo(() => waitingNodes(voiceFlowWords(language).ringLabels), [language]);
     const [mountedAt] = useState(() => Date.now());
+    // The length limit (not he) ended this recording: said here, so it is never a silent stop.
+    const [byLimit] = useState(() => recordingLimitJustEnded(15_000, mountedAt));
     const snapshot = useSyncExternalStore(subscribeVoiceJourney, readVoiceJourney, readVoiceJourney);
     const journey = liveJourney(snapshot, mountedAt);
     const kept = journey?.keptAt !== undefined;
@@ -86,11 +100,18 @@ export const RingWaitScreen: React.FC = () => {
     }, [pop]);
 
     return (
-        <section className="mx-auto flex w-full max-w-md flex-col items-center gap-6 pt-3" style={{ fontFamily: SANS }}
+        <section className="mx-auto flex w-full max-w-md flex-col items-center gap-3 pt-3" style={{ fontFamily: SANS }}
             data-testid="ring-wait" data-understood={journey?.understoodAt !== undefined ? 'yes' : 'no'} aria-busy="true">
             <style>{POP_CSS}</style>
             <BrandLine brand={W.brand} rest={W.understandingRest} testId="ring-wait-line" />
-            <SathiRing mode="chase" />
+            {byLimit && (
+                <p className="m-0 w-full rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-center text-[14px] font-bold leading-snug text-amber-900" data-testid="ring-wait-limit">
+                    {limitWords(language).reached}
+                </p>
+            )}
+            <div className="w-full max-w-[400px]" data-testid="ring-wait-brain" aria-hidden="true">
+                <BrainWaiting nodes={nodes} coreWord={language === 'en' ? 'Understood' : undefined} />
+            </div>
             <span className="inline-flex gap-1" aria-hidden="true" data-testid="ring-wait-dots">
                 {[0, 1, 2].map(i => (
                     <i key={i} className="h-1.5 w-1.5 rounded-full bg-[#1E9E5A] motion-safe:[animation:rwDot_1.2s_ease-in-out_infinite]" style={{ animationDelay: `${i * 0.15}s` }} />

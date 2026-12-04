@@ -9,7 +9,8 @@
  * recording, so at 65 s it was still recording under "0 सेकंदात आपोआप थांबेल...".
  *
  * Lane V-1 lifted the limit to 10 minutes (the server now cuts long audio into pieces Sarvam can take, fills the
- * transcript itself and sends an answer budget) and the countdown to the last 30 seconds — see `AUTO_STOP_SEC`.
+ * transcript itself and sends an answer budget) — see `AUTO_STOP_SEC`. Test-build repair 03 (founder 4 Dec 2026): the limit is
+ * never a silent stop: the warning stands for the whole last minute, and the stop is noted as the limit's, for the next screen.
  */
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -34,6 +35,8 @@ vi.mock('../../../../infrastructure/voice/StreamingPcmRecorder', () => ({
 import AudioRecorder from '../AudioRecorder';
 import AudioRecorderStreaming from '../AudioRecorderStreaming';
 import { AUTO_STOP_SEC, AUTO_STOP_WARN_SEC, MIC_INSTRUCTION, REC_WORDS } from '../recorder/recorderWords';
+import { recordingLimitJustEnded } from '../recorder/RecordingLimit';
+import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
 
 const fakeStream = { getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream;
 const mediaStops = vi.fn();
@@ -75,9 +78,9 @@ const startSpeaking = async () => { await act(async () => { fireEvent.click(scre
 const wait = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
 
 describe('the one length limit', () => {
-    it('is one constant — 10 minutes — and the countdown is the last 30 seconds before it', () => {
+    it('is one constant — 10 minutes, the server\'s declared session ceiling — and the countdown is the whole last minute', () => {
         expect(AUTO_STOP_SEC).toBe(600);
-        expect(AUTO_STOP_WARN_SEC).toBe(AUTO_STOP_SEC - 30);
+        expect(AUTO_STOP_WARN_SEC).toBe(AUTO_STOP_SEC - 60);
     });
 });
 
@@ -94,13 +97,15 @@ describe.each([
         expect(stops()).toBe(0);
     });
 
-    it('counts down in its last 30 seconds, saying exactly how many are left', async () => {
+    it('counts down in its last minute, in a clear card, saying exactly how many are left', async () => {
         render(mount());
         await startSpeaking();
         await wait(AUTO_STOP_WARN_SEC * 1000);
-        expect(screen.getByTestId('mic-auto-stop')).toHaveTextContent(REC_WORDS.autoStopping(30));
-        await wait(25_000);
-        expect(screen.getByTestId('mic-auto-stop')).toHaveTextContent(REC_WORDS.autoStopping(5));
+        expect(screen.getByTestId('mic-limit-warning')).toHaveTextContent('१० मिनिटांची मर्यादा जवळ आली');
+        expect(screen.getByTestId('mic-auto-stop')).toHaveTextContent(toDevanagariDigits(REC_WORDS.autoStopping(60)));
+        await wait(55_000);
+        expect(screen.getByTestId('mic-auto-stop')).toHaveTextContent(toDevanagariDigits(REC_WORDS.autoStopping(5)));
+        expect(recordingLimitJustEnded()).toBe(false);
     });
 
     it('says nothing about stopping at one minute any more', async () => {
@@ -117,6 +122,7 @@ describe.each([
         await wait(AUTO_STOP_SEC * 1000);
         expect(stops()).toBe(1);
         expect(recording()).not.toBe('yes');
+        expect(recordingLimitJustEnded()).toBe(true);
         await wait(10_000);
         expect(stops()).toBe(1);
     });

@@ -43,7 +43,7 @@ import type { VoiceClipCacheRecord } from '../../../../../infrastructure/storage
 import type { DailyLog } from '../../../../../types';
 import type { ProductAnswerKit } from '../../voiceResult/ProductCard';
 import { buildDayView, type WhoDeps } from '../../voiceResult/resultModel';
-import { MOVE_NOTE_MS, readingTimeMs } from '../readingTime';
+import { INACTIVITY_TIMEOUT_MS, MOVE_NOTE_MS } from '../../../../voice/voiceTimeouts';
 import SavedScreen, { type SavedScreenProps } from '../SavedScreen';
 
 const ME = 'op-me';
@@ -249,20 +249,24 @@ describe('SavedScreen — what he sees first', () => {
     });
 });
 
-describe('SavedScreen — the reading-time move (B6)', () => {
+describe('SavedScreen — the inactivity move (B6; 120 s since repair 05, 4 Dec)', () => {
     beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] }); vi.setSystemTime(new Date('2026-10-26T10:01:00.000Z')); });
     const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
     const state = () => screen.getByTestId('vr2-idle-bar').getAttribute('data-state');
-    /** His 22 words: 3 s + 22 × 0.17 s = 6.74 s. */
-    const WAIT = readingTimeMs(22);
+    const WAIT = INACTIVITY_TIMEOUT_MS;
 
-    it('waits his reading time, from the words shown: 22 words = 6.74 s', () => {
-        render(<SavedScreen {...props()} />);
-        expect(WAIT).toBe(6740);
-        expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-wait-ms')).toBe('6740');
+    it('waits 120 s of inactivity, whatever the length of his talk', () => {
+        expect(WAIT).toBe(120_000);
+        const short = log('L-NOW', { ...NOW, fullTranscript: 'दोन तास पाणी दिलं' });
+        const long = log('L-NOW', { ...NOW, fullTranscript: Array.from({ length: 150 }, () => 'शब्द').join(' ') });
+        for (const talk of [short, long]) {
+            render(<SavedScreen {...props({ day: dayOf([talk], [talk, EARLIER]) })} />);
+            expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-wait-ms')).toBe('120000');
+            cleanup();
+        }
     });
 
-    it('then the note "आजच्या शेतीचा आढावा बघा" for 2.4 s, then it moves once', () => {
+    it('nothing moves in the first two minutes; then the note "आजच्या शेतीचा आढावा बघा" for 2.4 s, then it moves once', () => {
         const p = props();
         render(<SavedScreen {...p} />);
         advance(WAIT - 300);
@@ -272,24 +276,14 @@ describe('SavedScreen — the reading-time move (B6)', () => {
         expect(p.onAutoClose).not.toHaveBeenCalled();
         advance(MOVE_NOTE_MS + 300);
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
-        advance(60_000);
+        advance(WAIT);
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
-    });
-
-    it('a shorter talk waits less, never under 5 s; a very long one never over 20 s', () => {
-        const short = log('L-NOW', { ...NOW, fullTranscript: 'दोन तास पाणी दिलं' });
-        render(<SavedScreen {...props({ day: dayOf([short], [short, EARLIER]) })} />);
-        expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-wait-ms')).toBe('5000');
-        cleanup();
-        const long = log('L-NOW', { ...NOW, fullTranscript: Array.from({ length: 150 }, () => 'शब्द').join(' ') });
-        render(<SavedScreen {...props({ day: dayOf([long], [long, EARLIER]) })} />);
-        expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-wait-ms')).toBe('20000');
     });
 
     it('his touch starts the wait again', () => {
         const p = props();
         render(<SavedScreen {...p} />);
-        advance(5000);
+        advance(100_000);
         fireEvent.pointerDown(screen.getByTestId('vr2-talk'));
         advance(WAIT - 300);
         expect(screen.queryByTestId('vr2-move-note')).toBeNull();
@@ -324,7 +318,7 @@ describe('SavedScreen — the reading-time move (B6)', () => {
         expect(state()).toBe('paused');
         expect(p.onAutoClose).not.toHaveBeenCalled();
         release();
-        advance(31_000);
+        advance(WAIT + MOVE_NOTE_MS + 600);
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
     });
 

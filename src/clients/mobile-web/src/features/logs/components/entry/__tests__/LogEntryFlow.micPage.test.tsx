@@ -134,6 +134,31 @@ describe('LogEntryFlow — the plot page and the mic page (A1)', () => {
         expect(lastArm()).toBe(1);
     });
 
+    it('repair 02 (4 Dec): the direction is drawn over the bar, and a swipe up ON the bar itself opens the mic page, armed', () => {
+        render(<Harness />);
+        toPlotStep();
+        fireEvent.click(screen.getByTestId('flow-plot-grape-1'));
+        const room = screen.getByTestId('flow-mic-bar-room');
+        expect(room).toContainElement(screen.getByTestId('flow-slide-guide'));
+        expect(screen.getAllByTestId('flow-slide-chevron')).toHaveLength(3);
+        expect(screen.getByTestId('flow-slide-finger')).toBeInTheDocument();
+        // decoration only: no new button anywhere in the bar's room
+        expect(room.querySelectorAll('button')).toHaveLength(1);
+        // the plot page fills the screen, so its empty part hears the swipe too
+        expect(screen.getByTestId('log-entry-flow').className).toContain('min-h-full');
+        const bar = screen.getByTestId('flow-mic-bar');
+        touch(bar, 'touchstart', 800);
+        touch(bar, 'touchmove', 780);
+        expect(screen.getByTestId('flow-mic-bar-lift').style.transform).toBe('translateY(-20px)');
+        touch(bar, 'touchend', 780);
+        expect(step()).toBe('plot');
+        expect(screen.getByTestId('flow-mic-bar-lift').style.transform).toBe('');
+        touch(bar, 'touchstart', 800);
+        touch(bar, 'touchmove', 750);
+        expect(step()).toBe('mic');
+        expect(lastArm()).toBe(1);
+    });
+
     it('no swipe opens it before a place is chosen', () => {
         render(<Harness />);
         toPlotStep();

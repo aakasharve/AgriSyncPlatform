@@ -51,6 +51,7 @@ import { LogVerificationStatus, type DailyLog, type FarmerProfile } from '../../
 import { leaveDetailIfOpen, resetDetailBackForTests } from '../../voiceFlowV2/detailBack';
 import { VoiceResultContainer, type VoiceResultContainerProps } from '../VoiceResultContainer';
 import { forgetPlayedReveals } from '../RingStage';
+import { INACTIVITY_TIMEOUT_MS, MOVE_NOTE_MS } from '../../../../voice/voiceTimeouts';
 
 const ME = 'a1a1a1a1-0000-4000-8000-000000000001';
 const NOW = 'c3c3c3c3-0000-4000-8000-000000000003';
@@ -147,16 +148,16 @@ describe('voice flow v2 — the saved screen first', () => {
         expect(p.onBack).not.toHaveBeenCalled();
     });
 
-    it('B6: after his reading time (4 words = the 5 s floor) the note shows, then it moves once; no toast after the note', async () => {
+    it('B6 (repair 05, 4 Dec): after 120 s of inactivity the note shows, then it moves once; no toast after the note', async () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
         const p = props();
         mount(p);
-        act(() => { vi.advanceTimersByTime(4_900); });
+        act(() => { vi.advanceTimersByTime(INACTIVITY_TIMEOUT_MS - 100); });
         expect(screen.queryByTestId('vr2-move-note')).toBeNull();
         act(() => { vi.advanceTimersByTime(200); });
         expect(screen.getByTestId('vr2-move-note').textContent).toBe('आजच्या शेतीचा आढावा बघा');
         expect(p.onAutoClose).not.toHaveBeenCalled();
-        act(() => { vi.advanceTimersByTime(2_500); });
+        act(() => { vi.advanceTimersByTime(MOVE_NOTE_MS + 100); });
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
         expect(p.onBack).not.toHaveBeenCalled();
         expect(toasts).toHaveLength(0);
@@ -172,7 +173,7 @@ describe('voice flow v2 — the saved screen first', () => {
         // the server's acknowledgement is read from the queue (Dexie); the DOM change is what is waited for
         await waitFor(() => expect(screen.getByTestId('vr2-claim-server').textContent).toBe('श्रम सफलमध्ये साठवून ठेवलं'));
         fireEvent.pointerDown(screen.getByTestId('vr2-talk'));
-        act(() => { vi.advanceTimersByTime(31_000); });
+        act(() => { vi.advanceTimersByTime(INACTIVITY_TIMEOUT_MS + MOVE_NOTE_MS + 600); });
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
         expect(toasts).toHaveLength(0);
     });
@@ -198,7 +199,7 @@ describe('voice flow v2 — the saved screen first', () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
         const p = props({ onAutoClose: undefined });
         mount(p);
-        act(() => { vi.advanceTimersByTime(31_000); });
+        act(() => { vi.advanceTimersByTime(INACTIVITY_TIMEOUT_MS + MOVE_NOTE_MS + 600); });
         expect(p.onBack).toHaveBeenCalledTimes(1);
     });
 

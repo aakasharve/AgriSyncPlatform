@@ -48,8 +48,6 @@ export interface MicCardProps {
     secondsLeft: number | null;
     /** The countdown's full length in seconds. */
     total: number;
-    /** Say that the mic now listens only on a press (a silent auto-start was cancelled). */
-    heldNote?: boolean;
     /** The countdown ran out (or he pressed): the recorder is opening the mic. */
     starting?: boolean;
     onMicPress: () => void;
@@ -57,7 +55,7 @@ export interface MicCardProps {
 }
 
 export const MicCard: React.FC<MicCardProps> = ({
-    spec, disabled, suggest, secondsLeft, total, heldNote, starting = false, onMicPress, onRequestContextSelection,
+    spec, disabled, suggest, secondsLeft, total, starting = false, onMicPress, onRequestContextSelection,
 }) => {
     const language = useOptionalLanguage()?.language;
     const w = voiceFlowWords(language);
@@ -130,9 +128,7 @@ export const MicCard: React.FC<MicCardProps> = ({
                         </>
                     )}
                     {!running && !live && !disabled && (
-                        heldNote
-                            ? <p data-testid="mic-card-held" className="m-0 mt-px text-[12.5px] leading-[1.5] text-[#5F6B63]">{w.held}</p>
-                            : <p data-testid="mic-card-tap" className="m-0 mt-px text-[12.5px] leading-[1.5] text-[#5F6B63]">{w.tapToStart}</p>
+                        <p data-testid="mic-card-tap" className="m-0 mt-px text-[12.5px] leading-[1.5] text-[#5F6B63]">{w.tapToStart}</p>
                     )}
                 </div>
 
