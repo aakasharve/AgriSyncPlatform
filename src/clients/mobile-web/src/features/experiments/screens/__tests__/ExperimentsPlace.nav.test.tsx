@@ -19,6 +19,7 @@ vi.mock('../../../../i18n/LanguageContext', () => ({
 vi.mock('../../../../shared/utils/haptics', () => ({ hapticFeedback: { light: vi.fn(), medium: vi.fn(), heavy: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
 import { ExperimentsPlace, type ExperimentsPlaceProps } from '../ExperimentsPlace';
+import { CreationDeck as RealCreationDeck } from '../CreationDeck';
 import { requestExperimentsOpen, takeExperimentsRequest } from '../../experimentsNav';
 import { getDatabase, resetDatabase } from '../../../../infrastructure/storage/DexieDatabase';
 import type { SyncPullResponse } from '../../../../infrastructure/api/AgriSyncClient';
@@ -76,6 +77,18 @@ describe('entry into शेतीतील प्रयोग (D-211c)', () => {
         const deck = await screen.findByTestId('creation-deck');
         expect(deck).toHaveAttribute('data-plot', PLOT);
         expect(deck).toHaveAttribute('data-farm', FARM);
+    });
+
+    it('the real creation deck opens with a working back button that returns to the crop and plot pick', async () => {
+        place({ CreationDeck: RealCreationDeck });
+        await screen.findByTestId('flow-step-crop');
+        pickPlot(PLOT);
+        fireEvent.click(screen.getByTestId('fis-place-choose'));
+        await screen.findByTestId('creation-deck');
+        await screen.findByTestId('creation-story');
+        fireEvent.click(screen.getByTestId('page-back'));
+        await screen.findByTestId('flow-step-crop');
+        expect(screen.queryByTestId('creation-deck')).toBeNull();
     });
 
     it('second visit with one experiment: card -> list, no crop/plot picker rendered', async () => {

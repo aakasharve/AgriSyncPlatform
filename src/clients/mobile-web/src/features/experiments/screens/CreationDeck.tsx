@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PageBar, SANS } from '../../../shared/components/ui/placeUi';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { agriSyncClient } from '../../../infrastructure/api/AgriSyncClient';
 import { TranscribeStreamConsumer } from '../../../infrastructure/ai/TranscribeStreamConsumer';
@@ -60,6 +61,8 @@ export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, crop
     onOpenRef.current = onOpenExisting;
     const on = useMemo(() => ({ onOpenExisting: (id: string) => onOpenRef.current(id), reducedMotion }), [reducedMotion]);
     const c = useCreation(place, deps, w, on);
+    // the phone's Back button does what the page's back button does
+    useBackDismiss(Boolean(onBack), () => onBack?.());
 
     const [whyOpen, setWhyOpen] = useState<string | null>(null);
     const [editPlan, setEditPlan] = useState(false);
@@ -85,7 +88,7 @@ export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, crop
     };
 
     const cards = buildCreationCards({
-        c, language: lang, whyOpen, setWhyOpen, editPlan, setEditPlan, thinkDone, onConfirm,
+        c, language: lang, whyOpen, setWhyOpen, editPlan, setEditPlan, thinkDone, onConfirm, onLeave: onBack,
         onPendingBack: () => { if (c.row?.created) onDone(c.row.experimentId); },
     });
 

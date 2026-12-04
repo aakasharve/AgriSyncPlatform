@@ -62,6 +62,13 @@ export interface CreationWords {
     dayMore: string;
     editDays: string;
     editDone: string;
+    addItem: string;
+    removeItem: string;
+    /** The words of a point the farmer adds to the plan; he moves its day with the day buttons. */
+    addedWhat: string;
+    addedHow: string;
+    voiceKept: string;
+    pendingLeave: string;
     reminder: string;
     reminderSub: string;
     goTitle: string;
@@ -132,6 +139,14 @@ const mr: CreationWords = {
     dayMore: '+ दिवस',
     editDays: 'दिवस बदला',
     editDone: 'झालं',
+    addItem: 'जोडा',
+    // PROPOSED (Marathi): the prototype's remove button is an icon only
+    removeItem: 'हे निरीक्षण काढा',
+    addedWhat: 'आणखी निरीक्षण',
+    addedHow: 'फोटो · काय दिसलं ते सांगा',
+    // PROPOSED (Marathi): the prototype has no kept-voice line
+    voiceKept: 'तुमचा आवाज या फोनवर जपून ठेवला आहे.',
+    pendingLeave: 'मागे',
     reminder: 'त्या दिवशी फोनवर आठवण',
     reminderSub: 'सूचना दाबली की थेट हे निरीक्षण उघडेल.',
     goTitle: 'हा प्रयोग सुरू करायचा?',
@@ -202,6 +217,12 @@ const en: CreationWords = {
     dayMore: '+ day',
     editDays: 'Change days',
     editDone: 'Done',
+    addItem: 'Add',
+    removeItem: 'Remove this observation',
+    addedWhat: 'One more observation',
+    addedHow: 'Photo · say what you saw',
+    voiceKept: 'Your voice is kept on this phone.',
+    pendingLeave: 'Back',
     reminder: 'Reminder on the phone that day',
     reminderSub: 'Tapping it opens this observation directly.',
     goTitle: 'Start this experiment?',

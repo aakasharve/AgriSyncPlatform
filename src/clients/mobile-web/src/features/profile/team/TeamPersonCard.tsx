@@ -32,6 +32,7 @@ import { ConfirmAccessControl, type ConfirmAccessView } from './ConfirmAccessCon
 import { AuthoritySwitches, type AuthorityAccessView } from './AuthoritySwitches';
 import { PlotScopePicker } from './PlotScopePicker';
 import { WorkKindsPicker } from './WorkKindsPicker';
+import { ExperimentStartRow, type ExperimentStartAccess } from './ExperimentStartRow';
 import type { PlotScopeChoice, PlotScopeName } from '../data/membershipAdminClient';
 import type { FarmPlot } from './useFarmPlots';
 import { PRESETS, arrivalLine, doLine, phoneLine, presetOf, roleTone, seatWord, type DecisionRights } from './teamModel';
@@ -96,6 +97,11 @@ export interface TeamPersonCardProps {
      * registrant, on a let-in person who is not the primary owner, not himself). The server's row is adopted after a save.
      */
     workKindsAccess?: { value: readonly string[] | null | undefined; onSave: (kinds: string[]) => void };
+    /**
+     * FIS (D-208) - प्रयोग: may this person start an experiment. Passed ONLY to the farm's registrant, with this build's experiments switch on: an
+     * owner or co-owner always may (a line), anyone else has the switch.
+     */
+    experimentStart?: ExperimentStartAccess;
     onChangePreset: (preset: ApprovePreset) => void;
     onSuspend: (reason: string) => void;
     onRestore: () => void;
@@ -105,7 +111,8 @@ export interface TeamPersonCardProps {
 type Step = null | 'pause' | 'remove';
 
 export const TeamPersonCard: React.FC<TeamPersonCardProps> = ({
-    row, name, isYou, rights, busy, labourAccess, confirmAccess, authorityAccess, plotAccess, workKindsAccess, onChangePreset, onSuspend, onRestore, onRemove,
+    row, name, isYou, rights, busy, labourAccess, confirmAccess, authorityAccess, plotAccess, workKindsAccess, experimentStart,
+    onChangePreset, onSuspend, onRestore, onRemove,
 }) => {
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState<Step>(null);
@@ -158,6 +165,11 @@ export const TeamPersonCard: React.FC<TeamPersonCardProps> = ({
             {workKindsAccess && (
                 <div className="mt-2">
                     <WorkKindsPicker memberId={row.userId} value={workKindsAccess.value} busy={busy} onSave={workKindsAccess.onSave} />
+                </div>
+            )}
+            {experimentStart && (
+                <div className="mt-2">
+                    <ExperimentStartRow memberId={row.userId} access={experimentStart} busy={busy} />
                 </div>
             )}
             {duties && <p className="m-0 mt-0.5 text-[14px] font-bold leading-snug text-stone-900" data-testid="team-person-can">{canDo}</p>}

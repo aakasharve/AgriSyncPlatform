@@ -1,17 +1,20 @@
 // spec: farmer-experiments-fis-2026-11-30 (Task P6) - the creation deck's cards (v3-app.js createCards, planCard): idea hero, think-1, the match card,
 // साथीला समजलं, one flashcard per question, think-2, the review (title, criteria, design, plan with day edit and the reminder switch) and the
 // confirm "हो, सुरू करा". Built on the deck kit (P4) and placeUi. The English technical sheet (ProtocolSheet) is a cut-line item, not shown here.
+// The plan card edits as the prototype's does: days moved, a point added ("जोडा") or removed (never one fed from the work logs).
+// A spoken idea that could not be heard shows no empty quote: it says his voice is kept and "साथी नंतर समजून घेईल".
 import React from 'react';
-import { ArrowDown, CalendarDays, Check, HelpCircle, Pencil, Target } from 'lucide-react';
+import { ArrowDown, CalendarDays, Check, HelpCircle, Pencil, Plus, Target, Trash2 } from 'lucide-react';
 import { BigButton, SwitchRow, Tap } from '../../../shared/components/ui/placeUi';
 import type { DeckCard } from '../deck/StoryDeck';
 import { Burst, SathiFace, Stamp, Steps, Tag, ThinkCard, Tiles } from '../deck/DeckBits';
 import { DeckMic } from '../deck/DeckMic';
 import { FIS_WORDS } from '../fisWords';
 import { isComparative } from '../model/experimentModel';
+import { mayAddPlanItem, mayRemovePlanItem } from '../model/planEdit';
 import { DesignPicture } from './DesignPicture';
 import { MatchCard } from './MatchCard';
-import { activeQuestion, askedQuestions, type CreationApiOut } from './useCreation';
+import { activeQuestion, askedQuestions, ideaWaiting, type CreationApiOut } from './useCreation';
 import { creationWords, mrDigits, type CreationWords } from './creationWords';
 
 const Kick: React.FC<{ children: React.ReactNode; light?: boolean }> = ({ children, light }) => (
@@ -45,12 +48,15 @@ export interface CreationView {
     thinkDone: number;
     onConfirm: () => void;
     onPendingBack: () => void;
+    /** Leaves the deck (his kept idea waits for Sathi); absent when there is nowhere to go back to. */
+    onLeave?: () => void;
 }
 
 export function creationProgress(c: CreationApiOut): number {
     const r = c.row;
     if (!r) return 0;
     if (r.stage === 'review') return 100;
+    if (ideaWaiting(r)) return 6;
     if (r.stage === 'think2' || r.stage === 'pending') return 96;
     if (r.stage === 'idea') return 2;
     if (r.stage === 'think1') return 6;
@@ -88,7 +94,9 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
             id: 'idea', node: (
                 <>
                     <Kick>{w.yourIdea} {r.ideaMode === 'typed' && <Tag kind="typed" />}</Kick>
-                    <blockquote className="m-0 border-l-[5px] border-emerald-500 pl-3 text-[21px] font-extrabold leading-normal text-stone-900">“{r.ideaText}”</blockquote>
+                    {r.ideaText
+                        ? <blockquote className="m-0 border-l-[5px] border-emerald-500 pl-3 text-[21px] font-extrabold leading-normal text-stone-900">“{r.ideaText}”</blockquote>
+                        : <p data-testid="idea-voice-kept" className="m-0 border-l-[5px] border-emerald-500 pl-3 text-[19px] font-extrabold leading-normal text-stone-900">{w.voiceKept}</p>}
                     {!r.created && <Minor onClick={c.redoIdea} testId="idea-redo"><Pencil size={14} aria-hidden="true" />{w.sayAgain}</Minor>}
                     <DownHint w={w} />
                 </>
@@ -106,7 +114,7 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
         });
     }
 
-    if (['q', 'think2', 'review', 'pending'].includes(r.stage)) {
+    if (['q', 'think2', 'review', 'pending'].includes(r.stage) && !ideaWaiting(r)) {
         const asked = askedQuestions(r);
         const info = r.info;
         cards.push({
@@ -209,6 +217,7 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
                     <SathiFace big />
                     <H2>{w.pending}</H2>
                     {r.created && <BigButton tone="white" onClick={v.onPendingBack} testId="creation-pending-back">{w.pendingBack}</BigButton>}
+                    {ideaWaiting(r) && v.onLeave && <BigButton tone="white" onClick={v.onLeave} testId="creation-pending-leave">{w.pendingLeave}</BigButton>}
                 </>
             ),
         });
@@ -276,17 +285,30 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
                                         {p.evidence.map(e => <span key={e} className="rounded-lg bg-stone-100 px-2 py-0.5 text-[11.5px] font-extrabold text-stone-600">{shared.evidence[e]}</span>)}
                                         <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11.5px] font-extrabold text-amber-900">{w.checks(p.criteria.join(', '))}</span>
                                     </div>
-                                    {v.editPlan && p.day !== null && (
+                                    {v.editPlan && (p.day !== null || mayRemovePlanItem(d, p)) && (
                                         <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                            <Minor onClick={() => c.shiftDay(p.id, -1)} testId={`plan-less-${p.id}`}>{w.dayLess}</Minor>
-                                            <Minor onClick={() => c.shiftDay(p.id, 1)} testId={`plan-more-${p.id}`}>{w.dayMore}</Minor>
+                                            {p.day !== null && (
+                                                <>
+                                                    <Minor onClick={() => c.shiftDay(p.id, -1)} testId={`plan-less-${p.id}`}>{w.dayLess}</Minor>
+                                                    <Minor onClick={() => c.shiftDay(p.id, 1)} testId={`plan-more-${p.id}`}>{w.dayMore}</Minor>
+                                                </>
+                                            )}
+                                            {mayRemovePlanItem(d, p) && (
+                                                <Tap onClick={() => c.removePlanItem(p.id)} aria-label={w.removeItem} data-testid={`plan-remove-${p.id}`}
+                                                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border-[1.5px] border-stone-200 bg-white px-3 text-stone-800">
+                                                    <Trash2 size={15} aria-hidden="true" />
+                                                </Tap>
+                                            )}
                                         </div>
                                     )}
                                 </div>
                             </li>
                         ))}
                     </ol>
-                    <Minor onClick={() => v.setEditPlan(!v.editPlan)} testId="plan-edit"><Pencil size={15} aria-hidden="true" />{v.editPlan ? w.editDone : w.editDays}</Minor>
+                    <div className="flex flex-wrap gap-1.5">
+                        <Minor onClick={() => v.setEditPlan(!v.editPlan)} testId="plan-edit"><Pencil size={15} aria-hidden="true" />{v.editPlan ? w.editDone : w.editDays}</Minor>
+                        {v.editPlan && mayAddPlanItem(d) && <Minor onClick={c.addPlanItem} testId="plan-add"><Plus size={15} aria-hidden="true" />{w.addItem}</Minor>}
+                    </div>
                     <SwitchRow on={r.remindersOn} onChange={c.setReminders} label={w.reminder} testId="creation-reminders" />
                     <small className="px-1 text-[13px] font-semibold text-stone-500">{w.reminderSub}</small>
                 </>

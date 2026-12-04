@@ -14,6 +14,7 @@
  *   POST farms/{farmId}/memberships/{userId}/remove   {reason?}
  *   PUT  farms/{farmId}/memberships/{userId}/access   {role?, resetPermissions?, labourGrant?}
  *   PUT  farms/{farmId}/memberships/{userId}/plot-scope {plotScope, plotIds?}   (lane MU-4)
+ *   PUT  farms/{farmId}/memberships/{userId}/may-start-experiments {mayStartExperiments}   (FIS, D-208)
  *
  * Every answer is the person's roster row (`LabourPermission`, the same shape the
  * labour-permissions roster returns), so the caller ADOPTS the server's row instead of assuming
@@ -174,6 +175,16 @@ export async function setMemberPlotScope(farmId: string, userId: string, choice:
  */
 export async function setMemberWorkKinds(farmId: string, userId: string, workKinds: readonly string[]): Promise<LabourPermission> {
     const response = await agriSyncClient.http.put<LabourPermission>(`${membershipPath(farmId, userId)}/work-kinds`, { workKinds: [...workKinds] });
+    return response.data;
+}
+
+/**
+ * spec: farmer-experiments-fis-2026-11-30 (D-208, Task T1) - प्रयोग on or off for one seat: may this person START an experiment. DESIRED state (a
+ * retry converges). The server allows the farm's registrant only (403 for anyone else; 400 on the primary owner's seat). Its answer is the roster
+ * row, which does not carry this switch: a request that is accepted is the only thing that tells this phone the value.
+ */
+export async function setMemberMayStartExperiments(farmId: string, userId: string, mayStartExperiments: boolean): Promise<LabourPermission> {
+    const response = await agriSyncClient.http.put<LabourPermission>(`${membershipPath(farmId, userId)}/may-start-experiments`, { mayStartExperiments });
     return response.data;
 }
 

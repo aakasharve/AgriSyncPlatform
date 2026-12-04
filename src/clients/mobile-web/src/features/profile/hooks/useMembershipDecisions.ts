@@ -25,6 +25,7 @@ import {
     removeMember,
     restoreMember,
     setMemberAccess,
+    setMemberMayStartExperiments,
     setMemberPlotScope,
     setMemberWorkKinds,
     suspendMember,
@@ -57,6 +58,13 @@ export interface UseMembershipDecisionsResult {
     setPlots: (userId: string, plots: PlotScopeChoice) => Promise<boolean>;
     /** pilot lane PERM - the kinds of work he may record (the whole set; the server's row is adopted). */
     setWorkKinds: (userId: string, workKinds: readonly string[]) => Promise<boolean>;
+    /** FIS (D-208) - प्रयोग on or off for this seat (DESIRED state). */
+    setMayStartExperiments: (userId: string, on: boolean) => Promise<boolean>;
+    /**
+     * FIS - what the server ACCEPTED from this screen for this person, or null: the roster row carries no such value, so before an accepted change
+     * (and after a failed one) this phone does not know it. Held only while the screen is open, as another phone may change it.
+     */
+    knownMayStartExperiments: (userId: string) => boolean | null;
     decline: (userId: string, reason?: string) => Promise<boolean>;
     suspend: (userId: string, reason?: string) => Promise<boolean>;
     restore: (userId: string) => Promise<boolean>;
@@ -77,6 +85,7 @@ export function useMembershipDecisions(
 ): UseMembershipDecisionsResult {
     const [busyUserId, setBusyUserId] = useState<string | null>(null);
     const [error, setError] = useState<MembershipDecisionError | null>(null);
+    const [startKnown, setStartKnown] = useState<Readonly<Record<string, boolean>>>({});
     const mountedRef = useRef(true);
     useEffect(() => {
         mountedRef.current = true;
@@ -116,6 +125,21 @@ export function useMembershipDecisions(
     const setWorkKinds = useCallback((userId: string, workKinds: readonly string[]) =>
         run(userId, async farm => [await setMemberWorkKinds(farm, userId, workKinds)]), [run]);
 
+    const keepStart = useCallback((userId: string, on: boolean | null) => setStartKnown(known => {
+        const next = { ...known };
+        if (on === null) delete next[`${farmId}|${userId}`]; else next[`${farmId}|${userId}`] = on;
+        return next;
+    }), [farmId]);
+
+    const setMayStartExperiments = useCallback(async (userId: string, on: boolean) => {
+        const landed = await run(userId, async farm => [await setMemberMayStartExperiments(farm, userId, on)]);
+        // a request that did not come back may or may not have landed: then the phone does not know
+        if (mountedRef.current) keepStart(userId, landed ? on : null);
+        return landed;
+    }, [keepStart, run]);
+
+    const knownMayStartExperiments = useCallback((userId: string) => startKnown[`${farmId}|${userId}`] ?? null, [farmId, startKnown]);
+
     const decline = useCallback((userId: string, reason?: string) =>
         run(userId, async farm => [await declineMember(farm, userId, reason)]), [run]);
 
@@ -125,8 +149,12 @@ export function useMembershipDecisions(
     const restore = useCallback((userId: string) =>
         run(userId, async farm => [await restoreMember(farm, userId)]), [run]);
 
-    const remove = useCallback((userId: string, reason?: string) =>
-        run(userId, async farm => [await removeMember(farm, userId, reason)]), [run]);
+    const remove = useCallback(async (userId: string, reason?: string) => {
+        const landed = await run(userId, async farm => [await removeMember(farm, userId, reason)]);
+        // a person let in again gets a new seat
+        if (landed && mountedRef.current) keepStart(userId, null);
+        return landed;
+    }, [keepStart, run]);
 
     const changePreset = useCallback((row: LabourPermission, preset: ApprovePreset) =>
         run(row.userId, async farm => [await setMemberAccess(farm, row.userId, presetAccessBody(preset))]),
@@ -134,5 +162,8 @@ export function useMembershipDecisions(
 
     const dismissError = useCallback(() => setError(null), []);
 
-    return { busyUserId, error, approve, setPlots, setWorkKinds, decline, suspend, restore, remove, changePreset, dismissError };
+    return {
+        busyUserId, error, approve, setPlots, setWorkKinds, setMayStartExperiments, knownMayStartExperiments, decline, suspend, restore, remove, changePreset,
+        dismissError,
+    };
 }

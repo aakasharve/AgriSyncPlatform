@@ -7,21 +7,24 @@
 // Before the create, the deck row is kept under a locally minted key; at the create it moves to the experiment's own id and keeps the `versionId`
 // minted by `createExperiment`, so confirm queues ONE mutation however often it is pressed. Each answer gets its own answerId (`saveAnswer`).
 // Offline, or Sathi unavailable: the fixed bank's `general` questions; the draft waits (`fisPendingAi` kind 'draft') and shows the pending line.
+// A spoken idea that cannot be heard now is never turned away (P9): its clip is kept (`fisPendingAi` kind 'idea') with the row at 'pending', nothing is
+// created, and once `runFisPending` has heard it the deck goes on from think1 (the questions and the match check, with him there).
+// Turning the reminder switch on asks the phone's permission there and then (R1); confirm with it on asks too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { FisDraftRow, FisPendingAiRow } from '../../../infrastructure/storage/experimentRows';
 import type { AudioData } from '../../../domain/types/farm.types';
-import {
-    FisQuestion, type FisAnswerType, type FisDraftType, type FisQuestionType,
-} from '../../../../../../../sync-contract/schemas/payloads/_fis.zod';
+import type { FisAnswerType, FisDraftType, FisQuestionType } from '../../../../../../../sync-contract/schemas/payloads/_fis.zod';
 import type {
     FisDraftRequestType, FisDraftResponseType, FisQuestionsRequestType, FisQuestionsResponseType,
 } from '../../../../../../../sync-contract/schemas/fis-api.zod';
-import bankJson from '../../../../../../../sync-contract/schemas/fis-question-bank.json';
-import { addObservation, confirmExperiment, createExperiment, mintFisId, saveAnswer } from '../data/experimentCommands';
+import { addObservation, confirmExperiment, createExperiment, keepIdeaForSathi, mintFisId, saveAnswer, setAsideWaitingIdea } from '../data/experimentCommands';
 import { getLocalExperiment, getLocalExperiments, localToday } from '../data/experimentsLocal';
+import { FIS_IDEA_HEARD_EVENT } from '../data/fisPendingWorker';
 import { applyFills, nextUnanswered } from '../model/answerFills';
 import { dayIndex } from '../model/experimentModel';
+import { addPlanItem as withPlanItem, removePlanItem as withoutPlanItem } from '../model/planEdit';
+import { bankQuestions, localiseBankQuestions } from '../model/questionBank';
 import type { MatchChoice } from './MatchCard';
 
 export type CreationStage = 'idea' | 'think1' | 'match' | 'q' | 'think2' | 'review' | 'pending';
@@ -75,14 +78,9 @@ const IDEA_MAX = 2000;
 const ANSWER_MAX = 600;
 const nowIso = (): string => new Date().toISOString();
 
-function bankGeneral(): FisQuestionType[] {
-    try {
-        // each item through the contract's own schema (the contract carries its own zod)
-        const general = (bankJson as { types: Record<string, unknown> }).types.general;
-        return (Array.isArray(general) ? general : []).slice(0, 7).map(q => FisQuestion.parse(q));
-    } catch {
-        return [];
-    }
+/** A spoken idea kept for later: nothing is created and nothing is asked before his words are heard. */
+export function ideaWaiting(row: Pick<CreationRow, 'stage' | 'created' | 'questions'>): boolean {
+    return row.stage === 'pending' && !row.created && row.questions.length === 0;
 }
 
 /** The questions he will be asked (an auto-filled one is skipped). */
@@ -127,12 +125,14 @@ export interface CreationApiOut {
     answerAudio(key: string, audio: AudioData): void;
     edit(key: string): void;
     shiftDay(planItemId: string, delta: number): void;
+    addPlanItem(): void;
+    removePlanItem(planItemId: string): void;
     setReminders(on: boolean): void;
     confirm(): Promise<string | null>;
     scrollTo(cardId: string): void;
 }
 
-export function useCreation(place: CreationPlace, deps: CreationDeps, words: { voiceNotHeard: string }, on: {
+export function useCreation(place: CreationPlace, deps: CreationDeps, words: { voiceNotHeard: string; addedWhat: string; addedHow: string }, on: {
     onOpenExisting: (experimentId: string) => void;
     reducedMotion: boolean;
 }): CreationApiOut {
@@ -180,7 +180,7 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         const running = (await getLocalExperiments(db, { plotId: r.plotId })).filter(e => e.status === 'running');
         const matchChoices = running.map(e => ({ experimentId: e.id, title: e.version?.title ?? e.ideaText }));
         const next: CreationRow = {
-            ...r, questions: bankGeneral(), questionSource: 'bank', experimentType: 'general', match: null, matchChoices,
+            ...r, questions: bankQuestions('general', depsRef.current.language), questionSource: 'bank', experimentType: 'general', match: null, matchChoices,
             info: { typeLabel: null, understood: null, known: [], promptVersion: null, promptHash: null },
             stage: matchChoices.length > 0 ? 'match' : 'q',
         };
@@ -206,7 +206,9 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
             matchChoices = [{ experimentId: res.match.experimentId, title: e?.version?.title ?? e?.ideaText ?? '' }];
         }
         const next: CreationRow = {
-            ...(rowRef.current ?? r), questions: res.questions, questionSource: res.source, experimentType: res.experimentType, match: res.match, matchChoices,
+            ...(rowRef.current ?? r), questionSource: res.source, experimentType: res.experimentType, match: res.match, matchChoices,
+            // the server's bank holds Marathi only: its bank questions are shown in his language
+            questions: res.source === 'bank' ? localiseBankQuestions(res.questions, res.experimentType, d.language) : res.questions,
             info: {
                 typeLabel: res.typeLabel, understood: res.understood, known: res.known,
                 promptVersion: res.promptVersion ?? null, promptHash: res.promptHash ?? null,
@@ -216,6 +218,36 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         await save(next);
         if (next.stage === 'match') setGoTo('match'); else { setGoTo('got'); later(() => goToActive(next), 1400); }
     }, [db, goToActive, later, offlineQuestions, save]);
+
+    // ---- a spoken idea kept for later -------------------------------------------------------------------------------------------------------------
+    const keepIdeaForLater = useCallback(async (audio: AudioData) => {
+        const r = rowRef.current;
+        if (!r || r.stage !== 'idea') return;
+        const next: CreationRow = { ...r, ideaText: '', ideaMode: 'voice', stage: 'pending', updatedAt: nowIso() };
+        // his clip is stored first; only then does the card say Sathi will understand it later
+        await write(() => keepIdeaForSathi(db, next, { audio: audio.blob, recordedAtUtc: audio.recordedAtUtc ?? nowIso(), language: depsRef.current.language }));
+        rowRef.current = next;
+        if (alive.current) { setNotice(null); setRow(next); setGoTo('pending'); }
+    }, [db, write]);
+
+    /** A kept idea whose words have since been heard goes on to the questions. */
+    const askIfHeard = useCallback(async () => {
+        const waiting = rowRef.current;
+        if (!waiting || !ideaWaiting(waiting)) return;
+        const stored = await db.fisDrafts.get(waiting.experimentId);
+        const r = rowRef.current;
+        if (!stored || !r || !ideaWaiting(r) || r.experimentId !== stored.experimentId || stored.ideaText.trim().length === 0) return;
+        const next: CreationRow = { ...r, ideaText: stored.ideaText, ideaMode: 'voice', stage: 'think1' };
+        void save(next);
+        setGoTo('t1');
+        void askQuestions(next);
+    }, [askQuestions, db, save]);
+
+    useEffect(() => {
+        const onHeard = () => { void askIfHeard(); };
+        window.addEventListener(FIS_IDEA_HEARD_EVENT, onHeard);
+        return () => window.removeEventListener(FIS_IDEA_HEARD_EVENT, onHeard);
+    }, [askIfHeard]);
 
     // ---- the draft ------------------------------------------------------------------------------------------------------------------------------
     const pendingDraft = useCallback(async (r: CreationRow) => {
@@ -270,10 +302,12 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
             if (!mine) { const r = freshRow(place); rowRef.current = r; setRow(r); setGoTo('idea'); return; }
             let r: CreationRow = mine;
             if (r.stage === 'pending' && r.draft) r = { ...r, stage: 'review' };
+            if (r.questionSource === 'bank') r = { ...r, questions: localiseBankQuestions(r.questions, r.experimentType, depsRef.current.language) };
             rowRef.current = r;
             setRow(r);
             if (r.stage === 'think1') void askQuestions(r);
             else if (r.stage === 'think2') void askDraft(r);
+            else if (ideaWaiting(r)) { setGoTo('pending'); void askIfHeard(); }
             else if (r.stage === 'q') goToActive(r);
             else setGoTo(r.stage === 'review' ? 'r-title' : r.stage === 'match' ? 'match' : r.stage === 'pending' ? 'pending' : 'idea');
         })();
@@ -309,18 +343,25 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
 
     const ideaAudio = useCallback((audio: AudioData) => {
         setBusy(true);
-        void depsRef.current.transcribe(audio, place.farmId).catch(() => null).then(text => {
-            setBusy(false);
-            if (text && text.trim()) startIdea(text.trim(), 'voice'); else setNotice(words.voiceNotHeard);
-        });
-    }, [place.farmId, startIdea, words.voiceNotHeard]);
+        const d = depsRef.current;
+        const hearing = d.isOnline() ? d.transcribe(audio, place.farmId).catch(() => null) : Promise.resolve(null);
+        void hearing
+            .then(async text => {
+                if (text && text.trim()) startIdea(text.trim(), 'voice'); else await keepIdeaForLater(audio);
+            })
+            // only when the clip could not even be stored: nothing is claimed
+            .catch(() => setNotice(words.voiceNotHeard))
+            .finally(() => setBusy(false));
+    }, [keepIdeaForLater, place.farmId, startIdea, words.voiceNotHeard]);
 
     const redoIdea = useCallback(() => {
         const r = rowRef.current;
         if (!r || r.created) return;
+        // saying it again replaces a clip still waiting to be heard
+        void write(() => setAsideWaitingIdea(db, r.experimentId));
         void save({ ...freshRow(place), experimentId: r.experimentId });
         setGoTo('idea');
-    }, [place, save]);
+    }, [db, place, save, write]);
 
     const joinExisting = useCallback((experimentId: string) => {
         const r = rowRef.current;
@@ -406,10 +447,21 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         void save({ ...r, draft });
     }, [save]);
 
+    const editDraft = useCallback((change: (draft: FisDraftType) => FisDraftType) => {
+        const r = rowRef.current;
+        if (!r?.draft || r.stage !== 'review' || confirming.current) return;
+        void save({ ...r, draft: change(r.draft) });
+    }, [save]);
+
+    const addPlanItem = useCallback(() => editDraft(d => withPlanItem(d, { what: words.addedWhat, how: words.addedHow })), [editDraft, words.addedHow, words.addedWhat]);
+
+    const removePlanItem = useCallback((planItemId: string) => editDraft(d => withoutPlanItem(d, planItemId)), [editDraft]);
+
     const setReminders = useCallback((v: boolean) => {
         const r = rowRef.current;
         if (!r || confirmed) return;
         void save({ ...r, remindersOn: v });
+        if (v) void depsRef.current.askReminderPermission();
     }, [confirmed, save]);
 
     const confirm = useCallback(async (): Promise<string | null> => {
@@ -428,6 +480,7 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
 
     return {
         row, busy, notice, confirmed, justAnswered, goTo,
-        startIdea, ideaAudio, redoIdea, joinExisting, chooseNew, setStartKind, answer, answerAudio, edit, shiftDay, setReminders, confirm, scrollTo,
+        startIdea, ideaAudio, redoIdea, joinExisting, chooseNew, setStartKind, answer, answerAudio, edit, shiftDay, addPlanItem, removePlanItem, setReminders,
+        confirm, scrollTo,
     };
 }

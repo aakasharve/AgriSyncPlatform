@@ -2,10 +2,13 @@
 //
 // When online, each waiting row is taken in the order it was made:
 //   1. words not yet heard: the audio is transcribed (TranscribeStreamConsumer, mr-IN / codemix, with the farm);
-//   2. an observation held as audio only gets its `experiment.observation.add` now, with the words (unreviewed, no reading);
+//   2. an observation held as audio only gets its `experiment.observation.add` now, with the words (unreviewed, no reading). It cannot be queued
+//      sooner: the server refuses a spoken observation with no words, and no mutation adds words to one later;
 //   3. `readingId` is minted and STORED on the row BEFORE the Sathi call - a restart mid-call reuses it, and the queue keeps one row per id, so one
 //      observation is structured once;
 //   4. Sathi's reading is queued as `experiment.observation.structure` - UNREVIEWED: the farmer reviews it on the experiment page (P1).
+// A spoken idea held as audio is only HEARD here: its words go into its deck row, and the creation deck asks Sathi with him there (the match check,
+// D-209a, is his decision).
 // A draft waiting for Sathi is asked for again and kept in `fisDrafts`. A failure leaves the row waiting for the next run (an AI failure never blocks:
 // the observation is already saved raw). It runs after every pull (`onExperimentsReconciled`) and when the phone comes online (`installFisPendingWorker`).
 import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
@@ -33,6 +36,17 @@ export interface FisPendingDeps {
 /** After this many failed tries a row stops being asked automatically (it stays, marked failed, never deleted). */
 export const FIS_PENDING_MAX_ATTEMPTS = 8;
 
+/**
+ * A row that is the ONLY place his words are held (see `isOnlyCopy`) is never marked failed: after the tries above it is tried again, but only
+ * once in this long.
+ */
+export const FIS_ONLY_COPY_RETRY_MS = 6 * 60 * 60 * 1000;
+
+/** Told when a waiting spoken idea has been heard, so an open creation deck can go on. */
+export const FIS_IDEA_HEARD_EVENT = 'agrisync:fis-idea-heard';
+
+const IDEA_MAX = 2000;
+
 async function transcribeWithStream(audio: Blob, recordedAtUtc: string, farmId: string, signal: AbortSignal): Promise<string | null> {
     let text: string | null = null;
     for await (const event of new TranscribeStreamConsumer().consume(audio, 'mr-IN', 'codemix', recordedAtUtc, signal, farmId)) {
@@ -44,10 +58,19 @@ async function transcribeWithStream(audio: Blob, recordedAtUtc: string, farmId: 
 
 const nowIso = (): string => new Date().toISOString();
 
-async function failOnce(db: AgriLogDatabase, row: FisPendingAiRow): Promise<void> {
+/** An idea not yet heard, or an observation not yet queued: nothing else holds what he said, and a stopped row would drop out of sight. */
+const isOnlyCopy = (row: FisPendingAiRow): boolean => (row.kind === 'idea' && row.said === null) || (row.kind === 'observation' && !row.addQueued);
+
+async function failOnce(db: AgriLogDatabase, id: number): Promise<void> {
+    const row = await db.fisPendingAi.get(id);
+    if (!row || row.status !== 'waiting') return;
     const attempts = row.attempts + 1;
-    await db.fisPendingAi.update(row.id!, { attempts, status: attempts >= FIS_PENDING_MAX_ATTEMPTS ? 'failed' : 'waiting', updatedAt: nowIso() });
+    await db.fisPendingAi.update(id, { attempts, status: attempts >= FIS_PENDING_MAX_ATTEMPTS && !isOnlyCopy(row) ? 'failed' : 'waiting', updatedAt: nowIso() });
 }
+
+/** A row past its tries (only an only-copy row can still be waiting then) rests between tries. */
+const isResting = (row: FisPendingAiRow, now: number = Date.now()): boolean =>
+    row.attempts >= FIS_PENDING_MAX_ATTEMPTS && now - Date.parse(row.updatedAt) < FIS_ONLY_COPY_RETRY_MS;
 
 async function runObservation(db: AgriLogDatabase, row: FisPendingAiRow, api: FisPendingApi, deps: Required<FisPendingDeps>): Promise<void> {
     if (!row.observationId || !row.observation) { await db.fisPendingAi.update(row.id!, { status: 'failed', updatedAt: nowIso() }); return; }
@@ -55,7 +78,7 @@ async function runObservation(db: AgriLogDatabase, row: FisPendingAiRow, api: Fi
     if (said === null) {
         if (!row.audio) { await db.fisPendingAi.update(row.id!, { status: 'failed', updatedAt: nowIso() }); return; }
         said = await deps.transcribe(row.audio, row.recordedAtUtc, row.farmId, new AbortController().signal);
-        if (said === null) { await failOnce(db, row); return; }
+        if (said === null) { await failOnce(db, row.id!); return; }
         await db.fisPendingAi.update(row.id!, { said, audio: null, updatedAt: nowIso() });
     }
     if (!row.addQueued) {
@@ -64,11 +87,12 @@ async function runObservation(db: AgriLogDatabase, row: FisPendingAiRow, api: Fi
             recordedAtUtc: row.recordedAtUtc, said, saidMode: row.saidMode, outcome: row.observation.outcome, followUp: row.observation.followUp,
             reading: null, reviewed: false, stamp: null,
         });
-        await db.fisPendingAi.update(row.id!, { addQueued: true, updatedAt: nowIso() });
+        // his words are on their way now; the tries spent hearing them do not count against the reading
+        await db.fisPendingAi.update(row.id!, { addQueued: true, attempts: 0, updatedAt: nowIso() });
     }
 
     const experiment = await getLocalExperiment(db, row.experimentId);
-    if (!experiment?.version) { await failOnce(db, row); return; }
+    if (!experiment?.version) { await failOnce(db, row.id!); return; }
 
     // minted and kept BEFORE the call: a restart reuses it
     let readingId = row.readingId;
@@ -85,7 +109,7 @@ async function runObservation(db: AgriLogDatabase, row: FisPendingAiRow, api: Fi
         followUpAnswer: followUp ? { question: followUp.question, text: followUp.answer, mode: followUp.mode } : null, language: row.language,
     });
     if (response.source !== 'sathi' || !response.reading || !response.promptVersion || !response.promptHash || !response.model) {
-        await failOnce(db, { ...row, readingId });
+        await failOnce(db, row.id!);
         return;
     }
     await structureObservation({
@@ -97,36 +121,39 @@ async function runObservation(db: AgriLogDatabase, row: FisPendingAiRow, api: Fi
 
 async function runDraft(db: AgriLogDatabase, row: FisPendingAiRow, api: FisPendingApi): Promise<void> {
     const draft = await db.fisDrafts.get(row.experimentId);
-    if (!draft || !draft.experimentType) { await failOnce(db, row); return; }
+    if (!draft || !draft.experimentType) { await failOnce(db, row.id!); return; }
     const response = await api.fisDraft({
         farmId: draft.farmId, plotId: draft.plotId, cropCycleId: draft.cropCycleId, experimentId: draft.experimentId, ideaText: draft.ideaText,
         startKind: draft.startKind, experimentType: draft.experimentType as FisDraftRequestType['experimentType'], questions: draft.questions,
         answers: draft.answers, language: row.language,
     });
-    if (response.source !== 'sathi' || !response.draft) { await failOnce(db, row); return; }
+    if (response.source !== 'sathi' || !response.draft) { await failOnce(db, row.id!); return; }
     await db.fisDrafts.update(draft.experimentId, {
         draft: response.draft, draftStamp: { promptVersion: response.promptVersion, promptHash: response.promptHash, model: response.model }, updatedAt: nowIso(),
     });
     await db.fisPendingAi.update(row.id!, { status: 'done', updatedAt: nowIso() });
 }
 
-async function runIdea(db: AgriLogDatabase, row: FisPendingAiRow, api: FisPendingApi, deps: Required<FisPendingDeps>): Promise<void> {
-    const draft = await db.fisDrafts.get(row.experimentId);
-    if (!draft) { await db.fisPendingAi.update(row.id!, { status: 'failed', updatedAt: nowIso() }); return; }
-    let ideaText = row.said ?? draft.ideaText;
-    if (!ideaText && row.audio) {
-        const heard = await deps.transcribe(row.audio, row.recordedAtUtc, row.farmId, new AbortController().signal);
-        if (heard === null) { await failOnce(db, row); return; }
-        ideaText = heard;
-        await db.fisPendingAi.update(row.id!, { said: heard, audio: null, updatedAt: nowIso() });
+/** A spoken idea kept as audio: only its words are heard here, and put in its deck row. */
+async function runIdea(db: AgriLogDatabase, row: FisPendingAiRow, deps: Required<FisPendingDeps>): Promise<void> {
+    if (!(await db.fisDrafts.get(row.experimentId)) || (row.said === null && !row.audio)) {
+        await db.fisPendingAi.update(row.id!, { status: 'failed', updatedAt: nowIso() });
+        return;
     }
-    const response = await api.fisQuestions({
-        farmId: draft.farmId, plotId: draft.plotId, cropCycleId: draft.cropCycleId, ideaText, ideaMode: draft.ideaMode, varietyHint: null, language: row.language,
+    const words = row.said ?? await deps.transcribe(row.audio!, row.recordedAtUtc, row.farmId, new AbortController().signal);
+    if (words === null) { await failOnce(db, row.id!); return; }
+    const heard = words.slice(0, IDEA_MAX);
+    const applied = await db.transaction('rw', [db.fisDrafts, db.fisPendingAi], async () => {
+        // he may have said or typed it again while this clip was being heard: then it is set aside, and nothing is overwritten
+        const waiting = await db.fisPendingAi.get(row.id!);
+        const draft = await db.fisDrafts.get(row.experimentId);
+        if (!waiting || waiting.status !== 'waiting' || !draft) return false;
+        await db.fisPendingAi.update(row.id!, { said: heard, audio: null, status: 'done', updatedAt: nowIso() });
+        if (draft.ideaText.trim().length > 0) return false;
+        await db.fisDrafts.update(row.experimentId, { ideaText: heard, ideaMode: 'voice', updatedAt: nowIso() });
+        return true;
     });
-    await db.fisDrafts.update(draft.experimentId, {
-        questions: response.questions, questionSource: response.source, experimentType: response.experimentType, updatedAt: nowIso(),
-    });
-    await db.fisPendingAi.update(row.id!, { status: 'done', updatedAt: nowIso() });
+    if (applied && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FIS_IDEA_HEARD_EVENT, { detail: { experimentId: row.experimentId } }));
 }
 
 let running: Promise<void> | null = null;
@@ -144,14 +171,13 @@ export function runFisPending(db: AgriLogDatabase, api: FisPendingApi, deps: Fis
         for (const row of rows) {
             if (!resolved.isOnline()) return;
             const fresh = await db.fisPendingAi.get(row.id!);
-            if (!fresh || fresh.status !== 'waiting') continue;
+            if (!fresh || fresh.status !== 'waiting' || isResting(fresh)) continue;
             try {
                 if (fresh.kind === 'observation') await runObservation(db, fresh, api, resolved);
                 else if (fresh.kind === 'draft') await runDraft(db, fresh, api);
-                else await runIdea(db, fresh, api, resolved);
+                else await runIdea(db, fresh, resolved);
             } catch {
-                const now = await db.fisPendingAi.get(row.id!);
-                if (now && now.status === 'waiting') await failOnce(db, now);
+                await failOnce(db, row.id!);
             }
         }
     })().catch(() => undefined).finally(() => { running = null; });

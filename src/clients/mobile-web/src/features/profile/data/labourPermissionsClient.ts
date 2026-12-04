@@ -176,6 +176,11 @@ export interface LabourPermission {
      * (`sync-contract/schemas/work-kinds.json` names). Left out when he may record every kind (every seat until the registrant limits it).
      */
     workKinds?: string[] | null;
+    /**
+     * spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग: may this person start an experiment. NO SERVER SENDS IT YET (the roster row and the
+     * pull carry no other seat's value), so absent means "this phone does not know", never "off".
+     */
+    mayStartExperiments?: boolean | null;
 }
 
 /** lane 2b — one authority on the wire: the server's name and its end (ISO UTC, null = कायम). */

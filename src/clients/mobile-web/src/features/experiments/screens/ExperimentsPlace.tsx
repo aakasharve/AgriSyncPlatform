@@ -26,6 +26,8 @@ export interface CreationDeckSlotProps {
     cropCycleId: string | null;
     onDone: (experimentId: string) => void;
     onOpenExisting: (experimentId: string) => void;
+    /** One step back, to the crop and plot pick he came from (prototype v3: the creation deck sits on top of the place pick). */
+    onBack: () => void;
 }
 
 export interface ObservationDeckSlotProps {
@@ -162,7 +164,8 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
             break;
         case 'create':
             body = CreationDeck
-                ? <CreationDeck farmId={farmId} plotId={view.plotId} cropCycleId={view.cropCycleId} onDone={openPage} onOpenExisting={openPage} />
+                ? <CreationDeck farmId={farmId} plotId={view.plotId} cropCycleId={view.cropCycleId} onDone={openPage} onOpenExisting={openPage}
+                    onBack={() => { void load().then(() => { if (alive.current) setView({ k: 'pick' }); }); }} />
                 : <div className="px-4"><PageBar title={W.place.title} onBack={() => setView({ k: 'pick' })} backLabel={backLabel} /></div>;
             break;
         case 'page': {

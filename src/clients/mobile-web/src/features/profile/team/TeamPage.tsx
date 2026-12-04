@@ -12,6 +12,7 @@
  *      reason), with बदला (the two choices, the हजेरी व पक्कं switch) / आणखी — and one honest line
  *      that every phone still receives all the farm's records, money included (until step 4a);
  *   4. the farm's named workers (no login) — the existing `FarmWorkersCard`, unchanged.
+ * FIS (D-208): with this build's experiments switch on, the registrant also sees प्रयोग per person (who may start an experiment).
  * Everything comes from the owner-tier server roster; every decision adopts the row the server
  * returns. Founder D-22 (26 Oct): only the PRIMARY owner decides about people — a co-owner sees the
  * roster but no request to answer and no choice, pause or removal. Founder D-44 §2 (spec I27): only the
@@ -38,6 +39,7 @@ import { TEAM_COPY, phonesGetNote } from './teamCopy';
 import { useFarmPlots } from './useFarmPlots';
 import { useFarmWorkers } from '../hooks/useFarmWorkers';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
+import { FEATURE_FLAGS } from '../../../app/featureFlags';
 import { InviteBuilderSheet } from '../../invitations/InviteBuilderSheet';
 import { SentInvitations } from '../../invitations/SentInvitations';
 import { useInvitedFor } from '../../invitations/useInvitedFor';
@@ -201,6 +203,11 @@ export const TeamPage: React.FC<TeamPageProps> = ({ farmId, farmCode, callerRole
                                 // plots (never the registrant, a primary owner's seat or himself; the server refuses those).
                                 const maySetKinds = decidesPeople && row.userId !== callerUserId && !row.isRegistrant && row.role !== 'PrimaryOwner'
                                     && (row.status === 'Active' || row.status === 'Suspended');
+                                // FIS (D-208) — प्रयोग, who may START an experiment: the farm's registrant's (the server refuses anyone else).
+                                // An owner or co-owner always may; for anyone else the switch shows only a value the server gave this phone.
+                                const showsStart = FEATURE_FLAGS.fisExperiments && decidesPeople
+                                    && (row.status === 'Active' || row.status === 'Suspended');
+                                const alwaysStarts = row.isRegistrant === true || row.role === 'PrimaryOwner' || row.role === 'SecondaryOwner';
                                 return (
                                     <TeamPersonCard key={row.userId} row={row} name={nameFor(row, operators)}
                                         isYou={row.userId === callerUserId} rights={rights} busy={busy(row.userId)}
@@ -233,6 +240,12 @@ export const TeamPage: React.FC<TeamPageProps> = ({ farmId, farmCode, callerRole
                                             value: row.workKinds,
                                             onSave: kinds => void decisions.setWorkKinds(row.userId, kinds),
                                         } : undefined}
+                                        experimentStart={!showsStart ? undefined : alwaysStarts ? { always: true }
+                                            : row.userId === callerUserId ? undefined : {
+                                                always: false,
+                                                value: row.mayStartExperiments ?? decisions.knownMayStartExperiments(row.userId),
+                                                onChange: on => void decisions.setMayStartExperiments(row.userId, on),
+                                            }}
                                         onChangePreset={preset => void decisions.changePreset(row, preset)}
                                         onSuspend={reason => void decisions.suspend(row.userId, reason)}
                                         onRestore={() => void decisions.restore(row.userId)}

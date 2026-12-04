@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+// spec: farmer-experiments-fis-2026-11-30 (P9 never block; D-209a) - the waiting work for what could not be heard: a spoken idea is only HEARD (the
+// match check stays his), and a clip that is the only copy of his words never stops waiting or drops out of sight.
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getDatabase, resetDatabase } from '../../../../infrastructure/storage/DexieDatabase';
+import type { FisDraftRow } from '../../../../infrastructure/storage/experimentRows';
+import type { SyncPullResponse } from '../../../../infrastructure/api/AgriSyncClient';
+import { SyncMutationName } from '../../../../infrastructure/sync/SyncMutationCatalog';
+import { reconcileExperiments } from '../../../sync/pull/reconcilers/experimentsReconciler';
+import { keepIdeaForSathi, recordObservationForSathi, setAsideWaitingIdea } from '../experimentCommands';
+import { getLocalExperiment } from '../experimentsLocal';
+import { FIS_IDEA_HEARD_EVENT, FIS_ONLY_COPY_RETRY_MS, FIS_PENDING_MAX_ATTEMPTS, runFisPending, type FisPendingApi } from '../fisPendingWorker';
+import { AT, EXP, FARM, PLOT, serverExperiment } from './fisFixtures';
+
+const IDEA = '99999999-9999-4999-8999-999999999999';
+const row = (over: Partial<FisDraftRow> = {}): FisDraftRow => ({
+    experimentId: IDEA, farmId: FARM, plotId: PLOT, cropCycleId: null, ideaText: '', ideaMode: 'voice', startKind: 'now', matchDecision: null,
+    questions: [], questionSource: null, answers: [], draft: null, draftStamp: null, experimentType: null, versionId: '', confirmedAtUtc: null,
+    updatedAt: AT, ...over,
+});
+const clip = () => ({ audio: new Blob(['voice'], { type: 'audio/webm' }), recordedAtUtc: AT, language: 'mr' as const });
+const api = (): FisPendingApi => ({ fisQuestions: vi.fn(), fisDraft: vi.fn(), fisObservation: vi.fn() });
+const online = { isOnline: () => true };
+
+beforeEach(async () => {
+    await resetDatabase();
+    const db = getDatabase();
+    await Promise.all(db.tables.map(t => t.clear()));
+});
+
+describe('a spoken idea kept as audio', () => {
+    it('is only heard: his words go into its row, the open deck is told, nothing is asked or queued', async () => {
+        const db = getDatabase();
+        await keepIdeaForSathi(db, row(), clip());
+        const told = vi.fn();
+        window.addEventListener(FIS_IDEA_HEARD_EVENT, told);
+        const sathi = api();
+        const transcribe = vi.fn().mockResolvedValue('सोयाबीन आंबवून दिलं तर');
+        await runFisPending(db, sathi, { ...online, transcribe });
+        await runFisPending(db, sathi, { ...online, transcribe });
+        window.removeEventListener(FIS_IDEA_HEARD_EVENT, told);
+        expect(transcribe).toHaveBeenCalledTimes(1);
+        expect(told).toHaveBeenCalledTimes(1);
+        expect(await db.fisDrafts.get(IDEA)).toMatchObject({ ideaText: 'सोयाबीन आंबवून दिलं तर', ideaMode: 'voice' });
+        expect((await db.fisPendingAi.toArray()).map(r => [r.status, r.said])).toEqual([['done', 'सोयाबीन आंबवून दिलं तर']]);
+        expect(sathi.fisQuestions).not.toHaveBeenCalled();
+        expect(await db.mutationQueue.count()).toBe(0);
+    });
+
+    it('never overwrites an idea he said again while the clip was being heard', async () => {
+        const db = getDatabase();
+        await keepIdeaForSathi(db, row(), clip());
+        const transcribe = vi.fn(async () => {
+            await setAsideWaitingIdea(db, IDEA);
+            await db.fisDrafts.update(IDEA, { ideaText: 'नवं सांगितलेलं' });
+            return 'जुनं';
+        });
+        await runFisPending(db, api(), { ...online, transcribe });
+        expect((await db.fisDrafts.get(IDEA))?.ideaText).toBe('नवं सांगितलेलं');
+    });
+});
+
+describe('a clip that is the only copy of his words', () => {
+    it('a voice-only observation is kept and shown, never queued with empty words, and never stops waiting', async () => {
+        const db = getDatabase();
+        await reconcileExperiments(db, { experiments: [serverExperiment()] } as unknown as SyncPullResponse);
+        const obsId = await recordObservationForSathi(db, {
+            experimentId: EXP, farmId: FARM, planItemId: 'p1', dayNumber: 0, recordedAtUtc: AT, said: null, saidMode: 'voice', outcome: null,
+            followUp: null, audio: clip().audio, language: 'mr',
+        });
+        const transcribe = vi.fn().mockResolvedValue(null);
+        for (let i = 0; i < FIS_PENDING_MAX_ATTEMPTS + 4; i += 1) await runFisPending(db, api(), { ...online, transcribe });
+
+        // after the tries it rests instead of stopping
+        expect(transcribe).toHaveBeenCalledTimes(FIS_PENDING_MAX_ATTEMPTS);
+        const [waiting] = await db.fisPendingAi.toArray();
+        expect([waiting.status, waiting.audio !== null]).toEqual(['waiting', true]);
+        expect((await getLocalExperiment(db, EXP))?.observations.map(o => [o.id, o.waitingForSathi])).toEqual([[obsId, true]]);
+        expect(await db.mutationQueue.where('mutationType').equals(SyncMutationName.ExperimentObservationAdd).count()).toBe(0);
+
+        // later it is tried again, and once heard it is queued with his words
+        await db.fisPendingAi.update(waiting.id!, { updatedAt: new Date(Date.now() - FIS_ONLY_COPY_RETRY_MS - 1000).toISOString() });
+        await runFisPending(db, { ...api(), fisObservation: vi.fn().mockRejectedValue(new Error('later')) }, { ...online, transcribe: vi.fn().mockResolvedValue('तीनशे बारा ग्रॅम') });
+        const adds = await db.mutationQueue.where('mutationType').equals(SyncMutationName.ExperimentObservationAdd).toArray();
+        expect(adds.map(r => [r.clientRequestId, (r.payload as { said: string }).said])).toEqual([[obsId, 'तीनशे बारा ग्रॅम']]);
+        expect((await db.fisPendingAi.toArray()).map(r => [r.status, r.attempts])).toEqual([['waiting', 1]]);
+    });
+
+    it('a kept idea never stops waiting either', async () => {
+        const db = getDatabase();
+        await keepIdeaForSathi(db, row(), clip());
+        for (let i = 0; i < FIS_PENDING_MAX_ATTEMPTS + 2; i += 1) await runFisPending(db, api(), { ...online, transcribe: vi.fn().mockResolvedValue(null) });
+        expect((await db.fisPendingAi.toArray()).map(r => [r.status, r.attempts])).toEqual([['waiting', FIS_PENDING_MAX_ATTEMPTS]]);
+    });
+});

@@ -195,6 +195,32 @@ export async function recordObservationForSathi(db: AgriLogDatabase, input: Reco
     return observationId;
 }
 
+/** A clip of this deck still waiting to be heard is set aside (kept, never deleted): he has said or typed his idea again. */
+export async function setAsideWaitingIdea(db: AgriLogDatabase, experimentId: string): Promise<void> {
+    const rows = await db.fisPendingAi.where('experimentId').equals(experimentId).toArray();
+    for (const r of rows) {
+        if (r.kind === 'idea' && r.status === 'waiting') await db.fisPendingAi.update(r.id!, { status: 'done', updatedAt: nowIso() });
+    }
+}
+
+/**
+ * A spoken idea that cannot be heard now (offline, or nothing came back): his clip and the deck's row are kept TOGETHER on this phone, and
+ * `runFisPending` hears it later (P9: never blocked). Nothing is queued for the server: no experiment exists before the "is this one of the
+ * running experiments?" decision (D-209a), and that needs his words.
+ */
+export async function keepIdeaForSathi(db: AgriLogDatabase, draft: FisDraftRow, clip: { audio: Blob; recordedAtUtc: string; language: 'mr' | 'en' }): Promise<void> {
+    const now = nowIso();
+    await db.transaction('rw', [db.fisDrafts, db.fisPendingAi], async () => {
+        await db.fisDrafts.put(draft);
+        await setAsideWaitingIdea(db, draft.experimentId);
+        await db.fisPendingAi.add({
+            kind: 'idea', experimentId: draft.experimentId, observationId: null, farmId: draft.farmId, status: 'waiting', createdAt: now, updatedAt: now,
+            attempts: 0, audio: clip.audio, said: null, saidMode: 'voice', recordedAtUtc: clip.recordedAtUtc, language: clip.language, readingId: null,
+            observation: null, addQueued: false,
+        });
+    });
+}
+
 /** Sathi's later reading of an observation. Always unreviewed: the farmer reviews it on the experiment page. */
 export async function structureObservation(input: {
     readingId: string;
