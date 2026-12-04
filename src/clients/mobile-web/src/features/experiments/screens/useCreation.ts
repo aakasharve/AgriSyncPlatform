@@ -1,0 +1,433 @@
+// spec: farmer-experiments-fis-2026-11-30 (Task P6) - the creation deck's state, kept in `fisDrafts` on every change so the app reopens at the same card.
+//
+// Stages: idea -> think1 (questions + the match check) -> match? -> q (one flashcard per question) -> think2 (draft) -> review | pending.
+// D-209a, one experiment per idea: `experiment.create` is queued only after "नवीन प्रयोग", after a `match: null` answer, or offline when the plot has no
+// running experiment - and only when the first answer is saved (so the start kind he picks on the summary card goes with it). "हो, त्यातच जोडा"
+// queues one `experiment.observation.add` on that experiment (his idea words, no reading, unreviewed) and creates nothing.
+// Before the create, the deck row is kept under a locally minted key; at the create it moves to the experiment's own id and keeps the `versionId`
+// minted by `createExperiment`, so confirm queues ONE mutation however often it is pressed. Each answer gets its own answerId (`saveAnswer`).
+// Offline, or Sathi unavailable: the fixed bank's `general` questions; the draft waits (`fisPendingAi` kind 'draft') and shows the pending line.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
+import type { FisDraftRow, FisPendingAiRow } from '../../../infrastructure/storage/experimentRows';
+import type { AudioData } from '../../../domain/types/farm.types';
+import {
+    FisQuestion, type FisAnswerType, type FisDraftType, type FisQuestionType,
+} from '../../../../../../../sync-contract/schemas/payloads/_fis.zod';
+import type {
+    FisDraftRequestType, FisDraftResponseType, FisQuestionsRequestType, FisQuestionsResponseType,
+} from '../../../../../../../sync-contract/schemas/fis-api.zod';
+import bankJson from '../../../../../../../sync-contract/schemas/fis-question-bank.json';
+import { addObservation, confirmExperiment, createExperiment, mintFisId, saveAnswer } from '../data/experimentCommands';
+import { getLocalExperiment, getLocalExperiments, localToday } from '../data/experimentsLocal';
+import { applyFills, nextUnanswered } from '../model/answerFills';
+import { dayIndex } from '../model/experimentModel';
+import type { MatchChoice } from './MatchCard';
+
+export type CreationStage = 'idea' | 'think1' | 'match' | 'q' | 'think2' | 'review' | 'pending';
+type ExperimentType = FisQuestionsResponseType['experimentType'];
+
+export interface CreationApi {
+    fisQuestions(request: FisQuestionsRequestType): Promise<FisQuestionsResponseType>;
+    fisDraft(request: FisDraftRequestType): Promise<FisDraftResponseType>;
+}
+
+export interface CreationDeps {
+    db: AgriLogDatabase;
+    api: CreationApi;
+    isOnline: () => boolean;
+    /** The heard words of a clip, or null when nothing was heard. */
+    transcribe: (audio: AudioData, farmId: string) => Promise<string | null>;
+    /** R1's in-flow ask (features/experiments/reminders/reminderPermission.ts). */
+    askReminderPermission: () => Promise<unknown>;
+    language: 'mr' | 'en';
+}
+
+/** What the questions answer said about the idea (the summary card). Bank questions carry no understanding. */
+export interface QuestionsInfo {
+    typeLabel: string | null;
+    understood: { change: string; expectation: string } | null;
+    known: string[];
+    promptVersion: string | null;
+    promptHash: string | null;
+}
+
+/** The deck's row in `fisDrafts`: P-a's FisDraftRow plus the deck's own place. */
+export interface CreationRow extends FisDraftRow {
+    fisDeck: 1;
+    stage: CreationStage;
+    /** true once `experiment.create` is queued (the row then sits under the experiment's id). */
+    created: boolean;
+    match: { experimentId: string; reason: string } | null;
+    matchChoices: MatchChoice[];
+    info: QuestionsInfo | null;
+    editKey: string | null;
+    remindersOn: boolean;
+}
+
+export interface CreationPlace {
+    farmId: string;
+    plotId: string;
+    cropCycleId: string | null;
+}
+
+const IDEA_MAX = 2000;
+const ANSWER_MAX = 600;
+const nowIso = (): string => new Date().toISOString();
+
+function bankGeneral(): FisQuestionType[] {
+    try {
+        // each item through the contract's own schema (the contract carries its own zod)
+        const general = (bankJson as { types: Record<string, unknown> }).types.general;
+        return (Array.isArray(general) ? general : []).slice(0, 7).map(q => FisQuestion.parse(q));
+    } catch {
+        return [];
+    }
+}
+
+/** The questions he will be asked (an auto-filled one is skipped). */
+export function askedQuestions(row: Pick<CreationRow, 'questions' | 'answers'>): FisQuestionType[] {
+    const auto = new Set(row.answers.filter(a => a.mode === 'auto').map(a => a.key));
+    return row.questions.filter(q => !auto.has(q.key));
+}
+
+/** The question on screen now: the one being changed, else the first with no answer. */
+export function activeQuestion(row: Pick<CreationRow, 'questions' | 'answers' | 'editKey'>): FisQuestionType | null {
+    if (row.editKey) return row.questions.find(q => q.key === row.editKey) ?? null;
+    return nextUnanswered(row.questions, row.answers);
+}
+
+function freshRow(place: CreationPlace): CreationRow {
+    return {
+        experimentId: mintFisId(), farmId: place.farmId, plotId: place.plotId, cropCycleId: place.cropCycleId, ideaText: '', ideaMode: 'typed',
+        startKind: 'now', matchDecision: null, questions: [], questionSource: null, answers: [], draft: null, draftStamp: null, experimentType: null,
+        versionId: '', confirmedAtUtc: null, updatedAt: nowIso(),
+        fisDeck: 1, stage: 'idea', created: false, match: null, matchChoices: [], info: null, editKey: null, remindersOn: true,
+    };
+}
+
+const isDeckRow = (r: FisDraftRow): r is CreationRow => (r as Partial<CreationRow>).fisDeck === 1;
+
+export interface CreationApiOut {
+    row: CreationRow | null;
+    busy: boolean;
+    notice: string | null;
+    confirmed: boolean;
+    /** The question key just answered (its stamp and burst play once). */
+    justAnswered: string | null;
+    /** The card to scroll to. */
+    goTo: string | null;
+    startIdea(text: string, mode: 'voice' | 'typed'): void;
+    ideaAudio(audio: AudioData): void;
+    redoIdea(): void;
+    joinExisting(experimentId: string): void;
+    chooseNew(): void;
+    setStartKind(kind: 'now' | 'started'): void;
+    answer(key: string, text: string, mode: FisAnswerType['mode']): void;
+    answerAudio(key: string, audio: AudioData): void;
+    edit(key: string): void;
+    shiftDay(planItemId: string, delta: number): void;
+    setReminders(on: boolean): void;
+    confirm(): Promise<string | null>;
+    scrollTo(cardId: string): void;
+}
+
+export function useCreation(place: CreationPlace, deps: CreationDeps, words: { voiceNotHeard: string }, on: {
+    onOpenExisting: (experimentId: string) => void;
+    reducedMotion: boolean;
+}): CreationApiOut {
+    const [row, setRow] = useState<CreationRow | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [notice, setNotice] = useState<string | null>(null);
+    const [confirmed, setConfirmed] = useState(false);
+    const [justAnswered, setJustAnswered] = useState<string | null>(null);
+    const [goTo, setGoTo] = useState<string | null>(null);
+    const rowRef = useRef<CreationRow | null>(null);
+    const chain = useRef<Promise<unknown>>(Promise.resolve());
+    const confirming = useRef(false);
+    const alive = useRef(true);
+    const depsRef = useRef(deps);
+    depsRef.current = deps;
+    const { db } = deps;
+
+    const later = useCallback((f: () => void, ms: number) => { setTimeout(() => { if (alive.current) f(); }, on.reducedMotion ? 0 : ms); }, [on.reducedMotion]);
+
+    /** Every write goes through one chain, in order (a row never comes back under a key it has left). */
+    const write = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+        const p = chain.current.then(fn, fn);
+        chain.current = p.catch(() => undefined);
+        return p;
+    }, []);
+
+    const save = useCallback((next: CreationRow): Promise<unknown> => {
+        // a change made from a row read before the create landed is moved onto the created row
+        const cur = rowRef.current;
+        const base = cur?.created && !next.created ? { ...next, experimentId: cur.experimentId, versionId: cur.versionId, created: true } : next;
+        const stamped: CreationRow = { ...base, updatedAt: nowIso() };
+        rowRef.current = stamped;
+        if (alive.current) setRow(stamped);
+        // a write of the key the row has already left is dropped (the create carried its content over)
+        return write(async () => { if (rowRef.current?.created && !stamped.created) return; await db.fisDrafts.put(stamped); });
+    }, [db, write]);
+
+    const goToActive = useCallback((r: CreationRow) => {
+        const q = activeQuestion(r);
+        if (q) setGoTo(`q-${q.key}`);
+    }, []);
+
+    // ---- the questions (with the match check) ---------------------------------------------------------------------------------------------------
+    const offlineQuestions = useCallback(async (r: CreationRow) => {
+        const running = (await getLocalExperiments(db, { plotId: r.plotId })).filter(e => e.status === 'running');
+        const matchChoices = running.map(e => ({ experimentId: e.id, title: e.version?.title ?? e.ideaText }));
+        const next: CreationRow = {
+            ...r, questions: bankGeneral(), questionSource: 'bank', experimentType: 'general', match: null, matchChoices,
+            info: { typeLabel: null, understood: null, known: [], promptVersion: null, promptHash: null },
+            stage: matchChoices.length > 0 ? 'match' : 'q',
+        };
+        await save(next);
+        if (next.stage === 'match') setGoTo('match'); else { setGoTo('got'); later(() => goToActive(next), 1400); }
+    }, [db, goToActive, later, save]);
+
+    const askQuestions = useCallback(async (r: CreationRow) => {
+        const d = depsRef.current;
+        if (!d.isOnline()) { await offlineQuestions(r); return; }
+        let res: FisQuestionsResponseType;
+        try {
+            res = await d.api.fisQuestions({
+                farmId: r.farmId, plotId: r.plotId, cropCycleId: r.cropCycleId, ideaText: r.ideaText, ideaMode: r.ideaMode, varietyHint: null, language: d.language,
+            });
+        } catch {
+            await offlineQuestions(r);
+            return;
+        }
+        let matchChoices: MatchChoice[] = [];
+        if (res.match) {
+            const e = await getLocalExperiment(db, res.match.experimentId);
+            matchChoices = [{ experimentId: res.match.experimentId, title: e?.version?.title ?? e?.ideaText ?? '' }];
+        }
+        const next: CreationRow = {
+            ...(rowRef.current ?? r), questions: res.questions, questionSource: res.source, experimentType: res.experimentType, match: res.match, matchChoices,
+            info: {
+                typeLabel: res.typeLabel, understood: res.understood, known: res.known,
+                promptVersion: res.promptVersion ?? null, promptHash: res.promptHash ?? null,
+            },
+            stage: res.match ? 'match' : 'q',
+        };
+        await save(next);
+        if (next.stage === 'match') setGoTo('match'); else { setGoTo('got'); later(() => goToActive(next), 1400); }
+    }, [db, goToActive, later, offlineQuestions, save]);
+
+    // ---- the draft ------------------------------------------------------------------------------------------------------------------------------
+    const pendingDraft = useCallback(async (r: CreationRow) => {
+        // the waiting row is stored first; only then does the card say Sathi will understand it later
+        await write(async () => {
+            const waiting = await db.fisPendingAi.where('experimentId').equals(r.experimentId).toArray();
+            if (waiting.some(w => w.kind === 'draft' && w.status === 'waiting')) return;
+            const now = nowIso();
+            const pending: FisPendingAiRow = {
+                kind: 'draft', experimentId: r.experimentId, observationId: null, farmId: r.farmId, status: 'waiting', createdAt: now, updatedAt: now,
+                attempts: 0, audio: null, said: null, saidMode: 'typed', recordedAtUtc: now, language: depsRef.current.language, readingId: null,
+                observation: null, addQueued: false,
+            };
+            await db.fisPendingAi.add(pending);
+        });
+        await save({ ...(rowRef.current ?? r), stage: 'pending' });
+        setGoTo('pending');
+    }, [db, save, write]);
+
+    const askDraft = useCallback(async (r: CreationRow) => {
+        const d = depsRef.current;
+        if (!d.isOnline()) { await pendingDraft(r); return; }
+        let res: FisDraftResponseType;
+        try {
+            res = await d.api.fisDraft({
+                farmId: r.farmId, plotId: r.plotId, cropCycleId: r.cropCycleId, experimentId: r.experimentId, ideaText: r.ideaText, startKind: r.startKind,
+                experimentType: (r.experimentType ?? 'general') as ExperimentType, questions: r.questions, answers: r.answers, language: d.language,
+            });
+        } catch {
+            await pendingDraft(r);
+            return;
+        }
+        if (res.source !== 'sathi' || !res.draft) { await pendingDraft(r); return; }
+        await save({
+            ...(rowRef.current ?? r), draft: res.draft, stage: 'review',
+            draftStamp: { promptVersion: res.promptVersion ?? null, promptHash: res.promptHash ?? null, model: res.model ?? null },
+        });
+        setGoTo('r-title');
+    }, [pendingDraft, save]);
+
+    // ---- load or resume -------------------------------------------------------------------------------------------------------------------------
+    const loaded = useRef(false);
+    useEffect(() => {
+        alive.current = true;
+        if (loaded.current) return () => { alive.current = false; };
+        loaded.current = true;
+        void (async () => {
+            const all = await db.fisDrafts.toArray();
+            const mine = all.filter(isDeckRow)
+                .filter(r => r.farmId === place.farmId && r.plotId === place.plotId && r.confirmedAtUtc === null)
+                .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+            if (!mine) { const r = freshRow(place); rowRef.current = r; setRow(r); setGoTo('idea'); return; }
+            let r: CreationRow = mine;
+            if (r.stage === 'pending' && r.draft) r = { ...r, stage: 'review' };
+            rowRef.current = r;
+            setRow(r);
+            if (r.stage === 'think1') void askQuestions(r);
+            else if (r.stage === 'think2') void askDraft(r);
+            else if (r.stage === 'q') goToActive(r);
+            else setGoTo(r.stage === 'review' ? 'r-title' : r.stage === 'match' ? 'match' : r.stage === 'pending' ? 'pending' : 'idea');
+        })();
+        return () => { alive.current = false; };
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps -- load once per mount
+
+    // ---- the create (lazy, once) ----------------------------------------------------------------------------------------------------------------
+    const ensureCreated = useCallback((): Promise<CreationRow> => write(async () => {
+        const r = rowRef.current!;
+        if (r.created) return r;
+        const experimentId = await createExperiment(db, {
+            farmId: r.farmId, plotId: r.plotId, cropCycleId: r.cropCycleId, ideaText: r.ideaText, ideaMode: r.ideaMode, startKind: r.startKind,
+        });
+        const made = await db.fisDrafts.get(experimentId);
+        const moved: CreationRow = { ...rowRef.current!, experimentId, versionId: made?.versionId ?? mintFisId(), created: true, updatedAt: nowIso() };
+        await db.fisDrafts.put(moved);
+        await db.fisDrafts.delete(r.experimentId);
+        rowRef.current = moved;
+        if (alive.current) setRow(moved);
+        return moved;
+    }), [db, write]);
+
+    // ---- actions --------------------------------------------------------------------------------------------------------------------------------
+    const startIdea = useCallback((text: string, mode: 'voice' | 'typed') => {
+        const r = rowRef.current;
+        if (!r || r.stage !== 'idea') return;
+        setNotice(null);
+        const next: CreationRow = { ...r, ideaText: text.slice(0, IDEA_MAX), ideaMode: mode, stage: 'think1' };
+        void save(next);
+        setGoTo('t1');
+        void askQuestions(next);
+    }, [askQuestions, save]);
+
+    const ideaAudio = useCallback((audio: AudioData) => {
+        setBusy(true);
+        void depsRef.current.transcribe(audio, place.farmId).catch(() => null).then(text => {
+            setBusy(false);
+            if (text && text.trim()) startIdea(text.trim(), 'voice'); else setNotice(words.voiceNotHeard);
+        });
+    }, [place.farmId, startIdea, words.voiceNotHeard]);
+
+    const redoIdea = useCallback(() => {
+        const r = rowRef.current;
+        if (!r || r.created) return;
+        void save({ ...freshRow(place), experimentId: r.experimentId });
+        setGoTo('idea');
+    }, [place, save]);
+
+    const joinExisting = useCallback((experimentId: string) => {
+        const r = rowRef.current;
+        if (!r || r.created || busy) return;
+        setBusy(true);
+        void (async () => {
+            const e = await getLocalExperiment(db, experimentId);
+            const day = e?.startDate ? Math.max(0, dayIndex(e.startDate, localToday())) : 0;
+            await addObservation({
+                experimentId, planItemId: null, dayNumber: day, recordedAtUtc: nowIso(), said: r.ideaText, saidMode: r.ideaMode, outcome: null,
+                followUp: null, reading: null, reviewed: false, stamp: null,
+            });
+            await write(() => db.fisDrafts.delete(r.experimentId));
+            if (alive.current) setBusy(false);
+            on.onOpenExisting(experimentId);
+        })();
+    }, [busy, db, on, write]);
+
+    const chooseNew = useCallback(() => {
+        const r = rowRef.current;
+        if (!r || r.stage !== 'match') return;
+        const next: CreationRow = { ...r, stage: 'q', matchDecision: r.match ? { experimentId: r.match.experimentId, accepted: false } : null };
+        void save(next);
+        setGoTo('got');
+        later(() => goToActive(next), 1400);
+    }, [goToActive, later, save]);
+
+    const setStartKind = useCallback((kind: 'now' | 'started') => {
+        const r = rowRef.current;
+        if (!r || r.created) return;
+        void save({ ...r, startKind: kind });
+    }, [save]);
+
+    const answer = useCallback((key: string, text: string, mode: FisAnswerType['mode']) => {
+        const r = rowRef.current;
+        if (!r || !['q', 'review', 'pending'].includes(r.stage)) return;
+        const question = r.questions.find(q => q.key === key);
+        if (!question) return;
+        setNotice(null);
+        const answered: FisAnswerType = { key, text: text.slice(0, ANSWER_MAX), mode };
+        // a changed answer drops the fills it made before; the new words fill again
+        const before = r.answers.filter(a => !(a.mode === 'auto' && a.fromKey === key));
+        const answers = applyFills(r.questions, before, answered);
+        const rest = { ...r, answers, editKey: null };
+        const done = nextUnanswered(r.questions, answers) === null;
+        const next: CreationRow = { ...rest, stage: done ? 'think2' : 'q', draft: done ? null : r.draft };
+        void save(next);
+        setJustAnswered(key);
+        later(() => setJustAnswered(null), 800);
+        if (done) setGoTo('t2'); else later(() => goToActive(next), 480);
+        void (async () => {
+            const created = await ensureCreated();
+            const stamp = { questionSource: (created.questionSource ?? 'bank') as 'sathi' | 'bank', promptVersion: created.info?.promptVersion ?? null, promptHash: created.info?.promptHash ?? null };
+            await saveAnswer({ experimentId: created.experimentId, question, answer: answered, ...stamp });
+            for (const filled of answers.filter(a => a.mode === 'auto' && a.fromKey === key)) {
+                const fq = created.questions.find(x => x.key === filled.key);
+                if (fq) await saveAnswer({ experimentId: created.experimentId, question: fq, answer: filled, ...stamp });
+            }
+            if (done) await askDraft(rowRef.current ?? created);
+        })();
+    }, [askDraft, ensureCreated, goToActive, later, save]);
+
+    const answerAudio = useCallback((key: string, audio: AudioData) => {
+        setBusy(true);
+        void depsRef.current.transcribe(audio, place.farmId).catch(() => null).then(text => {
+            setBusy(false);
+            if (text && text.trim()) answer(key, text.trim(), 'voice'); else setNotice(words.voiceNotHeard);
+        });
+    }, [answer, place.farmId, words.voiceNotHeard]);
+
+    const edit = useCallback((key: string) => {
+        const r = rowRef.current;
+        if (!r || !['q', 'review', 'pending'].includes(r.stage) || confirmed) return;
+        void save({ ...r, editKey: key, stage: 'q' });
+        setGoTo(`q-${key}`);
+    }, [confirmed, save]);
+
+    const shiftDay = useCallback((planItemId: string, delta: number) => {
+        const r = rowRef.current;
+        if (!r?.draft || r.stage !== 'review') return;
+        const plan = r.draft.plan.map(p => (p.id === planItemId && p.day !== null ? { ...p, day: Math.min(365, Math.max(0, p.day + delta)) } : p));
+        const draft: FisDraftType = { ...r.draft, plan };
+        void save({ ...r, draft });
+    }, [save]);
+
+    const setReminders = useCallback((v: boolean) => {
+        const r = rowRef.current;
+        if (!r || confirmed) return;
+        void save({ ...r, remindersOn: v });
+    }, [confirmed, save]);
+
+    const confirm = useCallback(async (): Promise<string | null> => {
+        const r = rowRef.current;
+        if (!r?.draft || r.stage !== 'review' || confirming.current) return null;
+        confirming.current = true;
+        await chain.current;
+        const current = rowRef.current!;
+        await confirmExperiment(db, { experimentId: current.experimentId, draft: current.draft!, startDate: localToday(), remindersOn: current.remindersOn, stamp: current.draftStamp });
+        if (current.remindersOn) { try { await depsRef.current.askReminderPermission(); } catch { /* the reminder switch stays as he set it */ } }
+        if (alive.current) setConfirmed(true);
+        return current.experimentId;
+    }, [db]);
+
+    const scrollTo = useCallback((cardId: string) => { setGoTo(null); setTimeout(() => setGoTo(cardId), 0); }, []);
+
+    return {
+        row, busy, notice, confirmed, justAnswered, goTo,
+        startIdea, ideaAudio, redoIdea, joinExisting, chooseNew, setStartKind, answer, answerAudio, edit, shiftDay, setReminders, confirm, scrollTo,
+    };
+}
