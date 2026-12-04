@@ -13,13 +13,16 @@ namespace ShramSafal.Application.UseCases.Sync.PullSyncChanges;
 /// text in a person's own words (the idea, a version's change note and said words) only where he may read that person's records
 /// (<see cref="ExperimentReadRule.MayReadRecord"/>). The versions themselves, with their dates, authors and protocol, go with the header; an
 /// experiment with no version yet (only an idea) goes only to a reader of its creator's records. After the confirm the title comes from the
-/// version, and the idea words travel only to such a reader (empty for others: the phone needs a string).
+/// version, and the idea words travel only to such a reader (empty for others: the phone needs a string). An observation fed from a work log (D-209b),
+/// and the link that names that log, go only where the log is seen today (<paramref name="visibility"/>: its audience and its place).
 /// </summary>
 internal static class PullExperiments
 {
-    internal static IReadOnlyList<ExperimentSyncDto> Of(ExperimentRows rows, IReadOnlyDictionary<Guid, FarmReadScope> scopes, Guid readerUserId)
+    internal static IReadOnlyList<ExperimentSyncDto> Of(
+        ExperimentRows rows, IReadOnlyDictionary<Guid, FarmReadScope> scopes, Guid readerUserId, RecordVisibility visibility)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(visibility);
         var answersOf = rows.Answers.ToLookup(a => a.ExperimentId);
         var observationsOf = rows.Observations.ToLookup(o => o.ExperimentId);
         var readingOf = rows.Readings.GroupBy(r => r.ObservationId).ToDictionary(g => g.Key, g => g.First());
@@ -47,7 +50,7 @@ internal static class PullExperiments
             }
 
             var observations = observationsOf[e.Id]
-                .Where(o => (Guid)o.FarmId == farmGuid && o.PlotId == e.PlotId && MayRead(o.ByUserId))
+                .Where(o => (Guid)o.FarmId == farmGuid && o.PlotId == e.PlotId && MayRead(o.ByUserId) && visibility.MaySeeFedFrom(o.DailyLogId))
                 .OrderBy(o => o.RecordedAtUtc).ThenBy(o => o.Id)
                 .Select(o => Observation(o, readingOf.GetValueOrDefault(o.Id), latestReviewOf.GetValueOrDefault(o.Id)))
                 .ToList();
@@ -65,8 +68,9 @@ internal static class PullExperiments
                     ? answersOf[e.Id].Where(a => (Guid)a.FarmId == farmGuid).OrderBy(a => a.AnsweredAtUtc).ThenBy(a => a.Id).Select(Answer).ToList()
                     : null,
                 observations,
-                // A link carries no words and no numbers, only that a log was fed; it names an observation only when he may read that observation.
-                linksOf[e.Id].Where(l => (Guid)l.FarmId == farmGuid).OrderBy(l => l.CreatedAtUtc)
+                // A link carries no words and no numbers, only that a log was fed; it names an observation only when he may read that observation, and a
+                // link of a log kept from him is not sent at all (its id is found nowhere).
+                linksOf[e.Id].Where(l => (Guid)l.FarmId == farmGuid && visibility.MaySeeLog(l.DailyLogId)).OrderBy(l => l.CreatedAtUtc)
                     .Select(l => new ExperimentLogLinkSyncDto(
                         l.Id, l.DailyLogId, Word(l.FeedOutcome), l.ObservationId is { } oid && observations.Any(o => o.Id == oid) ? oid : null, l.CreatedAtUtc))
                     .ToList()));

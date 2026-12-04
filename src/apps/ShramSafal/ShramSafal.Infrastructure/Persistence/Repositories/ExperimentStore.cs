@@ -96,9 +96,9 @@ internal sealed class ExperimentStore(ShramSafalDbContext context) : IExperiment
 
         var rows = await context.ExperimentObservations.AsNoTracking()
             .Where(o => ids.Contains(o.Id))
-            .Select(o => new { o.Id, o.FarmId, o.PlotId, o.ByUserId })
+            .Select(o => new { o.Id, o.FarmId, o.PlotId, o.ByUserId, o.DailyLogId })
             .ToListAsync(ct);
-        return rows.ToDictionary(r => r.Id, r => new ExperimentObservationPlace(r.Id, (Guid)r.FarmId, r.PlotId, (Guid)r.ByUserId));
+        return rows.ToDictionary(r => r.Id, r => new ExperimentObservationPlace(r.Id, (Guid)r.FarmId, r.PlotId, (Guid)r.ByUserId, r.DailyLogId));
     }
 
     /// <summary>Adds a row unless this context already tracks it (a replayed version that came back with its experiment, or one found through the navigation).</summary>

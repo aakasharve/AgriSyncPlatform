@@ -155,7 +155,10 @@ public sealed record LabourPermissionDto(
     // spec: plr-d10 pilot lane PERM — the kinds of work this person may RECORD on this farm, in the contract's order; left out when he may record
     // every kind (every seat until the registrant limits it, and the primary owner). The team card's "काय नोंदवू शकतात" row reads it. Additive (P11).
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? WorkKinds = null);
+    IReadOnlyList<string>? WorkKinds = null,
+    // spec: farmer-experiments-fis-2026-11-30 (D-208) — is प्रयोग switched on for this seat (the team card's switch)? null on the primary owner's row,
+    // who may always start. A co-owner may start whatever it says. Additive (P11).
+    bool? MayStartExperiments = null);
 
 /// <summary>
 /// lane 2b (MU design §2, §11.1) — one authority a member holds on one farm, as the wire carries it:

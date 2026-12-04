@@ -121,6 +121,8 @@ internal static class LabourPermissionProjection
             Label: membership.Label?.ToString(),
             PersonalInvitationId: membership.Status == MembershipStatus.PendingApproval ? membership.PersonalInvitationId : null,
             // pilot lane PERM — the kinds he may record (null = every kind; the primary owner always every kind).
-            WorkKinds: isPrimary ? null : membership.AllowedWorkKinds?.ToList());
+            WorkKinds: isPrimary ? null : membership.AllowedWorkKinds?.ToList(),
+            // FIS (D-208) — the stored प्रयोग switch of this seat (nothing to say on the primary owner's).
+            MayStartExperiments: isPrimary ? null : membership.MayStartExperiments);
     }
 }

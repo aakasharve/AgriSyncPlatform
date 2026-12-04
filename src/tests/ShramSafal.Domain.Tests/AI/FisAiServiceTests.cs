@@ -334,7 +334,7 @@ public sealed class FisAiServiceTests
         result.Reading!.Measurements.Should().ContainSingle().Which.Number.Should().Be(330m);
         result.Reading.Seen.Should().Be("मणी थोडे मोठे दिसले");
         result.Stamp.PromptVersion.Should().Be("fis-logfeed-v1");
-        jobs.Jobs.Single().UserId.Should().Be(AgriSync.BuildingBlocks.Auditing.SystemActor.Worker);
+        jobs.Jobs.Single().UserId.Should().Be(Caller, "the AI-job audit row is the log operator's");
 
         var (noMeasurement, _, _) = Make(LogFeedAnswer("""
             {"relevant":true,"clauses":[{"text":"20 लिटर दिलं","role":"measured","measurement":{"label":"पाणी","value":"20 लिटर","number":20,"unit":"लिटर","part":null}}]}
@@ -432,7 +432,7 @@ public sealed class FisAiServiceTests
         [new FisCriterion("C1", "मण्यांचं वजन")], "comparative", followUp, "mr");
 
     private static FisLogFeedInput LogFeedInput(string[] notes) => new(
-        Farm, Guid.Parse("66666666-6666-6666-6666-666666666666"), Guid.NewGuid(), "सोयाबीन आणि द्राक्ष",
+        Farm, Guid.Parse("66666666-6666-6666-6666-666666666666"), Guid.NewGuid(), Caller, "सोयाबीन आणि द्राक्ष",
         [new FisCriterion("C1", "मण्यांचं वजन")],
         [new FisPlanItem("p1", 7, null, "वजन", "तोला", "ग्रॅम", ["meas"], ["C1"], false)],
         ["खत देणे"], notes, null, "mr");

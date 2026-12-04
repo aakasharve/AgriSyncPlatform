@@ -10,6 +10,7 @@ using ShramSafal.Application.Services;
 using ShramSafal.Application.UseCases.Sync.PullSyncChanges;
 using ShramSafal.Domain.Experiments;
 using ShramSafal.Domain.Farms;
+using ShramSafal.Domain.RecordPrivacy;
 using Xunit;
 
 namespace ShramSafal.Domain.Tests.Experiments;
@@ -42,6 +43,15 @@ public sealed class PullExperimentsTests
             reviewedAtRecord: false).Value!;
 
     private static FarmReadScope Scope(FarmAccess access) => FarmReadScope.Of(Farm, access, T0.AddDays(10))!;
+
+    private static IReadOnlyList<ShramSafal.Application.UseCases.Experiments.ExperimentSyncDto> Pull(
+        World world, FarmAccess access, Guid reader, params RestrictedRecord[] restricted)
+    {
+        var scopes = new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(access) };
+        return PullExperiments.Of(world.Rows, scopes, reader, RecordVisibility.For(reader, scopes, restricted));
+    }
+
+    private static readonly FarmAccess AllPlotsMukadam = new(AppRole.Mukadam, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null);
 
     private static readonly FarmAccess OwnerAccess = new(AppRole.PrimaryOwner, MembershipStatus.Active, IsRegistrant: true, StoredPermissions: null);
 
@@ -77,10 +87,10 @@ public sealed class PullExperimentsTests
     {
         var w = Build();
 
-        var owner = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(OwnerAccess) }, Owner);
+        var owner = Pull(w, OwnerAccess, Owner);
         owner.Select(e => e.Id).Should().BeEquivalentTo([w.Mine.Id, w.OnOtherPlot.Id], "another farm's experiment never travels");
 
-        var chosen = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(ChosenPlotsMukadam) }, Mukadam);
+        var chosen = Pull(w, ChosenPlotsMukadam, Mukadam);
         chosen.Select(e => e.Id).Should().Equal([w.OnOtherPlot.Id], "a chosen-plots seat reads only its plots");
     }
 
@@ -89,8 +99,7 @@ public sealed class PullExperimentsTests
     {
         var w = Build();
 
-        var dto = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(OwnRecordsMukadam) }, Mukadam)
-            .Single(e => e.Id == w.Mine.Id);
+        var dto = Pull(w, OwnRecordsMukadam, Mukadam).Single(e => e.Id == w.Mine.Id);
 
         dto.Versions.Should().ContainSingle().Which.VersionNo.Should().Be(1);
         dto.Status.Should().Be("done");
@@ -106,7 +115,7 @@ public sealed class PullExperimentsTests
     {
         var w = Build();
 
-        var dto = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(OwnerAccess) }, Owner).Single(e => e.Id == w.Mine.Id);
+        var dto = Pull(w, OwnerAccess, Owner).Single(e => e.Id == w.Mine.Id);
 
         var his = dto.Observations.Single(o => o.Id == w.MukadamsObs.Id);
         his.ByUserId.Should().Be(Mukadam);
@@ -123,7 +132,7 @@ public sealed class PullExperimentsTests
     {
         var w = Build();
 
-        var dto = PullExperiments.Of(w.Rows, new Dictionary<Guid, FarmReadScope> { [Farm] = Scope(OwnerAccess) }, Owner).Single(e => e.Id == w.Mine.Id);
+        var dto = Pull(w, OwnerAccess, Owner).Single(e => e.Id == w.Mine.Id);
 
         var fed = dto.Observations.Single(o => o.Id == w.LogObs.Id);
         fed.Source.Should().Be("work_log");
@@ -131,6 +140,23 @@ public sealed class PullExperimentsTests
         fed.ReviewedAtRecord.Should().BeFalse();
         fed.LatestReview.Should().BeNull();
         dto.LogLinks.Single().ObservationId.Should().Be(w.LogObs.Id);
+    }
+
+    [Fact]
+    public void A_work_log_observation_and_its_link_follow_that_logs_visibility()
+    {
+        var w = Build();
+        // The owner narrowed the log to "only me" after it was fed.
+        var narrowed = new RestrictedRecord(
+            RecordKinds.DailyLog, LogId, Farm, RecordAudience.OnlyMe, Owner, T0, T0.AddDays(4), new DateOnly(2026, 12, 4), Plot, null, [], []);
+
+        var mukadam = Pull(w, AllPlotsMukadam, Mukadam, narrowed).Single(e => e.Id == w.Mine.Id);
+        mukadam.Observations.Select(o => o.Id).Should().BeEquivalentTo([w.OwnersObs.Id, w.MukadamsObs.Id], "what people recorded themselves stays");
+        mukadam.LogLinks.Should().BeEmpty("a log kept from him is not even named");
+
+        var owner = Pull(w, OwnerAccess, Owner, narrowed).Single(e => e.Id == w.Mine.Id);
+        owner.Observations.Select(o => o.Id).Should().Contain(w.LogObs.Id);
+        owner.LogLinks.Should().ContainSingle();
     }
 
     [Fact]

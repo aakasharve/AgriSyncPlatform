@@ -266,7 +266,7 @@ public sealed class PullSyncChangesHandler(
                 .ToList();
         }
 
-        var attachments = (await VisibleAttachmentsAsync(query.UserId, changedAttachments, window, dailyLogById, ct))
+        var attachments = (await VisibleAttachmentsAsync(query.UserId, changedAttachments, window, dailyLogById, audience.Visibility, ct))
             .Where(audience.Visibility.MaySeeAttachment)
             .ToList();
         var financeCorrections = new List<Domain.Finance.FinanceCorrection>();
@@ -907,14 +907,15 @@ public sealed class PullSyncChangesHandler(
 
         // spec: farmer-experiments-fis-2026-11-30 (Task S5) - ONLY for a phone that asks (experiments=1). FULL on every pull, read under his user scope;
         // each experiment only where his seat covers its plot, each person's observations, answers and closing words only where he may read that person's
-        // records (ExperimentReadRule). Phase-1 style like the farm setup above: a failed read fails the pull and the phone retries (an empty list would
-        // tell it his experiments are gone). His start rule per farm (D-208) rides with it.
+        // records (ExperimentReadRule), and an observation fed from a work log only where he may see that log today. Phase-1 style like the farm setup
+        // above: a failed read fails the pull and the phone retries (an empty list would tell it his experiments are gone). His start rule per farm
+        // (D-208) rides with it.
         IReadOnlyList<UseCases.Experiments.ExperimentSyncDto>? experiments = null;
         IReadOnlyList<UseCases.Experiments.ExperimentStartSyncDto>? experimentStart = null;
         if (query.ExperimentsFormat is >= 1)
         {
             var experimentRows = await experimentStore.GetOfFarmsAsync(window.FarmIds, ct);
-            experiments = PullExperiments.Of(experimentRows, window.Scopes, query.UserId);
+            experiments = PullExperiments.Of(experimentRows, window.Scopes, query.UserId, audience.Visibility);
             experimentStart = PullExperiments.StartRules(window.FarmIds, accesses);
         }
 
@@ -1122,6 +1123,7 @@ public sealed class PullSyncChangesHandler(
         IReadOnlyList<Domain.Attachments.Attachment> attachments,
         PullReadWindow window,
         IReadOnlyDictionary<Guid, Domain.Logs.DailyLog> sentLogs,
+        RecordVisibility visibility,
         CancellationToken ct)
     {
         var missing = attachments
@@ -1152,6 +1154,7 @@ public sealed class PullSyncChangesHandler(
         return attachments
             .Where(a => AttachmentParentRule.MayRead(
                 window.ScopeOf((Guid)a.FarmId), readerUserId, a, makers.GetValueOrDefault(a.LinkedEntityId), places.GetValueOrDefault(a.LinkedEntityId)))
+            .Where(a => AttachmentParentRule.FollowsItsLog(a, places.GetValueOrDefault(a.LinkedEntityId), visibility))
             .ToList();
     }
 

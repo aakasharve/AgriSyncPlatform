@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using AgriSync.BuildingBlocks.Auditing;
 using ShramSafal.Application.Ports;
 using ShramSafal.Domain.Experiments;
 
@@ -243,8 +242,11 @@ internal sealed class FisAiService(
         string? raw;
         try
         {
+            // The audit row is the log operator's. The key carries the words, so a changed log is read again; an answer that is not a JSON object is
+            // a failed attempt, never stored as the answer, so the next try asks again.
             raw = await CallAsync(
-                "logfeed", $"{input.ExperimentId:N}:{input.DailyLogId:N}", SystemActor.Worker, input.FarmId, prompts.LogFeed, "voice", user, ct);
+                "logfeed", $"{input.ExperimentId:N}:{input.DailyLogId:N}:{Hash(user)[..16]}", input.OperatorUserId, input.FarmId, prompts.LogFeed,
+                "voice", user, ct, usable: json => FisNormaliser.ParseObject(json) is not null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -264,7 +266,8 @@ internal sealed class FisAiService(
 
     /// <summary>One audited model call; null when AI processing is off or the call failed.</summary>
     private async Task<string?> CallAsync(
-        string kind, string requestId, Guid userId, Guid farmId, FisPrompt prompt, string mode, string user, CancellationToken ct)
+        string kind, string requestId, Guid userId, Guid farmId, FisPrompt prompt, string mode, string user, CancellationToken ct,
+        Func<string?, bool>? usable = null)
     {
         var source = mode == "voice" ? ShramSafal.Domain.Common.Source.Voice : ShramSafal.Domain.Common.Source.Manual;
         var (ok, json) = await audit.RunAsync(
@@ -273,7 +276,7 @@ internal sealed class FisAiService(
             async () =>
             {
                 var (callOk, callJson, _) = await caller.CallAsync(prompt.Text, user, ct);
-                return (callOk, callJson);
+                return (callOk && (usable?.Invoke(callJson) ?? true), callJson);
             },
             ct);
         return ok ? json : null;
