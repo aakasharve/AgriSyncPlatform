@@ -23,6 +23,8 @@ export interface SpeakScreenProps {
     /** He has spoken: the waiting screen stands alone. */
     processing: boolean;
     processingNode: React.ReactNode;
+    /** The waiting screen paints its own panel edge to edge (voice flow v2, the approved screen 4): no padding round it. */
+    processingFlush?: boolean;
     /** No back while the mic listens (the recorder's own cancel is the way out), nor while he picks (the picker's own back). */
     showBack: boolean;
     onBack: () => void;
@@ -63,7 +65,7 @@ export const SpeakScreen: React.FC<SpeakScreenProps> = (p) => (
                     )}
                 </div>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-24 pt-3">
+            <div className={`min-h-0 flex-1 overflow-y-auto ${p.processing && p.processingFlush ? 'overflow-x-hidden' : 'px-3 pb-24 pt-3'}`} data-testid="speak-body">
                 {p.processing ? p.processingNode : (
                     <>
                         {p.showBand && <SpeakBandView band={p.band} />}

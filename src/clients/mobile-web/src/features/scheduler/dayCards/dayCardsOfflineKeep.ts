@@ -2,8 +2,10 @@
 // the phone right after a pull: every schedule version a plot on this phone follows, plus any version the caller names (the version an owner's message is about and the
 // checked new version a change points at). Only a version with NO copy on the phone is fetched (an open viewer refreshes a copy it has when there is signal), so a pull costs
 // nothing once the copies are there. Without this, a farmer who synced at home but never opened the Schedule tab online saw "not on the phone yet" in the field.
+// Register S10: a version the server answered "not there" is not asked again until something that could change that changes (`dayCardsNotThere`).
 import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
+import { dayCardsAnswerBasis, noteDayCardsAnswer, stillNotThere } from './dayCardsNotThere';
 import { loadDayCards, readCachedDayCards, type DayCardsFetch } from './dayCardsStore';
 
 /** Fetches and keeps the day cards of each version with no copy on this phone; returns the ids it kept. Does nothing with no signal; never throws. */
@@ -19,7 +21,10 @@ export async function keepDayCardsForOffline(versionIds: Iterable<string>, db: A
         }
         for (const id of versions) {
             if (!id || (await readCachedDayCards(id))) continue;
+            const basis = await dayCardsAnswerBasis(db, id);
+            if (stillNotThere(id, basis)) continue;
             const loaded = await loadDayCards(id, send).catch(() => null);
+            noteDayCardsAnswer(id, basis, loaded);
             if (loaded?.ok && loaded.source === 'network') kept.push(id);
         }
     } catch {

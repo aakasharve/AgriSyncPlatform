@@ -25,6 +25,7 @@ import type { DayListen } from './useDayListen';
 import { AudienceLockChip } from '../../recordAudience/AudienceRow';
 import { CheckProductsButton } from './CheckProducts';
 import { getSessionUserId } from '../../../infrastructure/storage/AuthTokenStore';
+import { ApprovalTrailChip } from '../../approval/ApprovalTrailChip';
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -67,6 +68,8 @@ export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; t
                     </button>
                 ))}
             </div>
+            {/* D-149 part 5 (register S10, PROPOSED) - who approved it, or who raised a शंका; nothing when no other person decided. */}
+            {rec.approval && <ApprovalTrailChip trail={rec.approval} testId={`${testId}-approval`} />}
             {/* lane IT5 (Task 2b) - "औषधं तपासा (N)": only for a person who holds the confirm-records authority; opens the review sheet on this record. */}
             <CheckProductsButton logs={rec.logs} testId={testId} />
             {view.legacyPartial && <LegacyNote testId={`${testId}-legacy`} />}

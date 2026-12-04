@@ -20,6 +20,7 @@ import { abandonPendingQuestionAnswer } from '../../features/logs/services/pendi
 import { readRefusedChange, type RefusedChange } from '../../features/logs/components/correction/refusedRevision';
 import { readMoneyNotFollowed } from '../../features/finance/editMoney';
 import { renderLogRecorder, renderProcessingScreen } from '../navigation/logRecorder';
+import { FEATURE_FLAGS } from '../../app/featureFlags';
 import type { AppRouterContext } from '../navigation/routeContext';
 import { useBackDismiss } from '../navigation/useBackDismiss';
 import { afterLanding, landingAfter, scopeForRequest, startDecision } from './speakFlow';
@@ -163,6 +164,7 @@ export const SpeakHost: React.FC<{
                     placeLabel={known ? placeLabelOf(ctx.logScope, ctx.crops, language, words.wholeFarm) : undefined}
                     processing={processing}
                     processingNode={renderProcessingScreen(ctx)}
+                    processingFlush={FEATURE_FLAGS.voiceFlowV2}
                     showBack={known && !recording}
                     onBack={cancel}
                     showBand={known}

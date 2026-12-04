@@ -34,6 +34,7 @@ import { noteVoiceJourney, resetVoiceJourneyForTests } from '../../../../../infr
 import { hapticFeedback } from '../../../../../shared/utils/haptics';
 import type { AgriLogResponse } from '../../../../../domain/types/log.types';
 import { RingWaitScreen, SAVED_POP_MS } from '../RingWaitScreen';
+import { VoiceLayer } from '../VoiceLayer';
 import { forgetRecordingLimitEnd, noteRecordingLimitEnded } from '../../../../voice/components/recorder/RecordingLimit';
 
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
@@ -108,10 +109,48 @@ describe('A4 — the screen after stop', () => {
 
     it('a tap closes the pop at once', () => {
         render(<RingWaitScreen />);
-        act(() => { noteVoiceJourney({ kind: 'kept', input: 'text' }); });
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'audio' }); });
         fireEvent.click(screen.getByTestId('saved-pop'));
         expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ring-wait-saved')).toHaveTextContent('जतन झालं ✓');
         expect(alive()).toHaveLength(1);
+    });
+
+    // register S8 — the approved screen 4's top right: "जतन झालं ✓", only once the recording is really on this phone
+    it('after the pop, "जतन झालं ✓" stays in the top right for as long as the wait; never before the recording is kept', () => {
+        render(<RingWaitScreen />);
+        advance(30_000);
+        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'audio' }); });
+        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();   // the pop is saying it
+        advance(SAVED_POP_MS + 10);
+        expect(screen.getByTestId('ring-wait-top')).toContainElement(screen.getByTestId('ring-wait-saved'));
+        act(() => { noteVoiceJourney({ kind: 'understood', draft: { summary: 'x' } as unknown as AgriLogResponse }); });
+        advance(10 * 60_000);
+        expect(screen.getByTestId('ring-wait-saved')).toHaveTextContent(/^जतन झालं ✓$/);
+    });
+
+    it('typed words: their "kept" comes before anything is written, so no pop, no mark, no buzz', () => {
+        render(<RingWaitScreen />);
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'text' }); });
+        expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
+        advance(SAVED_POP_MS + 10);
+        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('जतन झालं');
+        expect(success).not.toHaveBeenCalled();
+        expect(sound.play).not.toHaveBeenCalled();
+    });
+
+    it('in the voice layer the mark sits in the layer\'s top row, beside the place, where no other chip is', () => {
+        render(<VoiceLayer step="processing" flush placeLabel="द्राक्ष 1"><RingWaitScreen /></VoiceLayer>);
+        expect(screen.queryByTestId('ring-wait-top')).not.toBeInTheDocument();
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'audio' }); });
+        advance(SAVED_POP_MS + 10);
+        const mark = screen.getByTestId('ring-wait-saved');
+        expect(screen.getByTestId('voice-layer-top-right')).toContainElement(mark);
+        expect(screen.getByTestId('voice-layer-top')).toContainElement(screen.getByTestId('voice-layer-place'));
+        expect(screen.queryByTestId('voice-layer-chip')).not.toBeInTheDocument();
+        expect(screen.getByTestId('voice-layer-body').className).not.toMatch(/\bpx-4\b|\bpb-4\b/);   // the panel runs edge to edge
     });
 
     it('nothing kept yet (offline, or a failure before the save): no pop, no buzz, no sound', () => {
@@ -119,6 +158,7 @@ describe('A4 — the screen after stop', () => {
         render(<RingWaitScreen />);
         advance(60_000);
         expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();
         expect(success).not.toHaveBeenCalled();
         expect(sound.play).not.toHaveBeenCalled();
     });

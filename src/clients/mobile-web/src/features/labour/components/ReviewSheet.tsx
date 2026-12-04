@@ -45,7 +45,7 @@ import { SYNC_HONESTY_I18N_KEYS } from '../../sync/status/syncHonestyState';
 import { approvalWords, workDateIn, type ApprovalWords } from '../../approval/approvalWords';
 import { approvalReadTicket, rememberSeen, seenFactsOf, forgetSeen, type ApprovalConflict } from '../../approval/approvalQueue';
 import { enqueueVerificationSteps, sendVerification, triggerSyncBestEffort } from './reviewSend';
-import { BulkConfirmPanel, ChangedNotice, ConfirmOverlay, DisputeReasonPanel, ReviewFacts, type ConfirmKind } from './ReviewCardParts';
+import { BulkConfirmPanel, ChangedNotice, ConfirmOverlay, DisputeReasonPanel, ReviewFacts, reviewPersonIn, type ConfirmKind } from './ReviewCardParts';
 // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT5, Task 2b) - the card's "औषधं" block; checking is optional and never gates मंजूर.
 import ReviewProducts from './ReviewProducts';
 import { productsLeftToCheck } from './reviewProductsModel';
@@ -427,9 +427,9 @@ const ReviewSheet: React.FC<Props> = ({
                                 <div className={`relative rounded-2xl border bg-white p-3.5 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md ${isSelected ? 'border-emerald-500 ring-2 ring-emerald-200' : 'border-stone-200'}`}>
                                     {changed && <ChangedNotice item={it} seen={seenFactsOf(it.id, farmId)} words={words} language={language} />}
                                     <div className="flex items-center gap-3">
-                                        <Avatar tone={it.tone} initial={it.initial} size="sm" />
+                                        <Avatar tone={it.tone} initial={reviewPersonIn(it, words).initial} size="sm" />
                                         <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-2 text-[20px] font-bold text-stone-800">{it.who}</div>
+                                            <div className="flex items-center gap-2 text-[20px] font-bold text-stone-800">{reviewPersonIn(it, words).who}</div>
                                             <div className="truncate text-[16px] text-stone-500">{workDateIn(it.detail, language)}</div>
                                         </div>
                                         {canSelect && (
@@ -446,7 +446,7 @@ const ReviewSheet: React.FC<Props> = ({
                                     )}
                                     {mayApprove && it.hasRecording && farmId && <OriginalVoiceButton dailyLogId={it.id} farmId={farmId} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))} />}
                                     {/* lane IT5 (Task 2b) - the products of this record, only when the server sent them to this reader. */}
-                                    <ReviewProducts item={it} words={words} language={language} history={history} farmId={farmId} canCheck={mayApprove} ownName={ownName} />
+                                    <ReviewProducts item={reviewPersonIn(it, words)} words={words} language={language} history={history} farmId={farmId} canCheck={mayApprove} ownName={ownName} />
                                     {disputeFor !== it.id && (
                                         <div className="mt-3 flex gap-3">
                                             {mayApprove && <button type="button" data-testid={`review-approve-${it.id}`} disabled={!!kind} onClick={() => approve(it.id)} className="flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 py-3.5 text-[19px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"><Check size={24} strokeWidth={2.6} /> {words.approve}</button>}

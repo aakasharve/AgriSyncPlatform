@@ -17,6 +17,9 @@
  * going round the parts. There is no score, count, lit part, lock or celebration, and no timer ends it (P4): it runs until the
  * caller destroys it. The core is drawn as the approved screen 4 draws it (result-v12-final, `.bz-core`): the word "समजलं" with
  * its count still empty - no number until the real answer.
+ *
+ * Register S8 (4 Dec 2026): waiting is drawn at the approved screen 4's own sizes (`WAIT_SHAPE`, `WAIT_BRAIN`), with no card of its own
+ * (the screen's panel shows through), and the brain stays the pale one: colour comes only when a part has been understood.
  */
 import { ICONS, type IconName } from './icons';
 import { defaultMessage, digits, type MessageFn, type Numerals } from './messages';
@@ -48,9 +51,17 @@ export interface CineOptions {
 export interface CineHandle { ready: Promise<void>; play(): void; seek(ms: number): void; readonly duration: number; setSound(on: boolean): void; destroy(): void }
 
 // ---------------------------------------------------------------- scene constants (logical px; canvas scales to the container)
-const LW = 440, LH = 600;                        // scene box; the frosted card sits below it in the DOM
+const LW = 440;                                   // scene box width; its height is the shape's (the frosted card sits below it in the DOM)
 const SCX = 220, SCY = 292;                       // screen centre of the ring
-const RX = 1.95, RY = 2.5, ORB = 0.36, RING = 1, RING_W = 0.17, GAP = 0.09, CORE = 0.76;
+const RING = 1, GAP = 0.09;
+/** The scene's proportions. World units, except LH (box height), SY (the ring's centre moved down) and LABEL (name size) in logical px. */
+interface Shape { LH: number; SY: number; RX: number; RY: number; ORB: number; RING_W: number; CORE: number; LABEL: number; WORD: number; WORD_Y: number }
+const RESULT_SHAPE: Shape = { LH: 600, SY: 0, RX: 1.95, RY: 2.5, ORB: 0.36, RING_W: 0.17, CORE: 0.76, LABEL: 13, WORD: 0.27, WORD_Y: -0.24 };
+// Register S8 - the approved screen 4 as drawn 360 wide (result-v12-final, `.bz-*`): a 482 px view with the ring's centre at 244; a
+// 60 px ring on a 12 px band; the parts on a 130 x 160 ellipse, 50 px discs, 11.5 px names; a 98 px core with a 16 px "समजलं".
+const WAIT_SHAPE: Shape = { LH: 589, SY: 6, RX: 2.2, RY: 2.73, ORB: 0.423, RING_W: 0.203, CORE: 0.83, LABEL: 14, WORD: 0.327, WORD_Y: -0.2 };
+// ... and its brain: 118 px wide while alone, then 64 px wide, 101 px above the ring's centre (aloneW logical; the others world).
+const WAIT_BRAIN = { aloneW: 144, hoverW: 1.08, hoverUp: 1.72 };
 const GROUND_Y = 3.35;
 const BUILD = 1500;                              // the brain is alone on the panel until here, then the world builds round it
 const BURST_Y = -1.6;                            // world height of the hovering brain: the celebration bursts from here
@@ -58,7 +69,6 @@ const WAIT_BUILT_MS = 4600;                      // waiting: by here the whole s
 const WAIT_CHASE_FROM_MS = BUILD + 1000;         // waiting: the quiet light starts once the parts have risen
 export const WAIT_CHASE_STEP_MS = 700;           // waiting: one part about every 0.7 s (the calm pace of the 28 Nov ring)
 const WAIT_LIGHT: [number, number, number] = [240, 190, 90];   // the chase's own warm light: never a "told" colour
-const WAIT_BRAIN_SCALE = 1.3;                    // waiting: the brain is the whole point of the screen, drawn a size up
 const TONE_RGB: Record<Tone, [number, number, number]> = { g: [30, 158, 90], b: [45, 127, 249], o: [240, 138, 36] };
 const EMBER: [number, number, number] = [229, 72, 77];
 const rgba = (c: [number, number, number], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
@@ -101,6 +111,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   const high = opts.quality === 'high' || (opts.quality === 'auto' && !((nav.deviceMemory ?? 4) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 4));
   const N = data.nodes.length, total = data.total;
   const waiting = opts.waiting === true;
+  const { LH, SY, RX, RY, ORB, RING_W, CORE, LABEL, WORD, WORD_Y } = waiting ? WAIT_SHAPE : RESULT_SHAPE;
   const planned = plan(data.nodes, waiting ? 0 : data.score, total, opts.ringMode, CINEMATIC_PACING);
   // Waiting for the real answer: nothing is counted, lit, marked or locked - the lock never comes.
   const P: Plan = waiting
@@ -114,6 +125,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   // ---- DOM: canvas scene + frosted card + hint + a hidden live summary for screen readers
   container.innerHTML = '';
   container.classList.add('ssc');
+  if (waiting) container.classList.add('ssc-waiting');
   const scene = document.createElement('div'); scene.className = 'ssc-scene'; container.appendChild(scene);
   const cv = document.createElement('canvas'); cv.className = 'ssc-canvas'; scene.appendChild(cv);
   const ctx = cv.getContext('2d')!;
@@ -156,7 +168,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     : Promise.resolve();
   const ready = Promise.all([
     ...data.nodes.map((n) => { const k = iconKey(n); return bake(n.id, k ? ICONS[k] : n.icon && n.icon.trim().startsWith('<svg') ? n.icon : ICONS.work, 128, 128); }),
-    bake('__brainE', BRAIN_EMPTY, 480, 416), bake('__brainF', BRAIN_FULL, 480, 416), bake('__cross', ICONS.cross, 96, 96),
+    bake('__brainE', BRAIN_EMPTY, 480, 416), waiting ? Promise.resolve() : bake('__brainF', BRAIN_FULL, 480, 416), bake('__cross', ICONS.cross, 96, 96),
     Promise.race([fontsLoad, new Promise<void>((r) => window.setTimeout(r, 700))]),   // never hold the first paint on a slow font
   ]).then(() => undefined);
   const bokehSprite = sprite(128, [[0, 'rgba(255,255,255,.9)'], [0.35, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']]);
@@ -199,7 +211,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       const k = prog(t, st.t + 80 + st.spinDur * 0.9, 260); if (k > 0 && k < 1) { const a = (1 - k) * 2.2 * scale; sx += Math.sin(k * 40 + i) * a; sy += Math.cos(k * 33 + i) * a; }
     });
     const kl = prog(t, P.lock, 520); if (kl > 0 && kl < 1) { const a = (1 - kl) * 5 * scale; sx += Math.sin(kl * 50) * a; sy += Math.cos(kl * 41) * a; }
-    return { pitch, yaw, dist, f: 700, px: 0, py: mix(0.55, 0, intro) + noise(t, 4.1) * 0.01, sx: sx / scale, sy: sy / scale };
+    return { pitch, yaw, dist, f: 700, px: 0, py: mix(0.55, 0, intro) + noise(t, 4.1) * 0.01, sx: sx / scale, sy: sy / scale + SY };
   }
 
   // ---- the brain's place and size over time: alone in the middle → above the ring (between it and the top orb) →
@@ -209,11 +221,13 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     const cam = camera(tt), cp = project(0, 0, 0, cam), cr = CORE * cp.k * mix(0.6, 1, ease.outBack(prog(tt, BUILD + 500, 700)));
     const ringTop = project(0, -(RING + RING_W / 2), 0, cam).y, orbBot = project(0, -(RY - ORB * 1.05), 0, cam).y;
     // sized to the gap with room for its growth, so at full power it still clears the top orb and the ring
-    const gapH = Math.max(cr * 0.7, (ringTop - orbBot - cr * 0.18) / 1.1), hoverW = gapH * BRAIN_W / BRAIN_H, hoverY = (ringTop + orbBot) / 2;
+    const gapH = Math.max(cr * 0.7, (ringTop - orbBot - cr * 0.18) / 1.1);
+    const hoverW = waiting ? WAIT_BRAIN.hoverW * cp.k : gapH * BRAIN_W / BRAIN_H;
+    const hoverY = waiting ? cp.y - WAIT_BRAIN.hoverUp * cp.k : (ringTop + orbBot) / 2;
     const lift = ease.inOutCubic(prog(tt, BUILD + 150, 1150)), home = ease.inOutCubic(prog(tt, BRAIN_HOME, 1000));
     const homeY = cp.y - cr * 0.5, homeW = cr * 0.8;
     const x = mix(mix(SCX, cp.x, lift), cp.x, home), y = mix(mix(SCY - 6, hoverY, lift), homeY, home);
-    const w = mix(mix(92, hoverW, lift), homeW, home);   // on the panel from the very first frame, never popped in
+    const w = mix(mix(waiting ? WAIT_BRAIN.aloneW : 92, hoverW, lift), homeW, home);   // on the panel from the very first frame, never popped in
     return { x, y, w, lift, home, homeY, homeW, cx: cp.x, cy: cp.y, cr };
   }
 
@@ -250,13 +264,16 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     gx.clearRect(0, 0, LW, LH);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.setLineDash([]);
 
-    // background: the app's light panel, warming a touch as the score locks
-    const lift = ease.outCubic(prog(t, P.lock, 1400));
-    const bg = ctx.createRadialGradient(SCX, SCY - 30, 20, SCX, SCY, 520);
-    bg.addColorStop(0, '#FFFFFF');
-    bg.addColorStop(0.6, `rgb(${Math.round(mix(246, 244, lift))},${Math.round(mix(250, 251, lift))},${Math.round(mix(246, 240, lift))})`);
-    bg.addColorStop(1, '#E9F3EA');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, LW, LH);
+    // background: the app's light panel, warming a touch as the score locks (waiting: clear - the screen's own panel shows through)
+    if (waiting) ctx.clearRect(0, 0, LW, LH);
+    else {
+      const lift = ease.outCubic(prog(t, P.lock, 1400));
+      const bg = ctx.createRadialGradient(SCX, SCY - 30, 20, SCX, SCY, 520);
+      bg.addColorStop(0, '#FFFFFF');
+      bg.addColorStop(0.6, `rgb(${Math.round(mix(246, 244, lift))},${Math.round(mix(250, 251, lift))},${Math.round(mix(246, 240, lift))})`);
+      bg.addColorStop(1, '#E9F3EA');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, LW, LH);
+    }
     const fadeIn = prog(t, BUILD - 200, 900);
 
     // ground: crop rows receding into fog
@@ -433,7 +450,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         if (bp > 0 && cx) { const bs = rad * 0.42 * bp; ctx.drawImage(cx, p.x + rad * 0.62 - bs, p.y + rad * 0.62 - bs, bs * 2, bs * 2); }
       }
       // label
-      const lines = nd.label.split(/<br\s*\/?>/), fs = 13 * Math.min(1.2, p.k / 72);
+      const lines = nd.label.split(/<br\s*\/?>/), fs = LABEL * Math.min(1.2, p.k / 72);
       ctx.font = `600 ${fs.toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const up = Math.sin(ang) < -0.55, lh = fs * 1.25;
       const y0 = up ? p.y - rad - 8 - (lines.length - 0.5) * lh : p.y + rad + 8 + lh * 0.5;
@@ -459,8 +476,8 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(cp.x, cp.y, cr, cr * Math.cos(c.pitch) * 0.98 + cr * 0.02, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       ctx.strokeStyle = `rgba(43,182,115,${(0.18 + energy * 0.3).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
       glowDot(cp.x, cp.y, cr * 1.1, [40, 214, 160], 0.07 + energy * 0.16);
-      ctx.font = `800 ${(cr * 0.27).toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#1E7F4F'; ctx.fillText(opts.coreWord ?? 'समजलं', cp.x, cp.y + cr * mix(-0.24, 0.12, home));
+      ctx.font = `800 ${(cr * WORD).toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#1E7F4F'; ctx.fillText(opts.coreWord ?? 'समजलं', cp.x, cp.y + cr * mix(WORD_Y, 0.12, home));
       if (!waiting) drawDrum(cp.x, cp.y + cr * mix(0.24, 0.52, home), cr * mix(0.5, 0.42, home), t);   // waiting: the count is empty
       ctx.globalAlpha = 1;
     }
@@ -533,16 +550,18 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.45;
       ctx.drawImage(glow, 0, 0, cv.width, cv.height); ctx.restore();
     }
-    // vignette
+    // the card's vignette and white edges; waiting has no card, so nothing frames it
     ctx.setTransform(S, 0, 0, S, 0, 0);
-    const vg = ctx.createRadialGradient(SCX, SCY, 170, SCX, SCY, 470);
-    vg.addColorStop(0, 'rgba(20,60,35,0)'); vg.addColorStop(1, 'rgba(20,60,35,.05)');
-    ctx.fillStyle = vg; ctx.fillRect(0, 0, LW, LH);
-    // edges melt into the white panel (no seam with the card area below)
-    const eb = ctx.createLinearGradient(0, LH - 80, 0, LH); eb.addColorStop(0, 'rgba(255,255,255,0)'); eb.addColorStop(1, '#FFFFFF');
-    ctx.fillStyle = eb; ctx.fillRect(0, LH - 80, LW, 80);
-    const et = ctx.createLinearGradient(0, 0, 0, 36); et.addColorStop(0, '#FFFFFF'); et.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = et; ctx.fillRect(0, 0, LW, 36);
+    if (!waiting) {
+      const vg = ctx.createRadialGradient(SCX, SCY, 170, SCX, SCY, 470);
+      vg.addColorStop(0, 'rgba(20,60,35,0)'); vg.addColorStop(1, 'rgba(20,60,35,.05)');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, LW, LH);
+      // edges melt into the white panel (no seam with the card area below)
+      const eb = ctx.createLinearGradient(0, LH - 80, 0, LH); eb.addColorStop(0, 'rgba(255,255,255,0)'); eb.addColorStop(1, '#FFFFFF');
+      ctx.fillStyle = eb; ctx.fillRect(0, LH - 80, LW, 80);
+      const et = ctx.createLinearGradient(0, 0, 0, 36); et.addColorStop(0, '#FFFFFF'); et.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = et; ctx.fillRect(0, 0, LW, 36);
+    }
 
     // frosted card (DOM): rises after the lock, its number rolls down to what is left to tell
     const ck = ease.outCubic(prog(t, P.card + 200, 800));
@@ -571,7 +590,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     // every told item streams in and adds power – it fills, its aura and heartbeat grow, orbits of energy appear,
     // it crackles; at the lock it charges, fires the celebration and settles into the centre of the ring.
     function drawBrain(bp: BrainPose) {
-      const eF = imgs.get('__brainE'), fF = imgs.get('__brainF'); if (!eF || !fF) return;
+      const eF = imgs.get('__brainE'), fF = imgs.get('__brainF'); if (!eF || (!fF && !waiting)) return;   // waiting: the pale brain only
       const up = 1 - bp.home;
       let power = 0;
       P.steps.forEach((st) => { power += ease.outCubic(prog(t, st.t + 80 + st.spinDur * 0.5, 520)); });
@@ -585,7 +604,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       let beatPh = t / 560;                                                                        // a heartbeat that quickens
       P.steps.forEach((st) => { beatPh += (1 / 240 - 1 / 560) * rampArea(t, st.t + 80 + st.spinDur * 0.5, 520) / Math.max(1, total); });
       const beat = Math.sin(beatPh) * 0.022 * (0.35 + power) * up;
-      const grow = (1 + 0.12 * power * up + gulp + blast + ch * 0.13 + beat) * (waiting ? WAIT_BRAIN_SCALE : 1);
+      const grow = 1 + 0.12 * power * up + gulp + blast + ch * 0.13 + beat;
       const bw = bp.w * grow * (1 + squash * 0.12), bh = bp.w * grow * (1 - squash * 0.1) * BRAIN_H / BRAIN_W;
       const jit = ch * 1.5;
       const bx = bp.x + Math.sin(t / 1300) * bp.w * 0.02 * up + Math.sin(t * 0.11) * jit;
@@ -594,10 +613,10 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       bx_ = bx; by_ = by; cx_ = bp.cx; cy_ = bp.cy;
       // presence: faint and alone on the first frame, firmer as the world builds, more solid with every told item,
       // fully solid once it is charged and celebrating
-      const firm = waiting ? 0.95 : clamp(mix(0.4, 0.6, ease.inOutSine(prog(t, BUILD, 1400))) + power * 0.4 + ch);
+      const firm = waiting ? 1 : clamp(mix(0.4, 0.6, ease.inOutSine(prog(t, BUILD, 1400))) + power * 0.4 + ch);
       const fade = mix(firm, 1, prog(t, P.lock, 300));
-      // aura: faint at first, stronger with every told item, blazing while it charges
-      glowDot(bx, by, bw * (0.8 + 0.45 * power + 0.25 * ch), [40, 214, 160],
+      // aura: faint at first, stronger with every told item, blazing while it charges (waiting: none - the drawing's brain is plain)
+      if (!waiting) glowDot(bx, by, bw * (0.8 + 0.45 * power + 0.25 * ch), [40, 214, 160],
         fade * (0.14 + 0.45 * power + 0.05 * Math.sin(t / 600)) * (0.55 + 0.45 * up) + gulp * 2.2 + ch * 0.35 + blast * 0.9);
       if (power > 0.4 || ch > 0) glowDot(bx, by, bw * (0.6 + 0.2 * ch), [130, 190, 30], (power - 0.4) * 0.4 * up + ch * 0.25);
       // power-up: each arrival sends a ring out of the brain in the colour of what was told
@@ -615,18 +634,19 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         ctx.beginPath(); ctx.ellipse(bp.cx, bp.homeY + bp.homeW * 0.3, bp.cr * (0.3 + rp * 0.65), bp.cr * (0.3 + rp * 0.65) * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.save(); ctx.translate(bx, by); ctx.rotate(rot);
-      ctx.shadowColor = `rgba(20,82,37,${(0.14 + 0.12 * up * bp.lift).toFixed(3)})`; ctx.shadowBlur = bw * (0.08 + 0.12 * up); ctx.shadowOffsetY = bw * (0.03 + 0.1 * up * bp.lift);
+      if (!waiting) { ctx.shadowColor = `rgba(20,82,37,${(0.14 + 0.12 * up * bp.lift).toFixed(3)})`; ctx.shadowBlur = bw * (0.08 + 0.12 * up); ctx.shadowOffsetY = bw * (0.03 + 0.1 * up * bp.lift); }
       ctx.globalAlpha = fade;
       ctx.drawImage(eF, -bw / 2, -bh / 2, bw, bh);
       ctx.shadowColor = 'transparent';
-      // the faint colour it starts with; waiting, its green and blue breathe stronger (a breath, never a rising level)
-      ctx.globalAlpha = fade * (waiting ? 0.55 + 0.25 * Math.sin(t / 520) : 0.3 + 0.12 * Math.sin(t / 700) * (1 - power));
-      ctx.drawImage(fF, -bw / 2, -bh / 2, bw, bh);
+      if (fF && !waiting) {                          // the faint colour it starts with (waiting: none until something is understood)
+        ctx.globalAlpha = fade * (0.3 + 0.12 * Math.sin(t / 700) * (1 - power));
+        ctx.drawImage(fF, -bw / 2, -bh / 2, bw, bh);
+      }
       ctx.globalAlpha = fade;
       ctx.scale(bw / BRAIN_W, bh / BRAIN_H); ctx.translate(-BRAIN_W / 2, -BRAIN_H / 2);
       const lvl = mix(99, -3, power), amp = (power < 0.995 ? 1.8 : 0) + gulp * 24;
       const wave = (x: number) => lvl + Math.sin(x / 11 + t / 240) * amp + Math.sin(x / 5.3 - t / 410) * amp * 0.35;
-      if (power > 0) {                               // what has been understood so far, in full colour
+      if (power > 0 && fF) {                         // what has been understood so far, in full colour
         ctx.save(); ctx.beginPath(); ctx.moveTo(0, BRAIN_H + 2);
         for (let x = 0; x <= BRAIN_W; x += 4) ctx.lineTo(x, wave(x));
         ctx.lineTo(BRAIN_W, BRAIN_H + 2); ctx.closePath(); ctx.clip();
@@ -857,7 +877,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     destroy: () => {
       alive = false; snd.close();
       cancelAnimationFrame(raf); window.clearTimeout(hintTimer); ro?.disconnect(); cv.removeEventListener('pointerup', onTap);
-      container.innerHTML = ''; container.classList.remove('ssc');
+      container.innerHTML = ''; container.classList.remove('ssc', 'ssc-waiting');
     },
   };
   void ready.then(() => { if (alive) frame(0, null); });

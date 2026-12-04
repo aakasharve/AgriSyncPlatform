@@ -10,7 +10,7 @@
  * page flow, not floating, so they never cover the next box at 320 px. In Marathi mode a row never shows an English taluka name (Q8 open): it says
  * the village and the district only, and adds the PIN when two rows would read the same.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { searchDistricts, searchTalukas, searchVillages, type VillageHit } from '../../domain/places/placeSearch';
 import type { PlaceData } from './placeData';
 import type { PlaceValue } from './identityForm';
@@ -55,6 +55,7 @@ interface Row {
 export const PlaceBox: React.FC<PlaceBoxProps> = ({
     kind, testId, label, required, value, language, words, data, dataState, onNeedData, talukaCode, districtCode, onPick,
 }) => {
+    const inputId = useId();
     // null = the box shows the chosen value; text = he is typing and has not picked yet.
     const [query, setQuery] = useState<string | null>(null);
     const shown = query ?? placeText(value, language);
@@ -100,25 +101,26 @@ export const PlaceBox: React.FC<PlaceBoxProps> = ({
 
     return (
         <div className="mt-3" data-testid={testId}>
-            <label className="block">
-                <span className="block text-[13.5px] font-extrabold text-stone-700">
-                    {label}{required && <b className="ml-1 text-rose-600" aria-hidden="true">*</b>}
-                </span>
-                <input
-                    type="text"
-                    value={shown}
-                    autoComplete="off"
-                    maxLength={100}
-                    data-testid={`${testId}-input`}
-                    onChange={e => {
-                        const next = e.target.value;
-                        onNeedData();
-                        if (next.trim() === '') { setQuery(null); onPick(null); return; }
-                        setQuery(next);
-                    }}
-                    className="mt-1 min-h-[52px] w-full rounded-xl bg-white px-3 text-[17px] font-bold text-stone-900 outline-none ring-1 ring-stone-300 focus:ring-2 focus:ring-emerald-500"
-                />
+            {/* Register S10: a real label tied to the box by id, so every reader of the page can name it. */}
+            <label htmlFor={inputId} className="block text-[13.5px] font-extrabold text-stone-700">
+                {label}{required && <b className="ml-1 text-rose-600" aria-hidden="true">*</b>}
             </label>
+            <input
+                id={inputId}
+                type="text"
+                value={shown}
+                autoComplete="off"
+                maxLength={100}
+                aria-required={required || undefined}
+                data-testid={`${testId}-input`}
+                onChange={e => {
+                    const next = e.target.value;
+                    onNeedData();
+                    if (next.trim() === '') { setQuery(null); onPick(null); return; }
+                    setQuery(next);
+                }}
+                className="mt-1 min-h-[52px] w-full rounded-xl bg-white px-3 text-[17px] font-bold text-stone-900 outline-none ring-1 ring-stone-300 focus:ring-2 focus:ring-emerald-500"
+            />
             {value && value.kind === 'typed' && query === null && (
                 <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[12.5px] font-extrabold text-amber-800" data-testid={`${testId}-not-in-list`}>
                     {words.notInList}
