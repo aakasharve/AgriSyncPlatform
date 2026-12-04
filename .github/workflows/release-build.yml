@@ -87,6 +87,10 @@ jobs:
           VITE_DISCIPLINE_SYSTEM: "1"
           VITE_VOICE_CONTINUITY: "1"
           VITE_DAILY_LOOP: "1"
+          # spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - pilot scope (founder 28-30 Nov): the new
+          # voice flow and farmer experiments. A release happens only after he approves the test app.
+          VITE_VOICE_FLOW_V2: "1"
+          VITE_FIS_EXPERIMENTS: "1"
           VITE_TASK_CLOSE_CONFIRM: "1"
           VITE_UNLOCK_COUNTER_PAUSED: "1"
           VITE_SIMULATE_UNLOCK: "0"

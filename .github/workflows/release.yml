@@ -63,6 +63,10 @@ jobs:
           # ON for the pilot (previously held back pending his decision).
           VITE_VOICE_CONTINUITY: "1"
           VITE_DAILY_LOOP: "1"
+          # spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - pilot scope (founder 28-30 Nov): the new
+          # voice flow and farmer experiments. A release happens only after he approves the test app.
+          VITE_VOICE_FLOW_V2: "1"
+          VITE_FIS_EXPERIMENTS: "1"
           VITE_TASK_CLOSE_CONFIRM: "1"
           # Founder decision 2026-07-19 pauses the rich-day unlock counter.
           # Defaults OFF when unset — omitting it here would silently bring
