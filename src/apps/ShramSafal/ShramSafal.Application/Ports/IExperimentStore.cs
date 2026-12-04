@@ -16,8 +16,11 @@ public sealed record ExperimentRows(
     IReadOnlyList<ExperimentObservationReview> Reviews,
     IReadOnlyList<ExperimentLogLink> LogLinks);
 
-/// <summary>Where one observation lives and whose it is, so a photo or a read can be decided without loading the observation.</summary>
-public sealed record ExperimentObservationPlace(Guid ObservationId, Guid FarmId, Guid PlotId, Guid ByUserId);
+/// <summary>
+/// Where one observation lives and whose it is, so a photo or a read can be decided without loading the observation.
+/// <see cref="DailyLogId"/>: the work log it was fed from (work-log observations only), whose visibility it follows.
+/// </summary>
+public sealed record ExperimentObservationPlace(Guid ObservationId, Guid FarmId, Guid PlotId, Guid ByUserId, Guid? DailyLogId = null);
 
 /// <summary>
 /// The seven <c>ssf.experiment*</c> tables of migration <c>AddFarmerExperiments</c>. Shares the request's unit of work (nothing here saves). A port of

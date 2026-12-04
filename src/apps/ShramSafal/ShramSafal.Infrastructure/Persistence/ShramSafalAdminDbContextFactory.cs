@@ -3,6 +3,9 @@ using AgriSync.BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using ShramSafal.Domain.Audit;
+using ShramSafal.Domain.Experiments;
+using ShramSafal.Domain.Logs;
+using ShramSafal.Domain.RecordPrivacy;
 
 namespace ShramSafal.Infrastructure.Persistence;
 
@@ -75,19 +78,7 @@ public sealed class ShramSafalAdminDbContextFactory : IAdminDbContextFactory<Shr
                 "Actor user id is required when opening an admin cross-tenant DbContext.", nameof(actorUserId));
         }
 
-        var connectionString =
-            _configuration.GetConnectionString("ShramSafalDb_Migration")
-            ?? _configuration.GetConnectionString("ShramSafalDb")
-            ?? throw new InvalidOperationException(
-                "Connection string 'ShramSafalDb_Migration' (or fallback 'ShramSafalDb') is required " +
-                "for ShramSafalAdminDbContextFactory.");
-
-        // Options chain has NO TenantConnectionInterceptor attached.
-        // Commands leave without the set_config(...) prelude, so the
-        // table-owner connection bypasses RLS policy evaluation.
-        var options = new DbContextOptionsBuilder<ShramSafalDbContext>()
-            .UseNpgsql(connectionString)
-            .Options;
+        var options = PrivilegedOptions();
 
         // ── Audit BEFORE returning the privileged context ──────────────
         // Use a parallel short-lived context so the audit row is
@@ -134,4 +125,72 @@ public sealed class ShramSafalAdminDbContextFactory : IAdminDbContextFactory<Shr
         // is already torn down.
         return new ShramSafalDbContext(options);
     }
+
+    /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (D-209b; CTO decision 2026-12-04, audit noise) — THE ONE privileged read that writes no admin-audit row:
+    /// the work-log feed's poll. It can only say WHICH saved logs are owed to a running experiment (farm, account, experiment and log ids, and the log's
+    /// version stamp), oldest log first; no word, amount or personal detail leaves it, and no context is handed out. It runs every two minutes, so a row
+    /// per poll would drown the ledger; whatever is then done with a listed log opens the audited context (<see cref="CreateAsync"/>) first.
+    /// <para>Owed: a one-plot log of the whole team's audience on a Running experiment's plot, dated from the start day (and within the days an
+    /// observation can hold), made after the confirm, unchanged since <paramref name="settledBeforeUtc"/>, and not yet linked to that experiment.</para>
+    /// </summary>
+    public async Task<IReadOnlyList<ExperimentFeedDue>> ListExperimentFeedDueAsync(DateTime settledBeforeUtc, int take, CancellationToken ct)
+    {
+        await using var db = new ShramSafalDbContext(PrivilegedOptions());
+        var due = await (
+                from experiment in db.Experiments.AsNoTracking()
+                where experiment.Status == ExperimentStatus.Running && experiment.StartDate != null
+                from confirm in db.ExperimentVersions.AsNoTracking().Where(v => v.ExperimentId == experiment.Id && v.VersionNo == 1)
+                from log in db.DailyLogs.AsNoTracking().Where(l =>
+                    l.FarmId == experiment.FarmId
+                    && l.PlotId == experiment.PlotId
+                    && l.Scope == DailyLogScope.Plot
+                    && l.Audience == RecordAudience.Team
+                    && l.LogDate >= experiment.StartDate
+                    && l.LogDate <= experiment.StartDate!.Value.AddDays(ExperimentObservation.MaxDayNumber)
+                    && l.CreatedAtUtc >= confirm.CreatedAtUtc
+                    && l.ModifiedAtUtc <= settledBeforeUtc
+                    && !db.ExperimentLogLinks.Any(x => x.ExperimentId == experiment.Id && x.DailyLogId == l.Id))
+                orderby log.CreatedAtUtc, log.Id, experiment.Id
+                select new { experiment.FarmId, ExperimentId = experiment.Id, DailyLogId = log.Id, log.ContentVersion, log.ModifiedAtUtc })
+            .Take(take)
+            .ToListAsync(ct);
+        if (due.Count == 0)
+        {
+            return [];
+        }
+
+        var farmIds = due.Select(d => (Guid)d.FarmId).Distinct().ToList();
+        var accounts = await db.Farms
+            .AsNoTracking()
+            .Where(f => farmIds.Contains((Guid)f.Id))
+            .Select(f => new { FarmId = (Guid)f.Id, OwnerAccountId = (Guid)f.OwnerAccountId })
+            .ToDictionaryAsync(f => f.FarmId, f => f.OwnerAccountId, ct);
+
+        return due
+            .Where(d => accounts.ContainsKey((Guid)d.FarmId))
+            .Select(d => new ExperimentFeedDue(
+                (Guid)d.FarmId, accounts[(Guid)d.FarmId], d.ExperimentId, d.DailyLogId, d.ContentVersion, d.ModifiedAtUtc))
+            .ToList();
+    }
+
+    /// <summary>Options of the privileged connection: NO <see cref="TenantConnectionInterceptor"/> in the chain, so commands leave without the
+    /// <c>set_config(...)</c> prelude and the table-owner connection bypasses row-level security.</summary>
+    private DbContextOptions<ShramSafalDbContext> PrivilegedOptions()
+    {
+        var connectionString =
+            _configuration.GetConnectionString("ShramSafalDb_Migration")
+            ?? _configuration.GetConnectionString("ShramSafalDb")
+            ?? throw new InvalidOperationException(
+                "Connection string 'ShramSafalDb_Migration' (or fallback 'ShramSafalDb') is required " +
+                "for ShramSafalAdminDbContextFactory.");
+
+        return new DbContextOptionsBuilder<ShramSafalDbContext>()
+            .UseNpgsql(connectionString)
+            .Options;
+    }
 }
+
+/// <summary>One saved log owed to one running experiment: ids and the log's version stamp only (<see cref="ShramSafalAdminDbContextFactory.ListExperimentFeedDueAsync"/>).</summary>
+public sealed record ExperimentFeedDue(
+    Guid FarmId, Guid OwnerAccountId, Guid ExperimentId, Guid DailyLogId, int ContentVersion, DateTime ModifiedAtUtc);

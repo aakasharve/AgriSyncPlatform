@@ -2,6 +2,7 @@
 // the primary owner's own seat (he always may start, it is never chosen), false when nothing moved, and it never moves what he may READ.
 using AgriSync.SharedKernel.Contracts.Ids;
 using AgriSync.SharedKernel.Contracts.Roles;
+using ShramSafal.Application.UseCases.Memberships.SetLabourPermission;
 using ShramSafal.Domain.Farms;
 using Xunit;
 
@@ -42,6 +43,20 @@ public sealed class MayStartExperimentsTests
         Assert.True(seat.SetMayStartExperiments(false, Now.AddMinutes(2)));
         Assert.False(seat.MayStartExperiments);
         Assert.Equal(accessStampBefore, seat.AccessChangedAtUtc);
+    }
+
+    [Fact]
+    public void The_team_roster_row_carries_the_switch_and_nothing_for_the_primary_owner()
+    {
+        var seat = ActiveSeat();
+        Assert.Equal(false, LabourPermissionProjection.From(seat, Now).MayStartExperiments);
+
+        seat.SetMayStartExperiments(true, Now);
+        Assert.Equal(true, LabourPermissionProjection.From(seat, Now).MayStartExperiments);
+
+        var owner = FarmMembership.Create(Guid.NewGuid(), Farm, Owner, AppRole.PrimaryOwner, Now.AddDays(-3));
+        Assert.Null(LabourPermissionProjection.From(owner, Now).MayStartExperiments);
+        Assert.Null(LabourPermissionProjection.From(seat, Now, isRegistrant: true).MayStartExperiments);
     }
 
     [Fact]

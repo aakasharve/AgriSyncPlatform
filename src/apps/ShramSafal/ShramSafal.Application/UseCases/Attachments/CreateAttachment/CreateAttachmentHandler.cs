@@ -172,7 +172,19 @@ public sealed class CreateAttachmentHandler(
             }
 
             var scope = await Services.FarmReadGate.ScopeAsync(repository, farmId, actorUserId, clock.UtcNow, ct);
-            return scope is not null && scope.CoversPlot(place.PlotId) && scope.MayReadRecordOf(actorUserId, place.ByUserId)
+            if (scope is null || !scope.CoversPlot(place.PlotId) || !scope.MayReadRecordOf(actorUserId, place.ByUserId))
+            {
+                return Result.Failure(ShramSafalErrors.RecordAudienceClosed);
+            }
+
+            // D-209b — and never on an observation fed from a work log kept from him.
+            if (place.DailyLogId is not { } fedFrom)
+            {
+                return Result.Success();
+            }
+
+            var source = await repository.GetDailyLogByIdAsync(fedFrom, ct);
+            return source is not null && await Services.RecordAudienceGate.MaySeeLogAsync(repository, source, actorUserId, clock.UtcNow, ct)
                 ? Result.Success()
                 : Result.Failure(ShramSafalErrors.RecordAudienceClosed);
         }

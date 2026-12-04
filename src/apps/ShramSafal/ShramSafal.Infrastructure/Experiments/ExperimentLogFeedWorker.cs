@@ -37,8 +37,9 @@ namespace ShramSafal.Infrastructure.Experiments;
 /// <para><b>When प्रयोग साथी cannot answer</b> (<see cref="FisUnavailable"/>: switched off, unreachable, an unusable answer) nothing is written for the log.
 /// It stays a candidate and is tried again, later each time (never more than <see cref="MaxRetryDelay"/> apart); a pass stops after
 /// <see cref="MaxFailuresInARow"/> failures in a row. No failure ends the worker.</para>
-/// <para><b>Tenant context</b>, as <c>TypedLedgerRepairWorker</c>: the cross-farm list is read on the admin context, then each log is read and written
-/// under its own farm's identity (<see cref="RlsIdentityScope"/>), so row security applies to every row of the feed.</para>
+/// <para><b>Tenant context</b>, as <c>TypedLedgerRepairWorker</c>: the cross-farm list (ids only, no admin-audit row: an idle pass writes none) comes from
+/// the admin factory; each listed log then opens the audited admin context and is read and written under its own farm's identity
+/// (<see cref="RlsIdentityScope"/>), so row security applies to every row of the feed.</para>
 /// </summary>
 public sealed class ExperimentLogFeedWorker(
     IServiceScopeFactory scopeFactory,
@@ -59,9 +60,6 @@ public sealed class ExperimentLogFeedWorker(
 
     // The logs that had no words yet, as they then stood: each is looked at again when it changes (a task line arrives) or after a restart.
     private readonly Dictionary<(Guid ExperimentId, Guid DailyLogId), (int ContentVersion, DateTime ModifiedAtUtc)> _wordless = [];
-
-    private sealed record Candidate(
-        Guid FarmId, Guid OwnerAccountId, Guid ExperimentId, Guid DailyLogId, (int ContentVersion, DateTime ModifiedAtUtc) AsListed);
 
     private sealed record LogWords(IReadOnlyList<string> Activities, IReadOnlyList<string> Notes, string? Transcript)
     {
@@ -117,7 +115,7 @@ public sealed class ExperimentLogFeedWorker(
         var heldBack = _retries.Count(r => r.Value.NotBeforeUtc > now) + _wordless.Count;
         var candidates = (await FindCandidatesAsync(settings, now, batch + heldBack, ct))
             .Where(c => !_retries.TryGetValue((c.ExperimentId, c.DailyLogId), out var retry) || retry.NotBeforeUtc <= now)
-            .Where(c => !_wordless.TryGetValue((c.ExperimentId, c.DailyLogId), out var asThen) || asThen != c.AsListed)
+            .Where(c => !_wordless.TryGetValue((c.ExperimentId, c.DailyLogId), out var asThen) || asThen != AsListed(c))
             .Take(batch)
             .ToList();
 
@@ -135,7 +133,7 @@ public sealed class ExperimentLogFeedWorker(
                 _wordless.Remove(key);
                 if (step == Step.NoWordsYet)
                 {
-                    _wordless[key] = candidate.AsListed;
+                    _wordless[key] = AsListed(candidate);
                 }
 
                 fed += step == Step.Fed ? 1 : 0;
@@ -180,56 +178,25 @@ public sealed class ExperimentLogFeedWorker(
         _retries[key] = (failures, DateTime.UtcNow.AddSeconds(seconds));
     }
 
-    /// <summary>This pass's list, oldest log first: read across farms on the admin context (its opening is on the audit ledger).</summary>
-    private async Task<List<Candidate>> FindCandidatesAsync(ExperimentLogFeedOptions settings, DateTime now, int take, CancellationToken ct)
+    private static (int ContentVersion, DateTime ModifiedAtUtc) AsListed(ExperimentFeedDue log) => (log.ContentVersion, log.ModifiedAtUtc);
+
+    /// <summary>
+    /// This pass's list, oldest log first: ids only, and no admin-audit row, so an idle pass leaves nothing on the ledger
+    /// (<see cref="ShramSafalAdminDbContextFactory.ListExperimentFeedDueAsync"/>). Each log it lists is opened on the ledger before anything of it is read.
+    /// </summary>
+    private async Task<IReadOnlyList<ExperimentFeedDue>> FindCandidatesAsync(
+        ExperimentLogFeedOptions settings, DateTime now, int take, CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
-        await using var adminDb = await scope.ServiceProvider
-            .GetRequiredService<IAdminDbContextFactory<ShramSafalDbContext>>()
-            .CreateAsync(reason: $"{nameof(ExperimentLogFeedWorker)}.enumerate", actorUserId: SystemActor.Worker, ct: ct);
-
-        var settledBefore = now.AddSeconds(-Math.Max(0, settings.SettleSeconds));
-        var due = await (
-                from experiment in adminDb.Experiments.AsNoTracking()
-                where experiment.Status == ExperimentStatus.Running && experiment.StartDate != null
-                from confirm in adminDb.ExperimentVersions.AsNoTracking().Where(v => v.ExperimentId == experiment.Id && v.VersionNo == 1)
-                from log in adminDb.DailyLogs.AsNoTracking().Where(l =>
-                    l.FarmId == experiment.FarmId
-                    && l.PlotId == experiment.PlotId
-                    && l.Scope == DailyLogScope.Plot
-                    && l.Audience == RecordAudience.Team
-                    && l.LogDate >= experiment.StartDate
-                    && l.LogDate <= experiment.StartDate!.Value.AddDays(ExperimentObservation.MaxDayNumber)
-                    && l.CreatedAtUtc >= confirm.CreatedAtUtc
-                    && l.ModifiedAtUtc <= settledBefore
-                    && !adminDb.ExperimentLogLinks.Any(x => x.ExperimentId == experiment.Id && x.DailyLogId == l.Id))
-                orderby log.CreatedAtUtc, log.Id, experiment.Id
-                select new { experiment.FarmId, ExperimentId = experiment.Id, DailyLogId = log.Id, log.ContentVersion, log.ModifiedAtUtc })
-            .Take(take)
-            .ToListAsync(ct);
-        if (due.Count == 0)
-        {
-            return [];
-        }
-
-        var farmIds = due.Select(d => (Guid)d.FarmId).Distinct().ToList();
-        var accounts = await adminDb.Farms
-            .AsNoTracking()
-            .Where(f => farmIds.Contains((Guid)f.Id))
-            .Select(f => new { FarmId = (Guid)f.Id, OwnerAccountId = (Guid)f.OwnerAccountId })
-            .ToDictionaryAsync(f => f.FarmId, f => f.OwnerAccountId, ct);
-
-        return due
-            .Where(d => accounts.ContainsKey((Guid)d.FarmId))
-            .Select(d => new Candidate((Guid)d.FarmId, accounts[(Guid)d.FarmId], d.ExperimentId, d.DailyLogId, (d.ContentVersion, d.ModifiedAtUtc)))
-            .ToList();
+        return await scope.ServiceProvider.GetRequiredService<ShramSafalAdminDbContextFactory>()
+            .ListExperimentFeedDueAsync(now.AddSeconds(-Math.Max(0, settings.SettleSeconds)), take, ct);
     }
 
     /// <summary>
     /// One log for one experiment, in three transactions of the farm's own scope: read the words; ask प्रयोग साथी (its AI-job audit row is kept even
     /// when it cannot answer); write the observation and the link together.
     /// </summary>
-    private async Task<Step> FeedAsync(Candidate candidate, CancellationToken ct)
+    private async Task<Step> FeedAsync(ExperimentFeedDue candidate, CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var services = scope.ServiceProvider;
@@ -279,7 +246,7 @@ public sealed class ExperimentLogFeedWorker(
 
     /// <summary>The experiment and the log, as long as the log is still one this experiment is owed (the rule of the list), else null.</summary>
     private static async Task<(Experiment Experiment, DailyLog Log)?> LoadDueAsync(
-        IServiceProvider services, ShramSafalDbContext db, Candidate candidate, CancellationToken ct)
+        IServiceProvider services, ShramSafalDbContext db, ExperimentFeedDue candidate, CancellationToken ct)
     {
         var experiment = await services.GetRequiredService<IExperimentStore>().GetAsync(candidate.ExperimentId, ct);
         var log = await services.GetRequiredService<IShramSafalRepository>().GetDailyLogByIdAsync(candidate.DailyLogId, ct);
@@ -294,7 +261,7 @@ public sealed class ExperimentLogFeedWorker(
     }
 
     /// <summary>What प्रयोग साथी is given: the log's words only - never its cost, input quantity or labour rows (P7).</summary>
-    private static async Task<Offer?> ReadOfferAsync(IServiceProvider services, ShramSafalDbContext db, Candidate candidate, CancellationToken ct)
+    private static async Task<Offer?> ReadOfferAsync(IServiceProvider services, ShramSafalDbContext db, ExperimentFeedDue candidate, CancellationToken ct)
     {
         if (await LoadDueAsync(services, db, candidate, ct) is not { } due)
         {
@@ -369,7 +336,7 @@ public sealed class ExperimentLogFeedWorker(
     }
 
     private static async Task<Step> SaveAsync(
-        IServiceProvider services, ShramSafalDbContext db, Candidate candidate, Offer offer, FisLogFeedResult answer, CancellationToken ct)
+        IServiceProvider services, ShramSafalDbContext db, ExperimentFeedDue candidate, Offer offer, FisLogFeedResult answer, CancellationToken ct)
     {
         // Looked at again in the writing transaction: closed, narrowed, moved or fed meanwhile = nothing to write; words changed meanwhile = the log is
         // read again once it has settled.

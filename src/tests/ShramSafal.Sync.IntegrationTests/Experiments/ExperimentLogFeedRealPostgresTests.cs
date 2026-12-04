@@ -328,6 +328,37 @@ public sealed class ExperimentLogFeedRealPostgresTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Only_a_pass_that_opens_a_log_writes_an_admin_audit_row()
+    {
+        Task<long> RowsAsync() => _db.SuperCountAsync("SELECT count(*) FROM ssf.audit_events");
+        Task<long> OpeningsAsync() => _db.SuperCountAsync(
+            "SELECT count(*) FROM ssf.audit_events WHERE entity_type = 'admin_cross_tenant' AND payload::text LIKE '%ExperimentLogFeedWorker%'");
+        var worker = Worker(_provider);
+        var empty = await RowsAsync();
+
+        (await PassAsync(worker)).Should().Be(0);
+        (await PassAsync(worker)).Should().Be(0);
+        (await RowsAsync()).Should().Be(empty, "an idle pass writes nothing on the ledger");
+
+        await SeedLogAsync(Plot, Cycle, Worker1, DateOnly.FromDateTime(Now.AddDays(-2)), "Spray", "पानांवर डाग कमी दिसले.");
+        _sathi.Next = _ => throw new FisUnavailable("प्रयोग साथी पोहोचला नाही");
+        await PassAsync(worker);
+        (await OpeningsAsync()).Should().Be(1, "a log was opened and Sathi failed");
+        await PassAsync(worker);
+        (await OpeningsAsync()).Should().Be(2);
+        var waiting = await RowsAsync();
+        await PassAsync(worker);
+        (await RowsAsync()).Should().Be(waiting, "a log waiting for its retry is not opened, so that pass is idle too");
+
+        _sathi.Next = _ => new FisLogFeedResult(false, [], null, Stamp);
+        (await PassAsync()).Should().Be(1);
+        (await OpeningsAsync()).Should().Be(3);
+        var done = await RowsAsync();
+        (await PassAsync()).Should().Be(0);
+        (await RowsAsync()).Should().Be(done);
+    }
+
+    [Fact]
     public async Task A_log_with_no_words_yet_is_not_marked_and_is_fed_when_its_line_arrives()
     {
         var log = await SeedLogAsync(Plot, Cycle, Worker1, DateOnly.FromDateTime(Now.AddDays(-2)), activity: null, notes: null);

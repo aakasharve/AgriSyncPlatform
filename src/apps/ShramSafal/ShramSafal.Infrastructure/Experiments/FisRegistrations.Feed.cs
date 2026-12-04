@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ShramSafal.Infrastructure.Persistence;
 
 namespace ShramSafal.Infrastructure.Experiments;
 
@@ -11,6 +12,8 @@ public static partial class FisRegistrations
     static partial void AddFisFeed(IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<ExperimentLogFeedOptions>(configuration.GetSection(ExperimentLogFeedOptions.SectionName));
+        // The factory itself, for its one id-only poll (ListExperimentFeedDueAsync); every context still comes from IAdminDbContextFactory.
+        services.AddScoped<ShramSafalAdminDbContextFactory>();
         services.AddHostedService<ExperimentLogFeedWorker>();
     }
 }

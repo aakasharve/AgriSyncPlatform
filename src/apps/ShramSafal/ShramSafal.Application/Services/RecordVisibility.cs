@@ -514,6 +514,12 @@ public sealed class RecordVisibility
 
     public bool MaySeeLog(Guid dailyLogId) => !HiddenLogIds.Contains(dailyLogId);
 
+    /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (D-209b) — an experiment observation fed from a work log holds that log's words, so it is read only where
+    /// the log is read today (its audience and its place). An observation somebody recorded himself names no log and is not narrowed here.
+    /// </summary>
+    public bool MaySeeFedFrom(Guid? dailyLogId) => dailyLogId is not { } logId || MaySeeLog(logId);
+
     public bool MaySeeCost(Guid costEntryId) => !HiddenCostIds.Contains(costEntryId);
 
     /// <summary>A photo follows its parent: a hidden record's photo, or a bill photo a hidden money record names, is hidden.</summary>
@@ -552,7 +558,8 @@ public sealed class RecordVisibility
             AttachmentParentRule.RecordParent => MaySeeLog(attachment.LinkedEntityId),
             AttachmentParentRule.MoneyParent => MaySeeCost(attachment.LinkedEntityId),
             // spec: farmer-experiments-fis-2026-11-30 (Task S6) — explicit arms, and an unknown type fails closed. A farm or bill photo: the bill
-            // rules above have already run. An observation has no audience: its place and maker are judged by AttachmentParentRule.MayRead.
+            // rules above have already run. An observation's place and maker are judged by AttachmentParentRule.MayRead, and the log it was fed
+            // from by AttachmentParentRule.FollowsItsLog, both where the observation's place is at hand.
             AttachmentParentRule.FarmParent or AttachmentParentRule.BillParent => true,
             AttachmentParentRule.ExperimentObservationParent => true,
             _ => false,

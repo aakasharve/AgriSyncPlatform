@@ -155,6 +155,30 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
     }
 
     [Fact]
+    public async Task The_team_roster_sends_the_experiment_switch_and_it_moves_with_the_owners_decision()
+    {
+        async Task<JsonElement> RowAsync(Guid user)
+        {
+            using var response = await SendAsync(HttpMethod.Get, $"/shramsafal/farms/{FarmA}/labour-permissions", Owner);
+            var body = await response.Content.ReadAsStringAsync();
+            response.StatusCode.Should().Be(HttpStatusCode.OK, body);
+            return JsonDocument.Parse(body).RootElement.EnumerateArray().Single(r => r.GetProperty("userId").GetGuid() == user).Clone();
+        }
+
+        (await RowAsync(Owner)).GetProperty("mayStartExperiments").ValueKind.Should().Be(JsonValueKind.Null, "the primary owner may always start");
+        (await RowAsync(Mukadam)).GetProperty("mayStartExperiments").GetBoolean().Should().BeFalse();
+
+        using (var changed = await SendAsync(HttpMethod.Put, $"/shramsafal/farms/{FarmA}/memberships/{Mukadam}/may-start-experiments", Owner, new { mayStartExperiments = true }))
+        {
+            var body = await changed.Content.ReadAsStringAsync();
+            changed.StatusCode.Should().Be(HttpStatusCode.OK, body);
+            JsonDocument.Parse(body).RootElement.GetProperty("mayStartExperiments").GetBoolean().Should().BeTrue();
+        }
+
+        (await RowAsync(Mukadam)).GetProperty("mayStartExperiments").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Work_log_observation_comes_unreviewed_with_its_log_id()
     {
         var id = await RunningAsync(Owner, FarmA, PlotA);

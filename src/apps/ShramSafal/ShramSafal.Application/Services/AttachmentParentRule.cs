@@ -17,7 +17,8 @@ public sealed record RecordMaker(Guid DailyLogId, Guid FarmId, Guid OperatorUser
 /// <item><c>CostEntry</c> — a money receipt: only a seat that sees money;</item>
 /// <item><c>DailyLog</c> — where the record is read: the farm's records, or for an own-records-only seat
 /// only the records he made (the parent must be on the attachment's own farm, E4);</item>
-/// <item><c>ExperimentObservation</c> — where the observation is read: its plot, and its author's records (FIS, Task S6);</item>
+/// <item><c>ExperimentObservation</c> — where the observation is read: its plot, and its author's records (FIS, Task S6); one fed from a work
+/// log also only where that log is read (<see cref="FollowsItsLog"/>);</item>
 /// <item>anything else — the primary account holder only (a kind this rule does not know fails closed).</item>
 /// </list>
 /// The sync pull and the attachment reads (<c>/attachments</c>) share this one rule.
@@ -91,6 +92,19 @@ public static class AttachmentParentRule
     }
 
     /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (D-209b) — a photo on an observation that was fed from a work log goes only where that log goes today
+    /// (<see cref="RecordVisibility.MaySeeFedFrom"/>); an observation whose place is not known answers no. Every other attachment: yes (its own rules
+    /// decide).
+    /// </summary>
+    public static bool FollowsItsLog(Attachment attachment, Ports.ExperimentObservationPlace? observationPlace, RecordVisibility visibility)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        ArgumentNullException.ThrowIfNull(visibility);
+        return !string.Equals(attachment.LinkedEntityType, ExperimentObservationParent, StringComparison.Ordinal)
+            || (observationPlace is not null && visibility.MaySeeFedFrom(observationPlace.DailyLogId));
+    }
+
+    /// <summary>
     /// The same rule for any number of attachments read together (<c>/attachments</c>, its metadata and
     /// download): the reader's standing is read ONCE for all their farms and the parent records ONCE, only
     /// where an own-records-only seat needs them (F12: never one read per attachment).
@@ -151,6 +165,7 @@ public static class AttachmentParentRule
                 makers.GetValueOrDefault(a.LinkedEntityId),
                 places.GetValueOrDefault(a.LinkedEntityId)))
             .Where(visibility.MaySeeAttachment)
+            .Where(a => FollowsItsLog(a, places.GetValueOrDefault(a.LinkedEntityId), visibility))
             .ToList();
     }
 
