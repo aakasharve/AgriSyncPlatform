@@ -2,13 +2,13 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * DWC v2 §2.5 — Zod schema unit tests for the 8 client-emitted vocabulary
- * entries. Each test covers:
+ * DWC v2 §2.5 — Zod schema unit tests for the client-emitted vocabulary
+ * entries (12 with the pilot measurement events, ADR 0029). Each test covers:
  *   - happy path (valid payload)
  *   - missing-required-field rejection
  *   - enum-unknown rejection (where the schema has an enum field)
  *
- * The full vocabulary parity (these 8 + the 5 server-only events) is
+ * The full vocabulary parity (these 12 + the 5 server-only events) is
  * checked at CI time by `scripts/check-event-vocabulary-parity.mjs` per
  * Plan §2.7, not here.
  */
@@ -24,7 +24,7 @@ const TASK = '33333333-3333-4333-8333-333333333333';
 const VERIFIER = '44444444-4444-4444-8444-444444444444';
 
 describe('EventSchemas — registry shape', () => {
-    it('exposes exactly the 8 client-emitted vocabulary entries', () => {
+    it('exposes exactly the 12 client-emitted vocabulary entries', () => {
         expect(Object.keys(EventSchemas).sort()).toEqual([
             'client.error',
             'closure.abandoned',
@@ -34,6 +34,10 @@ describe('EventSchemas — registry shape', () => {
             'closure_summary.viewed',
             'next_action.created',
             'proof.attached',
+            'reminder.opened',
+            'reminder.shown',
+            'screen.viewed',
+            'voice.timing',
         ]);
     });
 });

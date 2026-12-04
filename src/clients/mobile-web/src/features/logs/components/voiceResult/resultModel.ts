@@ -33,7 +33,7 @@ import { buildNodes, CATEGORY_META, type CategoryId, type RingNodeData } from '.
 import { FEATURE_FLAGS } from '../../../../app/featureFlags';
 import { dayCategoryStates, type CoverageExtras } from '../shramsathi/understandingRing/dayCategoryCoverage';
 import type { IconName } from '../shramsathi/understandingRing/icons';
-import { EACH, productBoxesOf, withoutTaskPrefix, type ProductBox } from './productModel';
+import { EACH, inputNamesOf, productBoxesOf, type ProductBox } from './productModel';
 import { workTypeNameIn } from '../../../../shared/names/namesIn';
 import { ruleWithheldCopy } from '../../../../i18n/ruleWithheldTranslations';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
@@ -381,9 +381,8 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
     });
     const boxes = productBoxesOf(log);
     (log.inputs ?? []).forEach((e, i) => {
-        // Never the sync task's "Spray …" / "Fertilizer …" wording a pulled log carries (L6b fix).
-        const names = (e.mix ?? []).map(m => inLang(withoutTaskPrefix(m.productName))).filter(Boolean);
-        const what = names.length > 0 ? names.join(', ') : inLang(withoutTaskPrefix(e.productName));
+        // Never the sync task's "Spray …" / "Fertilizer …" wording a pulled log carries (L6b fix). HIS word first (test app S3).
+        const what = inputNamesOf(e, inLang);
         add('inputs', i, e, what, boxes[i]);
         addCost('inputs', i, e, what, rupees(e.cost, '', num));
     });

@@ -18,6 +18,7 @@ import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { cropNameIn } from '../../../../shared/names/namesIn';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import type { CropProfile, DailyLog } from '../../../../types';
+import { isOpenPlaceLog } from '../../../../domain/logs/openPlace';
 import { ENTIRE_FARM_IMAGE, useCropPicture } from '../../../context/components/cropImage';
 import type { Speaker } from '../voiceResult/resultModel';
 import { resultStr } from '../voiceResult/resultStrings';
@@ -34,9 +35,14 @@ export interface HeadPlace {
     plotNames: string[];
     wholeFarm: boolean;
     severalCrops: boolean;
+    /** D-204 — the place of this talk is not decided: no crop, plot or farm picture is claimed for it. */
+    undecided?: true;
 }
 
 export function headPlaceOf(logs: readonly DailyLog[]): HeadPlace {
+    if (logs.length > 0 && logs.every(isOpenPlaceLog)) {
+        return { cropName: '', cropId: null, plotNames: [], wholeFarm: false, severalCrops: false, undecided: true };
+    }
     const sel = logs.flatMap(l => l.context?.selection ?? []);
     const wholeFarm = sel.length === 0 || sel.every(s => s.cropId === FARM_GLOBAL);
     const crops = [...new Set(sel.filter(s => s.cropId !== FARM_GLOBAL).map(s => s.cropId).filter(Boolean))];
@@ -77,13 +83,15 @@ export const ResultHead: React.FC<ResultHeadProps> = ({ logs, crops, placeLabel,
     const RS = resultStr(language);
     const place = headPlaceOf(logs);
     const crop = place.cropId ? crops?.find(c => c.id === place.cropId) : undefined;
-    const title = place.wholeFarm ? RS.wholeFarm : place.severalCrops ? placeLabel : cropNameIn(place.cropName, language, crop?.masterId) || placeLabel;
+    const title = place.wholeFarm ? RS.wholeFarm : place.severalCrops || place.undecided ? placeLabel : cropNameIn(place.cropName, language, crop?.masterId) || placeLabel;
     const plots = place.plotNames.join(', ');
     const chip = 'inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border-[1.5px] border-[#94A3B8] bg-white px-3 py-[5px] text-[14px] font-extrabold text-[#1C1917]';
     return (
         <div className="flex flex-col gap-2 rounded-[20px] border border-[#E5E7E1] bg-white px-3 py-2.5" data-testid="vr2-head" style={{ fontFamily: SANS }}>
             <div className="flex items-center gap-3">
-                {place.wholeFarm
+                {place.undecided
+                    ? <span className="grid h-[60px] w-[60px] flex-none place-items-center rounded-[14px] bg-amber-100 text-amber-700" data-testid="vr2-crop-undecided"><MapPin size={34} aria-hidden="true" /></span>
+                    : place.wholeFarm
                     ? <img src={ENTIRE_FARM_IMAGE} alt="" width={60} height={60} draggable={false} data-testid="vr2-crop-photo"
                         className="h-[60px] w-[60px] flex-none select-none rounded-[14px] object-cover" />
                     : <CropPhoto name={crop?.name ?? place.cropName} iconName={crop?.iconName} masterId={crop?.masterId} alt={title} />}

@@ -9,7 +9,7 @@
 // of duplicating function signatures.
 
 import React from 'react';
-import { DailyLog } from '../../types';
+import { DailyLog, type LogScope } from '../../types';
 import type { CompletingTask } from '../../features/plannedWork/doneFlow/completingTask';
 import {
     useAppCommandsState,
@@ -204,6 +204,8 @@ export interface AppRouterContext {
     // so mainView can mount <LiveCaption /> alongside AudioRecorderStreaming.
     voiceStreamingPhase: VoiceState['voiceStreamingPhase'];
     liveCaption: VoiceState['liveCaption'];
+    /** D-204 (test app S3): the server's question about what he just said, until he answers or skips. Optional for older builders. */
+    clarificationNeeded?: VoiceState['clarificationNeeded'];
 
     // dfes-companion Phase 4 — voice-continuity ladder outcome.
     continuityLevel: VoiceState['continuityLevel'];
@@ -280,5 +282,10 @@ export interface AppRouterContext {
      * like every other change (offline-safe). Throws when nothing could be written. Absent = the day is not offered.
      */
     moveSavedDay?: (logs: readonly DailyLog[], dateKey: string) => Promise<void>;
+    /**
+     * D-204 — "which crop was this?": a saved record whose place is not decided is put on the place he picked, by the same
+     * queued move (or marked answered when he picks the plots it already sits on). Absent = it is said, not asked.
+     */
+    answerOpenPlace?: (log: DailyLog, scope: LogScope) => Promise<unknown>;
     getLogContextSnapshot: (log: DailyLog) => { cropName: string; plotName: string; plotId?: string };
 }

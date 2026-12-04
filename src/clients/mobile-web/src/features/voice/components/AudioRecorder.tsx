@@ -15,6 +15,10 @@
  * Voice repair round 2 (founder 4 Dec 2026), as in the streaming recorder: the app is told the mic is open from the start of
  * opening (`holdMicOpen`); leaving mid-start closes it; the screen is kept awake; lost sound is said (`captureWatch`), and a
  * microphone that dies waits for HIS stop before anything is sent, which the next screen then calls cut.
+ *
+ * S7 (founder test, 4 Dec 2026): the streaming recorder's rule, here too (`recorder/heardCheck`): nothing heard = not sent,
+ * kept, and he decides. This recorder has no samples of its own, so they are read back from the recording; a phone that
+ * cannot read them sends it as before.
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -29,6 +33,12 @@ import { forgetRecordingEnding, noteRecordingCut, noteRecordingLimitEnded } from
 import { NOTHING_LOST, watchCapture, type CaptureState, type CaptureWatch } from './recorder/captureWatch';
 import { holdScreenAwake } from './recorder/wakeLock';
 import { holdMicOpen } from '../../../shared/utils/recordingPathBusy';
+import { keepUnheard, nothingWasHeard, offerShorterWireCopy, soundOfBlob, type UnheardRecording } from './recorder/heardCheck';
+import { NothingHeard, NothingHeardAnswer } from './recorder/NothingHeard';
+import { nothingHeardRecording } from '../noWorkAnswer';
+import { NOTHING_HEARD_ANSWER } from '../../../core/domain/helpers/nothingHeardAnswer';
+import { VoicePreprocessor } from '../../../infrastructure/voice/VoicePreprocessor';
+import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import type { RecorderFlowV2 } from './recorder/flowV2Types';
 
 interface AudioRecorderProps {
@@ -58,6 +68,10 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
   const [lastInputTyped, setLastInputTyped] = useState(false);
   const [opening, setOpening] = useState(false);
   const [capture, setCapture] = useState<CaptureState>(NOTHING_LOST);
+  // S7: the last recording, when nothing was heard in it.
+  const [unheard, setUnheard] = useState<UnheardRecording | null>(null);
+  const takeRef = useRef(0); // which recording is the latest: a card for an older one is never put up
+  const currentFarmId = useOptionalFarmContext()?.currentFarmId;
   const level = useMicLevel(isRecording ? liveStream : null);
 
   // Combine errors: External (from AI) takes precedence if present, otherwise internal (mic permission).
@@ -65,7 +79,9 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
   const language = useOptionalLanguage()?.language;
   // P4: his words were kept after a server failure: a calm line (the v2 flow's own words in v2), not the red error box.
   const keptNote = keptNoteOf(externalError, language, flowV2 !== undefined);
-  const displayError = keptNote ? null : externalError ? readableError(externalError, language) : internalError;
+  const answeredSilent = externalError === NOTHING_HEARD_ANSWER; // S7: the server heard nothing in it: its own card, no red box
+  const parseError = answeredSilent ? null : externalError;
+  const displayError = keptNote ? null : parseError ? readableError(parseError, language) : internalError;
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -117,6 +133,8 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
     if (openingRef.current) return;
     openingRef.current = true;
     setOpening(true);
+    takeRef.current += 1;
+    setUnheard(null); // he is speaking again (the clip of the one before stays on the phone)
     try {
       const stream = await acquireMicStream({ audio: true });
       if (!mountedRef.current) {
@@ -165,12 +183,24 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
             // Lane V-1 — this recorder's sound is already encoded while he speaks: a recording of LIVE_ENCODE_AFTER_SEC or more
             // (today: every one) is sent as it is (never re-encoded in real time after the stop).
             const spokenMs = Date.now() - startedAtRef.current;
-            onAudioCaptured({
+            const audio: AudioData = {
               blob,
               base64,
               mimeType: 'audio/webm',
               ...(spokenMs >= LIVE_ENCODE_AFTER_SEC * 1000 && { encodedLive: true, durationMs: spokenMs }),
-            });
+            };
+            const take = takeRef.current;
+            void (async () => {
+              const sound = VoicePreprocessor.isDecodeSupported() ? await soundOfBlob(blob) : null;
+              if (sound && nothingWasHeard(sound, false)) {
+                const cut = heard?.cut ? 'certain' : heard?.maybeCut ? 'possible' : null;
+                const held = await keepUnheard(audio, currentFarmId ?? 'unknown-farm', cut);
+                if (take === takeRef.current) setUnheard(held);
+                return;
+              }
+              if (sound) await offerShorterWireCopy(sound, blob, false);
+              onAudioCaptured(audio);
+            })();
           };
         }
 
@@ -239,7 +269,7 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
       openingRef.current = false;
       if (mountedRef.current) setOpening(false);
     }
-  }, [onAudioCaptured, endWatch]);
+  }, [onAudioCaptured, endWatch, currentFarmId]);
 
   /** Ends the MediaRecorder on his word; one that already stopped by itself hands on what it held. */
   const endRecorder = useCallback(() => {
@@ -291,33 +321,47 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
     };
   }, [endWatch]);
 
+  const sendUnheard = () => {
+    if (!unheard) return;
+    setUnheard(null);
+    markVoice('stop');
+    if (unheard.cut) noteRecordingCut(unheard.cut); // noted afresh: the screen after this send says it too
+    onAudioCaptured(unheard.audio);
+  };
+
   const sendTyped = useCallback((text: string) => {
+    setUnheard(null);
     setLastInputTyped(true);
     forgetRecordingEnding();
     onTextCaptured?.(text);
   }, [onTextCaptured]);
 
+  const notHeard = isRecording ? null : unheard;
   return (
-    <RecorderFace
-      isRecording={isRecording}
-      seconds={duration}
-      level={level}
-      disabled={disabled}
-      suggest={suggestInteraction}
-      error={displayError}
-      keptNote={keptNote}
-      errorCode={externalError ? null : internalErrorCode}
-      transcript={transcript}
-      lastInputTyped={lastInputTyped}
-      micRefused={micRefused}
-      onStart={() => { void startRecording(); }}
-      onStop={stopRecording}
-      onCancel={cancelRecording}
-      capture={capture}
-      onRequestContextSelection={onRequestContextSelection}
-      onTextCaptured={onTextCaptured ? sendTyped : undefined}
-      flowV2={flowV2}
-    />
+    <>
+      {notHeard && <NothingHeard recording={notHeard} disabled={disabled} onSpeakAgain={() => { void startRecording(); }} onSendAnyway={sendUnheard} />}
+      {answeredSilent && !isRecording && !notHeard && <NothingHeardAnswer recording={nothingHeardRecording()} disabled={disabled} onSpeakAgain={() => { void startRecording(); }} />}
+      <RecorderFace
+        isRecording={isRecording}
+        seconds={duration}
+        level={level}
+        disabled={disabled}
+        suggest={suggestInteraction}
+        error={notHeard ? null : displayError}
+        keptNote={notHeard ? null : keptNote}
+        errorCode={parseError ? null : internalErrorCode}
+        transcript={notHeard ? undefined : transcript}
+        lastInputTyped={lastInputTyped}
+        micRefused={micRefused}
+        onStart={() => { void startRecording(); }}
+        onStop={stopRecording}
+        onCancel={cancelRecording}
+        capture={capture}
+        onRequestContextSelection={onRequestContextSelection}
+        onTextCaptured={onTextCaptured ? sendTyped : undefined}
+        flowV2={flowV2}
+      />
+    </>
   );
 };
 

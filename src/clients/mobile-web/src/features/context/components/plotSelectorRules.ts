@@ -19,6 +19,7 @@
  * is zero is not drawn; nothing here invents a number or a label.
  */
 import type { DailyLog } from '../../../types';
+import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
 import { digitsFor } from '../../../shared/utils/marathiDigits';
 
 /** From this many plots: a number grid and quick buttons instead of chips. */
@@ -160,7 +161,8 @@ export function plotMatchesQuery(plot: { name: string; position: number }, query
 export function plotIdsWithWorkOn(logs: readonly Pick<DailyLog, 'date' | 'deletion' | 'context'>[], dateKey: string): Set<string> {
     const ids = new Set<string>();
     for (const log of logs) {
-        if (log?.date !== dateKey || log.deletion) continue;
+        // D-204: a record whose place is not decided is no plot's work yet (the cards leave it out too).
+        if (log?.date !== dateKey || log.deletion || isOpenPlaceLog(log as DailyLog)) continue;
         for (const s of log.context?.selection ?? []) for (const id of s.selectedPlotIds ?? []) ids.add(id);
     }
     return ids;

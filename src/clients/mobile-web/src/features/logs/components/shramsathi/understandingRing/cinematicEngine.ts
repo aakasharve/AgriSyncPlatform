@@ -17,6 +17,12 @@
  * going round the parts. There is no score, count, lit part, lock or celebration, and no timer ends it (P4): it runs until the
  * caller destroys it. The core is drawn as the approved screen 4 draws it (result-v12-final, `.bz-core`): the word "समजलं" with
  * its count still empty - no number until the real answer.
+ *
+ * Register S8 (4 Dec 2026): waiting is drawn at the approved screen 4's own sizes (`WAIT_SHAPE`, `WAIT_BRAIN`), with no card of its own
+ * (the screen's panel shows through), and the brain stays the pale one: colour comes only when a part has been understood. Its rows,
+ * discs, ring, core and names are the drawing's own paint (`drawnRows`, `drawnDisc`, `drawnCore`), at rest flat and square. Once
+ * risen the parts stand still; what moves while the app works is the brain, the motes and the light stepping round (`chaseAt`),
+ * and it all stops the moment the caller takes the scene down (repair requirement 04: real processing, no added waiting).
  */
 import { ICONS, type IconName } from './icons';
 import { defaultMessage, digits, type MessageFn, type Numerals } from './messages';
@@ -48,17 +54,32 @@ export interface CineOptions {
 export interface CineHandle { ready: Promise<void>; play(): void; seek(ms: number): void; readonly duration: number; setSound(on: boolean): void; destroy(): void }
 
 // ---------------------------------------------------------------- scene constants (logical px; canvas scales to the container)
-const LW = 440, LH = 600;                        // scene box; the frosted card sits below it in the DOM
+const LW = 440;                                   // scene box width; its height is the shape's (the frosted card sits below it in the DOM)
 const SCX = 220, SCY = 292;                       // screen centre of the ring
-const RX = 1.95, RY = 2.5, ORB = 0.36, RING = 1, RING_W = 0.17, GAP = 0.09, CORE = 0.76;
+const RING = 1;
+/** The scene's proportions. World units, except LH (box height), SY (the ring's centre moved down) and LABEL (name size) in logical px; GAP is the angle between two ring pieces. */
+interface Shape { LH: number; SY: number; RX: number; RY: number; ORB: number; RING_W: number; GAP: number; CORE: number; LABEL: number; WORD: number; WORD_Y: number }
+const RESULT_SHAPE: Shape = { LH: 600, SY: 0, RX: 1.95, RY: 2.5, ORB: 0.36, RING_W: 0.17, GAP: 0.09, CORE: 0.76, LABEL: 13, WORD: 0.27, WORD_Y: -0.24 };
+// Register S8 - the approved screen 4 as drawn 360 wide (result-v12-final, `.bz-*`): a 482 px view with the ring's centre at 244; a
+// 60 px ring on a 12 px band; the parts on a 130 x 160 ellipse, 50 px discs, 11.5 px names; a 98 px core with a 16 px "समजलं".
+const WAIT_SHAPE: Shape = { LH: 589, SY: 6, RX: 2.2, RY: 2.71, ORB: 0.423, RING_W: 0.203, GAP: 0.12, CORE: 0.83, LABEL: 14.06, WORD: 0.327, WORD_Y: -0.2 };
+// ... and its brain: 118 px wide while alone, then 64 px wide, 101 px above the ring's centre (aloneW logical; the others world).
+const WAIT_BRAIN = { aloneW: 144, hoverW: 1.08, hoverUp: 1.72 };
 const GROUND_Y = 3.35;
 const BUILD = 1500;                              // the brain is alone on the panel until here, then the world builds round it
 const BURST_Y = -1.6;                            // world height of the hovering brain: the celebration bursts from here
 const WAIT_BUILT_MS = 4600;                      // waiting: by here the whole scene stands (also the reduced-motion still)
 const WAIT_CHASE_FROM_MS = BUILD + 1000;         // waiting: the quiet light starts once the parts have risen
-export const WAIT_CHASE_STEP_MS = 700;           // waiting: one part about every 0.7 s (the calm pace of the 28 Nov ring)
-const WAIT_LIGHT: [number, number, number] = [240, 190, 90];   // the chase's own warm light: never a "told" colour
-const WAIT_BRAIN_SCALE = 1.3;                    // waiting: the brain is the whole point of the screen, drawn a size up
+export const WAIT_CHASE_STEP_MS = 230;           // waiting: the light moves on to the next part every 0.23 s, as screen 4 does
+const WAIT_CHASE_FADE_MS = 350;                  // ... and takes the drawing's 0.35 s to come and to go (`.bo`'s transition)
+const WAIT_LIGHT: [number, number, number] = [245, 196, 81];   // the chase's own warm light (the drawing's #F5C451): never a "told" colour
+/** How strongly the light is on part `i` of `n`, `since` ms after it set off: one part's turn per step, soft in and out. */
+function chaseAt(since: number, i: number, n: number): number {
+  const own = since - i * WAIT_CHASE_STEP_MS;
+  if (own < 0) return 0;
+  const into = own % (n * WAIT_CHASE_STEP_MS), soft = (ms: number) => ease.outCubic(clamp(ms / WAIT_CHASE_FADE_MS));
+  return into < WAIT_CHASE_STEP_MS ? soft(into) : soft(WAIT_CHASE_STEP_MS) * (1 - soft(into - WAIT_CHASE_STEP_MS));
+}
 const TONE_RGB: Record<Tone, [number, number, number]> = { g: [30, 158, 90], b: [45, 127, 249], o: [240, 138, 36] };
 const EMBER: [number, number, number] = [229, 72, 77];
 const rgba = (c: [number, number, number], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
@@ -78,6 +99,37 @@ function project(x: number, y: number, z: number, c: Cam): P2 {
   const y2 = y * cp + z1 * sp, z2 = -y * sp + z1 * cp;
   const zc = Math.max(0.5, z2 + c.dist), k = c.f / zc;
   return { x: SCX + c.sx + (x1 + c.px) * k, y: SCY + c.sy + (y2 + c.py) * k, k, z: zc };
+}
+
+// ---------------------------------------------------------------- waiting: the approved screen 4's own paint (result-v12-final, `.bz-*`)
+/** Logical units in one px of the drawing (360 wide). */
+const DRAWN = LW / 360;
+/** `.bz-rows`: flat rows across the foot of the view, a 150 px band. `height`: the scene box. */
+function drawnRows(g: CanvasRenderingContext2D, height: number) {
+  const top = height - 150 * DRAWN;
+  const line = (x0: number, y0: number, x1: number, y1: number, w: number, a: number) => {
+    g.strokeStyle = rgba([30, 140, 80], a); g.lineWidth = w * DRAWN; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  };
+  for (let i = 0; i < 9; i++) { const y = 20 + i * i * 1.6 + i * 6; if (y <= 150) line(0, top + y * DRAWN, LW, top + y * DRAWN, 0.6 + i * 0.15, 0.04 + i * 0.012); }
+  for (let i = -6; i <= 6; i++) line(SCX + i * 14 * DRAWN, top, SCX + i * 70 * DRAWN, height, 1, 0.08);
+}
+/** `.bo` / `.bo.chase`: a white disc, a thin pale rim and a soft shadow; the light going round is an amber halo. `S`: canvas px per logical unit. */
+function drawnDisc(g: CanvasRenderingContext2D, x: number, y: number, r: number, chase: number, S: number) {
+  const u = r / 25;                                  // one drawn px on this disc (the drawing's is 50 px across)
+  if (chase > 0) { g.fillStyle = rgba(WAIT_LIGHT, 0.32 * chase); g.beginPath(); g.arc(x, y, r + 6 * u, 0, Math.PI * 2); g.fill(); }
+  g.save(); g.shadowColor = rgba([23, 50, 31], 0.08 * (1 - chase)); g.shadowBlur = 10 * u * S; g.shadowOffsetY = 4 * u * S;
+  g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.restore();
+  g.lineWidth = 2 * u; g.strokeStyle = rgba([230, 236, 231].map((v, i) => Math.round(mix(v, WAIT_LIGHT[i], chase))) as [number, number, number], 1);
+  g.beginPath(); g.arc(x, y, r - u, 0, Math.PI * 2); g.stroke();
+}
+/** `.bz-core`: white running to a pale green, a soft shadow under it and a 2 px pale rim inside. */
+function drawnCore(g: CanvasRenderingContext2D, x: number, y: number, r: number, S: number) {
+  const u = r / 49, lx = x - 9.8 * u, ly = y - 14.7 * u;       // the drawing's core is 98 px; its light sits at 40% 35%
+  const fill = g.createRadialGradient(lx, ly, 0, lx, ly, 86.7 * u);
+  fill.addColorStop(0, '#FFFFFF'); fill.addColorStop(1, '#EEF8F1');
+  g.save(); g.shadowColor = 'rgba(20,82,37,.14)'; g.shadowBlur = 14 * u * S; g.shadowOffsetY = 6 * u * S;
+  g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.restore();
+  g.lineWidth = 2 * u; g.strokeStyle = '#E0EEE4'; g.beginPath(); g.arc(x, y, r - u, 0, Math.PI * 2); g.stroke();
 }
 
 function svgImage(markup: string): Promise<HTMLImageElement | null> {
@@ -101,6 +153,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   const high = opts.quality === 'high' || (opts.quality === 'auto' && !((nav.deviceMemory ?? 4) <= 2 || (navigator.hardwareConcurrency ?? 8) <= 4));
   const N = data.nodes.length, total = data.total;
   const waiting = opts.waiting === true;
+  const { LH, SY, RX, RY, ORB, RING_W, GAP, CORE, LABEL, WORD, WORD_Y } = waiting ? WAIT_SHAPE : RESULT_SHAPE;
   const planned = plan(data.nodes, waiting ? 0 : data.score, total, opts.ringMode, CINEMATIC_PACING);
   // Waiting for the real answer: nothing is counted, lit, marked or locked - the lock never comes.
   const P: Plan = waiting
@@ -114,6 +167,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   // ---- DOM: canvas scene + frosted card + hint + a hidden live summary for screen readers
   container.innerHTML = '';
   container.classList.add('ssc');
+  if (waiting) container.classList.add('ssc-waiting');
   const scene = document.createElement('div'); scene.className = 'ssc-scene'; container.appendChild(scene);
   const cv = document.createElement('canvas'); cv.className = 'ssc-canvas'; scene.appendChild(cv);
   const ctx = cv.getContext('2d')!;
@@ -152,11 +206,11 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     const b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d')!.drawImage(img, 0, 0, w, h); imgs.set(key, b);
   };
   const fontsLoad = document.fonts
-    ? document.fonts.load('800 24px "Noto Sans Devanagari"').then(() => document.fonts.load('600 13px "Noto Sans Devanagari"')).then(() => undefined, () => undefined)
+    ? document.fonts.load('800 24px "Noto Sans Devanagari"').then(() => document.fonts.load('600 13px "Noto Sans Devanagari"')).then(() => document.fonts.load('700 14px "Noto Sans Devanagari"')).then(() => undefined, () => undefined)
     : Promise.resolve();
   const ready = Promise.all([
     ...data.nodes.map((n) => { const k = iconKey(n); return bake(n.id, k ? ICONS[k] : n.icon && n.icon.trim().startsWith('<svg') ? n.icon : ICONS.work, 128, 128); }),
-    bake('__brainE', BRAIN_EMPTY, 480, 416), bake('__brainF', BRAIN_FULL, 480, 416), bake('__cross', ICONS.cross, 96, 96),
+    bake('__brainE', BRAIN_EMPTY, 480, 416), waiting ? Promise.resolve() : bake('__brainF', BRAIN_FULL, 480, 416), bake('__cross', ICONS.cross, 96, 96),
     Promise.race([fontsLoad, new Promise<void>((r) => window.setTimeout(r, 700))]),   // never hold the first paint on a slow font
   ]).then(() => undefined);
   const bokehSprite = sprite(128, [[0, 'rgba(255,255,255,.9)'], [0.35, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']]);
@@ -190,6 +244,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     pitch = mix(pitch, 0.0, ease.inOutSine(prog(t, P.lock - 700, 1500)));
     let yaw = mix(-0.26, 0.09, ease.inOutSine(prog(t, 0, P.countEnd)));
     yaw = mix(yaw, 0, ease.inOutSine(prog(t, P.lock - 400, 1600))) + noise(t, 1.3) * 0.012;
+    if (waiting) { pitch = mix(1.02, 0, intro); yaw = mix(-0.26, 0, intro); }   // comes to rest flat and square, as the approved screen 4 is drawn
     let dist = mix(14.5, 9.7, ease.inOutCubic(prog(t, BUILD - 700, 2800)));
     if (lastStep) dist = mix(dist, 8.35, ease.inOutSine(prog(t, lastStep.t, P.lock - lastStep.t)));
     dist = mix(dist, 9.15, ease.outCubic(prog(t, P.lock + 80, 1300)));
@@ -199,7 +254,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       const k = prog(t, st.t + 80 + st.spinDur * 0.9, 260); if (k > 0 && k < 1) { const a = (1 - k) * 2.2 * scale; sx += Math.sin(k * 40 + i) * a; sy += Math.cos(k * 33 + i) * a; }
     });
     const kl = prog(t, P.lock, 520); if (kl > 0 && kl < 1) { const a = (1 - kl) * 5 * scale; sx += Math.sin(kl * 50) * a; sy += Math.cos(kl * 41) * a; }
-    return { pitch, yaw, dist, f: 700, px: 0, py: mix(0.55, 0, intro) + noise(t, 4.1) * 0.01, sx: sx / scale, sy: sy / scale };
+    return { pitch, yaw, dist, f: 700, px: 0, py: mix(0.55, 0, intro) + (waiting ? 0 : noise(t, 4.1) * 0.01), sx: sx / scale, sy: sy / scale + SY };
   }
 
   // ---- the brain's place and size over time: alone in the middle → above the ring (between it and the top orb) →
@@ -209,11 +264,13 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     const cam = camera(tt), cp = project(0, 0, 0, cam), cr = CORE * cp.k * mix(0.6, 1, ease.outBack(prog(tt, BUILD + 500, 700)));
     const ringTop = project(0, -(RING + RING_W / 2), 0, cam).y, orbBot = project(0, -(RY - ORB * 1.05), 0, cam).y;
     // sized to the gap with room for its growth, so at full power it still clears the top orb and the ring
-    const gapH = Math.max(cr * 0.7, (ringTop - orbBot - cr * 0.18) / 1.1), hoverW = gapH * BRAIN_W / BRAIN_H, hoverY = (ringTop + orbBot) / 2;
+    const gapH = Math.max(cr * 0.7, (ringTop - orbBot - cr * 0.18) / 1.1);
+    const hoverW = waiting ? WAIT_BRAIN.hoverW * cp.k : gapH * BRAIN_W / BRAIN_H;
+    const hoverY = waiting ? cp.y - WAIT_BRAIN.hoverUp * cp.k : (ringTop + orbBot) / 2;
     const lift = ease.inOutCubic(prog(tt, BUILD + 150, 1150)), home = ease.inOutCubic(prog(tt, BRAIN_HOME, 1000));
     const homeY = cp.y - cr * 0.5, homeW = cr * 0.8;
     const x = mix(mix(SCX, cp.x, lift), cp.x, home), y = mix(mix(SCY - 6, hoverY, lift), homeY, home);
-    const w = mix(mix(92, hoverW, lift), homeW, home);   // on the panel from the very first frame, never popped in
+    const w = mix(mix(waiting ? WAIT_BRAIN.aloneW : 92, hoverW, lift), homeW, home);   // on the panel from the very first frame, never popped in
     return { x, y, w, lift, home, homeY, homeW, cx: cp.x, cy: cp.y, cr };
   }
 
@@ -250,26 +307,32 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     gx.clearRect(0, 0, LW, LH);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.setLineDash([]);
 
-    // background: the app's light panel, warming a touch as the score locks
-    const lift = ease.outCubic(prog(t, P.lock, 1400));
-    const bg = ctx.createRadialGradient(SCX, SCY - 30, 20, SCX, SCY, 520);
-    bg.addColorStop(0, '#FFFFFF');
-    bg.addColorStop(0.6, `rgb(${Math.round(mix(246, 244, lift))},${Math.round(mix(250, 251, lift))},${Math.round(mix(246, 240, lift))})`);
-    bg.addColorStop(1, '#E9F3EA');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, LW, LH);
+    // background: the app's light panel, warming a touch as the score locks (waiting: clear - the screen's own panel shows through)
+    if (waiting) ctx.clearRect(0, 0, LW, LH);
+    else {
+      const lift = ease.outCubic(prog(t, P.lock, 1400));
+      const bg = ctx.createRadialGradient(SCX, SCY - 30, 20, SCX, SCY, 520);
+      bg.addColorStop(0, '#FFFFFF');
+      bg.addColorStop(0.6, `rgb(${Math.round(mix(246, 244, lift))},${Math.round(mix(250, 251, lift))},${Math.round(mix(246, 240, lift))})`);
+      bg.addColorStop(1, '#E9F3EA');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, LW, LH);
+    }
     const fadeIn = prog(t, BUILD - 200, 900);
 
-    // ground: crop rows receding into fog
+    // ground: crop rows receding into fog (waiting: the drawing's own flat rows)
     ctx.save(); ctx.globalAlpha = fadeIn;
-    for (let z = -2; z <= 26; z += 0.9) {
-      const a = project(-14, GROUND_Y, z, c), b = project(14, GROUND_Y, z, c);
-      const fog = clamp(1 - (z + 2) / 28); ctx.strokeStyle = `rgba(30,140,80,${(0.12 * fog).toFixed(3)})`; ctx.lineWidth = Math.max(0.4, 0.02 * a.k);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    }
-    for (let x = -12; x <= 12; x += 1.5) {
-      const a = project(x, GROUND_Y, -2, c), b = project(x, GROUND_Y, 26, c);
-      const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y); g.addColorStop(0, 'rgba(30,140,80,.11)'); g.addColorStop(1, 'rgba(30,140,80,0)');
-      ctx.strokeStyle = g; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    if (waiting) drawnRows(ctx, LH);
+    else {
+      for (let z = -2; z <= 26; z += 0.9) {
+        const a = project(-14, GROUND_Y, z, c), b = project(14, GROUND_Y, z, c);
+        const fog = clamp(1 - (z + 2) / 28); ctx.strokeStyle = `rgba(30,140,80,${(0.12 * fog).toFixed(3)})`; ctx.lineWidth = Math.max(0.4, 0.02 * a.k);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      for (let x = -12; x <= 12; x += 1.5) {
+        const a = project(x, GROUND_Y, -2, c), b = project(x, GROUND_Y, 26, c);
+        const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y); g.addColorStop(0, 'rgba(30,140,80,.11)'); g.addColorStop(1, 'rgba(30,140,80,0)');
+        ctx.strokeStyle = g; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
     }
     ctx.restore();
 
@@ -290,14 +353,17 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     // ring: glass track draws on with a light head, then the points ignite
     const draw = ease.inOutCubic(prog(t, BUILD + 250, 900));
     const ringIn = prog(t, BUILD + 250, 400);
+    if (waiting) ctx.lineCap = 'round';                // the drawing's track (`.trk`): one flat band, round ends
     for (let s = 0; s < total; s++) {
       const [a0, a1] = segA(s), sweepEnd = -Math.PI / 2 + draw * Math.PI * 2 - Math.PI / total;
       if (a0 > sweepEnd) continue;
       const pts = polyArc(c, RING, a0, Math.min(a1, sweepEnd));
       const k = pts[0].k;
+      if (waiting) { strokePts(ctx, pts, RING_W * k, `rgba(220,227,221,${ringIn.toFixed(3)})`); continue; }
       strokePts(ctx, pts, RING_W * k, `rgba(206,214,208,${ringIn.toFixed(3)})`);
       strokePts(ctx, pts, RING_W * k * 0.18, `rgba(255,255,255,${(0.3 * ringIn).toFixed(3)})`);
     }
+    ctx.lineCap = 'butt';
     if (draw > 0 && draw < 1) {                        // the light head drawing the ring
       const a = -Math.PI / 2 + draw * Math.PI * 2, p = project(Math.cos(a), Math.sin(a), 0, c);
       glowDot(p.x, p.y, 0.5 * p.k, [130, 190, 30], 0.9);
@@ -338,8 +404,9 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     // orbs + beams, depth-sorted
     const order = data.nodes.map((nd, i) => {
       const ang = -Math.PI / 2 + (i * Math.PI * 2) / N, sd = orbSeed[i];
-      const rise = ease.outCubic(prog(t, sd.rise, 900)), bob = Math.sin(t / 1300 + sd.bob) * 0.06 * rise;
-      const wx = Math.cos(ang) * RX, wy = Math.sin(ang) * RY + (1 - rise) * 0.9 + bob, wz = (1 - rise) * 1.4 + Math.sin(t / 1700 + sd.bob) * 0.08;
+      const float = waiting ? 0 : 1;                    // waiting: once risen a part stands still, as the drawing's do
+      const rise = ease.outCubic(prog(t, sd.rise, 900)), bob = Math.sin(t / 1300 + sd.bob) * 0.06 * rise * float;
+      const wx = Math.cos(ang) * RX, wy = Math.sin(ang) * RY + (1 - rise) * 0.9 + bob, wz = (1 - rise) * 1.4 + Math.sin(t / 1700 + sd.bob) * 0.08 * float;
       return { nd, i, ang, rise, p: project(wx, wy, wz, c), w: { x: wx, y: wy, z: wz } };
     }).sort((a, b) => b.p.z - a.p.z);
     hitTargets.length = 0;
@@ -367,52 +434,51 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       } else if (ms && miss > 0) {
         const fl = 0.55 + 0.45 * Math.sin((t - ms.t) / 90) * Math.sin((t - ms.t) / 37);
         ctx.setLineDash([3, 5]); strokePts(ctx, beamPts, 1, rgba(EMBER, 0.45 * miss * (0.6 + 0.4 * fl))); ctx.setLineDash([]);
-      } else {
+      } else if (!waiting) {                         // waiting: the drawing has no line from a part to the ring
         ctx.setLineDash([1.5, 5]); strokePts(ctx, beamPts, 1, `rgba(150,170,158,${(0.45 * rise).toFixed(3)})`); ctx.setLineDash([]);
       }
 
-      // waiting: a quiet light goes round the parts (a part is never filled or ticked: nothing is understood yet)
-      let chase = 0;
-      if (waiting && t > WAIT_CHASE_FROM_MS) {
-        const at = ((t - WAIT_CHASE_FROM_MS) / WAIT_CHASE_STEP_MS) % N, gapTo = Math.abs(at - i);
-        chase = Math.pow(clamp(1 - Math.min(gapTo, N - gapTo)), 1.5);
-      }
+      // waiting: a quiet light goes round the parts (a part is never filled or ticked: nothing is understood yet). Where motion
+      // is switched off the picture is a still, and a light standing on one part would read as that part picked up: none then.
+      const chase = waiting && !reduce ? chaseAt(t - WAIT_CHASE_FROM_MS, i, N) : 0;
       // orb
-      const rad = ORB * p.k * (0.65 + 0.35 * rise) * (lt && lit > 0 && lit < 1 ? 1 + Math.sin(lit * Math.PI) * 0.16 : 1) * (1 + chase * 0.07);
+      const rad = ORB * p.k * (0.65 + 0.35 * rise) * (lt && lit > 0 && lit < 1 ? 1 + Math.sin(lit * Math.PI) * 0.16 : 1) * (1 + chase * 0.1);
       orbAt[i] = rise > 0.5 ? { x: p.x, y: p.y, r: rad } : undefined;
       if (rise <= 0) return;
       ctx.globalAlpha = rise;
       const pre = lt ? prog(t, lt.t - 160, 160) : 0;          // anticipation: a breath before it ignites
       if (lit > 0) glowDot(p.x, p.y, rad * 1.6, tone, 0.14 * lit + (lit < 1 ? Math.sin(lit * Math.PI) * 0.4 : 0));
       if (miss > 0) glowDot(p.x, p.y, rad * 1.9, EMBER, 0.32 * miss * (0.7 + 0.3 * Math.sin((t - ms!.t) / 420)));
-      if (chase > 0) glowDot(p.x, p.y, rad * 2, WAIT_LIGHT, 0.75 * chase);
-      const body = ctx.createRadialGradient(p.x, p.y - rad * 0.15, rad * 0.2, p.x, p.y, rad);   // nearly flat fill
-      if (lit > 0) {
-        body.addColorStop(0, rgba(tone.map((v) => mix(255, v, 0.07 + 0.05 * lit)) as [number, number, number], 1));
-        body.addColorStop(1, rgba(tone.map((v) => mix(255, v, 0.13 + 0.07 * lit)) as [number, number, number], 1));
-      } else if (miss > 0) {
-        body.addColorStop(0, '#FFF6F5'); body.addColorStop(1, '#FFE9E7');
-      } else {
-        body.addColorStop(0, '#FBFCFB'); body.addColorStop(1, '#F1F5F2');
+      if (waiting) drawnDisc(ctx, p.x, p.y, rad, chase, dpr * scale);
+      else {
+        const body = ctx.createRadialGradient(p.x, p.y - rad * 0.15, rad * 0.2, p.x, p.y, rad);   // nearly flat fill
+        if (lit > 0) {
+          body.addColorStop(0, rgba(tone.map((v) => mix(255, v, 0.07 + 0.05 * lit)) as [number, number, number], 1));
+          body.addColorStop(1, rgba(tone.map((v) => mix(255, v, 0.13 + 0.07 * lit)) as [number, number, number], 1));
+        } else if (miss > 0) {
+          body.addColorStop(0, '#FFF6F5'); body.addColorStop(1, '#FFE9E7');
+        } else {
+          body.addColorStop(0, '#FBFCFB'); body.addColorStop(1, '#F1F5F2');
+        }
+        ctx.save(); ctx.shadowColor = 'rgba(23,50,31,.07)'; ctx.shadowBlur = rad * 0.35; ctx.shadowOffsetY = rad * 0.12;
+        ctx.fillStyle = body; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        ctx.lineWidth = Math.max(0.8, rad * 0.07);
+        ctx.strokeStyle = lit > 0 ? rgba(tone, 0.45 + 0.4 * lit) : miss > 0 ? rgba(EMBER, 0.45 + 0.3 * miss) : `rgba(196,208,200,${(0.9 + pre * 0.1).toFixed(3)})`;
+        ctx.stroke();
       }
-      ctx.save(); ctx.shadowColor = 'rgba(23,50,31,.07)'; ctx.shadowBlur = rad * 0.35; ctx.shadowOffsetY = rad * 0.12;
-      ctx.fillStyle = body; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      ctx.lineWidth = Math.max(0.8, rad * 0.07);
-      ctx.strokeStyle = lit > 0 ? rgba(tone, 0.45 + 0.4 * lit) : miss > 0 ? rgba(EMBER, 0.45 + 0.3 * miss) : `rgba(196,208,200,${(0.9 + pre * 0.1).toFixed(3)})`;
-      ctx.stroke();
-      if (chase > 0) { ctx.lineWidth = Math.max(1.2, rad * 0.11); ctx.strokeStyle = rgba(WAIT_LIGHT, 0.95 * chase); ctx.stroke(); }
       // icon inside the orb
       const img = imgs.get(nd.id);
       if (img) {
-        const s2 = rad * 1.22;
-        ctx.save(); ctx.globalAlpha = rise * (lit > 0 ? 1 : miss > 0 ? 0.75 : 0.45 + pre * 0.3);
-        if (lit <= 0) ctx.filter = miss > 0 ? 'grayscale(1) sepia(1) hue-rotate(-30deg) saturate(3)' : 'grayscale(1)';
+        const s2 = rad * (waiting ? 26 / 25 : 1.22);   // the drawing's disc: a 26 px picture in 50
+        ctx.save(); ctx.globalAlpha = rise * (lit > 0 ? 1 : miss > 0 ? 0.75 : 0.45 + pre * 0.3 + chase * 0.4);
+        if (lit <= 0) ctx.filter = miss > 0 ? 'grayscale(1) sepia(1) hue-rotate(-30deg) saturate(3)' : chase > 0 ? `grayscale(${(1 - 0.8 * chase).toFixed(2)})` : 'grayscale(1)';
         ctx.drawImage(img, p.x - s2 / 2, p.y - s2 / 2, s2, s2); ctx.restore();
       }
-      // a faint highlight (kept low: no glassy gloss)
-      const hl = ctx.createRadialGradient(p.x - rad * 0.38, p.y - rad * 0.48, 0, p.x - rad * 0.38, p.y - rad * 0.48, rad * 0.55);
-      hl.addColorStop(0, `rgba(255,255,255,${(0.12 * rise).toFixed(3)})`); hl.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = hl; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill();
+      if (!waiting) {                                  // a faint highlight (kept low: no glassy gloss)
+        const hl = ctx.createRadialGradient(p.x - rad * 0.38, p.y - rad * 0.48, 0, p.x - rad * 0.38, p.y - rad * 0.48, rad * 0.55);
+        hl.addColorStop(0, `rgba(255,255,255,${(0.12 * rise).toFixed(3)})`); hl.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = hl; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.globalAlpha = 1;
       // ignition ring + sparkles
       if (lt) {
@@ -433,13 +499,14 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         if (bp > 0 && cx) { const bs = rad * 0.42 * bp; ctx.drawImage(cx, p.x + rad * 0.62 - bs, p.y + rad * 0.62 - bs, bs * 2, bs * 2); }
       }
       // label
-      const lines = nd.label.split(/<br\s*\/?>/), fs = 13 * Math.min(1.2, p.k / 72);
-      ctx.font = `600 ${fs.toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const up = Math.sin(ang) < -0.55, lh = fs * 1.25;
-      const y0 = up ? p.y - rad - 8 - (lines.length - 0.5) * lh : p.y + rad + 8 + lh * 0.5;
+      const lines = nd.label.split(/<br\s*\/?>/), fs = LABEL * Math.min(1.2, p.k / 72);
+      ctx.font = `${waiting ? 700 : 600} ${fs.toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const up = Math.sin(ang) < (waiting ? -0.3 : -0.55), lh = fs * 1.25;
+      // waiting, as drawn (`.bl`): a name above starts 62 px over its disc's centre, one below 29 px under it
+      const y0 = waiting ? p.y + (up ? -62 : 29) * DRAWN + lh * 0.5 : up ? p.y - rad - 8 - (lines.length - 0.5) * lh : p.y + rad + 8 + lh * 0.5;
       ctx.fillStyle = lit > 0 ? `rgba(23,50,31,${(rise * (0.75 + 0.25 * lit)).toFixed(3)})`
-        : miss > 0 ? `rgba(180,55,59,${(rise * (0.7 + 0.3 * miss)).toFixed(3)})` : `rgba(42,68,52,${(rise * 0.62).toFixed(3)})`;
-      ctx.shadowColor = 'rgba(255,255,255,.95)'; ctx.shadowBlur = 5;
+        : miss > 0 ? `rgba(180,55,59,${(rise * (0.7 + 0.3 * miss)).toFixed(3)})` : `rgba(42,68,52,${(rise * (waiting ? 1 : 0.62)).toFixed(3)})`;
+      if (!waiting) { ctx.shadowColor = 'rgba(255,255,255,.95)'; ctx.shadowBlur = 5; }
       lines.forEach((ln, j) => ctx.fillText(ln, p.x, y0 + j * lh));
       ctx.shadowBlur = 0;
       hitTargets.push({ x: p.x, y: p.y, r: rad * 1.3, node: nd, missed: !!ms });
@@ -451,16 +518,19 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     const bp = brainPose(t), home = bp.home;
     if (coreIn > 0) {
       ctx.globalAlpha = clamp(coreIn);
-      const cg = ctx.createRadialGradient(cp.x, cp.y - cr * 0.3, cr * 0.1, cp.x, cp.y, cr);
-      cg.addColorStop(0, '#FFFFFF');
-      cg.addColorStop(0.72, `rgb(${Math.round(mix(243, 236, energy))},${Math.round(mix(251, 250, energy))},${Math.round(mix(247, 238, energy))})`);
-      cg.addColorStop(1, '#E3F4EC');
-      ctx.save(); ctx.shadowColor = 'rgba(20,82,37,.07)'; ctx.shadowBlur = cr * 0.18; ctx.shadowOffsetY = cr * 0.05;
-      ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(cp.x, cp.y, cr, cr * Math.cos(c.pitch) * 0.98 + cr * 0.02, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      ctx.strokeStyle = `rgba(43,182,115,${(0.18 + energy * 0.3).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
-      glowDot(cp.x, cp.y, cr * 1.1, [40, 214, 160], 0.07 + energy * 0.16);
-      ctx.font = `800 ${(cr * 0.27).toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#1E7F4F'; ctx.fillText(opts.coreWord ?? 'समजलं', cp.x, cp.y + cr * mix(-0.24, 0.12, home));
+      if (waiting) drawnCore(ctx, cp.x, cp.y, cr, dpr * scale);
+      else {
+        const cg = ctx.createRadialGradient(cp.x, cp.y - cr * 0.3, cr * 0.1, cp.x, cp.y, cr);
+        cg.addColorStop(0, '#FFFFFF');
+        cg.addColorStop(0.72, `rgb(${Math.round(mix(243, 236, energy))},${Math.round(mix(251, 250, energy))},${Math.round(mix(247, 238, energy))})`);
+        cg.addColorStop(1, '#E3F4EC');
+        ctx.save(); ctx.shadowColor = 'rgba(20,82,37,.07)'; ctx.shadowBlur = cr * 0.18; ctx.shadowOffsetY = cr * 0.05;
+        ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(cp.x, cp.y, cr, cr * Math.cos(c.pitch) * 0.98 + cr * 0.02, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        ctx.strokeStyle = `rgba(43,182,115,${(0.18 + energy * 0.3).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
+        glowDot(cp.x, cp.y, cr * 1.1, [40, 214, 160], 0.07 + energy * 0.16);
+      }
+      ctx.font = `800 ${(cr * WORD).toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#1E7F4F'; ctx.fillText(opts.coreWord ?? 'समजलं', cp.x, cp.y + cr * mix(WORD_Y, 0.12, home));
       if (!waiting) drawDrum(cp.x, cp.y + cr * mix(0.24, 0.52, home), cr * mix(0.5, 0.42, home), t);   // waiting: the count is empty
       ctx.globalAlpha = 1;
     }
@@ -533,16 +603,18 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.45;
       ctx.drawImage(glow, 0, 0, cv.width, cv.height); ctx.restore();
     }
-    // vignette
+    // the card's vignette and white edges; waiting has no card, so nothing frames it
     ctx.setTransform(S, 0, 0, S, 0, 0);
-    const vg = ctx.createRadialGradient(SCX, SCY, 170, SCX, SCY, 470);
-    vg.addColorStop(0, 'rgba(20,60,35,0)'); vg.addColorStop(1, 'rgba(20,60,35,.05)');
-    ctx.fillStyle = vg; ctx.fillRect(0, 0, LW, LH);
-    // edges melt into the white panel (no seam with the card area below)
-    const eb = ctx.createLinearGradient(0, LH - 80, 0, LH); eb.addColorStop(0, 'rgba(255,255,255,0)'); eb.addColorStop(1, '#FFFFFF');
-    ctx.fillStyle = eb; ctx.fillRect(0, LH - 80, LW, 80);
-    const et = ctx.createLinearGradient(0, 0, 0, 36); et.addColorStop(0, '#FFFFFF'); et.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = et; ctx.fillRect(0, 0, LW, 36);
+    if (!waiting) {
+      const vg = ctx.createRadialGradient(SCX, SCY, 170, SCX, SCY, 470);
+      vg.addColorStop(0, 'rgba(20,60,35,0)'); vg.addColorStop(1, 'rgba(20,60,35,.05)');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, LW, LH);
+      // edges melt into the white panel (no seam with the card area below)
+      const eb = ctx.createLinearGradient(0, LH - 80, 0, LH); eb.addColorStop(0, 'rgba(255,255,255,0)'); eb.addColorStop(1, '#FFFFFF');
+      ctx.fillStyle = eb; ctx.fillRect(0, LH - 80, LW, 80);
+      const et = ctx.createLinearGradient(0, 0, 0, 36); et.addColorStop(0, '#FFFFFF'); et.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = et; ctx.fillRect(0, 0, LW, 36);
+    }
 
     // frosted card (DOM): rises after the lock, its number rolls down to what is left to tell
     const ck = ease.outCubic(prog(t, P.card + 200, 800));
@@ -571,7 +643,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     // every told item streams in and adds power – it fills, its aura and heartbeat grow, orbits of energy appear,
     // it crackles; at the lock it charges, fires the celebration and settles into the centre of the ring.
     function drawBrain(bp: BrainPose) {
-      const eF = imgs.get('__brainE'), fF = imgs.get('__brainF'); if (!eF || !fF) return;
+      const eF = imgs.get('__brainE'), fF = imgs.get('__brainF'); if (!eF || (!fF && !waiting)) return;   // waiting: the pale brain only
       const up = 1 - bp.home;
       let power = 0;
       P.steps.forEach((st) => { power += ease.outCubic(prog(t, st.t + 80 + st.spinDur * 0.5, 520)); });
@@ -585,7 +657,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       let beatPh = t / 560;                                                                        // a heartbeat that quickens
       P.steps.forEach((st) => { beatPh += (1 / 240 - 1 / 560) * rampArea(t, st.t + 80 + st.spinDur * 0.5, 520) / Math.max(1, total); });
       const beat = Math.sin(beatPh) * 0.022 * (0.35 + power) * up;
-      const grow = (1 + 0.12 * power * up + gulp + blast + ch * 0.13 + beat) * (waiting ? WAIT_BRAIN_SCALE : 1);
+      const grow = 1 + 0.12 * power * up + gulp + blast + ch * 0.13 + beat;
       const bw = bp.w * grow * (1 + squash * 0.12), bh = bp.w * grow * (1 - squash * 0.1) * BRAIN_H / BRAIN_W;
       const jit = ch * 1.5;
       const bx = bp.x + Math.sin(t / 1300) * bp.w * 0.02 * up + Math.sin(t * 0.11) * jit;
@@ -594,10 +666,10 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       bx_ = bx; by_ = by; cx_ = bp.cx; cy_ = bp.cy;
       // presence: faint and alone on the first frame, firmer as the world builds, more solid with every told item,
       // fully solid once it is charged and celebrating
-      const firm = waiting ? 0.95 : clamp(mix(0.4, 0.6, ease.inOutSine(prog(t, BUILD, 1400))) + power * 0.4 + ch);
+      const firm = waiting ? 1 : clamp(mix(0.4, 0.6, ease.inOutSine(prog(t, BUILD, 1400))) + power * 0.4 + ch);
       const fade = mix(firm, 1, prog(t, P.lock, 300));
-      // aura: faint at first, stronger with every told item, blazing while it charges
-      glowDot(bx, by, bw * (0.8 + 0.45 * power + 0.25 * ch), [40, 214, 160],
+      // aura: faint at first, stronger with every told item, blazing while it charges (waiting: none - the drawing's brain is plain)
+      if (!waiting) glowDot(bx, by, bw * (0.8 + 0.45 * power + 0.25 * ch), [40, 214, 160],
         fade * (0.14 + 0.45 * power + 0.05 * Math.sin(t / 600)) * (0.55 + 0.45 * up) + gulp * 2.2 + ch * 0.35 + blast * 0.9);
       if (power > 0.4 || ch > 0) glowDot(bx, by, bw * (0.6 + 0.2 * ch), [130, 190, 30], (power - 0.4) * 0.4 * up + ch * 0.25);
       // power-up: each arrival sends a ring out of the brain in the colour of what was told
@@ -615,18 +687,19 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         ctx.beginPath(); ctx.ellipse(bp.cx, bp.homeY + bp.homeW * 0.3, bp.cr * (0.3 + rp * 0.65), bp.cr * (0.3 + rp * 0.65) * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.save(); ctx.translate(bx, by); ctx.rotate(rot);
-      ctx.shadowColor = `rgba(20,82,37,${(0.14 + 0.12 * up * bp.lift).toFixed(3)})`; ctx.shadowBlur = bw * (0.08 + 0.12 * up); ctx.shadowOffsetY = bw * (0.03 + 0.1 * up * bp.lift);
+      if (!waiting) { ctx.shadowColor = `rgba(20,82,37,${(0.14 + 0.12 * up * bp.lift).toFixed(3)})`; ctx.shadowBlur = bw * (0.08 + 0.12 * up); ctx.shadowOffsetY = bw * (0.03 + 0.1 * up * bp.lift); }
       ctx.globalAlpha = fade;
       ctx.drawImage(eF, -bw / 2, -bh / 2, bw, bh);
       ctx.shadowColor = 'transparent';
-      // the faint colour it starts with; waiting, its green and blue breathe stronger (a breath, never a rising level)
-      ctx.globalAlpha = fade * (waiting ? 0.55 + 0.25 * Math.sin(t / 520) : 0.3 + 0.12 * Math.sin(t / 700) * (1 - power));
-      ctx.drawImage(fF, -bw / 2, -bh / 2, bw, bh);
+      if (fF && !waiting) {                          // the faint colour it starts with (waiting: none until something is understood)
+        ctx.globalAlpha = fade * (0.3 + 0.12 * Math.sin(t / 700) * (1 - power));
+        ctx.drawImage(fF, -bw / 2, -bh / 2, bw, bh);
+      }
       ctx.globalAlpha = fade;
       ctx.scale(bw / BRAIN_W, bh / BRAIN_H); ctx.translate(-BRAIN_W / 2, -BRAIN_H / 2);
       const lvl = mix(99, -3, power), amp = (power < 0.995 ? 1.8 : 0) + gulp * 24;
       const wave = (x: number) => lvl + Math.sin(x / 11 + t / 240) * amp + Math.sin(x / 5.3 - t / 410) * amp * 0.35;
-      if (power > 0) {                               // what has been understood so far, in full colour
+      if (power > 0 && fF) {                         // what has been understood so far, in full colour
         ctx.save(); ctx.beginPath(); ctx.moveTo(0, BRAIN_H + 2);
         for (let x = 0; x <= BRAIN_W; x += 4) ctx.lineTo(x, wave(x));
         ctx.lineTo(BRAIN_W, BRAIN_H + 2); ctx.closePath(); ctx.clip();
@@ -857,7 +930,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     destroy: () => {
       alive = false; snd.close();
       cancelAnimationFrame(raf); window.clearTimeout(hintTimer); ro?.disconnect(); cv.removeEventListener('pointerup', onTap);
-      container.innerHTML = ''; container.classList.remove('ssc');
+      container.innerHTML = ''; container.classList.remove('ssc', 'ssc-waiting');
     },
   };
   void ready.then(() => { if (alive) frame(0, null); });

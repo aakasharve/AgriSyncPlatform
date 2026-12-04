@@ -50,8 +50,6 @@ import './welcomeStory.css';
 
 interface WelcomeStoryProps {
     onDone: (listenedToEnd: boolean) => void;
-    /** The owner-only line under "अभिनंदन!" (hidden for a worker or mukadam). */
-    showOwnerLine?: boolean;
 }
 
 /** The new words of the V6b-A player (PROPOSED), with their English twins. Everything else on this screen is the Marathi note's own. */
@@ -83,7 +81,7 @@ function skyGradient(p: number): string {
     return `linear-gradient(180deg, rgb(${mix(a.top, b.top)}) 0%, rgb(${mix(a.mid, b.mid)}) 46%, #F6FCF8 74%, #EFFAF3 100%)`;
 }
 
-const WelcomeStory: React.FC<WelcomeStoryProps> = ({ onDone, showOwnerLine = true }) => {
+const WelcomeStory: React.FC<WelcomeStoryProps> = ({ onDone }) => {
     const [lineIdx, setLineIdx] = useState(-1);
     const [playing, setPlaying] = useState(false);
     const [needsTap, setNeedsTap] = useState(false);
@@ -507,7 +505,6 @@ const WelcomeStory: React.FC<WelcomeStoryProps> = ({ onDone, showOwnerLine = tru
                     count={intro.count}
                     progress={intro.progress}
                     leaving={intro.leaving}
-                    showOwnerLine={showOwnerLine}
                     onSkip={openSkip}
                 />
             )}

@@ -47,7 +47,7 @@ describe('renderProcessingScreen — voice flow v2', () => {
         flags.voiceFlowV2 = true;
         render(<>{renderProcessingScreen(ctx)}</>);
         expect(screen.getByTestId('ring-wait')).toBeInTheDocument();
-        expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रम साथी समजून घेत आहे');
+        expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रमसाथी समजून घेत आहे');
         expect(screen.queryByTestId('voice-journey')).toBeNull();
         expect(screen.queryByTestId('shram-sathi-understanding')).toBeNull();
     });

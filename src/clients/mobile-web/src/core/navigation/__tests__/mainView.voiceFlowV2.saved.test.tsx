@@ -158,6 +158,20 @@ describe('voice flow v2 — around the saved screen', { timeout: 60_000 }, () =>
         expect(screen.getByTestId('log-entry-flow').getAttribute('data-step')).toBe('mic');
     });
 
+    // register S8 — the approved screen 4: the top right holds "जतन झालं ✓" (the waiting screen's), never the month chip
+    it('A4, S8: the waiting layer draws no month chip, even where the month is known; its panel runs edge to edge', async () => {
+        vi.doMock('../../../features/logs/components/voiceFlowV2/monthChip', () => ({ useMonthChip: (history: unknown) => (history ? 'या महिन्यात १ दिवस' : undefined) }));
+        try {
+            const { renderLogView } = await load(true);
+            render(<>{renderLogView(ctx({ status: 'processing', voiceResult: undefined, lastSavedLogIds: [] }))}</>);
+            expect(screen.getByTestId('voice-layer-place')).toBeTruthy();
+            expect(screen.queryByTestId('voice-layer-chip')).toBeNull();
+            expect(screen.getByTestId('voice-layer-body').className).not.toMatch(/\bpx-4\b/);
+        } finally {
+            vi.doUnmock('../../../features/logs/components/voiceFlowV2/monthChip');
+        }
+    });
+
     it('A4, round 2 (4 Dec): the हजेरी door gets the same brain screen while processing', async () => {
         const { renderLogView } = await load(true);
         render(<>{renderLogView(ctx({ status: 'processing', logIntent: 'labour', voiceResult: undefined, lastSavedLogIds: [] }))}</>);

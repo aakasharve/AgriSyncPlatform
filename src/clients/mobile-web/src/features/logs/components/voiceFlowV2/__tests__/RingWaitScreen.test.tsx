@@ -5,7 +5,7 @@
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (part 03, A4; founder 28 Nov) — the log tab's screen after stop:
  *   - "जतन झालं ✓" pops when his recording is really kept (the save path's 'kept' event), with ONE success buzz and ONE soft sound;
- *   - then the app's brain animation, waiting, with "श्रम साथी समजून घेत आहे", for as long as the real answer is pending (no timer
+ *   - then the app's brain animation, waiting, with "श्रमसाथी समजून घेत आहे" (the name as the approved screen 4 writes it), for as long as the real answer is pending (no timer
  *     ends it: it leaves only when the app's status changes); it never tells or lights a part by itself.
  * Test-build repair 04 (founder 4 Dec 2026): the brain of the final design's screen 4 - the existing cinematic scene, not a new one.
  */
@@ -34,6 +34,7 @@ import { noteVoiceJourney, resetVoiceJourneyForTests } from '../../../../../infr
 import { hapticFeedback } from '../../../../../shared/utils/haptics';
 import type { AgriLogResponse } from '../../../../../domain/types/log.types';
 import { RingWaitScreen, SAVED_POP_MS } from '../RingWaitScreen';
+import { VoiceLayer } from '../VoiceLayer';
 import { forgetRecordingLimitEnd, noteRecordingLimitEnded } from '../../../../voice/components/recorder/RecordingLimit';
 
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
@@ -54,12 +55,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); resetVoiceJourneyForTests(); });
 
 describe('A4 — the screen after stop', () => {
-    it('the brain animation, waiting, with "श्रम साथी समजून घेत आहे": the existing scene, eight parts, none told', () => {
+    it('the brain animation, waiting, with "श्रमसाथी समजून घेत आहे": the existing scene, eight parts, none told', () => {
         render(<RingWaitScreen />);
         // the approved screen 4: please wait over the brain, who is at work at its foot, "समजलं" (the default word) in the core
         expect(screen.getByTestId('ring-wait-head')).toHaveTextContent('थोडं थांबा…');
         expect(screen.getByTestId('ring-wait-head')).toHaveTextContent('पुन्हा बोलायची गरज नाही');
-        expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रम साथी समजून घेत आहे');
+        expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रमसाथी समजून घेत आहे');
+        expect(screen.getByTestId('ring-wait-line').textContent).not.toContain('श्रम साथी');
         expect(screen.getByTestId('ring-wait-brain').compareDocumentPosition(screen.getByTestId('ring-wait-line')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(alive()[0].opts.coreWord).toBeUndefined();
         expect(screen.getByTestId('ring-wait-brain')).toContainElement(screen.getByTestId('brain-waiting'));
@@ -70,6 +72,9 @@ describe('A4 — the screen after stop', () => {
         expect(m.opts.haptics).toBe(false);
         expect(m.data.nodes.map(n => n.id)).toEqual(['work', 'labour', 'inputs', 'water', 'machinery', 'expenses', 'observations', 'reminders']);
         expect(m.data.nodes[0].label).toBe('झालेली कामे');
+        // the two names with a stroke are drawn on two lines, as screen 4 has them
+        expect(m.data.nodes.find(n => n.id === 'water')?.label).toBe('पाणी /<br>सिंचन');
+        expect(m.data.nodes.find(n => n.id === 'machinery')?.label).toBe('यंत्र /<br>मशीनरी');
         expect(told()).toHaveLength(0);
         expect(screen.queryByTestId('sathi-ring')).not.toBeInTheDocument();
         expect(screen.queryByTestId('ring-wait-limit')).not.toBeInTheDocument();
@@ -108,10 +113,63 @@ describe('A4 — the screen after stop', () => {
 
     it('a tap closes the pop at once', () => {
         render(<RingWaitScreen />);
-        act(() => { noteVoiceJourney({ kind: 'kept', input: 'text' }); });
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'audio' }); });
         fireEvent.click(screen.getByTestId('saved-pop'));
         expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ring-wait-saved')).toHaveTextContent('जतन झालं ✓');
         expect(alive()).toHaveLength(1);
+    });
+
+    // register S8 — the approved screen 4's top right: "जतन झालं ✓", only once the recording is really on this phone
+    it('after the pop, "जतन झालं ✓" stays in the top right for as long as the wait; never before the recording is kept', () => {
+        render(<RingWaitScreen />);
+        advance(30_000);
+        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'audio' }); });
+        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();   // the pop is saying it
+        advance(SAVED_POP_MS + 10);
+        expect(screen.getByTestId('ring-wait-top')).toContainElement(screen.getByTestId('ring-wait-saved'));
+        act(() => { noteVoiceJourney({ kind: 'understood', draft: { summary: 'x' } as unknown as AgriLogResponse }); });
+        advance(10 * 60_000);
+        expect(screen.getByTestId('ring-wait-saved')).toHaveTextContent(/^जतन झालं ✓$/);
+    });
+
+    it('typed words: their "kept" comes before anything is written, so no pop, no mark, no buzz', () => {
+        render(<RingWaitScreen />);
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'text' }); });
+        expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
+        advance(SAVED_POP_MS + 10);
+        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('जतन झालं');
+        expect(success).not.toHaveBeenCalled();
+        expect(sound.play).not.toHaveBeenCalled();
+    });
+
+    it('in the voice layer the mark sits in the layer\'s top row, beside the place, where no other chip is', () => {
+        render(<VoiceLayer step="processing" flush placeLabel="द्राक्ष 1"><RingWaitScreen /></VoiceLayer>);
+        expect(screen.queryByTestId('ring-wait-top')).not.toBeInTheDocument();
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'audio' }); });
+        advance(SAVED_POP_MS + 10);
+        const mark = screen.getByTestId('ring-wait-saved');
+        expect(screen.getByTestId('voice-layer-top-right')).toContainElement(mark);
+        expect(screen.getByTestId('voice-layer-top')).toContainElement(screen.getByTestId('voice-layer-place'));
+        expect(screen.queryByTestId('voice-layer-chip')).not.toBeInTheDocument();
+        expect(screen.getByTestId('voice-layer-body').className).not.toMatch(/\bpx-4\b|\bpb-4\b/);   // the panel runs edge to edge
+        expect(screen.getByTestId('voice-layer-top').className).toContain('min-h-[calc(52px');      // the drawing's top row
+        expect(screen.getByTestId('voice-layer-top').className).toContain('pt-2.5');
+    });
+
+    it('control: every other step of the voice layer keeps its own top row', () => {
+        render(<VoiceLayer step="other" placeLabel="द्राक्ष 1"><p>x</p></VoiceLayer>);
+        const top = screen.getByTestId('voice-layer-top').className;
+        expect(top).not.toContain('min-h-');
+        expect(top).toMatch(/\bpt-2\b/);
+        expect(top).not.toContain('pt-2.5');
+    });
+
+    it('with no top row of the layer\'s, the screen\'s own row is the drawing\'s 52 px', () => {
+        render(<RingWaitScreen />);
+        expect(screen.getByTestId('ring-wait-top').style.minHeight).toContain('52px');
     });
 
     it('nothing kept yet (offline, or a failure before the save): no pop, no buzz, no sound', () => {
@@ -119,6 +177,7 @@ describe('A4 — the screen after stop', () => {
         render(<RingWaitScreen />);
         advance(60_000);
         expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();
         expect(success).not.toHaveBeenCalled();
         expect(sound.play).not.toHaveBeenCalled();
     });

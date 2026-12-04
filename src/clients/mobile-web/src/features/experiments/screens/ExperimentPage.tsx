@@ -5,19 +5,27 @@
 //   - "तपासा आणि सुरू करा" while a draft waits for his yes (it opens the creation deck's review card);
 //   - "तपासायची नोंद" (`WorkLogReview`) for what waits for his review;
 //   - the journey: what was recorded, each with who recorded it ("X यांनी नोंदवलं"); an unreviewed work-log item and one he set aside are not in it;
-//   - folded: readiness + what it needs next, the plan, objectives and criteria, the science; "प्रयोग पूर्ण करा / थांबवा"; the privacy line.
+//   - folded: readiness + what it needs next, the plan, objectives and criteria, the science; "संशोधन आराखडा (तांत्रिक)" (the English sheet, register S2);
+//     "प्रयोग पूर्ण करा / थांबवा"; the privacy line.
+// What he answered by voice that is not written down yet is said so (register S2): an idea's answers (with the way back to its questions), a
+// conclusion or a new objective - which he may finish choosing, or say again.
 // The finish deck opens over the page. Every count here comes from `readinessOf` (reviewed observations only, P1).
 import React, { useState } from 'react';
-import { Lock, Mic } from 'lucide-react';
+import { BookOpen, Lock, Mic } from 'lucide-react';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { BigButton, Chip, GlassCard, PageBar, SANS, SectionHead, Tap } from '../../../shared/components/ui/placeUi';
 import CollapsibleBlock from '../../../shared/components/ui/CollapsibleBlock';
+import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { FIS_WORDS } from '../fisWords';
+import { setAsideKept } from '../data/experimentCommands';
 import type { LocalExperiment, LocalObservation } from '../data/experimentsLocal';
 import { dayIndex, dueToday, missed, nextDue, readinessOf } from '../model/experimentModel';
+import { protocolSourceOfExperiment } from '../model/protocolDoc';
 import { Tag } from '../deck/DeckBits';
 import { FinishDeck } from './FinishDeck';
 import { ObjectiveDeck } from './ObjectiveDeck';
+import { ProtocolSheet } from './ProtocolSheet';
+import { protocolWords } from './protocolWords';
 import { WorkLogReview } from './WorkLogReview';
 import { pageWords } from './pageWords';
 import { experimentTitle } from './ExperimentList';
@@ -39,6 +47,14 @@ export interface ExperimentPageProps {
 const OWNER_TIERS = new Set(['PrimaryOwner', 'SecondaryOwner']);
 const STATUS_TONE = { running: 'green', done: 'blue', stopped: 'stone', idea: 'amber' } as const;
 
+/** One thing kept as voice: what it is, and the one way on. */
+const KeptNote: React.FC<{ testId: string; text: string; action?: { label: string; testId: string; onClick: () => void } }> = ({ testId, text, action }) => (
+    <div data-testid={testId} className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+        <p className="m-0 text-[13.5px] font-bold leading-snug text-amber-900">{text}</p>
+        {action && <BigButton tone="white" onClick={action.onClick} testId={action.testId}>{action.label}</BigButton>}
+    </div>
+);
+
 /** In the journey: everything recorded, except what he set aside and a work-log item he has not kept yet. */
 export const inJourney = (o: LocalObservation): boolean =>
     o.latestReview?.decision !== 'notThis' && !(o.source === 'work_log' && !o.reviewed);
@@ -49,6 +65,11 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
     const F = FIS_WORDS[language === 'en' ? 'en' : 'mr'];
     const [finishing, setFinishing] = useState(false);
     const [objective, setObjective] = useState(false);
+    const [sheet, setSheet] = useState(false);
+    const keptClose = e.status === 'running' ? e.keptClose ?? null : null;
+    const keptObjective = e.status === 'running' ? e.keptObjective ?? null : null;
+    /** Sets a kept clip aside and opens the deck, to say it again. */
+    const sayAgain = (rowId: number, open: () => void) => { void setAsideKept(getDatabase(), rowId).then(() => { onChanged(); open(); }); };
     const stage = readinessOf(e);
     const day = e.startDate ? Math.max(0, dayIndex(e.startDate, today)) : null;
     const due = dueToday(e, today) ?? nextDue(e, today);
@@ -58,12 +79,15 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
         o.byUserId === null || o.byUserId === meUserId ? W.page.byYou : (nameOf?.(o.byUserId) ? W.page.byName(nameOf(o.byUserId)!) : W.page.byOther);
     const backLabel = language === 'en' ? 'Back' : 'मागे';
 
+    // closing a deck re-reads too: a voice it kept must show on the page
     if (finishing) {
-        return <FinishDeck experiment={e} onClose={() => setFinishing(false)} onDone={() => { setFinishing(false); onChanged(); }} />;
+        const left = () => { setFinishing(false); onChanged(); };
+        return <FinishDeck experiment={e} onClose={left} onDone={left} />;
     }
 
     if (objective) {
-        return <ObjectiveDeck experiment={e} today={today} onClose={() => setObjective(false)} onDone={() => { setObjective(false); onChanged(); }} />;
+        const left = () => { setObjective(false); onChanged(); };
+        return <ObjectiveDeck experiment={e} today={today} onClose={left} onDone={left} />;
     }
 
     const journey = e.observations.filter(inJourney);
@@ -85,6 +109,21 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
             </GlassCard>
 
             {e.draftReady && onReview && <BigButton onClick={onReview} testId="experiment-review-draft">{W.list.review}</BigButton>}
+
+            {e.status === 'idea' && !e.draftReady && (e.waitingAnswers?.length ?? 0) > 0 && (
+                <KeptNote testId="experiment-kept-answers" text={W.kept.answers}
+                    action={onReview ? { label: W.kept.openQuestions, testId: 'experiment-open-questions', onClick: onReview } : undefined} />
+            )}
+            {keptClose && (
+                <KeptNote testId="experiment-kept-close" text={keptClose.outcome ? W.kept.closeWaits : W.kept.closeChoose}
+                    action={keptClose.outcome ? { label: W.kept.sayAgain, testId: 'experiment-kept-close-redo', onClick: () => sayAgain(keptClose.rowId, () => setFinishing(true)) } : undefined} />
+            )}
+            {keptObjective && (
+                <KeptNote testId="experiment-kept-objective" text={keptObjective.placement ? W.kept.objectiveWaits : W.kept.objectiveChoose}
+                    action={keptObjective.placement
+                        ? { label: W.kept.sayAgain, testId: 'experiment-kept-objective-redo', onClick: () => sayAgain(keptObjective.rowId, () => setObjective(true)) }
+                        : { label: W.list.open, testId: 'experiment-kept-objective-open', onClick: () => setObjective(true) }} />
+            )}
 
             {e.status === 'running' && (
                 <Tap onClick={onObserve} data-testid="experiment-observe" rippleColor="rgba(255,255,255,0.35)"
@@ -123,6 +162,7 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
                                 {o.outcome && <Tag kind="said">{F.outcomes[o.outcome]}</Tag>}
                                 <span className="text-[12.5px] font-bold text-stone-500">{whoLine(o)}</span>
                             </div>
+                            {o.voiceKept && <p data-testid={`journey-voice-kept-${o.id}`} className="m-0 mt-0.5 text-[12.5px] font-bold text-amber-800">{W.kept.voice}</p>}
                             {o.waitingForSathi && <p className="m-0 mt-0.5 text-[12.5px] font-semibold text-stone-500">{W.page.sathiPending}</p>}
                         </div>
                     ))}
@@ -180,13 +220,22 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
                 </CollapsibleBlock>
             )}
 
-            {e.status === 'running' && (
+            <BigButton onClick={() => setSheet(true)} tone="white" testId="experiment-protocol">
+                <BookOpen size={18} aria-hidden="true" />{protocolWords(language).pageButton}
+            </BigButton>
+
+            {e.status === 'running' && !keptClose?.outcome && (
                 <BigButton onClick={() => setFinishing(true)} tone="white" testId="experiment-finish">{W.page.finish}</BigButton>
             )}
 
             <p className="m-0 flex items-start gap-1.5 px-1 text-[12.5px] font-semibold leading-snug text-stone-500">
                 <Lock size={14} className="mt-0.5 shrink-0" aria-hidden="true" />{W.page.privacy}
             </p>
+
+            {sheet && (
+                <ProtocolSheet source={protocolSourceOfExperiment(e, today, nameOf?.(e.createdByUserId ?? (e.createdHere ? meUserId : null)) ?? null)}
+                    db={getDatabase()} farmId={e.farmId} language={language === 'en' ? 'en' : 'mr'} onClose={() => setSheet(false)} />
+            )}
         </div>
     );
 };

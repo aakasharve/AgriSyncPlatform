@@ -62,4 +62,9 @@ public static class TranscribeFailureCodes
 
     /// <summary>One piece of a split recording failed after its own retry; the whole transcription failed.</summary>
     public const string PartFailed = "stt_part_failed";
+
+    /// <summary>spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — the recording holds nothing audible; it
+    /// was not sent to speech-to-text at all. This alone is answered <see cref="NothingHeardAnswer"/>, not as a failure:
+    /// audio that was sent and came back without words stays an ordinary failure.</summary>
+    public const string NothingAudible = "nothing_audible";
 }

@@ -1,5 +1,6 @@
 ﻿import { systemClock } from '../../core/domain/services/Clock';
 import { noteVoiceNotesChanged } from './waitingVoiceNotes';
+import { nothingHeardInJob } from './PendingAiResultsReader';
 import { getAuthSession } from '../storage/AuthTokenStore';
 import { agriSyncClient } from '../api/AgriSyncClient';
 import { getDatabase, type PendingAiJobRecord } from '../storage/DexieDatabase';
@@ -144,7 +145,10 @@ export class AiJobWorker {
                 },
             });
             noteVoiceNotesChanged();
-            await this.updateVoiceClipStatus(job, 'parsed');
+            // spec plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — "nothing could be heard" is an answer, not
+            // a processed note: the clip says "recorded" and its sound stays. The job is still `completed` (the answer is
+            // final; asking again would pay for the same silence).
+            await this.updateVoiceClipStatus(job, nothingHeardInJob(job, payload) ? 'recorded' : 'parsed');
 
             // spec: voice-diary-e2e-2026-05-17 (D.16) — opportunistic
             // retained-tier archive. The function reads FullHistoryJournal
@@ -232,7 +236,7 @@ export class AiJobWorker {
 
     private static async updateVoiceClipStatus(
         job: PendingAiJobWithId,
-        status: 'parsing' | 'parsed' | 'failed',
+        status: 'recorded' | 'parsing' | 'parsed' | 'failed',
         lastError?: string,
     ): Promise<void> {
         const clipId = job.context.idempotencyKey;

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { DailyLog } from '../../types';
+import type { DailyLog, LogScope } from '../../types';
 import {
     useAppCommandsState,
     useAppDataState,
@@ -174,7 +174,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         error, errorTranscript,
         draftLog, setDraftLog, provenance,
         // SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-28 — LiveCaption Way-2.
-        voiceStreamingPhase, liveCaption,
+        voiceStreamingPhase, liveCaption, clarificationNeeded,
         continuityLevel, savedPendingCaptureId,
         voiceResult, saveCheckedDraft,
     } = voice;
@@ -242,6 +242,9 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
             await queueSavedEntryMove(log, { dateKey }, { crops, updateLog: correctionSave.updateLog, setHistory: correctionSave.setHistory, profile: farmerProfile });
         }
     };
+    // D-204 — "which crop was this?" answered on the result screen: the record goes to the place he picked, by that same move.
+    const answerOpenPlace = (log: DailyLog, scope: LogScope): Promise<DailyLog> =>
+        queueSavedEntryMove(log, { scope }, { crops, updateLog: correctionSave.updateLog, setHistory: correctionSave.setHistory, profile: farmerProfile });
 
     const selectedScopeCropIds = React.useMemo(
         () => (logScope.selectedCropIds || [])
@@ -336,12 +339,11 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
                 );
             }
             if (!voiceSeen) {
-                // Plays by itself after a short live intro; skip asks once, then moves on. The owner's
-                // line under "अभिनंदन!" is only for an owner or co-owner (D10).
-                const ownerSeat = ['owner', 'coOwner'].includes(toWelcomeRole(firstRunFarm.role));
+                // Plays by itself after a short live intro; skip asks once, then moves on. The same plain welcome for every
+                // seat: nothing here says who owns the farm (founder 26 Nov; R1 §06).
                 return (
                     <React.Suspense fallback={<RouteLoader />}>
-                        <WelcomeStory onDone={onWelcomeVoiceDone} showOwnerLine={ownerSeat} />
+                        <WelcomeStory onDone={onWelcomeVoiceDone} />
                     </React.Suspense>
                 );
             }
@@ -426,7 +428,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         handleAudioReady, handleTextReady,
         error, errorTranscript,
         draftLog, setDraftLog, provenance,
-        voiceStreamingPhase, liveCaption,
+        voiceStreamingPhase, liveCaption, clarificationNeeded,
         continuityLevel, savedPendingCaptureId,
         voiceResult, saveCheckedDraft,
         weatherData,
@@ -452,6 +454,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         yesterdayCost: derivations.yesterdayCost,
         handleEditLog,
         moveSavedDay,
+        answerOpenPlace,
         getLogContextSnapshot: derivations.getLogContextSnapshot,
     };
 

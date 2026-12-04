@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ShramSafal.Domain.Common;
 
 namespace ShramSafal.Domain.AI;
@@ -181,6 +182,24 @@ public sealed class AiJob
         ModifiedAtUtc = CompletedAtUtc.Value;
     }
 
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — the recording was listened to and nothing was
+    /// heard. That is a finished answer, not a failure: the same recording sent again gets it back without anything being
+    /// run again. No attempt is needed or invented: no provider sorted anything.
+    /// </summary>
+    public void CompleteWithNothingHeard(string normalizedResultJson)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedResultJson))
+        {
+            throw new ArgumentException("normalizedResultJson is required", nameof(normalizedResultJson));
+        }
+
+        NormalizedResultJson = normalizedResultJson;
+        Status = AiJobStatus.Succeeded;
+        CompletedAtUtc = DateTime.UtcNow;
+        ModifiedAtUtc = CompletedAtUtc.Value;
+    }
+
     public void UpdateProvenance(string modelVersion)
     {
         if (string.IsNullOrWhiteSpace(modelVersion))
@@ -240,6 +259,46 @@ public sealed class AiJob
             ? null
             : sessionMetadataJson.Trim();
         ModifiedAtUtc = DateTime.UtcNow;
+    }
+
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot KPI sheet §4, audit gap G6) — the server's own note,
+    // made at the one moment it is certain, that this job's input was typed words and not a recording. Without it a
+    // typed job and a recording from a phone that told us nothing look the same later, and counting would be a guess
+    // (P4). It lives in the session-metadata column (the phone sends no metadata with typed words), so no migration.
+    private const string InputKindNoteName = "serverInputKind";
+    private const string TypedInputNote = "{\"" + InputKindNoteName + "\":\"text\"}";
+
+    public void RecordTypedInput()
+    {
+        if (InputSessionMetadataJson is not null)
+        {
+            return; // whatever the phone sent stays as it sent it
+        }
+
+        InputSessionMetadataJson = TypedInputNote;
+        ModifiedAtUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>Did the server itself note that the input was typed words? Read by content: jsonb respaces it.</summary>
+    public bool WasTypedInput()
+    {
+        if (InputSessionMetadataJson is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(InputSessionMetadataJson);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty(InputKindNoteName, out var kind)
+                && kind.ValueKind == JsonValueKind.String
+                && kind.GetString() == "text";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     // ── SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-21 Task 1.1 ────────────────

@@ -18,7 +18,9 @@
  *   - per plot: area + unit, irrigation, "mapped"; draw / redraw its boundary; remove it — the redraw
  *     and remove buttons used to appear only on mouse hover, so a phone could not see them; they are
  *     now always shown, and removing asks first;
- *   - add a plot → the 3-step AddPlotWizard (rendered by ProfilePage, unchanged).
+ *   - add a plot → the 3-step AddPlotWizard (rendered by ProfilePage, unchanged);
+ *   - lane GRP-1b (register F305): the crop's named plot groups (गट) at the foot of its card - make, name, change, remove (`CropGroups`),
+ *     under the same "may change the setup" rule as adding a plot.
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (repair D-9, P7) - with the open farm's set (`farmSetup`), each plot card shows the plot's water
  * from the FARM's set (`PlotWaterCard`) instead of the phone's own irrigation field, and a person who may change the farm setup changes it there.
@@ -43,6 +45,7 @@ import { cropNameIn } from '../../../shared/names/namesIn';
 import { PLOT_PENDING_WORDS, pendingPlots, type PlotPendingReason } from './plotPending';
 import type { LocalFarmSetup } from '../farmSetup/farmSetupLocal';
 import { PlotWaterCard } from '../farmSetup/PlotWaterCard';
+import { CropGroups } from '../../plotGroups/components/CropGroups';
 import { plotWaterPendingFor } from '../farmSetup/hubFacts';
 
 /**
@@ -312,6 +315,7 @@ const StructureSection: React.FC<StructureSectionProps> = ({
                                     <Plus size={18} aria-hidden="true" />या पिकात प्लॉट जोडा
                                 </Tap>
                             )}
+                            <CropGroups crop={crop} canEdit={canAddPlot} language={lineLanguage} />
                         </div>
                     </GlassCard>
                 );

@@ -10,6 +10,9 @@
 // A spoken idea that cannot be heard now is never turned away (P9): its clip is kept (`fisPendingAi` kind 'idea') with the row at 'pending', nothing is
 // created, and once `runFisPending` has heard it the deck goes on from think1 (the questions and the match check, with him there). A draft that arrives
 // later opens the review card. The list and the experiment page open one particular deck again by its row key (`resumeId`).
+// Register S2: a QUESTION answered by voice that cannot be heard now is kept the same way (`fisPendingAi` kind 'answer', `keptVoice` on the row): it
+// is not asked again, nothing without words is sent, and the draft waits until every kept answer is written down. He may still answer it another way
+// ("बदला"), which sets the clip aside.
 // Turning the reminder switch on asks the phone's permission there and then (R1); confirm with it on asks too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
@@ -19,11 +22,13 @@ import type { FisAnswerType, FisDraftType, FisQuestionType } from '../../../../.
 import type {
     FisDraftRequestType, FisDraftResponseType, FisQuestionsRequestType, FisQuestionsResponseType,
 } from '../../../../../../../sync-contract/schemas/fis-api.zod';
-import { addObservation, confirmExperiment, createExperiment, keepIdeaForSathi, mintFisId, saveAnswer, setAsideWaitingIdea } from '../data/experimentCommands';
+import {
+    addObservation, confirmExperiment, createExperiment, keepAnswerVoice, keepIdeaForSathi, mintFisId, saveAnswer, setAsideKeptAnswer, setAsideWaitingIdea,
+} from '../data/experimentCommands';
 import { getLocalExperiment, getLocalExperiments, localToday } from '../data/experimentsLocal';
 import { FIS_WAITING_WORK_EVENT } from '../data/fisPendingWorker';
-import { applyFills, nextUnanswered } from '../model/answerFills';
 import { dayIndex } from '../model/experimentModel';
+import { answersAfter, nextOpenQuestion, withHeardAnswers } from '../model/keptVoice';
 import { addPlanItem as withPlanItem, removePlanItem as withoutPlanItem } from '../model/planEdit';
 import { bankQuestions, localiseBankQuestions } from '../model/questionBank';
 import type { MatchChoice } from './MatchCard';
@@ -92,10 +97,10 @@ export function askedQuestions(row: Pick<CreationRow, 'questions' | 'answers'>):
     return row.questions.filter(q => !auto.has(q.key));
 }
 
-/** The question on screen now: the one being changed, else the first with no answer. */
-export function activeQuestion(row: Pick<CreationRow, 'questions' | 'answers' | 'editKey'>): FisQuestionType | null {
+/** The question on screen now: the one being changed, else the first with no answer and no kept voice answer. */
+export function activeQuestion(row: Pick<CreationRow, 'questions' | 'answers' | 'editKey' | 'keptVoice'>): FisQuestionType | null {
     if (row.editKey) return row.questions.find(q => q.key === row.editKey) ?? null;
-    return nextUnanswered(row.questions, row.answers);
+    return nextOpenQuestion(row.questions, row.answers, row.keptVoice);
 }
 
 function freshRow(place: CreationPlace): CreationRow {
@@ -127,6 +132,8 @@ export interface CreationApiOut {
     answer(key: string, text: string, mode: FisAnswerType['mode']): void;
     answerAudio(key: string, audio: AudioData): void;
     edit(key: string): void;
+    /** Leaves a kept voice answer as it is (he opened it to change it and decided not to). */
+    keepAsIs(): void;
     shiftDay(planItemId: string, delta: number): void;
     addPlanItem(): void;
     removePlanItem(planItemId: string): void;
@@ -170,7 +177,12 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         rowRef.current = stamped;
         if (alive.current) setRow(stamped);
         // a write of the key the row has already left is dropped (the create carried its content over)
-        return write(async () => { if (rowRef.current?.created && !stamped.created) return; await db.fisDrafts.put(stamped); });
+        return write(async () => {
+            if (rowRef.current?.created && !stamped.created) return;
+            // a draft the waiting work has just brought is never written over by a deck that has not read it yet
+            const held = stamped.stage === 'pending' && !stamped.draft ? await db.fisDrafts.get(stamped.experimentId) : undefined;
+            await db.fisDrafts.put(held?.draft ? { ...stamped, draft: held.draft, draftStamp: held.draftStamp } : stamped);
+        });
     }, [db, write]);
 
     const goToActive = useCallback((r: CreationRow) => {
@@ -233,8 +245,20 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         if (alive.current) { setNotice(null); setRow(next); setGoTo('pending'); }
     }, [db, write]);
 
-    /** What has arrived for a waiting deck: a kept idea's heard words go on to the questions; a draft opens the review card. */
+    /** The words of kept voice answers heard meanwhile are taken into the deck. */
+    const takeHeard = useCallback(async () => {
+        const before = rowRef.current;
+        if (!before?.keptVoice?.length) return;
+        const rows = await db.fisPendingAi.where('experimentId').equals(before.experimentId).toArray();
+        const now = rowRef.current;
+        if (!now) return;
+        const merged = withHeardAnswers(now, rows);
+        if (merged !== now) await save(merged);
+    }, [db, save]);
+
+    /** What has arrived for a waiting deck: heard voice answers; a kept idea's heard words go on to the questions; a draft opens the review card. */
     const takeArrived = useCallback(async () => {
+        await takeHeard();
         const waiting = rowRef.current;
         if (!waiting || waiting.stage !== 'pending') return;
         const stored = await db.fisDrafts.get(waiting.experimentId);
@@ -251,7 +275,7 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         if (!stored.draft) return;
         void save({ ...r, draft: stored.draft, draftStamp: stored.draftStamp, stage: 'review' });
         setGoTo('r-title');
-    }, [askQuestions, db, save]);
+    }, [askQuestions, db, save, takeHeard]);
 
     useEffect(() => {
         const onArrived = () => { void takeArrived(); };
@@ -279,7 +303,8 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
 
     const askDraft = useCallback(async (r: CreationRow) => {
         const d = depsRef.current;
-        if (!d.isOnline()) { await pendingDraft(r); return; }
+        // never asked without an answer he gave by voice: it waits for those words
+        if (!d.isOnline() || (rowRef.current ?? r).keptVoice?.length) { await pendingDraft(r); return; }
         let res: FisDraftResponseType;
         try {
             res = await d.api.fisDraft({
@@ -314,10 +339,11 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
             let r: CreationRow = mine;
             if (r.stage === 'pending' && r.draft) r = { ...r, stage: 'review' };
             if (r.questionSource === 'bank') r = { ...r, questions: localiseBankQuestions(r.questions, r.experimentType, depsRef.current.language) };
+            if (r.keptVoice?.length) r = withHeardAnswers(r, await db.fisPendingAi.where('experimentId').equals(r.experimentId).toArray());
             rowRef.current = r;
             setRow(r);
             if (r.stage === 'think1') void askQuestions(r);
-            else if (r.stage === 'think2') void askDraft(r);
+            else if (r.stage === 'think2' || (r.stage === 'q' && !activeQuestion(r))) void askDraft(r);
             else if (ideaWaiting(r)) { setGoTo('pending'); void takeArrived(); }
             else if (r.stage === 'q') goToActive(r);
             else setGoTo(r.stage === 'review' ? 'r-title' : r.stage === 'match' ? 'match' : r.stage === 'pending' ? 'pending' : 'idea');
@@ -406,25 +432,35 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         void save({ ...r, startKind: kind });
     }, [save]);
 
+    /** How many times each question has been answered in this deck: a clip still being heard never replaces a later answer. */
+    const turns = useRef(new Map<string, number>());
+    const nextTurn = (key: string): number => { const n = (turns.current.get(key) ?? 0) + 1; turns.current.set(key, n); return n; };
+
     const answer = useCallback((key: string, text: string, mode: FisAnswerType['mode']) => {
         const r = rowRef.current;
         if (!r || !['q', 'review', 'pending'].includes(r.stage)) return;
         const question = r.questions.find(q => q.key === key);
         if (!question) return;
         setNotice(null);
+        nextTurn(key);
         const answered: FisAnswerType = { key, text: text.slice(0, ANSWER_MAX), mode };
+        // a voice answer kept for this question is replaced by this one
+        const replaced = r.keptVoice?.includes(key) ?? false;
+        const kept = (r.keptVoice ?? []).filter(k => k !== key);
         // a changed answer drops the fills it made before; the new words fill again
-        const before = r.answers.filter(a => !(a.mode === 'auto' && a.fromKey === key));
-        const answers = applyFills(r.questions, before, answered);
-        const rest = { ...r, answers, editKey: null };
-        const done = nextUnanswered(r.questions, answers) === null;
-        const next: CreationRow = { ...rest, stage: done ? 'think2' : 'q', draft: done ? null : r.draft };
+        const answers = answersAfter(r.questions, r.answers, answered, kept);
+        const rest = { ...r, answers, keptVoice: kept, editKey: null };
+        const done = nextOpenQuestion(r.questions, answers, kept) === null;
+        // with a voice answer still not written down there is nothing to think about yet
+        const thinks = done && kept.length === 0;
+        const next: CreationRow = { ...rest, stage: thinks ? 'think2' : 'q', draft: done ? null : r.draft };
         void save(next);
         setJustAnswered(key);
         later(() => setJustAnswered(null), 800);
-        if (done) setGoTo('t2'); else later(() => goToActive(next), 480);
+        if (thinks) setGoTo('t2'); else if (!done) later(() => goToActive(next), 480);
         void (async () => {
             const created = await ensureCreated();
+            if (replaced) await write(() => setAsideKeptAnswer(db, created.experimentId, key));
             const stamp = { questionSource: (created.questionSource ?? 'bank') as 'sathi' | 'bank', promptVersion: created.info?.promptVersion ?? null, promptHash: created.info?.promptHash ?? null };
             await saveAnswer({ experimentId: created.experimentId, question, answer: answered, ...stamp });
             for (const filled of answers.filter(a => a.mode === 'auto' && a.fromKey === key)) {
@@ -433,15 +469,50 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
             }
             if (done) await askDraft(rowRef.current ?? created);
         })();
-    }, [askDraft, ensureCreated, goToActive, later, save]);
+    }, [askDraft, db, ensureCreated, goToActive, later, save, write]);
+
+    /** His voice answer could not be heard now: it is kept, and he goes on to the next question. */
+    const keepVoiceAnswer = useCallback(async (key: string, audio: AudioData) => {
+        const before = rowRef.current;
+        if (!before || !['q', 'review', 'pending'].includes(before.stage) || !before.questions.some(q => q.key === key)) return;
+        await ensureCreated();
+        const { next, done } = await write(async () => {
+            const r = rowRef.current!;
+            const question = r.questions.find(q => q.key === key)!;
+            const kept = [...(r.keptVoice ?? []).filter(k => k !== key), key];
+            const answers = r.answers.filter(a => a.key !== key && !(a.mode === 'auto' && a.fromKey === key));
+            const last = nextOpenQuestion(r.questions, answers, kept) === null;
+            const row: CreationRow = { ...r, answers, keptVoice: kept, editKey: null, stage: 'q', draft: last ? null : r.draft, updatedAt: nowIso() };
+            // his clip is stored first; only then does the card say it is kept
+            await keepAnswerVoice(db, row, {
+                question, questionSource: r.questionSource ?? 'bank', promptVersion: r.info?.promptVersion ?? null, promptHash: r.info?.promptHash ?? null,
+                audio: audio.blob, recordedAtUtc: audio.recordedAtUtc ?? nowIso(), language: depsRef.current.language,
+            });
+            rowRef.current = row;
+            if (alive.current) setRow(row);
+            return { next: row, done: last };
+        });
+        setNotice(null);
+        setJustAnswered(key);
+        later(() => setJustAnswered(null), 800);
+        if (done) await askDraft(rowRef.current ?? next); else later(() => goToActive(next), 480);
+    }, [askDraft, db, ensureCreated, goToActive, later, write]);
 
     const answerAudio = useCallback((key: string, audio: AudioData) => {
         setBusy(true);
-        void depsRef.current.transcribe(audio, place.farmId).catch(() => null).then(text => {
-            setBusy(false);
-            if (text && text.trim()) answer(key, text.trim(), 'voice'); else setNotice(words.voiceNotHeard);
-        });
-    }, [answer, place.farmId, words.voiceNotHeard]);
+        const d = depsRef.current;
+        const turn = nextTurn(key);
+        const hearing = d.isOnline() ? d.transcribe(audio, place.farmId).catch(() => null) : Promise.resolve(null);
+        void hearing
+            .then(async text => {
+                // he answered it another way while this clip was being heard: that answer stands
+                if (turns.current.get(key) !== turn) return;
+                if (text && text.trim()) answer(key, text.trim(), 'voice'); else await keepVoiceAnswer(key, audio);
+            })
+            // only when the clip could not even be stored: nothing is claimed
+            .catch(() => setNotice(words.voiceNotHeard))
+            .finally(() => setBusy(false));
+    }, [answer, keepVoiceAnswer, place.farmId, words.voiceNotHeard]);
 
     const edit = useCallback((key: string) => {
         const r = rowRef.current;
@@ -449,6 +520,14 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         void save({ ...r, editKey: key, stage: 'q' });
         setGoTo(`q-${key}`);
     }, [confirmed, save]);
+
+    const keepAsIs = useCallback(() => {
+        const r = rowRef.current;
+        if (!r || r.stage !== 'q' || !r.editKey) return;
+        const next: CreationRow = { ...r, editKey: null };
+        void save(next);
+        if (activeQuestion(next)) goToActive(next); else void askDraft(next);
+    }, [askDraft, goToActive, save]);
 
     const shiftDay = useCallback((planItemId: string, delta: number) => {
         const r = rowRef.current;
@@ -491,7 +570,7 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
 
     return {
         row, busy, notice, confirmed, justAnswered, goTo,
-        startIdea, ideaAudio, redoIdea, joinExisting, chooseNew, setStartKind, answer, answerAudio, edit, shiftDay, addPlanItem, removePlanItem, setReminders,
-        confirm, scrollTo,
+        startIdea, ideaAudio, redoIdea, joinExisting, chooseNew, setStartKind, answer, answerAudio, edit, keepAsIs, shiftDay, addPlanItem, removePlanItem,
+        setReminders, confirm, scrollTo,
     };
 }

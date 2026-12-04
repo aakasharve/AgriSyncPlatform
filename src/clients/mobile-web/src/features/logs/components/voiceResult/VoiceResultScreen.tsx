@@ -36,6 +36,8 @@ import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import FlowBackButton from '../../../context/components/FlowBackButton';
 import { NotQueuedForServerBadge } from '../../../../core/navigation/mainViewComponents';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
+import { isOpenPlaceLog } from '../../../../domain/logs/openPlace';
+import { openPlaceWords } from '../openPlace/openPlaceWords';
 import type { VoiceClipCacheRecord } from '../../../../infrastructure/storage/DexieDatabase';
 import type { RingNodeData } from '../shramsathi/understandingRing';
 import ClipPlayer from './ClipPlayer';
@@ -116,12 +118,14 @@ export interface VoiceResultScreenProps {
 /** The plots one log of this recording is about, as named on the farm (his own words for them). */
 /** Lane IT4 Task 0b - the ONE plot a log is about, for the plot's own score; none for a whole-farm log or one that names several. */
 const plotIdOf = (r: RecordingView): string | null => {
+    if (isOpenPlaceLog(r.log)) return null; // D-204: its place is not decided
     const ids = [...new Set((r.log.context?.selection ?? []).flatMap(s => s.selectedPlotIds ?? []).filter(Boolean))];
     return ids.length === 1 ? ids[0] : null;
 };
 
-const plotsOf = (r: RecordingView, RS: ResultStr): string => {
-    const names = (r.log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean);
+const plotsOf = (r: RecordingView, RS: ResultStr, language: string | undefined): string => {
+    if (isOpenPlaceLog(r.log)) return openPlaceWords(language).undecided; // D-204
+    const names =(r.log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean);
     return names.length > 0 ? names.join(', ') : RS.wholeFarm;
 };
 
@@ -314,7 +318,7 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                                 <button type="button" onClick={() => p.onEdit(r.id)} data-testid={`vr-edit-${r.id}`}
                                     className="flex min-h-[48px] w-full items-center gap-2 rounded-xl px-2 text-left text-base font-extrabold text-stone-700">
                                     <Pencil size={18} aria-hidden="true" />
-                                    <span className="min-w-0 flex-1 truncate">{RS.edit} · {plotsOf(r, RS)}</span>
+                                    <span className="min-w-0 flex-1 truncate">{RS.edit} · {plotsOf(r, RS, language)}</span>
                                 </button>
                                 <NotQueuedForServerBadge syncQueued={p.syncQueuedOf(r.id)} />
                             </div>

@@ -18,7 +18,8 @@ namespace ShramSafal.Domain.Tests.Dfes;
 /// <summary>
 /// The per-plot understanding read (<c>GET /shramsafal/day-understanding/plots</c>): each plot's /10, what was understood and the
 /// one thing still missing, derived on read from that plot's OWN records with the same engine rules as the farm day. A plot with no
-/// record that day has no score (null, never 0); a farm-level record counts for no plot; another farm is forbidden.
+/// record that day has no score (null, never 0); a record over several plots counts on each of them (D-205); a farm-level record
+/// counts for no plot; another farm is forbidden.
 /// </summary>
 public sealed class GetPlotDayUnderstandingHandlerTests
 {
@@ -79,6 +80,30 @@ public sealed class GetPlotDayUnderstandingHandlerTests
         rows.Should().OnlyContain(r => r.Score0To10 == null && r.NextHint == null && r.Understood.Count == 0,
             "a farm-level record counts for no plot");
         rows.Select(r => r.PlotId).Should().BeEquivalentTo(new[] { PlotA, PlotB });
+    }
+
+    // spec: D-205 (register S4, audit A4) - one record over several plots is each of those plots' record, and no other's.
+    [Fact]
+    public async Task MultiPlotLog_IsUnderstoodOnEachOfItsPlots_AndOnNoOther()
+    {
+        var repo = Repo();
+        var plotC = Guid.NewGuid();
+        repo.Plots.Add(Plot.Create(plotC, new FarmId(TheFarm), "C", 1m, NoonOn(Day)));
+        var shared = DailyLog.CreateForMultiPlot(
+            Guid.NewGuid(), new FarmId(TheFarm), [PlotA, PlotB], new UserId(Speaker), Day, null, null, NoonOn(Day));
+        shared.AddTask(Guid.NewGuid(), "Spraying", null, NoonOn(Day), executionStatus: ExecutionStatus.Completed);
+        repo.AddLog(shared, Document(FoundName));
+
+        var rows = await Read(repo);
+
+        var a = rows.Single(r => r.PlotId == PlotA);
+        var b = rows.Single(r => r.PlotId == PlotB);
+        a.Score0To10.Should().NotBeNull("the farmer told what happened on this plot");
+        b.Score0To10.Should().Be(a.Score0To10, "the same one record");
+        b.Understood.Should().BeEquivalentTo(a.Understood).And.NotBeEmpty();
+        var c = rows.Single(r => r.PlotId == plotC);
+        c.Score0To10.Should().BeNull("the record does not name this plot");
+        c.Understood.Should().BeEmpty();
     }
 
     [Fact]

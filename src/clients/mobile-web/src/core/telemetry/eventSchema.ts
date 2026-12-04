@@ -2,12 +2,12 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Daily Work Closure (DWC v2) — frozen Zod registry for the 8 client-emitted
- * closure-loop events. Mirrors the C# `EventVocabulary` registry at
+ * Daily Work Closure (DWC v2) — frozen Zod registry for the 12 client-emitted
+ * events (8 closure-loop, 4 pilot measurement). Mirrors the C# `EventVocabulary` registry at
  * `src/apps/Analytics/Analytics.Domain/Vocabulary/EventVocabulary.cs`. The
  * CI gate `event-vocabulary-parity` (Plan §2.7) enforces lockstep between
- * the two registries — adding a 14th vocabulary entry requires a new ADR
- * (`ADR-2026-05-02_event-vocabulary.md`).
+ * the two registries — adding a vocabulary entry requires a new ADR
+ * (`ADR-2026-05-02_event-vocabulary.md`, extended by ADR 0029).
  *
  * The 5 non-client-emitted events (`log.created`, `ai.invocation`,
  * `api.error`, `worker.named`, `admin.farmer_lookup`) live exclusively
@@ -22,6 +22,11 @@ const Method = z.enum(['voice', 'manual', 'wizard', 'harvest']);
 const ProofType = z.enum(['photo', 'voice', 'gps']);
 const Source = z.enum(['reflect_mount', 'drawer_open', 'card_focus']);
 const VerifyStatus = z.enum(['Confirmed', 'Verified', 'Disputed']);
+const Screen = z.enum(['aadhava', 'niyojan', 'hajeri', 'team', 'home']);
+const ReminderCategory = z.enum(['FromPlanning', 'FromSchedule', 'FromLogs']);
+const Milliseconds = z.number().int().nonnegative();
+const NetworkClass = z.enum(['slow-2g', '2g', '3g', '4g', '5g', 'wifi', 'cellular', 'ethernet', 'bluetooth', 'wimax', 'other', 'none', 'unknown']);
+const MemoryClass = z.enum(['low', 'mid', 'high', 'unknown']);
 
 export const EventSchemas = {
     'closure.started': z.object({
@@ -69,6 +74,39 @@ export const EventSchemas = {
         farmId: z.string().uuid().optional(),
         message: z.string(),
         stack: z.string().optional(),
+    }),
+    // ADR 0029 — pilot measurement. Ids, fixed codes and whole milliseconds only.
+    // An older server answers 400 to these and the outbox drops the whole batch,
+    // so a server that knows them must be live before any phone sends them.
+    'screen.viewed': z.object({
+        farmId: z.string().uuid(),
+        screen: Screen,
+        ts: z.number(),
+    }),
+    'voice.timing': z.object({
+        farmId: z.string().uuid(),
+        recordingId: z.string().uuid(),
+        stopToResultMs: Milliseconds,
+        ts: z.number(),
+        jobId: z.string().uuid().optional(),
+        stopToAckMs: Milliseconds.optional(),
+        uploadMs: Milliseconds.optional(),
+        serverMs: Milliseconds.optional(),
+        recordingMs: Milliseconds.optional(),
+        net: NetworkClass.optional(),
+        mem: MemoryClass.optional(),
+    }),
+    'reminder.shown': z.object({
+        farmId: z.string().uuid(),
+        taskId: z.string().uuid(),
+        category: ReminderCategory,
+        ts: z.number(),
+    }),
+    'reminder.opened': z.object({
+        farmId: z.string().uuid(),
+        taskId: z.string().uuid(),
+        category: ReminderCategory,
+        ts: z.number(),
     }),
 } as const;
 

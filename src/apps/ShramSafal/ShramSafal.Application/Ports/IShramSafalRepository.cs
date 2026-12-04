@@ -782,7 +782,8 @@ public interface IShramSafalRepository
     /// <summary>
     /// Returns the count of <see cref="ShramSafal.Domain.Logs.DailyLog"/> records for the
     /// given plot whose <c>CurrentVerificationStatus</c> is
-    /// <see cref="ShramSafal.Domain.Logs.VerificationStatus.Disputed"/>.
+    /// <see cref="ShramSafal.Domain.Logs.VerificationStatus.Disputed"/>. A record over several plots
+    /// counts for EACH plot of its set (D-205: one record, shown on each plot).
     /// </summary>
     Task<int> GetDisputedLogCountForPlotAsync(Guid plotId, CancellationToken ct = default);
 
@@ -2006,6 +2007,25 @@ public interface IShramSafalRepository
     Task<IReadOnlyList<DailyLog>> GetDailyLogsForFarmDateAsync(
         Guid farmId, DateOnly localDate, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<DailyLog>>(Array.Empty<DailyLog>());
+
+    /// <summary>
+    /// spec: D-205 (register S4) — the farm's records that cover SEVERAL plots, <paramref name="plotId"/> among them, on any of
+    /// <paramref name="days"/>. A plot's money read uses it to find the shared records whose money no plot owns. Default: asked day
+    /// by day through <see cref="GetDailyLogsForFarmDateAsync"/> (doctrine F7: the in-tree doubles keep compiling);
+    /// <c>ShramSafalRepository</c> overrides it with one read.
+    /// </summary>
+    async Task<IReadOnlyList<DailyLog>> GetMultiPlotLogsNamingPlotAsync(
+        Guid farmId, Guid plotId, IReadOnlyCollection<DateOnly> days, CancellationToken ct = default)
+    {
+        var found = new List<DailyLog>();
+        foreach (var day in days.Distinct())
+        {
+            found.AddRange((await GetDailyLogsForFarmDateAsync(farmId, day, ct))
+                .Where(log => (Guid)log.FarmId == farmId && log.Scope == DailyLogScope.MultiPlot && log.NamesPlot(plotId)));
+        }
+
+        return found;
+    }
 
     Task<IReadOnlyList<ShramSafal.Domain.Farms.ObservationEvent>> GetObservationEventsForDailyLogsAsync(
         IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)

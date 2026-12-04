@@ -27,11 +27,18 @@ import { enterVoiceLayer } from './voiceLayerSignal';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const SAFE_TOP = 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))';
+/** The waiting screen's top row (`flush`): the drawing's `.tb`, 52 px under the phone's safe area. */
+const DRAWN_TOP = 'min-h-[calc(52px+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pt-2.5';
 
 const BottomSlot = createContext<HTMLElement | null | undefined>(undefined);
 
 /** The layer's bottom slot: `undefined` outside a layer (the caller draws its bar in its own flow, as before), `null` for the one pass before the slot exists. */
 export const useVoiceLayerBottom = (): HTMLElement | null | undefined => useContext(BottomSlot);
+
+const TopRightSlot = createContext<HTMLElement | null | undefined>(undefined);
+
+/** The right-hand end of the layer's top row, where a step may put its own mark: `undefined` outside a layer or with no top row, `null` before the slot exists. */
+export const useVoiceLayerTopRight = (): HTMLElement | null | undefined => useContext(TopRightSlot);
 
 const TopRowSwitch = createContext<((hidden: boolean) => void) | undefined>(undefined);
 
@@ -60,16 +67,19 @@ export interface VoiceLayerProps {
     back?: React.ReactNode;
     /** Which part of the journey this is (for tests and logs). */
     step: string;
+    /** The waiting screen's frame (register S8, the approved screen 4): it paints its own panel edge to edge, so the body adds no padding, and the top row is the drawing's 52 px. */
+    flush?: boolean;
     children: React.ReactNode;
 }
 
-export const VoiceLayer: React.FC<VoiceLayerProps> = ({ placeLabel: place, rightChip: given, monthOf, back, step, children }) => {
+export const VoiceLayer: React.FC<VoiceLayerProps> = ({ placeLabel: place, rightChip: given, monthOf, back, step, flush, children }) => {
     const language = useOptionalLanguage()?.language;
     const month = useMonthChip(monthOf?.history, monthOf?.plotId, language);
     const rightChip = given ?? month;
     const placeLabel = typeof place === 'function' ? place(language) : place;
     const [bottom, setBottom] = useState<HTMLElement | null>(null);
     const [topHidden, setTopHidden] = useState(false);
+    const [topRight, setTopRight] = useState<HTMLElement | null>(null);
     useLayoutEffect(() => enterVoiceLayer(), []);
     if (typeof document === 'undefined') return <>{children}</>;
     const hasTop = !!(back || placeLabel || rightChip);
@@ -78,8 +88,8 @@ export const VoiceLayer: React.FC<VoiceLayerProps> = ({ placeLabel: place, right
             <div className={`flex h-full min-h-0 flex-col bg-stone-50 ${PHONE_COLUMN}`} style={{ fontFamily: SANS }}>
                 {hasTop && (
                     // Hidden by the step on screen (`useHideVoiceLayerTop`): the same element, so the back control is never re-mounted.
-                    <div className={topHidden ? 'hidden' : 'flex shrink-0 items-center gap-2 px-3 pb-1.5 pt-2'}
-                        style={topHidden ? undefined : { paddingTop: `calc(0.5rem + ${SAFE_TOP})` }} data-testid="voice-layer-top" data-hidden={topHidden ? 'yes' : 'no'}>
+                    <div className={topHidden ? 'hidden' : `flex shrink-0 items-center gap-2 px-3 pb-1.5 ${flush ? DRAWN_TOP : 'pt-2'}`}
+                        style={topHidden ? undefined : { paddingTop: `calc(${flush ? '10px' : '0.5rem'} + ${SAFE_TOP})` }} data-testid="voice-layer-top" data-hidden={topHidden ? 'yes' : 'no'}>
                         {back}
                         {placeLabel && !topHidden && (
                             <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-[#DDE3DA] bg-white px-3 py-1 text-[14px] font-extrabold text-[#1C1917]" data-testid="voice-layer-place">
@@ -90,12 +100,15 @@ export const VoiceLayer: React.FC<VoiceLayerProps> = ({ placeLabel: place, right
                         {rightChip && !topHidden && (
                             <span className="ml-auto shrink-0 rounded-full bg-[#E4F3EB] px-3 py-1 text-[13px] font-extrabold text-[#0F6B3A]" data-testid="voice-layer-chip">{rightChip}</span>
                         )}
+                        <span ref={setTopRight} className={`inline-flex shrink-0 empty:hidden ${rightChip ? '' : 'ml-auto'}`} data-testid="voice-layer-top-right" />
                     </div>
                 )}
                 {(!hasTop || topHidden) && <div className="shrink-0" style={{ height: SAFE_TOP }} aria-hidden="true" />}
-                <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4" data-testid="voice-layer-body">
+                <div className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain ${flush ? '' : 'px-4 pb-4'}`} data-testid="voice-layer-body">
                     <TopRowSwitch.Provider value={setTopHidden}>
-                        <BottomSlot.Provider value={bottom}>{children}</BottomSlot.Provider>
+                        <TopRightSlot.Provider value={hasTop && !topHidden ? topRight : undefined}>
+                            <BottomSlot.Provider value={bottom}>{children}</BottomSlot.Provider>
+                        </TopRightSlot.Provider>
                     </TopRowSwitch.Provider>
                 </div>
                 <div ref={setBottom} className="shrink-0 empty:hidden" data-testid="voice-layer-bottom" />

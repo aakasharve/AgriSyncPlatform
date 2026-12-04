@@ -29,10 +29,11 @@ describe('the work word of an approval card', () => {
         expect(reviewTaskIn('weeding', undefined)).toBe('खुरपणी');
     });
 
-    it('several works joined by " · " are each mapped, said once; a Marathi word he said stays; an unknown English word is not shown in Marathi', () => {
+    it('several works joined by " · " are each mapped, said once; a Marathi word he said stays; an unknown English word is never shown in Marathi', () => {
         expect(reviewTaskIn('weeding · Spraying · hoeing', 'mr')).toBe('खुरपणी · फवारणी');
         expect(reviewTaskIn('माती लावणे · weeding', 'mr')).toBe('माती लावणे · खुरपणी');
-        expect(reviewTaskIn('desuckering', 'mr')).toBe('');
+        // Register S10: an unknown word is said as "other work" - not shown as the code, and not dropped (which read "no work said").
+        expect(reviewTaskIn('desuckering', 'mr')).toBe('इतर काम');
         expect(reviewTaskIn('desuckering', 'en')).toBe('desuckering');
         expect(reviewTaskIn(null, 'mr')).toBe('');
     });
@@ -57,10 +58,10 @@ describe('the work word of an approval card', () => {
     it('review round 2: no work line when both words would read the same here (two unknown English words, or two spellings of one work)', () => {
         const words = approvalWords('mr');
         const seen = (task: string) => ({ version: 1, count: 5, task, plot: 'द्राक्ष 1', amount: null });
-        expect(changedFactLines(seen('desuckering'), item('trellising'), words, 'mr')).toEqual([]);
+        expect(changedFactLines(seen('desuckering'), item('girdling'), words, 'mr')).toEqual([]);
         expect(changedFactLines(seen('weeding'), item('hoeing'), words, 'mr')).toEqual([]);
         // In English both words are readable, so the change is said.
-        expect(changedFactLines(seen('desuckering'), item('trellising'), approvalWords('en'), 'en')).toHaveLength(1);
+        expect(changedFactLines(seen('desuckering'), item('girdling'), approvalWords('en'), 'en')).toHaveLength(1);
         // One readable side is still a change worth saying.
         expect(changedFactLines(seen('desuckering'), item('weeding'), words, 'mr')).toHaveLength(1);
     });

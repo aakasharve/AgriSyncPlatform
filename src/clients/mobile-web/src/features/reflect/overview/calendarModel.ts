@@ -16,10 +16,12 @@
  */
 import type { CropProfile, DailyLog, PlannedTask } from '../../../types';
 import { getDateKey } from '../../../core/domain/services/DateKeyService';
+import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
 import { offsetOf } from './reflectDates';
 import { isLogInScope, type ViewScope } from './reflectSelection';
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
+const OPEN_PLACE_COLOR = 'bg-amber-600';
 
 const MACHINE_LABEL: Record<string, string> = {
     tractor: 'ट्रॅक्टर', tiller: 'टिलर', harvester: 'हार्वेस्टर', drone: 'ड्रोन', sprayer: 'फवारणी यंत्र', unknown: 'यंत्र',
@@ -47,6 +49,8 @@ export interface CalendarChip {
      * More than 1 and the chip says "१५ प्लॉट" instead of naming only the first plot; 1 or 0 changes nothing.
      */
     plotCount: number;
+    /** D-204 — the record's place is not decided: no plot and no crop colour is claimed; the calendar says so in his language. */
+    placeOpen?: true;
 }
 
 export interface CalendarDay {
@@ -89,6 +93,10 @@ export function buildCalendarDay({ date, history, crops, scope, dueTasks, today 
         const sel = l.context.selection[0];
         const c = crops.find(x => x.id === sel?.cropId);
         if (!c) continue;
+        if (isOpenPlaceLog(l)) {
+            chips.push({ logId: l.id, plotCount: 0, color: OPEN_PLACE_COLOR, plotLabel: '', activity: activityNameOf(l), placeOpen: true });
+            continue;
+        }
         const plotId = sel.selectedPlotIds?.[0];
         const plotIndex = plotId ? c.plots.findIndex(p => p.id === plotId) : -1;
         const named = new Set<string>();
@@ -119,7 +127,8 @@ export function buildCalendarDay({ date, history, crops, scope, dueTasks, today 
         blocked: stop ? { groupLabel: DISTURBANCE_GROUP_LABEL[stop.group?.toUpperCase()] ?? 'इतर कारण', reason: stop.reason || undefined } : undefined,
         farmWide,
         chips,
-        cropColors: crops.filter(c => cropIdsWorked.has(c.id)).map(c => c.color),
+        // A day told only with a place still open is not drawn as an empty day (it carries its own colour, no crop's).
+        cropColors: [...crops.filter(c => cropIdsWorked.has(c.id)).map(c => c.color), ...(chips.some(x => x.placeOpen) ? [OPEN_PLACE_COLOR] : [])],
         rainy: ofDay.some(l => l.weatherSnapshot?.current?.iconCode === 'rain' || l.weatherSnapshot?.current?.iconCode === 'storm'),
         due,
         empty: !stop && !farmWide && chips.length === 0 && due.length === 0,

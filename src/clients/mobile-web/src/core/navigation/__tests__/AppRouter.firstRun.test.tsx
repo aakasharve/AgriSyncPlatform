@@ -38,10 +38,11 @@ vi.mock('../lazyComponents', () => ({
             <button type="button" onClick={props.onComplete}>perm-continue</button>
         </div>
     ),
-    WelcomeStory: ({ onDone, showOwnerLine }: { onDone: (listened: boolean) => void; showOwnerLine: boolean }) => {
+    WelcomeStory: (props: { onDone: (listened: boolean) => void }) => {
+        const { onDone } = props;
         h.voiceDoneSeen.push(onDone);
         return (
-            <div data-testid="stub-voice-note" data-owner-line={showOwnerLine ? 'yes' : 'no'}>
+            <div data-testid="stub-voice-note" data-props={Object.keys(props).sort().join(',')}>
                 <button type="button" onClick={() => onDone(true)}>voice-done</button>
             </div>
         );
@@ -145,7 +146,7 @@ describe('AppRouter — the first run after the farm', () => {
         expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
 
         fireEvent.click(screen.getByText('perm-continue'));
-        expect(screen.getByTestId('stub-voice-note')).toHaveAttribute('data-owner-line', 'yes');
+        expect(screen.getByTestId('stub-voice-note')).toBeInTheDocument();
         expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
 
         fireEvent.click(screen.getByText('voice-done'));
@@ -182,16 +183,13 @@ describe('AppRouter — the first run after the farm', () => {
         expect(h.prefs).toEqual({ shramsafal_permissions_granted: true, shramsafal_welcome_voice_v1_seen: true, shramsafal_welcome_seen: true });
     });
 
-    it('a worker and a mukadam hear the voice note too, without the owner line (D10)', async () => {
-        for (const role of ['Worker', 'Mukadam']) {
+    it('every seat hears the same voice note: the router hands it nothing about ownership (founder 26 Nov, R1 §06)', async () => {
+        for (const role of ['PrimaryOwner', 'SecondaryOwner', 'Worker', 'Mukadam']) {
             h.prefs = { shramsafal_permissions_granted: true };
             await mount({ firstRunFarm: { name: 'पवार मळा', role }, farmsKnown: true });
-            expect(screen.getByTestId('stub-voice-note')).toHaveAttribute('data-owner-line', 'no');
+            expect(screen.getByTestId('stub-voice-note')).toHaveAttribute('data-props', 'onDone');
             cleanup();
         }
-        h.prefs = { shramsafal_permissions_granted: true };
-        await mount({ firstRunFarm: { name: 'पवार मळा', role: 'SecondaryOwner' }, farmsKnown: true });
-        expect(screen.getByTestId('stub-voice-note')).toHaveAttribute('data-owner-line', 'yes');
     });
 
     it('back from the role welcome returns to the permissions, then forward again', async () => {

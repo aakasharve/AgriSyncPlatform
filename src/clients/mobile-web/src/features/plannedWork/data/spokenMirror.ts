@@ -16,6 +16,7 @@
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { PlannedWorkRow } from '../../../infrastructure/storage/plannedWorkRow';
 import type { DailyLog } from '../../../types';
+import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
 import { logContentFor } from '../../logs/services/logContentPayload';
 import { resolveLogFarmId } from '../../logs/services/logSyncMutationService';
 import { projectSpokenReminders } from './spokenReminders';
@@ -26,6 +27,7 @@ export const PLANNED_WORK_CHANGED_EVENT = 'agrisync:planned-work-changed';
 
 /** The single plot a log stood on (the server's `source_plot_id`: only a single-plot log has one). */
 function sourcePlotOf(log: DailyLog): string | null {
+    if (isOpenPlaceLog(log)) return null; // D-204: its place is not decided; this phone's copy claims none.
     const plots = new Set<string>();
     for (const selection of log.context?.selection ?? []) for (const id of selection.selectedPlotIds ?? []) plots.add(id);
     return plots.size === 1 ? [...plots][0] : null;

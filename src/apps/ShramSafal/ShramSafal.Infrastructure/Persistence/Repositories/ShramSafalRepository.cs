@@ -907,6 +907,27 @@ internal sealed class ShramSafalRepository(
             ct);
     }
 
+    // spec: D-205 (register S4) — see the port: the farm's records over SEVERAL plots that name this one, on these days.
+    public async Task<IReadOnlyList<DailyLog>> GetMultiPlotLogsNamingPlotAsync(
+        Guid farmId, Guid plotId, IReadOnlyCollection<DateOnly> days, CancellationToken ct = default)
+    {
+        if (days.Count == 0)
+        {
+            return [];
+        }
+
+        var typedFarmId = new FarmId(farmId);
+        var wanted = days.Distinct().ToList();
+        return await db.DailyLogs
+            .AsNoTracking()
+            .Where(l => l.FarmId == typedFarmId
+                && l.Scope == DailyLogScope.MultiPlot
+                && wanted.Contains(l.LogDate)
+                && EF.Property<List<Guid>>(l, "_plotIds").Contains(plotId))
+            .OrderBy(l => l.Id)
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<Domain.Farms.ObservationEvent>> GetObservationEventsForDailyLogsAsync(
         IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
     {
@@ -2283,8 +2304,10 @@ internal sealed class ShramSafalRepository(
 
     public async Task<int> GetDisputedLogCountForPlotAsync(Guid plotId, CancellationToken ct = default)
     {
+        // spec: D-205 (register S4) — a record over several plots (plot_id NULL by design) is disputed on EACH of their cards.
         var logs = await db.DailyLogs
-            .Where(l => l.PlotId == plotId)
+            .Where(l => l.PlotId == plotId
+                || (l.Scope == DailyLogScope.MultiPlot && EF.Property<List<Guid>>(l, "_plotIds").Contains(plotId)))
             .Include(l => l.VerificationEvents)
             .ToListAsync(ct);
 

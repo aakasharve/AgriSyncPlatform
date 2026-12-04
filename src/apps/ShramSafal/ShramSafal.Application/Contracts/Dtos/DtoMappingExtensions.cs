@@ -91,10 +91,15 @@ internal static class DtoMappingExtensions
     /// the row, so only the pull passes one; every other caller keeps telling the truth by saying
     /// nothing, and the device keeps what it holds.
     /// </param>
+    /// <param name="weather">
+    /// spec: D-205 (audit A7) — the record's weather as <c>RecordWeather</c> allows it, or <c>null</c>: nothing is stated. Only
+    /// the pull loads it.
+    /// </param>
     public static DailyLogDto ToDto(
         this DailyLog log,
         IReadOnlyList<LabourEngagementDto>? labour = null,
-        LogContentDto? content = null) =>
+        LogContentDto? content = null,
+        WeatherStampDto? weather = null) =>
         new(
             log.Id,
             log.FarmId,
@@ -149,7 +154,10 @@ internal static class DtoMappingExtensions
             // registrant and the record's maker, and serves everyone else the record without its money.
             MoneyAudience: log.MoneyAudience?.ToString(),
             // Part 03 B5 — the talk's change window, as the server's rule states it (null = not a talk, no key on the wire).
-            EditableUntilUtc: log.EditableUntilUtc);
+            EditableUntilUtc: log.EditableUntilUtc,
+            // D-205 — "shared by N plots": only a record over two or more plots says it.
+            SharedPlotCount: log.SharedPlotCount(),
+            WeatherStamp: weather);
 
     /// <summary>
     /// spec: plr-d10 (lane F1) — a stored content row on the wire, the document VERBATIM. Nothing

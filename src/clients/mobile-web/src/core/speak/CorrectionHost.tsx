@@ -36,6 +36,8 @@ import {
 import { AddKindSheet, TapEditSheet, TypeChangeSheet } from '../../features/logs/components/correction/TapEditSheet';
 import { canMoveSavedEntry, canQueueLabourCountOffline, isSamePlace, queueSavedEntryMove, type SavedEntryMove } from '../../features/logs/components/correction/correctionCapabilities';
 import { placeWords } from '../../shared/names/placeWords';
+import { isOpenPlaceLog } from '../../domain/logs/openPlace';
+import { openPlaceWords } from '../../features/logs/components/openPlace/openPlaceWords';
 import { isConfirmed } from '../../features/logs/components/voiceResult/resultModel';
 import { talkWindowFor } from '../../features/logs/components/voiceFlowV2/editWindow';
 import { useLastSyncAt } from '../../features/logs/components/voiceResult/useRecordingTrust';
@@ -66,6 +68,7 @@ export function placeOfLog(log: DailyLog): SpeakPlace {
 
 /** Where the entry is, as the record names it ("द्राक्ष · सोनाका"; the crop alone for a crop-level entry). */
 const entryPlaceLabel = (log: DailyLog, crops: AppRouterContext['crops'], language: string | null | undefined, wholeFarm: string): string => {
+    if (isOpenPlaceLog(log)) return openPlaceWords(language).undecided; // D-204
     const sel = log.context?.selection?.[0];
     if (!sel || sel.cropId === FARM_GLOBAL) return wholeFarm;
     const crop = crops.find(c => c.id === sel.cropId);
@@ -174,8 +177,10 @@ export const CorrectionHost: React.FC<{
     };
     const canMove = canMoveSavedEntry();
     // OF-S: a move of a SAVED entry (plot / day) — only once the server can carry it (`correctionCapabilities`).
-    // Lane OF-S fix 1 (B006): choosing the place or day it already has is not a change.
-    const moving = canMove && ((!!move.scope && !isSamePlace(log, move.scope)) || (!!move.dateKey && move.dateKey !== log.date));
+    // Lane OF-S fix 1 (B006): choosing the place or day it already has is not a change. D-204: for an entry whose place is
+    // not decided, choosing the plots it sits on IS a change (it answers it).
+    const openPlace = isOpenPlaceLog(log);
+    const moving = canMove && ((!!move.scope && (openPlace || !isSamePlace(log, move.scope))) || (!!move.dateKey && move.dateKey !== log.date));
     const changed = Object.keys(updates).length > 0 || moving;
     const blockers = blockerChange(log, after, language);
 
@@ -303,7 +308,7 @@ export const CorrectionHost: React.FC<{
             {sheet?.kind === 'add' && <AddKindSheet onPick={addKind} onCancel={() => setSheet(null)} />}
             {sheet?.kind === 'type' && <TypeChangeSheet onCancel={() => setSheet(null)} onSend={text => { setSheet(null); speak(text); }} />}
             {sheet?.kind === 'plot' && (
-                <PlacePickerSheet crops={ctx.crops} marked={{ plotIds: log.context?.selection?.[0]?.selectedPlotIds ?? [], label: words.changePlot }}
+                <PlacePickerSheet crops={ctx.crops} marked={openPlace ? undefined : { plotIds: log.context?.selection?.[0]?.selectedPlotIds ?? [], label: words.changePlot }}
                     onPick={scope => { setMove(m => ({ ...m, scope })); setSheet(null); }} onClose={() => setSheet(null)} />
             )}
             {sheet?.kind === 'day' && (

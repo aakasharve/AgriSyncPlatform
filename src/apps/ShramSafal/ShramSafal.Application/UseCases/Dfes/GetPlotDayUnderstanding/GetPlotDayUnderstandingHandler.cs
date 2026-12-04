@@ -18,8 +18,10 @@ namespace ShramSafal.Application.UseCases.Dfes.GetPlotDayUnderstanding;
 /// for the records of one plot.
 ///
 /// <list type="bullet">
-/// <item><b>Only its own records.</b> A plot is scored from the records whose single plot it is. A farm-level or multi-plot record
-/// counts for no plot - no split is invented (P4). A plot with no record that day has no score (null, never 0) and no hint.</item>
+/// <item><b>Only its own records.</b> A plot is scored from the records that name it: its own, and every record over several plots
+/// whose set holds it (D-205: ONE record, shown on each of those plots - what was told once is told for each; a score is never
+/// added across plots and nothing is split, P4). A whole-farm record counts for no plot. A plot with no record that day has no
+/// score (null, never 0) and no hint.</item>
 /// <item><b>The same engine rules as the day.</b> The day's stored version decides which rules run (a day frozen on an older
 /// engine is read on that engine's rules). The day's answered gap questions belong to the farm day, not to a plot, so they credit
 /// no plot.</item>
@@ -76,7 +78,7 @@ public sealed class GetPlotDayUnderstandingHandler(
         var result = new List<PlotDayUnderstandingDto>(plots.Count);
         foreach (var plot in plots)
         {
-            var plotLogs = logs.Where(l => l.PlotId == plot.Id).ToList(); // a farm-level or multi-plot record has no PlotId
+            var plotLogs = logs.Where(l => l.NamesPlot(plot.Id)).ToList(); // D-205: a record over several plots is each one's
             if (plotLogs.Count == 0)
             {
                 result.Add(new PlotDayUnderstandingDto(plot.Id, null, [], null));

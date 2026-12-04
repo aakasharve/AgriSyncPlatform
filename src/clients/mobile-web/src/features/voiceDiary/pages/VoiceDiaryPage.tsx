@@ -51,6 +51,7 @@ import { useFullHistoryJournalConsent } from '../hooks/useFullHistoryJournalCons
 import { VoiceRetainedConsentToggleView } from '../../consent/VoiceRetainedConsentToggle';
 import { PageBar } from '../../../shared/components/ui/placeUi';
 import { WaitingVoiceNotes, type VoiceNoteCheckDeps } from '../waiting/WaitingVoiceNotes';
+import { settleNothingHeardClips } from '../../../infrastructure/sync/waitingVoiceNotes';
 
 interface VoiceDiaryPageProps {
     onBack: () => void;
@@ -106,6 +107,7 @@ const VoiceDiaryPage: React.FC<VoiceDiaryPageProps> = ({
         setLoading(true);
         try {
             await purgeExpiredProcessingVoiceClips();
+            await settleNothingHeardClips(); // S7: a recording nothing was heard in never reads "processed" below
             // spec: 2026-08-25-prod-cutover-waves (D9). Every local recording,
             // not just the ones whose retired 30-day `expiresAtUtc` is still in
             // the future: the old filter hid a clip from the diary on day 31

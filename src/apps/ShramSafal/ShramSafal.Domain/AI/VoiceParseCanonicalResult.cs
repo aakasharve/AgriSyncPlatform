@@ -55,6 +55,13 @@ public sealed record VoiceParseCanonicalResult
     /// </summary>
     public bool Retryable { get; init; }
 
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — a SUCCESSFUL result that says nothing was heard:
+    /// <see cref="NormalizedJson"/> is the fixed empty answer, no transcript exists and nothing was sorted. Nothing
+    /// downstream may add to it.
+    /// </summary>
+    public bool NothingHeard { get; init; }
+
     // ── SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-21 Task 1.8 ────────────────
     // Extended transcript surface. Each provider populates the subset it can
     // emit; nullables are the contract for "this provider does not produce

@@ -42,6 +42,7 @@ import {
     type ManualEntryData,
     type AgriLogPlannedTask
 } from './helpers/log-partition-builders';
+import { planVoiceRecords } from './helpers/open-place-builder';
 
 const FARM_GLOBAL_NAME = 'Entire Farm';
 
@@ -334,37 +335,22 @@ export class LogFactory {
 
         const completedIrrigation = response.irrigation?.filter(isCompletedIrrigationEvent);
 
-        const partitions = partitionSelectionByFarmerEvidence(
-            resolveSelectedPlots(targetPlotIds, crops),
-            [
-                response.cropActivities,
-                completedIrrigation,
-                response.labour,
-                response.inputs,
-                response.machinery,
-                mappedExpenses as ReadonlyArray<{ targetPlotName?: string }>,
-            ],
-            Boolean(
-                response.disturbance
-                || response.fullTranscript
-                || response.observations?.length
-                || response.plannedTasks?.length
-            ),
-        );
+        // The lines he said about another place become their own records, "place not decided" (D-204, `planVoiceRecords`).
+        const plans = planVoiceRecords(response, completedIrrigation, mappedExpenses, resolveSelectedPlots(targetPlotIds, crops));
 
-        partitions.forEach(partition => {
-            const newLog = buildVoicePartitionLog(
-                response,
-                completedIrrigation,
-                mappedExpenses,
-                partition,
+        plans.forEach(plan => {
+            const newLog = plan.finish(buildVoicePartitionLog(
+                plan.response,
+                plan.completedIrrigation,
+                plan.expenses,
+                plan.partition,
                 profile,
                 weatherStamps,
                 provenance,
                 nowISO,
                 idGen,
                 resolveDue
-            );
+            ));
 
             // Stamp Understanding Meter score (always, silent — display gated by flag separately)
             const voiceScoreCtx: ScoreContext = { farm: { plotCount: voicePlotCount } };

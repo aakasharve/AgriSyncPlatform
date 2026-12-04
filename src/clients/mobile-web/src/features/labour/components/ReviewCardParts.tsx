@@ -20,7 +20,7 @@ import { inr } from '../labour.types';
 import type { Language } from '../../../i18n/language';
 import { resolveOversightString } from '../../../i18n/oversightTranslations';
 import { DeviceSpeechRecognizer } from '../../../infrastructure/voice/DeviceSpeechRecognizer';
-import { numberIn, type ApprovalWords } from '../../approval/approvalWords';
+import { approvalWords, numberIn, type ApprovalWords } from '../../approval/approvalWords';
 import type { SeenFacts } from '../../approval/approvalQueue';
 import { workTypeNameIn } from '../../../shared/names/namesIn';
 
@@ -47,10 +47,44 @@ const Fact: React.FC<{ testId: string; icon: React.ReactNode; value: string; kno
  * " · " exactly as the sorter stored them ("weeding"); each goes through the app's one work-word table (`workTypeNameIn`, strict: a word
  * the table does not know is shown only when it is written in this language - never an English work word in Marathi mode). The stored
  * value (`points.task`, `labourClient.mapReview`) is left as it came: "what changed" compares it, and it must not move with the language.
+ *
+ * Register S10 (4 Dec): a word that cannot be shown is never dropped to "—" (that reads as "no work was said"): it reads "इतर काम".
  */
 export function reviewTaskIn(task: string | null | undefined, language: string | null | undefined): string {
-    const words = (task ?? '').split(' · ').map(w => workTypeNameIn(w, language, { strict: true })).filter(Boolean);
+    const unnamed = approvalWords(language === 'en' ? 'en' : 'mr').otherWork;
+    const words = (task ?? '').split(' · ').map(w => w.trim()).filter(Boolean)
+        .map(w => reviewWorkIn(w, language) || unnamed);
     return [...new Set(words)].join(' · ');
+}
+
+/**
+ * Register S10 - work words the sorter writes that the shared work table does not carry, with their Marathi names. Kept HERE, for the
+ * review list only: on the result screen a title outside the shared table gives way to the farmer's own verified words (spec I18), and
+ * that must not change.
+ */
+const REVIEW_ONLY_WORK: Readonly<Record<string, string>> = {
+    'trellising': 'वेल बांधणी', 'vine training': 'वेल बांधणी',
+    'topping': 'शेंडा मारणे', 'shoot topping': 'शेंडा मारणे',
+    'canopy management': 'कॅनोपी व्यवस्थापन',
+    'paste': 'पेस्ट लावणे', 'paste application': 'पेस्ट लावणे', 'dormex paste': 'पेस्ट लावणे',
+};
+
+/** One stored work word in this language; '' when the app cannot name it. */
+function reviewWorkIn(word: string, language: string | null | undefined): string {
+    const named = workTypeNameIn(word, language, { strict: true });
+    if (named) return named;
+    // A code written with a hyphen or an underscore ("earthing-up"), or a word only the review list has to name.
+    const key = word.toLowerCase().replace(/[_\s-]+/g, ' ').trim();
+    return workTypeNameIn(key, language, { strict: true }) || (REVIEW_ONLY_WORK[key] ?? '');
+}
+
+/** The stand-in the server sends when it cannot name the person (`GetLabourDataHandler`, English on the wire). */
+const SERVER_UNNAMED_PERSON = 'Worker';
+
+/** Register S10 - the card's person for DISPLAY: the server's stand-in is said in his language; a real name is shown as entered. */
+export function reviewPersonIn(item: ReviewItem, words: ApprovalWords): ReviewItem {
+    const who = (item.who ?? '').trim();
+    return who && who !== SERVER_UNNAMED_PERSON ? item : { ...item, who: words.unknownPerson, initial: '?' };
 }
 
 /** The plot as the card states it: संपूर्ण शेत (a stated scope), a plot name, or nothing known. */

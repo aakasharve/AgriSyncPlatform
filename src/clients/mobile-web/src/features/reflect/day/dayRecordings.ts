@@ -19,7 +19,9 @@
  *   - money the person holding this phone may not see becomes "—" (`withMoneyShown`), unless he said it himself.
  */
 import type { CropProfile, DailyLog } from '../../../types';
+import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
 import { headlineOf } from '../../../core/navigation/activityFeedEntries';
+import { approvalTrailOf, type ApprovalTrail } from '../../approval/approvalTrail';
 import {
     PARTS, groupByRecording, primaryOf, recordingKeyOf, recordingOf, withoutInventedStoppage,
     type PartEntry, type PartKey, type RecordingView, type WhoDeps,
@@ -46,6 +48,8 @@ export interface DayRecording {
     headline: string;
     /** When it was saved (ms), for the day's time order; unknown times go last. */
     at: number;
+    /** D-149 part 5 (register S10) - who approved it or raised a शंका, only from what the phone holds; null or absent = nothing to show. */
+    approval?: ApprovalTrail | null;
 }
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
@@ -83,8 +87,10 @@ export function dayRecordings(
         const voiceLog = primaryOf(group) as DailyLog;
         const base = withoutInventedStoppage(recordingOf(logs, deps), logs);
         const words = (voiceLog.fullTranscript ?? '').trim();
-        const plotNames = [...new Set(logs.flatMap(l => l.context?.selection?.flatMap(s => s.selectedPlotNames ?? []) ?? []).filter(Boolean))];
-        const cropId = logs[0].context?.selection?.[0]?.cropId;
+        // D-204: a log whose place is not decided names no plot and lends the recording no crop colour.
+        const placed = logs.filter(l => !isOpenPlaceLog(l));
+        const plotNames = [...new Set(placed.flatMap(l => l.context?.selection?.flatMap(s => s.selectedPlotNames ?? []) ?? []).filter(Boolean))];
+        const cropId = placed[0]?.context?.selection?.[0]?.cropId;
         out.push({
             key: recordingKeyOf(voiceLog),
             view: words ? { ...base, transcript: words } : base,
@@ -94,6 +100,7 @@ export function dayRecordings(
             cropColor: crops.find(c => c.id === cropId)?.color ?? 'bg-slate-400',
             headline: headlineOf(base.entries, base.blockers.length > 0, deps.language),
             at: Math.min(...logs.map(createdMs), createdMs(voiceLog)),
+            approval: approvalTrailOf(logs, deps),
         });
     }
     return out.sort((a, b) => a.at - b.at);
@@ -102,8 +109,12 @@ export function dayRecordings(
 /** Every log of the day: the feed's view (the whole farm). */
 export const anyLog = (): boolean => true;
 
+/** D-204 — the day's records whose place is not decided: no plot's card and not the whole farm's; they get their own block. */
+export const openLogFilter = (log: DailyLog): boolean => isOpenPlaceLog(log);
+
 /** One plot card's view: the logs about that plot (or, for a crop with no plot, that crop's own logs). */
 export const plotLogFilter = (ref: Pick<PlotRef, 'cropId' | 'plotId'>) => (log: DailyLog): boolean => {
+    if (isOpenPlaceLog(log)) return false;
     const selection = log.context?.selection ?? [];
     if (ref.plotId) return selection.some(s => (s.selectedPlotIds ?? []).includes(ref.plotId as string));
     return selection.some(s => s.cropId === ref.cropId && (s.selectedPlotIds ?? []).length === 0);
@@ -115,6 +126,7 @@ export const plotLogFilter = (ref: Pick<PlotRef, 'cropId' | 'plotId'>) => (log: 
  * whole-farm recordings live.
  */
 export const farmLogFilter = (cropsWithOwnCard: ReadonlySet<string>) => (log: DailyLog): boolean => {
+    if (isOpenPlaceLog(log)) return false;
     const selection = log.context?.selection ?? [];
     if (selection.some(s => (s.selectedPlotIds ?? []).length > 0)) return false;
     return !selection.some(s => cropsWithOwnCard.has(s.cropId));

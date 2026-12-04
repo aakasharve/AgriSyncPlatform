@@ -23,6 +23,8 @@ import type { CropProfile, DailyLog, ObservationNote } from '../../../types';
 import { formatFarmerTime } from '../../../shared/utils/displayTime';
 import { isConfirmed, whoSpoke, type Who, type WhoDeps } from '../../logs/components/voiceResult/resultModel';
 import { isLogInScope, type ViewScope } from './reflectSelection';
+import { isOpenPlaceLog, wasOpenPlaceLog } from '../../../domain/logs/openPlace';
+import { openPlaceWords } from '../../logs/components/openPlace/openPlaceWords';
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
 const GROUP_ORDER: readonly ObservationNote['noteType'][] = ['issue', 'reminder', 'observation', 'tip', 'unknown'];
@@ -65,6 +67,13 @@ interface BuildArgs {
 export function buildDayNotes({ history, dateKey, scope, crops, operatorNameById, whoDeps }: BuildArgs): NoteItem[] {
     const plotName = new Map<string, string>();
     for (const c of crops) for (const p of c.plots ?? []) plotName.set(p.id, p.name);
+    const placeOfNote = (o: ObservationNote, l: DailyLog): string | undefined => {
+        // D-204: a record whose place is not decided says so; once placed, its notes are where the record is.
+        if (isOpenPlaceLog(l)) return openPlaceWords(whoDeps?.language).undecided;
+        if (!wasOpenPlaceLog(l)) return o.plotId === FARM_GLOBAL ? 'पूर्ण शेत' : plotName.get(o.plotId);
+        const ids = (l.context?.selection ?? []).flatMap(s => s.selectedPlotIds ?? []);
+        return ids.length === 0 ? 'पूर्ण शेत' : ids.map(id => plotName.get(id)).filter(Boolean).join(', ') || undefined;
+    };
 
     const items = history
         .filter(l => l.date === dateKey && !l.deletion && isLogInScope(l, scope))
@@ -80,7 +89,7 @@ export function buildDayNotes({ history, dateKey, scope, crops, operatorNameById
                 kind,
                 kindLabel: NOTE_KIND_LABEL[kind],
                 time: formatFarmerTime(o.timestamp),
-                place: o.plotId === FARM_GLOBAL ? 'पूर्ण शेत' : plotName.get(o.plotId),
+                place: placeOfNote(o, l),
                 by: by ? operatorNameById[by] : undefined,
                 text: (wrapped ? o.textRaw : (o.textCleaned || o.textRaw)) ?? '',
                 // lane F1: an unstated severity has no label (never a guessed one).

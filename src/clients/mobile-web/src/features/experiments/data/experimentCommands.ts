@@ -8,7 +8,7 @@
 //   - `closeExperiment` takes the `closeId` its caller minted once; `structureObservation` takes the `readingId` kept on the `fisPendingAi` row;
 //   - `addObservation` and `reviewObservation` mint their own ids. Only `experiment.create` uses the experimentId.
 // Every payload is checked against its contract schema by the queue before it is stored (PayloadValidator).
-import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
+import { getDatabase, type AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { FisDraftRow, FisPendingAiRow } from '../../../infrastructure/storage/experimentRows';
 import { MutationQueue } from '../../../infrastructure/sync/MutationQueue';
 import type { SyncMutationType } from '../../../infrastructure/api/AgriSyncClient';
@@ -81,8 +81,12 @@ export async function saveAnswer(input: {
     questionSource: 'sathi' | 'bank';
     promptVersion: string | null;
     promptHash: string | null;
+    /** A kept voice answer brings the id minted when he spoke, and that moment. */
+    answerId?: string;
+    answeredAtUtc?: string;
 }): Promise<string> {
-    return enqueueFis(SyncMutationName.ExperimentAnswerSave, { answerId: mintFisId(), ...input, answeredAtUtc: nowIso() });
+    const { answerId, answeredAtUtc, ...rest } = input;
+    return enqueueFis(SyncMutationName.ExperimentAnswerSave, { answerId: answerId ?? mintFisId(), ...rest, answeredAtUtc: answeredAtUtc ?? nowIso() });
 }
 
 /** Version 1, locked at confirm. Uses the draft row's `versionId`, so a second confirm of the same draft queues nothing new. */
@@ -116,8 +120,11 @@ export async function addObjective(input: {
     criterion: z.infer<typeof FisCriterion> | null;
     placement: 'same' | 'new';
     saidText: string;
+    /** A kept spoken objective brings the id minted when he spoke. */
+    versionId?: string;
 }): Promise<string> {
-    return enqueueFis(SyncMutationName.ExperimentObjectiveAdd, { versionId: mintFisId(), ...input });
+    const { versionId, ...rest } = input;
+    return enqueueFis(SyncMutationName.ExperimentObjectiveAdd, { versionId: versionId ?? mintFisId(), ...rest });
 }
 
 export interface AddObservationInput {
@@ -159,13 +166,15 @@ export interface RecordForSathiInput {
     outcome: OutcomeType | null;
     followUp: AddObservationInput['followUp'];
     audio: Blob | null;
+    /** His spoken follow-up answer that could not be heard: the add waits for it, as no later change can add it. */
+    followAudio?: Blob | null;
     language: 'mr' | 'en';
 }
 
 /**
  * An observation saved while Sathi cannot read it now (offline, or the call failed). With words, `experiment.observation.add` is queued at once
- * (unreviewed, no reading); with audio only, it waits on the `fisPendingAi` row until its words are heard (so the server always gets the farmer's
- * words). Either way the row asks `runFisPending` to read it later - once. Returns the observationId.
+ * (unreviewed, no reading); with audio only, or with a follow-up answer still unheard, it waits on the `fisPendingAi` row until heard (so the server
+ * always gets the farmer's words). Either way the row asks `runFisPending` to read it later - once. Returns the observationId.
  */
 export async function recordObservationForSathi(db: AgriLogDatabase, input: RecordForSathiInput): Promise<string> {
     const observationId = mintFisId();
@@ -176,8 +185,8 @@ export async function recordObservationForSathi(db: AgriLogDatabase, input: Reco
             said: input.said ?? '', saidMode: 'photoOnly', outcome: input.outcome, followUp: input.followUp, reading: null, reviewed: false, stamp: null,
         });
     }
-    const hasWords = input.said !== null;
-    if (hasWords) {
+    const queueNow = input.said !== null && !input.followAudio;
+    if (queueNow) {
         await addObservation({
             observationId, experimentId: input.experimentId, planItemId: input.planItemId, dayNumber: input.dayNumber, recordedAtUtc: input.recordedAtUtc,
             said: input.said ?? '', saidMode: input.saidMode, outcome: input.outcome, followUp: input.followUp, reading: null, reviewed: false, stamp: null,
@@ -189,10 +198,89 @@ export async function recordObservationForSathi(db: AgriLogDatabase, input: Reco
         attempts: 0, audio: input.audio, said: input.said, saidMode: input.saidMode, recordedAtUtc: input.recordedAtUtc, language: input.language,
         readingId: null,
         observation: { planItemId: input.planItemId, dayNumber: input.dayNumber, outcome: input.outcome, followUp: input.followUp },
-        addQueued: hasWords,
+        addQueued: queueNow, followAudio: input.followAudio ?? null,
     };
     await db.fisPendingAi.add(row);
     return observationId;
+}
+
+// ---- what he answered by voice that could not be heard then (register S2) --------------------------------------------------------------------
+
+interface KeptClip {
+    audio: Blob;
+    recordedAtUtc: string;
+    language: 'mr' | 'en';
+}
+
+const heldRow = (kind: FisPendingAiRow['kind'], experimentId: string, farmId: string, clip: KeptClip): FisPendingAiRow => {
+    const now = nowIso();
+    return {
+        kind, experimentId, observationId: null, farmId, status: 'waiting', createdAt: now, updatedAt: now, attempts: 0, audio: clip.audio, said: null,
+        saidMode: 'voice', recordedAtUtc: clip.recordedAtUtc, language: clip.language, readingId: null, observation: null, addQueued: false,
+    };
+};
+
+/** A kept clip he has replaced is set aside: marked done, never deleted. */
+export async function setAsideKept(db: AgriLogDatabase, rowId: number): Promise<void> {
+    await db.fisPendingAi.update(rowId, { status: 'done', updatedAt: nowIso() });
+}
+
+async function setAsideWaiting(db: AgriLogDatabase, experimentId: string, matches: (row: FisPendingAiRow) => boolean): Promise<void> {
+    const rows = await db.fisPendingAi.where('experimentId').equals(experimentId).toArray();
+    for (const r of rows) {
+        if (r.status === 'waiting' && matches(r)) await setAsideKept(db, r.id!);
+    }
+}
+
+/** The clip of one creation question still waiting is set aside: he has answered it another way. */
+export const setAsideKeptAnswer = (db: AgriLogDatabase, experimentId: string, questionKey: string): Promise<void> =>
+    setAsideWaiting(db, experimentId, r => r.kind === 'answer' && r.answer?.question.key === questionKey);
+
+/** A spoken answer to a creation question: his clip and the deck row that says it is kept are stored TOGETHER. Nothing is queued without words. */
+export async function keepAnswerVoice(db: AgriLogDatabase, deck: FisDraftRow, input: KeptClip & Omit<NonNullable<FisPendingAiRow['answer']>, 'answerId'>): Promise<void> {
+    const { audio, recordedAtUtc, language, ...meta } = input;
+    await db.transaction('rw', [db.fisDrafts, db.fisPendingAi], async () => {
+        await db.fisDrafts.put(deck);
+        await setAsideKeptAnswer(db, deck.experimentId, meta.question.key);
+        await db.fisPendingAi.add({ ...heldRow('answer', deck.experimentId, deck.farmId, { audio, recordedAtUtc, language }), answer: { answerId: mintFisId(), ...meta } });
+    });
+}
+
+/** His spoken conclusion, kept until heard; sent only after `decideKeptClose`. Returns the row's id. */
+export async function keepCloseVoice(db: AgriLogDatabase, input: KeptClip & { experimentId: string; farmId: string; closeId: string; kind: 'done' | 'stopped' }): Promise<number> {
+    return db.transaction('rw', [db.fisPendingAi], async () => {
+        await setAsideWaiting(db, input.experimentId, r => r.kind === 'close');
+        return db.fisPendingAi.add({
+            ...heldRow('close', input.experimentId, input.farmId, input),
+            close: { closeId: input.closeId, kind: input.kind, outcome: null, decidedAtUtc: null },
+        });
+    });
+}
+
+/** The outcome HE chose for a kept conclusion ("हो, नोंदवा"). */
+export async function decideKeptClose(db: AgriLogDatabase, rowId: number, outcome: Exclude<OutcomeType, 'base'>): Promise<void> {
+    const row = await db.fisPendingAi.get(rowId);
+    if (!row?.close || row.status !== 'waiting') return;
+    const now = nowIso();
+    await db.fisPendingAi.update(rowId, { close: { ...row.close, outcome, decidedAtUtc: now }, updatedAt: now });
+}
+
+/** His spoken new objective, kept until heard; sent only after `decideKeptObjective`. Returns the row's id. */
+export async function keepObjectiveVoice(db: AgriLogDatabase, input: KeptClip & { experimentId: string; farmId: string; dayNumber: number }): Promise<number> {
+    return db.transaction('rw', [db.fisPendingAi], async () => {
+        await setAsideWaiting(db, input.experimentId, r => r.kind === 'objective' && !r.objective?.placement);
+        return db.fisPendingAi.add({
+            ...heldRow('objective', input.experimentId, input.farmId, input),
+            objective: { versionId: mintFisId(), placement: null, dayNumber: input.dayNumber },
+        });
+    });
+}
+
+/** Where HE put a kept objective: into this experiment, or noted for a separate one. */
+export async function decideKeptObjective(db: AgriLogDatabase, rowId: number, placement: 'same' | 'new'): Promise<void> {
+    const row = await db.fisPendingAi.get(rowId);
+    if (!row?.objective || row.status !== 'waiting') return;
+    await db.fisPendingAi.update(rowId, { objective: { ...row.objective, placement }, updatedAt: nowIso() });
 }
 
 /** A clip of this deck still waiting to be heard is set aside (kept, never deleted): he has said or typed his idea again. */
@@ -243,6 +331,23 @@ export async function reviewObservation(input: {
     return enqueueFis(SyncMutationName.ExperimentObservationReview, { reviewId: mintFisId(), ...input, reviewedAtUtc: nowIso() });
 }
 
+/**
+ * An observation still waiting only for his spoken follow-up goes with his main words BEFORE a close: the server takes no observation on a closed
+ * experiment. The unheard follow-up clip stays on its row.
+ */
+async function queueHeldObservations(db: AgriLogDatabase, experimentId: string): Promise<void> {
+    const rows = await db.fisPendingAi.where('experimentId').equals(experimentId).toArray();
+    for (const r of rows) {
+        if (r.kind !== 'observation' || r.status !== 'waiting' || r.addQueued || r.said === null || !r.observation || !r.observationId) continue;
+        await addObservation({
+            observationId: r.observationId, experimentId, planItemId: r.observation.planItemId, dayNumber: r.observation.dayNumber,
+            recordedAtUtc: r.recordedAtUtc, said: r.said, saidMode: r.saidMode, outcome: r.observation.outcome, followUp: r.observation.followUp,
+            reading: null, reviewed: false, stamp: null,
+        });
+        await db.fisPendingAi.update(r.id!, { addQueued: true, attempts: 0, updatedAt: nowIso() });
+    }
+}
+
 /** The caller mints `closeId` once (for one press of the finish deck), so a retry of the same close never queues twice. */
 export async function closeExperiment(input: {
     closeId: string;
@@ -251,6 +356,10 @@ export async function closeExperiment(input: {
     conclusion: string;
     conclusionMode: 'voice' | 'typed';
     outcome: Exclude<OutcomeType, 'base'>;
+    /** A kept spoken conclusion brings the moment he said yes. */
+    closedAtUtc?: string;
 }): Promise<string> {
-    return enqueueFis(SyncMutationName.ExperimentClose, { ...input, closedAtUtc: nowIso() });
+    const { closedAtUtc, ...rest } = input;
+    await queueHeldObservations(getDatabase(), input.experimentId);
+    return enqueueFis(SyncMutationName.ExperimentClose, { ...rest, closedAtUtc: closedAtUtc ?? nowIso() });
 }

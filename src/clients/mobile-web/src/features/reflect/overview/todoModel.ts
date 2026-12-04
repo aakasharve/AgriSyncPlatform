@@ -26,6 +26,7 @@ import type { CropProfile, PlannedTask } from '../../../types';
 import { dateLabel, fromDateKey, offsetOf, weekdayOf } from './reflectDates';
 import type { ViewScope } from './reflectSelection';
 import { cropNameIn } from '../../../shared/names/namesIn';
+import { placeMarksOf } from '../../../domain/logs/openPlace';
 import { matchesChip, type ReminderChip } from '../../plannedWork/reminders/reminderModel';
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
@@ -202,6 +203,8 @@ export function buildTodoList({ tasks, storeIds, crops, scope, wholeFarm, todayK
     const placeOf = (t: PlannedTask): TodoItem['place'] => {
         // Lane L8c-4: a reminder whose place he did not say shows no place (never "पूर्ण शेत", which is a place he named).
         if (t.listSource?.scope === 'Unspecified' && isFarmWide(t)) return undefined;
+        // D-204: nor one said about another place, taken from a log (it was written with no plot of its own).
+        if (placeMarksOf(t).placeAnchor && isFarmWide(t)) return undefined;
         if (isFarmWide(t)) return { label: 'पूर्ण शेत' };
         const owner = t.plotId ? plotOwner.get(t.plotId) : undefined;
         // spec I18 — the crop in his language; the plot's own name as he wrote it.

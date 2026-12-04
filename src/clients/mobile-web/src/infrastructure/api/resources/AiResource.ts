@@ -17,6 +17,7 @@ import type {
 import type { HttpTransport } from '../transport';
 import { endVoiceTiming, finishVoiceTiming, markVoice, noteUploadProgress, takePreviousTimingForUpload } from '../../voice/voiceTiming';
 import { withProcessingDeadline } from '../../voice/processingDeadline';
+import { forTheWire } from '../../voice/wireCopy';
 
 export async function parseVoice(
     t: HttpTransport,
@@ -85,6 +86,8 @@ export async function parseVoiceLog(
         recordedAtUtc?: string;
     },
 ): Promise<AiParseResponse> {
+    // S7: a recording with long dead stretches goes as a shorter wire copy; the clip kept on the phone stays the original.
+    ({ audio, mimeType, options } = forTheWire(audio, mimeType, options));
     const payload = mimeType && audio.type !== mimeType
         ? new Blob([audio], { type: mimeType })
         : audio;

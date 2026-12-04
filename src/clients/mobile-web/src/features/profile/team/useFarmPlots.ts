@@ -11,11 +11,14 @@
  * own photo/colour/master id, in the app's crop list (`CropProfile.plots`, the store every other crop -> plot screen reads, written by the
  * sync pull from those cycles). So the crop is read from that list, joined by plot id. A plot that no crop of the list holds has NO crop
  * here (`crop` absent) - it is never guessed.
+ *
+ * Lane GRP-1b (register F305): the stored plot's group label comes along (`groupName`), only as a shortcut for ticking plots.
  */
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { compareNaturally } from '../../context/components/plotSelectorRules';
+import { groupNameOf } from '../../plotGroups/groupsOfCrop';
 
 /** A plot's crop as the shared plot card needs it (`PickerCrop` without its plots). `name` is the STORED name; the card shows it in his language. */
 export interface FarmPlotCrop {
@@ -32,6 +35,8 @@ export interface FarmPlot {
     name: string;
     /** The crop that holds this plot, when this phone's crop list says so. */
     crop?: FarmPlotCrop;
+    /** The plot's group label, when it has one. A label only: access never follows it. */
+    groupName?: string;
 }
 
 interface StoredPlotRow { id: string; payload: unknown }
@@ -69,8 +74,9 @@ export function buildFarmPlots(plotRows: readonly StoredPlotRow[], cropBlobs: re
     return plotRows
         .map(row => {
             const held = crops.get(row.id);
+            const groupName = groupNameOf((row.payload ?? {}) as { groupName?: string | null });
             return {
-                plot: { id: row.id, name: String((row.payload as { name?: unknown } | null)?.name ?? '').trim(), ...(held ? { crop: held.crop } : {}) } as FarmPlot,
+                plot: { id: row.id, name: String((row.payload as { name?: unknown } | null)?.name ?? '').trim(), ...(held ? { crop: held.crop } : {}), ...(groupName ? { groupName } : {}) } as FarmPlot,
                 order: held ? held.order : Number.MAX_SAFE_INTEGER,
             };
         })

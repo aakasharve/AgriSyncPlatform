@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import { Check } from 'lucide-react';
+import type { PlanRowMark } from '../planHeard';
 
 export const PlanChip: React.FC<{
     on: boolean;
@@ -27,5 +28,34 @@ export const PlanQuestion: React.FC<{ children: React.ReactNode; hint?: string }
     <div className="mb-1.5">
         <h4 className="m-0 text-[17px] font-extrabold text-stone-900">{children}</h4>
         {hint && <p className="m-0 text-[12px] font-semibold text-stone-600">{hint}</p>}
+    </div>
+);
+
+/**
+ * One question of the form. After he has spoken it carries the approved drawing's mark (the spoken-plan card, 23 Nov): a green "ऐकलं",
+ * or a blue "सांगा" on an amber row for what is still missing, or a blue "बदला" for what is filled but was not heard. No mark = as before.
+ */
+export const PlanRow: React.FC<{
+    name: 'where' | 'when' | 'who';
+    question: React.ReactNode;
+    mark: PlanRowMark | null;
+    markWords: Record<PlanRowMark, string>;
+    testId?: string;
+    children: React.ReactNode;
+}> = ({ name, question, mark, markWords, testId, children }) => (
+    <div data-testid={testId}>
+        <div data-testid={`plan-row-${name}`} data-mark={mark ?? undefined}
+            className={mark === 'say' ? 'rounded-2xl border-2 border-[#FBBF24] bg-[#FFFBEB] p-2' : undefined}>
+            <div className="flex items-start justify-between gap-2">
+                <PlanQuestion>{question}</PlanQuestion>
+                {mark && (
+                    <span data-testid={`plan-mark-${name}`}
+                        className={`mt-0.5 shrink-0 rounded-full px-[7px] py-px text-[11px] font-black ${mark === 'heard' ? 'bg-[#D1FAE5] text-[#065F46]' : 'bg-[#EFF6FF] text-[#1E3A8A]'}`}>
+                        {markWords[mark]}
+                    </span>
+                )}
+            </div>
+            {children}
+        </div>
     </div>
 );

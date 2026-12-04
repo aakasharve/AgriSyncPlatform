@@ -18,6 +18,9 @@
  * duration of the call (`setOfflineVoiceQueueGate`, the RF2 correction precedent), so a net lost mid-call answers "not kept" and nothing
  * becomes a log draft later. The gate is put back the way the app's composition root sets it (`mayKeepOffline`) in a `finally`; calls
  * overlapping each other close it once and open it when the last one ends.
+ *
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) - an answer that says nothing could be heard is its own
+ * outcome (`nothingHeard`): nothing is filled, and the recording's clip says "recorded", never "processed".
  */
 import type { AudioData, CropProfile, FarmerProfile } from '../../../types';
 import type { LogScope } from '../../../domain/types/log.types';
@@ -26,6 +29,9 @@ import { BackendAiClient } from '../../../infrastructure/ai/BackendAiClient';
 import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_NOT_KEPT_MESSAGE, OFFLINE_SAVED_MESSAGE, setOfflineVoiceQueueGate } from '../../../infrastructure/ai/offlineVoiceQueue';
 import { mayKeepOffline } from '../../../core/speak/speakFlow';
 import { isNotAReminder } from '../../../core/domain/helpers/plannedTaskTags';
+import { isNothingHeardAnswer } from '../../../core/domain/helpers/nothingHeardAnswer';
+import { systemClock } from '../../../core/domain/services/Clock';
+import { markClipNotHeard } from '../../../infrastructure/voice/clipLogLink';
 
 /**
  * Slice 16 (F215): the timer the SERVER read from his own words (a deterministic reader, no model), riding inside the ONE planned-work item. A work holds
@@ -76,7 +82,7 @@ export interface PlanSpeech {
 
 export type PlanSpeechResult =
     | { ok: true; speech: PlanSpeech }
-    | { ok: false; reason: 'offline' | 'failed' };
+    | { ok: false; reason: 'offline' | 'failed' | 'nothingHeard' };
 
 export interface PlanVoiceDeps {
     parser?: Pick<VoiceParserPort, 'parseInput'>;
@@ -110,19 +116,25 @@ async function withOfflineQueueClosed<T>(run: () => Promise<T>): Promise<T> {
 export async function understandPlanSpeech(audio: AudioData, deps: PlanVoiceDeps): Promise<PlanSpeechResult> {
     if (isOffline()) return { ok: false, reason: 'offline' };
     const parser = deps.parser ?? defaultParser();
+    const recordedAtUtc = audio.recordedAtUtc ?? systemClock.nowISO(); // the recording's moment: it also finds its clip again
     try {
         const result = await withOfflineQueueClosed(() => parser.parseInput(
             {
                 type: 'audio',
                 data: audio.base64,
                 mimeType: audio.mimeType,
-                recordedAtUtc: audio.recordedAtUtc,
+                recordedAtUtc,
                 ...(audio.durationMs !== undefined ? { inputSpeechDurationMs: audio.durationMs, inputRawDurationMs: audio.durationMs } : {}),
+                ...(audio.clipId ? { idempotencyKey: audio.clipId } : {}), // S7: sent anyway after "nothing heard": the same clip
             },
             NO_SCOPE, deps.crops, deps.profile,
         ));
         if (!result.success || !result.data) {
             return { ok: false, reason: (result.error && NOT_KEPT.has(result.error)) || isOffline() ? 'offline' : 'failed' };
+        }
+        if (isNothingHeardAnswer(result.data, result.rawTranscript)) {
+            await markClipNotHeard({ clipId: audio.clipId, recordedAtUtc });
+            return { ok: false, reason: 'nothingHeard' };
         }
         // Audit 29 Nov, lane L4a: a title the server tagged as not his plan (said as done / not in his words) is not used; his own words are.
         const task = result.data.plannedTasks?.find(t => typeof t?.title === 'string' && t.title.trim().length > 0 && !isNotAReminder(t));

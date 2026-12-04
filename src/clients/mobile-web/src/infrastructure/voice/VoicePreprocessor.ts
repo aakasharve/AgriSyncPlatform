@@ -327,7 +327,7 @@ export class VoicePreprocessor {
         };
     }
 
-    private async decodeBlobToMonoPcm(audioBlob: Blob): Promise<{
+    async decodeBlobToMonoPcm(audioBlob: Blob): Promise<{
         pcmData: Float32Array;
         sampleRate: number;
     }> {

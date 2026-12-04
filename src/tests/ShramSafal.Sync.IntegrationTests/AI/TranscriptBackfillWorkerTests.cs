@@ -50,6 +50,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Infrastructure;
 using ShramSafal.Infrastructure.AI;
 using ShramSafal.Infrastructure.Persistence;
@@ -225,6 +226,40 @@ public sealed class TranscriptBackfillWorkerTests : IAsyncLifetime
         var secondPass = await worker.RunBatchAsync(50, CancellationToken.None);
         secondPass.Should().Be(0,
             "the worker must be idempotent — re-running after a full backfill returns 0 rows updated");
+    }
+
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — a recording in which nothing was heard is a
+    // succeeded job with an empty transcript. It must not sit at the head of the queue and block the rows behind it.
+    [Fact]
+    public async Task RunBatchAsync_is_not_blocked_by_an_older_recording_in_which_nothing_was_heard()
+    {
+        await using (var db = new NpgsqlConnection(_pg.GetConnectionString()))
+        {
+            await db.OpenAsync();
+            var nothingHeard = Guid.NewGuid();
+            await InsertAiJobAsync(db,
+                jobId: nothingHeard,
+                status: "Succeeded",
+                normalizedResultJson: NothingHeardAnswer.Json,
+                completedAtUtc: new DateTime(2026, 03, 01, 08, 00, 00, DateTimeKind.Utc),
+                idempotencyKey: $"job-silent-{nothingHeard:N}");
+        }
+
+        var worker = new TranscriptBackfillWorker(
+            _rootProvider.GetRequiredService<IServiceScopeFactory>(),
+            _rootProvider.GetRequiredService<IOptions<TranscriptBackfillOptions>>(),
+            NullLogger<TranscriptBackfillWorker>.Instance);
+
+        var processed = await worker.RunBatchAsync(batchSize: 1, ct: CancellationToken.None);
+
+        processed.Should().Be(1, "the oldest row has nothing to copy and is not a candidate, so the next one is taken");
+
+        await using var raw = new NpgsqlConnection(_pg.GetConnectionString());
+        await raw.OpenAsync();
+        var codemix = await ScalarStringAsync(raw,
+            "SELECT transcript_codemix FROM ssf.ai_jobs WHERE id = @id",
+            ("id", _jobIdWithTranscriptA));
+        codemix.Should().Be(TranscriptA);
     }
 
     [Fact]

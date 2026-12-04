@@ -37,6 +37,8 @@ namespace ShramSafal.Application.UseCases.Logs.Content;
 /// <item><b>A place only when it can be trusted (E4).</b> <c>Unspecified</c> unless the item itself names a plot, other than the
 /// log's own (the log's plot is where he was, not a place he said: it is the task's <c>source_plot_id</c>), that belongs to the
 /// log's farm and that the speaker covers; anything else falls back to <c>Unspecified</c>.</item>
+/// <item><b>A record over several plots (D-205; D-30).</b> It has no one plot to be the source, so the task carries the place:
+/// the plot the item names, else all the record's plots as ONE task (shown on each, counted once). The same E4 check.</item>
 /// <item><b>Words (D-31).</b> Only a short title; never the transcript, the audio, the source text or the interpretation.</item>
 /// <item><b>Audit.</b> One <c>PlannedWorkCreatedFromVoice</c> row per task, by the speaker, with the four fields and no words.</item>
 /// <item><b>Who sees it</b> is <see cref="PlannedWorkVisibility"/>, including the log's own audience: a log the owner hid
@@ -143,6 +145,7 @@ public static class SpokenReminders
     {
         var farmId = (Guid)log.FarmId;
         var ownPlaces = log.PlotIds.Append(log.PlotId ?? Guid.Empty).Where(p => p != Guid.Empty).ToHashSet();
+        IReadOnlyList<Guid> sharedPlots = log.SharedPlotCount() is null ? [] : log.PlotIds.ToList();
 
         // The tasks this log already made: the correction flow's fresh ids for the same words are not new items.
         List<Domain.Planning.PlannedWork> made = [];
@@ -200,7 +203,7 @@ public static class SpokenReminders
                 continue;
             }
 
-            var (scope, plotIds) = await PlaceAsync(repository, farmId, reminder, ownPlaces, audit.ActorUserId, nowUtc, ct);
+            var (scope, plotIds) = await PlaceAsync(repository, farmId, reminder, ownPlaces, sharedPlots, audit.ActorUserId, nowUtc, ct);
             var spoken = spokenLog || reminder.ItemSourceType == "ai_extracted";
 
             Domain.Planning.PlannedWork task;
@@ -303,22 +306,37 @@ public static class SpokenReminders
         await PlannedWorkDoor.AuditRedateAsync(repository, task, RedatedFromVoiceStep, caller, was, wasLoose, day, ct);
     }
 
-    /// <summary>E4: a named plot is trusted only when it is this farm's and the speaker covers it; otherwise "not fixed".</summary>
+    /// <summary>
+    /// E4: a plot is trusted only when it is this farm's and the speaker covers it; otherwise "not fixed".
+    /// <para>spec: D-205 (register S4, audit A14; D-30) — <paramref name="sharedPlots"/> is the plot set of a record over
+    /// several plots (else empty). Such a record gives its tasks no source plot, so without a place of their own they reached
+    /// none of its plots: the plot the item names, else the whole set as one task.</para>
+    /// </summary>
     private static async Task<(PlannedWorkScope Scope, IReadOnlyList<Guid> PlotIds)> PlaceAsync(
-        IShramSafalRepository repository, Guid farmId, SpokenReminder reminder, HashSet<Guid> ownPlaces, Guid speaker, DateTime nowUtc, CancellationToken ct)
+        IShramSafalRepository repository, Guid farmId, SpokenReminder reminder, HashSet<Guid> ownPlaces, IReadOnlyList<Guid> sharedPlots,
+        Guid speaker, DateTime nowUtc, CancellationToken ct)
     {
-        if (reminder.NamedPlotId is not { } plot || ownPlaces.Contains(plot))
+        IReadOnlyList<Guid> plots;
+        if (sharedPlots.Count > 0)
+        {
+            plots = reminder.NamedPlotId is { } one ? [one] : sharedPlots;
+        }
+        else if (reminder.NamedPlotId is { } elsewhere && !ownPlaces.Contains(elsewhere))
+        {
+            plots = [elsewhere];
+        }
+        else
         {
             return (PlannedWorkScope.Unspecified, []);
         }
 
-        if (await ScheduleChangeGate.RefusePlotsOfFarmAsync(repository, farmId, [plot], ShramSafalErrors.PlotNotFound, ct) is not null
-            || await PlotScopeGate.RefuseAsync(repository, farmId, [(Guid?)plot], speaker, nowUtc, ct) is not null)
+        if (await ScheduleChangeGate.RefusePlotsOfFarmAsync(repository, farmId, plots, ShramSafalErrors.PlotNotFound, ct) is not null
+            || await PlotScopeGate.RefuseAsync(repository, farmId, plots.Select(p => (Guid?)p), speaker, nowUtc, ct) is not null)
         {
             return (PlannedWorkScope.Unspecified, []);
         }
 
-        return (PlannedWorkScope.Plot, [plot]);
+        return (plots.Count == 1 ? PlannedWorkScope.Plot : PlannedWorkScope.MultiPlot, plots);
     }
 
     private static string Words(string title) => title.Trim().ToLowerInvariant();

@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * spec: voice-flow-v2-2026-11-23 (Task 1) — the parse SAYS "आवाज जतन केला" to the v2 step list only once the recording is
- * really written on this phone (the 'parsing' clip row), and "तुम्ही लिहिलेलं मिळालं" when typed words are sent. Offline
- * (the job is queued for later) this path says nothing. Display only: what is sent is unchanged.
+ * really written on this phone (the 'parsing' clip row). Typed words sent online are written nowhere on the phone, so
+ * nothing says they were kept (plr-d10, 4 Dec; the kept-for-later paths: `BackendAiClient.keptOnPhone.test.ts`).
+ * Display only: what is sent is unchanged.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,20 +68,11 @@ describe('Task 1 — "kept" is said after the clip is written on the phone', () 
         expect(keptAtWrite[0]).toBeUndefined();
     });
 
-    it('typed words: kept (text), sent as before', async () => {
+    it('typed words sent online: nothing was written on this phone, so nothing says "kept"', async () => {
         const result = await new BackendAiClient().parseInput({ type: 'text', content: 'पाणी दिलं' }, SCOPE, [] as CropProfile[], PROFILE);
         expect(result.success).toBe(true);
-        expect(readVoiceJourney()).toMatchObject({ input: 'text' });
-        expect(readVoiceJourney()?.durationMs).toBeUndefined();
-        expect(h.parseTextLog).toHaveBeenCalledTimes(1);
-    });
-
-    it('offline (kept for later as a job): this path says nothing', async () => {
-        online.mockReturnValue(false);
-        vi.spyOn(proto, 'enqueueOfflineVoiceJob').mockResolvedValue(undefined);
-        await new BackendAiClient().parseInput({ type: 'text', content: 'पाणी दिलं' }, SCOPE, [] as CropProfile[], PROFILE);
-        await new BackendAiClient().parseInput({ type: 'audio', data: 'AQID', mimeType: 'audio/webm' }, SCOPE, [] as CropProfile[], PROFILE);
         expect(readVoiceJourney()).toBeNull();
+        expect(h.parseTextLog).toHaveBeenCalledTimes(1);
     });
 
     it('a recording whose clip write fails says nothing (the parse reports its error as before)', async () => {

@@ -109,7 +109,11 @@ export interface ExperimentLogLinkRow {
     observationId: string | null;
 }
 
-export type FisPendingKind = 'idea' | 'draft' | 'observation';
+/**
+ * `answer` / `close` / `objective` (register S2): something he answered BY VOICE that could not be heard then - a creation question, his conclusion,
+ * a new objective. The row holds the clip until the words are heard and queued; set aside (he answered another way) = `done`, the clip stays.
+ */
+export type FisPendingKind = 'idea' | 'draft' | 'observation' | 'answer' | 'close' | 'objective';
 export type FisPendingStatus = 'waiting' | 'done' | 'failed';
 
 /** Work waiting for Sathi. `readingId` is minted and stored BEFORE the structure call, so a restart reuses it. */
@@ -141,6 +145,20 @@ export interface FisPendingAiRow {
     } | null;
     /** kind 'observation': true once its `experiment.observation.add` is queued (a voice-only one waits until its words are heard). */
     addQueued: boolean;
+    /** kind 'observation': his spoken follow-up answer, not yet heard; the add waits for it. Not indexed, like the three below. */
+    followAudio?: Blob | null;
+    /** kind 'answer': what the spoken creation answer will be saved as once heard (`answerId` minted once). */
+    answer?: {
+        answerId: string;
+        question: FisQuestionType;
+        questionSource: 'sathi' | 'bank';
+        promptVersion: string | null;
+        promptHash: string | null;
+    } | null;
+    /** kind 'close': his spoken conclusion. Nothing is sent until HE has chosen the outcome. */
+    close?: { closeId: string; kind: 'done' | 'stopped'; outcome: Exclude<OutcomeType, 'base'> | null; decidedAtUtc: string | null } | null;
+    /** kind 'objective': his spoken new objective. Nothing is sent until HE has chosen where it goes. `versionId` minted once. */
+    objective?: { versionId: string; placement: 'same' | 'new' | null; dayNumber: number } | null;
 }
 
 /** A creation deck in progress. `versionId` is minted once and reused by every confirm of this draft. */
@@ -167,6 +185,8 @@ export interface FisDraftRow {
     updatedAt: string;
     /** His idea was kept as voice because it could not be heard then: the list shows it until it is an experiment. Not indexed. */
     keptIdea?: boolean;
+    /** Question keys he answered by voice that is not written down yet (the clip waits on a `fisPendingAi` row, kind 'answer'). Not indexed. */
+    keptVoice?: string[];
 }
 
 // ---- reading one pull entry ---------------------------------------------------------------------------------------------------------------------

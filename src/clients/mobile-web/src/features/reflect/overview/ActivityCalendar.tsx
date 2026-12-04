@@ -21,6 +21,7 @@ import { WEEKDAY_SHORT_LIST, addDays, dateLabel, monthGridOf, monthLabel, sameDa
 import { Num, Tap } from './ui';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { cropNameIn } from '../../../shared/names/namesIn';
+import { openPlaceWords } from '../../logs/components/openPlace/openPlaceWords';
 import { CALENDAR_CHIPS_SHOWN, moreRecordsText, plotCountText } from '../../context/components/plotSelectorRules';
 
 export type CalendarMode = 'week' | 'month';
@@ -85,7 +86,7 @@ export const ActivityCalendar: React.FC<Props> = ({ date, onDate, mode, onMode, 
                                             {m.chips.slice(0, CALENDAR_CHIPS_SHOWN).map(x => (
                                                 <span key={x.logId} className={`rounded-lg px-2 py-1 text-white shadow-sm ${x.color}`} data-testid={`cal-chip-${x.logId}`}>
                                                     <span className="flex items-center gap-1 text-[11px] font-bold leading-none opacity-90">
-                                                        {x.plotCount > 1
+                                                        {x.placeOpen ? openPlaceWords(language).undecided : x.plotCount > 1
                                                             ? plotCountText(x.plotCount, language)
                                                             : <>{x.plotIndex !== undefined && <Num className="rounded bg-white/25 px-1">{x.plotIndex + 1}</Num>}{x.plotLabel}</>}
                                                     </span>

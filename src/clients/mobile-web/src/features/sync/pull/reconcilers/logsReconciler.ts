@@ -23,6 +23,7 @@ import type {
 import type { AgriLogDatabase } from '../../../../infrastructure/storage/DexieDatabase';
 import { normalizeMojibakeText } from '../../../../shared/utils/textEncoding';
 import { systemClock } from '../../../../core/domain/services/Clock';
+import { keepPlaceMarks } from '../../../../domain/logs/openPlace';
 import { mapLabourEngagements } from '../helpers/mapLabourEngagements';
 import { mapVerificationStatus } from '../helpers/mapVerificationStatus';
 import {
@@ -510,7 +511,8 @@ function resolveLabour(
     existing: DailyLog['labour'],
 ): DailyLog['labour'] {
     if (incoming.length > 0 || !existing?.length) {
-        return incoming;
+        // D-204 — the engagement rows carry no place words: the ones this phone holds stay with the same engagement.
+        return keepPlaceMarks(incoming, existing);
     }
 
     console.info(
