@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { installGlobalErrorHandlers } from './infrastructure/telemetry/ClientErrorReporter';
 import { AdminOpsPreview } from './features/admin/ops/AdminOpsPreview';
 import { LabourPreview } from './features/labour/LabourPreview';
@@ -6,6 +6,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { NavigationBar } from '@capgo/capacitor-navigation-bar';
+import { SplashScreen as NativeLaunchScreen } from '@capacitor/splash-screen';
 import { CropProfile } from './types';
 import { LogProvider } from './app/context/LogContext';
 import { AppErrorBoundary } from './app/components/common/AppErrorBoundary';
@@ -111,11 +112,13 @@ const AppFrame: React.FC<{
 
     // spec: secure-remembered-device-sessions-2026-06-24
     // While the boot-validation refresh is in flight, render SplashScreen so
-    // LoginPage never flashes for users with a valid remembered session.
+    // LoginPage never flashes for users with a valid remembered session. It is HELD
+    // (startup repair 2026-12-04): a splash that timed itself out left a white screen
+    // behind it. The wait itself is bounded by AuthProvider.
     if (authStatus === 'checking') {
         return (
             <AppShell>
-                <SplashScreen onComplete={() => { /* boot splash; auth check resolves independently */ }} />
+                <SplashScreen hold />
             </AppShell>
         );
     }
@@ -198,6 +201,8 @@ const OVERSIGHT_PREVIEW = IS_OVERSIGHT_PREVIEW_ENABLED
 const App: React.FC = () => {
     const [crops, setCrops] = useState<CropProfile[]>([]);
     const [showSplash, setShowSplash] = useState(true);
+    // One stable callback: App re-renders while it starts (crops arrive), and a new callback would restart the splash.
+    const finishSplash = useCallback(() => setShowSplash(false), []);
 
     // Ops Phase 3 — catch unhandled JS rejections and report to telemetry
     useEffect(() => { installGlobalErrorHandlers(); }, []);
@@ -237,6 +242,9 @@ const App: React.FC = () => {
         };
 
         void configureNativeBars();
+        // The brand splash is on screen now, so the native launch window can go (never earlier: a bare white WebView
+        // showed between the two).
+        void NativeLaunchScreen.hide().catch(() => undefined);
     }, []);
 
     // Dev preview bypass: rendered before any auth providers mount.
@@ -260,7 +268,6 @@ const App: React.FC = () => {
                             <SelectionProvider crops={crops}>
                                 <LogProvider crops={crops}>
                                     <OfflineBanner />
-                                    {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
                                     <AppFrame crops={crops} setCrops={setCrops} />
                                 </LogProvider>
                             </SelectionProvider>
@@ -268,6 +275,10 @@ const App: React.FC = () => {
                     </DataSourceProvider>
                     </FarmContextProvider>
                 </AuthProvider>
+                {/* Outside every provider (startup repair 2026-12-04): it covers the whole start from the first paint
+                    and runs once. Inside them it waited for the phone's records before appearing, and began again
+                    whenever they re-opened. */}
+                {showSplash && <SplashScreen onComplete={finishSplash} />}
             </AppErrorBoundary>
         </BrowserRouter>
     );

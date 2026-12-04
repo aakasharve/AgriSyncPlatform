@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface SplashScreenProps {
-    onComplete: () => void;
+    /** Called once, after the reveal has been held and faded out. Not called for a held splash. */
+    onComplete?: () => void;
+    /**
+     * Keep the splash up until the caller removes it (something is still starting underneath). Without this a splash
+     * used as a waiting screen faded itself out after its reveal and left a blank white screen for as long as the wait
+     * lasted.
+     */
+    hold?: boolean;
 }
 
 /**
@@ -14,7 +21,7 @@ interface SplashScreenProps {
  *  - the wordmark uses the optimized brand asset (public/brand/logo-full.webp,
  *    rendered from the founder's brand SVG); the 9MB source SVG is never shipped.
  */
-const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
+const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete, hold = false }) => {
     const [isVisible, setIsVisible] = useState(true);
     const doneRef = useRef(false);
 
@@ -23,10 +30,11 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
         doneRef.current = true;
         setIsVisible(false);
         // Wait out the fade-out before unmounting.
-        setTimeout(onComplete, 450);
+        setTimeout(() => onComplete?.(), 450);
     }, [onComplete]);
 
     useEffect(() => {
+        if (hold) return undefined;
         const reduced =
             typeof window !== 'undefined' &&
             typeof window.matchMedia === 'function' &&
@@ -35,7 +43,7 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
         const holdMs = reduced ? 900 : 2200;
         const timer = setTimeout(handleComplete, holdMs);
         return () => clearTimeout(timer);
-    }, [handleComplete]);
+    }, [handleComplete, hold]);
 
     return (
         <div

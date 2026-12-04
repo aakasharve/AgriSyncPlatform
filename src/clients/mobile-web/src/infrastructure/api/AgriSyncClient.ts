@@ -22,11 +22,13 @@ import { reportClientError } from '../telemetry/ClientErrorReporter';
 import {
     clearAuthSession,
     getAuthSession,
+    hasSessionPresence,
     setAuthSession,
 } from '../storage/AuthTokenStore';
+import { getSessionEpoch } from '../storage/sessionEpoch';
 import { getOrCreateDeviceId } from '../storage/DeviceIdStore';
 import { getRememberDevice } from '../storage/RememberDeviceStore';
-import { hasPendingLogout } from '../storage/PendingLogoutStore';
+import { hasPendingLogout, markPendingLogout } from '../storage/PendingLogoutStore';
 import { askDeviceCheck } from '../storage/PendingDeviceCheckStore';
 import {
     clearNativeRefreshSession,
@@ -193,6 +195,8 @@ export class AgriSyncClient implements HttpTransport {
     readonly http: AxiosInstance;
     readonly authHttp: AxiosInstance;
     private refreshPromise: Promise<RefreshOutcome> | null = null;
+    /** The session number the in-flight refresh was asked under (`sessionEpoch.ts`). */
+    private refreshAskedAt = 0;
 
     constructor() {
         const baseURL = resolveApiBaseUrl();
@@ -607,7 +611,10 @@ export class AgriSyncClient implements HttpTransport {
     //   exactly this distinction (`RejectionPolicy.ts`).
     //   evidence: docs/LAUNCH-READINESS-AND-AGRISTACK-2026-08-23.md, Decision 2 item 1
     async refreshSession(): Promise<RefreshOutcome> {
-        if (this.refreshPromise) {
+        // An in-flight refresh is joined only while it is still about the current
+        // session: one asked before a sign-out or a new sign-in is dropped when it
+        // lands, so it is nobody else's answer.
+        if (this.refreshPromise && this.refreshAskedAt === getSessionEpoch()) {
             return this.refreshPromise;
         }
 
@@ -620,17 +627,29 @@ export class AgriSyncClient implements HttpTransport {
 
         const deviceId = getOrCreateDeviceId();
         const rememberDevice = getRememberDevice();
+        const askedAt = getSessionEpoch();
+        this.refreshAskedAt = askedAt;
+        // spec: plr-d10 startup repair 2026-12-04 — the app is usable while this is
+        // on its way, so the farmer may sign out, or sign in again, before it lands.
+        // Such an answer is about a session that is gone and changes nothing.
+        const superseded = (): boolean => getSessionEpoch() !== askedAt || hasPendingLogout();
 
         // Fail-closed teardown. Called ONLY on a judged rejection.
         const reject = async (): Promise<RefreshOutcome> => {
+            if (superseded()) {
+                return { kind: 'unreachable' };
+            }
             clearAuthSession();
+            // This refresh's own doing: callers arriving during the teardown still join it.
+            this.refreshAskedAt = getSessionEpoch();
             await clearNativeRefreshSession();
             return { kind: 'rejected' };
         };
 
+        let attempt: Promise<RefreshOutcome>;
         if (isNativeSecureRefreshEnabled()) {
             // --- NATIVE (Android Keystore) branch ---
-            this.refreshPromise = (async (): Promise<RefreshOutcome> => {
+            attempt = (async (): Promise<RefreshOutcome> => {
                 const stored = await getNativeRefreshSession();
                 if (!stored) {
                     // Nothing to send and nothing to preserve → force re-login.
@@ -652,6 +671,9 @@ export class AgriSyncClient implements HttpTransport {
                         // Keep the Keystore token; do not write a junk session.
                         return { kind: 'unreachable' };
                     }
+                    if (superseded()) {
+                        return this.dropGrantedAnswer(data);
+                    }
                     // Persist the rotated token (server always issues a new one).
                     if (data.refreshToken) {
                         await setNativeRefreshSession({
@@ -659,6 +681,9 @@ export class AgriSyncClient implements HttpTransport {
                             deviceId,
                             expiresAtUtc: data.expiresAtUtc,
                         });
+                    }
+                    if (superseded()) {
+                        return this.dropGrantedAnswer(data);
                     }
                     if (data.deviceCheckRequired === true) {
                         return holdForDeviceCheck(data);
@@ -673,12 +698,10 @@ export class AgriSyncClient implements HttpTransport {
                     }
                     return reject();
                 }
-            })().finally(() => {
-                this.refreshPromise = null;
-            });
+            })();
         } else {
             // --- WEB (HttpOnly cookie) branch ---
-            this.refreshPromise = this.authHttp
+            attempt = this.authHttp
                 .post<AuthResponseDto>('/user/auth/refresh', {
                     rememberDevice,
                     deviceId,
@@ -687,6 +710,9 @@ export class AgriSyncClient implements HttpTransport {
                 .then((response): RefreshOutcome => {
                     if (!isAuthResponse(response.data)) {
                         return { kind: 'unreachable' };
+                    }
+                    if (superseded()) {
+                        return this.dropGrantedAnswer(response.data);
                     }
                     if (response.data.deviceCheckRequired === true) {
                         return holdForDeviceCheck(response.data);
@@ -700,13 +726,37 @@ export class AgriSyncClient implements HttpTransport {
                         return { kind: 'unreachable' };
                     }
                     return reject();
-                })
-                .finally(() => {
-                    this.refreshPromise = null;
                 });
         }
 
-        return this.refreshPromise;
+        const tracked: Promise<RefreshOutcome> = attempt.finally(() => {
+            // A newer refresh may have taken the slot; only this one's own entry is released.
+            if (this.refreshPromise === tracked) {
+                this.refreshPromise = null;
+            }
+        });
+        this.refreshPromise = tracked;
+        return tracked;
+    }
+
+    /**
+     * A refresh the server GRANTED that landed after the farmer signed out, or after
+     * someone else signed in. It is not stored. The credential it carries must not
+     * stay alive unnoticed: Android revokes the rotated token by value; on the web
+     * the browser has already taken the new cookie, so after a sign-out the revoke
+     * is owed again.
+     */
+    private dropGrantedAnswer(data: AuthResponseDto): RefreshOutcome {
+        if (isNativeSecureRefreshEnabled()) {
+            if (data.refreshToken) {
+                void Promise.resolve(this.authHttp.post('/user/auth/logout', { refreshToken: data.refreshToken }))
+                    .catch(() => undefined);
+            }
+        } else if (!hasSessionPresence()) {
+            markPendingLogout();
+            void this.completePendingLogout().catch(() => undefined);
+        }
+        return { kind: 'unreachable' };
     }
 
     // spec: secure-remembered-device-sessions-2026-06-24 / Task 6.1

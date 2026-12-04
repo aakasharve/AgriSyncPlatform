@@ -3,6 +3,8 @@
  *
  * Key behaviours:
  *   - Fetches on mount and after login.
+ *   - Until (or unless) the server answers, shows its LAST answer kept on the phone for this
+ *     person (`FarmContextCache`), so an offline or slow start still knows the farm and the seat.
  *   - 2-minute in-memory TTL (MeContextService).
  *   - `currentFarmId` persists to localStorage; always falls back to first farm.
  *   - `switchFarm` updates localStorage + triggers a context refresh.
@@ -28,6 +30,7 @@ import {
 import { useAuth } from '../../app/providers/AuthProvider';
 import { SessionStore } from '../../infrastructure/storage/SessionStore';
 import { purgeLabourCachesForFarm } from '../../infrastructure/storage/labourFarmAccess';
+import { readCachedFarmContext, writeCachedFarmContext } from '../../infrastructure/storage/FarmContextCache';
 import { isActiveSeat } from './seatStatus';
 import { rememberSeats } from './lastKnownSeats';
 
@@ -83,16 +86,27 @@ interface FarmContextValue {
 
 const FarmCtx = createContext<FarmContextValue | null>(null);
 
+/**
+ * The farm to open before /me answers: the one remembered for this person, else the first farm he is in
+ * on the server's kept answer, else none. Never invented.
+ */
+function rememberedFarmId(userId: string | null, kept: MeContext | null): string | null {
+    const pointer = userId ? SessionStore.getCurrentFarmIdForUser(userId) : SessionStore.getCurrentFarmId();
+    return pointer || (kept?.farms.find(isActiveSeat)?.farmId ?? null);
+}
+
 export const FarmContextProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const { isAuthenticated, session } = useAuth();
     // A token-less offline PRESENCE session is upgraded to a real one without
     // isAuthenticated changing; refetch then, or the offline failure sticks.
     const hasRealToken = Boolean(session?.accessToken);
     const userId = session?.userId ?? null;
-    const [meContext, setMeContext] = useState<MeContext | null>(null);
+    const [meContext, setMeContext] = useState<MeContext | null>(
+        () => (isAuthenticated ? readCachedFarmContext(userId) : null),
+    );
     const [isLoading, setIsLoading] = useState(false);
     const [currentFarmId, setCurrentFarmId] = useState<string | null>(
-        () => (userId ? SessionStore.getCurrentFarmIdForUser(userId) : SessionStore.getCurrentFarmId()),
+        () => rememberedFarmId(userId, meContext),
     );
     // Task 6e — see the `loadFailed` note on FarmContextValue.
     const [loadFailed, setLoadFailed] = useState(false);
@@ -104,6 +118,8 @@ export const FarmContextProvider: React.FC<{ children: React.ReactNode }> = ({ c
             const ctx = await fetchMeContext({ force });
             setLoadFailed(false);
             setMeContext(ctx);
+            // Kept on the phone so the next start without a connection knows this farm and seat.
+            if (userId) writeCachedFarmContext(userId, ctx);
             // lane CMP-D1 - keep the seat(s) the server just described, so an offline cold start still knows who this is
             // (the तुलना tab is decided from it, fail closed). Fire and forget: a failed write only hides the tab next time.
             void rememberSeats(ctx.farms, userId);
@@ -156,8 +172,10 @@ export const FarmContextProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
         if (lastUserRef.current !== userId) {
             lastUserRef.current = userId;
-            setMeContext(null);
-            setCurrentFarmId(userId ? SessionStore.getCurrentFarmIdForUser(userId) : null);
+            // This farmer's own last server answer, or nothing: never the previous farmer's.
+            const kept = readCachedFarmContext(userId);
+            setMeContext(kept);
+            setCurrentFarmId(userId ? rememberedFarmId(userId, kept) : null);
         }
     }, [isAuthenticated, userId]);
 
