@@ -24,7 +24,9 @@ public sealed class UploadAttachmentHandler(
             return Result.Failure<AttachmentDto>(ShramSafalErrors.InvalidCommand);
         }
 
-        var attachment = await repository.GetAttachmentByIdAsync(command.AttachmentId, ct);
+        // Held for the rest of the transaction: two uploads of one pending photo run one after the other, and the second
+        // reads it Finalized below before it writes a byte (review B003, 4 Dec 2026).
+        var attachment = await repository.GetAttachmentForChangeAsync(command.AttachmentId, ct);
         if (attachment is null)
         {
             return Result.Failure<AttachmentDto>(ShramSafalErrors.AttachmentNotFound);

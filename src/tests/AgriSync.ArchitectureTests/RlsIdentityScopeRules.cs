@@ -349,8 +349,8 @@ public sealed class RlsIdentityScopeRules
         endpoints.Should().Contain("RouteFarmScope.OpenForRecordAsync",
             "the upload must open the caller's membership-validated scope of the photo's farm");
         endpoints.Should().Contain("IHandler<UploadAttachmentCommand, AttachmentDto> handler",
-            "the upload must run through the pipeline, so UploadAttachmentAuthorizer (record " +
-            "audience and plot rules) is asked");
+            "the upload must run through the pipeline, so UploadAttachmentAuthorizer (only the " +
+            "photo's maker sends its bytes) is asked");
     }
 
     private static IEnumerable<string> ProductionSourceFiles()
