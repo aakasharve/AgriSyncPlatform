@@ -1,6 +1,6 @@
 /**
  * spec: voice-flow-v2-2026-11-23 — the v2 flag is OFF unless the build says VITE_VOICE_FLOW_V2=1: ON in the TEST copy
- * (`.env.fieldtest.example`), OFF in production (`.env.production.example`), and never set by the live release workflow.
+ * (`.env.fieldtest.example`), OFF in the production example, and ON in the release workflows for the pilot (S12).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -21,7 +21,9 @@ describe('FEATURE_FLAGS.voiceFlowV2', () => {
         expect(valueIn('.env.fieldtest.example')).toBe('1');
         expect(valueIn('.env.production.example')).toBe('0');
     });
-    it('is not turned on by the live release workflows', () => {
-        expect(read('../../../.github/workflows/release.yml')).not.toMatch(/VITE_VOICE_FLOW_V2/);
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S12) — the pilot release carries the new voice flow.
+    it('is turned on by both release workflows', () => {
+        expect(read('../../../.github/workflows/release.yml')).toMatch(/VITE_VOICE_FLOW_V2: "1"/);
+        expect(read('../../../.github/workflows/release-build.yml')).toMatch(/VITE_VOICE_FLOW_V2: "1"/);
     });
 });
