@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using AgriSync.BuildingBlocks.Abstractions;
 using ShramSafal.Application.Ports;
+using ShramSafal.Application.Services;
+using ShramSafal.Application.UseCases.Experiments;
 using ShramSafal.Domain.Experiments;
 
 namespace ShramSafal.Infrastructure.AI.Fis;
@@ -12,7 +15,7 @@ namespace ShramSafal.Infrastructure.AI.Fis;
 /// as labelled lines the farmer sees and the normaliser reads back (a question about a known fact is dropped). <see cref="RunningAsync"/>: the plot's
 /// running experiments for the one-experiment-per-idea match, loaded by the server (the phone never sends them).
 /// </summary>
-internal sealed class FisContextBuilder(IShramSafalRepository repository, IFarmSetupStore farmSetup, IExperimentStore experiments)
+public sealed class FisContextBuilder(IShramSafalRepository repository, IFarmSetupStore farmSetup, IExperimentStore experiments, IClock clock)
 {
     public const int MaxKnown = 6;
     public const int MaxRunning = 6;
@@ -58,8 +61,9 @@ internal sealed class FisContextBuilder(IShramSafalRepository repository, IFarmS
             }
         }
 
-        var plot = await repository.GetPlotByIdAsync(plotId, ct);
-        if (plot is not null && plot.FarmId.Value == farmId)
+        // Only facts of the named plot of this farm: his own other farm's plot, or another plot's season, is never described.
+        var plot = await repository.GetPlotByIdAsync(plotId, ct) is { } found && found.FarmId.Value == farmId ? found : null;
+        if (plot is not null)
         {
             Add("प्लॉट", "Plot", plot.Name);
             if (plot.AreaInAcres > 0)
@@ -68,7 +72,8 @@ internal sealed class FisContextBuilder(IShramSafalRepository repository, IFarmS
             }
         }
 
-        if (cropCycleId is { } cycleId && await repository.GetCropCycleByIdAsync(cycleId, ct) is { } cycle && cycle.FarmId.Value == farmId)
+        if (cropCycleId is { } cycleId && await repository.GetCropCycleByIdAsync(cycleId, ct) is { } cycle && cycle.FarmId.Value == farmId &&
+            cycle.PlotId == plotId)
         {
             Add("पीक", "Crop", cycle.CropName);
             if (!ShramSafal.Domain.Crops.CropCycle.IsUnstatedStage(cycle.Stage))
@@ -88,17 +93,20 @@ internal sealed class FisContextBuilder(IShramSafalRepository repository, IFarmS
     }
 
     /// <summary>
-    /// The Running experiments of the plot (at most <see cref="MaxRunning"/>, newest first), as the match reads them. The header of an experiment is
-    /// readable by every Active seat whose scope covers the plot (Global Constraints, CTO call 5), so the caller must have passed the plot-scope gate
-    /// for <paramref name="plotId"/> before this is called (the /fis/questions endpoint does); <paramref name="readerUserId"/> is kept for the
-    /// read rule's later narrowing.
+    /// The Running experiments of the plot that <paramref name="readerUserId"/> may read (<see cref="ExperimentReadRule.MayReadHeader"/>), at most
+    /// <see cref="MaxRunning"/>, newest first, as the match reads them. A reader with no standing on the farm gets none.
     /// </summary>
     public async Task<IReadOnlyList<FisRunningExperiment>> RunningAsync(Guid farmId, Guid plotId, Guid readerUserId, CancellationToken ct = default)
     {
-        _ = readerUserId;
+        var access = await repository.GetFarmAccessForUserAsync(farmId, readerUserId, ct);
+        if (FarmReadScope.Of(farmId, access, clock.UtcNow) is not { } scope)
+        {
+            return [];
+        }
+
         var running = await experiments.GetRunningOnPlotAsync(farmId, plotId, ct);
         return running
-            .Where(e => e.FarmId.Value == farmId && e.PlotId == plotId && e.Status == ExperimentStatus.Running)
+            .Where(e => e.FarmId.Value == farmId && e.PlotId == plotId && e.Status == ExperimentStatus.Running && ExperimentReadRule.MayReadHeader(scope, e))
             .OrderByDescending(e => e.CreatedAtUtc)
             .Take(MaxRunning)
             .Select(Describe)

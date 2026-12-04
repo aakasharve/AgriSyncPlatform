@@ -9,7 +9,7 @@ namespace ShramSafal.Infrastructure.AI.Fis;
 /// The fixed question bank (<c>sync-contract/schemas/fis-question-bank.json</c>, embedded as <see cref="ResourceName"/>): the questions asked when
 /// प्रयोग साथी is not available. An unknown type reads as <c>general</c>.
 /// </summary>
-internal sealed class FisQuestionBank
+public sealed class FisQuestionBank
 {
     public const string ResourceName = "ShramSafal.Infrastructure.Fis.fis-question-bank.json";
     public const string General = "general";

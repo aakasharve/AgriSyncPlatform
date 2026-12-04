@@ -363,6 +363,26 @@ public sealed class FisAiServiceTests
         }
     }
 
+    [Fact]
+    public async Task Known_context_holds_only_the_named_plot_of_this_farm()
+    {
+        var farmSetup = Stub<IFarmSetupStore>.Create(s => s.Handlers["GetPlotWaterAsync"] = _ => throw new InvalidOperationException("another farm's plot"));
+        FisContextBuilder Builder(IShramSafalRepository repo, IFarmSetupStore setup) =>
+            new(repo, setup, Stub<IExperimentStore>.Create(), Stub<AgriSync.BuildingBlocks.Abstractions.IClock>.Create());
+
+        // The plot belongs to another farm: nothing of it, its water included.
+        var foreignPlot = Stub<IShramSafalRepository>.Create(s => s.Handlers["GetPlotByIdAsync"] =
+            _ => Task.FromResult<Plot?>(ShramSafal.Domain.Farms.Plot.Create(Plot, new FarmId(Guid.NewGuid()), "दुसऱ्या शेतातला", 2m, DateTime.UtcNow)));
+        Assert.Empty(await Builder(foreignPlot, farmSetup).KnownAsync(Farm, Plot, null, null, "mr"));
+
+        // The season is another plot's of this farm: its crop is not told.
+        var otherPlotsSeason = Stub<IShramSafalRepository>.Create(s => s.Handlers["GetCropCycleByIdAsync"] = _ => Task.FromResult<CropCycle?>(
+            CropCycle.Create(Cycle, new FarmId(Farm), Guid.NewGuid(), "डाळिंब", "फुलोरा", new DateOnly(2026, 10, 1), null, DateTime.UtcNow)));
+        Assert.Empty(await Builder(otherPlotsSeason, Stub<IFarmSetupStore>.Create()).KnownAsync(Farm, Plot, Cycle, null, "mr"));
+
+        Assert.Contains("पीक: द्राक्ष", await Builder(PlotWithCrop(), Stub<IFarmSetupStore>.Create()).KnownAsync(Farm, Plot, Cycle, null, "mr"));
+    }
+
     // ---- builders --------------------------------------------------------------------------------------------------------------------------------
 
     private static (FisAiService Service, FakeHandler Http, FakeJobs Jobs) Make(
@@ -384,7 +404,7 @@ public sealed class FisAiServiceTests
             new FisNormaliser(bank),
             new FisPromptSet(),
             bank,
-            new FisContextBuilder(repo ?? Stub<IShramSafalRepository>.Create(), Stub<IFarmSetupStore>.Create(), Stub<IExperimentStore>.Create()));
+            new FisContextBuilder(repo ?? Stub<IShramSafalRepository>.Create(), Stub<IFarmSetupStore>.Create(), Stub<IExperimentStore>.Create(), Stub<AgriSync.BuildingBlocks.Abstractions.IClock>.Create()));
         return (service, http, jobs);
     }
 

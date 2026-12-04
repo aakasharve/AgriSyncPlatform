@@ -184,6 +184,9 @@ POST /shramsafal/finance/cost-entry/{id:guid}/correct
 POST /shramsafal/finance/duplicate-check
 POST /shramsafal/finance/farm-rates
 POST /shramsafal/finance/price-config
+POST /shramsafal/fis/draft
+POST /shramsafal/fis/observation
+POST /shramsafal/fis/questions
 POST /shramsafal/invitations/accept
 POST /shramsafal/invitations/decline
 POST /shramsafal/invitations/find
@@ -245,6 +248,7 @@ PUT /shramsafal/farms/{farmId:guid}/labour-permissions/{targetUserId:guid}
 PUT /shramsafal/farms/{farmId:guid}/labour/field-operators/{id:guid}/identity
 PUT /shramsafal/farms/{farmId:guid}/memberships/{targetUserId:guid}/access
 PUT /shramsafal/farms/{farmId:guid}/memberships/{targetUserId:guid}/authorities
+PUT /shramsafal/farms/{farmId:guid}/memberships/{targetUserId:guid}/may-start-experiments
 PUT /shramsafal/farms/{farmId:guid}/memberships/{targetUserId:guid}/plot-scope
 PUT /shramsafal/farms/{farmId:guid}/memberships/{targetUserId:guid}/work-kinds
 PUT /shramsafal/farms/{farmId:guid}/plots/{plotId:guid}/group
