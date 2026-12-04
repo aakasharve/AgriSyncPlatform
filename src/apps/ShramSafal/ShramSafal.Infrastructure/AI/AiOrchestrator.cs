@@ -178,6 +178,12 @@ internal sealed class AiOrchestrator(
 
         job.SetInputDurations(inputSpeechDurationMs, inputRawDurationMs);
         job.SetInputSessionMetadataJson(segmentMetadataJson);
+        if (mimeType.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
+        {
+            // spec: plr-d10 (pilot KPI sheet §4) — noted while it is certain, so a record made from this parse can later
+            // be counted as typed and not as voice.
+            job.RecordTypedInput();
+        }
 
         if (existing is null)
         {
@@ -570,6 +576,32 @@ internal sealed class AiOrchestrator(
         }
 
         var transcribeResult = sttOutcome.Result!;
+
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — nothing audible: nothing was sent to
+        // speech-to-text. That is an answer, not a fault: the same silence can only come back the same, or, sent, with
+        // words nobody said. The recording stays stored on the job; no transcript is claimed and nothing is sorted.
+        // Audio that WAS sent and came back without words is not this: it takes the ordinary failure path below.
+        if (!transcribeResult.Success && transcribeResult.FailureCode == TranscribeFailureCodes.NothingAudible)
+        {
+            logger.LogInformation(
+                "[parse-voice-two-stage] nothing audible in the recording of job {JobId} (provider={Transcriber}); answered empty, the recording stays stored.",
+                job.Id,
+                transcriberType);
+            job.CompleteWithNothingHeard(NothingHeardAnswer.Json);
+            await aiJobRepository.SaveChangesAsync(ct);
+            return (
+                new VoiceParseCanonicalResult
+                {
+                    Success = true,
+                    NothingHeard = true,
+                    NormalizedJson = NothingHeardAnswer.Json,
+                    OverallConfidence = 0m,
+                    PromptContentHash = promptContentHash,
+                },
+                job.Id,
+                transcriberType,
+                false);
+        }
 
         if (!transcribeResult.Success || string.IsNullOrWhiteSpace(transcribeResult.Transcript))
         {
@@ -1646,7 +1678,9 @@ internal sealed class AiOrchestrator(
             // (billed again) for a second opinion; a second sorter is for a failed call, not an unsure answer.
             var isTranscriptSort = mimeType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) &&
                                    !provider.CanHandle(AiOperationType.VoiceToStructuredLog);
-            if (result.OverallConfidence < config.VoiceConfidenceThreshold && (result.StructuredParts > 1 || noOtherProviderTakesVoice || isTranscriptSort))
+            // Register S7: "nothing heard" carries no confidence because there is nothing to be sure or unsure about.
+            var unsure = !result.NothingHeard && result.OverallConfidence < config.VoiceConfidenceThreshold;
+            if (unsure && (result.StructuredParts > 1 || noOtherProviderTakesVoice || isTranscriptSort))
             {
                 logger.LogInformation(
                     "AI provider {ProviderType} returned low confidence for {Operation} job {JobId} ({Confidence} < {Threshold}); kept with its low-confidence marks: a recording structured in {Parts} part(s) is never handed to a fallback that cannot take it.",
@@ -1657,7 +1691,7 @@ internal sealed class AiOrchestrator(
                     config.VoiceConfidenceThreshold,
                     result.StructuredParts);
             }
-            else if (result.OverallConfidence < config.VoiceConfidenceThreshold)
+            else if (unsure)
             {
                 attempt.RecordFailure(
                     AiFailureClass.LowConfidence,
@@ -2145,6 +2179,9 @@ internal sealed class AiOrchestrator(
         // in by the caller. The cached path returns immediately so the
         // downstream handler still gets a non-null hash to stamp.
         var cachedHash = job.Provenance?.PromptContentHash ?? promptContentHash;
+        // Register S7: a stored "nothing heard" stays one when it is answered again (no confidence, nothing added). It
+        // has no attempt; the only speech-to-text that gives this outcome is Sarvam's.
+        var nothingHeard = IsStoredNothingHeard(job.NormalizedResultJson);
 
         cached = (
             new VoiceParseCanonicalResult
@@ -2152,15 +2189,22 @@ internal sealed class AiOrchestrator(
                 Success = true,
                 NormalizedJson = job.NormalizedResultJson,
                 RawTranscript = TryReadJsonString(job.NormalizedResultJson, "fullTranscript"),
-                OverallConfidence = TryReadJsonDecimal(job.NormalizedResultJson, "confidence") ?? 0.75m,
-                PromptContentHash = cachedHash
+                OverallConfidence = nothingHeard ? 0m : TryReadJsonDecimal(job.NormalizedResultJson, "confidence") ?? 0.75m,
+                PromptContentHash = cachedHash,
+                NothingHeard = nothingHeard
             },
             job.Id,
-            job.Attempts.LastOrDefault(x => x.IsSuccess)?.Provider ?? AiProviderType.Gemini,
+            job.Attempts.LastOrDefault(x => x.IsSuccess)?.Provider ?? (nothingHeard ? AiProviderType.Sarvam : AiProviderType.Gemini),
             job.Status == AiJobStatus.FallbackSucceeded);
 
         return true;
     }
+
+    /// <summary>Is this stored result the fixed nothing-heard answer? Read by content: a jsonb column reorders and respaces it.</summary>
+    private static bool IsStoredNothingHeard(string json) =>
+        TryReadJsonString(json, "dayOutcome") == NothingHeardAnswer.DayOutcome &&
+        TryReadJsonString(json, "summary") == NothingHeardAnswer.Summary &&
+        TryReadJsonString(json, "fullTranscript") == string.Empty;
 
     private static string? TryReadJsonString(string json, string propertyName)
     {

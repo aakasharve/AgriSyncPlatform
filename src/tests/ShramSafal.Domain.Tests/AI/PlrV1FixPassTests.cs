@@ -626,18 +626,25 @@ public sealed class PlrV1FixPassTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.Null(AudioDurationProbe.TryRead(bytes));
     }
 
+    // plr-d10 (register S7): this replaced "a short clip the probe can read is never decoded". Silence in a short clip
+    // comes back as invented words just as in a long one, so every clip is listened to. One with sound and no long
+    // silence still goes exactly as before: the original bytes.
     [Fact]
-    public async Task A_short_clip_the_probe_can_read_is_never_decoded()
+    public async Task A_short_clip_is_listened_to_even_when_its_length_can_be_read_without_decoding()
     {
-        var transcoder = new CountingTranscoder();
+        var transcoder = new CountingTranscoder(pcm: Noise(15));
         var splitter = new AudioSplitter(transcoder, NullLogger<AudioSplitter>.Instance);
 
-        var wav = await splitter.SplitAsync(AudioSplitter.ToWav(new short[20 * Rate], Rate), "audio/wav", CancellationToken.None);
+        var wav = await splitter.SplitAsync(AudioSplitter.ToWav(Noise(15), Rate), "audio/wav", CancellationToken.None);
         var webm = await splitter.SplitAsync(BrowserStyleWebm(seconds: 15, clusterSeconds: 5), "audio/webm", CancellationToken.None);
 
-        Assert.False(wav.IsSplit);
-        Assert.False(webm.IsSplit);
-        Assert.Equal(0, transcoder.Calls);
+        Assert.All(new[] { wav, webm }, split =>
+        {
+            Assert.False(split.IsSplit);
+            Assert.False(split.IsSilent);
+            Assert.Null(split.SpeechWav);
+        });
+        Assert.Equal(2, transcoder.Calls);
     }
 
     [Fact]

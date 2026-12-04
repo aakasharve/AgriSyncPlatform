@@ -3,8 +3,8 @@ using System.Buffers.Binary;
 namespace ShramSafal.Infrastructure.Audio;
 
 /// <summary>
-/// PLR lane V-1 fix pass (review) — the length of a recording read from its container, without decoding it, so a
-/// short clip (most of them) never starts ffmpeg just to find out it is short.
+/// PLR lane V-1 fix pass (review) — the length of a recording read from its container, without decoding it. Used by
+/// <see cref="AudioSplitter"/> to tell a decode that came out short (register S7, review B4).
 ///
 /// <list type="bullet">
 ///   <item>WAV: the data size over the byte rate (exact).</item>
@@ -12,7 +12,7 @@ namespace ShramSafal.Infrastructure.Audio;
 ///   MediaRecorder writes none) the last block's time — cluster timecode plus the block's relative time — plus one
 ///   20 ms frame.</item>
 /// </list>
-/// Anything it does not understand gives <c>null</c>, and the caller decodes as before. It never throws.
+/// Anything it does not understand gives <c>null</c>, and the caller trusts its decode. It never throws.
 /// </summary>
 internal static class AudioDurationProbe
 {

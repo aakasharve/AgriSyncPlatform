@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ShramSafal.Application.Ports.External;
+using ShramSafal.Infrastructure.Audio;
 
 namespace ShramSafal.Infrastructure.Integrations.Sarvam;
 
@@ -32,6 +34,13 @@ internal sealed class SarvamLiveWordsTranscriber(
         if (!Enabled)
         {
             return LiveWordsResult.Of(LiveWordsOutcome.Unavailable);
+        }
+
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — a phrase with nothing audible in it is quiet:
+        // asked, speech-to-text answers silence with words. Answered here, it also takes nothing from the ration.
+        if (HoldsNothingAudible(wav))
+        {
+            return LiveWordsResult.Of(LiveWordsOutcome.Quiet);
         }
 
         using var lease = gate.TryEnter();
@@ -71,6 +80,15 @@ internal sealed class SarvamLiveWordsTranscriber(
             logger.LogWarning(ex, "[live-words] a live piece failed");
             return LiveWordsResult.Of(LiveWordsOutcome.Unavailable, (int)clock.ElapsedMilliseconds);
         }
+    }
+
+    /// <summary>The same rule as for a whole recording, read from the samples after the plain 44-byte header the endpoint
+    /// insists on (<c>LiveWordsAudio</c>).</summary>
+    private static bool HoldsNothingAudible(byte[] wav)
+    {
+        const int header = 44;
+        return wav.Length > header
+            && !AudioSplitter.HasSomethingToHear(MemoryMarshal.Cast<byte, short>(wav.AsSpan(header, (wav.Length - header) & ~1)));
     }
 }
 

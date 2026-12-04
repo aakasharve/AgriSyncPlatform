@@ -1018,7 +1018,8 @@ public sealed class CreateDailyLogHandler(
             FarmId: farmId,
             OwnerAccountId: null, // Phase 2: null. Phase 4 will backfill via a BG job.
             ActorRole: command.ActorRole ?? "operator",
-            Trigger: "manual",
+            // spec: plr-d10 (pilot KPI sheet §4 item 6) — voice, text, manual or unknown; it said "manual" for every record.
+            Trigger: LogCreatedTrigger.Of(command, sourceJobForEvidence),
             DeviceOccurredAtUtc: null,
             SchemaVersion: "v1",
             PropsJson: System.Text.Json.JsonSerializer.Serialize(new

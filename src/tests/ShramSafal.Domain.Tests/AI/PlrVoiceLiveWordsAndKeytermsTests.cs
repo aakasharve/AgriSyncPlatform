@@ -400,11 +400,18 @@ public sealed class PlrVoiceLiveWordsAndKeytermsTests(Xunit.Abstractions.ITestOu
         return fields;
     }
 
-    /// <summary>A canonical 44-byte-header PCM WAV with silence for its samples.</summary>
+    /// <summary>A canonical 44-byte-header PCM WAV with audible noise for its samples (plr-d10, register S7: a silent
+    /// phrase is now answered "quiet" without asking speech-to-text, so a phrase these tests expect to be sent must have sound).</summary>
     private static byte[] Wav(double seconds, int rate = 16000, short channels = 1, short bits = 16, short format = 1)
     {
         var data = (int)(seconds * 16000 * 2);
         var bytes = new byte[44 + data];
+        var random = new Random(9);
+        for (var at = 44; at + 1 < bytes.Length; at += 2)
+        {
+            BitConverter.TryWriteBytes(bytes.AsSpan(at), (short)random.Next(-3000, 3000));
+        }
+
         Encoding.ASCII.GetBytes("RIFF").CopyTo(bytes, 0);
         BitConverter.GetBytes(36 + data).CopyTo(bytes, 4);
         Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(bytes, 8);
