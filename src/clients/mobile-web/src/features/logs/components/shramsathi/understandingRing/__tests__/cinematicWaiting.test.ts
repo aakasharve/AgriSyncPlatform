@@ -13,13 +13,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrainWaiting } from '../BrainWaiting';
 import { mountCinematicRing, type CineData } from '../cinematicEngine';
 
-const written: { text: string; x: number; font: string }[] = [];
+const written: { text: string; x: number; y: number; font: string; ink: string }[] = [];
 /** Whole-box paints (`fillRect` from the corner, the box's full width and height). */
 const boxPaints: number[] = [];
 /** Pictures painted on a canvas: which drawing (its markup) and how wide, in the scene's own px. */
 const painted: { art: string; w: number }[] = [];
 const baked = new WeakMap<object, string>();
-const gradient = { addColorStop: () => undefined };
+/** Lines stroked and shapes filled (the paint in hand at that moment), dashed settings, straight segments and gradient colours. */
+const stroked: { ink: string; cap: string }[] = [];
+const filled: string[] = [];
+const dashed: number[][] = [];
+const segments: { x0: number; y0: number; x1: number; y1: number }[] = [];
+const stops: string[] = [];
+let pen = { x: 0, y: 0 };
+const gradient = { addColorStop: (_at: number, colour: string) => { stops.push(colour); } };
+type Ink = { font: string; fillStyle: unknown; strokeStyle: unknown; lineCap: string };
 
 /** jsdom never loads a picture: this one says at once that it did, and remembers its drawing. */
 class Picture {
@@ -31,8 +39,16 @@ class Picture {
 
 /** A canvas that draws nothing and remembers what was written and painted on it. */
 const paper = (owner: object): unknown => new Proxy({
-    font: '',
-    fillText(this: unknown, text: string, x: number) { written.push({ text: String(text), x, font: String((this as { font: string }).font) }); },
+    font: '', fillStyle: '', strokeStyle: '', lineCap: 'butt',
+    fillText(this: unknown, text: string, x: number, y: number) {
+        const ink = this as Ink;
+        written.push({ text: String(text), x, y, font: String(ink.font), ink: String(ink.fillStyle) });
+    },
+    stroke(this: unknown) { const ink = this as Ink; stroked.push({ ink: String(ink.strokeStyle), cap: ink.lineCap }); },
+    fill(this: unknown) { filled.push(String((this as Ink).fillStyle)); },
+    setLineDash: (pattern: number[]) => { if (pattern.length) dashed.push(pattern); },
+    moveTo: (x: number, y: number) => { pen = { x, y }; },
+    lineTo: (x: number, y: number) => { segments.push({ x0: pen.x, y0: pen.y, x1: x, y1: y }); pen = { x, y }; },
     fillRect: (x: number, y: number, w: number, h: number) => { if (x === 0 && y === 0 && w === 440 && h > 500) boxPaints.push(h); },
     drawImage: (image: object, _x: number, _y: number, w?: number) => {
         if (image instanceof Picture) { baked.set(owner, image.art); return; }
@@ -55,8 +71,10 @@ const EIGHT: CineData = { nodes: Array.from({ length: 8 }, (_, i) => ({ id: `n${
 /** jsdom has no paths or matrices either. */
 class FakePath { addPath() {} moveTo() {} lineTo() {} closePath() {} arc() {} ellipse() {} rect() {} bezierCurveTo() {} quadraticCurveTo() {} }
 
+const forget = () => { written.length = 0; stroked.length = 0; filled.length = 0; dashed.length = 0; segments.length = 0; stops.length = 0; };
+
 beforeEach(() => {
-    written.length = 0; boxPaints.length = 0; painted.length = 0;
+    forget(); boxPaints.length = 0; painted.length = 0;
     vi.stubGlobal('Path2D', FakePath);
     vi.stubGlobal('DOMMatrix', class {});
     vi.stubGlobal('Image', Picture);
@@ -139,6 +157,81 @@ describe('the cinematic brain while it waits', () => {
         expect(result.host.classList.contains('ssc-waiting')).toBe(false);
         expect(boxPaints.length).toBeGreaterThan(0);
         result.scene.destroy();
+    });
+
+    // register S8, second round: the parts, ring, core, ground and names as the approved screen 4 paints them
+    const frameAt = async (waiting: boolean, at: number, data: CineData = EIGHT) => {
+        const { scene } = await mount(waiting, data);
+        forget(); scene.seek(at);
+        scene.destroy();
+    };
+    const inks = () => stroked.map(s => s.ink);
+
+    it('no dashed line runs from a part to the ring', async () => {
+        await frameAt(true, 5000);
+        expect(dashed).toEqual([]);
+    });
+
+    it('control: the result scene does dash a line from each part', async () => {
+        await frameAt(false, 5000);
+        expect(dashed.length).toBeGreaterThanOrEqual(8);
+    });
+
+    it('white part discs with the thin pale rim, one flat ring band with round ends, and the drawing\'s core colours', async () => {
+        await frameAt(true, 5000);
+        expect(filled.filter(f => f === '#FFFFFF').length).toBeGreaterThanOrEqual(8);
+        expect(inks().filter(i => i === 'rgba(230,236,231,1.000)').length).toBeGreaterThanOrEqual(6);
+        const track = stroked.filter(s => s.ink === 'rgba(220,227,221,1.000)');
+        expect(track).toHaveLength(8);
+        expect(track.every(s => s.cap === 'round')).toBe(true);
+        expect(inks().some(i => i.startsWith('rgba(206,214,208'))).toBe(false);
+        expect(inks()).toContain('#E0EEE4');
+        expect(stops).toContain('#EEF8F1');
+    });
+
+    it('control: the result scene keeps its own ring, discs and core', async () => {
+        await frameAt(false, 5000);
+        expect(inks()).toContain('rgba(206,214,208,1.000)');
+        expect(inks().some(i => i.startsWith('rgba(220,227,221') || i.startsWith('rgba(230,236,231'))).toBe(false);
+        expect(inks()).not.toContain('#E0EEE4');
+        expect(stops).not.toContain('#EEF8F1');
+    });
+
+    it('the light going round is an amber halo and rim on one part at a time', async () => {
+        await frameAt(true, 8100);                      // exactly on the first part
+        expect(inks().filter(i => i === 'rgba(245,196,81,1.000)')).toHaveLength(1);
+        expect(filled.filter(f => f === 'rgba(245,196,81,0.320)')).toHaveLength(1);
+    });
+
+    it('the ground is the drawing\'s flat rows: eight lines straight across the foot of the view', async () => {
+        await frameAt(true, 5000);
+        const across = segments.filter(s => s.x0 === 0 && s.x1 === 440 && s.y0 === s.y1).map(s => (s.y0 * 360) / 440);
+        const drawn = [352, 359.6, 370.4, 384.4, 401.6, 422, 445.6, 472.4];
+        expect(across).toHaveLength(drawn.length);
+        across.forEach((y, i) => expect(y).toBeCloseTo(drawn[i], 0));
+    });
+
+    it('control: the result scene\'s rows still recede in depth, not across the box', async () => {
+        await frameAt(false, 5000);
+        expect(segments.filter(s => s.x0 === 0 && s.x1 === 440 && s.y0 === s.y1)).toHaveLength(0);
+    });
+
+    it('part names are bold dark green, set where the drawing sets them', async () => {
+        await frameAt(true, 9000);
+        const names = written.filter(w => w.text.startsWith('भाग'));
+        expect(names).toHaveLength(8);
+        expect(names.every(n => n.font.startsWith('700 ') && n.ink === 'rgba(42,68,52,1.000)')).toBe(true);
+        const core = written.find(w => w.text === 'समजलं') as { y: number };
+        const from = (text: string) => (((written.find(w => w.text === text) as { y: number }).y - core.y) * 360) / 440;
+        expect(Math.abs(from('भागअ') + 205)).toBeLessThan(6);       // the part at the top
+        expect(Math.abs(from('भागउ') - 206)).toBeLessThan(6);       // the part at the foot
+    });
+
+    it('control: the result scene\'s names stay lighter', async () => {
+        await frameAt(false, 9000);
+        const names = written.filter(w => w.text.startsWith('भाग'));
+        expect(names.length).toBeGreaterThan(0);
+        expect(names.every(n => n.font.startsWith('600 '))).toBe(true);
     });
 
     it('a phone that cannot give the canvas keeps the pale brain as a still picture', () => {

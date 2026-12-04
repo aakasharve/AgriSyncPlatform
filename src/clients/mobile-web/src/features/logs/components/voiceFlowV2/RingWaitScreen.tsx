@@ -8,7 +8,7 @@
  *      one success buzz and the short soft sound (`softChime`), then steps aside by itself;
  *   2. the app's own brain animation (`BrainWaiting`: `brain.ts` + `cinematicEngine`) laid out as the approved screen 4:
  *      "थोडं थांबा… / पुन्हा बोलायची गरज नाही" over it, "समजलं" in its core with the count empty (no number until the answer),
- *      and "श्रम साथी समजून घेत आहे" with the dots at the foot. The brain alone, then above the ring of the parts, thinking,
+ *      and "श्रमसाथी समजून घेत आहे" with the dots at the foot (the name as that drawing writes it). The brain alone, then above the ring of the parts, thinking,
  *      while a quiet light goes round the parts. Founder 4 Dec 2026
  *      (test-build repair 04): the final design's screen 4 (28 Nov) is this brain; the first build of A4 drew Sathi's face ring here
  *      and the brain was missing.
@@ -89,10 +89,16 @@ const SavedPop: React.FC<{ title: string; onDone: () => void }> = ({ title, onDo
     </div>
 );
 
-/** The parts round the brain while it waits: the ring's own order and names, none told yet; अडथळा is drawn only when told. */
+/** The foot's name as the approved screen 4 writes it, one word. This screen only; every other screen keeps its own. */
+const DRAWN_BRAND_MR = 'श्रमसाथी';
+
+/**
+ * The parts round the brain while it waits: the ring's own order and names, none told yet; अडथळा is drawn only when told.
+ * A two-part name ("पाणी / सिंचन") breaks after the stroke onto two lines, as the approved screen 4 draws it.
+ */
 const waitingNodes = (labels: Readonly<Record<string, string>>): RingNodeData[] => RING_V2_ORDER
     .filter(id => id !== 'blockers')
-    .map(id => ({ ...CATEGORY_META[id], label: labels[id] ?? CATEGORY_META[id].label, state: 'neutral' as const }));
+    .map(id => ({ ...CATEGORY_META[id], label: (labels[id] ?? CATEGORY_META[id].label).replace(' / ', ' /<br>'), state: 'neutral' as const }));
 
 export const RingWaitScreen: React.FC = () => {
     const language = useOptionalLanguage()?.language;
@@ -136,8 +142,8 @@ export const RingWaitScreen: React.FC = () => {
             data-testid="ring-wait" data-understood={journey?.understoodAt !== undefined ? 'yes' : 'no'} aria-busy="true">
             <style>{POP_CSS}</style>
             {topRight === undefined && (
-                <div className="flex w-full shrink-0 items-center justify-end px-3 pb-1.5 pt-2" data-testid="ring-wait-top"
-                    style={{ minHeight: 44, paddingTop: inLayer ? undefined : `calc(0.5rem + ${SAFE_TOP})` }}>
+                <div className="flex w-full shrink-0 items-center justify-end px-3 pb-1.5 pt-2.5" data-testid="ring-wait-top"
+                    style={{ minHeight: inLayer ? 52 : `calc(52px + ${SAFE_TOP})`, paddingTop: inLayer ? undefined : `calc(10px + ${SAFE_TOP})` }}>
                     {mark}
                 </div>
             )}
@@ -150,7 +156,7 @@ export const RingWaitScreen: React.FC = () => {
             {/* The length limit ended it, or sound is missing from it: said here, never silently. */}
             <div className="w-full px-4 pt-2 empty:hidden"><AfterStopNotice /></div>
             {/* the view (`.bz-view`): as wide as the screen; on a short phone it gives way so the foot stays in sight */}
-            <div className="w-full" style={{ maxWidth: 'min(440px, calc((100dvh - 170px) * 440 / 589))' }} data-testid="ring-wait-brain" aria-hidden="true">
+            <div className="w-full" style={{ maxWidth: 'min(440px, calc((100dvh - 178px) * 440 / 589))' }} data-testid="ring-wait-brain" aria-hidden="true">
                 <BrainWaiting nodes={nodes} coreWord={language === 'en' ? 'Understood' : undefined} />
             </div>
             {/* the approved screen 4's foot (`.bz-foot`): the dots, then who is at work */}
@@ -160,7 +166,7 @@ export const RingWaitScreen: React.FC = () => {
                         <i key={i} className="h-1.5 w-1.5 rounded-full bg-[#1E9E5A] motion-safe:[animation:rwDot_1.2s_ease-in-out_infinite]" style={{ animationDelay: `${i * 0.15}s` }} />
                     ))}
                 </span>
-                <span>{`${W.brand} ${W.understandingRest}`}</span>
+                <span>{`${language === 'en' ? W.brand : DRAWN_BRAND_MR} ${W.understandingRest}`}</span>
             </p>
             {pop === 'open' && <SavedPop title={`${W.savedTitle} ✓`} onDone={() => setPop('closed')} />}
         </section>
