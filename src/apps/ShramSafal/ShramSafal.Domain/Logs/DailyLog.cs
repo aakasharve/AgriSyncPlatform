@@ -583,6 +583,20 @@ public sealed class DailyLog : Entity<Guid>
             ? []
             : (_plotIds.Count > 0 ? _plotIds : PlotId is { } one ? [one] : []).Where(p => p != Guid.Empty).ToHashSet();
 
+    /// <summary>
+    /// spec: D-205 (register S4) — does this record belong on <paramref name="plotId"/>'s page? Yes for the one plot of a
+    /// plot record and for EVERY plot of a record over several plots. A whole-farm record names no plot. A reader that shows
+    /// records per plot asks this, never <see cref="PlotId"/> alone (which is empty for a record over several plots).
+    /// </summary>
+    public bool NamesPlot(Guid plotId) => plotId != Guid.Empty && PlacePlotIds().Contains(plotId);
+
+    /// <summary>
+    /// spec: D-205 — how many plots share this ONE record (two or more), or <c>null</c> when it is not shared (one plot, or
+    /// the whole farm). Its quantities and money are the shared record's: they exist once, and no plot has a part of its own
+    /// until someone states one (P4, P7).
+    /// </summary>
+    public int? SharedPlotCount() => PlacePlotIds().Count is var count && count >= 2 ? count : null;
+
     /// <summary>True when the record already sits exactly here: this scope, these plots, this cycle and this day.</summary>
     public bool IsPlacedAt(DailyLogScope scope, IReadOnlyCollection<Guid> plotIds, Guid? cropCycleId, DateOnly logDate) =>
         Scope == scope

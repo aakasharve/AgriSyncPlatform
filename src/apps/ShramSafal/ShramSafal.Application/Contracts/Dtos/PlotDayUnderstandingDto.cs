@@ -4,8 +4,9 @@ using ShramSafal.Domain.Inputs;
 namespace ShramSafal.Application.Contracts.Dtos;
 
 // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT3, Task 2; founder 2026-11-06 "one number score, one place").
-// One plot's understanding for one farm-local day, derived on read from that plot's own records. Shown only on the result
-// screen, right after the understanding screen: no meter, bar or number goes on the farm overview, and points are never listed.
+// One plot's understanding for one farm-local day, derived on read from that plot's own records (D-205: a record over several
+// plots is one of EACH of those plots' records, so plots' scores are never added together). Shown only on the result screen,
+// right after the understanding screen: no meter, bar or number goes on the farm overview, and points are never listed.
 //
 //   PlotId     - the plot (a plot the caller's seat covers).
 //   Score0To10 - the plot's /10, or null when the plot has no record that day, the day was declared no-work, or nothing applies

@@ -1,15 +1,24 @@
 using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.BuildingBlocks.Results;
 using AgriSync.SharedKernel.Contracts.Ids;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Services;
 using ShramSafal.Domain.Common;
+using ShramSafal.Domain.RecordPrivacy;
 
 namespace ShramSafal.Application.UseCases.Finance.GetPlotFinanceSummary;
 
-/// <summary>One plot's money. lane MU-3 (founder D-22 / D-26): only for a seat that sees the farm's money.</summary>
-public sealed class GetPlotFinanceSummaryHandler(IShramSafalRepository repository, IClock? clock = null)
+/// <summary>
+/// One plot's money. lane MU-3 (founder D-22 / D-26): only for a seat that sees the farm's money.
+/// <para>spec: D-205 (register S4, audit A2) — beside the plot's OWN money (direct entries and its share lines of split bills)
+/// stands the money of records that cover this plot and others with no split stated: whole, marked shared, and in none of the
+/// plot's totals (<see cref="SharedRecordMoney"/>).</para>
+/// </summary>
+public sealed class GetPlotFinanceSummaryHandler(
+    IShramSafalRepository repository, IClock? clock = null, ILogger<GetPlotFinanceSummaryHandler>? logger = null)
 {
     public async Task<Result<PlotFinanceSummaryDto>> HandleAsync(GetPlotFinanceSummaryQuery query, CancellationToken ct = default)
     {
@@ -48,7 +57,8 @@ public sealed class GetPlotFinanceSummaryHandler(IShramSafalRepository repositor
         // spec: plr-d10 lane PRV (founder D-26) — only the money records he may see; the rest are counted out loud (W4).
         var visibility = await RecordVisibility.ForFarmAsync(
             repository, (Guid)plot.FarmId, query.ActorUserId, clock?.UtcNow ?? DateTime.UtcNow, ct);
-        var plotEntries = (await repository.GetCostEntriesAsync(query.FromDate, query.ToDate, ct))
+        var allEntries = await repository.GetCostEntriesAsync(query.FromDate, query.ToDate, ct);
+        var plotEntries = allEntries
             .Where(entry => entry.PlotId == query.PlotId)
             .ToList();
         // spec: plr-d10 lane MU-1 fix round 1 (D-70 option 2; review HIGH-1) - a crew's total (a labour_misc entry) is the day
@@ -57,15 +67,39 @@ public sealed class GetPlotFinanceSummaryHandler(IShramSafalRepository repositor
             .Where(entry => visibility.MaySeeCost(entry.Id))
             .Where(entry => !DayWageMoney.HiddenFrom(readScope, entry, query.ActorUserId))
             .ToList();
+        // spec: D-205 (audit A2) — the unsplit money of records over several plots that name this one, under the same rules of
+        // sight: the money record, the work record it came from, and the day-wage rule.
+        var sharedHere = await SharedRecordMoney.NamingPlotAsync(
+            repository, (Guid)plot.FarmId, query.PlotId, allEntries, logger ?? NullLogger<GetPlotFinanceSummaryHandler>.Instance, ct);
+        var sharedSeen = sharedHere
+            .Where(shared => visibility.MaySeeCost(shared.Entry.Id) && visibility.MaySeeLog(shared.Record.Id))
+            .Where(shared => !DayWageMoney.HiddenFrom(readScope, shared.Entry, query.ActorUserId))
+            .ToList();
         // lane OF-M fix pass 1 (review 9) — what each entry says NOW: its latest correction, else as made (₹0 = no longer
         // spent), the rule every other money reader follows.
-        var latest = (await repository.GetCorrectionsForEntriesAsync(costEntries.Select(entry => entry.Id), ct))
+        var latest = (await repository.GetCorrectionsForEntriesAsync(
+                costEntries.Select(entry => entry.Id).Concat(sharedSeen.Select(shared => shared.Entry.Id)).ToList(), ct))
             .GroupBy(correction => correction.CostEntryId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(correction => correction.CorrectedAtUtc).First().CorrectedAmount);
         var directCosts = decimal.Round(
             costEntries.Sum(entry => latest.TryGetValue(entry.Id, out var now) ? now : entry.Amount),
             2,
             MidpointRounding.AwayFromZero);
+        // Each shared entry WHOLE: never divided by the plots, never added into this plot's own figures (P4, P7).
+        var sharedUnsplit = sharedSeen
+            .Select(shared => new SharedPlotCostDto(
+                shared.Entry.Id,
+                shared.Record.Id,
+                shared.Entry.EntryDate,
+                decimal.Round(
+                    latest.TryGetValue(shared.Entry.Id, out var now) ? now : shared.Entry.Amount, 2, MidpointRounding.AwayFromZero),
+                shared.Entry.CurrencyCode,
+                shared.Record.SharedPlotCount()!.Value,
+                shared.Record.PlotIds.Where(readScope.CoversPlot).ToList()))
+            .Where(shared => shared.Amount != 0m)
+            .OrderBy(shared => shared.EntryDate)
+            .ThenBy(shared => shared.CostEntryId)
+            .ToList();
 
         var from = query.FromDate ?? DateOnly.MinValue;
         var to = query.ToDate ?? DateOnly.MaxValue;
@@ -96,8 +130,14 @@ public sealed class GetPlotFinanceSummaryHandler(IShramSafalRepository repositor
             allocatedCosts,
             decimal.Round(directCosts + allocatedCosts, 2, MidpointRounding.AwayFromZero),
             // lane MU-4 — "not counted by rule" (W4) is the AUDIENCE's alone; this plot is his, so nothing of it is out of place.
-            RecordsNotCounted: plotEntries.Count(entry => visibility.HiddenByAudience(Domain.RecordPrivacy.RecordKinds.CostEntry, entry.Id))
-                + farmLedgers.Count(ledger => visibility.HiddenByAudience(Domain.RecordPrivacy.RecordKinds.CostEntry, ledger.SourceCostEntryId)
-                    && ledger.Allocations.Any(allocation => allocation.PlotId == query.PlotId))));
+            RecordsNotCounted: plotEntries.Count(entry => visibility.HiddenByAudience(RecordKinds.CostEntry, entry.Id))
+                + farmLedgers.Count(ledger => visibility.HiddenByAudience(RecordKinds.CostEntry, ledger.SourceCostEntryId)
+                    && ledger.Allocations.Any(allocation => allocation.PlotId == query.PlotId))
+                // D-205 — a shared entry its audience keeps from him is left out of the shared figure by rule, and said so (never
+                // one that his place alone hides: that is not his to count).
+                + sharedHere.Count(shared => visibility.HiddenByAudience(RecordKinds.CostEntry, shared.Entry.Id)
+                    && !visibility.IsOutOfPlace(RecordKinds.CostEntry, shared.Entry.Id)),
+            SharedUnsplitCosts: sharedUnsplit.Sum(shared => shared.Amount),
+            SharedUnsplit: sharedUnsplit.Count == 0 ? null : sharedUnsplit));
     }
 }
