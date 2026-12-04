@@ -105,7 +105,7 @@ const FLASH_MR: FlashWords = {
     sameTank: 'याच टाकीत', // PROPOSED (Marathi) — the design's own
     restOfTalk: 'या बोलण्यातले बाकी भाग', // PROPOSED (Marathi) — the design's own
     endTitle: 'सगळं पाहिलं', // PROPOSED (Marathi) — the design's own
-    endSub: 'परत जागेवर जातंय…', // PROPOSED (Marathi) — the design's own
+    endSub: 'बंद करायला × दाबा', // PROPOSED (Marathi) — round 2: the card no longer leaves at once, so the design's "going back" would be untrue
     fromLibrary: 'माहिती: श्रमसफल लायब्ररी', // PROPOSED (Marathi) — the design's own
     libraryPending: 'तज्ज्ञांची तपासणी बाकी', // PROPOSED (Marathi) — the design's own
     notInLibrary: 'हे नाव लायब्ररीत सापडलं नाही', // PROPOSED (Marathi)
@@ -142,7 +142,7 @@ const FLASH_EN: FlashWords = {
     sameTank: 'In the same tank', // PROPOSED (English)
     restOfTalk: 'The rest of this talk', // PROPOSED (English)
     endTitle: 'Seen it all', // PROPOSED (English)
-    endSub: 'Going back to its place…', // PROPOSED (English)
+    endSub: 'Press × to close', // PROPOSED (English)
     fromLibrary: 'Information: ShramSafal library', // PROPOSED (English)
     libraryPending: 'expert check pending', // PROPOSED (English)
     notInLibrary: 'This name was not found in the library', // PROPOSED (English)

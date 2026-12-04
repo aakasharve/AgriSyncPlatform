@@ -16,15 +16,23 @@
  * face as AudioRecorder (`recorder/RecorderFace`). Its level meter listens to the recorder's own
  * live stream through the read-only `StreamingPcmRecorder.liveStream`; capture, trim, hash and
  * encode are untouched.
+ *
+ * Voice repair round 2 (founder 4 Dec 2026): each recording is its own `Session`, from the moment the mic starts opening until
+ * its sound is handed on or dropped. For all of that time the app is told the mic is open (`holdMicOpen`); leaving mid-start
+ * closes the microphone; a new start waits for the one before to finish, so Stop and Cancel are never left dead; the screen is
+ * kept awake; lost or possibly lost sound is watched (`captureWatch`), said at once, and said again after Stop.
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { AudioData } from '../../../types';
 import { useMicLevel } from '../hooks/useMicLevel';
 import RecorderFace from './recorder/RecorderFace';
-import { forgetRecordingLimitEnd, noteRecordingLimitEnded } from './recorder/RecordingLimit';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { AUTO_STOP_SEC, LIVE_ENCODE_AFTER_SEC, REC_WORDS, keptNoteOf, readableError } from './recorder/recorderWords';
+import { watchCapture, type CaptureState, type CaptureWatch } from './recorder/captureWatch';
+import { holdScreenAwake } from './recorder/wakeLock';
+import { forgetRecordingEnding, noteRecordingCut, noteRecordingLimitEnded } from './recorder/recordingEndings';
+import { holdMicOpen } from '../../../shared/utils/recordingPathBusy';
 import { startLiveEncoder, type LiveEncoder } from './recorder/liveEncoder';
 import { mulawWavOf, RAW_UPLOAD_MIME } from './recorder/rawSoundUpload';
 import { DEFAULT_VOICE_CONFIG } from '../../../infrastructure/voice/types';
@@ -79,6 +87,27 @@ async function blobToBase64NoPrefix(blob: Blob): Promise<string> {
   });
 }
 
+/** One recording, from the moment the mic starts opening until its sound is handed on or dropped. */
+interface Session {
+  recorder: StreamingPcmRecorder | null;
+  trimmer: StreamingSilenceTrimmer | null;
+  hasher: StreamingHasher | null;
+  /** Lane V-1 — the same sound encoded while he speaks; a recording of LIVE_ENCODE_AFTER_SEC or more (today: every one) is sent from it. */
+  liveEncoder: LiveEncoder | null;
+  watch: CaptureWatch | null;
+  releaseAwake: (() => void) | null;
+  startedAt: number;
+  /** The microphone opened (false while it is still opening). */
+  open: boolean;
+  /** He cancelled it, or the screen went away while it was opening: nothing of it is sent. */
+  cancelled: boolean;
+}
+
+const newSession = (): Session => ({ recorder: null, trimmer: null, hasher: null, liveEncoder: null, watch: null, releaseAwake: null, startedAt: 0, open: false, cancelled: false });
+
+/** A microphone that has not opened after this long no longer holds the app (an unanswered permission sheet, a phone that hangs). */
+export const MIC_OPENING_HOLD_MS = 20_000;
+
 const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
   onAudioCaptured,
   onTextCaptured,
@@ -130,15 +159,20 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
   recordingChangeRef.current = onRecordingChange;
   useEffect(() => { recordingChangeRef.current?.(isRecording); }, [isRecording]);
 
-  const recorderRef = useRef<StreamingPcmRecorder | null>(null);
-  const trimmerRef = useRef<StreamingSilenceTrimmer | null>(null);
-  const hasherRef = useRef<StreamingHasher | null>(null);
+  const sessionRef = useRef<Session | null>(null); // the recording now opening or listening
+  const finishingRef = useRef<Promise<void> | null>(null); // the one before it, still being handed on or dropped
+  const mountedRef = useRef(true);
   const preprocessorRef = useRef<VoicePreprocessor | null>(null);
   const timerRef = useRef<number | null>(null);
-  const cancelledRef = useRef(false);
-  // Lane V-1 — the same sound encoded while he speaks; a recording of LIVE_ENCODE_AFTER_SEC or more (today: every one) is sent from it.
-  const liveEncoderRef = useRef<LiveEncoder | null>(null);
-  const startedAtRef = useRef(0);
+  // Round 2: lost or possibly lost sound, as the watch reports it; the face says it at once.
+  const [capture, setCapture] = useState<CaptureState | undefined>(undefined);
+  const holdRef = useRef<(() => void) | null>(null);
+  const protect = useCallback(() => { holdRef.current ??= holdMicOpen(); }, []);
+  const unprotect = useCallback(() => { holdRef.current?.(); holdRef.current = null; }, []);
+  const capturedRef = useRef(onAudioCaptured);
+  capturedRef.current = onAudioCaptured;
+  const processingRef = useRef(onProcessingStart);
+  processingRef.current = onProcessingStart;
 
   const ensurePreprocessor = (): VoicePreprocessor => {
     if (!preprocessorRef.current) {
@@ -148,26 +182,45 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
   };
 
   const startRecording = useCallback(async () => {
+    if (sessionRef.current) return; // already opening or listening
+    const session = newSession();
+    sessionRef.current = session;
+    protect(); // from the first moment: nothing may leave under an opening microphone
+    const openingHold = window.setTimeout(() => { if (sessionRef.current === session && !session.open) unprotect(); }, MIC_OPENING_HOLD_MS);
     setInternalError(null);
     setInternalErrorCode(null);
     setMicRefused(false);
-    cancelledRef.current = false;
+
+    const gone = () => !mountedRef.current || session.cancelled || sessionRef.current !== session;
+    // Cancelled, or the screen went away, while it was opening: the microphone is closed and nothing is sent.
+    const drop = async () => {
+      session.watch?.stop();
+      session.releaseAwake?.();
+      void session.liveEncoder?.stop();
+      await session.recorder?.stop().catch(() => undefined);
+      if (sessionRef.current === session) sessionRef.current = null;
+      if (!sessionRef.current) unprotect();
+    };
 
     try {
+      if (finishingRef.current) await finishingRef.current; // the recording before this one finishes first
+      if (gone()) { await drop(); return; }
       const trimmer = new StreamingSilenceTrimmer(DEFAULT_VOICE_CONFIG.silence);
       const hasher = new StreamingHasher();
       const recorder = new StreamingPcmRecorder(DEFAULT_VOICE_CONFIG.streamingPcm);
-
-      trimmerRef.current = trimmer;
-      hasherRef.current = hasher;
-      recorderRef.current = recorder;
+      session.trimmer = trimmer;
+      session.hasher = hasher;
+      session.recorder = recorder;
 
       await recorder.start((frame) => {
         trimmer.feed(frame);
         hasher.feed(frame);
+        session.watch?.frame();
+        if (sessionRef.current !== session) return;
         liveWordsRef.current?.feed(frame); // a COPY is read; what is recorded is untouched
         if (phraseRef.current?.feed(frame)) setPhrases((n) => n + 1); // a COPY too: one finished sentence, counted on the phone
       });
+      if (gone()) { await drop(); return; }
 
       // Voice live words (display only, never blocks): the session cuts his speech into phrases and shows each one's words.
       liveWordsRef.current?.stop();
@@ -179,27 +232,41 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       setPhrases(0);
       phraseRef.current = phrasesOn && rate ? new PhraseChunker({ sampleRate: rate }) : null;
 
-      forgetRecordingLimitEnd();
+      forgetRecordingEnding();
+      session.open = true;
+      protect();
+      session.startedAt = Date.now();
+      session.watch = watchCapture({
+        stream: recorder.liveStream,
+        context: typeof recorder.watchContext === 'function'
+          ? { state: () => recorder.contextState, watch: (heard) => recorder.watchContext(heard), resume: () => recorder.resumeContext() }
+          : undefined,
+      }, (next) => { if (sessionRef.current === session) setCapture(next); });
+      session.releaseAwake = holdScreenAwake();
+      setCapture(session.watch.state());
       setIsRecording(true);
       setLastInputTyped(false);
       setLiveStream(recorder.liveStream ?? null);
-      liveEncoderRef.current = startLiveEncoder(recorder.liveStream);
+      session.liveEncoder = startLiveEncoder(recorder.liveStream);
 
-      const startTime = Date.now();
-      startedAtRef.current = startTime;
       timerRef.current = window.setInterval(() => {
-        const currentDuration = Math.floor((Date.now() - startTime) / 1000);
+        // The clock counts the sound being captured: it stands still while the microphone is lost (round 2).
+        const currentDuration = Math.floor((session.watch?.capturedMs() ?? Date.now() - session.startedAt) / 1000);
         setDuration(currentDuration);
         if (currentDuration >= AUTO_STOP_SEC) {
           // The one LENGTH limit (never silence, never inactivity): warned for the whole last minute, and said after stop.
           noteRecordingLimitEnded();
-          // Auto-stop at the one limit — same as AudioRecorder.tsx. Through the ref: this timer is made
-          // once, and the `stopRecording` of that first render still believed nothing was recording, so
-          // the stop never came while the face counted down to "0 सेकंदात आपोआप थांबेल" (lane V-1, P5).
+          // Through the ref: this timer is made once, and a `stopRecording` of that first render never stopped (lane V-1, P5).
           void stopRecordingRef.current();
         }
       }, 1000);
     } catch (err) {
+      session.watch?.stop();
+      session.releaseAwake?.();
+      void session.recorder?.stop().catch(() => undefined);
+      if (sessionRef.current === session) sessionRef.current = null;
+      if (!sessionRef.current) unprotect();
+      if (!mountedRef.current) return;
       // Keep the precise cause. A worklet/module load failure (the addModule 404) shows a
       // non-permission error name here, which distinguishes it from a genuine getUserMedia
       // denial. I12-V1-m3: not appended to the farmer's words (no English on this screen);
@@ -212,31 +279,19 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       setInternalError(name === 'NotAllowedError' ? REC_WORDS.micDenied : REC_WORDS.micError);
       setInternalErrorCode(name);
       setIsRecording(false);
+    } finally {
+      window.clearTimeout(openingHold);
     }
-  }, [liveWordsOn, liveWordsFarmId, phrasesOn]);
+  }, [liveWordsOn, liveWordsFarmId, phrasesOn, protect, unprotect]);
 
-  const stopRecording = useCallback(async () => {
-    if (!recorderRef.current || !isRecording) return;
-
-    // VOICE_LATENCY_PIPELINE_V2 perf instrumentation (Step 4) — streaming path entry mark.
-    markVoice('stop'); // also the `voice:stop` performance mark; starts this recording's timing (voice_timing)
-
-    endLiveWords(); // no more phrases leave the phone once he has stopped; the words shown go away with the screen
-    phraseRef.current = null;
-    setIsRecording(false);
-    setLiveStream(null);
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    setDuration(0);
-
-    const recorder = recorderRef.current;
-    const trimmer = trimmerRef.current;
-    const hasher = hasherRef.current;
-    const liveEncoder = liveEncoderRef.current;
-    liveEncoderRef.current = null;
-    const spokenSec = (Date.now() - startedAtRef.current) / 1000;
+  /** Closes one recording and hands its sound on (or drops it, if he cancelled it). */
+  const finish = async (session: Session): Promise<void> => {
+    const watched = session.watch?.state();
+    const capturedMs = session.watch?.capturedMs();
+    session.watch?.stop();
+    const { trimmer, hasher, liveEncoder } = session;
+    session.liveEncoder = null;
+    const spokenSec = (Date.now() - session.startedAt) / 1000;
 
     try {
       // Lane V-1 — the live encoding ends first, while the microphone is still open (the recorder's stop closes it).
@@ -248,9 +303,9 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       } catch {
         liveBlob = null;
       }
-      const recording = await recorder.stop();
+      const recording = await session.recorder!.stop();
 
-      if (cancelledRef.current) {
+      if (session.cancelled) {
         // Cancel path: drop the recording, do not emit.
         return;
       }
@@ -260,22 +315,26 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
         return;
       }
 
+      // Round 2: a recording with sound missing is never passed off as whole: noted before the next screen is drawn.
+      if (watched?.cut || watched?.maybeCut) noteRecordingCut(watched.cut ? 'certain' : 'possible');
+
       // BANNER LATENCY FIX (voice-live-captions-banner-2026-06-10): the recorder
       // has stopped and we're committed to emitting — paint the processing banner
       // NOW, before the heavy processStreamingResult (encode) + base64 below that
       // otherwise delay onAudioCaptured (and thus the banner) by the full finalize
       // time. Placed AFTER recorder.stop() so flipping status (which unmounts this
       // recorder block) cannot race the in-flight stop.
-      onProcessingStart?.();
+      processingRef.current?.();
 
       // Lane V-1 / voice-instant-phase-a (Task 1) — a recording is NEVER re-encoded in real time after the stop: it goes as
       // it was encoded while he spoke, or — review B002, the live encoding failed or returned nothing — as the recorder's
       // own sound (a complete mu-law WAV, written in one pass). Either way it is complete; a wall-clock-cut encode is
       // never sent as whole. (`>=`: with the limit at 0 even a recording stopped at once takes this path.)
       if (spokenSec >= LIVE_ENCODE_AFTER_SEC) {
-        const durationMs = Math.round(recording.durationMs || spokenSec * 1000);
+        // With sound missing, the length said is the sound there is, not the time that passed.
+        const durationMs = Math.round(watched?.cut && capturedMs !== undefined ? capturedMs : recording.durationMs || spokenSec * 1000);
         const blob = liveBlob ?? mulawWavOf(recording.pcm, recording.sampleRate);
-        onAudioCaptured({
+        capturedRef.current({
           blob,
           base64: await blobToBase64NoPrefix(blob),
           mimeType: liveBlob ? 'audio/webm' : RAW_UPLOAD_MIME,
@@ -307,7 +366,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       // { blob, base64, mimeType } where mimeType is 'audio/webm' (no codec suffix).
       // Lane V-1 fix pass (B002): an encode that could not finish in time falls back to a complete WAV — it is
       // labelled as the WAV it is, never as WebM.
-      onAudioCaptured({
+      capturedRef.current({
         blob: result.audioBlob,
         base64,
         mimeType: result.mimeType.startsWith('audio/wav') ? 'audio/wav' : 'audio/webm',
@@ -316,42 +375,85 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       console.error('Error finalizing streaming recording:', err);
       setInternalError(REC_WORDS.micError);
     } finally {
-      recorderRef.current = null;
-      trimmerRef.current = null;
-      hasherRef.current = null;
+      session.releaseAwake?.();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- onProcessingStart is optional + behavior-stable (parent's setStatus from useState is stable); omitting it keeps stopRecording stable for the unmount-cleanup effect
-  }, [isRecording, onAudioCaptured]);
+  };
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+
+  const stopRecording = useCallback(async () => {
+    const session = sessionRef.current;
+    if (!session || !session.open) return;
+    sessionRef.current = null;
+
+    // VOICE_LATENCY_PIPELINE_V2 perf instrumentation (Step 4) — streaming path entry mark.
+    markVoice('stop'); // also the `voice:stop` performance mark; starts this recording's timing (voice_timing)
+
+    endLiveWords(); // no more phrases leave the phone once he has stopped; the words shown go away with the screen
+    phraseRef.current = null;
+    setIsRecording(false);
+    setLiveStream(null);
+    setCapture(undefined);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setDuration(0);
+
+    const finishing: Promise<void> = finishRef.current(session).finally(() => {
+      if (finishingRef.current === finishing) finishingRef.current = null;
+      if (!sessionRef.current) unprotect();
+    });
+    finishingRef.current = finishing;
+    await finishing;
+  }, [unprotect]);
   // The latest stopRecording, for the timer made once in startRecording.
   const stopRecordingRef = useRef(stopRecording);
   stopRecordingRef.current = stopRecording;
 
   const cancelRecording = useCallback(() => {
-    if (recorderRef.current && isRecording) {
-      cancelledRef.current = true;
-      void stopRecording();
-      return;
-    }
+    const session = sessionRef.current;
+    if (!session) { setDuration(0); return; }
+    session.cancelled = true;
+    if (session.open) { void stopRecording(); return; }
+    // Still opening: the start sees this and closes the microphone.
+    sessionRef.current = null;
+    unprotect();
     setDuration(0);
-  }, [isRecording, stopRecording]);
+  }, [stopRecording, unprotect]);
+
+  // "रद्द करून पुन्हा बोला" on the lost-sound warning: his choice to drop this one and begin again.
+  const restartRecording = useCallback(() => {
+    cancelRecording();
+    void startRecording();
+  }, [cancelRecording, startRecording]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
       liveWordsRef.current?.stop();
       liveWordsRef.current = null;
       phraseRef.current = null;
-      void liveEncoderRef.current?.stop();
-      liveEncoderRef.current = null;
-      // Best-effort cleanup; recorder.stop() is async and we don't await on unmount.
-      const r = recorderRef.current;
-      if (r) {
-        void r.stop().catch(() => {});
+      // A recording still opening or listening goes with the screen, and its microphone is closed. One already being handed
+      // on (after Stop) is left to finish.
+      const session = sessionRef.current;
+      sessionRef.current = null;
+      if (session) {
+        session.cancelled = true;
+        session.watch?.stop();
+        session.releaseAwake?.();
+        void session.liveEncoder?.stop();
+        // Best-effort cleanup; recorder.stop() is async and we don't await on unmount.
+        void session.recorder?.stop().catch(() => {});
       }
+      unprotect();
     };
-  }, []);
+  }, [unprotect]);
 
   const sendTyped = useCallback((text: string) => {
+    forgetRecordingEnding();
     setLastInputTyped(true);
     onTextCaptured?.(text);
   }, [onTextCaptured]);
@@ -372,6 +474,8 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       onStart={() => { void startRecording(); }}
       onStop={() => { void stopRecording(); }}
       onCancel={cancelRecording}
+      capture={capture}
+      onRestart={restartRecording}
       onRequestContextSelection={onRequestContextSelection}
       onTextCaptured={onTextCaptured ? sendTyped : undefined}
       flowV2={flowV2}

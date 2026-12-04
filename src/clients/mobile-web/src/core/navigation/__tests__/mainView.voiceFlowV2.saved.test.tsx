@@ -158,11 +158,11 @@ describe('voice flow v2 — around the saved screen', { timeout: 60_000 }, () =>
         expect(screen.getByTestId('log-entry-flow').getAttribute('data-step')).toBe('mic');
     });
 
-    it('A4: the हजेरी door keeps the step list while processing', async () => {
+    it('A4, round 2 (4 Dec): the हजेरी door gets the same brain screen while processing', async () => {
         const { renderLogView } = await load(true);
         render(<>{renderLogView(ctx({ status: 'processing', logIntent: 'labour', voiceResult: undefined, lastSavedLogIds: [] }))}</>);
-        expect(screen.getByTestId('voice-journey')).toBeTruthy();
-        expect(screen.queryByTestId('ring-wait')).toBeNull();
+        expect(screen.getByTestId('ring-wait')).toBeTruthy();
+        expect(screen.queryByTestId('voice-journey')).toBeNull();
     });
 
     it('A4: the result screen opens under the ring, which lights this recording\'s parts first', async () => {

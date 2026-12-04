@@ -80,7 +80,7 @@ export const MicCard: React.FC<MicCardProps> = ({
             ? 'bg-[radial-gradient(circle_at_35%_30%,#ff6b6b,#c81e1e)] shadow-[0_10px_24px_rgba(200,30,30,0.35)]'
             : 'bg-[radial-gradient(circle_at_35%_30%,#3ccf78,#0F6B3A)] shadow-[0_10px_24px_rgba(15,107,58,0.4)] motion-safe:[animation:vfBreath_1.8s_ease-in-out_infinite]';
     return (
-        <div data-testid="mic-ui" data-recording="no" data-disabled={disabled ? 'yes' : 'no'} className="w-full" style={{ fontFamily: SANS }}>
+        <div data-testid="mic-ui" data-recording="no" data-disabled={disabled ? 'yes' : 'no'} data-mic-safe className="w-full" style={{ fontFamily: SANS }}>
             <style>{CARD_CSS}</style>
             <section data-testid="mic-card" data-state={disabled ? 'disabled' : live ? 'live' : running ? 'counting' : 'ready'} aria-label={w.cardTitle}
                 className={`relative flex w-full flex-col items-center gap-1 rounded-[24px] border-2 px-3 pb-2.5 pt-3 text-center ${disabled ? 'border-stone-200 bg-stone-50' : 'border-[#A7DBBE] bg-white shadow-[0_8px_22px_rgba(15,107,58,0.10)]'}`}>

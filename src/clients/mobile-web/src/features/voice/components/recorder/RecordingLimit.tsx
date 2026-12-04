@@ -41,14 +41,5 @@ export const RecordingLimitWarning: React.FC<{ seconds: number }> = ({ seconds }
     );
 };
 
-let endedByLimitAt = 0;
-/** The limit (not he) is ending this recording. */
-export const noteRecordingLimitEnded = (now: number = Date.now()): void => {
-    endedByLimitAt = now;
-    hapticFeedback.warning();
-    logger.info('voice_v2.mic.limit_stop', { limitSec: AUTO_STOP_SEC });
-};
-/** A new recording begins: the last one's ending is no longer news. */
-export const forgetRecordingLimitEnd = (): void => { endedByLimitAt = 0; };
-/** True when the limit ended a recording within the last `withinMs`: the screen after stop says so. */
-export const recordingLimitJustEnded = (withinMs = 15_000, now: number = Date.now()): boolean => endedByLimitAt > 0 && now - endedByLimitAt <= withinMs;
+// How the last recording ended is kept in `recordingEndings` (with the missing-sound note of round 2).
+export { noteRecordingLimitEnded, recordingLimitJustEnded, forgetRecordingEnding as forgetRecordingLimitEnd } from './recordingEndings';

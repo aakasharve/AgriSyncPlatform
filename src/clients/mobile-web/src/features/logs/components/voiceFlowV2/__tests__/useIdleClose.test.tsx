@@ -151,11 +151,29 @@ describe('useIdleClose — the clock', () => {
         expect(screen.getByTestId('noting').textContent).toBe('no');
         advance(250);
         expect(screen.getByTestId('noting').textContent).toBe('yes');
-        // during the note a touch does not hold the move: it was announced
-        fireEvent.pointerDown(screen.getByTestId('inside'));
         advance(2250);
         expect(onClose).not.toHaveBeenCalled();
         advance(250);
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('round 2 (4 Dec): a touch during the note calls the move off, and the full wait starts again', () => {
+        const onClose = vi.fn();
+        render(<Harness pauseReason={null} totalMs={6400} noteMs={2400} onClose={onClose} />);
+        advance(6500);
+        expect(screen.getByTestId('noting').textContent).toBe('yes');
+        // the app's own focus or scroll does not call it off
+        fireEvent.focusIn(screen.getByTestId('inside'));
+        expect(screen.getByTestId('noting').textContent).toBe('yes');
+        fireEvent.pointerDown(screen.getByTestId('inside'));
+        advance(750);
+        expect(screen.getByTestId('noting').textContent).toBe('no');
+        advance(5500);
+        expect(onClose).not.toHaveBeenCalled();
+        // only a full wait of nothing, then the note again, then the move
+        advance(250);
+        expect(screen.getByTestId('noting').textContent).toBe('yes');
+        advance(2500);
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 

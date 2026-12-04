@@ -3,11 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (part 03, A4; founder 28 Nov: "No old approved your new suggestion") — the log tab's
- * screen after he stops, in place of the step list:
+ * screen after he stops (voice repair round 2, 4 Dec 2026: after every mic door, in place of the step list):
  *   1. "जतन झालं ✓" pops once his recording is really kept on this phone (the save path's own 'kept' event, `voiceJourneySignal`), with
  *      one success buzz and the short soft sound (`softChime`), then steps aside by itself;
- *   2. the app's own brain animation (`BrainWaiting`: `brain.ts` + `cinematicEngine`) with "श्रम साथी समजून घेत आहे":
- *      the brain alone, then above the ring of the parts, thinking, while a quiet light goes round the parts. Founder 4 Dec 2026
+ *   2. the app's own brain animation (`BrainWaiting`: `brain.ts` + `cinematicEngine`) laid out as the approved screen 4:
+ *      "थोडं थांबा… / पुन्हा बोलायची गरज नाही" over it, "समजलं" in its core with the count empty (no number until the answer),
+ *      and "श्रम साथी समजून घेत आहे" with the dots at the foot. The brain alone, then above the ring of the parts, thinking,
+ *      while a quiet light goes round the parts. Founder 4 Dec 2026
  *      (test-build repair 04): the final design's screen 4 (28 Nov) is this brain; the first build of A4 drew Sathi's face ring here
  *      and the brain was missing.
  * It stays exactly as long as the app is waiting for the real answer: it has NO timer that ends it (the founder: "brain screen should
@@ -27,8 +29,7 @@ import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
 import { liveJourney } from './journeyModel';
 import { BrainWaiting, CATEGORY_META, type RingNodeData } from '../shramsathi/understandingRing';
 import { RING_V2_ORDER } from '../voiceResult/resultModel';
-import { recordingLimitJustEnded } from '../../../voice/components/recorder/RecordingLimit';
-import { limitWords } from '../../../voice/components/recorder/recorderWords';
+import { AfterStopNotice } from '../../../voice/components/recorder/AfterStopNotice';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const SERIF = "'Noto Serif Devanagari', serif";
@@ -74,8 +75,6 @@ export const RingWaitScreen: React.FC = () => {
     const W = voiceFlowWords(language);
     const nodes = useMemo(() => waitingNodes(voiceFlowWords(language).ringLabels), [language]);
     const [mountedAt] = useState(() => Date.now());
-    // The length limit (not he) ended this recording: said here, so it is never a silent stop.
-    const [byLimit] = useState(() => recordingLimitJustEnded(15_000, mountedAt));
     const snapshot = useSyncExternalStore(subscribeVoiceJourney, readVoiceJourney, readVoiceJourney);
     const journey = liveJourney(snapshot, mountedAt);
     const kept = journey?.keptAt !== undefined;
@@ -100,24 +99,28 @@ export const RingWaitScreen: React.FC = () => {
     }, [pop]);
 
     return (
-        <section className="mx-auto flex w-full max-w-md flex-col items-center gap-3 pt-3" style={{ fontFamily: SANS }}
+        <section className="mx-auto flex min-h-full w-full max-w-md flex-col items-center gap-2 pt-1" style={{ fontFamily: SANS }}
             data-testid="ring-wait" data-understood={journey?.understoodAt !== undefined ? 'yes' : 'no'} aria-busy="true">
             <style>{POP_CSS}</style>
-            <BrandLine brand={W.brand} rest={W.understandingRest} testId="ring-wait-line" />
-            {byLimit && (
-                <p className="m-0 w-full rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-center text-[14px] font-bold leading-snug text-amber-900" data-testid="ring-wait-limit">
-                    {limitWords(language).reached}
-                </p>
-            )}
+            {/* the approved screen 4's head (`.bz-head`) */}
+            <div className="w-full px-4 text-center" data-testid="ring-wait-head">
+                <b className="block text-[19px] font-bold leading-[1.3] text-[#14532D]" style={{ fontFamily: SERIF }}>{W.waitTitle}</b>
+                <span className="block text-[12.5px] font-bold text-[#5F6B63]">{W.waitSub}</span>
+            </div>
+            {/* The length limit ended it, or sound is missing from it: said here, never silently. */}
+            <AfterStopNotice />
             <div className="w-full max-w-[400px]" data-testid="ring-wait-brain" aria-hidden="true">
                 <BrainWaiting nodes={nodes} coreWord={language === 'en' ? 'Understood' : undefined} />
             </div>
-            <span className="inline-flex gap-1" aria-hidden="true" data-testid="ring-wait-dots">
-                {[0, 1, 2].map(i => (
-                    <i key={i} className="h-1.5 w-1.5 rounded-full bg-[#1E9E5A] motion-safe:[animation:rwDot_1.2s_ease-in-out_infinite]" style={{ animationDelay: `${i * 0.15}s` }} />
-                ))}
-            </span>
-            <p className="sr-only" role="status">{`${W.brand} ${W.understandingRest}`}</p>
+            {/* the approved screen 4's foot (`.bz-foot`): the dots, then who is at work */}
+            <p className="m-0 mt-auto flex w-full items-center justify-center gap-2 pb-1 pt-2 text-center text-[13.5px] font-extrabold text-[#3F5A48]" role="status" data-testid="ring-wait-line">
+                <span className="inline-flex gap-[3px]" aria-hidden="true" data-testid="ring-wait-dots">
+                    {[0, 1, 2].map(i => (
+                        <i key={i} className="h-1.5 w-1.5 rounded-full bg-[#1E9E5A] motion-safe:[animation:rwDot_1.2s_ease-in-out_infinite]" style={{ animationDelay: `${i * 0.15}s` }} />
+                    ))}
+                </span>
+                <span>{`${W.brand} ${W.understandingRest}`}</span>
+            </p>
             {pop && <SavedPop title={`${W.savedTitle} ✓`} onDone={() => setPop(false)} />}
         </section>
     );

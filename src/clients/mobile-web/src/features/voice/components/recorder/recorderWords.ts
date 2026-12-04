@@ -86,6 +86,39 @@ export const limitWords = (language?: string | null): { near: string; sayRest: s
     };
 };
 
+/** Voice repair round 2 — what is said when sound stops reaching us, and on the screen after Stop (all PROPOSED, both languages). */
+export const captureWords = (language?: string | null) => (language === 'en'
+    ? {
+        lostTitle: 'Sound has stopped',
+        lostBody: 'The microphone has stopped. What you say now is not recorded.',
+        deadBody: 'The microphone is off. What you say now is not recorded.',
+        cutTitle: 'Sound stopped for a while',
+        cutBody: 'It is listening again. What you said in between is missing.',
+        hiddenTitle: 'The app went to the background',
+        hiddenBody: 'What you said in that time may be missing.',
+        kept: (clock: string) => `Your talk up to here (${clock}) is on the phone.`,
+        clockStopped: 'The clock has stopped',
+        send: 'Send only this',
+        again: 'Cancel and say it again',
+        sentCut: 'This recording was cut: not all you said is in it. Say the rest again.',
+        sentMaybeCut: 'The app went to the background while recording: some of your talk may be missing. Check, and say what is left.',
+    }
+    : {
+        lostTitle: 'आवाज बंद झाला',
+        lostBody: 'माइक थांबला आहे. आता बोललेलं नोंद होत नाही.',
+        deadBody: 'माइक बंद झाला. आता बोललेलं नोंद होत नाही.',
+        cutTitle: 'मध्ये आवाज बंद झाला होता',
+        cutBody: 'आता पुन्हा ऐकतोय. मधलं बोलणं आलेलं नाही.',
+        hiddenTitle: 'ॲप मागे गेलं होतं',
+        hiddenBody: 'तेवढ्या वेळाचं बोलणं आलं नसेल.',
+        kept: (clock: string) => `इथपर्यंतचं बोलणं (${clock}) फोनमध्ये आहे.`,
+        clockStopped: 'घड्याळ थांबलं आहे',
+        send: 'इतकंच पाठवा',
+        again: 'रद्द करून पुन्हा बोला',
+        sentCut: 'हे रेकॉर्डिंग तुटलं होतं: सगळं बोलणं यात आलेलं नाही. राहिलेलं पुन्हा सांगा.',
+        sentMaybeCut: 'रेकॉर्डिंग चालू असताना ॲप मागे गेलं होतं: काही बोलणं राहिलं असेल. तपासा आणि राहिलेलं सांगा.',
+    });
+
 /**
  * A recording of AT LEAST this many seconds is uploaded as the recorder encoded it while he spoke (`encodedLive`), not
  * re-encoded after the stop. Lane V-1 set it to 60: the re-encode plays the sound through the browser in real time

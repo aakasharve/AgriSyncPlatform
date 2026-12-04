@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * The batch (MediaRecorder) recorder. HOW audio is captured and handed on is unchanged: one
+ * The batch (MediaRecorder) recorder (today switched off: `streamingPcm.enabled`). HOW audio is captured and handed on: one
  * MediaRecorder on the mic stream, chunks -> one audio/webm Blob -> base64 -> `onAudioCaptured`,
  * auto-stop at `AUTO_STOP_SEC` (the one limit, `recorder/recorderWords`), cancel empties the chunks
  * (the clip is discarded).
@@ -11,6 +11,10 @@
  * founder-approved mic (`recorder/RecorderFace`): his sentence on the idle card, "ऐकत आहे" with a
  * LIVE level meter (an AnalyserNode that only listens to this same stream), the stop hint after 10 s,
  * cancel set apart, and the quiet "type instead" way in (same `onTextCaptured` parse as before).
+ *
+ * Voice repair round 2 (founder 4 Dec 2026), as in the streaming recorder: the app is told the mic is open from the start of
+ * opening (`holdMicOpen`); leaving mid-start closes it; the screen is kept awake; lost sound is said (`captureWatch`), and a
+ * microphone that dies waits for HIS stop before anything is sent, which the next screen then calls cut.
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -21,7 +25,10 @@ import { useMicLevel } from '../hooks/useMicLevel';
 import RecorderFace from './recorder/RecorderFace';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { AUTO_STOP_SEC, LIVE_ENCODE_AFTER_SEC, REC_WORDS, keptNoteOf, readableError } from './recorder/recorderWords';
-import { forgetRecordingLimitEnd, noteRecordingLimitEnded } from './recorder/RecordingLimit';
+import { forgetRecordingEnding, noteRecordingCut, noteRecordingLimitEnded } from './recorder/recordingEndings';
+import { NOTHING_LOST, watchCapture, type CaptureState, type CaptureWatch } from './recorder/captureWatch';
+import { holdScreenAwake } from './recorder/wakeLock';
+import { holdMicOpen } from '../../../shared/utils/recordingPathBusy';
 import type { RecorderFlowV2 } from './recorder/flowV2Types';
 
 interface AudioRecorderProps {
@@ -49,6 +56,8 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
   const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
   const [micRefused, setMicRefused] = useState(false);
   const [lastInputTyped, setLastInputTyped] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [capture, setCapture] = useState<CaptureState>(NOTHING_LOST);
   const level = useMicLevel(isRecording ? liveStream : null);
 
   // Combine errors: External (from AI) takes precedence if present, otherwise internal (mic permission).
@@ -68,6 +77,24 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
   // The streaming recorder already guards with the same flag.
   const cancelledRef = useRef(false);
   const startedAtRef = useRef(0);
+  const mountedRef = useRef(true);
+  const openingRef = useRef(false);
+  /** Someone (he, or the limit) asked this recording to stop. */
+  const askedRef = useRef(false);
+  /** The recorder stopped by itself (its microphone died): its sound, waiting for his stop. */
+  const heldRef = useRef<(() => void) | null>(null);
+  const watchRef = useRef<CaptureWatch | null>(null);
+  const awakeRef = useRef<(() => void) | null>(null);
+
+  const endWatch = useCallback(() => {
+    watchRef.current?.stop();
+    awakeRef.current?.();
+    awakeRef.current = null;
+  }, []);
+
+  // The mic is opening or open: nothing but his stop or cancel may take the recording away.
+  const micBusy = opening || isRecording;
+  useEffect(() => (micBusy ? holdMicOpen() : undefined), [micBusy]);
 
   const recordingChangeRef = useRef(onRecordingChange);
   recordingChangeRef.current = onRecordingChange;
@@ -87,14 +114,25 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
       return;
     }
 
+    if (openingRef.current) return;
+    openingRef.current = true;
+    setOpening(true);
     try {
       const stream = await acquireMicStream({ audio: true });
+      if (!mountedRef.current) {
+        // He left while it was opening: the mic is closed again.
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
 
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
       cancelledRef.current = false;
+      askedRef.current = false;
+      heldRef.current = null;
+      setCapture(NOTHING_LOST);
 
       mediaRecorder.ondataavailable = (e) => {
         if (e.data.size > 0) {
@@ -102,7 +140,10 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
         }
       };
 
-      mediaRecorder.onstop = () => {
+      const finish = () => {
+        const heard = watchRef.current?.state();
+        endWatch();
+        if (!cancelledRef.current && (heard?.cut || heard?.maybeCut)) noteRecordingCut(heard.cut ? 'certain' : 'possible');
         // VOICE_LATENCY_PIPELINE_V2 perf instrumentation (Step 4) — batch path.
         try { performance.mark('voice:processing-start'); } catch { /* observability-only */ }
         if (cancelledRef.current) {
@@ -140,9 +181,16 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
         }
         setLiveStream(null);
       };
+      mediaRecorder.onstop = () => {
+        // Nobody asked (its microphone died): what it heard waits for HIS stop or cancel.
+        if (!askedRef.current && !cancelledRef.current) { heldRef.current = finish; return; }
+        finish();
+      };
 
       mediaRecorder.start();
-      forgetRecordingLimitEnd();
+      forgetRecordingEnding();
+      watchRef.current = watchCapture({ stream }, next => setCapture(next));
+      awakeRef.current = holdScreenAwake();
       setIsRecording(true);
       setLastInputTyped(false);
       setLiveStream(stream);
@@ -156,8 +204,12 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
 
         if (currentDuration >= AUTO_STOP_SEC) {
           noteRecordingLimitEnded();
+          askedRef.current = true;
           if (mediaRecorder.state === 'recording') {
             mediaRecorder.stop();
+          } else {
+            heldRef.current?.();
+            heldRef.current = null;
           }
           setIsRecording(false);
           if (timerRef.current) {
@@ -183,14 +235,26 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
       setMicRefused(name === 'NotAllowedError');
       setInternalError(name === 'NotAllowedError' ? REC_WORDS.micDenied : REC_WORDS.micError);
       setInternalErrorCode(name);
+    } finally {
+      openingRef.current = false;
+      if (mountedRef.current) setOpening(false);
     }
-  }, [onAudioCaptured]);
+  }, [onAudioCaptured, endWatch]);
+
+  /** Ends the MediaRecorder on his word; one that already stopped by itself hands on what it held. */
+  const endRecorder = useCallback(() => {
+    askedRef.current = true;
+    const held = heldRef.current;
+    heldRef.current = null;
+    if (held) held();
+    else mediaRecorderRef.current?.stop();
+  }, []);
 
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording) {
       // VOICE_LATENCY_PIPELINE_V2 perf instrumentation (Step 4) — batch path entry mark.
       markVoice('stop'); // also the `voice:stop` performance mark; starts this recording's timing (voice_timing)
-      mediaRecorderRef.current.stop();
+      endRecorder();
       setIsRecording(false);
       if (timerRef.current) {
         clearInterval(timerRef.current);
@@ -198,13 +262,13 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
       }
       setDuration(0);
     }
-  }, [isRecording]);
+  }, [isRecording, endRecorder]);
 
   const cancelRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording) {
       cancelledRef.current = true;
       chunksRef.current = [];
-      mediaRecorderRef.current.stop();
+      endRecorder();
       setIsRecording(false);
       if (timerRef.current) {
         clearInterval(timerRef.current);
@@ -215,17 +279,21 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
     }
 
     setDuration(0);
-  }, [isRecording]);
+  }, [isRecording, endRecorder]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      endWatch();
       if (timerRef.current) clearInterval(timerRef.current);
       if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
     };
-  }, []);
+  }, [endWatch]);
 
   const sendTyped = useCallback((text: string) => {
     setLastInputTyped(true);
+    forgetRecordingEnding();
     onTextCaptured?.(text);
   }, [onTextCaptured]);
 
@@ -245,6 +313,7 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
       onStart={() => { void startRecording(); }}
       onStop={stopRecording}
       onCancel={cancelRecording}
+      capture={capture}
       onRequestContextSelection={onRequestContextSelection}
       onTextCaptured={onTextCaptured ? sendTyped : undefined}
       flowV2={flowV2}

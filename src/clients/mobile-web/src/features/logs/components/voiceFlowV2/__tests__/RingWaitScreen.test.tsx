@@ -56,7 +56,12 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstub
 describe('A4 — the screen after stop', () => {
     it('the brain animation, waiting, with "श्रम साथी समजून घेत आहे": the existing scene, eight parts, none told', () => {
         render(<RingWaitScreen />);
+        // the approved screen 4: please wait over the brain, who is at work at its foot, "समजलं" (the default word) in the core
+        expect(screen.getByTestId('ring-wait-head')).toHaveTextContent('थोडं थांबा…');
+        expect(screen.getByTestId('ring-wait-head')).toHaveTextContent('पुन्हा बोलायची गरज नाही');
         expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रम साथी समजून घेत आहे');
+        expect(screen.getByTestId('ring-wait-brain').compareDocumentPosition(screen.getByTestId('ring-wait-line')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(alive()[0].opts.coreWord).toBeUndefined();
         expect(screen.getByTestId('ring-wait-brain')).toContainElement(screen.getByTestId('brain-waiting'));
         expect(alive()).toHaveLength(1);
         const [m] = alive();

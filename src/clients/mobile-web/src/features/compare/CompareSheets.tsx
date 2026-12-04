@@ -13,6 +13,7 @@ import React from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useBackDismiss } from '../../core/navigation/useBackDismiss';
 import { PHONE_COLUMN } from '../logs/components/phoneColumn';
+import { refuseTapWhileMicOpen } from '../../shared/utils/recordingPathBusy';
 import { taskNameIn, scheduleNameIn, stageNameIn } from '../../shared/names/namesIn';
 import type { ScheduleCompareDto } from './data/compareDtos';
 import { Dots, GreyNumber, KIND_ICON, PartIcon, SANS_FONT, TickMark } from './compareBits';
@@ -54,12 +55,12 @@ export const SheetShell: React.FC<{
 }> = ({ title, subtitle, icon, words, onClose, onBack, testId, children }) => {
     useBackDismiss(true, onBack ?? onClose);
     return (
-        <div className="fixed inset-0 z-[88] flex items-end justify-center bg-stone-900/40" data-testid="compare-sheet-veil" onClick={onClose}>
+        <div className="fixed inset-0 z-[88] flex items-end justify-center bg-stone-900/40" data-testid="compare-sheet-veil" onClickCapture={refuseTapWhileMicOpen} onClick={onClose}>
             <div role="dialog" aria-modal="true" aria-label={title} data-testid={testId} onClick={e => e.stopPropagation()}
                 className={`max-h-[88vh] overflow-y-auto rounded-t-3xl bg-white p-4 pb-8 shadow-2xl ${PHONE_COLUMN}`} style={{ fontFamily: SANS_FONT }}>
                 <div className="mb-3 flex items-start gap-2">
                     {onBack && (
-                        <button type="button" onClick={onBack} data-testid="compare-sheet-back"
+                        <button type="button" onClick={onBack} data-testid="compare-sheet-back" data-mic-exit
                             className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 text-[14px] font-extrabold text-stone-900">
                             <ChevronLeft size={16} aria-hidden="true" />{words.back}
                         </button>
@@ -69,7 +70,7 @@ export const SheetShell: React.FC<{
                         {title}
                         {subtitle && <small className="mt-0.5 block text-[14px] font-bold text-stone-600">{subtitle}</small>}
                     </h3>
-                    <button type="button" onClick={onClose} data-testid="compare-sheet-close"
+                    <button type="button" onClick={onClose} data-testid="compare-sheet-close" data-mic-exit
                         className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 text-[14px] font-extrabold text-stone-900">
                         <X size={16} aria-hidden="true" />{words.close}
                     </button>

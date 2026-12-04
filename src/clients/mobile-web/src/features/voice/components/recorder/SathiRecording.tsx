@@ -29,6 +29,8 @@ import { useVoiceLayerBottom } from '../../../logs/components/voiceFlowV2/VoiceL
 import { voiceFlowWords } from '../../flowV2/voiceFlowWords';
 import { HintSlot, type SilenceHelpView } from './SilenceHelp';
 import { RecordingLimitWarning } from './RecordingLimit';
+import { CaptureWarning, captureKind } from './CaptureWarning';
+import type { CaptureState } from './captureWatch';
 import { REC_WORDS, formatClock } from './recorderWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -82,15 +84,18 @@ export interface SathiRecordingProps {
     place?: string;
     /** The words heard so far in what he is saying (plain text, newest at the end). Empty/absent = the calm placeholder line. */
     liveWords?: string;
+    /** Round 2 — lost, or possibly lost, sound. */
+    capture?: CaptureState;
+    onRestart?: () => void;
 }
 
-export const SathiRecording: React.FC<SathiRecordingProps> = ({ seconds, level, onStop, onCancel, help, place, liveWords }) => {
+export const SathiRecording: React.FC<SathiRecordingProps> = ({ seconds, level, onStop, onCancel, help, place, liveWords, capture, onRestart }) => {
     const language = useOptionalLanguage()?.language;
     const W = voiceFlowWords(language);
     const slot = useVoiceLayerBottom();
     const heard = liveWords?.trim() ?? '';
     const body = (
-        <div className="flex w-full flex-col gap-2.5 pb-2" style={{ fontFamily: SANS }} data-testid="mic-ui" data-recording="yes">
+        <div className="flex w-full flex-col gap-2.5 pb-2" style={{ fontFamily: SANS }} data-testid="mic-ui" data-recording="yes" data-mic-safe>
             <div className="relative mx-auto mt-1 max-w-full rounded-2xl border border-[#9ACBAD] bg-white px-4 py-2 text-center shadow-[0_2px_10px_rgba(20,60,40,0.07)]" data-testid="sathi-bubble">
                 <p className="m-0 text-[16px] font-bold leading-[1.4] text-[#1C1917]" style={{ fontFamily: SERIF }} data-testid="mic-listening">{W.sathiListening}</p>
                 <p className="m-0 text-[12.5px] font-semibold leading-[1.45] text-[#5F6B63]">{W.sathiListeningSub}</p>
@@ -106,12 +111,14 @@ export const SathiRecording: React.FC<SathiRecordingProps> = ({ seconds, level, 
         </div>
     );
     const bottom = (
-        <div className="flex w-full flex-col items-center gap-1 border-t border-[#DDE3DA] bg-white px-3.5 pt-1" data-testid="sathi-recording-bottom"
+        <div className="flex w-full flex-col items-center gap-1 border-t border-[#DDE3DA] bg-white px-3.5 pt-1" data-testid="sathi-recording-bottom" data-mic-safe
             style={{ fontFamily: SANS, paddingBottom: 'calc(0.75rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }}>
-            <HintSlot stage={help.stage} listening={help.listening} />
+            {captureKind(capture)
+                ? <CaptureWarning capture={capture} seconds={seconds} onSend={onStop} onAgain={onRestart} />
+                : <HintSlot stage={help.stage} listening={help.listening} />}
             <RecordingLimitWarning seconds={seconds} />
             <div className="flex w-full items-center justify-between gap-3">
-                <span className="flex min-w-[84px] items-center gap-1.5 font-mono text-[18px] font-bold tabular-nums text-[#1C1917]" data-testid="mic-clock">
+                <span className={`flex min-w-[84px] items-center gap-1.5 font-mono text-[18px] font-bold tabular-nums ${capture?.lost ? 'text-amber-700' : 'text-[#1C1917]'}`} data-testid="mic-clock" data-frozen={capture?.lost ? 'yes' : 'no'}>
                     <span className="h-2.5 w-2.5 rounded-full bg-red-500 motion-safe:animate-pulse" data-testid="mic-red-dot" aria-hidden="true" />{formatClock(seconds)}
                 </span>
                 <button type="button" onClick={onStop} data-testid="mic-stop" aria-label={REC_WORDS.tapToStop}
@@ -133,7 +140,11 @@ export const SathiRecording: React.FC<SathiRecordingProps> = ({ seconds, level, 
     return (
         <>
             {body}
-            {slot === undefined ? bottom : slot ? createPortal(bottom, slot) : null}
+            {/* With no voice layer (the हजेरी door, the ONE mic) the group is pinned to the foot of what scrolls: the stop, the clock and
+                a lost-sound warning were below the fold there (voice repair round 2, 4 Dec: seen at 390 x 844). */}
+            {slot === undefined
+                ? <div className="sticky bottom-0 z-20 w-full" data-testid="recording-pinned">{bottom}</div>
+                : slot ? createPortal(bottom, slot) : null}
         </>
     );
 };

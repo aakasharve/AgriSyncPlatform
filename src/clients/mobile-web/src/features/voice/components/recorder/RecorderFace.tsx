@@ -15,8 +15,10 @@
  * the open consent decision (PLR-D5 :43, :57, :67) and is deliberately not built here.
  *
  * Founder 4 Dec 2026 (test-build repair 03): only HIS stop (or cancel) ends a recording, plus the one length limit, said
- * clearly first (`RecordingLimit`). No silence or quiet timer stops or discards it. While the mic is open the phone's back
- * button does nothing and a sideways swipe cannot change the page (`holdMicOpen`): both threw the recording away.
+ * clearly first (`RecordingLimit`). No silence or quiet timer stops or discards it. While it shows a recording it holds the
+ * shared "mic is open" fact (`holdMicOpen`; the recorder that owns the mic holds it from the start of opening too), which
+ * every way out of the screen asks. Round 2: its own controls are marked `data-mic-safe`, and it says at once when sound is
+ * lost or may be (`CaptureWarning`).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Mic, X } from 'lucide-react';
@@ -31,9 +33,9 @@ import { SathiListening } from './SathiListening';
 import { NothingUnderstood } from './NothingUnderstood';
 import { HintSlot, useSilenceHelp } from './SilenceHelp';
 import { AUTO_START_SEC, noteMicGranted, useAutoStartCountdown } from './useAutoStartCountdown';
-import { logger } from '../../../../infrastructure/observability/Logger';
-import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
+import { CaptureWarning } from './CaptureWarning';
 import { holdMicOpen } from '../../../../shared/utils/recordingPathBusy';
+import type { CaptureState } from './captureWatch';
 import { RecordingLimitWarning } from './RecordingLimit';
 import { MIC_INSTRUCTION, REC_WORDS, STOP_HINT_AFTER_SEC, STOP_HINT_FOR_SEC, formatClock } from './recorderWords';
 
@@ -77,6 +79,10 @@ export interface RecorderFaceProps {
     liveWords?: string;
     /** spec plr-d10 (part 03, A3) — finished sentences so far in this recording (the phone's own phrase cut); the final screen buzzes once per new one. */
     phrases?: number;
+    /** Round 2 — lost, or possibly lost, sound in this recording (`captureWatch`). */
+    capture?: CaptureState;
+    /** Round 2 — "cancel it and say it again", offered on the lost-sound warning. */
+    onRestart?: () => void;
 }
 
 interface RecordingProps {
@@ -95,18 +101,20 @@ interface RecordingProps {
     /** The founder's final recording screen (the log tab's flow, `flowV2.listening`). */
     listening?: boolean;
     phrases?: number;
+    capture?: CaptureState;
+    onRestart?: () => void;
 }
 
-const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel, silenceHelp = false, autoStarted = false, place, liveWords, listening = false, phrases }) => {
+const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel, silenceHelp = false, autoStarted = false, place, liveWords, listening = false, phrases, capture, onRestart }) => {
     const [hintDismissed, setHintDismissed] = useState(false);
     // Hints only: nothing the silence help hears can stop or cancel the recording (founder 4 Dec).
     const help = useSilenceHelp({ on: silenceHelp || autoStarted, level, autoStarted });
     const hintOn = !silenceHelp && !hintDismissed && seconds >= STOP_HINT_AFTER_SEC && seconds < STOP_HINT_AFTER_SEC + STOP_HINT_FOR_SEC;
     // spec voice-flow-v2-2026-11-23 (F4): with the flow on, the recording screen is Sathi's (ring of the parts, bubble, field, bottom stop).
-    if (silenceHelp && listening) return <SathiListening seconds={seconds} level={level} onStop={onStop} onCancel={onCancel} help={help} phrases={phrases} liveWords={liveWords} />;
-    if (silenceHelp) return <SathiRecording seconds={seconds} level={level} onStop={onStop} onCancel={onCancel} help={help} place={place} liveWords={liveWords} />;
+    if (silenceHelp && listening) return <SathiListening seconds={seconds} level={level} onStop={onStop} onCancel={onCancel} help={help} phrases={phrases} liveWords={liveWords} capture={capture} onRestart={onRestart} />;
+    if (silenceHelp) return <SathiRecording seconds={seconds} level={level} onStop={onStop} onCancel={onCancel} help={help} place={place} liveWords={liveWords} capture={capture} onRestart={onRestart} />;
     return (
-        <div data-testid="mic-ui" data-recording="yes" style={{ fontFamily: SANS }}
+        <div data-testid="mic-ui" data-recording="yes" data-mic-safe style={{ fontFamily: SANS }}
             className="relative flex w-full flex-col items-center overflow-hidden rounded-[28px] border border-emerald-200 bg-[#FCFCFC] px-3 pb-3 pt-3 text-stone-800 shadow-[0_8px_30px_rgba(16,185,129,0.12)]">
             {/* the understanding screen's green and blue glints, calm and still under reduced motion */}
             <span aria-hidden="true" className="pointer-events-none absolute -left-10 -top-10 h-56 w-56 motion-safe:animate-plr-glint rounded-full bg-[radial-gradient(circle,rgba(22,178,78,0.30),transparent_67%)]" />
@@ -116,7 +124,7 @@ const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel,
             <div className="relative flex w-full items-center justify-center gap-3">
                 <span className="h-3.5 w-3.5 shrink-0 motion-safe:animate-pulse rounded-full bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.7)]" data-testid="mic-red-dot" />
                 <h3 className="m-0 text-2xl font-bold text-stone-800" data-testid="mic-listening">{REC_WORDS.listening}</h3>
-                <p className="m-0 font-mono text-3xl font-medium tabular-nums tracking-wider text-emerald-800" data-testid="mic-clock">{formatClock(seconds)}</p>
+                <p className={`m-0 font-mono text-3xl font-medium tabular-nums tracking-wider ${capture?.lost ? 'text-amber-700' : 'text-emerald-800'}`} data-testid="mic-clock" data-frozen={capture?.lost ? 'yes' : 'no'}>{formatClock(seconds)}</p>
             </div>
 
             {silenceHelp && <HintSlot stage={help.stage} listening={help.listening} />}
@@ -134,6 +142,7 @@ const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel,
                         className="pointer-events-auto mt-2 inline-flex min-h-[48px] items-center rounded-full bg-emerald-700 px-5 text-[16px] font-extrabold text-white active:scale-95">{REC_WORDS.gotIt}</button>
                 </div>
             )}
+            <div className="relative mt-1 w-full empty:hidden"><CaptureWarning capture={capture} seconds={seconds} onSend={onStop} onAgain={onRestart} /></div>
             <div className="relative mt-1 w-full empty:hidden"><RecordingLimitWarning seconds={seconds} /></div>
 
             {/* Set apart from stop on purpose, drawn as a real button, in the founder's words. */}
@@ -147,7 +156,7 @@ const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel,
 
 export const RecorderFace: React.FC<RecorderFaceProps> = ({
     isRecording, seconds, level, disabled, suggest, error, keptNote, errorCode, transcript, lastInputTyped, micRefused,
-    onStart, onStop, onCancel, onRequestContextSelection, onTextCaptured, flowV2, liveWords, phrases,
+    onStart, onStop, onCancel, onRequestContextSelection, onTextCaptured, flowV2, liveWords, phrases, capture, onRestart,
 }) => {
     const language = useOptionalLanguage()?.language;
     const [typedOpen, setTypedOpen] = useState(false);
@@ -188,10 +197,7 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
     useEffect(() => { if (isRecording || error || micRefused) { startingRef.current = false; setStarting(false); } }, [isRecording, error, micRefused]);
     useEffect(() => () => { if (startGuardTimer.current) window.clearTimeout(startGuardTimer.current); }, []);
     useEffect(() => { if (v2On && isRecording) noteMicGranted(); }, [v2On, isRecording]);
-    // While the mic is open nothing but his stop or cancel may take the recording away: the swipe between tabs is refused
-    // (`holdMicOpen`), and the phone's back button is swallowed here (it used to leave the screen, or the app, mid-talk).
     useEffect(() => (isRecording ? holdMicOpen() : undefined), [isRecording]);
-    useBackDismiss(isRecording, () => { logger.info('voice_v2.mic.back_ignored_while_recording'); });
 
     if (isRecording) {
         const cancel = () => {
@@ -204,7 +210,7 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
         return (
             <Recording seconds={seconds} level={level} onStop={onStop} onCancel={cancel}
                 silenceHelp={!!flowV2?.silenceHelp} autoStarted={v2On && autoStarted}
-                place={card?.placeLabel(language)} liveWords={liveWords} listening={flowV2?.listening === true} phrases={phrases} />
+                place={card?.placeLabel(language)} liveWords={liveWords} listening={flowV2?.listening === true} phrases={phrases} capture={capture} onRestart={onRestart} />
         );
     }
     const instruction = disabled ? REC_WORDS.selectCropFirst : MIC_INSTRUCTION;

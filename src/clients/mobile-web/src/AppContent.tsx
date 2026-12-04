@@ -49,7 +49,7 @@ import { getSessionUserId } from './infrastructure/storage/AuthTokenStore';
 // right now would destroy work in progress". The tap path (below) and the
 // swipe path (`core/navigation/MainViewTransition.tsx`, wired in
 // `AppRouter.tsx`) both call it, so the two can never drift apart.
-import { isRecordingPathBusy } from './shared/utils/recordingPathBusy';
+import { isRecordingPathBusy, useMicOpen } from './shared/utils/recordingPathBusy';
 import { useAuth } from './app/providers/AuthProvider';
 // spec: plr-d10 (I14, CMP-3) — a worker gets no तुलना; the one rule, read here for the switcher.
 import { useOptionalFarmContext } from './core/session/FarmContext';
@@ -216,6 +216,8 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
 
     // spec: voice-flow-v2-2026-11-23 (F2) — while the voice journey's full-screen layer is open the app's own chrome is not drawn at all.
     const voiceFull = useVoiceLayerOpen();
+    // Voice repair round 2 (4 Dec): while any recorder holds the microphone the header's switches are off and the bar steps away.
+    const micOpen = useMicOpen();
 
     return (
         <div className="relative flex h-full flex-col bg-transparent text-stone-800 font-sans selection:bg-emerald-200">
@@ -238,7 +240,7 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
                 navCardsOnlyOnMain
                 // spec: plr-d10 (I14, CMP-3) — founder 2026-10-25: a worker gets no तुलना card.
                 hiddenViews={hiddenViews}
-                disabled={isRecordingPathBusy(voice.status)}
+                disabled={isRecordingPathBusy(voice.status) || micOpen}
                 activeOperator={data.farmerProfile.operators.find(op => op.id === data.farmerProfile.activeOperatorId)}
                 farmContext={myFarms ? {
                     farms: myFarms,
@@ -343,7 +345,7 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
                 currentView={navigation.mainView}
                 onNavigate={(route) => navigation.openPlace(route)}
                 onViewChange={(view) => navigation.setMainView(view)}
-                hidden={isKeyboardOpen || voiceFull}
+                hidden={isKeyboardOpen || voiceFull || micOpen}
                 attentionCount={attentionCount}
                 doors={doors}
             />

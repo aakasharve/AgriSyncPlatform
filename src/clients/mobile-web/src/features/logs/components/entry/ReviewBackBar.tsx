@@ -19,7 +19,7 @@ import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 export const ReviewBackBar: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     useBackDismiss(true, onBack);
     return (
-        <div className="flex items-center gap-2 px-3 pb-2 pt-2" data-testid="review-back-bar">
+        <div className="flex items-center gap-2 px-3 pb-2 pt-2" data-testid="review-back-bar" data-mic-exit>
             <FlowBackButton onClick={onBack} testId="review-back" />
         </div>
     );

@@ -49,6 +49,7 @@ import { FEATURE_FLAGS } from '../../../../app/featureFlags';
 import { placeLabelOf } from '../../../../core/navigation/placeLabel';
 import { resultStr } from '../voiceResult/resultStrings';
 import { VoiceLayer } from '../voiceFlowV2/VoiceLayer';
+import { isMicOpen } from '../../../../shared/utils/recordingPathBusy';
 import { clearEntryOpening, peekEntryOpening } from './entryOpening';
 import { MicPage, MicPageBar, useSwipeUp } from './MicPage';
 
@@ -174,7 +175,7 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
         if (!homeRequested) return;
         const { goHome: home, recording: busy, onHomeRequestHandled: handled } = latest.current;
         handled?.();
-        if (!busy) home();
+        if (!busy && !isMicOpen()) home(); // a mic still opening counts too (round 2, 4 Dec)
     }, [homeRequested]);
 
     useBackDismiss(step !== 'home' && !recording && !recordingSegment, backOneStep);

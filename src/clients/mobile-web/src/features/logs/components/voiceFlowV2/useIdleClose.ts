@@ -9,6 +9,7 @@
  *
  *   - Deadline-based (`Date.now()`, a 250 ms check), so a phone that sleeps never closes early or late by a drifting count (P11). The
  *     note's time is checked by the same interval, never by a separate timer.
+ *   - Voice repair round 2 (4 Dec): a touch (pointer, key, wheel) during the note calls the move off and the full wait starts again.
  *   - Any real activity of his starts the wait again: a touch (and its movement), pointer, key, focus or wheel anywhere on the page
  *     (the layer's own bars are outside this screen's element), and a scroll of the screen or of what holds it (the founder's "any
  *     touch or scroll restarts the wait"; it supersedes H3's "never a scroll": a scroll can only make the wait longer).
@@ -47,6 +48,10 @@ export interface IdleCloseState {
 }
 
 const TICK_MS = 250;
+/** A note called off stays this long, so the tap that did it lands on the note and not on whatever is under it. */
+const NOTE_LINGER_MS = 400;
+/** His own hand: only these call off an announced move (a focus or a scroll can be the app's doing). */
+const HAND_EVENTS: readonly string[] = ['pointerdown', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'keydown', 'wheel'];
 const RESET_EVENTS = ['pointerdown', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'keydown', 'focusin', 'wheel'] as const;
 
 export function useIdleClose({ seconds, totalMs, noteMs = 0, pauseReason, overlayOpen, disabled = false, onClose, rootRef }: IdleCloseOptions): IdleCloseState {
@@ -57,6 +62,7 @@ export function useIdleClose({ seconds, totalMs, noteMs = 0, pauseReason, overla
     const [noting, setNoting] = useState(false);
     const deadline = useRef<number | null>(null);
     const noteUntil = useRef<number | null>(null);
+    const noteGoneAt = useRef<number | null>(null);
     const fired = useRef(false);
     const latest = useRef({ pauseReason, overlayOpen, onClose });
     latest.current = { pauseReason, overlayOpen, onClose };
@@ -66,6 +72,7 @@ export function useIdleClose({ seconds, totalMs, noteMs = 0, pauseReason, overla
         if (disabled) {
             deadline.current = null;
             noteUntil.current = null;
+            noteGoneAt.current = null;
             setSecondsLeft(fullSeconds);
             setPaused(false);
             setNoting(false);
@@ -74,6 +81,10 @@ export function useIdleClose({ seconds, totalMs, noteMs = 0, pauseReason, overla
         const check = () => {
             if (fired.current) return;
             const now = Date.now();
+            if (noteGoneAt.current !== null && now >= noteGoneAt.current) {
+                noteGoneAt.current = null;
+                setNoting(false);
+            }
             if (noteUntil.current !== null) {
                 // The note is up: the move follows it.
                 if (now < noteUntil.current) return;
@@ -102,6 +113,7 @@ export function useIdleClose({ seconds, totalMs, noteMs = 0, pauseReason, overla
                 setSecondsLeft(0);
                 if (noteMs > 0) {
                     noteUntil.current = now + noteMs;
+                    noteGoneAt.current = null;
                     setNoting(true);
                     return;
                 }
@@ -129,15 +141,23 @@ export function useIdleClose({ seconds, totalMs, noteMs = 0, pauseReason, overla
     useEffect(() => {
         const el = rootRef.current;
         if (!el || disabled) return undefined;
-        const reset = () => {
-            if (fired.current || deadline.current === null) return;
+        const reset = (e?: Event) => {
+            if (fired.current) return;
+            if (noteUntil.current !== null) {
+                if (!e || !HAND_EVENTS.includes(e.type)) return;
+                noteUntil.current = null;
+                noteGoneAt.current = Date.now() + NOTE_LINGER_MS;
+                logger.info('voice_v2.saved.move_called_off', { component: 'SavedScreen', action: 'idle_move_called_off' });
+            } else if (deadline.current === null) {
+                return;
+            }
             deadline.current = Date.now() + total;
             setSecondsLeft(fullSeconds);
         };
         // A scroll does not bubble: it is caught on its way down, and counts when it moves this screen or what holds it.
         const scrolled = (e: Event) => {
             const t = e.target;
-            if (t instanceof Node && (t.contains(el) || el.contains(t))) reset();
+            if (t instanceof Node && (t.contains(el) || el.contains(t))) reset(e);
         };
         for (const name of RESET_EVENTS) document.addEventListener(name, reset, { capture: true, passive: true });
         document.addEventListener('scroll', scrolled, { capture: true, passive: true });

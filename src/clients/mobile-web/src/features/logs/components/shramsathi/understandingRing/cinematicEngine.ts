@@ -15,7 +15,8 @@
  * and until the auto bucketing part is being done") is this SAME scene while the real answer is still on its way: the brain
  * alone, then the ring and the parts round it, the brain breathing above them with its synapses twinkling and a quiet light
  * going round the parts. There is no score, count, lit part, lock or celebration, and no timer ends it (P4): it runs until the
- * caller destroys it.
+ * caller destroys it. The core is drawn as the approved screen 4 draws it (result-v12-final, `.bz-core`): the word "समजलं" with
+ * its count still empty - no number until the real answer.
  */
 import { ICONS, type IconName } from './icons';
 import { defaultMessage, digits, type MessageFn, type Numerals } from './messages';
@@ -459,8 +460,8 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       ctx.strokeStyle = `rgba(43,182,115,${(0.18 + energy * 0.3).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
       glowDot(cp.x, cp.y, cr * 1.1, [40, 214, 160], 0.07 + energy * 0.16);
       ctx.font = `800 ${(cr * 0.27).toFixed(2)}px "Noto Sans Devanagari", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#1E7F4F'; ctx.fillText(opts.coreWord ?? 'समजलं', cp.x, cp.y + cr * (waiting ? 0 : mix(-0.24, 0.12, home)));
-      if (!waiting) drawDrum(cp.x, cp.y + cr * mix(0.24, 0.52, home), cr * mix(0.5, 0.42, home), t);
+      ctx.fillStyle = '#1E7F4F'; ctx.fillText(opts.coreWord ?? 'समजलं', cp.x, cp.y + cr * mix(-0.24, 0.12, home));
+      if (!waiting) drawDrum(cp.x, cp.y + cr * mix(0.24, 0.52, home), cr * mix(0.5, 0.42, home), t);   // waiting: the count is empty
       ctx.globalAlpha = 1;
     }
     drawBrain(bp);

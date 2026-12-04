@@ -102,6 +102,9 @@ export interface VoiceFlowWords {
     listeningRest: string;
     /** The screen after stop, while his words are being understood ("श्रम साथी समजून घेत आहे"). */
     understandingRest: string;
+    /** The head of that screen (the approved screen 4, `.bz-head`): please wait, and no need to say it again. */
+    waitTitle: string;
+    waitSub: string;
     /** The same screen once the real answer came: the name as the doer, then the rest. */
     understoodBrand: string;
     understoodRest: string;
@@ -186,6 +189,8 @@ export const VOICE_FLOW_MR: VoiceFlowWords = {
     brand: 'श्रम साथी',
     listeningRest: 'तुमचं बोलणं ऐकून घेतोय',
     understandingRest: 'समजून घेत आहे',
+    waitTitle: 'थोडं थांबा…',
+    waitSub: 'पुन्हा बोलायची गरज नाही',
     understoodBrand: 'श्रम साथीने',
     understoodRest: 'समजून घेतलं ✓',
     missedNote: 'लाल भाग अजून सांगितले नाहीत',
@@ -266,6 +271,8 @@ export const VOICE_FLOW_EN: VoiceFlowWords = {
     brand: 'Shram Sathi', // PROPOSED (English)
     listeningRest: 'is listening to you', // PROPOSED (English)
     understandingRest: 'is understanding', // PROPOSED (English)
+    waitTitle: 'Please wait…', // PROPOSED (English)
+    waitSub: 'No need to say it again', // PROPOSED (English)
     understoodBrand: 'Shram Sathi', // PROPOSED (English)
     understoodRest: 'has understood ✓', // PROPOSED (English)
     missedNote: 'The red parts are not told yet', // PROPOSED (English)

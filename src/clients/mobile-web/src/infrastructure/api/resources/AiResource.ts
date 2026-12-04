@@ -16,6 +16,7 @@ import type {
 } from '../dtos';
 import type { HttpTransport } from '../transport';
 import { endVoiceTiming, finishVoiceTiming, markVoice, noteUploadProgress, takePreviousTimingForUpload } from '../../voice/voiceTiming';
+import { withProcessingDeadline } from '../../voice/processingDeadline';
 
 export async function parseVoice(
     t: HttpTransport,
@@ -58,7 +59,8 @@ export async function parseVoice(
         recordedAt: options.recordedAtUtc,
     };
 
-    const response = await t.http.post<AiParseResponse>('/shramsafal/ai/voice-parse', payload);
+    // Voice repair round 2 (4 Dec): a parse that stalls ends in an honest "kept for later" (`processingDeadline`).
+    const response = await withProcessingDeadline(deadline => t.http.post<AiParseResponse>('/shramsafal/ai/voice-parse', payload, deadline));
     return response.data;
 }
 
@@ -112,7 +114,10 @@ export async function parseVoiceLog(
     // server's `Server-Timing` header when it sends one; never changes what is sent or what comes back.
     markVoice('upload-start');
     try {
-        const response = await t.http.post<AiParseResponse>('/shramsafal/ai/voice-parse', formData, { onUploadProgress: noteUploadProgress });
+        const response = await withProcessingDeadline(deadline => t.http.post<AiParseResponse>('/shramsafal/ai/voice-parse', formData, {
+            signal: deadline.signal,
+            onUploadProgress: progress => { deadline.onUploadProgress(progress); noteUploadProgress(progress); },
+        }));
         finishVoiceTiming(response.headers, { recordingMs: options?.inputRawDurationMs });
         return response.data;
     } finally {
@@ -141,7 +146,7 @@ export async function parseTextLog(
         recordedAtUtc?: string;
     },
 ): Promise<AiParseResponse> {
-    const response = await t.http.post<AiParseResponse>('/shramsafal/ai/voice-parse', {
+    const response = await withProcessingDeadline(deadline => t.http.post<AiParseResponse>('/shramsafal/ai/voice-parse', {
         farmId,
         plotId: options?.plotId,
         cropCycleId: options?.cropCycleId,
@@ -155,7 +160,7 @@ export async function parseTextLog(
         // SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-21 founder fix —
         // JSON body field aligns with backend ParseVoiceInputRequest.RecordedAt.
         recordedAt: options?.recordedAtUtc,
-    });
+    }, deadline));
     return response.data;
 }
 

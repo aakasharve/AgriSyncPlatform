@@ -10,9 +10,10 @@
  *   2. INACTIVITY - `INACTIVITY_TIMEOUT_MS` (here). Runs only on a screen that waits for HIM, restarts on any real touch, key,
  *      wheel or scroll, and stands still while a clip plays, something is open over the screen or the page is hidden. Today one
  *      screen moves by itself: the saved result (`IdleCloseBar` → पूर्ण शेतीचा आढावा). Recording and processing never run it.
- *   3. PROCESSING - no wait on the phone ends a parse: the screen after stop stays until the real answer or a real failure.
- *      `LIVE_STOP_TIMEOUT_MS` (`components/recorder/liveEncoder`) only bounds closing the encoder; the sound is then sent the
- *      other way, complete. The server bounds its own speech and sorting calls.
+ *   3. PROCESSING - `PROCESSING_TIMEOUT_MS` (`infrastructure/voice/processingDeadline`, 240 s without a sign of life, chosen from
+ *      the server's own limits; round 2). The screen after stop stays until the real answer or a real failure; a parse that stalls
+ *      becomes that failure: his recording is kept for later, said honestly, and he can leave. `LIVE_STOP_TIMEOUT_MS`
+ *      (`components/recorder/liveEncoder`) only bounds closing the encoder; the sound is then sent the other way, complete.
  */
 
 /** Founder 4 Dec 2026: 120 seconds of real inactivity. It replaces the 5-20 s "reading time" of 28 Nov. */

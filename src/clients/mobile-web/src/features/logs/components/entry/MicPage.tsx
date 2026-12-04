@@ -8,7 +8,9 @@
  *     opens the mic page. Inside the voice layer it is the layer's bottom bar (it never scrolls away), as the design pins it to the
  *     foot of the page.
  *   - `useSwipeUp`: one swipe up on the plot page opens the mic page too — only when the page has nothing more to scroll, so pushing
- *     a long plot list up never opens it by accident. A mouse drag and a wheel do the same on a computer (the design's own handlers).
+ *     a long plot list up never opens it by accident. A mouse drag does the same on a computer (not the wheel: scrolling is not asking
+ *     for the mic). Voice repair round 2 (4 Dec): the swipe must be deliberate and clearly upward, so a tab swipe or a drift never
+ *     opens the mic.
  *   - `MicPage`: the mic page's frame: "प्लॉट बदला" (back to the plot page; hidden while he speaks) above what the caller draws (the
  *     recorder, whose card runs the 3 s countdown).
  * Owns no audio and no timer. The words are the design's, from `voiceFlowWords`.
@@ -27,11 +29,14 @@ import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
 import { useVoiceLayerBottom } from '../voiceFlowV2/VoiceLayer';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
-/** A finger moved up this far (px) is a swipe up (the design's 40). */
-export const SWIPE_UP_PX = 40;
-/** A mouse dragged up this far (px), or a wheel turned this much, opens it too (the design's 50 / 25). */
-export const MOUSE_DRAG_PX = 50;
-export const WHEEL_PX = 25;
+/** A finger must travel this far up (px): a deliberate swipe, not a drift (the design's 40 opened the mic on small moves). */
+export const SWIPE_UP_PX = 80;
+/** A mouse dragged up this far (px) opens it too. */
+export const MOUSE_DRAG_PX = 80;
+/** ...and the move must be clearly more up than sideways: at least this many times. */
+export const SWIPE_DOMINANCE = 2;
+/** Sideways this far (px) and more than up: it is a sideways swipe, and this touch can no longer open the mic. */
+export const SIDEWAYS_CANCEL_PX = 24;
 
 /** The design's `upin` (the bar comes up), `upbob` (its arrow nods up) and the mic page sliding up into place; repair 02 adds
  *  `vfLift` (the whole bar lifts and settles, as if being slid), `vfRun` (a chevron lights and travels up) and `vfFinger`. */
@@ -67,7 +72,7 @@ export function atScrollEnd(el: HTMLElement): boolean {
 }
 
 /**
- * One swipe up (or a mouse drag up, or a wheel) on `ref` calls `onSwipe` once, while `enabled`. `onDrag` hears how far up the
+ * One deliberate swipe up (or a mouse drag up) on `ref` calls `onSwipe` once, while `enabled`. `onDrag` hears how far up the
  * finger is while the swipe is still short of it (0 again when it ends), so what he holds can move with him.
  */
 export function useSwipeUp(ref: RefObject<HTMLElement | null>, enabled: boolean, onSwipe: () => void, onDrag?: (px: number) => void): void {
@@ -78,20 +83,23 @@ export function useSwipeUp(ref: RefObject<HTMLElement | null>, enabled: boolean,
     useEffect(() => {
         const el = ref.current;
         if (!el || !enabled) return undefined;
-        let start: { y: number; atEnd: boolean } | null = null;
+        let start: { x: number; y: number; atEnd: boolean } | null = null;
         let done = false;
         const fire = () => { if (done) return; done = true; start = null; dragRef.current?.(0); latest.current(); };
-        const begin = (y: number) => { start = { y, atEnd: atScrollEnd(el) }; };
-        const move = (y: number, px: number) => {
-            if (!start?.atEnd) return;
-            if (start.y - y > px) fire(); else dragRef.current?.(Math.max(0, start.y - y));
-        };
+        const begin = (x: number, y: number) => { start = { x, y, atEnd: atScrollEnd(el) }; };
         const end = () => { start = null; dragRef.current?.(0); };
-        const touchStart = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0].clientY); else end(); };
-        const touchMove = (e: TouchEvent) => { if (e.touches.length === 1) move(e.touches[0].clientY, SWIPE_UP_PX); };
-        const pointerDown = (e: PointerEvent) => { if (e.pointerType === 'mouse') begin(e.clientY); };
-        const pointerMove = (e: PointerEvent) => { if (e.pointerType === 'mouse' && (e.buttons & 1) === 1) move(e.clientY, MOUSE_DRAG_PX); };
-        const wheel = (e: WheelEvent) => { if (e.deltaY > WHEEL_PX && atScrollEnd(el)) fire(); };
+        const move = (x: number, y: number, px: number) => {
+            if (!start?.atEnd) return;
+            const up = start.y - y;
+            const side = Math.abs(x - start.x) || 0;
+            if (side > SIDEWAYS_CANCEL_PX && side > up) { end(); return; }
+            const upward = up >= side * SWIPE_DOMINANCE;
+            if (upward && up >= px) fire(); else dragRef.current?.(upward ? Math.max(0, up) : 0);
+        };
+        const touchStart = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY); else end(); };
+        const touchMove = (e: TouchEvent) => { if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY, SWIPE_UP_PX); };
+        const pointerDown = (e: PointerEvent) => { if (e.pointerType === 'mouse') begin(e.clientX, e.clientY); };
+        const pointerMove = (e: PointerEvent) => { if (e.pointerType === 'mouse' && (e.buttons & 1) === 1) move(e.clientX, e.clientY, MOUSE_DRAG_PX); };
         el.addEventListener('touchstart', touchStart, { passive: true });
         el.addEventListener('touchmove', touchMove, { passive: true });
         el.addEventListener('touchend', end, { passive: true });
@@ -99,7 +107,6 @@ export function useSwipeUp(ref: RefObject<HTMLElement | null>, enabled: boolean,
         el.addEventListener('pointerdown', pointerDown);
         el.addEventListener('pointermove', pointerMove);
         el.addEventListener('pointerup', end);
-        el.addEventListener('wheel', wheel, { passive: true });
         return () => {
             el.removeEventListener('touchstart', touchStart);
             el.removeEventListener('touchmove', touchMove);
@@ -108,7 +115,6 @@ export function useSwipeUp(ref: RefObject<HTMLElement | null>, enabled: boolean,
             el.removeEventListener('pointerdown', pointerDown);
             el.removeEventListener('pointermove', pointerMove);
             el.removeEventListener('pointerup', end);
-            el.removeEventListener('wheel', wheel);
         };
     }, [ref, enabled]);
 }
@@ -194,7 +200,7 @@ export const MicPage: React.FC<MicPageProps> = ({ recording, onChangePlot, child
             <style>{PAGE_CSS}</style>
             {!recording && (
                 // The chip is drawn 31 px tall as designed; the button around it is a 44 px finger target.
-                <button type="button" data-testid="flow-change-plot" onClick={onChangePlot}
+                <button type="button" data-testid="flow-change-plot" onClick={onChangePlot} data-mic-exit
                     className="flex min-h-[44px] items-center justify-center self-center border-0 bg-transparent p-0 active:opacity-70">
                     <span className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-[#E5E7E1] bg-white px-3.5 py-1.5 text-[13.5px] font-extrabold text-[#44403C]">
                         <UpChevron className="h-4 w-4" />{w.changePlot}

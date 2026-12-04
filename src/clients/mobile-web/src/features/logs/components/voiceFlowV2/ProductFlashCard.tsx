@@ -16,9 +16,10 @@
  *   7. "तपासायची": when this row comes into view the check card (`CheckCard`) pops up by itself, unless it was answered or he closed
  *      it once this session; the row also opens it on a tap;
  *   8. where the facts come from, and that the expert's check is pending while it is.
- * At the end ("सगळं पाहिलं"), once he scrolled there and it stayed in view a moment, the card snaps back into its row by itself; the
- * ×, the backdrop and the phone's back do the same. Haptics on the grow and the snap back; with reduced motion the card simply
- * appears and goes (no growing, no snapping).
+ * The ×, the backdrop and the phone's back send the card back into its row. It never leaves by itself sooner than the inactivity
+ * rule (voice repair round 2, founder 4 Dec 2026; the design's 950 ms snap closed it while he was still reading): only after he
+ * reached the end ("सगळं पाहिलं") and then did nothing for `INACTIVITY_TIMEOUT_MS`; any touch or scroll starts that wait again.
+ * Haptics on the grow and the snap back; with reduced motion the card simply appears and goes (no growing, no snapping).
  *
  * It reads the record and the library only. Products the library does not know keep the existing bottom card (`ProductCard`: its
  * photo and "did you mean" names) — the caller decides.
@@ -41,6 +42,8 @@ import { SaidLine, SANS } from './savedBits';
 import SavedPartsGrid from './SavedPartsGrid';
 import { releaseWaterOf, type RowRect, type TankWords } from './SavedProducts';
 import { useWhenInView } from './useWhenInView';
+import { useIdleClose } from './useIdleClose';
+import { INACTIVITY_TIMEOUT_MS } from '../../../voice/voiceTimeouts';
 
 const SERIF = "'Noto Serif Devanagari', serif";
 const INPUTS_TINT = partMeta('inputs').tint;
@@ -241,8 +244,12 @@ export const ProductFlashCard: React.FC<ProductFlashCardProps> = ({ item, logId,
     }, [animated, onClose]);
     useBackDismiss(!checking, snapBack);
 
-    // The end of the page: once he scrolled to it and it stayed in view a moment, the card goes back by itself.
-    useWhenInView(endRef, scrollRef, { threshold: 0.95, delayMs: 950, enabled: phase === 'open' && scrolled && !checking, onFire: snapBack });
+    // The end of the page: once he scrolled to it and it stayed in view a moment, the card may go back by itself - after the
+    // inactivity wait, never sooner.
+    const [endSeen, setEndSeen] = useState(false);
+    useWhenInView(endRef, scrollRef, { threshold: 0.95, delayMs: 950, enabled: phase === 'open' && scrolled && !checking && !endSeen, onFire: () => setEndSeen(true) });
+    const card = useRef<HTMLDivElement>(null);
+    useIdleClose({ totalMs: INACTIVITY_TIMEOUT_MS, disabled: !endSeen || phase !== 'open', pauseReason: checking ? 'check' : null, onClose: snapBack, rootRef: card });
     useEffect(() => {
         const el = scrollRef.current;
         if (!el) return undefined;
@@ -261,7 +268,7 @@ export const ProductFlashCard: React.FC<ProductFlashCardProps> = ({ item, logId,
     const openCheck = (it: ProductItem) => { if (!checking) { hapticFeedback.medium(); setChecking(it); } };
 
     return (
-        <div className="fixed inset-0 z-[55]" data-testid="vr2-product-flash" data-item={item.id} data-phase={phase} style={{ fontFamily: SANS }}>
+        <div ref={card} className="fixed inset-0 z-[55]" data-testid="vr2-product-flash" data-item={item.id} data-phase={phase} style={{ fontFamily: SANS }}>
             <button type="button" aria-hidden="true" tabIndex={-1} onClick={snapBack} data-testid="vr2-flash-backdrop"
                 className={`absolute inset-0 bg-[rgba(30,16,60,0.45)] ${animated ? 'transition-opacity duration-300' : ''} ${phase === 'open' ? 'opacity-100' : 'opacity-0'}`} />
             <div role="dialog" aria-modal="true" aria-label={productName(item, language) || item.matchName || F.checkRow}
