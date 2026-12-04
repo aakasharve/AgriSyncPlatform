@@ -16,6 +16,7 @@ import type { CropProfile, FarmerProfile } from '../../types';
 import { formatUpToWhen } from '../oversight/formatUpToWhen';
 import { digitsFor } from '../../shared/utils/marathiDigits';
 import { scheduleNameIn } from '../../shared/names/namesIn';
+import { shownScheduleDay } from '../scheduler/schedulePage/scheduleDates';
 import type { FarmCompareResult } from './data/compareClient';
 import type { PlotCompareDto, ScheduleCompareDto } from './data/compareDtos';
 import { Dots, PartIcon, SANS_FONT } from './compareBits';
@@ -98,7 +99,16 @@ export const CompareView: React.FC<CompareViewProps> = ({ result, plot, farmId, 
             </div>
         );
     } else if (plot.stages.length === 0 || !stage) {
-        body = <Line testId="compare-no-stages">{words.noStages}</Line>;
+        // D-149 note 9 (founder: "there should be not plot like that days count is must"): the days count stays when there are no stages.
+        // The server counts from 0; below 0 the start day is still ahead and there is no day to print.
+        body = (
+            <>
+                {plot.day >= 0 && (
+                    <p className="m-0 rounded-2xl bg-white p-4 text-center text-[22px] font-extrabold text-stone-900 shadow-sm" data-testid="compare-plot-day">{words.plotDay(shownScheduleDay(plot.day))}</p>
+                )}
+                <Line testId="compare-no-stages">{words.noStages}</Line>
+            </>
+        );
     } else if (!showsNumbers) {
         body = (
             <>

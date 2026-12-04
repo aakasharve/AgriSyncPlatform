@@ -242,6 +242,37 @@ describe('the stages the server gave no numbers for', () => {
     });
 });
 
+describe('a plot with no stages still shows its days count (D-149 note 9)', () => {
+    const noStages = (day?: number) => answerOf(a => {
+        const p = a.plots[0];
+        p.stages = [];
+        p.schedules.forEach(s => { s.stages = []; });
+        p.ownWork = [];
+        if (day !== undefined) p.day = day;
+    });
+
+    it('the server\'s day is printed as the farmer counts it (the start day is day 1), with the line that says why there is no comparison', () => {
+        h.result = served(noStages());
+        openPlot();
+        expect(screen.getByTestId('compare-plot-day').textContent).toBe('आज दिवस ५१');
+        expect(screen.getByTestId('compare-no-stages')).toBeInTheDocument();
+    });
+
+    it('English mode reads it in English only; the start day itself is day 1', () => {
+        h.lang = 'en';
+        h.result = served(noStages(0));
+        openPlot();
+        expect(screen.getByTestId('compare-plot-day').textContent).toBe('Day 1 today');
+    });
+
+    it('a start date still ahead (the server counts below 0): no day is made up', () => {
+        h.result = served(noStages(-3));
+        openPlot();
+        expect(screen.getByTestId('compare-no-stages')).toBeInTheDocument();
+        expect(screen.queryByTestId('compare-plot-day')).toBeNull();
+    });
+});
+
 describe('after the trial with nothing followed (D-83 = 1)', () => {
     const nothing = () => answerOf(a => { a.plots[0].stages = []; a.plots[0].schedules = []; a.plots[0].ownWork = []; });
 

@@ -16,6 +16,8 @@
  * With every plot picked, one tap on a number shows ONLY that plot ("फक्त G7 दिसतो" and "सगळे दाखवा" say so); there is no "none" button
  * (the page is never empty, `reflectSelection.ts`). The quick buttons ("सगळे निवडले", "आज बाकी", "आज सांगितलेले") are true facts only and moved
  * out of the picker on 2026-11-22 (founder D-172 = B): they live on the day card above this section (`DayCountCard`), so there is no second copy.
+ * Lane GRP-1b (register F305): a crop's named plot groups are quick buttons in its own selector; like the day card's buttons, a tap shows
+ * only those plots on the whole page.
  * Every Marathi string is PROPOSED.
  */
 import React, { useState } from 'react';
@@ -24,6 +26,7 @@ import type { CropProfile } from '../../../types';
 import { pickCrop, soloPlotId, togglePlot, viewHasManyPlots, type ReflectSelection } from './reflectSelection';
 import { CropPlotPicker } from '../../context/components/CropPlotPicker';
 import { PickedCountLine, PlotGroupHeader, PlotSelector, cropWordsOf } from '../../context/components/PlotSelector';
+import { groupsOfCrop } from '../../plotGroups/groupsOfCrop';
 import {
     NUMBERS_WORDS, SELECTOR_WORDS, foldsManyPlots, onlyShownText, photoOnceFor, pickedCountText, plotMatchesQuery, plotNumbers, plotPickMode, plotShortName,
 } from '../../context/components/plotSelectorRules';
@@ -107,7 +110,8 @@ export const FarmStatus: React.FC<{
                                         underHeader={header || (view.length === 1 && photoOnceFor(c.plots.length))} allToggle="none" language={language}
                                         query={folded ? query : undefined}
                                         onTapPlot={plotId => onSel(togglePlot(crops, sel, plotId))}
-                                        testIds={{ plot: TEST_IDS.plot, grid: `farm-grid-${c.id}` }} />
+                                        groups={groupsOfCrop(c.plots)} onChange={next => onSel({ crop: sel.crop, plotIds: next })}
+                                        testIds={{ plot: TEST_IDS.plot, grid: `farm-grid-${c.id}`, quick: id => `farm-group-${c.id}-${id}` }} />
                                 )}
                             </section>
                         );

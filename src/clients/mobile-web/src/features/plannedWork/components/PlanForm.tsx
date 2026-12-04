@@ -18,6 +18,10 @@
  * Nothing here makes a हजेरी, a wage or a cost (P4). The task goes to the outbox through `PlannedWorkCommands.create` and works
  * with no net; the server decides who may do what (D-26). A task made here is `PlanForm`, whether he spoke or typed; the form keeps
  * no audio of its own and sends no voice reference (R15).
+ *
+ * spec: plr-d10-schedule-approved-spec-2026-11-23 + its approved drawing - once he has spoken, कुठे / कधी / कोणाला carry the card's
+ * marks (`planHeard.ts`). The speech fills only the work and the day, so only the day can ever read "ऐकलं" here: the form reads no
+ * place and no person from his words (CTX-1; the parse is asked with no place), and never marks what it did not read.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -31,10 +35,11 @@ import type { PlannedWorkPayModeName } from '../../../infrastructure/storage/pla
 import { PlannedWorkCommands, type CreatePlannedWorkInput } from '../data/plannedWorkCommands';
 import { understandPlanSpeech, type PlanSpeechResult } from '../data/planVoice';
 import { pickForDate, toIso, whenFields, type WhenPick } from '../planDates';
+import { daySaid, planRowMark, type FilledDay, type PlanRowMark } from '../planHeard';
 import { plannedWorkWords } from '../plannedWorkWords';
 import { fontFor } from './PlanCard';
 import { PlanAssigneeChips, type AssigneeChoice } from './PlanAssigneeChips';
-import { PlanChip, PlanQuestion } from './PlanChip';
+import { PlanChip, PlanQuestion, PlanRow } from './PlanChip';
 import { PlanMic } from './PlanMic';
 import { ScheduleAdviceCard } from './ScheduleAdviceCard';
 
@@ -106,7 +111,8 @@ export const PlanForm: React.FC<PlanFormProps> = ({
     const [crewText, setCrewText] = useState('');
     const [headcount, setHeadcount] = useState('');
     const [voice, setVoice] = useState<VoiceState>('idle');
-    const [heard, setHeard] = useState<string | null>(null);
+    // The last speech that was understood: his words as the parse heard them, and the day those words held (null = none).
+    const [spoken, setSpoken] = useState<{ said: string; day: FilledDay | null } | null>(null);
     const [saving, setSaving] = useState(false);
     const [failed, setFailed] = useState(false);
     const alive = useRef(true);
@@ -119,6 +125,10 @@ export const PlanForm: React.FC<PlanFormProps> = ({
     const placeKey = `${whole ? 'W' : 'P'}:${plotIds.join('|')}`;
     useEffect(() => { onPlaceChanged?.({ plotIds, whole }); }, [placeKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const when = whenFields(whenPick, dateText, today);
+    // "ऐकलं" only while the day on the form is still the day his words held; the place and the person are never read from speech.
+    const dayHeard = !!spoken?.day && !!when && spoken.day.plannedDate === when.plannedDate && spoken.day.looseWhen === when.looseWhen;
+    const markOf = (filled: boolean, heard = false): PlanRowMark | null => (spoken ? planRowMark(filled, heard) : null);
+    const markWords: Record<PlanRowMark, string> = { heard: words.markHeard, say: words.markSay, change: words.markChange };
     // spec: plr-d10 lane SCH-ADV - the question the advice card asks once the work, ONE plot and the day are there (the server reads one
     // plot's schedules; the whole farm or several plots ask nothing). Only the plain words and the day go to the server; the result never comes back here.
     const adviceWords = work.trim();
@@ -152,20 +162,24 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         if (!alive.current) return;
         if (!result.ok) { setVoice(result.reason === 'offline' ? 'offline' : 'failed'); return; }
         setVoice('idle');
-        setHeard(result.speech.transcript);
+        // `words` is only what was heard as words (empty = none); `transcript` can fall back to the task's title, which is not a quote.
+        const said = result.speech.words ?? result.speech.transcript;
         setWork(result.speech.title);
+        let day: FilledDay | null = null;
         if (result.speech.dueHint) {
             const iso = resolveDueDate(result.speech.dueHint, toIso(today));
-            if (iso) {
-                const filled = pickForDate(iso, today);
+            const filled: { pick: WhenPick; dateText: string } | null = iso ? pickForDate(iso, today)
+                : /आठवड्यात|week/i.test(result.speech.dueHint) ? { pick: 'Week', dateText: '' }
+                    : /महिन्यात|month/i.test(result.speech.dueHint) ? { pick: 'Month', dateText: '' }
+                        : null;
+            if (filled) {
                 setWhenPick(filled.pick);
                 setDateText(filled.dateText);
-            } else if (/आठवड्यात|week/i.test(result.speech.dueHint)) {
-                setWhenPick('Week'); setDateText('');
-            } else if (/महिन्यात|month/i.test(result.speech.dueHint)) {
-                setWhenPick('Month'); setDateText('');
+                const fields = whenFields(filled.pick, filled.dateText, today);
+                if (fields && daySaid(said, result.speech.dueHint, fields)) day = fields;
             }
         }
+        setSpoken({ said, day });
     }, [understand, crops, farmerProfile, today]);
 
     const submit = async () => {
@@ -199,7 +213,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         if (!alive.current) return;
         onSaved({ reminder, assignedTo: person?.displayName ?? null });
         setWork(''); setCropIds([]); setPlotsByCrop({}); setPlaceStep('crop'); setWhenPick(null); setDateText(''); setAssignee(null);
-        setQty(''); setPay(null); setNote(''); setCrewText(''); setHeadcount(''); setHeard(null); setVoice('idle');
+        setQty(''); setPay(null); setNote(''); setCrewText(''); setHeadcount(''); setSpoken(null); setVoice('idle');
         setSaving(false);
     };
 
@@ -213,7 +227,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 {voice === 'working' && <p className="m-0 mt-1 text-[13px] font-bold text-stone-700" role="status" data-testid="plan-voice-working">{words.understanding}</p>}
                 {voice === 'offline' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="plan-voice-offline">{words.voiceOffline}</p>}
                 {voice === 'failed' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="plan-voice-failed">{words.voiceFailed}</p>}
-                {heard && <p className="m-0 mt-1 rounded-xl bg-emerald-50 px-3 py-2 text-[13px] font-bold leading-snug text-emerald-900" data-testid="plan-heard">{words.heard}: &ldquo;{heard}&rdquo;</p>}
+                {spoken?.said && <p className="m-0 mt-1 rounded-xl bg-emerald-50 px-3 py-2 text-[13px] font-bold leading-snug text-emerald-900" data-testid="plan-heard">{words.heard}: &ldquo;{spoken.said}&rdquo;</p>}
                 <label htmlFor="plan-work-input" className="mb-1 mt-2 block text-[13px] font-extrabold text-stone-700">{words.typeHere}</label>
                 <input id="plan-work-input" maxLength={LIMITS.title} value={work} onChange={e => setWork(e.target.value)} placeholder={words.workPh} data-testid="plan-work-input"
                     className="min-h-[52px] w-full rounded-2xl border-2 border-stone-300 bg-white px-3 text-[18px] font-bold text-stone-900 outline-none focus:border-[#1448E6]" />
@@ -222,8 +236,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 </div>
             </div>
 
-            <div data-testid="plan-where">
-                <PlanQuestion>{words.q2}</PlanQuestion>
+            <PlanRow name="where" testId="plan-where" question={words.q2} mark={markOf(placeChosen)} markWords={markWords}>
                 {/* THE crop -> plot selector (rule CTX-1): the one the log flow uses, not a second picker. */}
                 <CropSelector
                     mode="log" layout="stepper" crops={crops}
@@ -232,10 +245,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                     stepper={{ step: placeStep, onStepChange: setPlaceStep, labels: STEPPER_LABELS }}
                 />
                 {!placeChosen && <p className="m-0 mt-1 text-[12px] font-semibold text-stone-600" data-testid="plan-where-hint">{words.noWhere}</p>}
-            </div>
+            </PlanRow>
 
-            <div>
-                <PlanQuestion>{words.q3}</PlanQuestion>
+            <PlanRow name="when" question={words.q3} mark={markOf(when !== null, dayHeard)} markWords={markWords}>
                 <div className="flex flex-wrap gap-2">
                     <PlanChip on={whenPick === 'today'} onClick={() => setWhenPick('today')} testId="plan-when-today">{words.today}</PlanChip>
                     <PlanChip on={whenPick === 'tomorrow'} onClick={() => setWhenPick('tomorrow')} testId="plan-when-tomorrow">{words.tomorrow}</PlanChip>
@@ -252,15 +264,14 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                         <PlanChip key={l} tone="amber" on={whenPick === l} onClick={() => setWhenPick(l)} testId={`plan-when-${l.toLowerCase()}`}>{words.looseWhen[l]}</PlanChip>
                     ))}
                 </div>
-            </div>
+            </PlanRow>
 
             <ScheduleAdviceCard ask={adviceAsk} language={language} />
 
-            <div>
-                <PlanQuestion>{words.q4}</PlanQuestion>
+            <PlanRow name="who" question={words.q4} mark={markOf(assignee !== null)} markWords={markWords}>
                 <PlanAssigneeChips value={assignee} onChange={setAssignee} mayAssign={mayAssign} assignees={assignees}
                     myUserId={userId} language={language} fromCache={assigneesFromCache} />
-            </div>
+            </PlanRow>
 
             <div>
                 <PlanQuestion>{words.q5}</PlanQuestion>

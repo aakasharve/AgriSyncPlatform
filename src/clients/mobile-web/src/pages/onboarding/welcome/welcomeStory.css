@@ -369,7 +369,6 @@
     filter: drop-shadow(0 2px 8px rgba(184, 115, 15, 0.3)); animation: kt-bounce 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) 0.25s both;
     padding: 0.1em 0.08em;
 }
-.ws-intro-sub { margin: 2px auto 0; max-width: 300px; font-size: 15px; font-weight: 800; color: var(--ink-soft); line-height: 1.45; animation: ws-line-in 0.6s 0.55s both; }
 .ws-intro-farmer { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; align-items: flex-end; justify-content: center; padding: 6px 40px 0; }
 .ws-intro-farmer img { height: 100%; max-height: 300px; width: auto; max-width: 100%; object-fit: contain; filter: drop-shadow(0 14px 22px rgba(6, 78, 59, 0.25)); animation: kt-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both, ws-breathe 5s ease-in-out 1s infinite; transform-origin: 50% 100%; }
 .ws-intro-bottom { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 20px 22px; }
