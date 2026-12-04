@@ -26,7 +26,9 @@ namespace ShramSafal.Application.UseCases.Attachments.UploadAttachment;
 /// <item><see cref="ShramSafalErrors.AttachmentNotFound"/> — attachment
 /// id resolves to nothing.</item>
 /// <item><see cref="ShramSafalErrors.Forbidden"/> — caller is not a
-/// member of the attachment's farm.</item>
+/// member of the attachment's farm, or did not create this attachment.</item>
+/// <item><see cref="ShramSafalErrors.RecordAudienceClosed"/> — caller did
+/// not create it and its record or bill is also kept from him.</item>
 /// </list>
 /// The aggregate-state guard
 /// (<see cref="ShramSafalErrors.AttachmentAlreadyFinalized"/>) and
@@ -58,19 +60,26 @@ public sealed class UploadAttachmentAuthorizer : IAuthorizationCheck<UploadAttac
             return Result.Failure(ShramSafalErrors.Forbidden);
         }
 
-        // spec: plr-d10 lane PRV fix pass 1 (H2) — no file is put into a photo of a record (or a bill) kept from him.
-        var visibility = await Services.RecordVisibility.ForFarmAsync(
-            _repository, (Guid)attachment.FarmId, command.UploadedByUserId, DateTime.UtcNow, ct);
+        // spec: plr-d10-redesign-real-integration-2026-10-25 — attachment upload under RLS, review B001 (CTO ruling 4 Dec
+        // 2026): the bytes of a photo come only from the person who CREATED its row (the phone that took it makes the row
+        // through /sync/push as the signed-in user, then uploads). An upload finalizes the photo for good and answers with
+        // its row, so "any member" let a seat without money, or a कामगार, put its own file on another's pending photo.
         // Fix pass 3 (item 7) — the bytes of a photo whose row HE made always reach the server: he took it, the row is
         // already there, and the answer is his own photo's row (nothing of the record it hangs from). Without this, a
         // photo he added before its record was kept from him could never finish, and his phone would hold that record
         // for ever. Once it is up, the record (and the photo) leave his phone at the next sync like any withdrawn record.
         var tookIt = attachment.CreatedByUserId.Value == command.UploadedByUserId;
-        if (!tookIt && !visibility.MaySeeAttachment(attachment))
+        if (tookIt)
         {
-            return Result.Failure(ShramSafalErrors.RecordAudienceClosed);
+            return Result.Success();
         }
 
-        return Result.Success();
+        // spec: plr-d10 lane PRV fix pass 1 (H2) — no file is put into a photo of a record (or a bill) kept from him.
+        // Anyone but the maker is refused either way; where the record is also kept from him, the refusal says that.
+        var visibility = await Services.RecordVisibility.ForFarmAsync(
+            _repository, (Guid)attachment.FarmId, command.UploadedByUserId, DateTime.UtcNow, ct);
+        return Result.Failure(visibility.MaySeeAttachment(attachment)
+            ? ShramSafalErrors.Forbidden
+            : ShramSafalErrors.RecordAudienceClosed);
     }
 }

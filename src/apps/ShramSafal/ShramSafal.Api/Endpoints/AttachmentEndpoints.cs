@@ -1,13 +1,17 @@
 using System.Security.Claims;
 using System.Text;
+using AgriSync.BuildingBlocks.Application;
 using AgriSync.BuildingBlocks.Audit;
 using AgriSync.BuildingBlocks.Results;
 using Microsoft.AspNetCore.Mvc;
+using ShramSafal.Application.Contracts.Dtos;
+using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases.Attachments.CreateAttachment;
 using ShramSafal.Application.UseCases.Attachments.GetAttachmentFile;
 using ShramSafal.Application.UseCases.Attachments.GetAttachmentMetadata;
 using ShramSafal.Application.UseCases.Attachments.ListAttachmentsForEntity;
 using ShramSafal.Application.UseCases.Attachments.UploadAttachment;
+using ShramSafal.Domain.Common;
 
 namespace ShramSafal.Api.Endpoints;
 
@@ -93,7 +97,10 @@ public static class AttachmentEndpoints
             IFormFile? file,
             HttpContext httpContext,
             ClaimsPrincipal user,
-            UploadAttachmentHandler handler,
+            IHandler<UploadAttachmentCommand, AttachmentDto> handler,
+            IShramSafalRepository repository,
+            ICallerUserTenantScope userScope,
+            ICallerFarmTenantScope farmScope,
             CancellationToken ct) =>
         {
             if (!EndpointActorContext.TryGetUserId(user, out var actorUserId))
@@ -136,6 +143,21 @@ public static class AttachmentEndpoints
                     error = "ShramSafal.InvalidCommand",
                     message = "Attachment content does not match the declared file type."
                 });
+            }
+
+            // spec: plr-d10-redesign-real-integration-2026-10-25 — attachment upload under RLS (4 Dec 2026). The route
+            // names only the photo: its farm is found under the caller's OWN user scope (a photo of a farm he is not on is
+            // not visible there, so it is not found exactly like a made-up id), then that farm's membership-checked scope is
+            // opened. Every read and write below runs under that farm's row-level security.
+            if (await RouteFarmScope.OpenForRecordAsync(
+                    userScope,
+                    farmScope,
+                    actorUserId,
+                    async token => (await repository.GetAttachmentByIdAsync(id, token)) is { } photo ? (Guid)photo.FarmId : (Guid?)null,
+                    ShramSafalErrors.AttachmentNotFound,
+                    ct) is { } refused)
+            {
+                return ToErrorResult(refused);
             }
 
             // DATA_PRINCIPLE_SPINE sub-phase 04.3b — extract forensic

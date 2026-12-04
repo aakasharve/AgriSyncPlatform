@@ -141,8 +141,9 @@ public sealed class TenantTransactionMiddleware
         //
         // METHOD-SCOPED on purpose: POST /shramsafal/attachments and
         // POST /shramsafal/attachments/{id}/upload WRITE ssf.attachments under a
-        // WITH CHECK on farm_id and must keep falling through to the skip-list
-        // entry below. User-scoped mode is a read mode and sets no farm_id.
+        // WITH CHECK on farm_id, and user-scoped mode is a read mode that sets no
+        // farm_id. The create falls through to the skip-list entry below; the
+        // upload is taken out of it by IsAttachmentUpload.
         new("GET", "/shramsafal/attachments"),
     };
 
@@ -223,19 +224,12 @@ public sealed class TenantTransactionMiddleware
         // the pull came back empty. The "/sync/" prefix still matches the
         // /sync/push WRITE path (unchanged); /sync/pull is handled earlier.
         "/sync/",
-        // POST /shramsafal/attachments (+ /{id}/upload, /{id},
-        // /{id}/download, list) — attachment lifecycle endpoints.
-        // The CREATE accepts FarmId in the body and CreateAttachment-
-        // Authorizer runs IsUserMemberOfFarmAsync(FarmId, actorUserId)
-        // before the handler touches the DbContext. Upload, download,
-        // metadata, list all resolve the attachment by id + actorUserId
-        // and surface ShramSafalErrors.Forbidden for non-members. Like
-        // the sync surface, none of these flows invoke EnsureIsFarmMember
-        // (the authorizer talks to the repository directly), so the
-        // tenant claim never gets set and the interceptor fail-closes.
-        //
-        // Unblocks: spec 04 (attachment upload state machine →
-        // POST /shramsafal/attachments + POST /shramsafal/attachments/{id}/upload).
+        // POST /shramsafal/attachments — attachment create (the GET reads are
+        // taken by the user-scoped branch and the upload by IsAttachmentUpload,
+        // both before this list). It was listed here so the interceptor would
+        // not fail-close: the create never invokes EnsureIsFarmMember. Note that
+        // elevation sets NO GUC, so it does not let a farm-scoped read or write
+        // through FORCE-RLS (that is what broke the upload).
         "/shramsafal/attachments",
         // Admin console routes intentionally start without a farm tenant:
         // the first DB question is "which admin organizations does this
@@ -379,6 +373,14 @@ public sealed class TenantTransactionMiddleware
             return;
         }
 
+        // The attachment upload sits under a skip-listed prefix but is a farm-scoped
+        // write: it takes the ordinary per-request transaction (see IsAttachmentUpload).
+        if (IsAttachmentUpload(context.Request))
+        {
+            await RunPipelineInTransactionsAsync(context, registry);
+            return;
+        }
+
         foreach (var prefix in SkipPathPrefixes)
         {
             if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -399,6 +401,20 @@ public sealed class TenantTransactionMiddleware
 
         await RunPipelineInTransactionsAsync(context, registry);
     }
+
+    // spec: plr-d10-redesign-real-integration-2026-10-25 — attachment upload under
+    // RLS (4 Dec 2026). POST /shramsafal/attachments/{id}/upload must NOT take the
+    // "/shramsafal/attachments" skip branch: that branch opens no transaction and
+    // sets no GUC, so under FORCE-RLS the route's first read could not see the
+    // photo's own row and it answered 404 AttachmentNotFound to every caller. The
+    // endpoint opens the caller's membership-validated farm scope itself
+    // (RouteFarmScope), and that scope's set_config(..., true) lives only inside
+    // the transaction opened here. No tenant claim and no elevation is set here.
+    private static bool IsAttachmentUpload(HttpRequest request) =>
+        HttpMethods.IsPost(request.Method)
+        && request.Path.StartsWithSegments("/shramsafal/attachments", out var rest)
+        && rest.Value is { } tail
+        && tail.TrimEnd('/').EndsWith("/upload", StringComparison.OrdinalIgnoreCase);
 
     // Open one transaction PER writing context so each command chain sees its
     // own `set_config(..., true)` GUC. Postgres scopes those GUCs to the

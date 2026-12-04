@@ -385,6 +385,16 @@ public interface IShramSafalRepository
     Task<List<DayLedger>> GetDayLedgersForFarm(Guid farmId, DateOnly from, DateOnly to, CancellationToken ct = default);
     Task AddAttachmentAsync(Attachment attachment, CancellationToken ct = default);
     Task<Attachment?> GetAttachmentByIdAsync(Guid attachmentId, CancellationToken ct = default);
+
+    /// <summary>
+    /// spec: plr-d10-redesign-real-integration-2026-10-25 — attachment upload under RLS, review B003. The photo's row for
+    /// the write that finalizes it: held (<c>SELECT … FOR UPDATE</c>) for the rest of the caller's transaction and re-read
+    /// after the hold, so a second upload of the same pending photo waits, then reads it Finalized, before it touches the
+    /// stored bytes. The default (an in-memory or test repository, no row locks) is the ordinary read.
+    /// </summary>
+    Task<Attachment?> GetAttachmentForChangeAsync(Guid attachmentId, CancellationToken ct = default)
+        => GetAttachmentByIdAsync(attachmentId, ct);
+
     Task<List<Attachment>> GetAttachmentsForEntityAsync(Guid entityId, string entityType, CancellationToken ct = default);
 
     Task AddPriceConfigAsync(PriceConfig config, CancellationToken ct = default);
