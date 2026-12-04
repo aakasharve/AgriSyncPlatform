@@ -13,7 +13,7 @@ import type { LogProvenance } from '../../../domain/ai/LogProvenance';
 import type { VoiceRecordingRef } from '../../voice/useVoiceRecorder.types';
 import { getDateKey } from '../../../core/domain/services/DateKeyService';
 import {
-    parsedLogOf, provenanceOf, resolveRecordedInstant, type UnreviewedAiResult,
+    nothingHeardInJob, parsedLogOf, provenanceOf, resolveRecordedInstant, type UnreviewedAiResult,
 } from '../../../infrastructure/sync/PendingAiResultsReader';
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
@@ -52,7 +52,7 @@ export function recordingOfJob(job: UnreviewedAiResult): VoiceRecordingRef {
 
 /** The understood recording, ready to check and save; null when the job holds nothing to read (never fabricated). */
 export function voiceNoteDraft(job: UnreviewedAiResult, crops: readonly CropProfile[]): VoiceNoteDraft | null {
-    const draft = parsedLogOf(job);
+    const draft = nothingHeardInJob(job) ? null : parsedLogOf(job); // S7: nothing heard is nothing to save
     if (!draft) return null;
     const chosenDay = job.context.dateKey;
     return {

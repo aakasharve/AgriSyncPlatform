@@ -179,6 +179,16 @@ describe('the mic: online only, the transcript only', () => {
         expect(kept()[0][1]).toMatchObject({ words: 'वेलीला आधार हवा होता, वारा होता', saidByVoice: false });
     });
 
+    it('S7: a recording in which nothing could be heard says exactly that, never "your words were not understood"; the box stays empty', async () => {
+        h.parse = { success: true, data: { summary: 'काही ऐकू आलं नाही.', dayOutcome: 'IRRELEVANT_INPUT', fullTranscript: '', cropActivities: [], irrigation: [], labour: [], inputs: [], machinery: [], activityExpenses: [], plannedTasks: [] }, rawTranscript: '' };
+        openOwn();
+        fireEvent.click(screen.getByTestId('plan-mic'));
+        await waitFor(() => expect(screen.getByTestId('compare-mic-nothing-heard').textContent).toContain('काही ऐकू आलं नाही'));
+        expect(screen.queryByTestId('compare-mic-failed')).toBeNull();
+        expect((screen.getByTestId('compare-reason-words') as HTMLTextAreaElement).value).toBe('');
+        expect(enqueue).not.toHaveBeenCalled();
+    });
+
     it('a parse that fails says so and leaves the words box alone', async () => {
         h.parse = { success: false, error: 'x' };
         openOwn();

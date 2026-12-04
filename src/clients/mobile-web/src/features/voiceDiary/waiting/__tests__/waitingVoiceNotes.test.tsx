@@ -72,7 +72,7 @@ describe('THE one reader (D-59)', () => {
         await db.pendingAiJobs.add(job({ status: 'failed_permanent' }));
         const notes = await listWaitingVoiceNotes();
         expect(notes.map(n => n.state).sort()).toEqual(['lost', 'pending', 'pending', 'understood', 'working']);
-        expect(waitingCounts(notes)).toEqual({ notYet: 3, working: 1, understood: 1, stuck: 1, total: 5 });
+        expect(waitingCounts(notes)).toEqual({ notYet: 3, working: 1, understood: 1, nothingHeard: 0, stuck: 1, total: 5 });
     });
 
     it('a weak or no internet changes nothing: the count is what is on the phone', async () => {

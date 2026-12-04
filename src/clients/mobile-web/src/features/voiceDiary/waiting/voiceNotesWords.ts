@@ -14,7 +14,9 @@ export interface VoiceNotesWords {
      * The row's line under "आवाज नोंदी" (or its usual line when nothing waits). Fix 2 (N3): it always says the same number
      * as the badge — one kind alone is named; a mix (or any stuck one) is counted as "not saved yet".
      */
-    rowLine: (c: { notYet: number; understood: number; stuck: number; total: number }, usual: string) => string;
+    rowLine: (c: { notYet: number; understood: number; stuck: number; total: number; nothingHeard?: number }, usual: string) => string;
+    /** Register S7 — recordings in which nothing could be heard: said as that, never as "understood". */
+    topNothingHeard: (n: number) => string;
     topNotYet: (n: number) => string;
     topNotYetBody: string;
     /** The same line without "nothing is lost" — when a recording whose sound is gone is in the list (fix 1, M4). */
@@ -59,11 +61,16 @@ export interface VoiceNotesWords {
     chooseDay: string;
 }
 
+const mrNothingHeard = (n: number): string => `${plural(n, 'नोंदीत', 'नोंदींमध्ये')} काही ऐकू आलं नाही`; // PROPOSED (Marathi) — S7
+const enNothingHeard = (n: number): string => `Nothing was heard in ${plural(n, 'recording', 'recordings')}`; // PROPOSED (English) — S7
+
 const mr: VoiceNotesWords = {
     rowLine: (c, usual) => (c.total === 0 ? usual
-        : c.notYet === c.total ? plural(c.notYet, 'नोंद अजून समजलेली नाही', 'नोंदी अजून समजलेल्या नाहीत')
-            : c.understood === c.total ? `${plural(c.understood, 'नोंद समजली', 'नोंदी समजल्या')} — बघून जतन करा`
-                : `${plural(c.total, 'नोंद अजून जतन झालेली नाही', 'नोंदी अजून जतन झालेल्या नाहीत')} — बघा`), // + PROPOSED (fix 2)
+        : c.nothingHeard === c.total ? mrNothingHeard(c.total)
+            : c.notYet === c.total ? plural(c.notYet, 'नोंद अजून समजलेली नाही', 'नोंदी अजून समजलेल्या नाहीत')
+                : c.understood === c.total ? `${plural(c.understood, 'नोंद समजली', 'नोंदी समजल्या')} — बघून जतन करा`
+                    : `${plural(c.total, 'नोंद अजून जतन झालेली नाही', 'नोंदी अजून जतन झालेल्या नाहीत')} — बघा`), // + PROPOSED (fix 2)
+    topNothingHeard: mrNothingHeard,
     topNotYet: n => plural(n, 'नोंद अजून समजलेली नाही', 'नोंदी अजून समजलेल्या नाहीत'),
     topNotYetBody: 'चांगलं इंटरनेट मिळाल्यावर साथी समजून घेईल. आवाज या फोनमध्ये सुरक्षित आहे — काही हरवत नाही.',
     topNotYetBodyPlain: 'चांगलं इंटरनेट मिळाल्यावर साथी समजून घेईल.', // PROPOSED (Marathi)
@@ -104,9 +111,11 @@ const mr: VoiceNotesWords = {
 
 const en: VoiceNotesWords = {
     rowLine: (c, usual) => (c.total === 0 ? usual
-        : c.notYet === c.total ? `${plural(c.notYet, 'recording', 'recordings')} not understood yet`
-            : c.understood === c.total ? `${plural(c.understood, 'recording', 'recordings')} understood — check and save`
-                : `${plural(c.total, 'recording', 'recordings')} not saved yet — have a look`), // + PROPOSED (fix 2)
+        : c.nothingHeard === c.total ? enNothingHeard(c.total)
+            : c.notYet === c.total ? `${plural(c.notYet, 'recording', 'recordings')} not understood yet`
+                : c.understood === c.total ? `${plural(c.understood, 'recording', 'recordings')} understood — check and save`
+                    : `${plural(c.total, 'recording', 'recordings')} not saved yet — have a look`), // + PROPOSED (fix 2)
+    topNothingHeard: enNothingHeard,
     topNotYet: n => `${plural(n, 'recording', 'recordings')} not understood yet`,
     topNotYetBody: 'Sathi will understand them once the internet is good. The voice is safe on this phone — nothing is lost.',
     topNotYetBodyPlain: 'Sathi will understand them once the internet is good.', // PROPOSED (English)

@@ -17,6 +17,7 @@
 import { getDatabase, type PendingAiJobRecord, type PendingAiJobResult } from '../storage/DexieDatabase';
 import { systemClock } from '../../core/domain/services/Clock';
 import { getDateKey } from '../../core/domain/services/DateKeyService';
+import { isNothingHeardAnswer } from '../../core/domain/helpers/nothingHeardAnswer';
 import { normalizeParsedLog } from '../ai/BackendAiClient.helpers';
 import type { AgriLogResponse, CropProfile, FarmContext } from '../../types';
 import type { LogProvenance } from '../../domain/ai/LogProvenance';
@@ -164,7 +165,8 @@ function readBoolean(source: Record<string, unknown> | undefined, key: string): 
  *     rendered from nothing would not be.
  */
 export function buildAiDraftForReview(job: UnreviewedAiResult, crops: CropProfile[]): AiDraftForReview | null {
-    if (job.operationType !== 'voice_parse') {
+    // Register S7 — "nothing could be heard" is not a draft: there is nothing to review or save.
+    if (job.operationType !== 'voice_parse' || nothingHeardInJob(job)) {
         return null;
     }
 
@@ -208,6 +210,18 @@ export function parsedLogOf(job: UnreviewedAiResult): AgriLogResponse | null {
         return null;
     }
     return normalizeParsedLog(rawParsedLog) ?? null;
+}
+
+/**
+ * Register S7 — did this voice job's answer say that nothing could be heard? Read from the answer AS IT WAS STORED (so a
+ * job answered before the phone knew this is read the same way). `payload`: the answer, when it is not on the job yet.
+ */
+export function nothingHeardInJob(job: PendingAiJobRecord, payload: unknown = job.result?.payload): boolean {
+    if (job.operationType !== 'voice_parse') {
+        return false;
+    }
+    const parsedLog = payload && typeof payload === 'object' ? (payload as Record<string, unknown>)['parsedLog'] : undefined;
+    return isNothingHeardAnswer(parsedLog, job.context.operation === 'text' ? job.context.textTranscript : undefined);
 }
 
 /** The parse's provenance, as the live path records it (model, prompt, the job's own id, his words). */

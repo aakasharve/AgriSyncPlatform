@@ -39,7 +39,9 @@ import { holdMicOpen } from '../../../shared/utils/recordingPathBusy';
 import { startLiveEncoder, type LiveEncoder } from './recorder/liveEncoder';
 import { mulawWavOf, RAW_UPLOAD_MIME } from './recorder/rawSoundUpload';
 import { keepUnheard, nothingWasHeard, offerShorterWireCopy, type UnheardRecording } from './recorder/heardCheck';
-import { NothingHeard } from './recorder/NothingHeard';
+import { NothingHeard, NothingHeardAnswer } from './recorder/NothingHeard';
+import { nothingHeardRecording } from '../noWorkAnswer';
+import { NOTHING_HEARD_ANSWER } from '../../../core/domain/helpers/nothingHeardAnswer';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import { DEFAULT_VOICE_CONFIG } from '../../../infrastructure/voice/types';
 import { StreamingPcmRecorder } from '../../../infrastructure/voice/StreamingPcmRecorder';
@@ -162,7 +164,9 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
   const language = useOptionalLanguage()?.language;
   // P4: his words were kept after a server failure: a calm line (the v2 flow's own words in v2), not the red error box.
   const keptNote = keptNoteOf(externalError, language, flowV2 !== undefined);
-  const displayError = keptNote ? null : externalError ? readableError(externalError, language) : internalError;
+  const answeredSilent = externalError === NOTHING_HEARD_ANSWER; // S7: the server heard nothing in it: its own card, no red box
+  const parseError = answeredSilent ? null : externalError;
+  const displayError = keptNote ? null : parseError ? readableError(parseError, language) : internalError;
 
   const recordingChangeRef = useRef(onRecordingChange);
   recordingChangeRef.current = onRecordingChange;
@@ -492,6 +496,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
   return (
     <>
       {notHeard && <NothingHeard recording={notHeard} disabled={disabled} onSpeakAgain={() => { void startRecording(); }} onSendAnyway={sendUnheard} />}
+      {answeredSilent && !isRecording && !notHeard && <NothingHeardAnswer recording={nothingHeardRecording()} disabled={disabled} onSpeakAgain={() => { void startRecording(); }} />}
       <RecorderFace
         isRecording={isRecording}
         seconds={duration}
@@ -501,7 +506,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
         // While "nothing was heard" stands, nothing said about an EARLIER recording stands beside it.
         error={notHeard ? null : displayError}
         keptNote={notHeard ? null : keptNote}
-        errorCode={externalError ? null : internalErrorCode}
+        errorCode={parseError ? null : internalErrorCode}
         transcript={notHeard ? undefined : transcript}
         lastInputTyped={lastInputTyped}
         micRefused={micRefused}

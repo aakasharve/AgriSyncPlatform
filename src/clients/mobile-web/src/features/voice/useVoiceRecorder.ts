@@ -15,7 +15,7 @@ import { CoreConsentMissingError } from '../consent/separation/coreConsentGate';
 import { notKeptNoConsentMessage } from './voiceMessages';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import type { PendingLadderLevel } from './continuity/pendingInterpretation';
-import { PendingInterpretationStore } from './continuity/PendingInterpretationStore'; import { noWorkError } from './noWorkAnswer';
+import { PendingInterpretationStore } from './continuity/PendingInterpretationStore'; import { nothingHeardError, noWorkError } from './noWorkAnswer';
 import { DeviceSpeechRecognizer } from '../../infrastructure/voice/DeviceSpeechRecognizer';
 import { yieldToPaint, hasSuccessfulIrrigation, bindDraftProvenance, typedRecordingRef, liveEncodedUpload, type UseVoiceRecorderProps, type PreprocessedAudioResult, type VoiceRecordingRef } from './useVoiceRecorder.types';
 
@@ -559,9 +559,9 @@ export const useVoiceRecorder = ({
 
         // CHECK: Out of Context / Irrelevant Input
         if (response.dayOutcome === 'IRRELEVANT_INPUT') {
-            // PHASE 25: Check for Empathetic Clarification (CONTEXT_CHECK)
-            const contextQuestion = response.questionsForUser?.find(q => q.type === 'CONTEXT_CHECK');
-
+            const silent = await nothingHeardError(response, originalData, lastRecordingRef.current); // S7: nothing could be heard
+            // PHASE 25: Check for Empathetic Clarification (CONTEXT_CHECK) - never about a recording nothing was heard in
+            const contextQuestion = !silent && response.questionsForUser?.find(q => q.type === 'CONTEXT_CHECK');
             if (contextQuestion) {
                 setStatus('idle');
                 setClarificationNeeded(contextQuestion);
@@ -571,8 +571,8 @@ export const useVoiceRecorder = ({
             }
 
             setStatus('idle');
-            setError(noWorkError(response));
-            setErrorTranscript(response.fullTranscript); // Show what was heard
+            setError(silent ?? noWorkError(response));
+            setErrorTranscript(silent ? undefined : response.fullTranscript); // Show what was heard
             return true;
         }
 
@@ -776,7 +776,7 @@ export const useVoiceRecorder = ({
                 return false;
             }
 
-            return await commitParsedDraft(result, input.data);
+            return await commitParsedDraft(result, input.type === 'text' ? input.data : ''); // a recording carries no words of its own
 
         } catch (err) {
             console.error(err);

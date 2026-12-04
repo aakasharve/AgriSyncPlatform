@@ -42,6 +42,7 @@ import { PlanAssigneeChips, type AssigneeChoice } from './PlanAssigneeChips';
 import { PlanChip, PlanQuestion, PlanRow } from './PlanChip';
 import { PlanMic } from './PlanMic';
 import { ScheduleAdviceCard } from './ScheduleAdviceCard';
+import { nothingHeardLine } from '../../voice/components/recorder/recorderWords';
 
 /** The selector's own two steps (controlled here, so the form can keep the plot step open). */
 type PlaceStep = 'crop' | 'plot';
@@ -91,7 +92,7 @@ export interface PlanFormProps {
     mayAdvise?: boolean;
 }
 
-type VoiceState = 'idle' | 'working' | 'offline' | 'failed';
+type VoiceState = 'idle' | 'working' | 'offline' | 'failed' | 'nothingHeard';
 
 export const PlanForm: React.FC<PlanFormProps> = ({
     farmId, userId, language, crops, farmerProfile, mayAssign, assignees, assigneesFromCache, today, understand, onSaved, onPlaceChanged, saveHeld = false, mayAdvise = false,
@@ -160,7 +161,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         setVoice('working');
         const result = await (understand ?? ((a: AudioData) => understandPlanSpeech(a, { crops, profile: farmerProfile })))(audio);
         if (!alive.current) return;
-        if (!result.ok) { setVoice(result.reason === 'offline' ? 'offline' : 'failed'); return; }
+        if (!result.ok) { setVoice(result.reason); return; }
         setVoice('idle');
         // `words` is only what was heard as words (empty = none); `transcript` can fall back to the task's title, which is not a quote.
         const said = result.speech.words ?? result.speech.transcript;
@@ -227,6 +228,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 {voice === 'working' && <p className="m-0 mt-1 text-[13px] font-bold text-stone-700" role="status" data-testid="plan-voice-working">{words.understanding}</p>}
                 {voice === 'offline' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="plan-voice-offline">{words.voiceOffline}</p>}
                 {voice === 'failed' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="plan-voice-failed">{words.voiceFailed}</p>}
+                {voice === 'nothingHeard' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="plan-voice-nothing-heard">{nothingHeardLine(language)}</p>}
                 {spoken?.said && <p className="m-0 mt-1 rounded-xl bg-emerald-50 px-3 py-2 text-[13px] font-bold leading-snug text-emerald-900" data-testid="plan-heard">{words.heard}: &ldquo;{spoken.said}&rdquo;</p>}
                 <label htmlFor="plan-work-input" className="mb-1 mt-2 block text-[13px] font-extrabold text-stone-700">{words.typeHere}</label>
                 <input id="plan-work-input" maxLength={LIMITS.title} value={work} onChange={e => setWork(e.target.value)} placeholder={words.workPh} data-testid="plan-work-input"
