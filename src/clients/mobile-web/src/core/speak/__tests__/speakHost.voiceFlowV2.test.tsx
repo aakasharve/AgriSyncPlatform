@@ -94,5 +94,16 @@ describe('SpeakHost with voice flow v2 on', () => {
         act(() => setStatus('processing'));
         expect(screen.getByTestId('shram-sathi-understanding')).toBeInTheDocument();
         expect(screen.queryByTestId('ring-wait')).toBeNull();
+        expect(screen.getByTestId('speak-body').className).toMatch(/\bpb-24\b/);
+    });
+
+    // register S8 — the approved screen 4 on this door too: its panel edge to edge, with a top row of its own for "जतन झालं ✓"
+    it('the waiting screen runs edge to edge here and keeps its own top right for the saved mark', () => {
+        open();
+        expect(screen.getByTestId('speak-body').className).toMatch(/\bpx-3\b/);   // the mic keeps its padding
+        act(() => setStatus('processing'));
+        expect(screen.getByTestId('speak-body').className).not.toMatch(/\bpx-3\b|\bpb-24\b/);
+        expect(screen.getByTestId('ring-wait-top')).toBeInTheDocument();
+        expect(screen.queryByTestId('ring-wait-saved')).toBeNull();
     });
 });

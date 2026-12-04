@@ -115,6 +115,16 @@ export interface ApprovalWords {
     /** आढावा's button on a recording, only for those who may check. */
     checkProducts: (n: number) => string;
     productsChecked: string;
+    // ── register S10 (4 Dec) ──
+    /** A work word that cannot be named in this language: said, never dropped and never shown as the stored code. */
+    otherWork: string;
+    /** The server could not name the person of a record. */
+    unknownPerson: string;
+    /** D-149 part 5 - who recorded a record, who approved it, who raised a शंका and why. */
+    trailApprovedBy: (name: string) => string;
+    trailDoubtBy: (name: string) => string;
+    trailRecordedBy: (name: string) => string;
+    trailReason: (reason: string) => string;
 }
 
 const MR: ApprovalWords = {
@@ -177,6 +187,12 @@ const MR: ApprovalWords = {
     approveWithoutChecking: 'औषधं न तपासता मंजूर केलं तरी चालेल.',
     checkProducts: (n) => `औषधं तपासा (${numberIn(n, 'mr')})`,
     productsChecked: 'औषधं तपासली',
+    otherWork: 'इतर काम', // PROPOSED
+    unknownPerson: 'अज्ञात', // the app's existing word (result screen)
+    trailApprovedBy: (name) => `मंजूर केलं: ${name}`, // PROPOSED
+    trailDoubtBy: (name) => `शंका नोंदवली: ${name}`, // PROPOSED
+    trailRecordedBy: (name) => `नोंद केली: ${name}`, // PROPOSED
+    trailReason: (reason) => `कारण: ${reason}`, // PROPOSED
 };
 
 const EN: ApprovalWords = {
@@ -238,6 +254,12 @@ const EN: ApprovalWords = {
     approveWithoutChecking: 'You can approve without checking the products.', // PROPOSED
     checkProducts: (n) => `Check products (${n})`, // PROPOSED
     productsChecked: 'Products checked', // PROPOSED
+    otherWork: 'Other work', // PROPOSED
+    unknownPerson: 'Unknown', // the app's existing word (result screen)
+    trailApprovedBy: (name) => `Approved by: ${name}`, // PROPOSED
+    trailDoubtBy: (name) => `Doubt raised by: ${name}`, // PROPOSED
+    trailRecordedBy: (name) => `Recorded by: ${name}`, // PROPOSED
+    trailReason: (reason) => `Reason: ${reason}`, // PROPOSED
 };
 
 export function approvalWords(language: Language | null | undefined): ApprovalWords {

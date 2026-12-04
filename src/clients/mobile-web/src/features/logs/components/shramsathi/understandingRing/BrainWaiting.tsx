@@ -5,7 +5,7 @@
 // result screen only). It runs until it is taken down; nothing in it ends the wait or claims a part was understood (P4).
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { mountCinematicRing } from './cinematicEngine';
-import { BRAIN_FULL } from './brain';
+import { BRAIN_EMPTY } from './brain';
 import type { RingNodeData } from './categories';
 import './cinematic.css';
 
@@ -35,8 +35,9 @@ export function BrainWaiting({ nodes, coreWord, className }: BrainWaitingProps):
       // The screen that waits for the real answer must never fail over a drawing: a phone that cannot give the canvas keeps
       // the brain as a still picture (the same brain.ts art).
       console.warn('[BrainWaiting] the scene could not be drawn; showing the still brain.', error);
-      el.classList.remove('ssc');
-      el.innerHTML = `<div data-brain="still" style="width:44%;margin:48px auto">${BRAIN_FULL}</div>`;
+      el.classList.remove('ssc', 'ssc-waiting');
+      // the pale brain: nothing is understood yet (register S8)
+      el.innerHTML = `<div data-brain="still" style="width:33%;margin:48px auto">${BRAIN_EMPTY}</div>`;
       return () => { el.innerHTML = ''; };
     }
   }, [seen, coreWord]);

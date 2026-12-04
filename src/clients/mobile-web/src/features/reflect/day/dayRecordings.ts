@@ -20,6 +20,7 @@
  */
 import type { CropProfile, DailyLog } from '../../../types';
 import { headlineOf } from '../../../core/navigation/activityFeedEntries';
+import { approvalTrailOf, type ApprovalTrail } from '../../approval/approvalTrail';
 import {
     PARTS, groupByRecording, primaryOf, recordingKeyOf, recordingOf, withoutInventedStoppage,
     type PartEntry, type PartKey, type RecordingView, type WhoDeps,
@@ -46,6 +47,8 @@ export interface DayRecording {
     headline: string;
     /** When it was saved (ms), for the day's time order; unknown times go last. */
     at: number;
+    /** D-149 part 5 (register S10) - who approved it or raised a शंका, only from what the phone holds; null or absent = nothing to show. */
+    approval?: ApprovalTrail | null;
 }
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
@@ -94,6 +97,7 @@ export function dayRecordings(
             cropColor: crops.find(c => c.id === cropId)?.color ?? 'bg-slate-400',
             headline: headlineOf(base.entries, base.blockers.length > 0, deps.language),
             at: Math.min(...logs.map(createdMs), createdMs(voiceLog)),
+            approval: approvalTrailOf(logs, deps),
         });
     }
     return out.sort((a, b) => a.at - b.at);

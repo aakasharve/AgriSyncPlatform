@@ -328,7 +328,8 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
             {/* lane MIC-1 — THE waiting screen (`logRecorder.tsx`), shared with every other speak entry point. */}
             {status === 'processing' && (FEATURE_FLAGS.voiceFlowV2 ? (
                 // spec voice-flow-v2-2026-11-23 (F2): the step list is the same full-screen layer as the crop, plot and mic steps.
-                <VoiceLayer step="processing" monthOf={{ history, plotId: logScope.selectedPlotIds.length === 1 ? logScope.selectedPlotIds[0] : null }} placeLabel={language => placeLabelOf(logScope, crops, language, resultStr(language).wholeFarm)}>
+                // Register S8: the approved screen 4 - no month chip here (the waiting screen puts "जतन झालं ✓" there), its panel edge to edge.
+                <VoiceLayer step="processing" flush placeLabel={language => placeLabelOf(logScope, crops, language, resultStr(language).wholeFarm)}>
                     {/* spec plr-d10 (part 03, A4); voice repair round 2 (4 Dec): the brain screen for every mic door, the हजेरी door too. */}
                     {renderProcessingScreen(ctx)}
                 </VoiceLayer>
