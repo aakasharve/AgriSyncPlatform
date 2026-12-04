@@ -935,7 +935,8 @@ internal sealed class AiOrchestrator(
     /// <summary>
     /// PLR lane V-1 — the streaming parse's final answer carries the transcript the server sent, because the model
     /// no longer repeats it (the same rule <see cref="AiResponseNormalizer.NormalizeVoiceJson"/> applies on the
-    /// batch path).
+    /// batch path). A plan's place, person and headcount are checked against those words here too
+    /// (<see cref="PlanHeardGuard"/>): the stream sends the same prompt. The batch path's other guards do not run on it.
     /// </summary>
     internal static object? WithServerTranscript(JsonElement? value, string? transcript)
     {
@@ -944,14 +945,19 @@ internal sealed class AiOrchestrator(
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(transcript) ||
-            value.Value.ValueKind != JsonValueKind.Object ||
+        if (value.Value.ValueKind != JsonValueKind.Object ||
             System.Text.Json.Nodes.JsonNode.Parse(value.Value.GetRawText()) is not System.Text.Json.Nodes.JsonObject node)
         {
             return value.Value;
         }
 
-        node["fullTranscript"] = transcript.Trim();
+        var heard = transcript?.Trim() ?? string.Empty;
+        if (heard.Length > 0)
+        {
+            node["fullTranscript"] = heard;
+        }
+
+        PlanHeardGuard.Apply(node, heard);
         return JsonSerializer.SerializeToElement(node);
     }
 

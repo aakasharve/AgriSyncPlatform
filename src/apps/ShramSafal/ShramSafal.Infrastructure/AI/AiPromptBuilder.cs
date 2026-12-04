@@ -162,6 +162,9 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                        - "sulphur आणायचं" is procurement plannedTask, not inputs execution.
                        - Every plannedTasks entry MUST carry sourceText: his own FUTURE words for that task. If the transcript
                          has no future / intent words, plannedTasks is [].
+                       - A plannedTasks entry MAY also carry placeWords (the words he said for WHERE), assigneeWords (the words
+                         he said for WHO is to do it) and headcount (the NUMBER of people he said). Copy his words exactly. Omit
+                         a key he did not say. NEVER count names into headcount; never guess a place, a person or a number.
                        - Work he says is DONE is never ALSO a plannedTask: "सल्फर फवारलं" => inputs only, and no "फवारणी करणे" task.
                        - "नेहमीप्रमाणे" (as usual) describes work DONE today. It is not a due date, not a routine to plan, and
                          never a dueHint.
@@ -310,7 +313,7 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          "machinery": [],   // {"type","implement","ownership","hoursUsed","fuelQuantity","fuelUnit","rentalCost","fuelCost","sourceText"}
                          "activityExpenses": [],   // {"reason","totalAmount","amountEach","sourceText"}
                          "observations": [],
-                         "plannedTasks": [],   // {"title","dueHint","sourceText"} - sourceText is required
+                         "plannedTasks": [],   // {"title","dueHint","sourceText","placeWords","assigneeWords","headcount"} - sourceText is required; the last three only when said
                          "disturbance": null,
                          "missingSegments": [],
                          "unclearSegments": [],

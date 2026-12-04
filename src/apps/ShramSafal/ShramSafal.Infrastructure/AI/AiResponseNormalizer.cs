@@ -206,6 +206,10 @@ internal sealed class AiResponseNormalizer
 
         ApplyProvenanceVerification(root);
 
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - a spoken plan keeps the place, the person and the headcount only
+        // when he said them. After every step that moves or drops a planned task, and before the ID-number mask below.
+        PlanHeardGuard.Apply(root);
+
         // Round 12 (decision D-55) - a spoken Aadhaar, phone or account number is hidden in every row text and in the
         // summary. Last, so each row keeps the verdict it earned against the words he really said.
         SpokenIdNumberGuard.Apply(root);

@@ -64,7 +64,9 @@ public static class LogContentDocument
     /// observation text or <c>dueHint</c>);</item>
     /// <item><c>systemInterpretation</c> — Sathi's restatement of his phrase, shown beside it;</item>
     /// <item><c>wageSourceText</c>, <c>alsoSaid</c>, <c>typeSaid</c> — his phrase for a per-person wage, a value the AI edge
-    /// kept beside the key that won, and the machine word as first written (audit 29 Nov, lane L1).</item>
+    /// kept beside the key that won, and the machine word as first written (audit 29 Nov, lane L1);</item>
+    /// <item><c>placeWords</c>, <c>assigneeWords</c> — the words he said for where a planned work is
+    /// and who is to do it (a person's name).</item>
     /// </list>
     /// <para><b>Values, not words, and kept:</b> titles, product names, units, amounts, reasons
     /// (the disturbance and issue reason follow D-FREETEXT-PRESERVE-2026-06-29), vendor and
@@ -91,6 +93,10 @@ public static class LogContentDocument
         "wageSourceText",
         "alsoSaid",
         "typeSaid",
+        // A spoken plan: the words he said for WHERE and for WHO (a person's name). Erasure, the words gate and the
+        // spoken ID-number mask cover them like every other key here.
+        "placeWords",
+        "assigneeWords",
     };
 
     /// <summary>

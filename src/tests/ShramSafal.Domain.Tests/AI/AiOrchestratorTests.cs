@@ -241,6 +241,41 @@ public sealed class AiOrchestratorTests
         Assert.Contains(events, evt => evt.Type == "complete");
     }
 
+    [Fact]
+    public async Task StreamingTextParse_ChecksAPlansPlacePersonAndHeadcountAgainstHisWords()
+    {
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - the stream sends the same prompt, so its final answer gets the
+        // same check as the batch parse: a person and a number he did not say never reach the plan.
+        var config = AiProviderConfig.CreateDefault();
+        config.SetProviderTuple("Sarvam", "codemix", "Sarvam", null);
+        var harness = CreateHarness(config);
+        harness.Sarvam.EnqueueStreamChunks(
+            """{"plannedTasks":[{"title":"खुरपणी करणे","sourceText":"उद्या विहिरीजवळ खुरपणी करायची आहे","placeWords":"विहिरीजवळ",""",
+            """ "assigneeWords":"सुरेश","headcount":4}]}""");
+
+        var events = new List<ParseStreamEvent>();
+        await foreach (var evt in harness.Orchestrator.ParseVoiceStreamAsync(
+                           "उद्या विहिरीजवळ खुरपणी करायची आहे",
+                           new VoiceParseContext(
+                               AvailableCrops: [],
+                               Profile: new FarmerProfileInfo([], [], [], null),
+                               FarmContext: null,
+                               FocusCategory: null,
+                               VocabDb: null),
+                           scenarioId: "stream-plan-guard-test",
+                           CancellationToken.None))
+        {
+            events.Add(evt);
+        }
+
+        var payload = (System.Text.Json.JsonElement)Assert.Single(events, evt => evt.Type == "complete").Payload!;
+        var task = payload.GetProperty("plannedTasks")[0];
+        Assert.Equal("विहिरीजवळ", task.GetProperty("placeWords").GetString());
+        Assert.False(task.TryGetProperty("assigneeWords", out _));
+        Assert.False(task.TryGetProperty("headcount", out _));
+        Assert.Equal("खुरपणी करणे", task.GetProperty("title").GetString());
+    }
+
     private static async Task<(VoiceParseCanonicalResult Result, Guid JobId, AiProviderType ProviderUsed, bool FallbackUsed)> ExecuteVoiceAsync(
         AiOrchestrator orchestrator,
         Guid userId,
