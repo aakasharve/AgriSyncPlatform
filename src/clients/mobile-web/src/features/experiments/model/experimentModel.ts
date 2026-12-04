@@ -105,6 +105,12 @@ export function missed(e: ExperimentLike, localToday: string): DueItem[] {
     return openDated(e).filter(p => p.day < today);
 }
 
+/** The next objective id (O1, O2, ...) after the ones the current version has. */
+export function nextObjectiveId(e: Pick<ExperimentLike, 'version'>): string {
+    const used = (e.version?.objectives ?? []).map(o => Number(o.id.slice(1))).filter(n => Number.isFinite(n));
+    return `O${Math.max(0, ...used) + 1}`;
+}
+
 /** The outcome words the farmer may choose on a given day: `base` (सुरुवातीची नोंद) on day 0 only. */
 export function outcomeChoices(day: number): OutcomeType[] {
     const later: OutcomeType[] = ['up', 'same', 'down', 'odd', 'maybe'];

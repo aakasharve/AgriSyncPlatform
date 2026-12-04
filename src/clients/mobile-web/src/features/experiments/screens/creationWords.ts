@@ -68,6 +68,8 @@ export interface CreationWords {
     addedWhat: string;
     addedHow: string;
     voiceKept: string;
+    /** On a kept voice question opened with "बदला": leave it as it is. */
+    keepVoice: string;
     pendingLeave: string;
     reminder: string;
     reminderSub: string;
@@ -146,6 +148,8 @@ const mr: CreationWords = {
     addedHow: 'फोटो · काय दिसलं ते सांगा',
     // PROPOSED (Marathi): the prototype has no kept-voice line
     voiceKept: 'तुमचा आवाज या फोनवर जपून ठेवला आहे.',
+    // PROPOSED (Marathi)
+    keepVoice: 'तोच आवाज ठेवा',
     pendingLeave: 'मागे',
     reminder: 'त्या दिवशी फोनवर आठवण',
     reminderSub: 'सूचना दाबली की थेट हे निरीक्षण उघडेल.',
@@ -222,6 +226,7 @@ const en: CreationWords = {
     addedWhat: 'One more observation',
     addedHow: 'Photo · say what you saw',
     voiceKept: 'Your voice is kept on this phone.',
+    keepVoice: 'Keep that voice',
     pendingLeave: 'Back',
     reminder: 'Reminder on the phone that day',
     reminderSub: 'Tapping it opens this observation directly.',

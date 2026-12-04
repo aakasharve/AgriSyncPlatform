@@ -1,21 +1,33 @@
 // spec: farmer-experiments-fis-2026-11-30 (Task P6) - the creation deck's cards (v3-app.js createCards, planCard): idea hero, think-1, the match card,
-// साथीला समजलं, one flashcard per question, think-2, the review (title, criteria, design, plan with day edit and the reminder switch) and the
-// confirm "हो, सुरू करा". Built on the deck kit (P4) and placeUi. The English technical sheet (ProtocolSheet) is a cut-line item, not shown here.
+// साथीला समजलं, one flashcard per question, think-2, the review (title, criteria, design, plan with day edit and the reminder switch, the technical
+// sheet's card - register S2) and the confirm "हो, सुरू करा". Built on the deck kit (P4) and placeUi.
 // The plan card edits as the prototype's does: days moved, a point added ("जोडा") or removed (never one fed from the work logs).
-// A spoken idea that could not be heard shows no empty quote: it says his voice is kept and "साथी नंतर समजून घेईल".
+// A spoken idea or answer that could not be heard shows no empty quote: it says his voice is kept and "साथी नंतर समजून घेईल" (register S2: such a
+// question is not asked again). A ready answer and "माहीत नाही" are shown in the language he reads now; what is stored is not changed.
 import React from 'react';
-import { ArrowDown, CalendarDays, Check, HelpCircle, Pencil, Plus, Target, Trash2 } from 'lucide-react';
+import { ArrowDown, BookOpen, CalendarDays, Check, HelpCircle, Pencil, Plus, Target, Trash2 } from 'lucide-react';
 import { BigButton, SwitchRow, Tap } from '../../../shared/components/ui/placeUi';
 import type { DeckCard } from '../deck/StoryDeck';
 import { Burst, SathiFace, Stamp, Steps, Tag, ThinkCard, Tiles } from '../deck/DeckBits';
 import { DeckMic } from '../deck/DeckMic';
+import type { FisAnswerType, FisQuestionType } from '../../../../../../../sync-contract/schemas/payloads/_fis.zod';
 import { FIS_WORDS } from '../fisWords';
 import { isComparative } from '../model/experimentModel';
 import { mayAddPlanItem, mayRemovePlanItem } from '../model/planEdit';
+import { NOT_RECORDED } from '../model/protocolDoc';
+import { chipIn } from '../model/questionBank';
 import { DesignPicture } from './DesignPicture';
 import { MatchCard } from './MatchCard';
 import { activeQuestion, askedQuestions, ideaWaiting, type CreationApiOut } from './useCreation';
 import { creationWords, mrDigits, type CreationWords } from './creationWords';
+import { protocolWords } from './protocolWords';
+
+/** One answer as it reads on its question's card. */
+function shownAnswer(question: FisQuestionType, a: FisAnswerType, language: 'mr' | 'en', w: CreationWords): string {
+    if (a.mode === 'skip') return w.skipped;
+    if (a.mode === 'unknown') return w.unknown;
+    return a.mode === 'chip' ? chipIn(question, a.text, language) : a.text;
+}
 
 const Kick: React.FC<{ children: React.ReactNode; light?: boolean }> = ({ children, light }) => (
     <span className={`flex items-center gap-1.5 text-[13px] font-black ${light ? 'text-emerald-100' : 'text-emerald-800'}`}>{children}</span>
@@ -47,6 +59,8 @@ export interface CreationView {
     setEditPlan: (v: boolean) => void;
     thinkDone: number;
     onConfirm: () => void;
+    /** Opens the full technical sheet of the draft on the review card. */
+    onOpenSheet: () => void;
     onPendingBack: () => void;
     /** Leaves the deck (his kept idea waits for Sathi); absent when there is nowhere to go back to. */
     onLeave?: () => void;
@@ -62,7 +76,7 @@ export function creationProgress(c: CreationApiOut): number {
     if (r.stage === 'think1') return 6;
     if (r.stage === 'match') return 8;
     const asked = askedQuestions(r);
-    const done = asked.filter(q => r.answers.some(a => a.key === q.key)).length;
+    const done = asked.filter(q => r.answers.some(a => a.key === q.key) || r.keptVoice?.includes(q.key)).length;
     return asked.length ? Math.round((done / asked.length) * 90) : 8;
 }
 
@@ -150,16 +164,19 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
         const active = activeQuestion(r);
         asked.forEach((q, ix) => {
             const a = r.answers.find(x => x.key === q.key);
+            // answered by voice, not yet written down: his answer all the same
+            const kept = r.keptVoice?.includes(q.key) ?? false;
             const isActive = r.stage === 'q' && active?.key === q.key;
-            if (!a && !isActive) return;
+            if (!a && !kept && !isActive) return;
             const fills = a ? r.answers.filter(x => x.mode === 'auto' && x.fromKey === q.key) : [];
             const fresh = c.justAnswered === q.key;
+            const shown = a ? shownAnswer(q, a, language, w) : null;
             cards.push({
                 id: `q-${q.key}`, kind: isActive ? 'ask' : 'done', node: (
                     <>
                         <div className="flex items-center justify-between gap-2">
                             <span className="rounded-full bg-amber-50 px-3 py-1 text-[15px] font-black text-amber-900">{w.questionN(ix + 1, asked.length)}</span>
-                            {a && !isActive && <span className="fis-pop grid h-8 w-8 place-items-center rounded-full bg-emerald-700 text-white"><Check size={16} strokeWidth={3} aria-hidden="true" /></span>}
+                            {(a || kept) && !isActive && <span className="fis-pop grid h-8 w-8 place-items-center rounded-full bg-emerald-700 text-white"><Check size={16} strokeWidth={3} aria-hidden="true" /></span>}
                         </div>
                         <h2 className="m-0 text-[30px] font-black leading-[1.24] text-stone-900">{q.text}</h2>
                         {isActive && q.hint && (
@@ -171,7 +188,13 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
                         {a && !(isActive && r.editKey) && (
                             <Stamp fresh={fresh} label={w.yourAnswer} testId={`q-${q.key}-stamp`}
                                 tag={a.mode === 'unknown' ? <Tag kind="unknown" /> : a.mode === 'typed' ? <Tag kind="typed" /> : null}
-                                text={a.mode === 'skip' ? w.skipped : a.text} />
+                                text={shown!} />
+                        )}
+                        {kept && !isActive && (
+                            <>
+                                <Stamp fresh={fresh} label={w.yourAnswer} testId={`q-${q.key}-stamp`} text={w.voiceKept} />
+                                <p data-testid={`q-${q.key}-voice-kept`} className="m-0 text-[14px] font-bold text-amber-800">{w.pending}</p>
+                            </>
                         )}
                         {fills.map(f => {
                             const fq = r.questions.find(x => x.key === f.key);
@@ -183,9 +206,10 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
                         })}
                         {isActive ? (
                             <div className="mt-auto flex flex-col gap-2.5">
-                                <DeckMic id={`q-${q.key}`} label={w.speak} sub={w.answerMicSub} chips={q.chips} selected={a?.text ?? null} disabled={c.busy}
+                                <DeckMic id={`q-${q.key}`} label={w.speak} sub={w.answerMicSub} chips={q.chips} selected={shown} disabled={c.busy}
                                     onAudio={au => c.answerAudio(q.key, au)} onText={t => c.answer(q.key, t, 'typed')} onChip={t => c.answer(q.key, t, 'chip')} />
                                 {notice}
+                                {kept && r.editKey === q.key && <Minor onClick={c.keepAsIs} testId={`q-${q.key}-keep`}><Check size={14} aria-hidden="true" />{w.keepVoice}</Minor>}
                                 <div className="flex flex-wrap items-center gap-4">
                                     <Tap onClick={() => c.answer(q.key, w.unknown, 'unknown')} data-testid={`q-${q.key}-unknown`} className="min-h-[44px] text-[14px] font-extrabold text-stone-500 underline underline-offset-[3px]">{w.unknown}</Tap>
                                     <Tap onClick={() => c.answer(q.key, '', 'skip')} data-testid={`q-${q.key}-skip`} className="min-h-[44px] text-[14px] font-extrabold text-stone-500 underline underline-offset-[3px]">{w.skip}</Tap>
@@ -216,6 +240,7 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
                 <>
                     <SathiFace big />
                     <H2>{w.pending}</H2>
+                    {(r.keptVoice?.length ?? 0) > 0 && <p data-testid="pending-voice-kept" className="m-0 text-[17px] font-bold leading-normal text-stone-800">{w.voiceKept}</p>}
                     {r.created && <BigButton tone="white" onClick={v.onPendingBack} testId="creation-pending-back">{w.pendingBack}</BigButton>}
                     {ideaWaiting(r) && v.onLeave && <BigButton tone="white" onClick={v.onLeave} testId="creation-pending-leave">{w.pendingLeave}</BigButton>}
                 </>
@@ -311,6 +336,31 @@ export function buildCreationCards(v: CreationView): DeckCard[] {
                     </div>
                     <SwitchRow on={r.remindersOn} onChange={c.setReminders} label={w.reminder} testId="creation-reminders" />
                     <small className="px-1 text-[13px] font-semibold text-stone-500">{w.reminderSub}</small>
+                </>
+            ),
+        });
+        const sheet = protocolWords(language);
+        // the summary of the technical sheet, English as the sheet is; a part Sathi left empty says so
+        const summary: ReadonlyArray<readonly [string, string]> = [
+            ['Design', comp ? 'Comparative, non-randomised paired' : 'Exploratory before/after'],
+            ['Hypothesis', d.protocol.h1.trim() || NOT_RECORDED],
+            ['Unit', d.protocol.unitShort.trim() || NOT_RECORDED],
+            ['Readiness', FIS_WORDS.en.readiness[0]],
+        ];
+        cards.push({
+            id: 'r-tech', node: (
+                <>
+                    <Kick><BookOpen size={16} aria-hidden="true" />{sheet.cardKick}</Kick>
+                    <H2>{sheet.cardTitle}</H2>
+                    <dl lang="en" data-testid="creation-tech-summary" className="m-0 grid grid-cols-1 gap-1.5" style={{ fontFamily: "'DM Sans', 'Noto Sans Devanagari', sans-serif" }}>
+                        {summary.map(([k, value]) => (
+                            <div key={k} className="rounded-2xl bg-stone-100 px-3 py-2">
+                                <dt className="text-[11.5px] font-black uppercase tracking-wider text-stone-500">{k}</dt>
+                                <dd className="m-0 text-[14.5px] font-bold leading-snug text-stone-900">{value}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                    <BigButton tone="white" onClick={v.onOpenSheet} testId="creation-open-sheet"><BookOpen size={18} aria-hidden="true" />{sheet.readAll}</BigButton>
                 </>
             ),
         });

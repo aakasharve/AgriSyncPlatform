@@ -4,6 +4,8 @@
 // Offline, or when Sathi cannot read it now: the observation is saved raw (`recordObservationForSathi`: unreviewed, no reading), the card says
 // "साथी नंतर समजून घेईल", and the waiting work reads it later (it then waits on the experiment page for his review). Never blocks.
 // A photo uses `captureAttachment` linked to the observation (`ExperimentObservation`, its id minted here first).
+// A voice that cannot be heard now is kept, never asked again, and the saved card says so (register S2): the observation itself, or its follow-up
+// answer (the observation then waits with it, since no later change can add a follow-up).
 import React, { useRef, useState } from 'react';
 import { Camera, Check } from 'lucide-react';
 import type { AudioData } from '../../../types';
@@ -36,6 +38,8 @@ export interface ObservationDeckProps {
 
 /** The words of one clip through the app's transcription stream (mr-IN, code-mix), or null. */
 export async function transcribeClip(audio: AudioData, farmId: string): Promise<string | null> {
+    // with no network nothing is tried: the caller keeps the clip at once
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
     try {
         let text: string | null = null;
         const at = audio.recordedAtUtc ?? new Date().toISOString();
@@ -51,6 +55,7 @@ export async function transcribeClip(audio: AudioData, farmId: string): Promise<
 
 type Stage = 'rec' | 'think' | 'follow' | 'rev' | 'saved';
 type Said = { text: string; mode: 'voice' | 'typed' };
+type FollowSaid = { question: string; answer: string; mode: 'voice' | 'typed' | 'chip' };
 type Stamp3 = { promptVersion: string | null; promptHash: string | null; model: string | null };
 
 export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e, today, onDone, onClose, api = agriSyncClient, transcribe = transcribeClip }) => {
@@ -61,7 +66,13 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
     const [observationId] = useState(mintFisId);
     const [stage, setStage] = useState<Stage>('rec');
     const [said, setSaid] = useState<Said | null>(null);
-    const [follow, setFollow] = useState<{ question: string; answer: string } | null>(null);
+    const [follow, setFollow] = useState<FollowSaid | null>(null);
+    /** Something he said is kept only as voice; `followKept` when it is the follow-up answer. */
+    const [voiceKept, setVoiceKept] = useState(false);
+    const [followKept, setFollowKept] = useState(false);
+    /** A clip is being heard: no second answer meanwhile. */
+    const [hearing, setHearing] = useState(false);
+    const followTurn = useRef(0);
     const [reading, setReading] = useState<FisReadingType | null>(null);
     const [stamp, setStamp] = useState<Stamp3 | null>(null);
     const [outcome, setOutcome] = useState<OutcomeType | null>(null);
@@ -74,17 +85,16 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
     const after = nextDue(e, today);
     const plan = e.version;
 
-    const saveRaw = async (s: Said, followUp: { question: string; answer: string } | null) => {
+    const saveRaw = async (s: Said, followUp: FollowSaid | null) => {
         await recordObservationForSathi(getDatabase(), {
             experimentId: e.id, farmId: e.farmId, planItemId: due?.planItemId ?? null, dayNumber: day, recordedAtUtc: new Date().toISOString(),
-            said: s.text, saidMode: s.mode, outcome: null,
-            followUp: followUp ? { question: followUp.question, answer: followUp.answer, mode: 'typed' } : null, audio: null, language: lang,
+            said: s.text, saidMode: s.mode, outcome: null, followUp, audio: null, language: lang,
         });
         setPendingLine(true);
         setStage('saved');
     };
 
-    const ask = async (s: Said, followUp: { question: string; answer: string; mode: 'voice' | 'typed' | 'chip' } | null) => {
+    const ask = async (s: Said, followUp: FollowSaid | null) => {
         setStage('think');
         try {
             if (!plan) throw new Error('no plan yet');
@@ -108,13 +118,16 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
 
     const onSaidText = (text: string) => { const s = { text, mode: 'typed' as const }; setSaid(s); void ask(s, null); };
     const onSaidAudio = async (audio: AudioData) => {
+        setHearing(true);
         const text = await heard(audio);
+        setHearing(false);
         if (text === null) {
             // not heard now: keep the clip for the waiting work (never lost, never blocks)
             await recordObservationForSathi(getDatabase(), {
                 experimentId: e.id, farmId: e.farmId, planItemId: due?.planItemId ?? null, dayNumber: day, recordedAtUtc: audio.recordedAtUtc ?? new Date().toISOString(),
                 said: null, saidMode: 'voice', outcome: null, followUp: null, audio: audio.blob, language: lang,
             });
+            setVoiceKept(true);
             setPendingLine(true);
             setStage('saved');
             return;
@@ -124,11 +137,33 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
         void ask(s, null);
     };
 
-    const answerFollow = (answer: string, mode: 'voice' | 'typed' | 'chip') => {
+    const answerFollow = (answer: string, mode: FollowSaid['mode']) => {
         if (!said || !reading?.followUp) return;
-        const f = { question: reading.followUp.question, answer };
+        followTurn.current += 1;
+        const f: FollowSaid = { question: reading.followUp.question, answer, mode };
         setFollow(f);
-        void ask(said, { ...f, mode });
+        void ask(said, f);
+    };
+
+    const onFollowAudio = async (audio: AudioData) => {
+        if (!said || !reading?.followUp) return;
+        const question = reading.followUp.question;
+        const turn = ++followTurn.current;
+        setHearing(true);
+        const text = await heard(audio);
+        setHearing(false);
+        // he answered with a ready answer or by typing while this clip was being heard: that stands
+        if (followTurn.current !== turn) return;
+        if (text !== null) { answerFollow(text, 'voice'); return; }
+        // not heard: his voice answer is kept with the observation, and the question is not asked again
+        await recordObservationForSathi(getDatabase(), {
+            experimentId: e.id, farmId: e.farmId, planItemId: due?.planItemId ?? null, dayNumber: day, recordedAtUtc: new Date().toISOString(),
+            said: said.text, saidMode: said.mode, outcome: null, followUp: { question, answer: '', mode: 'voice' }, audio: null, followAudio: audio.blob, language: lang,
+        });
+        setVoiceKept(true);
+        setFollowKept(true);
+        setPendingLine(true);
+        setStage('saved');
     };
 
     const takePhoto = async () => {
@@ -163,7 +198,7 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
         await addObservation({
             observationId, experimentId: e.id, planItemId: due?.planItemId ?? null, dayNumber: day, recordedAtUtc: new Date().toISOString(),
             said: said.text, saidMode: said.mode, outcome,
-            followUp: follow ? { question: follow.question, answer: follow.answer, mode: 'typed' } : null,
+            followUp: follow,
             reading: { ...reading, followUp: null }, reviewed: true, stamp,
         });
         setStage('saved');
@@ -181,16 +216,16 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
                 <div className="mt-3">
                     {stage === 'rec' ? (
                         <div className="space-y-3">
-                            <DeckMic id="obs-said" label={W.obs.speak} sub={W.obs.speakSub} onText={onSaidText} onAudio={a => { void onSaidAudio(a); }} />
-                            <BigButton onClick={() => { void photoOnly(); }} tone="white" testId="obs-photo-only"><Camera size={18} aria-hidden="true" />{W.obs.photoOnly}</BigButton>
+                            <DeckMic id="obs-said" label={W.obs.speak} sub={W.obs.speakSub} disabled={hearing} onText={onSaidText} onAudio={a => { void onSaidAudio(a); }} />
+                            <BigButton onClick={() => { void photoOnly(); }} tone="white" disabled={hearing} testId="obs-photo-only"><Camera size={18} aria-hidden="true" />{W.obs.photoOnly}</BigButton>
                         </div>
-                    ) : said ? <Stamp label={W.obs.yourWords} text={said.text} /> : null}
+                    ) : said ? <Stamp label={W.obs.yourWords} text={said.text} /> : voiceKept ? <Stamp label={W.obs.yourWords} text={W.kept.voice} /> : null}
                 </div>
             </GlassCard>
         ),
     }];
     if (stage === 'think') cards.push({ id: 'o2', kind: 'think', node: <ThinkCard steps={W.obs.thinkSteps} done={1} /> });
-    if (reading?.followUp && (stage === 'follow' || follow)) {
+    if (reading?.followUp && (stage === 'follow' || follow || followKept)) {
         cards.push({
             id: 'of', kind: stage === 'follow' ? 'ask' : 'done',
             node: (
@@ -199,10 +234,10 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
                     <h2 className="m-0 mt-1 text-[22px] font-black leading-tight text-stone-900">{reading.followUp.question}</h2>
                     <div className="mt-3">
                         {stage === 'follow'
-                            ? <DeckMic id="obs-follow" label={W.obs.followSpeak} chips={reading.followUp.chips}
+                            ? <DeckMic id="obs-follow" label={W.obs.followSpeak} chips={reading.followUp.chips} disabled={hearing}
                                 onText={t => answerFollow(t, 'typed')} onChip={c => answerFollow(c, 'chip')}
-                                onAudio={a => { void heard(a).then(t => { if (t) answerFollow(t, 'voice'); }); }} />
-                            : follow ? <Stamp label={W.obs.yourAnswer} text={follow.answer} /> : null}
+                                onAudio={a => { void onFollowAudio(a); }} />
+                            : followKept ? <Stamp label={W.obs.yourAnswer} text={W.kept.voice} /> : follow ? <Stamp label={W.obs.yourAnswer} text={follow.answer} /> : null}
                     </div>
                 </GlassCard>
             ),
@@ -249,6 +284,7 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
                 <GlassCard testId="obs-saved" className="w-full space-y-2 text-center">
                     <h2 className="m-0 text-[24px] font-black text-stone-900">{W.obs.saved}</h2>
                     <p className="m-0 text-[14px] font-semibold text-stone-600">{W.obs.savedWhy}</p>
+                    {voiceKept && <p data-testid="obs-voice-kept" className="m-0 text-[14px] font-bold text-amber-800">{W.kept.voice}</p>}
                     {pendingLine && <p className="m-0 text-[14px] font-bold text-amber-800">{W.page.sathiPending}</p>}
                     {after && after.planItemId !== due?.planItemId && <p className="m-0 text-[14px] font-semibold text-stone-700">{W.obs.next(after.day, after.what)}</p>}
                     <BigButton onClick={onDone} testId="obs-back">{W.obs.back}</BigButton>

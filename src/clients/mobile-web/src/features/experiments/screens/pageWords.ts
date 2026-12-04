@@ -45,6 +45,20 @@ export interface PageWords {
         finish: string;
         privacy: string;
     };
+    /** Something he answered by voice that is not written down yet (register S2). */
+    kept: {
+        voice: string;
+        sayAgain: string;
+        title: string;
+        answers: string;
+        openQuestions: string;
+        closeChoose: string;
+        closeWaits: string;
+        closeSaved: string;
+        objectiveChoose: string;
+        objectiveWaits: string;
+        objectiveSaved: string;
+    };
     review: { title: string; sathiCheck: string; keep: string; notThis: string; pendingReview: string; pickOutcome: string };
     obs: {
         title: string;
@@ -173,6 +187,20 @@ const mr: PageWords = {
         finish: 'प्रयोग पूर्ण करा / थांबवा',
         privacy: 'फक्त तुमच्या शेतातल्या परवानगी असलेल्या लोकांना दिसतो. तुमच्या होकाराशिवाय बाहेर कोणालाही नाही.',
     },
+    // PROPOSED (Marathi), every line (the first is the creation deck's own; 'परत सांगा' is the prototype's)
+    kept: {
+        voice: 'तुमचा आवाज या फोनवर जपून ठेवला आहे.',
+        sayAgain: 'परत सांगा',
+        title: 'आवाज जपून ठेवला',
+        answers: 'काही उत्तरांचा आवाज या फोनवर जपून ठेवला आहे. साथी नंतर समजून घेईल.',
+        openQuestions: 'प्रश्न उघडा',
+        closeChoose: 'निष्कर्षाचा आवाज या फोनवर जपून ठेवला आहे. परिणाम निवडायचा बाकी आहे.',
+        closeWaits: 'निष्कर्षाचा आवाज या फोनवर जपून ठेवला आहे. तो लिहून झाल्यावर नोंदवला जाईल.',
+        closeSaved: 'साथी नंतर समजून घेईल. तो लिहून झाल्यावर तुमचा निष्कर्ष नोंदवला जाईल.',
+        objectiveChoose: 'नवीन उद्दिष्टाचा आवाज या फोनवर जपून ठेवला आहे. कुठे जोडायचं ते निवडायचं बाकी आहे.',
+        objectiveWaits: 'नवीन उद्दिष्टाचा आवाज या फोनवर जपून ठेवला आहे. तो लिहून झाल्यावर त्याची नोंद होईल.',
+        objectiveSaved: 'साथी नंतर समजून घेईल. तो लिहून झाल्यावर त्याची नोंद होईल.',
+    },
     review: {
         title: 'तपासायची नोंद',
         sathiCheck: 'साथीने समजून घेतलं — तपासा',
@@ -297,6 +325,19 @@ const en: PageWords = {
         scienceNote: 'Not checked against any research paper. Sathi does not suggest a dose, a method or a spray.',
         finish: 'Finish / stop the experiment',
         privacy: 'Seen only by the people allowed on your farm. Nobody outside without your yes.',
+    },
+    kept: {
+        voice: 'Your voice is kept on this phone.',
+        sayAgain: 'Say it again',
+        title: 'Voice kept',
+        answers: 'The voice of some answers is kept on this phone. Sathi will understand it later.',
+        openQuestions: 'Open the questions',
+        closeChoose: 'The voice of your conclusion is kept on this phone. The outcome is still to be chosen.',
+        closeWaits: 'The voice of your conclusion is kept on this phone. It will be recorded once it is written down.',
+        closeSaved: 'Sathi will understand it later. Your conclusion will be recorded once it is written down.',
+        objectiveChoose: 'The voice of the new objective is kept on this phone. Where to add it is still to be chosen.',
+        objectiveWaits: 'The voice of the new objective is kept on this phone. It will be recorded once it is written down.',
+        objectiveSaved: 'Sathi will understand it later. It will be recorded once it is written down.',
     },
     review: {
         title: 'To check',

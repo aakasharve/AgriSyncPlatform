@@ -37,7 +37,7 @@ const ENGLISH: Record<string, Record<string, Words>> = {
     nutrition: {
         change: w('Exactly what will you give, how much and how often?', '‘what · how much · every how many days · how (drip / spray)’', WHY_CHANGE),
         comparison: w('Which rows will get it, and which will stay as usual?', HINT_ROWS, WHY_USUAL_PART, NO_COMPARISON, NO_COMPARISON),
-        baseline: w('The difference you want to see: how much is it now?', 'Say a number, or ‘not measured yet’', WHY_BASELINE, ['Not measured yet', 'No weighing scale']),
+        baseline: w('What you want to see change: how much is it now?', 'Say a number, or ‘not measured yet’', WHY_BASELINE, ['Not measured yet', 'No weighing scale']),
         min_effect: w('How much difference would make you call it ‘useful’?', '‘ten percent more’ · ‘20 grams more’', WHY_ENOUGH, ['Even a small difference', 'More than 10%', 'Do not know']),
         stop_rule: w('If no difference shows, or the leaves get worse, what will you do?', HINT_ONE, WHY_STOP),
         other_changes: w('Any other change in water, fertiliser or spraying in this period?', 'Yes / No', WHY_OTHER, YES_NO),
@@ -119,6 +119,23 @@ function english(type: string, mr: FisQuestionType): FisQuestionType | null {
 export function bankQuestions(type: string, language: Language): FisQuestionType[] {
     const list = marathi(type);
     return language === 'en' ? list.map(q => english(type, q) ?? q) : list;
+}
+
+/**
+ * A ready answer (chip) of a BANK question as it reads in `language`, whichever language he tapped it in. Only what is SHOWN: the stored answer
+ * is never changed. Anything that is not a bank question's ready answer (his own words, a question Sathi wrote) comes back as it is.
+ */
+export function chipIn(question: Pick<FisQuestionType, 'key' | 'text'> | null | undefined, text: string, language: Language): string {
+    if (!question) return text;
+    for (const type of Object.keys(ENGLISH)) {
+        const mr = marathi(type).find(b => b.key === question.key);
+        const en = mr ? english(type, mr) : null;
+        if (!mr || !en || (question.text !== mr.text && question.text !== en.text)) continue;
+        const [from, to] = language === 'en' ? [mr, en] : [en, mr];
+        const at = from.chips.indexOf(text);
+        if (at >= 0 && to.chips[at]) return to.chips[at];
+    }
+    return text;
 }
 
 /** These questions with every BANK question among them in `language`; `type` is looked at first. Any other question comes back untouched. */

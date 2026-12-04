@@ -33,6 +33,8 @@ export interface CreationDeckSlotProps {
     onBack: () => void;
     /** Opens this unfinished deck again instead of the plot's latest. */
     resumeId?: string;
+    /** The name of the one using the phone, for the technical sheet; null when unknown. */
+    authorName?: string | null;
 }
 
 export interface ObservationDeckSlotProps {
@@ -185,7 +187,7 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
         case 'create':
             body = CreationDeck
                 ? <CreationDeck key={view.resume?.id ?? view.plotId} farmId={farmId} plotId={view.plotId} cropCycleId={view.cropCycleId} resumeId={view.resume?.id}
-                    onDone={openPage} onOpenExisting={openPage} onBack={() => leaveDeck(view.resume)} />
+                    onDone={openPage} onOpenExisting={openPage} onBack={() => leaveDeck(view.resume)} authorName={nameOf?.(meUserId) ?? null} />
                 : <div className="px-4"><PageBar title={W.place.title} onBack={() => setView({ k: 'pick' })} backLabel={backLabel} /></div>;
             break;
         case 'page': {
