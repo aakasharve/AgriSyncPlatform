@@ -6,11 +6,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
-const { applyAdjustment, markAsDuplicate } = vi.hoisted(() => ({ applyAdjustment: vi.fn(), markAsDuplicate: vi.fn() }));
-vi.mock('../../financeCommandService', () => ({ financeCommandService: { applyAdjustment, markAsDuplicate } }));
+const { applyAdjustment } = vi.hoisted(() => ({ applyAdjustment: vi.fn() }));
+vi.mock('../../financeCommandService', () => ({ financeCommandService: { applyAdjustment } }));
+// The "same purchase" flow behind "दुहेरी नोंद" is proven on the real phone store in `questions/__tests__/reviewFixesUi`;
+// here only what the drawer hands to it.
+vi.mock('../../questions/MarkDoubleButton', () => ({
+    MarkDoubleButton: ({ entryId }: { entryId: string }) => <button type="button" data-testid="mark-double" data-entry={entryId}>दुहेरी नोंद म्हणून काढा</button>,
+}));
 vi.mock('../../financeSelectors', () => ({
     financeSelectors: {
-        getBreakdown: () => ({
+        peekBreakdown: () => ({
             totals: { totalExpense: 1250, totalIncome: 0, unverifiedTotal: 1250 },
             lines: [{
                 id: 'm1', category: 'Input', sourceType: 'Procurement', vendorName: 'कृषी सेवा केंद्र',
@@ -54,27 +59,15 @@ describe('the money drawer', () => {
     });
 });
 
-describe('marking an entry as a duplicate', () => {
-    beforeEach(() => { cleanup(); markAsDuplicate.mockReset(); });
+describe('marking an entry as a duplicate (plr-d10 G-MONEY review fix B001)', () => {
+    beforeEach(() => { cleanup(); applyAdjustment.mockReset(); });
 
-    it('asks first: one tap writes nothing, "हो, काढा" writes the ₹ 0 correction once', () => {
+    it('the drawer writes nothing of its own: it hands the opened entry to the "same purchase" flow', () => {
         render(<MoneyLensDrawer isOpen onClose={() => {}} />);
         fireEvent.click(screen.getByText('दुरुस्त करा'));
-        fireEvent.click(screen.getByText('दुहेरी नोंद म्हणून काढा'));
-        expect(markAsDuplicate).not.toHaveBeenCalled();
-        expect(screen.getByTestId('duplicate-confirm')).toHaveTextContent('₹ 0');
-
-        fireEvent.click(screen.getByText('हो, काढा'));
-        expect(markAsDuplicate).toHaveBeenCalledTimes(1);
-        expect(markAsDuplicate).toHaveBeenCalledWith('m1', 'owner');
-    });
-
-    it('"नको" writes nothing', () => {
-        render(<MoneyLensDrawer isOpen onClose={() => {}} />);
-        fireEvent.click(screen.getByText('दुरुस्त करा'));
-        fireEvent.click(screen.getByText('दुहेरी नोंद म्हणून काढा'));
-        fireEvent.click(screen.getByText('नको'));
-        expect(markAsDuplicate).not.toHaveBeenCalled();
+        expect(screen.getByTestId('mark-double')).toHaveAttribute('data-entry', 'm1');
+        fireEvent.click(screen.getByTestId('mark-double'));
+        expect(applyAdjustment).not.toHaveBeenCalled();
         expect(screen.queryByTestId('duplicate-confirm')).toBeNull();
     });
 });

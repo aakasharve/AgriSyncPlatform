@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AppRoute } from '../../types';
 import { financeSelectors } from './financeSelectors';
+import { useMoneyCache } from './useMoneyCache';
 import { moneyDayKey } from './moneyDay';
 import { FinanceManagerNav } from './components/FinanceManagerNav';
 import { MoneyChip } from './components/MoneyChip';
@@ -27,8 +28,11 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate }) => 
     const [isDetailView, setIsDetailView] = useState(false);
     const { retryUpload: _retryUpload } = useAttachmentRetry();
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: route/drawer/refreshKey are recompute triggers for the module-level financeSelectors store; the selector itself is pure-of-deps.
-    const events = useMemo(() => financeSelectors.getEffectiveMoneyEvents(), [currentRoute, drawerFilter, refreshKey]);
+    // spec: plr-d10 lane G-MONEY - one full read per opening / route, then follow what the cache announces; while drawing
+    // the cache is only looked at (`peek…`), or it would announce, redraw and read again for ever.
+    const moneyVersion = useMoneyCache(true, currentRoute);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: route/drawer/refreshKey/moneyVersion are recompute triggers for the module-level financeSelectors store; the selector itself is pure-of-deps.
+    const events = useMemo(() => financeSelectors.peekEffectiveMoneyEvents(), [currentRoute, drawerFilter, refreshKey, moneyVersion]);
 
     const totalIncome = events.filter(e => e.type === 'Income').reduce((sum, e) => sum + e.effectiveAmount, 0);
     const totalExpense = events.filter(e => e.type === 'Expense').reduce((sum, e) => sum + e.effectiveAmount, 0);
@@ -49,21 +53,6 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate }) => 
         });
         return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]));
     }, [filteredEvents]);
-
-    useEffect(() => {
-        if (typeof window === 'undefined') {
-            return;
-        }
-
-        const handleFinanceCacheUpdated = () => {
-            setRefreshKey(previous => previous + 1);
-        };
-
-        window.addEventListener('agrisync:finance-cache-updated', handleFinanceCacheUpdated);
-        return () => {
-            window.removeEventListener('agrisync:finance-cache-updated', handleFinanceCacheUpdated);
-        };
-    }, []);
 
     useEffect(() => {
         let cancelled = false;

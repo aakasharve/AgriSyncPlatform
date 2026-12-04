@@ -542,6 +542,42 @@ export async function resolveMoneyDependency(
 }
 
 /**
+ * spec: plr-d10 lane G-MONEY review fix B006 — the expenses a split (`allocate_global_expense`) or a "same purchase"
+ * answer (`correct_cost_entry` naming the entry it repeats) speaks of. Each must be on the server first.
+ */
+function expensesSpokenOf(mutationType: string, payload: unknown): string[] {
+    const own = readStringField(payload, 'costEntryId');
+    if (!own) return [];
+    if (mutationType === SyncMutationName.AllocateGlobalExpense) return [own];
+    const repeated = readStringField(payload, 'duplicateOfCostEntryId');
+    return mutationType === SyncMutationName.CorrectCostEntry && repeated ? [own, repeated] : [];
+}
+
+/**
+ * Is one of those expenses still on its way from THIS phone, or never going? Keyed by the derivable
+ * `add_cost_entry:{costEntryId}`. No row here, or an applied one: not a wait.
+ */
+export async function resolveExpenseDependency(
+    deviceId: string,
+    mutationType: string,
+    payload: unknown,
+): Promise<DependencyVerdict> {
+    let waiting: DependencyVerdict | null = null;
+    for (const id of expensesSpokenOf(mutationType, payload)) {
+        const clientRequestId = `${SyncMutationName.AddCostEntry}:${id}`;
+        const row = await findQueuedRow(deviceId, clientRequestId);
+        if (!row) continue;
+        const disposition = classifyParentStatus(row.status, row.retryCount);
+        const verdict: DependencyVerdict = {
+            disposition, parentKind: 'money entry', parentId: id, parentClientRequestId: clientRequestId, parentStatus: row.status,
+        };
+        if (disposition === 'PARENT_UNRECOVERABLE') return verdict;
+        if (disposition === 'PARENT_IN_PROGRESS') waiting ??= verdict;
+    }
+    return waiting ?? { disposition: 'NOT_A_DEPENDENCY' };
+}
+
+/**
  * May a log be queued against this phone-made plot right now? Only while BOTH
  * rows queued for it are on this device and can still reach the server.
  *
@@ -658,7 +694,7 @@ export function describeDependencyRejection(verdict: DependencyVerdict): string 
         : 'it is not in this device\'s queue at all';
 
     const code = verdict.parentKind === 'schedule' ? DEPENDENCY_SCHEDULE_UNRESOLVED_CODE
-        : verdict.parentKind && verdict.parentKind !== 'experiment observation' ? DEPENDENCY_PLOT_UNRESOLVED_CODE : DEPENDENCY_PARENT_UNRESOLVED_CODE;
+        : verdict.parentKind === 'plot' || verdict.parentKind === 'crop cycle' ? DEPENDENCY_PLOT_UNRESOLVED_CODE : DEPENDENCY_PARENT_UNRESOLVED_CODE;
     return `${code}: the server has no ${parentNamed(verdict)}, and ${parentState}. `
         + `This record cannot be sent until that ${verdict.parentKind ?? 'log'} reaches the server.`;
 }

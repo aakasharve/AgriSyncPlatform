@@ -139,6 +139,12 @@ export interface FinanceFilters {
 export interface EffectiveMoneyEvent extends MoneyEvent {
     effectiveAmount: number;
     adjustments: MoneyAdjustment[];
+    /**
+     * spec: plr-d10 lane G-MONEY (D-39) - set only on a PLOT-filtered read: this line is the plot's part of one
+     * expense split over several plots (`amount` / `effectiveAmount` are the part). Correcting this line would set the
+     * WHOLE expense to the part, so a screen offers no correction on it.
+     */
+    sharedPart?: { wholeAmount: number };
 }
 
 export interface MoneySourcePayload {

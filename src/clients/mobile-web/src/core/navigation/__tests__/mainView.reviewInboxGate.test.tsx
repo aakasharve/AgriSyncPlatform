@@ -18,7 +18,7 @@
 // auto-approves the owner's own log) genuinely reaches zero for a solo
 // farmer — those three were ALREADY correct. The Running Cost site gated on
 // a DIFFERENT signal, costSnapshot.unverifiedToday — sourced from
-// useAppRouterDerivations.ts's financeSelectors.getBreakdown, whose
+// useAppRouterDerivations.ts's financeSelectors.peekBreakdown, whose
 // trustStatus is 'Unverified' unless a cost entry has been manually
 // CORRECTED (financeService.ts, `entry.isCorrected ? 'Adjusted' :
 // 'Unverified'`) — nothing to do with log/operator verification. So for an

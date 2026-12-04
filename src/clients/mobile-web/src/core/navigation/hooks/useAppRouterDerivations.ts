@@ -164,8 +164,9 @@ export function useAppRouterDerivations({
             toDate: todayDateKey,
         });
         const cropSoFar = financeSelectors.getTotalCost(baseFinanceFilters);
+        // spec: plr-d10 lane G-MONEY - the same cache the totals above have just asked for (`getTotalCost` starts the read).
         const unverifiedToday = financeSelectors
-            .getBreakdown({
+            .peekBreakdown({
                 ...baseFinanceFilters,
                 fromDate: todayDateKey,
                 toDate: todayDateKey,

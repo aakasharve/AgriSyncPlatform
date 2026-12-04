@@ -9,7 +9,8 @@ const { getTotalCost } = vi.hoisted(() => ({ getTotalCost: vi.fn() }));
 vi.mock('../../../../features/finance/financeSelectors', () => ({
     financeSelectors: {
         getTotalCost,
-        getBreakdown: () => ({ lines: [] }),
+        // spec: plr-d10 lane G-MONEY - the selector's real name; the hook must ask for no other.
+        peekBreakdown: () => ({ lines: [] }),
     },
 }));
 

@@ -202,6 +202,11 @@ const PERMANENT_REJECTION_CODES: readonly string[] = [
     // words (features/profile/farmSetup/farmSetupWords.ts), never re-sent. `ShramSafal.FarmSetup.Conflict` (another phone changed it first) is permanent
     // already through its tail CONFLICT; `ShramSafal.PlotNotFound` for a plot's water queued right after its plot WAITS (MutationDependency.plotParentsOf).
     'FarmSetupInvalid',
+    // spec: plr-d10 lane G-MONEY (D-39) review fix B006 - the two refusals of a split (`allocate_global_expense`): another
+    // split of the expense already stands (an identical repeat still succeeds), or a plot outside the record was named. The
+    // same bytes get the same answer: parked with their words (ConflictResolutionService.hintFor), never re-sent.
+    'SplitAlreadyStands',
+    'SplitPlotNotInRecord',
 ];
 
 const PERMANENT_SET = new Set(

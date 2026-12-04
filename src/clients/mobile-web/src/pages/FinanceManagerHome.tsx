@@ -12,6 +12,9 @@
  *
  * Pilot lane RATE (founder 27 Nov, answer 7) - under the figures, apart from them: the "अंदाजे" machine cost of the open farm's records that
  * state no machine cost, from the rates he typed in the दरपत्रक (`MachineEstimateCard`). It is never added to any figure on this page.
+ *
+ * spec: plr-d10 lane G-MONEY (D-39, D-18) - under the figures: the several-plot expenses still not split and the entries
+ * that may be one purchase (`MoneyQuestionsCard`; nothing when there are none, or for a seat that may not see money).
  */
 import React, { useMemo } from 'react';
 import { BarChart3, BookOpen, CheckCircle2, ClipboardCheck, RefreshCw, Tags, TriangleAlert, TrendingUp } from 'lucide-react';
@@ -22,6 +25,7 @@ import type { FinancePipelineBucket } from '../features/finance/finance.types';
 import { MoneyPage } from '../features/finance/components/MoneyPage';
 import { MonthlyCostPdfButton } from '../features/finance/components/MonthlyCostPdfButton';
 import { PlotsOnlyNote } from '../features/relationships/PlotsOnlyNote';
+import { MoneyQuestionsCard } from '../features/finance/questions/MoneyQuestionsCard';
 import { BUCKET_LABEL, FINANCE_TITLE, rupees } from '../features/finance/moneyLabels';
 import { Chip, GlassCard, IconDot, RowLink, SectionHead, Tap, type Tone } from '../shared/components/ui/placeUi';
 
@@ -32,6 +36,8 @@ interface FinanceManagerHomeProps {
     /** lane RATE - the farm open now and its records, for the "अंदाजे" machine cost (absent: no card). */
     farmId?: string | null;
     logs?: readonly DailyLog[];
+    /** A person's name as the farm holds it (who recorded a split). */
+    nameOf?: (userId: string) => string | undefined;
 }
 
 const BUCKET_LOOK: Record<FinancePipelineBucket['key'], { tone: Tone; icon: React.ReactNode }> = {
@@ -41,7 +47,7 @@ const BUCKET_LOOK: Record<FinancePipelineBucket['key'], { tone: Tone; icon: Reac
     Adjusted: { tone: 'violet', icon: <TrendingUp size={20} aria-hidden="true" /> },
 };
 
-const FinanceManagerHome: React.FC<FinanceManagerHomeProps> = ({ currentRoute, onNavigate, onBack, farmId, logs }) => {
+const FinanceManagerHome: React.FC<FinanceManagerHomeProps> = ({ currentRoute, onNavigate, onBack, farmId, logs, nameOf }) => {
     // `currentRoute` is a re-read trigger: the selectors read a mutable store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const buckets = useMemo(() => financeSelectors.getPipelineBuckets(), [currentRoute]);
@@ -94,6 +100,8 @@ const FinanceManagerHome: React.FC<FinanceManagerHomeProps> = ({ currentRoute, o
                     अजून एकही नोंद नाही. खर्च किंवा जमा सांगितल्यावर इथे दिसेल.
                 </p>
             )}
+
+            <MoneyQuestionsCard nameOf={nameOf} />
 
             {farmId && logs && <MachineEstimateCard farmId={farmId} logs={logs} />}
 

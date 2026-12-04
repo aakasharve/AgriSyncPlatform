@@ -256,6 +256,24 @@ export class ConflictResolutionService {
         if (errorCode === COST_ENTRY_ID_CONFLICT_CODE) {
             return 'हीच खर्चाची नोंद दुसऱ्या शेतावर किंवा दुसऱ्या व्यक्तीच्या नावाने आधीच आहे. ती पुन्हा पाठवली जाणार नाही — श्रम सफलच्या नंबरला कॉल करा.';
         }
+        // spec: plr-d10 lane G-MONEY review fix B006 (founder D-39) - the two refusals of a split, in words. PROPOSED (Marathi / English)
+        if (mutationType === SyncMutationName.AllocateGlobalExpense && errorCode && /(^|\.)SplitAlreadyStands$/.test(errorCode)) {
+            return lang === 'en'
+                ? 'This expense is already split, so this new split was not taken.'
+                : 'या खर्चाची वाटणी आधीच झाली आहे, म्हणून ही नवी वाटणी घेतली नाही.';
+        }
+        if (mutationType === SyncMutationName.AllocateGlobalExpense && errorCode && /(^|\.)SplitPlotNotInRecord$/.test(errorCode)) {
+            return lang === 'en'
+                ? 'The split named a plot that is not in this record, so the server did not take it.'
+                : 'वाटणीत या नोंदीत नसलेला प्लॉट होता, म्हणून सर्व्हरने ती घेतली नाही.';
+        }
+        // The same lane: a split, or a correction naming a second entry, whose expense never reached the server. PROPOSED (Marathi / English)
+        if ((mutationType === SyncMutationName.AllocateGlobalExpense || mutationType === SyncMutationName.CorrectCostEntry)
+            && reason?.toUpperCase().includes(DEPENDENCY_PARENT_UNRESOLVED_CODE)) {
+            return lang === 'en'
+                ? 'The expense this split or correction belongs to did not reach the server. Check that expense first.'
+                : 'ही वाटणी किंवा दुरुस्ती ज्या खर्चाची आहे तो खर्च सर्व्हरवर पोहोचला नाही. आधी तो खर्च तपासा.';
+        }
         // spec: plr-d10 lane L8b-2 (Review Focus 1) - two phones chose the same plot's schedule offline. Lane L8b-3 (3 + 1): a DIFFERENT
         // schedule is now kept as well (up to 3 outside), so this answer means the SAME schedule is already followed on the plot.
         // PROPOSED (Marathi)

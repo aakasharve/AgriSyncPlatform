@@ -15,7 +15,7 @@ import { EVENTS } from './financeFixtures';
 const h = vi.hoisted(() => ({ events: [] as unknown[] }));
 
 vi.mock('../../features/finance/financeSelectors', () => ({
-    financeSelectors: { getEffectiveMoneyEvents: () => h.events },
+    financeSelectors: { peekEffectiveMoneyEvents: () => h.events },
 }));
 vi.mock('../../features/finance/financeCommandService', () => ({ financeCommandService: { applyAdjustment: vi.fn() } }));
 vi.mock('../../features/finance/components/MoneyLensDrawer', () => ({

@@ -14,11 +14,16 @@
  * spec: pre-launch-repair L2a (D-19) — each entry says where it stands: on this phone, on the server, or
  * needs you (`MoneyStateChip`, from the sync evidence the app already keeps — never "on the server" before
  * the server acknowledged it).
+ *
+ * spec: plr-d10 lane G-MONEY (D-39, D-18, D-19, D-41) — a row also says where a several-plot split stands, offers
+ * to compare a possible repeat, and opens or takes its bill (`features/finance/questions`; nothing of it for a seat
+ * that may not see the farm's money).
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CircleHelp, Pencil, TrendingDown, TrendingUp } from 'lucide-react';
 import { AppRoute } from '../types';
 import { financeSelectors } from '../features/finance/financeSelectors';
+import { useMoneyCache } from '../features/finance/useMoneyCache';
 import { MoneyChip } from '../features/finance/components/MoneyChip';
 import { MoneyLensDrawer } from '../features/finance/components/MoneyLensDrawer';
 import { FinanceFilters } from '../features/finance/finance.types';
@@ -35,6 +40,8 @@ import { AudienceLockChip } from '../features/recordAudience/AudienceRow';
 import { RuleNotCountedNote } from '../features/recordAudience/RuleNotCountedNote';
 import { PlotsOnlyNote } from '../features/relationships/PlotsOnlyNote';
 import { useMoneyAudiences } from '../features/recordAudience/useMoneyAudiences';
+import { EntryPlotChip, EntryQuestionActions } from '../features/finance/questions/LedgerMarks';
+import { MoneyQuestionsProvider } from '../features/finance/questions/MoneyQuestions';
 
 interface LedgerPageProps {
     currentRoute: AppRoute;
@@ -47,6 +54,8 @@ interface LedgerPageProps {
     isPrimaryHolder?: boolean;
     /** His server id (never offered as a choice; his own entries keep their maker label). */
     selfUserId?: string | null;
+    /** A person's name as the farm holds it (who recorded a split). */
+    nameOf?: (userId: string) => string | undefined;
 }
 
 type LedgerFilter = 'All' | 'Income' | 'Expense' | 'LabourPayouts';
@@ -57,7 +66,7 @@ const VIEWS: readonly (readonly [ViewMode, string])[] = [['short', 'थोडक
 
 const STATE_TONE: Record<ReturnType<typeof entryState>, Tone> = { Captured: 'blue', NeedsReview: 'amber', Approved: 'green', Adjusted: 'violet' };
 
-const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBack, isPrimaryHolder = false, selfUserId = null }) => {
+const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBack, isPrimaryHolder = false, selfUserId = null, nameOf }) => {
     const audiences = useMoneyAudiences(isPrimaryHolder);
     const [drawerFilter, setDrawerFilter] = useState<FinanceFilters | null>(null);
     const [refreshKey, setRefreshKey] = useState(0);
@@ -66,10 +75,14 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBac
     const [view, setView] = useState<ViewMode>('short');
     const isDetailView = view === 'full';
 
-    // `currentRoute`, `drawerFilter` and `refreshKey` are re-read triggers: the selector reads a mutable store
-    // (closing the drawer may have added a correction; the cache event bumps `refreshKey`).
+    // One full read of the phone for this opening / route (the drawer reads once for its own opening); `moneyVersion`
+    // grows when the cache announces new data. While drawing, the cache is only looked at (`peek…`): a refreshing read
+    // here would announce, redraw and read again for ever.
+    const moneyVersion = useMoneyCache(true, currentRoute);
+    // `currentRoute`, `drawerFilter`, `refreshKey` and `moneyVersion` are re-read triggers: the selector reads a mutable
+    // store (closing the drawer or the correction sheet may have added a correction).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const events = useMemo(() => financeSelectors.getEffectiveMoneyEvents(), [currentRoute, drawerFilter, refreshKey]);
+    const events = useMemo(() => financeSelectors.peekEffectiveMoneyEvents(), [currentRoute, drawerFilter, refreshKey, moneyVersion]);
 
     const totalIncome = events.filter(e => e.type === 'Income').reduce((sum, e) => sum + e.effectiveAmount, 0);
     const totalExpense = events.filter(e => e.type === 'Expense').reduce((sum, e) => sum + e.effectiveAmount, 0);
@@ -92,27 +105,13 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBac
         return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]));
     }, [filteredEvents]);
 
-    useEffect(() => {
-        if (typeof window === 'undefined') {
-            return;
-        }
-
-        const handleFinanceCacheUpdated = () => {
-            setRefreshKey(previous => previous + 1);
-        };
-
-        window.addEventListener('agrisync:finance-cache-updated', handleFinanceCacheUpdated);
-        return () => {
-            window.removeEventListener('agrisync:finance-cache-updated', handleFinanceCacheUpdated);
-        };
-    }, []);
-
     const reportFarmId = events[0]?.farmId;
     // Fix pass 1 (L5) — W4 speaks for the farm(s) whose money this book shows (an empty book: every farm it could show),
     // and not under the labour-payout filter: a job-card payout's audience is never narrowed.
     const shownFarmIds = useMemo(() => [...new Set(events.map(e => e.farmId).filter((id): id is string => !!id))], [events]);
 
     return (
+        <MoneyQuestionsProvider nameOf={nameOf}>
         <MoneyPage title={FINANCE_TITLE['finance-ledger']} testId="fin-ledger" currentRoute={currentRoute} onNavigate={onNavigate} onBack={onBack}>
             <p className="m-0 px-1 text-[14px] font-semibold leading-snug text-stone-700">शेताचा प्रत्येक रुपया इथे — बाकी सगळे आकडे इथूनच येतात.</p>
 
@@ -176,7 +175,7 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBac
                                         <MoneyStateChip claim={evidence ? entryClaim(evidence, item.id) : null} testId={`ledger-state-${item.id}`} />
                                         <AudienceLockChip audience={audiences.get(item.id)?.audience} madeBySomeoneElse={item.createdByUserId !== selfUserId} testId={`ledger-audience-${item.id}`} />
                                         {item.type === 'Unknown' && <Chip tone="stone">जमा की खर्च — नोंद नाही</Chip>}
-                                        {!item.plotId && item.type === 'Expense' && <Chip tone="blue">प्लॉटवर वाटलेला नाही</Chip>}
+                                        {!item.plotId && item.type === 'Expense' && <EntryPlotChip entryId={item.id} fallback={<Chip tone="blue">प्लॉटवर वाटलेला नाही</Chip>} />}
                                         {item.jobCardId && (
                                             <Tap onClick={() => onNavigate('jobs')} data-testid={`ledger-job-${item.id}`}
                                                 className="min-h-[36px] rounded-full bg-white px-3 text-[13px] font-extrabold text-emerald-800 ring-1 ring-emerald-300">
@@ -190,6 +189,7 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBac
                                             </Tap>
                                         )}
                                     </div>
+                                    <EntryQuestionActions entryId={item.id} detail={isDetailView} />
                                 </GlassCard>
                             );
                         })}
@@ -229,6 +229,7 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBac
                 />
             )}
         </MoneyPage>
+        </MoneyQuestionsProvider>
     );
 };
 

@@ -47,6 +47,9 @@ import { useHomeAttendanceDoor } from '../../features/labour/useHomeAttendanceDo
 import { SpeakHost, type CorrectionSaveDeps } from '../speak/SpeakHost';
 import { queueSavedEntryMove } from '../../features/logs/components/correction/correctionCapabilities';
 import { openCorrection } from '../speak/speakStore';
+// Lane G-MONEY (founder D-39, D-18) - the money questions put once after a save: a possible repeat, a several-plot split.
+import { MoneyQuestionsHost } from '../../features/finance/questions/MoneyQuestionsHost';
+import { moneyQuestionsMustWait } from '../../features/finance/questions/questionWait';
 // Lane L8c-3 (founder D-24d) - the question after the recording made for a task: which plots, and is any left.
 import { TaskDoneHost } from '../../features/plannedWork/components/TaskDoneSheet';
 import { taskReferenceHolds, type CompletingTask } from '../../features/plannedWork/doneFlow/completingTask';
@@ -480,6 +483,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
                 {renderGlobalSheets(ctx)}
                 <SpeakHost ctx={ctx} save={correctionSave} />
                 <TaskDoneHost ctx={ctx} />
+                <MoneyQuestionsHost busy={moneyQuestionsMustWait(ctx)} nameOf={id => ctx.operatorNameById.get(id)} />
             </div>
         </React.Suspense>
     );

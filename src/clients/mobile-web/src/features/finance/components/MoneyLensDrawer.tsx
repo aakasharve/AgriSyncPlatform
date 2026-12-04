@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FinanceFilters, EffectiveMoneyEvent } from '../finance.types';
 import { financeSelectors } from '../financeSelectors';
 import { financeCommandService } from '../financeCommandService';
+import { useMoneyCache } from '../useMoneyCache';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { SANS } from '../../../shared/components/ui/placeUi';
 import { BUCKET_LABEL, SOURCE_LABEL, categoryLabel, entryState, formatMoneyDate, rupees } from '../moneyLabels';
@@ -12,11 +13,16 @@ import { scopeForFarm } from '../../../infrastructure/storage/accessScopeStore';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import { useOptionalAuth } from '../../../app/providers/AuthProvider';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { MarkDoubleButton } from '../questions/MarkDoubleButton';
+import { PlotSplitNotice } from '../questions/PlotSplitNotice';
+import { QUESTION_WORDS, amountIn, fontFor } from '../questions/questionWords';
 
 // spec: plr-d10-redesign-real-integration-2026-10-25 (I8) — the money drawer behind a tapped amount, in
 // Marathi with the पैसे व हिशोब words (`moneyLabels.ts`). Same reads and the same two writes as before.
 // Lane BILL-1 (founder D-12) — each bill opened here carries its मंजूर line: the stamp for whoever sees the bill, and
 // "मंजूर करा" for a reviewer (the server's rule) on a bill no stamp covers at its version.
+// Lane G-MONEY (founder D-39) — a plot's drawer says when an expense naming the plot is not split yet; a line that is the
+// plot's part of a confirmed split says so with the whole, and carries no correction or approval (those act on the whole).
 
 interface MoneyLensDrawerProps {
     isOpen: boolean;
@@ -42,11 +48,9 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     const [selected, setSelected] = useState<EffectiveMoneyEvent | null>(null);
     const [amount, setAmount] = useState<string>('');
     const [note, setNote] = useState('');
-    // One tap used to write a ₹ 0 correction to the server under a bare noun ("दुहेरी नोंद"); now it asks first.
-    const [confirmDuplicate, setConfirmDuplicate] = useState(false);
 
-    const breakdown = financeSelectors.getBreakdown(filters);
-
+    // One full read of the phone for each opening, then what the cache announces. A closed drawer reads nothing.
+    useMoneyCache(isOpen);
     useBackDismiss(isOpen, onClose);
     const farmContext = useOptionalFarmContext();
     const auth = useOptionalAuth();
@@ -54,6 +58,7 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     const [outbox, refreshOutbox] = useBillApprovalOutbox(isOpen);
     const storedScopes = useStoredAccessScopes();
     if (!isOpen) return null;
+    const breakdown = financeSelectors.peekBreakdown(filters);
     // fix round 1 (review L4) — and, for a chosen-plots seat, only bills on his plots (the server's write rule).
     // founder C3 = C (2026-11-23) — and never his own bill unless he is the owner: who he is, from the signed-in person.
     const myUserId = farmContext?.meContext?.me?.userId ?? auth?.session?.userId ?? null;
@@ -66,7 +71,6 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
         setSelected(line);
         setAmount(String(Math.round(line.effectiveAmount)));
         setNote(line.notes || '');
-        setConfirmDuplicate(false);
     };
 
     const handleApplyFix = () => {
@@ -113,6 +117,12 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                     </div>
                 </div>
 
+                {filters?.plotId && filters.type !== 'Income' && !filters.sourceId && (
+                    <div className="mb-3 empty:hidden">
+                        <PlotSplitNotice plotIds={[filters.plotId]} fromDate={filters.fromDate} toDate={filters.toDate} />
+                    </div>
+                )}
+
                 <div className="space-y-2">
                     {breakdown.lines.map(line => (
                         <div key={line.id} className="rounded-xl border border-slate-200 p-3">
@@ -129,7 +139,7 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                                 <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${TRUST_TONE[line.trustStatus] || 'bg-slate-50 text-slate-700 border-slate-200'}`}>
                                     {BUCKET_LABEL[entryState(line)]}
                                 </span>
-                                {canAdjust && (
+                                {canAdjust && !line.sharedPart && (
                                     <button
                                         onClick={() => openFix(line)}
                                         className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-bold text-white"
@@ -138,14 +148,20 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                                     </button>
                                 )}
                             </div>
-                            <BillApprovalLine
-                                bill={line}
-                                mayApprove={seatOn(line) === 'may'}
-                                ownBill={seatOn(line) === 'ownBill'}
-                                outbox={outbox}
-                                language={language}
-                                onQueued={refreshOutbox}
-                            />
+                            {line.sharedPart ? (
+                                <p className="m-0 mt-2 text-xs font-bold text-slate-600" data-testid={`lens-part-${line.id}`} lang={language} style={{ fontFamily: fontFor(language) }}>
+                                    {QUESTION_WORDS[language].partOf(amountIn(line.sharedPart.wholeAmount, language))}
+                                </p>
+                            ) : (
+                                <BillApprovalLine
+                                    bill={line}
+                                    mayApprove={seatOn(line) === 'may'}
+                                    ownBill={seatOn(line) === 'ownBill'}
+                                    outbox={outbox}
+                                    language={language}
+                                    onQueued={refreshOutbox}
+                                />
+                            )}
                         </div>
                     ))}
                     {breakdown.lines.length === 0 && (
@@ -177,36 +193,12 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                             <button onClick={handleApplyFix} disabled={amount.trim() === ''} className="rounded-lg bg-blue-700 px-3 py-1 text-xs font-bold text-white disabled:opacity-50">
                                 दुरुस्ती जतन करा
                             </button>
-                            <button
-                                onClick={() => setConfirmDuplicate(true)}
-                                className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white"
-                            >
-                                दुहेरी नोंद म्हणून काढा
-                            </button>
+                            {/* Review fix B001 — a double is removed only by naming the entry it repeats. */}
+                            <MarkDoubleButton entryId={selected.id} />
                             <button onClick={() => setSelected(null)} className="rounded-lg bg-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
                                 रद्द करा
                             </button>
                         </div>
-                        {confirmDuplicate && (
-                            <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2" data-testid="duplicate-confirm">
-                                <p className="text-xs font-bold text-amber-900">ही नोंद ₹ 0 होईल (दुहेरी म्हणून). नक्की?</p>
-                                <div className="mt-2 flex gap-2">
-                                    <button
-                                        onClick={() => {
-                                            financeCommandService.markAsDuplicate(selected.id, currentUserId);
-                                            setConfirmDuplicate(false);
-                                            setSelected(null);
-                                        }}
-                                        className="rounded-lg bg-amber-700 px-3 py-1 text-xs font-bold text-white"
-                                    >
-                                        हो, काढा
-                                    </button>
-                                    <button onClick={() => setConfirmDuplicate(false)} className="rounded-lg bg-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
-                                        नको
-                                    </button>
-                                </div>
-                            </div>
-                        )}
                     </div>
                 )}
             </div>

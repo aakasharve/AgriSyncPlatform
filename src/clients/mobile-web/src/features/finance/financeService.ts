@@ -10,6 +10,7 @@ import { idGenerator } from '../../core/domain/services/IdGenerator';
 import { systemClock } from '../../core/domain/services/Clock';
 import { getDatabase } from '../../infrastructure/storage/DexieDatabase';
 import { moneyDayKey } from './moneyDay';
+import { splitsFromDayLedgers, type ConfirmedSplit } from './confirmedSplits';
 import {
     MoneyAdjustment,
     MoneyApproval,
@@ -96,6 +97,8 @@ interface FinanceCacheState {
     events: MoneyEvent[];
     adjustments: MoneyAdjustment[];
     priceBook: PriceBookItem[];
+    /** spec: plr-d10 lane G-MONEY (D-39) - the server's splits of an expense over plots (pulled day ledgers). */
+    splits: ConfirmedSplit[];
 }
 
 type FinanceSyncPayload = {
@@ -110,9 +113,21 @@ const cache: FinanceCacheState = {
     events: [],
     adjustments: [],
     priceBook: [],
+    splits: [],
 };
 
 // ── Dexie hydration helpers (read-only transforms) ─────────────────────
+
+/** The pulled day ledgers as splits; `null` when they cannot be read (what the cache holds is then kept). */
+async function readDayLedgerSplits(db: ReturnType<typeof getDatabase>): Promise<ConfirmedSplit[] | null> {
+    try {
+        const rows = await db.dayLedgers?.toArray();
+        return rows ? splitsFromDayLedgers(rows.map(row => row.payload)) : null;
+    } catch (error) {
+        console.warn('[financeService] could not read the expense splits on this phone', error);
+        return null;
+    }
+}
 
 function asArray<T>(value: unknown): T[] {
     return Array.isArray(value) ? value as T[] : [];
@@ -207,7 +222,7 @@ function readApproval(raw: ServerCostEntry['approval']): MoneyApproval | undefin
     };
 }
 
-function mapCostEntryToMoneyEvent(entry: ServerCostEntry): MoneyEvent {
+export function mapCostEntryToMoneyEvent(entry: ServerCostEntry): MoneyEvent {
     const id = entry.id || `me_${idGenerator.generate()}`;
     const amount = Number(entry.amount || 0);
     const createdAt = entry.createdAtUtc || systemClock.nowISO();
@@ -263,7 +278,7 @@ function mapCostEntryToMoneyEvent(entry: ServerCostEntry): MoneyEvent {
     };
 }
 
-function mapCorrection(entry: ServerFinanceCorrection): MoneyAdjustment {
+export function mapCorrection(entry: ServerFinanceCorrection): MoneyAdjustment {
     return {
         id: entry.id || `madj_${idGenerator.generate()}`,
         adjustsMoneyEventId: entry.costEntryId || '',
@@ -331,6 +346,22 @@ function mergeFinanceSnapshot(payload: FinanceSyncPayload): void {
     cache.priceBook = upsertById(cache.priceBook, asArray<ServerPriceConfig>(payload.priceConfigs).map(mapPriceConfig));
     if (cache.hydrating) rehydrateAfterCurrent = true;
     emitFinanceCacheUpdated();
+    refreshSplits();
+}
+
+/** A pull writes its day ledgers before it announces: read them again, and announce only when they changed. */
+function refreshSplits(): void {
+    let db: ReturnType<typeof getDatabase>;
+    try {
+        db = getDatabase();
+    } catch {
+        return;
+    }
+    void readDayLedgerSplits(db).then(splits => {
+        if (!splits || getDatabase() !== db || JSON.stringify(splits) === JSON.stringify(cache.splits)) return;
+        cache.splits = splits;
+        emitFinanceCacheUpdated();
+    });
 }
 
 async function hydrateFromDexie(force = false): Promise<void> {
@@ -355,14 +386,16 @@ async function hydrateFromDexie(force = false): Promise<void> {
         for (;;) {
             const db = getDatabase();
             try {
-                const [costEntryRows, correctionRows, priceConfigsMeta] = await Promise.all([
+                const [costEntryRows, correctionRows, priceConfigsMeta, splits] = await Promise.all([
                     db.costEntries.toArray(),
                     db.financeCorrections.toArray(),
                     db.appMeta.get('shramsafal_finance_price_configs_v1'),
+                    readDayLedgerSplits(db),
                 ]);
                 if (getDatabase() !== db) {
                     continue;
                 }
+                if (splits) cache.splits = splits;
 
                 const costEntries = costEntryRows
                     .map(row => row.payload as ServerCostEntry)
@@ -468,6 +501,11 @@ export const financeService = {
         return [...cache.adjustments];
     },
 
+    /** spec: plr-d10 lane G-MONEY (D-39) - the server's expense splits as the cache holds them. */
+    peekSplits(): ConfirmedSplit[] {
+        return [...cache.splits];
+    },
+
     /**
      * One full read of the phone's copy of the server's ledger into the cache. Resolves when the cache holds the
      * COMPLETE set; rejects when it could not be read (the caller must then not present its totals as complete).
@@ -477,6 +515,11 @@ export const financeService = {
     },
 
     // ── Internal mutation helpers (used by financeCommandService only) ──
+
+    /** @internal Money on this phone changed without a read of its tables (a correction made here; an entry queued or kept): say so. */
+    announceChange(): void {
+        emitFinanceCacheUpdated();
+    },
 
     /** @internal Add a new event to the cache */
     _addEvent(event: MoneyEvent): void {

@@ -14,6 +14,7 @@ import {
 } from './finance.types';
 import { financeService } from './financeService';
 import { moneyDayKey } from './moneyDay';
+import { countedShares } from './confirmedSplits';
 
 // ── Enrichment & Filtering ─────────────────────────────────────────────
 
@@ -44,9 +45,31 @@ function enrichWithCorrections(events: MoneyEvent[], corrections: MoneyAdjustmen
     });
 }
 
+/**
+ * spec: plr-d10 lane G-MONEY (founder D-39) - a PLOT's money includes its part of an expense split over several plots,
+ * once the server holds that split (`confirmedSplits.countedShares`). The expense itself names no plot, so it fails the
+ * plot filter and only this part passes: never counted twice. Reads with no plot filter are unchanged.
+ */
+function withPlotParts(events: EffectiveMoneyEvent[], filters: FinanceFilters): EffectiveMoneyEvent[] {
+    const plotId = filters.plotId;
+    if (!plotId) return events;
+    const splits = financeService.peekSplits?.() ?? [];
+    if (splits.length === 0) return events;
+    const parts = events.flatMap(event => {
+        const part = countedShares(event, splits)?.find(s => s.plotId === plotId);
+        return part
+            ? [{
+                ...event, plotId, cropId: filters.cropId ?? event.cropId, amount: part.amount, effectiveAmount: part.amount,
+                sharedPart: { wholeAmount: event.effectiveAmount },
+            }]
+            : [];
+    });
+    return [...events, ...parts];
+}
+
 function applyFilters(events: EffectiveMoneyEvent[], filters?: FinanceFilters): EffectiveMoneyEvent[] {
     if (!filters) return events;
-    return events.filter(event => {
+    return withPlotParts(events, filters).filter(event => {
         if (!inDateRange(event.dateTime, filters.fromDate, filters.toDate)) return false;
         if (filters.plotId && event.plotId !== filters.plotId) return false;
         if (filters.cropId && event.cropId !== filters.cropId) return false;
@@ -93,8 +116,13 @@ export const financeSelectors = {
             .reduce((sum, item) => sum + item.effectiveAmount, 0);
     },
 
-    getBreakdown(filters?: FinanceFilters) {
-        const lines = this.getEffectiveMoneyEvents(filters)
+    /**
+     * The money drawer's lines and totals, from the cache as it stands. spec: plr-d10 lane G-MONEY - it is worked out
+     * while the drawer draws, so it must never start a refresh (the drawer sits on screens that redraw on the cache's
+     * announcement: that read again, and again, for ever). The drawer asks for its one read itself (`useMoneyCache`).
+     */
+    peekBreakdown(filters?: FinanceFilters) {
+        const lines = this.peekEffectiveMoneyEvents(filters)
             .sort((a, b) => new Date(b.dateTime).getTime() - new Date(a.dateTime).getTime());
 
         const totals = {
