@@ -21,7 +21,9 @@ const config: CapacitorConfig & {
   },
   plugins: {
     Camera: { presentationStyle: 'fullscreen' },
-    SplashScreen: { launchAutoHide: true, showSpinner: false },
+    // Held until the app has painted its own splash (App.tsx calls hide()), 3 s at the latest. The default 500 ms
+    // lifted it while the app's script was still loading, which showed a bare white window.
+    SplashScreen: { launchAutoHide: true, launchShowDuration: 3000, showSpinner: false },
     StatusBar: {
       overlaysWebView: true,
       style: 'LIGHT',

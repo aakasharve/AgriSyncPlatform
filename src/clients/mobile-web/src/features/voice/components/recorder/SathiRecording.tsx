@@ -13,15 +13,10 @@
  * real seconds of audio held on the PHONE and says "फोनवर", never "सर्व्हरवर" (P10). The field picture is a still picture of his plot
  * with its name; nothing in it is drawn "from his voice".
  * Reduced motion: no pulse, no ring animation (P11). The stop is a 72 px target; the cancel keeps its place and its words.
+ * Only that stop (or cancel, or the length limit, said clearly first) ends the recording: no quiet stop (founder 4 Dec 2026).
  *
  * The bottom area (silence hints, timer, stop, cancel) is drawn into the voice layer's bottom slot, so the stop never moves and
  * never scrolls away; outside a layer it is drawn in the flow, as before.
- *
- * spec plr-d10 (part 03, A2; the founder's final design, 28 Nov): when he has gone quiet after speaking (`help.quietSince`), a red ring
- * fills round the red stop over the 3 s of quiet that end the recording by itself, the line beside the stop says "शांत आहे… आपोआप
- * थांबतोय" and Sathi's bubble asks "अजून काही?" / "नसेल तर साथी आपोआप थांबेल". The red stop stays, and one tap on it still stops.
- * The ring is drawn by a CSS animation started at the quiet's real start (no per-frame re-render); under reduced motion it is not
- * drawn and the words say it.
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
@@ -33,8 +28,10 @@ import { ringNodesV2 } from '../../../logs/components/voiceResult/resultModel';
 import { useVoiceLayerBottom } from '../../../logs/components/voiceFlowV2/VoiceLayer';
 import { voiceFlowWords } from '../../flowV2/voiceFlowWords';
 import { HintSlot, type SilenceHelpView } from './SilenceHelp';
-import { QUIET_STOP_MS } from './silenceHelpModel';
-import { AUTO_STOP_SEC, AUTO_STOP_WARN_SEC, REC_WORDS, autoStoppingIn, formatClock } from './recorderWords';
+import { RecordingLimitWarning } from './RecordingLimit';
+import { CaptureWarning, captureKind } from './CaptureWarning';
+import type { CaptureState } from './captureWatch';
+import { REC_WORDS, formatClock } from './recorderWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const SERIF = "'Noto Serif Devanagari', serif";
@@ -42,24 +39,6 @@ const SATHI = '/images/sathi/sathi-points-down-both.png';
 const ALL: readonly CategoryId[] = ['work', 'labour', 'inputs', 'water', 'machinery', 'expenses', 'observations', 'reminders'];
 const BOX = 288;
 const RADIUS = 104;
-/** The quiet ring round the 72 px stop: 9 px outside it (the design's `.sring`), r 41, a 5 px stroke. */
-const QUIET_R = 41;
-const QUIET_C = 2 * Math.PI * QUIET_R;
-const QUIET_CSS = `@keyframes vfQuietFill{from{stroke-dashoffset:${QUIET_C.toFixed(2)}}to{stroke-dashoffset:0}}`;
-
-/** The design's `.sring`: a red ring that fills over the quiet; started where the quiet really began (`since`). */
-const QuietRing: React.FC<{ since: number }> = ({ since }) => {
-    const elapsed = Math.max(0, Math.min(QUIET_STOP_MS, Date.now() - since));
-    return (
-        <svg data-testid="mic-stop-quiet" aria-hidden="true" viewBox="0 0 90 90" className="pointer-events-none absolute -inset-[9px] h-[90px] w-[90px] motion-reduce:hidden">
-            <style>{QUIET_CSS}</style>
-            <circle cx="45" cy="45" r={QUIET_R} fill="none" stroke="rgba(229,72,77,.18)" strokeWidth="5" />
-            <circle cx="45" cy="45" r={QUIET_R} fill="none" stroke="#E5484D" strokeWidth="5" strokeLinecap="round" strokeDasharray={QUIET_C} transform="rotate(-90 45 45)"
-                style={{ strokeDashoffset: 0, animation: `vfQuietFill ${QUIET_STOP_MS}ms linear ${-elapsed}ms both` }} />
-        </svg>
-    );
-};
-
 /** The ring of the parts, in the app's own v2 order and names. While he speaks every part stays quiet (P4). */
 const PartsRing: React.FC<{ labels: Readonly<Record<string, string>> }> = ({ labels }) => {
     const nodes = ringNodesV2(Object.fromEntries(ALL.map(id => [id, 'neutral' as const])));
@@ -105,20 +84,21 @@ export interface SathiRecordingProps {
     place?: string;
     /** The words heard so far in what he is saying (plain text, newest at the end). Empty/absent = the calm placeholder line. */
     liveWords?: string;
+    /** Round 2 — lost, or possibly lost, sound. */
+    capture?: CaptureState;
+    onRestart?: () => void;
 }
 
-export const SathiRecording: React.FC<SathiRecordingProps> = ({ seconds, level, onStop, onCancel, help, place, liveWords }) => {
+export const SathiRecording: React.FC<SathiRecordingProps> = ({ seconds, level, onStop, onCancel, help, place, liveWords, capture, onRestart }) => {
     const language = useOptionalLanguage()?.language;
     const W = voiceFlowWords(language);
     const slot = useVoiceLayerBottom();
-    const quietSince = help.quietSince ?? null;
-    const bubble = quietSince !== null ? { t: W.moreAsk, s: W.moreAskSub } : { t: W.sathiListening, s: W.sathiListeningSub };
     const heard = liveWords?.trim() ?? '';
     const body = (
-        <div className="flex w-full flex-col gap-2.5 pb-2" style={{ fontFamily: SANS }} data-testid="mic-ui" data-recording="yes">
+        <div className="flex w-full flex-col gap-2.5 pb-2" style={{ fontFamily: SANS }} data-testid="mic-ui" data-recording="yes" data-mic-safe>
             <div className="relative mx-auto mt-1 max-w-full rounded-2xl border border-[#9ACBAD] bg-white px-4 py-2 text-center shadow-[0_2px_10px_rgba(20,60,40,0.07)]" data-testid="sathi-bubble">
-                <p className="m-0 text-[16px] font-bold leading-[1.4] text-[#1C1917]" style={{ fontFamily: SERIF }} data-testid="mic-listening">{bubble.t}</p>
-                <p className="m-0 text-[12.5px] font-semibold leading-[1.45] text-[#5F6B63]">{bubble.s}</p>
+                <p className="m-0 text-[16px] font-bold leading-[1.4] text-[#1C1917]" style={{ fontFamily: SERIF }} data-testid="mic-listening">{W.sathiListening}</p>
+                <p className="m-0 text-[12.5px] font-semibold leading-[1.45] text-[#5F6B63]">{W.sathiListeningSub}</p>
                 <span aria-hidden="true" className="absolute -bottom-[7px] left-1/2 h-[14px] w-[14px] -translate-x-1/2 rotate-45 border-b border-r border-[#9ACBAD] bg-white" />
             </div>
             <PartsRing labels={W.ringLabels} />
@@ -131,27 +111,26 @@ export const SathiRecording: React.FC<SathiRecordingProps> = ({ seconds, level, 
         </div>
     );
     const bottom = (
-        <div className="flex w-full flex-col items-center gap-1 border-t border-[#DDE3DA] bg-white px-3.5 pt-1" data-testid="sathi-recording-bottom"
+        <div className="flex w-full flex-col items-center gap-1 border-t border-[#DDE3DA] bg-white px-3.5 pt-1" data-testid="sathi-recording-bottom" data-mic-safe
             style={{ fontFamily: SANS, paddingBottom: 'calc(0.75rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }}>
-            <HintSlot stage={help.stage} listening={help.listening} />
+            {captureKind(capture)
+                ? <CaptureWarning capture={capture} seconds={seconds} onSend={onStop} onAgain={onRestart} />
+                : <HintSlot stage={help.stage} listening={help.listening} />}
+            <RecordingLimitWarning seconds={seconds} />
             <div className="flex w-full items-center justify-between gap-3">
-                <span className="flex min-w-[84px] items-center gap-1.5 font-mono text-[18px] font-bold tabular-nums text-[#1C1917]" data-testid="mic-clock">
+                <span className={`flex min-w-[84px] items-center gap-1.5 font-mono text-[18px] font-bold tabular-nums ${capture?.lost ? 'text-amber-700' : 'text-[#1C1917]'}`} data-testid="mic-clock" data-frozen={capture?.lost ? 'yes' : 'no'}>
                     <span className="h-2.5 w-2.5 rounded-full bg-red-500 motion-safe:animate-pulse" data-testid="mic-red-dot" aria-hidden="true" />{formatClock(seconds)}
                 </span>
                 <button type="button" onClick={onStop} data-testid="mic-stop" aria-label={REC_WORDS.tapToStop}
                     className="relative grid h-[72px] w-[72px] shrink-0 place-items-center rounded-full bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-[0_8px_22px_rgba(244,63,94,0.45)] outline-none active:scale-95 focus-visible:ring-4 focus-visible:ring-red-200"
                     style={level != null ? { boxShadow: `0 0 0 ${Math.round(2 + level * 12)}px rgba(244,63,94,${(0.12 + level * 0.25).toFixed(2)}), 0 8px 22px rgba(244,63,94,0.45)` } : undefined}>
                     {help.stage === 'doneAsk' && <span aria-hidden="true" data-testid="mic-stop-attention" className="absolute inset-0 rounded-full bg-red-400/50 motion-safe:animate-ping" style={{ animationDuration: '1.4s' }} />}
-                    {quietSince !== null && <QuietRing key={quietSince} since={quietSince} />}
                     <Square size={30} fill="currentColor" className="relative" />
                 </button>
-                <span className="min-w-[84px] text-right text-[13px] font-extrabold leading-tight text-[#5F6B63]" data-testid="mic-stop-instruction" data-quiet={quietSince !== null ? 'yes' : 'no'}>
-                    {quietSince !== null ? W.quietStopping : W.stopLabel}
+                <span className="min-w-[84px] text-right text-[13px] font-extrabold leading-tight text-[#5F6B63]" data-testid="mic-stop-instruction">
+                    {W.stopLabel}
                 </span>
             </div>
-            {seconds >= AUTO_STOP_WARN_SEC && (
-                <p className="m-0 text-[14px] font-bold text-amber-700" data-testid="mic-auto-stop">{autoStoppingIn(Math.max(0, AUTO_STOP_SEC - seconds), language)}</p>
-            )}
             <button type="button" onClick={onCancel} data-testid="mic-cancel"
                 className="mt-1 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-rose-300 bg-white px-4 text-[14px] font-extrabold text-rose-700 active:scale-95">
                 <X size={16} strokeWidth={3} aria-hidden="true" /> <span>{W.cancelLabel || REC_WORDS.cancel}</span>
@@ -161,7 +140,11 @@ export const SathiRecording: React.FC<SathiRecordingProps> = ({ seconds, level, 
     return (
         <>
             {body}
-            {slot === undefined ? bottom : slot ? createPortal(bottom, slot) : null}
+            {/* With no voice layer (the हजेरी door, the ONE mic) the group is pinned to the foot of what scrolls: the stop, the clock and
+                a lost-sound warning were below the fold there (voice repair round 2, 4 Dec: seen at 390 x 844). */}
+            {slot === undefined
+                ? <div className="sticky bottom-0 z-20 w-full" data-testid="recording-pinned">{bottom}</div>
+                : slot ? createPortal(bottom, slot) : null}
         </>
     );
 };

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { AppDataSource } from '../../application/ports/AppDataSource';
 import { AuditPort } from '../../application/ports/AuditPort';
 import { DexieDataSource } from '../../infrastructure/storage/DexieDataSource';
@@ -27,6 +27,8 @@ import { recoverLegacyOwnershipClaim, settleOwnershipClaims } from '../../infras
 import { getActiveDatabaseName } from '../../infrastructure/storage/activeDatabaseName';
 import { sweepExpiredDownloadedLabour, sweepOtherLocalDatabases } from '../../infrastructure/storage/downloadedLabourCache';
 import { purgeExpiredProcessingVoiceClips } from '../../infrastructure/voice/VoiceClipRetention';
+import { getAuthSession } from '../../infrastructure/storage/AuthTokenStore';
+import SplashScreen from '../../shared/components/ui/SplashScreen';
 
 // --- CONTEXT ---
 
@@ -52,9 +54,17 @@ export const DataSourceValueProvider: React.FC<{ value: DataSourceContextValue; 
 // --- PROVIDER ---
 
 export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const { isAuthenticated, session } = useAuth();
+    const { isAuthenticated, authStatus, session } = useAuth();
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
+    // spec: plr-d10 startup repair 2026-12-04 (section 01) — nothing starts before it is known who is signed in. Starting
+    // as "signed out" first and again as the farmer made every launch boot twice: the second boot had to drain the
+    // requests the first one sent, and on a slow network the whole app sat on a blank "Loading..." until they ended.
+    const awaitingAuth = authStatus === 'checking';
+    const [hasBooted, setHasBooted] = useState<boolean>(false);
+    // True when the workers were started without a token (an offline-presence start).
+    const workersAwaitTokenRef = useRef(false);
+    const hasToken = Boolean(session?.accessToken);
 
     const dataSource = useMemo(() => {
         storageNamespace.setNamespace('user');
@@ -130,6 +140,8 @@ export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // Handle Mode Switching & Initialization
     useEffect(() => {
+        if (awaitingAuth) return undefined;
+        workersAwaitTokenRef.current = false;
         // A newer run supersedes this one (user/mode changed while it was still
         // awaiting): a superseded run must not activate a database, start
         // workers or clear the loading flag after the newer run has taken over.
@@ -207,6 +219,7 @@ export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 } else {
                     await purgeExpiredProcessingVoiceClips();
                     if (cancelled) return;
+                    workersAwaitTokenRef.current = !getAuthSession();
                     backgroundSyncWorker.start();
                     attachmentUploadWorker.start();
                     voiceArchiveUploader.start();
@@ -214,7 +227,10 @@ export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             } catch (error) {
                 console.error("[DataSource] Init failed", error);
             } finally {
-                if (!cancelled) setIsLoading(false);
+                if (!cancelled) {
+                    setIsLoading(false);
+                    setHasBooted(true);
+                }
             }
         };
 
@@ -233,7 +249,17 @@ export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // against the unmodified file at 16a314a6). Scoped to this one rule on
         // this one line; nothing else is silenced.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isAuthenticated, isDemoMode, dataSource, session?.userId]);
+    }, [awaitingAuth, isAuthenticated, isDemoMode, dataSource, session?.userId]);
+
+    // Workers started on a token-less presence session skip every cycle. The moment the real token arrives they run,
+    // instead of waiting for their next tick.
+    useEffect(() => {
+        if (isLoading || !hasToken || !workersAwaitTokenRef.current) return;
+        workersAwaitTokenRef.current = false;
+        void backgroundSyncWorker.triggerNow();
+        void attachmentUploadWorker.triggerNow();
+        void voiceArchiveUploader.triggerNow();
+    }, [isLoading, hasToken]);
 
     const value: DataSourceContextValue = {
         dataSource,
@@ -246,9 +272,14 @@ export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (isLoading) {
         return (
             <DataSourceContext.Provider value={value}>
-                <div className="min-h-screen flex items-center justify-center bg-surface-100">
-                    <div className="animate-pulse text-stone-400 text-sm font-medium">Loading...</div>
-                </div>
+                {hasBooted ? (
+                    <div className="min-h-screen flex items-center justify-center bg-surface-100">
+                        <div className="animate-pulse text-stone-400 text-sm font-medium">Loading...</div>
+                    </div>
+                ) : (
+                    // The first start stays on the brand splash until the phone's records are open: never a bare screen.
+                    <SplashScreen hold />
+                )}
             </DataSourceContext.Provider>
         );
     }

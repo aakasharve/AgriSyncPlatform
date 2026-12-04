@@ -19,7 +19,8 @@
 </head>
 
 <body class="bg-surface-100 text-stone-900 antialiased font-sans">
-  <div id="root"></div>
+  <!-- Shown while the app's script is still loading and starting; React replaces it. Never a bare white page. -->
+  <div id="root"><div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(125% 120% at 50% 32%,#ffffff 0%,#ecfdf5 52%,#d1fae5 100%)"><img src="/brand/logo-full.webp" alt="" style="width:min(300px,74vw);height:auto" /></div></div>
   <script type="module" src="/src/index.tsx"></script>
 </body>
 

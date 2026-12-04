@@ -24,7 +24,7 @@ import type { OwnLanguage } from '../ownScheduleWords';
 
 export const MakerHeader: React.FC<{ title: string; onBack: () => void; sub?: string; backLabel: string }> = ({ title, onBack, sub, backLabel }) => (
     <div className="flex items-center gap-2">
-        <Tap onClick={onBack} data-testid="own-back" aria-label={backLabel}
+        <Tap onClick={onBack} data-testid="own-back" data-mic-exit aria-label={backLabel}
             className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-md">
             <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} aria-hidden="true" /></span>
         </Tap>

@@ -52,6 +52,7 @@ import { TodayAttendanceCard } from '../../features/logs/components/entry/TodayA
 import { entryAttendance } from '../../features/logs/components/entry/todayAttendance';
 import { leaveDetailIfOpen } from '../../features/logs/components/voiceFlowV2/detailBack';
 import { VoiceLayer } from '../../features/logs/components/voiceFlowV2/VoiceLayer';
+import { AfterStopNotice } from '../../features/voice/components/recorder/AfterStopNotice';
 import { RingRevealHost } from '../../features/logs/components/voiceFlowV2/RingReveal';
 
 /** No plot chosen: the entry flow opens on the work home (`LogEntryFlow` starts at home without a selection). */
@@ -211,6 +212,8 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
         // spec plr-d10 (part 03, A4): the ring first lights what this recording told (once), over the result screen mounting underneath.
         return (
             <VoiceLayer step="saved" back={backBar} monthOf={{ history: ctx.history, plotId: (() => { const ids = [...new Set(logs.flatMap(l => (l.context?.selection ?? []).flatMap(x => x.selectedPlotIds ?? [])))]; return ids.length === 1 ? ids[0] : null; })() }} placeLabel={language => placeOf(logs, language, ctx.crops)}>
+                {/* Voice repair round 2 (4 Dec): a cut or limit-ended recording is still said on its result. */}
+                <AfterStopNotice />
                 {container}
                 <RingRevealHost recordingKey={result.key} logs={logs} history={ctx.history} />
             </VoiceLayer>
@@ -221,6 +224,7 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
             {/* The existing sticky back (BUG-2 2026-08-14): reachable however far he scrolls, and it owns the
                 phone's hardware back. Same one step as the bottom bar's "मागे": the mic of the same plot. */}
             {backBar}
+            <AfterStopNotice />
             {container}
         </>
     );

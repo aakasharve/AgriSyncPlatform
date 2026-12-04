@@ -31,7 +31,9 @@ import { useFarmContextState } from '../../../app/hooks/useFarmContextState';
 const presence = () => ({ isAuthenticated: true, session: { userId: 'u1', accessToken: '' } });
 const real = () => ({ isAuthenticated: true, session: { userId: 'u1', accessToken: 'tok-real' } });
 
-afterEach(() => { cleanup(); mockFetchMeContext.mockReset(); mockGetMyFarms.mockReset(); });
+// localStorage is cleared too: a successful /me is now kept on the phone (startup repair 2026-12-04), so it would
+// otherwise carry one case's farms into the next.
+afterEach(() => { cleanup(); mockFetchMeContext.mockReset(); mockGetMyFarms.mockReset(); window.localStorage.clear(); });
 
 describe('presence -> real token refetches farm data', () => {
     it('FarmContextProvider: offline loadFailed clears after the real token arrives', async () => {

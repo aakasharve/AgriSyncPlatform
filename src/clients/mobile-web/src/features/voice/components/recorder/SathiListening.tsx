@@ -10,8 +10,8 @@
  *   - one soft ring pulse and one gentle buzz per finished sentence (`phrases`: the phone's own phrase cut, `liveWords/phraseChunker`,
  *     no network);
  *   - the production waiting screen's chalk blackboard under the ring (`ChalkBoard`: the same 15 lines by the same rule);
- *   - at the bottom, one centred group: a small clock, the red stop (76 px) with the quiet-stop ring on it (slice 1), "झालं की थांबवा"
- *     (or "शांत आहे… आपोआप थांबतोय" while the quiet ring runs), and the cancel line as a small quiet pill;
+ *   - at the bottom, one centred group: a small clock, the red stop (76 px), "झालं की थांबवा", and the cancel line as a small quiet
+ *     pill. Only that stop (or cancel, or the length limit, said clearly first) ends the recording: no quiet stop (founder 4 Dec 2026);
  *   - his own words never show while the live-words switch is off (`VITE_LIVE_WORDS_ENABLED`, default off; that lane owns the switch).
  * The silence hints keep working: their one slot floats just above the bottom group, never moving or covering the stop.
  * Only the log tab's flow draws this (`flowV2.listening`); the ONE mic and the हजेरी door keep `SathiRecording`.
@@ -26,8 +26,10 @@ import { SathiRing } from '../../../logs/components/voiceFlowV2/SathiRing';
 import { useVoiceLayerBottom } from '../../../logs/components/voiceFlowV2/VoiceLayer';
 import { voiceFlowWords } from '../../flowV2/voiceFlowWords';
 import { HintSlot, type SilenceHelpView } from './SilenceHelp';
-import { QUIET_STOP_MS } from './silenceHelpModel';
-import { AUTO_STOP_SEC, AUTO_STOP_WARN_SEC, REC_WORDS, autoStoppingIn, formatClock } from './recorderWords';
+import { RecordingLimitWarning } from './RecordingLimit';
+import { CaptureWarning, captureKind } from './CaptureWarning';
+import type { CaptureState } from './captureWatch';
+import { REC_WORDS, formatClock } from './recorderWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const MONO = "ui-monospace, Menlo, Consolas, monospace";
@@ -44,24 +46,8 @@ export function liveWordsShownOnScreen(): boolean {
     }
 }
 
-/** The quiet ring round the 76 px stop (slice 1's `.sring`, 9 px outside it), started where the quiet really began. */
+/** The red stop's size (px). */
 const STOP = 76;
-const QR = (STOP + 18) / 2 - 3;
-const QC = 2 * Math.PI * QR;
-const QUIET_CSS = `@keyframes slQuietFill{from{stroke-dashoffset:${QC.toFixed(2)}}to{stroke-dashoffset:0}}`;
-const QuietRing: React.FC<{ since: number }> = ({ since }) => {
-    const elapsed = Math.max(0, Math.min(QUIET_STOP_MS, Date.now() - since));
-    const box = STOP + 18;
-    return (
-        <svg data-testid="mic-stop-quiet" aria-hidden="true" viewBox={`0 0 ${box} ${box}`} className="pointer-events-none absolute motion-reduce:hidden"
-            style={{ left: -9, top: -9, width: box, height: box }}>
-            <style>{QUIET_CSS}</style>
-            <circle cx={box / 2} cy={box / 2} r={QR} fill="none" stroke="rgba(229,72,77,.18)" strokeWidth="5" />
-            <circle cx={box / 2} cy={box / 2} r={QR} fill="none" stroke="#E5484D" strokeWidth="5" strokeLinecap="round" strokeDasharray={QC}
-                transform={`rotate(-90 ${box / 2} ${box / 2})`} style={{ strokeDashoffset: 0, animation: `slQuietFill ${QUIET_STOP_MS}ms linear ${-elapsed}ms both` }} />
-        </svg>
-    );
-};
 
 const StopGlyph: React.FC = () => (
     <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" /></svg>
@@ -77,15 +63,17 @@ export interface SathiListeningProps {
     phrases?: number;
     /** The words heard so far — shown ONLY while the live-words switch is on. */
     liveWords?: string;
+    /** Round 2 — lost, or possibly lost, sound. */
+    capture?: CaptureState;
+    onRestart?: () => void;
 }
 
-export const SathiListening: React.FC<SathiListeningProps> = ({ seconds, level, onStop, onCancel, help, phrases = 0, liveWords }) => {
+export const SathiListening: React.FC<SathiListeningProps> = ({ seconds, level, onStop, onCancel, help, phrases = 0, liveWords, capture, onRestart }) => {
     const language = useOptionalLanguage()?.language;
     const W = voiceFlowWords(language);
     const slot = useVoiceLayerBottom();
     const levelRef = useRef<number | undefined>(level);
     levelRef.current = level;
-    const quietSince = help.quietSince ?? null;
 
     // One gentle buzz per finished sentence (never one for a sentence that came before this screen).
     const seen = useRef(phrases);
@@ -98,7 +86,7 @@ export const SathiListening: React.FC<SathiListeningProps> = ({ seconds, level, 
     const showWords = liveWordsShownOnScreen();
 
     const body = (
-        <div className="flex w-full min-h-full flex-col items-center justify-between gap-3 pb-2 pt-1" style={{ fontFamily: SANS }} data-testid="mic-ui" data-recording="yes" data-screen="listening">
+        <div className="flex w-full min-h-full flex-col items-center justify-between gap-3 pb-2 pt-1" style={{ fontFamily: SANS }} data-testid="mic-ui" data-recording="yes" data-screen="listening" data-mic-safe>
             <p className="m-0 w-full whitespace-nowrap text-center font-semibold leading-[1.4] tracking-[.1px] text-[#292524]" style={{ fontSize: 'clamp(15px, 5.4vw, 20px)' }}
                 data-testid="listening-top-line">
                 <span className="text-[#0F6B3A]" data-testid="listening-brand">{W.brand}</span> {W.listeningRest}
@@ -113,28 +101,27 @@ export const SathiListening: React.FC<SathiListeningProps> = ({ seconds, level, 
     );
 
     const bottom = (
-        <div className="relative flex w-full flex-col items-center bg-[#FAFAF7] px-4 pt-2" data-testid="sathi-recording-bottom" data-layout="centred"
+        <div className="relative flex w-full flex-col items-center bg-[#FAFAF7] px-4 pt-2" data-testid="sathi-recording-bottom" data-layout="centred" data-mic-safe
             style={{ fontFamily: SANS, paddingBottom: 'calc(0.875rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }}>
             {/* The silence hints' one slot floats just above the group: the stop never moves and nothing covers it. */}
             <div className="pointer-events-none absolute bottom-full left-0 right-0 px-3" data-testid="listening-hint-float">
-                <HintSlot stage={help.stage} listening={help.listening} />
+                {captureKind(capture)
+                    ? <CaptureWarning capture={capture} seconds={seconds} onSend={onStop} onAgain={onRestart} />
+                    : <HintSlot stage={help.stage} listening={help.listening} />}
+                <RecordingLimitWarning seconds={seconds} />
             </div>
-            <span className="mb-2 inline-flex h-[18px] items-center gap-1.5 text-[13px] font-semibold tracking-[.5px] text-[#57534E]" style={{ fontFamily: MONO }} data-testid="mic-clock">
+            <span className={`mb-2 inline-flex h-[18px] items-center gap-1.5 text-[13px] font-semibold tracking-[.5px] ${capture?.lost ? 'text-amber-700' : 'text-[#57534E]'}`} style={{ fontFamily: MONO }} data-testid="mic-clock" data-frozen={capture?.lost ? 'yes' : 'no'}>
                 <span className="h-[7px] w-[7px] rounded-full bg-[#EF4444]" data-testid="mic-red-dot" aria-hidden="true" />{formatClock(seconds)}
             </span>
             <button type="button" onClick={onStop} data-testid="mic-stop" aria-label={REC_WORDS.tapToStop}
                 className="relative grid shrink-0 place-items-center rounded-full border-0 p-0 text-white outline-none active:scale-95 focus-visible:ring-4 focus-visible:ring-red-200"
                 style={{ width: STOP, height: STOP, background: 'radial-gradient(circle at 35% 30%,#ff6b6b,#d11d2e)', boxShadow: '0 6px 16px rgba(200,30,30,.22),0 0 0 7px rgba(229,72,77,.07)' }}>
                 {help.stage === 'doneAsk' && <span aria-hidden="true" data-testid="mic-stop-attention" className="absolute inset-0 rounded-full bg-red-400/50 motion-safe:animate-ping" style={{ animationDuration: '1.4s' }} />}
-                {quietSince !== null && <QuietRing key={quietSince} since={quietSince} />}
                 <span className="relative"><StopGlyph /></span>
             </button>
-            <span className="mt-2 h-[18px] text-[12.5px] font-semibold leading-[18px] text-[#78716C]" data-testid="mic-stop-instruction" data-quiet={quietSince !== null ? 'yes' : 'no'}>
-                {quietSince !== null ? W.quietStopping : W.stopLabel}
+            <span className="mt-2 h-[18px] text-[12.5px] font-semibold leading-[18px] text-[#78716C]" data-testid="mic-stop-instruction">
+                {W.stopLabel}
             </span>
-            {seconds >= AUTO_STOP_WARN_SEC && (
-                <p className="m-0 mt-1 text-[13px] font-bold text-amber-700" data-testid="mic-auto-stop">{autoStoppingIn(Math.max(0, AUTO_STOP_SEC - seconds), language)}</p>
-            )}
             {/* The design's quiet pill (about 28 px tall); the button round it is a 44 px finger target. */}
             <button type="button" onClick={onCancel} data-testid="mic-cancel" className="mt-1.5 flex min-h-[44px] items-center justify-center border-0 bg-transparent p-0 active:opacity-70">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2CDD3] bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#B4233F]">
@@ -147,7 +134,11 @@ export const SathiListening: React.FC<SathiListeningProps> = ({ seconds, level, 
     return (
         <>
             {body}
-            {slot === undefined ? bottom : slot ? createPortal(bottom, slot) : null}
+            {/* With no voice layer (the हजेरी door, the ONE mic) the group is pinned to the foot of what scrolls: the stop, the clock and
+                a lost-sound warning were below the fold there (voice repair round 2, 4 Dec: seen at 390 x 844). */}
+            {slot === undefined
+                ? <div className="sticky bottom-0 z-20 w-full" data-testid="recording-pinned">{bottom}</div>
+                : slot ? createPortal(bottom, slot) : null}
         </>
     );
 };

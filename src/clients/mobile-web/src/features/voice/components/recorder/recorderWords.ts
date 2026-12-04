@@ -15,6 +15,7 @@ import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_NOT_KEPT_MESSAGE, OFFLINE_SAVED_ME
 import { ONLINE_KEPT_MESSAGE, isKeptMessage } from '../../../../infrastructure/voice/keptForLater';
 import { ERROR_WORDS, errorKindOf } from '../../../../shared/names/errorWords';
 import { voiceFlowWords } from '../../flowV2/voiceFlowWords';
+import { digitsFor } from '../../../../shared/utils/marathiDigits';
 
 /** The founder's own sentence for the idle mic (2026-10-24). It replaces "नोंद सुरू करा" on this screen. */
 export const MIC_INSTRUCTION = 'हिरव्या रंगाचा माइक चे बटन एकदा दाबून बोलायला सुरवात करा';
@@ -55,10 +56,68 @@ export const STOP_HINT_FOR_SEC = 16;
  * Register F18 / lane V-1: the founder wants "a minute to as long as you want" — 10 minutes now. The path behind the
  * mic takes it: the server cuts a recording longer than 28 s into pieces of at most 25 s for Sarvam's speech-to-text
  * (30 s per request), all or nothing; it writes the transcript itself instead of asking the structurer to repeat it,
- * and sends an explicit answer budget. The countdown shows only in the last 30 seconds.
+ * and sends an explicit answer budget.
+ *
+ * Founder 4 Dec 2026 (test-build repair 03/05): this is the recording's LENGTH LIMIT, the only thing besides his Stop or
+ * cancel that ends a recording. It has nothing to do with silence or inactivity (`voiceTimeouts`). Why not longer: the
+ * server declares a 10-minute session ceiling (`AiEndpoints.MaxVoiceSessionDurationMs` = 600000), and 619 s is the
+ * longest recording measured end to end (31 Oct). Its other limits are higher: 15 minutes for the speech-to-text split
+ * (`AudioSplitter.MaxSplitSeconds`) and 12 MB of audio. It is never silent: the warning stands for the whole last
+ * minute (`RecordingLimit`), and the screen after stop says that the limit ended it.
  */
 export const AUTO_STOP_SEC = 600;
-export const AUTO_STOP_WARN_SEC = AUTO_STOP_SEC - 30;
+export const AUTO_STOP_WARN_SEC = AUTO_STOP_SEC - 60;
+
+/** Test-build repair 03 — the words round the length limit, in his language (PROPOSED, both). */
+export const limitWords = (language?: string | null): { near: string; sayRest: string; reached: string } => {
+    const minutes = String(Math.round(AUTO_STOP_SEC / 60));
+    if (language === 'en') {
+        return {
+            near: `The ${minutes}-minute limit of one recording is near`,
+            sayRest: 'Say the rest now. All you have said is taken.',
+            reached: `The ${minutes}-minute limit ended the recording. All you said up to here is taken.`,
+        };
+    }
+    const n = digitsFor(minutes, 'mr');
+    return {
+        near: `एका रेकॉर्डिंगची ${n} मिनिटांची मर्यादा जवळ आली`,
+        sayRest: 'बाकी आत्ताच सांगा. इथपर्यंत सांगितलेलं सगळं घेतलं जाईल.',
+        reached: `${n} मिनिटांची मर्यादा झाली म्हणून रेकॉर्डिंग थांबलं. इथपर्यंत सांगितलेलं सगळं घेतलं आहे.`,
+    };
+};
+
+/** Voice repair round 2 — what is said when sound stops reaching us, and on the screen after Stop (all PROPOSED, both languages). */
+export const captureWords = (language?: string | null) => (language === 'en'
+    ? {
+        lostTitle: 'Sound has stopped',
+        lostBody: 'The microphone has stopped. What you say now is not recorded.',
+        deadBody: 'The microphone is off. What you say now is not recorded.',
+        cutTitle: 'Sound stopped for a while',
+        cutBody: 'It is listening again. What you said in between is missing.',
+        hiddenTitle: 'The app went to the background',
+        hiddenBody: 'What you said in that time may be missing.',
+        kept: (clock: string) => `Your talk up to here (${clock}) is on the phone.`,
+        clockStopped: 'The clock has stopped',
+        send: 'Send only this',
+        again: 'Cancel and say it again',
+        sentCut: 'This recording was cut: not all you said is in it. Say the rest again.',
+        sentMaybeCut: 'The app went to the background while recording: some of your talk may be missing. Check, and say what is left.',
+    }
+    : {
+        lostTitle: 'आवाज बंद झाला',
+        lostBody: 'माइक थांबला आहे. आता बोललेलं नोंद होत नाही.',
+        deadBody: 'माइक बंद झाला. आता बोललेलं नोंद होत नाही.',
+        cutTitle: 'मध्ये आवाज बंद झाला होता',
+        cutBody: 'आता पुन्हा ऐकतोय. मधलं बोलणं आलेलं नाही.',
+        hiddenTitle: 'ॲप मागे गेलं होतं',
+        hiddenBody: 'तेवढ्या वेळाचं बोलणं आलं नसेल.',
+        kept: (clock: string) => `इथपर्यंतचं बोलणं (${clock}) फोनमध्ये आहे.`,
+        clockStopped: 'घड्याळ थांबलं आहे',
+        send: 'इतकंच पाठवा',
+        again: 'रद्द करून पुन्हा बोला',
+        sentCut: 'हे रेकॉर्डिंग तुटलं होतं: सगळं बोलणं यात आलेलं नाही. राहिलेलं पुन्हा सांगा.',
+        sentMaybeCut: 'रेकॉर्डिंग चालू असताना ॲप मागे गेलं होतं: काही बोलणं राहिलं असेल. तपासा आणि राहिलेलं सांगा.',
+    });
 
 /**
  * A recording of AT LEAST this many seconds is uploaded as the recorder encoded it while he spoke (`encodedLive`), not

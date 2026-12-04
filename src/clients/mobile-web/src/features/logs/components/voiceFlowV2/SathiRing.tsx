@@ -8,12 +8,11 @@
  * 9 part icons with NO names, turning calmly (0.2 rad/s), and the fine dotted circle in one green-to-teal shade turning the other way
  * at 1.5x. Built at 272 px and shown at 0.86, as on the page.
  *
- * Three uses, one ring:
+ * Two uses, one ring (the screen after stop is the app's brain animation, `RingWaitScreen`, since the 4 Dec repair):
  *   - `listen` (the recording screen): a slow, low-contrast tint wave goes round the icons, a little stronger while he speaks and fainter
  *     in his pauses, from the phone's own mic level only, smoothed heavily so it never flashes. Every icon gets the same wave whatever he
  *     says: it never claims a part was understood (P4). The halo breathes gently with his voice. `pulse` bumps once per finished
  *     sentence: one soft ring pulse.
- *   - `chase` (the screen after stop, while his words are understood): a quiet light steps round the icons, calm, in the same tint.
  *   - `reveal` (once the real answer is back): `told` icons light in their colour with a tick, `missed` icons are gently marked; the
  *     ring stands still. The caller decides both sets from the real records; this draws only what it is given (P5).
  * Motion runs in one animation frame loop writing styles straight to the nodes (React does not re-render 60 times a second). Reduced
@@ -33,8 +32,6 @@ const R = SIZE * 0.3;
 const TAU = Math.PI * 2;
 /** One full turn of the ring every ~31 s; the dotted circle the other way at 1.5x. */
 const TURN_RAD_PER_S = 0.2;
-/** The chase: one icon about every 0.7 s. */
-const CHASE_RAD_PER_S = (TAU / 9) / 0.7;
 /** Reduced motion: every icon holds this soft tint while it is in use. */
 const STILL_TINT = 0.3;
 
@@ -125,7 +122,7 @@ export function useReducedMotion(): boolean {
     return reduced;
 }
 
-export type RingMode = 'listen' | 'chase' | 'reveal';
+export type RingMode = 'listen' | 'reveal';
 
 export interface SathiRingProps {
     mode: RingMode;
@@ -181,9 +178,9 @@ const SathiRingView: React.FC<SathiRingProps> = ({ mode, levelRef, pulse = 0, to
             const dt = prev < 0 ? 0 : Math.min(0.05, (now - prev) / 1000);
             prev = now;
             t += dt;
-            // The listening level: quick to rise, slow to fall, then smoothed again (so a word never flashes). The chase breathes slowly.
+            // The listening level: quick to rise, slow to fall, then smoothed again (so a word never flashes).
             const heard = levelRef?.current;
-            const raw = mode === 'listen' ? Math.max(0, Math.min(1, typeof heard === 'number' && Number.isFinite(heard) ? heard : 0)) : 0.35 + 0.2 * Math.sin(t * 1.1);
+            const raw = typeof heard === 'number' && Number.isFinite(heard) ? Math.max(0, Math.min(1, heard)) : 0;
             const tau = raw > lv ? 0.06 : 0.28;
             lv += (raw - lv) * (1 - Math.exp(-dt / tau));
             lvs += (lv - lvs) * (1 - Math.exp(-dt / 0.9));
@@ -196,27 +193,18 @@ const SathiRingView: React.FC<SathiRingProps> = ({ mode, levelRef, pulse = 0, to
             }
             if (t - waveAt > 0.2) { waveAt = t; root.style.setProperty('--wave', rgb(palAt(WPAL, t / 16))); }
             const n = parts.length;
-            if (mode === 'listen') {
-                wph += dt * (0.42 + 0.25 * lvs);
-                const amp = 0.2 + 0.35 * lvs;
-                for (let k = 0; k < n; k++) {
-                    let d = (((wph - (k * TAU) / n) % TAU) + TAU) % TAU;
-                    if (d > Math.PI) d -= TAU;
-                    setI(k, Math.exp(-(d * d) / 1.45) * amp);
-                }
-            } else {
-                wph += dt * CHASE_RAD_PER_S;
-                for (let k = 0; k < n; k++) {
-                    let d = (((wph - (k * TAU) / n) % TAU) + TAU) % TAU;
-                    if (d > Math.PI) d -= TAU;
-                    setI(k, Math.exp(-(d * d) / 0.35) * 0.5);
-                }
+            wph += dt * (0.42 + 0.25 * lvs);
+            const amp = 0.2 + 0.35 * lvs;
+            for (let k = 0; k < n; k++) {
+                let d = (((wph - (k * TAU) / n) % TAU) + TAU) % TAU;
+                if (d > Math.PI) d -= TAU;
+                setI(k, Math.exp(-(d * d) / 1.45) * amp);
             }
             raf = window.requestAnimationFrame(frame);
         };
         raf = window.requestAnimationFrame(frame);
         return () => window.cancelAnimationFrame(raf);
-    }, [moving, mode, levelRef]);
+    }, [moving, levelRef]);
 
     let order = 0;
     return (

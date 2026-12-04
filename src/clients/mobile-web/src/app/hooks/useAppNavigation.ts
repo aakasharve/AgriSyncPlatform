@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from 'react';
 import { AppRoute, PageView } from '../../types';
 import { initialViewFromSearch } from '../state/machines/initialViewFromSearch';
+import { isMicOpen } from '../../shared/utils/recordingPathBusy';
 
 // spec: 2026-07-13-labour-attendance-approval-design (Task 3.4) — carries a
 // one-shot "why am I on the log page" hint across the labour -> log
@@ -144,7 +145,10 @@ export const useAppNavigation = (): UseAppNavigationResult => {
     // there clears history. Going back to the page you just came from pops
     // instead of pushing, so an in-page "back to hub" button cannot build a
     // ping-pong that Back would then replay.
+    // Voice repair round 2 (4 Dec): while a recorder holds the microphone no route and no tab changes, whoever asks (a tab, the
+    // bottom bar, a banner, a swipe, the phone's back): leaving would throw his recording away. Asked at the moment of the act.
     const setCurrentRoute = useCallback((route: AppRoute) => {
+        if (isMicOpen()) return;
         const from = routeRef.current;
         if (route !== from) {
             const history = historyRef.current;
@@ -166,6 +170,7 @@ export const useAppNavigation = (): UseAppNavigationResult => {
     }, [applyRoute]);
 
     const setMainViewTracked = useCallback((view: PageView) => {
+        if (isMicOpen()) return;
         mainViewRef.current = view;
         setMainView(view);
     }, []);
@@ -176,6 +181,7 @@ export const useAppNavigation = (): UseAppNavigationResult => {
     // every in-page back went to a fixed parent: open a money page from the farm overview
     // and "back" landed on the finance menu, a screen he had never been on.
     const goBackOr = useCallback((fallback: AppRoute): void => {
+        if (isMicOpen()) return;
         labourHopRef.current = null;
         const history = historyRef.current;
         if (history.length > 0) {
@@ -191,6 +197,7 @@ export const useAppNavigation = (): UseAppNavigationResult => {
     // `mainView` is untouched). Tapping the place he is already in — even deep inside it (a setup page,
     // the schedule editor) — takes him back to its first screen, which before did nothing at all.
     const openPlace = useCallback((route: AppRoute): void => {
+        if (isMicOpen()) return;
         if (route === routeRef.current) {
             if (route !== 'main') setPlaceResetKey(k => k + 1);
             return;
@@ -205,6 +212,7 @@ export const useAppNavigation = (): UseAppNavigationResult => {
     }, [applyRoute, setCurrentRoute]);
 
     const goBack = useCallback((): boolean => {
+        if (isMicOpen()) return true; // handled: never the app's exit under a recording
         const history = historyRef.current;
         if (history.length > 0 || routeRef.current !== 'main') labourHopRef.current = null;
         if (history.length > 0) {

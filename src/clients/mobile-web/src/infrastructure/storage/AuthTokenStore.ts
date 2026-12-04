@@ -27,6 +27,8 @@
 import { endFarmerSessionLocally, notifyFarmerSessionEnded } from './endFarmerSession';
 import { clearPendingLogout } from './PendingLogoutStore';
 import { clearAllLabourReadouts } from './LabourReadoutCache';
+import { clearAllCachedFarmContexts } from './FarmContextCache';
+import { bumpSessionEpoch } from './sessionEpoch';
 import { ApprovalSeenStore } from './ApprovalSeenStore';
 import { clearAllCachedRosters } from './LabourLocalStore';
 import { SessionStore } from './SessionStore';
@@ -220,6 +222,7 @@ export function setAuthSession(session: AuthSession): void {
 
     // The access token lives in memory only — never in localStorage.
     inMemoryAccessToken = session.accessToken;
+    bumpSessionEpoch();
 
     // A session was just established by a fresh login/refresh: any earlier
     // pending-logout no longer blocks boot (callers settle the revoke first).
@@ -239,6 +242,7 @@ export function setAuthSession(session: AuthSession): void {
 
 export function clearAuthSession(): void {
     inMemoryAccessToken = null;
+    bumpSessionEpoch();
 
     // Whose session is ending, read BEFORE the marker goes. The ambient farmer
     // (activeUserId) is switched a tick after the session, so the farm pointer
@@ -266,6 +270,8 @@ export function clearAuthSession(): void {
     // does not outlive the session that fetched it.
     clearAllLabourReadouts();
     clearAllCachedRosters();
+    // The last-known farm list and seats, kept so the app opens offline, go the same way.
+    clearAllCachedFarmContexts();
     // lane L4b fix round 1 (L-4) — and what he saw in the approval sheet (it can carry a money amount).
     ApprovalSeenStore.clearAll();
     // The unidentified boundary holds no ending user's data (it is swept at boot instead).

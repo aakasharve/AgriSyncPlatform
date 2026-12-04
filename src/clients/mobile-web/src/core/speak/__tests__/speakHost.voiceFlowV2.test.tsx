@@ -3,10 +3,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * spec: voice-flow-v2-2026-11-23 (Task 6, review M7) — `renderProcessingScreen` is shared with SpeakHost, so with the flag
- * on EVERY speak entry point shows the calm step list (the REAL waiting screen here; only the recorder is a stand-in).
- * A recording that never reaches "understood" (the हजेरी door hands it to its own screen) shows step 1 only, then the
- * screen it lands on — never a held "saved" list.
+ * spec: voice-flow-v2-2026-11-23 (Task 6, review M7) — `renderProcessingScreen` is shared with SpeakHost, so every speak entry point
+ * shows the same waiting screen as the log tab (the REAL one here; only the recorder and the canvas scene are stand-ins). Voice
+ * repair round 2 (4 Dec 2026): that is the brain screen, and it says when the recording just handed on was cut or ended by the limit.
  */
 import '@testing-library/jest-dom/vitest';
 import React, { useState } from 'react';
@@ -28,12 +27,17 @@ vi.mock('../../../features/logs/components/shramsathi/ShramSathiUnderstanding', 
 vi.mock('../../../features/logs/services/pendingQuestionAnswer', () => ({ abandonPendingQuestionAnswer: vi.fn(async () => true) }));
 vi.mock('../../../infrastructure/storage/AuthTokenStore', () => ({ getSessionUserId: () => 'me' }));
 
+/** The canvas scene itself cannot draw in jsdom. */
+vi.mock('../../../features/logs/components/shramsathi/understandingRing/cinematicEngine', () => ({
+    mountCinematicRing: () => ({ ready: Promise.resolve(), duration: 0, play: () => undefined, seek: () => undefined, setSound: () => undefined, destroy: () => undefined }),
+}));
+
 import type { AppStatus, LogScope } from '../../../types';
 import type { AppRouterContext } from '../../navigation/routeContext';
 import { SpeakHost } from '../SpeakHost';
 import { requestSpeak, resetSpeakStoreForTests } from '../speakStore';
-import { noteVoiceJourney, resetVoiceJourneyForTests } from '../../../infrastructure/voice/voiceJourneySignal';
-import { releaseHoldForTests } from '../../../features/logs/components/voiceFlowV2/holdOnScreen';
+import { resetVoiceJourneyForTests } from '../../../infrastructure/voice/voiceJourneySignal';
+import { forgetRecordingEnding, noteRecordingCut, noteRecordingLimitEnded } from '../../../features/voice/components/recorder/recordingEndings';
 
 const SCOPE: LogScope = { selectedCropIds: ['grape'], selectedPlotIds: ['g1'], mode: 'single', applyPolicy: 'broadcast' };
 const CROPS = [{ id: 'grape', name: 'Grapes', iconName: 'Grapes', color: 'x', plots: [{ id: 'g1', name: 'सोनाका' }] }];
@@ -51,8 +55,8 @@ const Harness: React.FC = () => {
     return <SpeakHost ctx={ctx} />;
 };
 
-beforeEach(() => { resetSpeakStoreForTests(); resetVoiceJourneyForTests(); releaseHoldForTests(); });
-afterEach(() => { cleanup(); resetSpeakStoreForTests(); resetVoiceJourneyForTests(); releaseHoldForTests(); flags.voiceFlowV2 = true; });
+beforeEach(() => { resetSpeakStoreForTests(); resetVoiceJourneyForTests(); forgetRecordingEnding(); });
+afterEach(() => { cleanup(); resetSpeakStoreForTests(); resetVoiceJourneyForTests(); forgetRecordingEnding(); flags.voiceFlowV2 = true; });
 
 const open = () => {
     render(<Harness />);
@@ -61,27 +65,27 @@ const open = () => {
 };
 
 describe('SpeakHost with voice flow v2 on', () => {
-    it('a speak entry point shows the step list while it works, ticking on the real events', () => {
+    it('a speak entry point shows the brain screen while it works, and leaves it only when the app does', () => {
         open();
         act(() => setStatus('processing'));
         expect(screen.getByTestId('speak-screen')).toHaveAttribute('data-processing', 'yes');
-        expect(screen.getByTestId('voice-journey')).toBeInTheDocument();
+        expect(screen.getByTestId('ring-wait')).toBeInTheDocument();
+        expect(screen.getByTestId('brain-waiting')).toBeInTheDocument();
         expect(screen.queryByTestId('shram-sathi-understanding')).toBeNull();
-        act(() => noteVoiceJourney({ kind: 'kept', input: 'audio', durationMs: 5000 }));
-        expect(screen.getByTestId('vj-step-kept')).toHaveAttribute('data-state', 'done');
+        expect(screen.queryByTestId('after-stop-notice')).toBeNull();
+        act(() => setStatus('idle'));
+        expect(screen.queryByTestId('ring-wait')).toBeNull();
+        expect(screen.getByTestId('the-recorder')).toBeInTheDocument();
     });
 
-    it('a recording that never reaches "understood": step 1 only, then the screen it lands on, nothing held', () => {
+    it.each([true, false])('round 2: a cut, limit-ended recording is said on this door\'s waiting screen too (flag %s)', v2 => {
+        flags.voiceFlowV2 = v2;
         open();
+        noteRecordingLimitEnded();
+        noteRecordingCut('certain');
         act(() => setStatus('processing'));
-        act(() => noteVoiceJourney({ kind: 'kept', input: 'audio', durationMs: 5000 }));
-        expect(screen.getByTestId('vj-step-kept')).toHaveAttribute('data-state', 'done');
-        expect(screen.getByTestId('vj-step-words')).toHaveAttribute('data-state', 'active');
-        expect(screen.getByTestId('vj-step-saved')).toHaveAttribute('data-state', 'waiting');
-        act(() => setStatus('idle'));
-        expect(screen.queryByTestId('voice-journey')).toBeNull();
-        expect(screen.getByTestId('the-recorder')).toBeInTheDocument();
-        expect(screen.queryByTestId('voice-journey-hold')).toBeNull();
+        expect(screen.getByTestId('ring-wait-limit')).toBeInTheDocument();
+        expect(screen.getByTestId('after-stop-cut')).toHaveAttribute('data-cut', 'certain');
     });
 
     it('flag off: the same entry point shows today\'s श्रम साथी screen', () => {
@@ -89,6 +93,6 @@ describe('SpeakHost with voice flow v2 on', () => {
         open();
         act(() => setStatus('processing'));
         expect(screen.getByTestId('shram-sathi-understanding')).toBeInTheDocument();
-        expect(screen.queryByTestId('voice-journey')).toBeNull();
+        expect(screen.queryByTestId('ring-wait')).toBeNull();
     });
 });

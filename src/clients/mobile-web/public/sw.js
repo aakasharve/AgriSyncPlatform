@@ -20,6 +20,7 @@ const HTML_SHELL_PATTERNS = [
 // so a stale cache simply misses and fetches fresh. Never cache-first the shell.
 const STATIC_ASSET_PATTERNS = [
     /^\/assets\//,
+    /^\/brand\//,
     /^\/icons\//,
     /^\/manifest/,
     /^\/pwa-/,
@@ -69,7 +70,10 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (HTML_SHELL_PATTERNS.some((pattern) => pattern.test(url.pathname))) {
-        event.respondWith(networkFirstShell(request));
+        const shell = networkFirstShell(request);
+        event.respondWith(shell);
+        // Keep every screen's files, so a screen never opened online still opens offline.
+        event.waitUntil(shell.then(keepAppFiles).catch(() => undefined));
         return;
     }
 
@@ -167,7 +171,9 @@ self.addEventListener('notificationclick', (event) => {
 
 async function cacheFirst(request) {
     const cache = await caches.open(APP_SHELL_CACHE);
-    const cached = await cache.match(request);
+    // ignoreVary: these files never change under one name, and a server's `Vary: Origin` made a kept copy invisible
+    // to a request that carries a different Origin header (a script tag against `keepAppFiles`).
+    const cached = await cache.match(request, { ignoreVary: true });
     if (cached) {
         return cached;
     }
@@ -183,18 +189,38 @@ async function cacheFirst(request) {
 // deploy is picked up immediately; fall back to the cached shell only offline.
 async function networkFirstShell(request) {
     const cache = await caches.open(APP_SHELL_CACHE);
+    const cached = (await cache.match(request, { ignoreVary: true })) || (await cache.match('/', { ignoreVary: true }));
+    // Nothing kept yet: only the network can answer, so it is not cut short.
+    if (!cached) {
+        return fetch(request);
+    }
     try {
-        const response = await fetchWithTimeout(request, 3000);
+        // A connection that never answers must not hold a white screen: the kept shell opens instead.
+        const response = await fetchWithTimeout(request, 1500);
         if (response && response.ok) {
             cache.put(request, response.clone());
         }
         return response;
     } catch (error) {
-        const cached = await cache.match(request);
-        if (cached) {
-            return cached;
+        return cached;
+    }
+}
+
+// `app-files.json` is written by the build (vite.config.ts): every script and stylesheet of this release.
+async function keepAppFiles() {
+    // The installed app (https://localhost) already carries every file; keeping a second copy would only fill the phone.
+    if (self.location.protocol === 'https:' && self.location.hostname === 'localhost') {
+        return;
+    }
+    const list = await fetch('/app-files.json', { cache: 'no-store' });
+    if (!list.ok) {
+        return;
+    }
+    const cache = await caches.open(APP_SHELL_CACHE);
+    for (const file of await list.json()) {
+        if (!(await cache.match(file, { ignoreVary: true }))) {
+            await cache.add(file).catch(() => undefined);
         }
-        throw error;
     }
 }
 

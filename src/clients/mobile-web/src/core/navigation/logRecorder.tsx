@@ -18,8 +18,8 @@ import LiveCaption from '../../features/voice/components/LiveCaption';
 import { DEFAULT_VOICE_CONFIG } from '../../infrastructure/voice/types';
 import { FEATURE_FLAGS } from '../../app/featureFlags';
 import { ShramSathiUnderstanding } from '../../features/logs/components/shramsathi/ShramSathiUnderstanding';
-import { VoiceJourney } from '../../features/logs/components/voiceFlowV2/VoiceJourney';
 import { RingWaitScreen } from '../../features/logs/components/voiceFlowV2/RingWaitScreen';
+import { AfterStopNotice } from '../../features/voice/components/recorder/AfterStopNotice';
 import { ShramSathiUnderstanding as ShramSathiUnderstandingLine } from './mainViewComponents';
 import type { AppRouterContext } from './routeContext';
 import type { RecorderFlowV2 } from '../../features/voice/components/recorder/flowV2Types';
@@ -104,21 +104,13 @@ export const renderLogRecorder = (ctx: AppRouterContext, { onRecordingChange, ar
     );
 };
 
-export interface ProcessingScreenOptions {
-    /**
-     * spec plr-d10 (part 03, A4; founder 28 Nov: "No old approved your new suggestion") — the log tab's own flow (not the हजेरी door):
-     * the ring screen after stop ("जतन झालं", then "श्रम साथी समजून घेत आहे" with the quiet chase until the real answer comes).
-     */
-    ring?: boolean;
-}
-
-/** THE waiting screen after he speaks (founder-approved; its component is not touched here). */
-export const renderProcessingScreen = (ctx: AppRouterContext, options: ProcessingScreenOptions = {}): React.ReactNode => {
-    if (FEATURE_FLAGS.voiceFlowV2 && options.ring) return <RingWaitScreen />;
-    // spec voice-flow-v2-2026-11-23 (Task 6) — the calm step list, each tick a real event. OFF: today's screen below.
-    if (FEATURE_FLAGS.voiceFlowV2) return <VoiceJourney crops={ctx.crops} farmerProfile={ctx.farmerProfile} logScope={ctx.logScope} />;
+/** THE waiting screen after he speaks, the same after every mic door (founder-approved components; not touched here). */
+export const renderProcessingScreen = (ctx: AppRouterContext): React.ReactNode => {
+    // spec plr-d10 (part 03, A4); voice repair round 2 (4 Dec): the brain screen, for the हजेरी door and the ONE mic too.
+    if (FEATURE_FLAGS.voiceFlowV2) return <RingWaitScreen />;
     const { liveCaption, voiceStreamingPhase } = ctx;
-    return FEATURE_FLAGS.dailyLoop ? (
+    // The old waiting screens say the same about the recording just handed on (nothing is drawn when there is nothing to say).
+    return <><AfterStopNotice />{FEATURE_FLAGS.dailyLoop ? (
         /* dfes-companion loop v1 (spec: dfes-companion-2026-07-11) —
            founder-approved श्रम साथी video-character processing screen.
            Flag-gated: dailyLoop OFF renders the exact legacy spinner
@@ -146,5 +138,5 @@ export const renderProcessingScreen = (ctx: AppRouterContext, options: Processin
                 <div className="text-sm text-stone-400 max-w-xs mx-auto mt-2 italic">श्रम साथी तुम्ही जे बोललात ते समजून घेत आहे</div>
             )}
         </div>
-    );
+    )}</>;
 };

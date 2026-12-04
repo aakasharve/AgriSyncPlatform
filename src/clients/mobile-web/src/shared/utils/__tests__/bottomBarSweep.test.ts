@@ -96,11 +96,15 @@ describe('FOOT-1 sweep — every fixed layer in the app', () => {
         expect(offenders).toEqual([]);
     });
 
+    // The one exception (voice repair round 2, 4 Dec): the recording group (clock, stop, cancel, lost-sound warning) is pinned to the very
+    // foot where there is no voice layer. It is drawn ONLY while he records, when the bar is not drawn at all (AppContent, `micOpen`).
+    const PINNED_WHILE_RECORDING = ['SathiListening', 'SathiRecording'].map(f => `features/voice/components/recorder/${f}.tsx: sticky bottom-0 z-20 w-full`);
+
     it('no sticky footer: `sticky … bottom-*` would stick under the bar', () => {
         const offenders = ALL.flatMap(s => classStrings(s.text, 'sticky')
             .filter(c => tokens(c).some(t => /^bottom-/.test(t)))
             .map(c => `${s.rel}: ${c}`));
-        expect(offenders).toEqual([]);
+        expect(offenders.filter(o => !PINNED_WHILE_RECORDING.includes(o))).toEqual([]);
     });
 });
 
@@ -118,7 +122,8 @@ describe('FOOT-1 — every page\'s last line can scroll clear of the bar', () =>
         for (const chrome of ['<AppHeader', '<MeAlertRail', '<AccessStatusNotice', '<HeldWorkNotice', '<AiTestModeBanner']) {
             expect(app).toContain(`{!voiceFull && ${chrome}`);
         }
-        expect(app).toContain('hidden={isKeyboardOpen || voiceFull}');
+        // voice repair round 2 (4 Dec): the bar also steps away while a recorder holds the microphone
+        expect(app).toContain('hidden={isKeyboardOpen || voiceFull || micOpen}');
     });
 
     it("F3: the saved screen's bottom bar is the voice layer's bottom slot, not a sticky footer in the page flow, while a layer is open", () => {

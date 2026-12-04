@@ -139,3 +139,13 @@ body {
   /* Fallback */
   background-image: var(--bg-mesh, none);
 }
+
+/* Voice repair round 2 (4 Dec): while a recorder holds the microphone, the ways out of the screen are drawn faint; their taps
+   are refused (shared/utils/recordingPathBusy). */
+body[data-mic-open='yes'] [data-mic-exit] {
+  opacity: 0.35;
+}
+/* The bottom bar is away while the mic is open, so the page keeps no room for it: the pinned stop sits at the foot of the screen. */
+body[data-mic-open='yes'] main.page-content {
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) !important;
+}

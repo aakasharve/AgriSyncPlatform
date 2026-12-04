@@ -251,7 +251,9 @@ describe('the check card — by itself, when "तपासायची" is in vi
 });
 
 describe('the flash card — snapping back', () => {
-    it('once its end has been in view a moment after he scrolled, it goes back by itself', () => {
+    it('round 2 (4 Dec): after he reached the end it goes back only after 120 s of nothing; a touch starts the wait again', () => {
+        // the inactivity wait counts on the clock and an interval: both faked here too
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
         const { p } = mount();
         const scroll = screen.getByTestId('vr2-flash-scroll');
         act(() => FakeIO.show(screen.getByTestId('vr2-flash-end'), 1));
@@ -260,9 +262,13 @@ describe('the flash card — snapping back', () => {
         scroll.scrollTop = 120;
         act(() => { fireEvent.scroll(scroll); });
         act(() => FakeIO.show(screen.getByTestId('vr2-flash-end'), 1));
-        advance(900);
+        advance(1000);
+        expect(p.onClose).not.toHaveBeenCalled(); // seen the end: no 950 ms snap any more
+        advance(100_000);
+        act(() => { fireEvent.touchStart(scroll); });
+        advance(119_000);
         expect(p.onClose).not.toHaveBeenCalled();
-        advance(60);
+        advance(1500);
         expect(p.onClose).toHaveBeenCalledTimes(1);
         expect(haptics.light).toHaveBeenCalled();
     });

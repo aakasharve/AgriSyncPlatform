@@ -297,11 +297,16 @@ export const useAppData = (_props?: UseAppDataProps): UseAppDataResult => {
                     // Demo branch's own completion point (finding F7(a)).
                     if (mounted) setDataLoaded(true);
                 } else {
+                    // spec: plr-d10 startup repair 2026-12-04 (section 01) — what is on the phone is shown first. This
+                    // used to wait for a whole sync round (send, download, AI jobs) before reading the records, so on a
+                    // slow or hanging network the farmer's own entries stayed off the screen for as long as it ran.
+                    await hydrateRealData();
+
                     if (isAuthenticated) {
                         await backgroundSyncWorker.triggerNow();
+                        // Read again for whatever that round brought down.
+                        await hydrateRealData();
                     }
-
-                    await hydrateRealData();
                 }
             } catch (err) {
                 console.error("Failed to load app data", err);

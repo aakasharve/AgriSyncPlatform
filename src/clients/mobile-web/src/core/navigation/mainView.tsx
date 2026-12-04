@@ -32,6 +32,8 @@ import { readPendingQuestionAnswer } from '../../features/logs/services/pendingQ
 import VoiceSavedReassurance from '../../features/logs/components/shramsathi/VoiceSavedReassurance';
 // lane MIC-1 — THE recorder and THE waiting screen, shared with every other speak entry point (`core/speak`).
 import { renderLogRecorder, renderProcessingScreen } from './logRecorder';
+import { refuseTapWhileMicOpen } from '../../shared/utils/recordingPathBusy';
+import { AfterStopNotice } from '../../features/voice/components/recorder/AfterStopNotice';
 import { placeLabelOf } from './placeLabel';
 import { VoiceLayer } from '../../features/logs/components/voiceFlowV2/VoiceLayer';
 import { resultStr } from '../../features/logs/components/voiceResult/resultStrings';
@@ -205,7 +207,9 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
     const openLabourPlace = () => (ctx.openPlace ? ctx.openPlace('labour') : setCurrentRoute('labour'));
 
     return (
-        <>
+        // Voice repair round 2 (4 Dec): while a mic on this tab is open, the banner's way back, the review's "मागे" and every other
+        // tap outside the recorder is refused (`display: contents`: the layout is the fragment's).
+        <div style={{ display: 'contents' }} onClickCapture={refuseTapWhileMicOpen}>
             {/* IDLE / RECORDING STATE */}
             {status !== 'confirming' && status !== 'success' && status !== 'processing' && (
                 <>
@@ -222,6 +226,8 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             {/* While one part is being said again, its own "रद्द करा" (SegmentCancel) is the way back. */}
                             {!recordingSegment && <ReviewBackBar onBack={backFromReview} />}
                             {recordingSegment && <SegmentBanner segment={recordingSegment} />}
+                            {/* Voice repair round 2 (4 Dec): what he checks here may come from a cut recording: said above it. */}
+                            <AfterStopNotice />
                             <div className="relative animate-in fade-in slide-in-from-bottom-4 duration-500">
                                 {getContextColorIndicator()}
                                 <div className={`transition-all duration-500 ${!isContextReady ? 'opacity-90' : ''}`}>
@@ -323,8 +329,8 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
             {status === 'processing' && (FEATURE_FLAGS.voiceFlowV2 ? (
                 // spec voice-flow-v2-2026-11-23 (F2): the step list is the same full-screen layer as the crop, plot and mic steps.
                 <VoiceLayer step="processing" monthOf={{ history, plotId: logScope.selectedPlotIds.length === 1 ? logScope.selectedPlotIds[0] : null }} placeLabel={language => placeLabelOf(logScope, crops, language, resultStr(language).wholeFarm)}>
-                    {/* spec plr-d10 (part 03, A4): the log tab's own flow gets the ring screen; the हजेरी door keeps the step list. */}
-                    {renderProcessingScreen(ctx, { ring: logIntent !== 'labour' })}
+                    {/* spec plr-d10 (part 03, A4); voice repair round 2 (4 Dec): the brain screen for every mic door, the हजेरी door too. */}
+                    {renderProcessingScreen(ctx)}
                 </VoiceLayer>
             ) : renderProcessingScreen(ctx))}
 
@@ -360,11 +366,7 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                 const voiceResult = currentVoiceResult(ctx);
                 return voiceResult ? renderVoiceResultView(savedCtx, voiceResult) : renderSavedView(savedCtx);
             })()}
-
-
-
-
-        </>
+        </div>
     );
 };
 

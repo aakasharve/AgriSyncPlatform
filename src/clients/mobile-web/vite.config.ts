@@ -22,6 +22,24 @@ function dropConsoleInServiceWorker(): Plugin {
   };
 }
 
+// The list the service worker keeps so every screen opens offline: each built script and stylesheet, and the splash logo.
+function listAppFilesForOffline(): Plugin {
+  let outDir = '';
+  return {
+    name: 'agrisync-app-files',
+    apply: 'build',
+    configResolved(resolved) {
+      outDir = path.resolve(resolved.root, resolved.build.outDir);
+    },
+    closeBundle() {
+      const assets = path.join(outDir, 'assets');
+      if (!fs.existsSync(assets)) return;
+      const files = fs.readdirSync(assets).filter((name) => /\.(js|css)$/.test(name)).map((name) => `/assets/${name}`);
+      fs.writeFileSync(path.join(outDir, 'app-files.json'), JSON.stringify([...files, '/brand/logo-full.webp']));
+    },
+  };
+}
+
 // DATA_PRINCIPLE_SPINE Phase 01 sub-phase 01.W0 (Y.md §7): the browser
 // bundle must not carry any direct AI-provider API key. This guard fails
 // the build immediately if a forbidden client-visible env var is defined.
@@ -92,7 +110,7 @@ export default defineConfig(({ command, mode }) => {
       port: 3000,
       host: '0.0.0.0',
     },
-    plugins: [react(), ...(dropConsole ? [dropConsoleInServiceWorker()] : [])],
+    plugins: [react(), listAppFilesForOffline(), ...(dropConsole ? [dropConsoleInServiceWorker()] : [])],
     build: {
       rollupOptions: {
         output: {

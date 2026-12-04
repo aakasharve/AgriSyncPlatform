@@ -13,7 +13,6 @@
  *     he has just invoked the feature that needs it. A refusal (`denied`, read or answered) is never asked again here: no ring,
  *     the card waits for a tap, and the recorder's own refusal path offers typing. The answer is async: no ring until it comes,
  *     and the 3 s start at the answer;
- *   - the level could be measured in this session (an auto-start that cannot hear speech is not started at all);
  *   - nothing blocks it: the typing sheet, a recording, no plot. Blocked once, it stays held until the next opening (closing the
  *     typing sheet without sending does NOT restart it); so does a hidden page and `hold()`. The OS permission question may
  *     hide the page for a moment: that is not him leaving, so it does not hold it.
@@ -31,13 +30,10 @@ export const AUTO_START_SEC = 3;
 const TICK_MS = 250;
 
 let micGranted = false;
-let levelUnmeasurable = false;
 /** A recorder opened the microphone in this session (so the OS has granted it). */
 export const noteMicGranted = (): void => { micGranted = true; };
 export const micGrantedThisSession = (): boolean => micGranted;
-/** The level could not be measured: no auto-start for the rest of the session (it could not tell speech from silence). */
-export const noteLevelUnmeasurable = (): void => { levelUnmeasurable = true; };
-export function resetAutoStartForTests(): void { micGranted = false; levelUnmeasurable = false; }
+export function resetAutoStartForTests(): void { micGranted = false; }
 
 /**
  * May the microphone be used now? Read first (no prompt); only when the phone has not been answered yet, ask (the OS question).
@@ -100,7 +96,6 @@ export function useAutoStartCountdown({ armSeq, blocked, seconds = AUTO_START_SE
             return;
         }
         seenUnblockedRef.current = armSeq;
-        if (levelUnmeasurable) return;
         if (permRef.current.seq !== armSeq) {
             permRef.current = { seq: armSeq, ok: micGranted ? true : null };
             if (!micGranted) {

@@ -22,9 +22,9 @@
  *   6. the bottom bar: the big mic and the self-close (`IdleCloseBar`, unchanged here), held while a clip plays, the product card, the
  *      day sheet, a talk or Sathi's "heard?" question is open (the last two are overlays on the app's back stack).
  * No "पक्कं आहे" here, no projected number, no save call.
- * spec plr-d10 (part 03, B6; merged into x1 29 Nov): the self-move waits his reading time — 3 s + 0.17 s a word of his words
- * shown here (none when they are withheld), 5 to 20 s — and says "आजच्या शेतीचा आढावा बघा" (no toast); the self-move and the end button
- * both go to पूर्ण शेतीचा आढावा (the caller's move).
+ * spec plr-d10 (part 03, B6; merged into x1 29 Nov), changed by test-build repair 05 (founder 4 Dec 2026): the self-move waits
+ * 120 s of real inactivity (`INACTIVITY_TIMEOUT_MS`; the 5-20 s reading time took the screen away while he was still reading)
+ * and says "आजच्या शेतीचा आढावा बघा" (no toast); the self-move and the end button both go to पूर्ण शेतीचा आढावा (the caller's move).
  */
 import React, { useMemo, useRef, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
@@ -58,7 +58,7 @@ import IdleCloseBar from './IdleCloseBar';
 import ResultHead from './ResultHead';
 import { Bd, LineGlyph, SANS } from './savedBits';
 import { savedWords } from './savedCopy';
-import { readingTimeMs, wordCount } from './readingTime';
+import { INACTIVITY_TIMEOUT_MS } from '../../../voice/voiceTimeouts';
 import SavedMeterGauge from './SavedMeterGauge';
 import SavedProductCard from './SavedProductCard';
 import ProductFlashCard from './ProductFlashCard';
@@ -110,7 +110,7 @@ export interface SavedScreenProps {
     mixRules?: readonly MixRule[];
     /** Repair R1-g 1b — the FIRST record's setup-hub offer, drawn right under the meter card; absent = not offered. */
     firstRecordOffer?: React.ReactNode;
-    /** Why this screen must NOT close itself (the container's honesty rules); null = it moves after his reading time untouched. */
+    /** Why this screen must NOT close itself (the container's honesty rules); null = it moves after 120 s of inactivity. */
     autoCloseOff: string | null;
     /** Today's detail page. The final design has no button for it; a wrong mix the screen cannot show is opened there. */
     onOpenDetail: () => void;
@@ -203,8 +203,6 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
         if (earlier) setOpenTalk(earlier.id); else p.onOpenDetail();
     };
     const pauseReason = p.playingId ? 'clip' : card ? 'product' : p.pickingDay ? 'day' : null;
-    // B6 — his reading time: the words of his talk this screen shows (`SavedWords`); withheld words are not shown, so they do not count.
-    const waitMs = readingTimeMs(primary.wordsWithheld ? 0 : wordCount(primary.transcript));
     const dayText = nd(dayRel(primary.log.date, getDateKey(), language));
     const dayChip = p.onChangeDay && !closedNow ? (
         <button type="button" onClick={p.onChangeDay} data-testid="vr2-day" className={`${CHIP} border-[#94A3B8]`}><CalendarDays size={14} className="mr-1 text-[#0F6B3A]" aria-hidden="true" />{dayText} ▾</button>
@@ -298,7 +296,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
             <SavedScreenLower onDay={onDay} questionPanel={p.questionPanel} extras={p.extras} talks={talks} onOpenTalk={setOpenTalk}
                 editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
 
-            <IdleCloseBar key={p.recordingKey} rootRef={root} waitMs={waitMs} pauseReason={pauseReason} overlayOpen={overlayOpen} offReason={p.autoCloseOff}
+            <IdleCloseBar key={p.recordingKey} rootRef={root} waitMs={INACTIVITY_TIMEOUT_MS} pauseReason={pauseReason} overlayOpen={overlayOpen} offReason={p.autoCloseOff}
                 onClose={p.onAutoClose} onAddAnother={p.onAddAnother} />
             {/* Room under the sticky bar: at the very end of the page the bar rests here, so the end button and the last rows scroll
                 fully above it and above the app's bottom bar. */}

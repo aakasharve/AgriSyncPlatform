@@ -26,6 +26,7 @@ import {
 } from '../../features/onboarding/qr/inviteApi';
 import { takeJoinAfterSignIn } from '../../features/onboarding/qr/farmCodeEntry';
 import { takeHeldJoin, takeOwnFarmStart, type HeldJoin } from '../../features/onboarding/joinStart/heldJoin';
+import { readCachedFarmContext } from '../../infrastructure/storage/FarmContextCache';
 
 export interface FarmContextState {
     /**
@@ -121,10 +122,25 @@ export function requestJoinFarm(): void {
  */
 export const FARM_LIST_WAIT_MS = 10_000;
 
+/** The farm list as the server last described it to this person (kept on the phone), or [] when there is no copy. */
+function keptFarmList(userId: string | null | undefined): MyFarmDto[] {
+    return (readCachedFarmContext(userId)?.farms ?? []).map(f => ({
+        farmId: f.farmId,
+        name: f.name,
+        role: f.role,
+        farmCode: f.farmCode,
+        subscription: null,
+        status: f.status,
+        statusReason: f.statusReason ?? null,
+    }));
+}
+
 export function useFarmContextState(): FarmContextState {
     const { isAuthenticated, session } = useAuth();
     const [myFarms, setMyFarms] = React.useState<MyFarmDto[] | null>(null);
     const [pendingFarms, setPendingFarms] = React.useState<MyFarmDto[]>([]);
+    const myFarmsRef = React.useRef(myFarms);
+    myFarmsRef.current = myFarms;
     const [currentFarmId, setCurrentFarmId] = React.useState<string | null>(
         () => SessionStore.getCurrentFarmId() || null,
     );
@@ -184,6 +200,17 @@ export function useFarmContextState(): FarmContextState {
             setShowMinimalOnboarding(false);
             setShowJoinByCode(false);
             return;
+        }
+
+        // spec: plr-d10 startup repair 2026-12-04 (section 01) — while the list has not been read yet, the phone's copy
+        // of the server's last answer is on screen at once (and stays if the server cannot be reached). Never a "no
+        // farm" claim from the copy: it is used only when it holds a farm he is in; the server's answer replaces it.
+        if (myFarmsRef.current === null) {
+            const kept = keptFarmList(session?.userId);
+            if (kept.some(isActiveSeat)) {
+                setMyFarms(kept.filter(isActiveSeat));
+                setPendingFarms(kept.filter(f => !isActiveSeat(f)));
+            }
         }
 
         let cancelled = false;

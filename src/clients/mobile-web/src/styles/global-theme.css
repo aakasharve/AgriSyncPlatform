@@ -93,6 +93,9 @@
 
 /* Base resets */
 html {
+    /* Founder, 4 Dec 2026: pages felt zoomed in. Every rem-based size is drawn a little smaller (16px -> 15px);
+       fixed px sizes stay as they are. */
+    font-size: 93.75%;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;

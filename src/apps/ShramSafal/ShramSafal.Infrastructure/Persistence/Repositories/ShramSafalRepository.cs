@@ -1158,6 +1158,28 @@ internal sealed class ShramSafalRepository(
         return await db.Attachments.FirstOrDefaultAsync(a => a.Id == attachmentId, ct);
     }
 
+    // See IShramSafalRepository: the photo's row held for the rest of the transaction, re-read.
+    public async Task<Attachment?> GetAttachmentForChangeAsync(Guid attachmentId, CancellationToken ct = default)
+    {
+        if (db.Database.IsRelational())
+        {
+            // A second upload of this photo waits here and reads it as THIS upload leaves it. RLS still applies (the caller
+            // has set the farm scope).
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM ssf.attachments WHERE \"Id\" = {attachmentId} FOR UPDATE", ct);
+
+            // A copy read before the hold may be stale (the authorization gate read it): re-read its columns now.
+            var tracked = db.ChangeTracker.Entries<Attachment>().FirstOrDefault(e => e.Entity.Id == attachmentId);
+            if (tracked is not null)
+            {
+                await tracked.ReloadAsync(ct);
+                return tracked.State == EntityState.Detached ? null : tracked.Entity;
+            }
+        }
+
+        return await GetAttachmentByIdAsync(attachmentId, ct);
+    }
+
     public async Task<List<Attachment>> GetAttachmentsForEntityAsync(Guid entityId, string entityType, CancellationToken ct = default)
     {
         var normalizedType = entityType.Trim();

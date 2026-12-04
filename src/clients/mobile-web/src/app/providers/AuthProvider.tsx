@@ -4,6 +4,9 @@
 // - On mount: ALWAYS attempt one refresh/validation via agriSyncClient.refreshSession()
 //   unless a join deep link is active (those skip boot auth to avoid blocking workers).
 // - Success → 'authenticated'; failure → 'anonymous'.
+// - The start NEVER waits on that answer without a bound (startup repair 2026-12-04): after a short
+//   wait the app opens on the offline presence session (or on sign-in when there is none), and the
+//   answer still applies whenever it arrives.
 // - getAuthSession() is used only as warm state (access token for immediate renders),
 //   never as final authentication truth.
 // - logout is ASYNC () => Promise<void>: calls backend revoke first, then always clears
@@ -80,6 +83,23 @@ interface AuthContextValue {
 
 /** Presence-mode recovery cadence - matches BackgroundSyncWorker's 15 s tick. */
 const PRESENCE_RETRY_INTERVAL_MS = 15_000;
+
+/**
+ * spec: plr-d10 startup repair 2026-12-04 (founder requirement, section 01) — how long the start waits for the boot
+ * refresh before going on without it. The refresh request itself has no time limit and is NOT abandoned (a server that
+ * rotated the credential must still be able to answer); only the screen stops waiting.
+ *
+ * With a sign-in marker on the phone: short enough to end under the brand splash, so an existing farmer never sees the
+ * network. Without one there is nothing local to open, so a remembered cookie / Keystore credential gets a little
+ * longer before the sign-in screen is shown. A phone that reports no network at all waits for nothing.
+ */
+export const BOOT_ANSWER_GRACE_MS = 1_200;
+export const BOOT_ANSWER_LIMIT_MS = 4_000;
+
+function bootAnswerWaitMs(): number {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
+    return getPresenceSession() !== null ? BOOT_ANSWER_GRACE_MS : BOOT_ANSWER_LIMIT_MS;
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -251,9 +271,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // a stale access token from being treated as truth — but a failure to
         // ASK is not an answer, so see applyRefreshOutcome for what each of the
         // three outcomes means.
+        //
+        // And a SLOW answer is not one either. On a connection that accepts the
+        // request and never replies, waiting for it held the app on a blank
+        // screen for as long as the request hung. After `bootAnswerWaitMs` the
+        // start proceeds exactly as for 'unreachable'; a later 'refreshed'
+        // brings the real token and a later 'rejected' still signs out.
+        let answered = false;
+        const stopWaiting = window.setTimeout(() => {
+            if (!answered) applyRefreshOutcome({ kind: 'unreachable' });
+        }, bootAnswerWaitMs());
+        const settle = (outcome: RefreshOutcome) => {
+            answered = true;
+            window.clearTimeout(stopWaiting);
+            applyRefreshOutcome(outcome);
+        };
         void agriSyncClient.refreshSession()
-            .then(applyRefreshOutcome)
-            .catch(() => applyRefreshOutcome({ kind: 'unreachable' }));
+            .then(settle)
+            .catch(() => settle({ kind: 'unreachable' }));
+        return () => window.clearTimeout(stopWaiting);
     }, [applyRefreshOutcome]);
 
     // Connectivity is back (or the app is foregrounded) while we are open on

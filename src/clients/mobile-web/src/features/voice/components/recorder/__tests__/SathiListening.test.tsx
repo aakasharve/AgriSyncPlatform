@@ -6,7 +6,7 @@
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (part 03, A3; founder approved 28 Nov, Mode A) — the log tab's recording screen:
  * the top line, the ring of 9 icons with NO names (nothing lit while he speaks, P4), no words while the live-words switch is off, one
  * gentle buzz and one ring pulse per finished sentence, the production board's lines turning by the shared rule with no immediate
- * repeat, and one centred bottom group (clock, 76 px stop with the quiet ring, label, cancel pill). Only `flowV2.listening` draws it.
+ * repeat, and one centred bottom group (clock, 76 px stop, label, cancel pill). Only `flowV2.listening` draws it.
  */
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -140,18 +140,17 @@ describe('A3 — the final recording screen', () => {
         expect(props.onCancel).toHaveBeenCalledTimes(1);
     });
 
-    it('slice 1\'s quiet stop sits on the centred stop: the ring on it, its words under it, and it stops by itself', () => {
+    it('a pause after speaking draws no quiet ring and never stops it: only his stop does (repair 03, 4 Dec)', () => {
         const { props, rerender } = face({ level: 0.02 });
         rerender({ level: 0.3 });
         advance(1500);
         rerender({ level: 0.02 });
-        advance(1000);
-        const stop = screen.getByTestId('mic-stop');
-        expect(stop).toContainElement(screen.getByTestId('mic-stop-quiet'));
-        expect(screen.getByTestId('mic-stop-instruction')).toHaveTextContent('शांत आहे… आपोआप थांबतोय');
+        advance(30_000);
+        expect(screen.queryByTestId('mic-stop-quiet')).not.toBeInTheDocument();
+        expect(screen.getByTestId('mic-stop-instruction')).toHaveTextContent('झालं की थांबवा');
         expect(screen.getByTestId('listening-top-line')).toHaveTextContent('श्रम साथी तुमचं बोलणं ऐकून घेतोय');
-        advance(2000);
-        expect(props.onStop).toHaveBeenCalledTimes(1);
+        expect(props.onStop).not.toHaveBeenCalled();
+        expect(props.onCancel).not.toHaveBeenCalled();
     });
 
     it('the silence hints still work, floating just above the group (before the stop, never over it)', () => {

@@ -9,6 +9,7 @@
 import React from 'react';
 import { ArrowLeft, MapPin, Mic } from 'lucide-react';
 import { PHONE_COLUMN } from '../../features/logs/components/phoneColumn';
+import { refuseTapWhileMicOpen } from '../../shared/utils/recordingPathBusy';
 import type { SpeakBand } from './speakWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -41,13 +42,14 @@ export const SpeakBandView: React.FC<{ band: SpeakBand }> = ({ band }) => (
 );
 
 export const SpeakScreen: React.FC<SpeakScreenProps> = (p) => (
-    <div className="fixed inset-0 z-[80] flex justify-center bg-stone-900/30">
+    // Voice repair round 2 (4 Dec): while the mic is open no tap outside the recorder does anything (back included).
+    <div className="fixed inset-0 z-[80] flex justify-center bg-stone-900/30" onClickCapture={refuseTapWhileMicOpen}>
         <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" aria-label={p.band.title}
             data-testid="speak-screen" data-purpose={p.purpose} data-processing={p.processing ? 'yes' : 'no'} style={{ fontFamily: SANS }}>
             {!p.processing && (p.showBack || p.placeLabel) && (
                 <div className="flex shrink-0 items-center gap-2 border-b border-stone-200 bg-white px-3 py-2.5">
                     {p.showBack && (
-                        <button type="button" onClick={p.onBack} data-testid="speak-back"
+                        <button type="button" onClick={p.onBack} data-testid="speak-back" data-mic-exit
                             className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95">
                             <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
                             <span className="text-[17px] font-extrabold">{p.backLabel}</span>
