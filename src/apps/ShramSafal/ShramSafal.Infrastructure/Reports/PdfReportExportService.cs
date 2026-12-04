@@ -30,7 +30,8 @@ public class PdfReportExportService : IReportExportService
     /// </summary>
     public async Task<ExportLedgers> LedgersForAsync(Guid farmId, DateOnly fromDate, DateOnly toDate, Guid readerUserId, CancellationToken ct = default)
     {
-        var ledgers = await _repository.GetDayLedgersForFarm(farmId, fromDate, toDate, ct);
+        // spec: D-39 / P7 — a report is built only from splits that still add up to what their bill says now (StandingSplits).
+        var ledgers = await StandingSplits.OfAsync(_repository, await _repository.GetDayLedgersForFarm(farmId, fromDate, toDate, ct), ct);
         var visibility = await RecordVisibility.ForFarmAsync(_repository, farmId, readerUserId, _clock.UtcNow, ct);
         return ExportVisibility.Of(ledgers, visibility);
     }

@@ -316,7 +316,14 @@ internal static class DtoMappingExtensions
             allocation.CurrencyCode,
             allocation.AllocatedAtUtc);
 
-    public static DayLedgerDto ToDto(this DayLedger ledger) =>
+    // spec: D-39 / P3 - the split as it is stated NOW (DayLedger.CurrentAllocations): the earlier lines a re-split keeps are history.
+    public static DayLedgerDto ToDto(this DayLedger ledger) => ToDtoOf(ledger, ledger.CurrentAllocations());
+
+    /// <summary>Every line the row has ever held. ONLY to ask whose the row is (a seat that held a share is told it changed): never sent
+    /// as it stands and never summed.</summary>
+    public static DayLedgerDto ToDtoOfEveryLine(this DayLedger ledger) => ToDtoOf(ledger, ledger.Allocations);
+
+    private static DayLedgerDto ToDtoOf(DayLedger ledger, IEnumerable<DayLedgerAllocation> lines) =>
         new(
             ledger.Id,
             ledger.FarmId,
@@ -326,7 +333,7 @@ internal static class DtoMappingExtensions
             ledger.CreatedByUserId,
             ledger.CreatedAtUtc,
             ledger.ModifiedAtUtc,
-            ledger.Allocations
+            lines
                 .OrderBy(a => a.AllocatedAtUtc)
                 .Select(ToDto)
                 .ToList());

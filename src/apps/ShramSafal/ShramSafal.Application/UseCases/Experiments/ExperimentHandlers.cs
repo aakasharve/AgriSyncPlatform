@@ -297,7 +297,8 @@ public sealed class AddExperimentObservationHandler(
         ExperimentObservationReading? reading = null;
         if (command.Reading is not null)
         {
-            var cleaned = ExperimentReadingRules.Clean(readingGuard, command.Said ?? string.Empty, command.Reading, ExperimentProtocolJson.PlanUnits(experiment!));
+            var cleaned = ExperimentReadingRules.Clean(
+                readingGuard, ExperimentReadingRules.SaidWords(command.Said, command.FollowUpJson), command.Reading, ExperimentProtocolJson.PlanUnits(experiment!));
             var made = ExperimentObservationReading.Create(
                 ExperimentReadingRules.ReadingIdOf(command.ObservationId), observation.Value, null, ExperimentReadingRules.Content(cleaned), command.ReadingStamp!, now);
             if (made.IsFailure)
@@ -341,7 +342,8 @@ public sealed class StructureExperimentObservationHandler(
         }
 
         var existing = await store.GetReadingAsync(observation!.Id, ct);
-        var cleaned = ExperimentReadingRules.Clean(readingGuard, observation.Said, command.Reading, ExperimentProtocolJson.PlanUnits(experiment!));
+        var cleaned = ExperimentReadingRules.Clean(
+            readingGuard, ExperimentReadingRules.SaidWords(observation.Said, observation.FollowUpJson), command.Reading, ExperimentProtocolJson.PlanUnits(experiment!));
         var made = ExperimentObservationReading.Create(command.ReadingId, observation, existing, ExperimentReadingRules.Content(cleaned), command.Stamp, now);
         if (made.IsFailure)
         {
@@ -557,6 +559,36 @@ internal static class ExperimentReadingRules
     /// </summary>
     internal static FisReading Clean(IFisReadingGuard? guard, string said, FisReading reading, IReadOnlyCollection<string> planUnits) =>
         guard is null ? reading with { Measurements = [], SathiLine = null } : guard.Clean(said, reading, planUnits);
+
+    /// <summary>
+    /// HIS words for the number rule, the same ones Sathi read (<c>FisAiService</c>): his main words, then - on a line of its own - what he
+    /// answered to Sathi's follow-up (<c>{question, answer, mode}</c>). Only the answer is his; the question is never counted. No follow-up,
+    /// no answer, or one that cannot be read: his main words alone.
+    /// </summary>
+    internal static string SaidWords(string? said, string? followUpJson)
+    {
+        var words = said ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(followUpJson))
+        {
+            return words;
+        }
+
+        try
+        {
+            using var followUp = JsonDocument.Parse(followUpJson);
+            return followUp.RootElement.ValueKind == JsonValueKind.Object
+                && followUp.RootElement.TryGetProperty("answer", out var answer)
+                && answer.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(answer.GetString())
+                    ? $"{words}\n{answer.GetString()}"
+                    : words;
+        }
+        catch (JsonException)
+        {
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent("experiment.followup_unreadable"));
+            return words;
+        }
+    }
 
     internal static ReadingContent Content(FisReading reading)
     {

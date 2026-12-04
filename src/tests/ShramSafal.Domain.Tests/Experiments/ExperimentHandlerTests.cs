@@ -13,6 +13,7 @@ using ShramSafal.Domain.Audit;
 using ShramSafal.Domain.Experiments;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Domain.Tests.Work.Handlers;
+using ShramSafal.Infrastructure.AI.Fis;
 using Xunit;
 
 namespace ShramSafal.Domain.Tests.Experiments;
@@ -174,7 +175,10 @@ public sealed class ExperimentHandlerTests
         public Store Store { get; } = new();
         private readonly Clock clock = new(Now);
         private readonly Entitlement entitlement = new();
-        private readonly Guard guard = new();
+        private IFisReadingGuard guard = new Guard();
+
+        /// <summary>The number rule these handlers ask; the stand-in above unless a test brings the real one.</summary>
+        public IFisReadingGuard NumberRule { set => guard = value; }
 
         public static ExperimentCaller As(Guid userId) => new(userId, "cmd-1", "1.0.18", "device-1");
 
@@ -203,10 +207,10 @@ public sealed class ExperimentHandlerTests
 
         public Task<AgriSync.BuildingBlocks.Results.Result<ExperimentResult>> Observe(
             Guid experimentId, Guid by, Outcome? outcome = Outcome.Up, string said = "शंभर मण्यांचं वजन ३४८ ग्रॅम आलं", FisReading? reading = null,
-            bool reviewed = false, Guid? observationId = null, bool withGuard = true) =>
+            bool reviewed = false, Guid? observationId = null, bool withGuard = true, string? followUp = null) =>
             new AddExperimentObservationHandler(Repo, Store, entitlement, clock, withGuard ? guard : null).HandleAsync(
                 new AddExperimentObservationCommand(
-                    observationId ?? Guid.NewGuid(), experimentId, "p2", 3, Now.AddMinutes(-2), said, SaidMode.Voice, outcome, null, reading, reviewed,
+                    observationId ?? Guid.NewGuid(), experimentId, "p2", 3, Now.AddMinutes(-2), said, SaidMode.Voice, outcome, followUp, reading, reviewed,
                     reading is null ? null : Stamp, As(by)));
 
         public Task<AgriSync.BuildingBlocks.Results.Result<ExperimentResult>> Structure(Guid experimentId, Guid observationId, Guid readingId, Guid by) =>
@@ -367,6 +371,67 @@ public sealed class ExperimentHandlerTests
         var unguarded = w.Store.Readings.Values.Single(r => r.Id != kept.Id);
         unguarded.MeasurementCount.Should().Be(0);
         unguarded.SathiLine.Should().BeNull();
+    }
+
+    // His main words carry no number; he said it when Sathi asked. The save check reads what Sathi read: both.
+    private const string WeighedNoNumber = "आज शंभर मण्यांचं वजन केलं";
+    private const string AnsweredWithTheNumber = """{"question":"किती भरलं?","answer":"३४८ ग्रॅम","mode":"voice"}""";
+
+    [Fact]
+    public async Task A_number_said_only_in_the_follow_up_answer_is_kept_with_the_observation()
+    {
+        var w = new World();
+        var id = await w.Running(OwnerId);
+
+        (await w.Observe(id, OwnerId, said: WeighedNoNumber, reading: Reading("३४८", "४००"), reviewed: true, followUp: AnsweredWithTheNumber))
+            .IsSuccess.Should().BeTrue();
+
+        var kept = w.Store.Readings.Values.Single();
+        kept.MeasurementCount.Should().Be(1, "३४८ is in his answer; ४०० is in neither");
+        kept.MeasurementsJson.Should().Contain("३४८").And.NotContain("४००");
+        w.Store.Observations[kept.ObservationId].Said.Should().Be(WeighedNoNumber, "his main words are stored as he said them");
+    }
+
+    [Fact]
+    public async Task A_number_said_only_in_the_follow_up_answer_is_kept_by_the_later_reading()
+    {
+        var w = new World();
+        var id = await w.Running(OwnerId);
+        (await w.Observe(id, MukadamId, said: WeighedNoNumber, followUp: AnsweredWithTheNumber)).IsSuccess.Should().BeTrue();
+        var observationId = w.Store.Observations.Keys.Single();
+
+        (await w.Structure(id, observationId, Guid.NewGuid(), MukadamId)).IsSuccess.Should().BeTrue();
+
+        w.Store.Readings.Values.Single().MeasurementCount.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("""{"question":"३४८ भरलं का?","answer":"हो","mode":"chip"}""")]
+    [InlineData("""{"question":"३४८ भरलं का?","answer":"","mode":"skip"}""")]
+    [InlineData(null)]
+    public async Task A_number_only_Sathi_asked_with_is_never_his(string? followUp)
+    {
+        var w = new World();
+        var id = await w.Running(OwnerId);
+
+        (await w.Observe(id, OwnerId, said: WeighedNoNumber, reading: Reading("३४८"), followUp: followUp)).IsSuccess.Should().BeTrue();
+        w.Store.Readings.Values.Single().MeasurementCount.Should().Be(0);
+
+        (await w.Observe(id, OwnerId, said: WeighedNoNumber, followUp: followUp)).IsSuccess.Should().BeTrue();
+        var unread = w.Store.Observations.Keys.Single(k => !w.Store.Readings.ContainsKey(k));
+        (await w.Structure(id, unread, Guid.NewGuid(), OwnerId)).IsSuccess.Should().BeTrue();
+        w.Store.Readings[unread].MeasurementCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task The_real_number_rule_keeps_a_number_from_the_follow_up_answer()
+    {
+        var w = new World { NumberRule = new FisNormaliser(new FisQuestionBank()) };
+        var id = await w.Running(OwnerId);
+
+        (await w.Observe(id, OwnerId, said: WeighedNoNumber, reading: Reading("३४८"), followUp: AnsweredWithTheNumber)).IsSuccess.Should().BeTrue();
+
+        w.Store.Readings.Values.Single().MeasurementCount.Should().Be(1);
     }
 
     [Fact]

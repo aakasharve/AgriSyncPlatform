@@ -295,13 +295,12 @@ public sealed class PullSyncChangesHandler(
         financeCorrections = financeCorrections.DistinctBy(c => c.Id).ToList();
         var costEntryFarm = costEntries.ToDictionary(c => c.Id, c => (Guid)c.FarmId);
         // lane MU-4 (D-39) — a bill split across plots reaches a chosen-plots seat as HIS share lines only
-        // (RecordVisibility.Ledger), never as the whole bill; a bill kept by its audience not at all (PRV).
+        // (RecordVisibility.Ledger), never as the whole bill; a bill kept by its audience not at all (PRV). Which rows are read
+        // again, and what each one says once its bill has been corrected, is PullDayLedgers'.
         var dayLedgers = (await window.ReadAsync(Money, (ids, since) => repository.GetDayLedgersChangedSinceAsync(ids, since, ct), l => (Guid)l.FarmId))
-            .Concat(readmittedCostIds.Count == 0
-                ? []
-                : (await repository.GetDayLedgersBySourceCostEntryIdsAsync(readmittedCostIds, ct))
-                    .Where(l => costEntryFarm.TryGetValue(l.SourceCostEntryId, out var farm) && farm == (Guid)l.FarmId))
-            .Where(l => audience.Visibility.Ledger(l.ToDto()) is not null)
+            .Concat(await PullDayLedgers.ReadAgainAsync(
+                repository, window, readmittedCostIds, financeCorrections.Select(c => c.CostEntryId).Distinct().ToList(), costEntryFarm, ct))
+            .Where(l => PullDayLedgers.Reaches(audience.Visibility, l))
             .DistinctBy(l => l.Id)
             .ToList();
         // lane MU-1 fix round 1 (D-70 option 2; review HIGH-1) - and the share lines of a day wage that was split across plots
@@ -321,6 +320,8 @@ public sealed class PullSyncChangesHandler(
 
             dayLedgers = dayLedgers.Where(l => !keptFromHim.Contains(l.SourceCostEntryId)).ToList();
         }
+
+        var dayLedgersAsSent = await PullDayLedgers.AsSentAsync(repository, audience.Visibility, dayLedgers, ct);
 
         // Labour V2 R1 Task 3.5c — attendance rulings changed since the cursor.
         // P10's server half: once pulled here, a mark is reconstructable
@@ -981,7 +982,7 @@ public sealed class PullSyncChangesHandler(
                     audience.Visibility.Restricted(Domain.RecordPrivacy.RecordKinds.CostEntry, c.Id)))
                 .ToList(),
             financeCorrections.Select(c => c.ToDto()).ToList(),
-            dayLedgers.Select(l => audience.Visibility.Ledger(l.ToDto())!).ToList(),
+            dayLedgersAsSent,
             priceConfigs.Select(c => c.ToDto()).ToList(),
             plannedActivities.Select(a => a.ToDto()).ToList(),
             auditEvents.Select(a => a.ToDto()).ToList(),

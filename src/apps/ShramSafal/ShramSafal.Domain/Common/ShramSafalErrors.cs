@@ -423,6 +423,13 @@ public static class ShramSafalErrors
         "ShramSafal.LogMoveJobCard.Conflict",
         "A job card is linked to this entry, so it cannot be moved. Nothing was changed.");
 
+    // spec: D-205 / D-39 - money of one record over several plots is split among the plots that record names. An amount put
+    // on any other plot is refused; the bytes are the bytes, so the phone parks it (its tail is InvalidCommand).
+    public static readonly Error SplitPlotNotInRecord = Error.Validation(
+        "ShramSafal.SplitPlotNotInRecord.InvalidCommand",
+        "This money belongs to an entry that names particular plots, and a share was put on a plot that is not in the entry. "
+        + "Nothing was changed.");
+
     // Its money was already shared out across plots (a day ledger allocation). An allocation is never undone (no
     // command removes a DayLedger), so there is nothing for him to change first.
     public static readonly Error LogMoveMoneyShared = Error.Conflict(

@@ -90,10 +90,14 @@ public sealed class GetFinanceSummaryHandler(IShramSafalRepository repository, I
         // a bill kept by its audience not at all), exactly as the plot summary adds them.
         foreach (var (farmId, plotScope) in plotScopes)
         {
-            var farmLedgers = await repository.GetDayLedgersForFarm(
-                new AgriSync.SharedKernel.Contracts.Ids.FarmId(farmId),
-                query.FromDate ?? DateOnly.MinValue,
-                query.ToDate ?? DateOnly.MaxValue,
+            // spec: D-39 / P7 — only a split that still adds up to what its bill says now has shares to count (StandingSplits).
+            var farmLedgers = await StandingSplits.OfAsync(
+                repository,
+                await repository.GetDayLedgersForFarm(
+                    new AgriSync.SharedKernel.Contracts.Ids.FarmId(farmId),
+                    query.FromDate ?? DateOnly.MinValue,
+                    query.ToDate ?? DateOnly.MaxValue,
+                    ct),
                 ct);
             // MU-1 fix round 1 (D-70): and the share lines of a day wage split across plots go with the entry they came from.
             var keptFromHim = await DayWageMoney.HiddenSourcesAsync(

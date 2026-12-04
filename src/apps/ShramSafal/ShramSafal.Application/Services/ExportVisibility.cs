@@ -29,6 +29,8 @@ public static class ExportVisibility
                 continue;
             }
 
+            // The row itself only when every line it holds is shown. The DTO carries the CURRENT lines, so a split stated again is
+            // rebuilt from those: the reports sum a row's Allocations, and the earlier lines it keeps are history (D-39, P7).
             shown.Add(seen.Allocations.Count == ledger.Allocations.Count
                 ? ledger
                 : DayLedger.Create(

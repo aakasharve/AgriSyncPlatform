@@ -37,7 +37,71 @@ public sealed class DayLedger : Entity<Guid>
     public UserId CreatedByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime ModifiedAtUtc { get; private set; }
+
+    /// <summary>EVERY share line this row has held. What the split says now is <see cref="CurrentAllocations"/>; never sum this.</summary>
     public IReadOnlyCollection<DayLedgerAllocation> Allocations => _allocations.AsReadOnly();
+
+    /// <summary>
+    /// spec: D-39 / P3 - the share lines of the split as it is stated NOW. A split stated again (<see cref="SplitAgain"/>) adds a new set of
+    /// lines, each stamped with the row's new <see cref="ModifiedAtUtc"/>; the earlier sets stay on the row as history and count nowhere.
+    /// A row never split again: all its lines (whatever their own stamps).
+    /// </summary>
+    public IReadOnlyList<DayLedgerAllocation> CurrentAllocations()
+    {
+        if (ModifiedAtUtc > CreatedAtUtc)
+        {
+            var newest = _allocations.Where(a => a.AllocatedAtUtc == ModifiedAtUtc).ToList();
+            if (newest.Count > 0)
+            {
+                return newest;
+            }
+        }
+
+        return _allocations.AsReadOnly();
+    }
+
+    /// <summary>
+    /// spec: D-39 / P4, P7 - does the split still state shares of what the bill says now? Shares that add up to any other sum count nowhere
+    /// (the money is split-pending again); no share of the new sum is invented from them.
+    /// </summary>
+    public bool StandsFor(decimal billAmount) =>
+        billAmount > 0m
+        && CurrentAllocations().Sum(a => a.AllocatedAmount) == decimal.Round(billAmount, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>The stamp of a new set of lines: whole microseconds (all the database keeps), always later than the last change.</summary>
+    public DateTime NextSplitStamp(DateTime nowUtc)
+    {
+        var whole = nowUtc.AddTicks(-(nowUtc.Ticks % TimeSpan.TicksPerMicrosecond));
+        return whole > ModifiedAtUtc ? whole : ModifiedAtUtc.AddTicks(TimeSpan.TicksPerMicrosecond);
+    }
+
+    /// <summary>
+    /// spec: D-39 / P3 - the bill's split stated again, after the bill left the earlier one behind. The new lines are added beside the old
+    /// ones, which are kept. One bill has one ledger row; who first split it and when stay as they were (the audit row names this one).
+    /// </summary>
+    public void SplitAgain(string allocationBasis, IReadOnlyCollection<DayLedgerAllocation> allocations, DateTime splitAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(allocations);
+
+        if (string.IsNullOrWhiteSpace(allocationBasis))
+        {
+            throw new ArgumentException("Allocation basis is required.", nameof(allocationBasis));
+        }
+
+        if (allocations.Count == 0 || allocations.Any(a => a.AllocatedAmount <= 0))
+        {
+            throw new ArgumentException("At least one allocation, each greater than zero, is required.", nameof(allocations));
+        }
+
+        if (splitAtUtc <= ModifiedAtUtc || allocations.Any(a => a.AllocatedAtUtc != splitAtUtc))
+        {
+            throw new ArgumentException("A new split's lines carry one stamp, later than the last change.", nameof(splitAtUtc));
+        }
+
+        _allocations.AddRange(allocations);
+        AllocationBasis = allocationBasis.Trim();
+        ModifiedAtUtc = splitAtUtc;
+    }
 
     public static DayLedger Create(
         Guid id,
