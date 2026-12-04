@@ -59,11 +59,22 @@ function activityName(a: CropActivityEvent): string | null {
     return type?.trim() || null;
 }
 
+/** HIS word for a product first (the parse's `rawProductName`) when it is written in this language; else the record's label. */
+function productWord(row: object, lang: SathiLanguage, fallbackRow?: object): string {
+    const rawOf = (x: object | undefined): string => {
+        const raw = (x as { rawProductName?: unknown } | undefined)?.rawProductName;
+        return typeof raw === 'string' ? raw.trim() : '';
+    };
+    const raw = rawOf(row) || rawOf(fallbackRow);
+    const fits = raw.length > 0 && /[ऀ-ॿ]/.test(raw) === (lang === 'mr');
+    return fits ? raw : ((row as { productName?: string }).productName ?? '').trim();
+}
+
 function inputNames(i: InputEvent, lang: SathiLanguage): string[] {
     const mix = (i.mix ?? []).filter(m => (m.productName ?? '').trim().length > 0);
-    if (mix.length > 0) return mix.map(m => join(m.productName.trim(), amount(m.dose, m.unit, lang)));
+    if (mix.length > 0) return mix.map(m => join(productWord(m, lang, mix.length === 1 ? i : undefined), amount(m.dose, m.unit, lang)));
     const name = (i.productName ?? '').trim();
-    return name ? [join(name, amount(i.quantity, i.unit, lang))] : [];
+    return name ? [join(productWord(i, lang), amount(i.quantity, i.unit, lang))] : [];
 }
 
 function waterName(w: IrrigationEvent, lang: SathiLanguage): string | null {

@@ -42,6 +42,8 @@ import { placeWords } from '../../shared/names/placeWords';
 import { stashPendingQuestionAnswer } from '../../features/logs/services/pendingQuestionAnswer';
 import { requestSpeak, type SpeakRequestInput } from '../speak/speakStore';
 import { findConfirmableTaskCloses } from '../../features/logs/services/taskAutoClose';
+import { isOpenPlaceLog } from '../../domain/logs/openPlace';
+import { openPlaceWords } from '../../features/logs/components/openPlace/openPlaceWords';
 import { logger } from '../../infrastructure/observability/Logger';
 import type { DailyLog, LogScope } from '../../types';
 import { getDateKey } from '../domain/services/DateKeyService';
@@ -70,7 +72,10 @@ export const currentVoiceResult = (ctx: AppRouterContext): VoiceResultState | nu
  * the plot names are his own words, as written.
  */
 export const placeOf = (logs: readonly DailyLog[], language?: string, farmCrops?: readonly { id: string; plots?: readonly unknown[] }[]): string => {
-    const sel = logs.flatMap(l => l.context?.selection ?? []);
+    // D-204 — the place of a recording is the place of its records that have one; with none, it is not decided.
+    const placed = logs.filter(l => !isOpenPlaceLog(l));
+    if (logs.length > 0 && placed.length === 0) return openPlaceWords(language).undecided;
+    const sel = placed.flatMap(l => l.context?.selection ?? []);
     if (sel.length === 0 || sel.every(s => s.cropId === 'FARM_GLOBAL')) return resultStr(language).wholeFarm;
     const crops = [...new Set(sel.map(s => cropNameIn(s.cropName, language)).filter(Boolean))];
     const plots = [...new Set(sel.flatMap(s => s.selectedPlotNames ?? []).filter(Boolean))];
@@ -110,8 +115,11 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
     const savedLog = primaryOf(logs);
     const selection = savedLog?.context?.selection?.[0];
     const farmId = ctx.activeFarmId ?? selection?.farmId ?? null;
-    const topTaskClose = FEATURE_FLAGS.taskCloseConfirm
-        ? findConfirmableTaskCloses(ctx.plannedTasks ?? [], savedLog, savedLog?.date ?? getDateKey())[0]
+    // D-204 — nothing that works by plot (the product question, the task close, the month) reads a record whose place is not decided.
+    const placedLogs = logs.filter(l => !isOpenPlaceLog(l));
+    const placedSaved = savedLog && !isOpenPlaceLog(savedLog) ? savedLog : undefined;
+    const topTaskClose = FEATURE_FLAGS.taskCloseConfirm && placedSaved
+        ? findConfirmableTaskCloses(ctx.plannedTasks ?? [], placedSaved, placedSaved.date ?? getDateKey())[0]
         : undefined;
 
     // Lane FX-1 — the empty हजेरी card: this recording states work, no headcount, and the day has none yet.
@@ -156,6 +164,7 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
                     syncQueuedById={new Map(ctx.lastSavedLogSummary.map(s => [s.logId, s.syncQueued] as const))}
                     onEdit={ctx.handleEditLog}
                     onMoveDay={ctx.moveSavedDay}
+                    onAnswerPlace={ctx.answerOpenPlace}
                     onBack={ctx.handleReset}
                     onAutoClose={FEATURE_FLAGS.voiceFlowV2 ? toFarmReview : undefined}
                     onFinish={FEATURE_FLAGS.voiceFlowV2 ? toFarmReview : undefined}
@@ -168,20 +177,20 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
                     }}
                     onAddAnother={() => speakHere({ purpose: 'addToDay', context: { place: 'current' } })}
                     onTellMore={part => speakHere({ purpose: 'fillPart', context: { place: 'current', part } })}
-                    questionPanel={savedLog ? (
+                    questionPanel={placedSaved ? (
                         // Part 03 B4 — Sathi's product question ("… कोणत्या रोगासाठी मारलं?") takes the ONE question slot when the
                         // server asks about a product of this record; the day's question waits meanwhile (same question switch).
-                        <ProductPurposeSlot key={`pq-${savedLog.id}`} enabled={FEATURE_FLAGS.stageQuestions} farmId={farmId} log={savedLog}>
+                        <ProductPurposeSlot key={`pq-${placedSaved.id}`} enabled={FEATURE_FLAGS.stageQuestions} farmId={farmId} log={placedSaved}>
                         {holdOtherQuestion => (
                         <LedgerRecognitionPanel
-                            key={savedLog.id}
+                            key={placedSaved.id}
                             holdQuestion={holdOtherQuestion}
                             farmId={farmId}
                             plotId={selection?.selectedPlotIds?.[0] ?? null}
                             crop={selection?.cropName ?? ''}
-                            todayLocalDate={savedLog.date}
+                            todayLocalDate={placedSaved.date}
                             crops={ctx.crops}
-                            savedLog={savedLog}
+                            savedLog={placedSaved}
                             allLogs={ctx.history}
                             weather={ctx.weatherData}
                             // Lane L6b — the founder's designed amber question card (SathiQuestionCard).
@@ -211,7 +220,7 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
     if (FEATURE_FLAGS.voiceFlowV2) {
         // spec plr-d10 (part 03, A4): the ring first lights what this recording told (once), over the result screen mounting underneath.
         return (
-            <VoiceLayer step="saved" back={backBar} monthOf={{ history: ctx.history, plotId: (() => { const ids = [...new Set(logs.flatMap(l => (l.context?.selection ?? []).flatMap(x => x.selectedPlotIds ?? [])))]; return ids.length === 1 ? ids[0] : null; })() }} placeLabel={language => placeOf(logs, language, ctx.crops)}>
+            <VoiceLayer step="saved" back={backBar} monthOf={{ history: ctx.history, plotId: (() => { const ids = [...new Set(placedLogs.flatMap(l => (l.context?.selection ?? []).flatMap(x => x.selectedPlotIds ?? [])))]; return ids.length === 1 ? ids[0] : null; })() }} placeLabel={language => placeOf(logs, language, ctx.crops)}>
                 {/* Voice repair round 2 (4 Dec): a cut or limit-ended recording is still said on its result. */}
                 <AfterStopNotice />
                 {container}

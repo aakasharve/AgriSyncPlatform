@@ -13,6 +13,7 @@ import { LogsRepository } from '../ports';
 import { WeatherPort } from '../ports/WeatherPort';
 import { idGenerator, type IdGenerator } from '../../core/domain/services/IdGenerator';
 import { ensureLabourAssignmentIds, stampCreationFarmId } from '../../core/domain/helpers/log-factory-helpers';
+import { isOpenPlaceLog } from '../../domain/logs/openPlace';
 import { systemClock } from '../../core/domain/services/Clock';
 import { getWeatherForLocation } from '../usecases/AttachWeatherSnapshot';
 import { financeCommandService } from '../../features/finance/financeCommandService';
@@ -344,7 +345,8 @@ export class LogCommandServiceImpl implements LogCommandService {
         await Promise.all(logs.map(async (log) => {
             const assertedPlotIds = log.context.selection.flatMap(entry => entry.selectedPlotIds || []);
 
-            if (assertedPlotIds.length === 1) {
+            // D-204 — a record whose place is not decided names no plot on its weather either: the farm's reading, below.
+            if (assertedPlotIds.length === 1 && !isOpenPlaceLog(log)) {
                 const plotId = assertedPlotIds[0];
                 const crop = crops.find(c => c.id === log.context.selection[0].cropId);
                 const plot = crop?.plots.find(p => p.id === plotId);
@@ -432,8 +434,11 @@ export class LogCommandServiceImpl implements LogCommandService {
         // crop SEASON sent to the server is resolved from the plot and the log's date (`resolveMoneyPlace`).
         // It used to go out as the season id, so a log naming one crop had its money dropped before queueing.
         const soleCropId = assertedCropIds.size === 1 ? [...assertedCropIds][0] : undefined;
-        const cropId = soleCropId && soleCropId !== 'FARM_GLOBAL' ? soleCropId : undefined;
-        const plotId = assertedPlotIds.length === 1 ? assertedPlotIds[0] : undefined;
+        // D-204 — a record whose place is not decided sits on the chosen plot only as an anchor, so its money names no plot
+        // and no crop. It is stated money either way; moving the record puts it on the plot he names.
+        const placeOpen = isOpenPlaceLog(log);
+        const cropId = !placeOpen && soleCropId && soleCropId !== 'FARM_GLOBAL' ? soleCropId : undefined;
+        const plotId = !placeOpen && assertedPlotIds.length === 1 ? assertedPlotIds[0] : undefined;
         // spec: plr-d10 (lane OF-M, F88) — the money sits on the WORK'S day: the record's own day (the farm's day, India
         // time), written with a local time and no zone so every reader takes that day as it is. It used to be the save
         // time (`createdAtISO`, UTC): a back-dated record's money went on the day it was saved, and money saved between

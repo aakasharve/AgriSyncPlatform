@@ -25,6 +25,7 @@
  */
 import type { DailyLog, InputEvent, IrrigationEvent } from '../../../../types';
 import type { NumericFacts } from '../../../../domain/types/log.types';
+import { getProduct, matchProduct, normaliseNpkGrade } from '../../../../domain/inputs/inputCatalog';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
 
 export type ProductBoxKind = 'spray' | 'drip' | 'other';
@@ -280,15 +281,51 @@ export function amountText(amount: ProductAmount | undefined, language: string |
 }
 
 /**
- * The name to show for a product in this language. Marathi: his word, else the label when it has Marathi in it (a
- * label in English letters only is never shown as such — the screen's own rule, resultModel `marathiOnly`), else his
- * own word for it from his phrase. English: the label, else his word. '' when there is nothing at all.
+ * The name to show for a product in this language. HIS word first (test app S3, `rawProductName`). Marathi: his word, else
+ * the label when it has Marathi in it (a label in English letters only is never shown as such — the screen's own rule,
+ * resultModel `marathiOnly`), else his own word for it from his phrase. English: his word when it is not written in Marathi,
+ * else the label, else his word. '' when there is nothing at all.
  */
 export function productName(item: ProductItem, language: string | null | undefined): string {
     const label = clean(item.label);
     const said = clean(item.said);
-    if (language === 'en') return label || said || clean(item.spokenName);
+    if (language === 'en') return (DEVANAGARI.test(said) ? '' : said) || label || said || clean(item.spokenName);
     return said || (latinOnly(label) ? '' : label) || clean(item.spokenName);
+}
+
+// PROPOSED (Marathi) / PROPOSED (English) — what stands before the library's name when it differs from his word.
+export const LIBRARY_NAME_WORDS = { mr: 'लायब्ररीतलं नाव', en: 'Library name' } as const;
+
+const squashed = (s: string): string => s.toLowerCase().replace(/[\s\-_.]+/g, '');
+
+/**
+ * Test app S3: the LIBRARY's name of a product, to stand UNDER the name above. Only when the library knows the record's
+ * label by exactly that name (a label the library does not hold is never called its name, P4), only in this screen's
+ * language (Marathi mode: the label when it has Marathi, else the library's Marathi spelling of that brand), and only
+ * when it says something else. '' otherwise. It reads the record and the library and changes nothing (P7).
+ */
+export function libraryLabelOf(item: ProductItem, language: string | null | undefined): string {
+    const shown = productName(item, language);
+    const label = clean(item.label);
+    if (!shown || !label) return '';
+    const match = matchProduct(label, null);
+    const product = match.state === 'found' && match.productId ? getProduct(match.productId) : undefined;
+    if (!product) return '';
+    const name = language === 'en' ? (DEVANAGARI.test(label) ? '' : label)
+        : latinOnly(label) ? clean(product.brands.find(b => !!b.mr && !!b.en && squashed(b.en) === squashed(label))?.mr) : label;
+    const grade = normaliseNpkGrade(name);
+    const same = squashed(name) === squashed(shown) || (grade !== null && grade === normaliseNpkGrade(shown));
+    return name && !same ? name : '';
+}
+
+/**
+ * The names of one input row as the entry lines write them: HIS word for each product first (`rawProductName`), else the
+ * library label, whichever can be written in this language (`inLang` drops the rest). '' when neither can.
+ */
+export function inputNamesOf(e: InputEvent, inLang: (text: string) => string): string {
+    const mix = e.mix ?? [];
+    const names = mix.map(m => inLang(rawOf(m) || (mix.length === 1 ? rawOf(e) : '')) || inLang(withoutTaskPrefix(m.productName))).filter(Boolean);
+    return names.length > 0 ? names.join(', ') : inLang(rawOf(e)) || inLang(withoutTaskPrefix(e.productName));
 }
 
 /** The name shown IS his whole phrase (no single word could be told apart): it already holds the amount he said. */

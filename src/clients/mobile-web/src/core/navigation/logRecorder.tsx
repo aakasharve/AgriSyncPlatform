@@ -15,6 +15,7 @@ import { Leaf } from 'lucide-react';
 import AudioRecorder from '../../features/voice/components/AudioRecorder';
 import AudioRecorderStreaming from '../../features/voice/components/AudioRecorderStreaming';
 import LiveCaption from '../../features/voice/components/LiveCaption';
+import { ClarificationAsk } from '../../features/voice/components/ClarificationCard';
 import { DEFAULT_VOICE_CONFIG } from '../../infrastructure/voice/types';
 import { FEATURE_FLAGS } from '../../app/featureFlags';
 import { ShramSathiUnderstanding } from '../../features/logs/components/shramsathi/ShramSathiUnderstanding';
@@ -64,6 +65,8 @@ export const renderLogRecorder = (ctx: AppRouterContext, { onRecordingChange, ar
     } : undefined;
     return (
         <>
+            {/* D-204 (test app S3): the server's question when it could place nothing he said. The mic below is his answer. */}
+            {ctx.clarificationNeeded && <ClarificationAsk question={ctx.clarificationNeeded} onSkip={ctx.handleReset} />}
             {DEFAULT_VOICE_CONFIG.streamingPcm.enabled ? (
                 <AudioRecorderStreaming
                     onAudioCaptured={handleAudioReady}

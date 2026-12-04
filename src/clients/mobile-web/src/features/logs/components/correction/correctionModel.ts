@@ -30,6 +30,7 @@ import { LogVerificationStatus, type AgriLogResponse, type CropProfile, type Dai
 import { resolveDueDate } from '../../../../core/domain/dueDateResolver';
 import { isCompletedIrrigationEvent } from '../../services/irrigationCompletion';
 import { LogFactory } from '../../../../core/domain/LogFactory';
+import { joinedByPlace } from '../../../../domain/logs/openPlace';
 import { systemClock, type Clock } from '../../../../core/domain/services/Clock';
 import { idGenerator, type IdGenerator } from '../../../../core/domain/services/IdGenerator';
 import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
@@ -75,7 +76,9 @@ export function spokenAsLog(draft: AgriLogResponse, log: DailyLog, deps: SpokenD
     const scope = scopeOfLog(log);
     const logs = LogFactory.createFromVoiceResult(draft, scope, deps.crops, deps.profile, undefined, undefined, deps.clock ?? systemClock, deps.idGen ?? idGenerator, true);
     const plotId = scope.selectedPlotIds[0];
-    return logs.find(l => !plotId || (l.context?.selection ?? []).some(s => (s.selectedPlotIds ?? []).includes(plotId))) ?? logs[0];
+    const here = logs.filter(l => !plotId || (l.context?.selection ?? []).some(s => (s.selectedPlotIds ?? []).includes(plotId)));
+    // D-204: a spoken change is OF this entry - lines the factory set apart (said about another place) are read back into it.
+    return joinedByPlace(here) ?? logs[0];
 }
 
 export interface CorrectionMerge {

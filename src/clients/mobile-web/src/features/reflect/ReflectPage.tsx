@@ -69,7 +69,8 @@ import '../analysis/components/DailyWorkSummary.css';
 
 import type { ReflectPageProps } from './ReflectPageProps';
 import DwcReminderChip from './components/DwcReminderChip';
-import { anyLog, dayRecordings, farmLogFilter, plotLogFilter, recordingOfLog, withMoneyShown, type DayRecording } from './day/dayRecordings';
+import { anyLog, dayRecordings, farmLogFilter, openLogFilter, plotLogFilter, recordingOfLog, withMoneyShown, type DayRecording } from './day/dayRecordings';
+import { openPlaceWords } from '../logs/components/openPlace/openPlaceWords';
 import { DayFeedSheet, PlotDayView, type FeedBlock } from './day/DaySheets';
 import type { Viewer } from './day/listenModel';
 import { useReflectCopy } from './day/RecordingParts';
@@ -240,6 +241,8 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
             recordings: dayRecordings(history, dateKey, plotLogFilter(ref), whoDeps, crops).map(shown),
         }));
         blocks.push({ key: 'farm', title: copy.wholeFarm, recordings: dayRecordings(history, dateKey, farmFilter, whoDeps, crops).map(shown) });
+        // D-204: what he has not placed yet, in its own block — never under a plot or the whole farm.
+        blocks.push({ key: 'open', title: openPlaceWords(language).undecided, recordings: dayRecordings(history, dateKey, openLogFilter, whoDeps, crops).map(shown) });
         return blocks.filter(b => b.recordings.length > 0);
     }, [feedOpen, crops, history, dateKey, whoDeps, shown, farmFilter, copy, language]);
     const placeRecs = useMemo(() => {
@@ -301,8 +304,11 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     const openPlace = (place: DayPlace, recordingKey: string | null = null) => { listen.stop(); setFresh(new Set()); setOpenKey(recordingKey); setDayPlace(place); };
     // A note opens its recording through the same plot-day view: its plot's card (in view), else the whole farm's.
     const openNoteRecording = (rec: DayRecording) => {
-        const plotIds = rec.logs.flatMap(l => l.context?.selection?.flatMap(s => s.selectedPlotIds ?? []) ?? []);
-        const ref = refs.find(r => (r.plotId ? plotIds.includes(r.plotId) : rec.logs.some(plotLogFilter(r))));
+        const placed = rec.logs.filter(l => !openLogFilter(l));
+        // D-204: nothing of it is placed yet: it is opened in the day's work screen, under its own block.
+        if (placed.length === 0) { listen.stop(); setFeedOpen(true); return; }
+        const plotIds = placed.flatMap(l => l.context?.selection?.flatMap(s => s.selectedPlotIds ?? []) ?? []);
+        const ref = refs.find(r => (r.plotId ? plotIds.includes(r.plotId) : placed.some(plotLogFilter(r))));
         openPlace(ref ? { ref } : { farm: true }, rec.key);
     };
     // "आणखी सांगा" from a day view: THE ONE mic for that place (a recording is always today's: today only), landing back

@@ -48,6 +48,7 @@ import type { UseLogCommandsResult } from './useLogCommands.types';
 import type { LogIntent } from './useAppNavigation';
 import { readAllowedWorkKinds } from '../../core/session/workKinds';
 import { onlyClosedKinds } from '../../features/workKinds/closedKinds';
+import { placeAnsweredDraft } from '../../domain/logs/openPlace';
 
 /** What the result screen needs about the recording he just made. */
 export interface VoiceResultState {
@@ -211,7 +212,10 @@ export function useVoiceAutoSave({
             // Lane OF fix 1 (L4): a recording that cannot be named or linked leaves a trace; the save still happens.
             const voiceClipId = recording && !typed ? await archiveIdOf(recording).catch((error: unknown) => { logger.warn('checked save: the archive id of the recording could not be read', { error: String(error) }); return undefined; }) : undefined;
             // A plot Sathi only suggested is never where it lands: the place he chose is (CTX-1).
-            const { suggestedContext: _suggested, ...chosen } = draft;
+            const { suggestedContext: _suggested, ...kept } = draft;
+            // D-204 — when the whole note was about another plot he had to choose the place on that screen: it answers
+            // every line of it. Otherwise a line said elsewhere stays "place not decided" on the saved record.
+            const chosen = movesThePlot(draft) ? placeAnsweredDraft(kept as AgriLogResponse) : kept;
             // R1-g 1d — a first record saved here on "बरोबर" is owned by its result screen from now on: the same recording
             // handed over again (a re-entry) is never written a second time (the gate no longer holds it back).
             const heldAsFirst = recording && draftDecline(draft)?.reason === 'firstRecord' ? recordingKey(recording) : null;

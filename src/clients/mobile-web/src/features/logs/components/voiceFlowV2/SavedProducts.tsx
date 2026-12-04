@@ -20,7 +20,7 @@ import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import { answersOf, identityOf, isAnswerable, nameForMatching, statusOf, TYPE_STYLE, typeKeyOfItem, type TypeKey } from '../voiceResult/inputIdentityModel';
 import { ingredientLine, type ProductAnswerKit } from '../voiceResult/ProductCard';
-import { statusWords } from '../voiceResult/ProductRows';
+import { LibraryName, statusWords } from '../voiceResult/ProductRows';
 import { amountText, nameIsPhrase, productName, tankWaterText, type ProductBox, type ProductItem, type ProductWater } from '../voiceResult/productModel';
 import { resultCopy, type ResultCopy } from '../voiceResult/resultCopy';
 import { PartIcon } from '../voiceResult/HisWords';
@@ -106,7 +106,8 @@ export const SavedProductRow: React.FC<SavedProductRowProps> = ({ item, logId, k
                     <b className="text-[17px] font-extrabold" data-testid="vr-prow-name">{name}</b>
                     {key !== 'unknown' && <em className={`rounded-full bg-white px-[9px] py-px text-[12px] font-extrabold not-italic shadow-[inset_0_0_0_1px_currentColor] ${PILL_INK[key]}`} data-testid="vr-prow-type">{copy.typeNames[key]}</em>}
                 </span>
-                {ingredient && <span className="mt-px block text-[14px] font-bold text-[#44403C]" data-testid="vr-prow-ingredient">{ingredient}</span>}
+                <LibraryName item={item} language={language} />
+                {ingredient &&<span className="mt-px block text-[14px] font-bold text-[#44403C]" data-testid="vr-prow-ingredient">{ingredient}</span>}
                 {purposeText && <span className="mt-px block text-[13.5px] font-extrabold text-[#14532D]" data-testid="vr-prow-purpose">{PRODUCT_PURPOSE_MR.rowLabel}: {purposeText}</span>}
                 {status && Icon && (
                     <span className={`mt-px flex items-center gap-1 text-[12.5px] font-extrabold ${status.tone}`} data-testid="vr-prow-status"
@@ -131,7 +132,8 @@ const PlainRow: React.FC<{ item: ProductItem; said?: readonly string[] }> = ({ i
         <div className="flex min-h-[56px] items-center gap-2.5 rounded-[14px] border-l-[6px] border-l-violet-400 bg-violet-50 px-2.5 py-2 text-[#1C1917]" data-testid="vr-product-row">
             <span className="min-w-0 flex-1">
                 <b className="block text-[17px] font-extrabold">{name}</b>
-                {said && <SaidLine quotes={said} tint={INPUTS_TINT} className="mt-[3px]" testId={`vr-prow-said-${item.id}`} />}
+                <LibraryName item={item} language={language} />
+                {said &&<SaidLine quotes={said} tint={INPUTS_TINT} className="mt-[3px]" testId={`vr-prow-said-${item.id}`} />}
             </span>
             {amount && <span className="flex-none text-[15px] font-extrabold text-[#44403C]" data-testid="vr-product-amount">{amount}</span>}
         </div>
