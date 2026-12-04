@@ -197,7 +197,25 @@ public sealed record DailyLogDto(
     /// record is not a talk and has no window (P11: every record an older phone can make; their bytes are unchanged).
     /// </summary>
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DateTime? EditableUntilUtc = null);
+    DateTime? EditableUntilUtc = null,
+
+    /// <summary>
+    /// spec: D-205 (register S4, audit A6) — "shared by N plots": how many plots this ONE record covers, when it covers two
+    /// or more. Every quantity and rupee on it is the WHOLE record's: it is shown on each of those plots and counted once,
+    /// never repeated or divided per plot (P4, P7). The count is the record's as stored: it stays when
+    /// <see cref="PlotIds"/> reaches a chosen-plots seat narrowed to his plots, so what he sees is never read as all his
+    /// plot's. LEFT OUT when the record names one plot or the whole farm (P11).
+    /// </summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? SharedPlotCount = null,
+
+    /// <summary>
+    /// spec: D-205 (register S4, audit A7, A8) — the weather stored with this record, when it was observed on the record's
+    /// own day by a named provider (<see cref="Services.RecordWeather"/>). Only the pull loads it. LEFT OUT otherwise:
+    /// absent states nothing, and the phone keeps what it holds.
+    /// </summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    WeatherStampDto? WeatherStamp = null);
 
 /// <summary>
 /// spec: plr-d10 (lane F1) — one stored content row on the wire.

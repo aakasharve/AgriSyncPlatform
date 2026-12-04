@@ -207,12 +207,13 @@ public sealed class GetAttentionBoardHandler(
                     }
                 }
 
-                // Count disputes
+                // Count disputes. spec: D-205 — a disputed record over several plots is shown on each of their cards (it is the
+                // same ONE record, never a count to add across plots); the hidden ones are taken off by the very same rule.
                 var disputeCount = await repository.GetDisputedLogCountForPlotAsync(plot.Id, ct);
                 if (visibility.HiddenLogIds.Count > 0)
                 {
                     var hiddenDisputes = (await repository.GetDailyLogsForFarmByIdsAsync(new FarmId(farmId), visibility.HiddenLogIds.ToList(), ct))
-                        .Count(l => l.PlotId == plot.Id && l.CurrentVerificationStatus == VerificationStatus.Disputed);
+                        .Count(l => l.NamesPlot(plot.Id) && l.CurrentVerificationStatus == VerificationStatus.Disputed);
                     disputeCount = Math.Max(0, disputeCount - hiddenDisputes);
                 }
 

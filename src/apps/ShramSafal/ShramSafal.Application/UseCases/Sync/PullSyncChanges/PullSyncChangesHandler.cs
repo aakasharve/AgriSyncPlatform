@@ -210,6 +210,15 @@ public sealed class PullSyncChangesHandler(
         var contentDtoByLogId = ProjectContentForReader(
             query.UserId, dailyLogs, contentByLogId, accesses, serverNowUtc);
 
+        // ── spec: D-205 (register S4, audit A7, A8) — the record's weather, read back ──
+        // The reading was stored with the record and never came down, so a pulled record (and every record on a second
+        // phone) had none. A child of `dailyLogs` like labour, so farm scope is inherited from the parent. Which stored
+        // reading a record may carry (its own day, a named provider) is RecordWeather's rule, applied where it is mapped.
+        var weatherByLogId =
+            (await repository.GetWeatherStampsForDailyLogsAsync(dailyLogFarmById.Keys.ToList(), ct))
+            .Where(w => dailyLogFarmById.ContainsKey(w.DailyLogId))
+            .ToLookup(w => w.DailyLogId);
+
         // NOTE — the cursor is NOT advanced from labour, on purpose.
         // ssf.labour_assignments has no modified_at_utc; the parent log's
         // ModifiedAtUtc is the only real clock, and inventing one here would be a
@@ -950,7 +959,9 @@ public sealed class PullSyncChangesHandler(
                 {
                     var dto = l.ToDto(
                         labourByLogId.TryGetValue(l.Id, out var labour) ? labour : [],
-                        contentDtoByLogId.GetValueOrDefault(l.Id));
+                        contentDtoByLogId.GetValueOrDefault(l.Id),
+                        // D-205 (audit A7, A8) — its weather, only when it is the record's own day's.
+                        RecordWeather.For(l, weatherByLogId[l.Id]));
                     // lane PRV fix pass 2 (D-69) — a record whose own money is kept from him is projected as for a seat
                     // without see money: no amount, and no words when it mentions money.
                     var scope = window.ScopeOf((Guid)l.FarmId);

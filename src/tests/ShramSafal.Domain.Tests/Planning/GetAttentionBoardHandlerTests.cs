@@ -500,6 +500,37 @@ public sealed class GetAttentionBoardHandlerTests
         Assert.Contains(holder.Value!.Cards, c => c.TopSignalId == signal.Id);
     }
 
+    // spec: D-205 (register S4, audit A4) - one disputed record over two plots is counted on both cards; kept from this
+    // reader by its audience, it is taken off both.
+    [Fact]
+    public async Task GetAttentionBoard_ADisputedRecordOverTwoPlotsKeptFromHim_IsTakenOffBothCards()
+    {
+        var (repo, _) = PlotWithACycle();
+        repo.AddPlot(Plot.Create(PlotId2, new FarmId(FarmId), "Plot B", 1.5m, Now.AddDays(-100)));
+        repo.AddCropCycle(PlotId2, CropCycle.Create(
+            Guid.NewGuid(), new FarmId(FarmId), PlotId2, "Grapes", "Fruiting",
+            DateOnly.FromDateTime(Now.AddDays(-30)), null, Now.AddDays(-30)));
+        var shared = DailyLog.CreateForMultiPlot(Guid.NewGuid(), new FarmId(FarmId), [PlotId1, PlotId2], new UserId(Guid.NewGuid()),
+            DateOnly.FromDateTime(Now), null, null, Now.AddHours(-4));
+        shared.Verify(Guid.NewGuid(), VerificationStatus.Confirmed, null, AppRole.Mukadam, new UserId(Guid.NewGuid()), Now.AddHours(-3));
+        shared.Verify(Guid.NewGuid(), VerificationStatus.Disputed, "did not happen", AppRole.PrimaryOwner, new UserId(UserId), Now.AddHours(-2));
+        shared.SetAudience(ShramSafal.Domain.RecordPrivacy.RecordAudience.OnlyMe, Now.AddHours(-1));
+        repo.AddDailyLog(shared);
+        // What the repository counts for each plot of the record: the one record.
+        repo.SetDisputedLogCount(PlotId1, 1);
+        repo.SetDisputedLogCount(PlotId2, 1);
+
+        var holder = await CreateHandler(repo).HandleAsync(new GetAttentionBoardQuery(UserId), CancellationToken.None);
+        Assert.Equal(2, holder.Value!.Cards.Count(c => c.UnresolvedDisputeCount == 1));
+
+        repo.Restricted.Add(ShramSafal.Application.Services.RestrictedRecord.Of(shared, []));
+        repo.AccessOverride = new ShramSafal.Application.Services.FarmAccess(
+            AppRole.SecondaryOwner, MembershipStatus.Active, IsRegistrant: false, null);
+        var other = await CreateHandler(repo).HandleAsync(new GetAttentionBoardQuery(UserId), CancellationToken.None);
+
+        Assert.DoesNotContain(other.Value!.Cards, c => c.UnresolvedDisputeCount > 0);
+    }
+
     // ---------------------------------------------------------------------------
     // lane IT-S1 (F168) - a wrong-mix card says the wrong-mix words, whichever rank branch matches first
     // ---------------------------------------------------------------------------
