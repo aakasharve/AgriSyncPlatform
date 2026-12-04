@@ -21,9 +21,13 @@
  *   - M4: a recording the queue gave up on stays, says so, and can be tried again; with its sound gone it says that;
  *   - M5: only this farm's recordings, and never saved on another farm;  L3: English mode is English;  L4: a failed
  *     put-down or remove is said, never swallowed.
+ *
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — a recording in which nothing could be heard is never
+ * "understood": its row and the top line say that nothing was heard; opened, it says the same with his own recording and
+ * "पुन्हा बोला". No quote, no "जतन करा", nothing is made from it.
  */
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ChevronRight, Loader2, Mic, RotateCcw, Trash2, WifiOff, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Loader2, Mic, MicOff, RotateCcw, Trash2, WifiOff, XCircle } from 'lucide-react';
 import type { AgriLogResponse, CropProfile, DailyLog, FarmerProfile, LogScope } from '../../../types';
 import type { LogProvenance } from '../../../domain/ai/LogProvenance';
 import type { CheckedSave } from '../../../app/hooks/useVoiceAutoSave';
@@ -46,6 +50,8 @@ import { DayPickSheet } from '../../logs/components/dayPick/DayPickSheet';
 import { dayFull, dayRel } from '../../logs/components/dayPick/dayWords';
 import { PlacePickerSheet } from '../../context/components/PlacePickerSheet';
 import { TypedSheet } from '../../voice/components/recorder/TypedEntry';
+import { NothingHeardAnswer } from '../../voice/components/recorder/NothingHeard';
+import { nothingHeardWords } from '../../voice/components/recorder/recorderWords';
 import { useWaitingVoiceNotes } from './useWaitingVoiceNotes';
 import { voiceNotesWords } from './voiceNotesWords';
 import { scopeOfJob, voiceNoteDraft } from './voiceNoteDraft';
@@ -97,6 +103,40 @@ function speakAgainFor(note: WaitingVoiceNote, deps: { crops: CropProfile[]; ret
         },
     });
 }
+
+/** The opened recording's page: the way back, then what is to be said about it. */
+const NotePage: React.FC<{ testId: string; backLabel: string; onBack: () => void; backOff?: boolean; children: React.ReactNode }> = ({ testId, backLabel, onBack, backOff, children }) => (
+    <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" style={{ fontFamily: SANS }}>
+        <div className="flex shrink-0 items-center gap-2 border-b border-stone-200 bg-white px-3 py-2.5">
+            <button type="button" onClick={onBack} disabled={backOff} data-testid={testId}
+                className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95 disabled:opacity-50">
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
+                <span className="text-[17px] font-extrabold">{backLabel}</span>
+            </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-24 pt-3">{children}</div>
+    </div>
+);
+
+/**
+ * Register S7 — an opened recording in which nothing could be heard: when and where he spoke, that nothing was heard,
+ * his own recording, and THE mic. There is nothing to check and nothing to save.
+ */
+const NoteNothingHeard: React.FC<{ note: WaitingVoiceNote; deps: VoiceNoteCheckDeps; language: string | undefined; onClose: () => void; onPutDownFailed: () => void }> = ({ note, deps, language, onClose, onPutDownFailed }) => {
+    const w = checkSaveWords(language);
+    useBackDismiss(true, onClose);
+    const place = placeLabel(scopeOfJob(note.job as UnreviewedAiResult, deps.crops), deps.crops, language, w.wholeFarm);
+    return (
+        <div className="fixed inset-0 z-[70] flex justify-center bg-stone-900/30" data-testid="voice-note-nothing-heard">
+            <NotePage testId="voice-note-nothing-heard-back" backLabel={w.back} onBack={onClose}>
+                <p className="m-0 mb-2 text-[15px] font-extrabold text-stone-900">{formatFarmerLogTime(note.spokenAtUtc)}{place ? ` · ${place}` : ''}</p>
+                <NothingHeardAnswer language={language} fallback={note.job.inputBlob}
+                    recording={{ clipId: note.job.context.idempotencyKey, recordedAtUtc: note.job.context.recordedAtUtc }}
+                    onSpeakAgain={() => { onClose(); speakAgainFor(note, deps, onPutDownFailed); }} />
+            </NotePage>
+        </div>
+    );
+};
 
 const NoteCheck: React.FC<{ note: WaitingVoiceNote; deps: VoiceNoteCheckDeps; language: string | undefined; onClose: () => void }> = ({ note, deps, language, onClose }) => {
     const job = note.job as UnreviewedAiResult;
@@ -155,41 +195,32 @@ const NoteCheck: React.FC<{ note: WaitingVoiceNote; deps: VoiceNoteCheckDeps; la
     const daysWithRecords = new Set(deps.history.map(l => l.date));
     return (
         <div className="fixed inset-0 z-[70] flex justify-center bg-stone-900/30" data-testid="voice-note-check">
-            <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" style={{ fontFamily: SANS }}>
-                <div className="flex shrink-0 items-center gap-2 border-b border-stone-200 bg-white px-3 py-2.5">
-                    <button type="button" onClick={onClose} disabled={saving} data-testid="voice-note-check-back"
-                        className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95 disabled:opacity-50">
-                        <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
-                        <span className="text-[17px] font-extrabold">{w.back}</span>
-                    </button>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-24 pt-3">
-                    {otherFarm && <p className="m-0 mb-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[15px] font-bold text-amber-950" data-testid="voice-note-wrong-farm">{vw.wrongFarm}</p>}
-                    <CheckSaveScreen
-                        kind={kind}
-                        transcript={(draft.draft.fullTranscript ?? job.context.textTranscript ?? '').trim()}
-                        typed={draft.typed}
-                        spokenAt={formatFarmerLogTime(draft.recording.recordedAtUtc) || undefined}
-                        understood={understood}
-                        placeLabel={placeLabel(chosen, deps.crops, language, w.wholeFarm)}
-                        chosenLabel={placeLabel(draft.scope, deps.crops, language, w.wholeFarm)}
-                        guessLabel={placeLabel(guess, deps.crops, language, w.wholeFarm)}
-                        dayLabel={needsDay ? vw.chooseDay : dayRel(day, todayKey, language)}
-                        dayNote={needsDay ? vw.phoneAhead : day !== todayKey ? w.dayNote(dayFull(day, language)) : undefined}
-                        needsDay={needsDay}
-                        saving={saving}
-                        saveFailed={failed === 'save'}
-                        kept={!draft.typed}
-                        onSayAgain={() => { onClose(); speakAgainFor(note, deps, () => deps.toast(vw.removeFailed, 'error')); }}
-                        onType={() => setOpen('type')}
-                        onPickPlace={() => setOpen('place')}
-                        onPickDay={() => setOpen('day')}
-                        onSave={save}
-                    />
-                    {alreadyAt && <p className="m-0 mt-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14.5px] font-bold text-amber-950" data-testid="voice-note-already-saved">{alreadyAt}</p>}
-                    {failed === 'clear' && <p className="m-0 mt-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14.5px] font-bold text-amber-950" data-testid="voice-note-saved-not-cleared">{vw.savedNotCleared}</p>}
-                </div>
-            </div>
+            <NotePage testId="voice-note-check-back" backLabel={w.back} onBack={onClose} backOff={saving}>
+                {otherFarm && <p className="m-0 mb-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[15px] font-bold text-amber-950" data-testid="voice-note-wrong-farm">{vw.wrongFarm}</p>}
+                <CheckSaveScreen
+                    kind={kind}
+                    transcript={(draft.draft.fullTranscript ?? job.context.textTranscript ?? '').trim()}
+                    typed={draft.typed}
+                    spokenAt={formatFarmerLogTime(draft.recording.recordedAtUtc) || undefined}
+                    understood={understood}
+                    placeLabel={placeLabel(chosen, deps.crops, language, w.wholeFarm)}
+                    chosenLabel={placeLabel(draft.scope, deps.crops, language, w.wholeFarm)}
+                    guessLabel={placeLabel(guess, deps.crops, language, w.wholeFarm)}
+                    dayLabel={needsDay ? vw.chooseDay : dayRel(day, todayKey, language)}
+                    dayNote={needsDay ? vw.phoneAhead : day !== todayKey ? w.dayNote(dayFull(day, language)) : undefined}
+                    needsDay={needsDay}
+                    saving={saving}
+                    saveFailed={failed === 'save'}
+                    kept={!draft.typed}
+                    onSayAgain={() => { onClose(); speakAgainFor(note, deps, () => deps.toast(vw.removeFailed, 'error')); }}
+                    onType={() => setOpen('type')}
+                    onPickPlace={() => setOpen('place')}
+                    onPickDay={() => setOpen('day')}
+                    onSave={save}
+                />
+                {alreadyAt && <p className="m-0 mt-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14.5px] font-bold text-amber-950" data-testid="voice-note-already-saved">{alreadyAt}</p>}
+                {failed === 'clear' && <p className="m-0 mt-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14.5px] font-bold text-amber-950" data-testid="voice-note-saved-not-cleared">{vw.savedNotCleared}</p>}
+            </NotePage>
             {open === 'place' && (
                 <PlacePickerSheet crops={deps.crops}
                     marked={guess ? { plotIds: guess.selectedPlotIds, label: w.guessTag } : draft.scope ? { plotIds: draft.scope.selectedPlotIds, label: w.nowTag } : undefined}
@@ -211,6 +242,7 @@ const Chip: React.FC<{ state: WaitingVoiceNote['state']; why?: WaitingVoiceNote[
     if (state === 'pending') return <span data-testid={testId} data-state={state} className={`${base} border-amber-300 bg-amber-50 text-amber-900`}><WifiOff size={13} aria-hidden="true" />{vw.chipPending}</span>;
     if (state === 'working') return <span data-testid={testId} data-state={state} className={`${base} border-sky-300 bg-sky-50 text-sky-900`}><Loader2 size={13} className="animate-spin" aria-hidden="true" />{vw.chipWorking}</span>;
     if (state === 'understood') return <span data-testid={testId} data-state={state} className={`${base} border-emerald-300 bg-emerald-50 text-emerald-900`}><CheckCircle2 size={13} aria-hidden="true" />{vw.chipUnderstood}</span>;
+    if (state === 'nothingHeard') return <span data-testid={testId} data-state={state} className={`${base} border-amber-300 bg-amber-50 text-amber-900`}><MicOff size={13} aria-hidden="true" />{nothingHeardWords(language).title}</span>;
     // Fix 2 (N3): "साथीला समजलं नाही" only when the server answered and could not; a weak connection is said as that.
     const stuck = why === 'notSent' ? vw.chipNotSent : why === 'notUnderstood' ? vw.chipNotUnderstood : vw.chipStuck;
     const words = state === 'stuck' ? stuck : state === 'lost' ? vw.chipLost : vw.cannotOpen;
@@ -241,7 +273,10 @@ export const WaitingVoiceNotes: React.FC<{ deps?: VoiceNoteCheckDeps; language?:
             ? { tone: 'border-amber-300 bg-amber-50 text-amber-950', title: vw.topNotYet(c.notYet), body: anyLost ? vw.topNotYetBodyPlain : vw.topNotYetBody }
             : c.stuck > 0
                 ? { tone: 'border-red-300 bg-red-50 text-red-950', title: vw.topStuck(c.stuck), body: vw.topStuckBody }
-                : { tone: 'border-emerald-300 bg-emerald-50 text-emerald-950', title: vw.topUnderstood(c.understood), body: vw.topUnderstoodBody };
+                : c.understood > 0
+                    ? { tone: 'border-emerald-300 bg-emerald-50 text-emerald-950', title: vw.topUnderstood(c.understood), body: vw.topUnderstoodBody }
+                    // S7: only recordings nothing was heard in: said as that.
+                    : { tone: 'border-amber-300 bg-amber-50 text-amber-950', title: vw.topNothingHeard(c.nothingHeard), body: nothingHeardWords(language).kept };
 
     const remove = (note: WaitingVoiceNote) => {
         if (!window.confirm(isTypedNote(note.job) ? vw.removeConfirmTyped : vw.removeConfirm)) return;
@@ -257,10 +292,13 @@ export const WaitingVoiceNotes: React.FC<{ deps?: VoiceNoteCheckDeps; language?:
             <div className={`rounded-2xl border-2 p-3 text-[15px] font-bold leading-snug ${top.tone}`} data-testid="voice-notes-top">
                 <p className="m-0 flex items-center gap-1.5 font-extrabold"><Mic size={18} aria-hidden="true" />{top.title}</p>
                 <p className="m-0 mt-0.5">{top.body}</p>
+                {/* S7: beside other kinds, the ones nothing was heard in are said too. */}
+                {c.nothingHeard > 0 && c.nothingHeard < c.total && <p className="m-0 mt-1" data-testid="voice-notes-top-nothing-heard">{vw.topNothingHeard(c.nothingHeard)}</p>}
             </div>
             {problem && <p className="m-0 rounded-xl bg-red-50 p-2.5 text-[14px] font-bold text-red-800" data-testid="voice-notes-problem">{problem}</p>}
             {notes.map(n => {
-                const tappable = n.state === 'understood' && !!deps;
+                const silent = n.state === 'nothingHeard';
+                const tappable = (n.state === 'understood' || silent) && !!deps;
                 const place = deps ? placeLabel(scopeOfJob(n.job as UnreviewedAiResult, deps.crops), deps.crops, language, w.wholeFarm) : '';
                 const head = (
                     <span className="min-w-0 flex-1">
@@ -271,19 +309,21 @@ export const WaitingVoiceNotes: React.FC<{ deps?: VoiceNoteCheckDeps; language?:
                 return (
                     <div key={n.jobId} data-testid={`voice-note-${n.jobId}`}
                         {...(tappable && { role: 'button', tabIndex: 0, onClick: () => setOpenId(n.jobId), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') setOpenId(n.jobId); } })}
-                        className={`rounded-2xl bg-white p-3 ${tappable ? 'cursor-pointer border-2 border-emerald-300 active:scale-[0.99]' : 'border border-stone-200'}`}>
-                        <div className="flex items-center gap-2">{head}{tappable && <ChevronRight size={20} className="shrink-0 text-emerald-700" aria-hidden="true" />}</div>
+                        className={`rounded-2xl bg-white p-3 ${tappable ? `cursor-pointer border-2 active:scale-[0.99] ${silent ? 'border-amber-300' : 'border-emerald-300'}` : 'border border-stone-200'}`}>
+                        <div className="flex items-center gap-2">{head}{tappable && <ChevronRight size={20} className={`shrink-0 ${silent ? 'text-amber-700' : 'text-emerald-700'}`} aria-hidden="true" />}</div>
                         <div className="mt-2 flex flex-wrap gap-2">
                             {n.state === 'stuck' && <SmallButton onClick={() => retry(n)} testId={`voice-note-retry-${n.jobId}`}><RotateCcw size={15} aria-hidden="true" />{vw.retry}</SmallButton>}
-                            {(n.state === 'unusable' || n.state === 'lost') && deps && (
-                                <SmallButton onClick={() => speakAgainFor(n, deps, () => setProblem(vw.removeFailed))} testId={`voice-note-again-${n.jobId}`}><Mic size={15} aria-hidden="true" />{vw.sayAgain}</SmallButton>
+                            {(n.state === 'unusable' || n.state === 'lost' || silent) && deps && (
+                                <SmallButton onClick={() => speakAgainFor(n, deps, () => setProblem(vw.removeFailed))} testId={`voice-note-again-${n.jobId}`}><Mic size={15} aria-hidden="true" />{silent ? nothingHeardWords(language).again : vw.sayAgain}</SmallButton>
                             )}
                             <SmallButton onClick={() => remove(n)} testId={`voice-note-remove-${n.jobId}`}><Trash2 size={15} aria-hidden="true" />{vw.remove}</SmallButton>
                         </div>
                     </div>
                 );
             })}
-            {openNote && deps && <NoteCheck note={openNote} deps={deps} language={language} onClose={() => { setOpenId(null); refresh(); }} />}
+            {openNote && deps && (openNote.state === 'nothingHeard'
+                ? <NoteNothingHeard note={openNote} deps={deps} language={language} onClose={() => { setOpenId(null); refresh(); }} onPutDownFailed={() => setProblem(vw.removeFailed)} />
+                : <NoteCheck note={openNote} deps={deps} language={language} onClose={() => { setOpenId(null); refresh(); }} />)}
         </section>
     );
 };

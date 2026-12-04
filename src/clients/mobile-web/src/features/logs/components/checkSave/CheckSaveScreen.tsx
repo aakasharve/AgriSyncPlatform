@@ -99,11 +99,14 @@ export const CheckSaveScreen: React.FC<CheckSaveScreenProps> = (p) => {
                 </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-stone-200 bg-white p-3 text-[16px] font-bold text-stone-900" data-testid="check-said">
-                <span className="text-[13px] text-stone-600">{w.youSaid}:</span>
-                {p.typed && <TypedTag testId="check-said-typed" />}
-                <span>“{p.transcript}”</span>
-            </div>
+            {/* No words, no "you said": an empty quote would put silence in his mouth. */}
+            {p.transcript.trim() && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-stone-200 bg-white p-3 text-[16px] font-bold text-stone-900" data-testid="check-said">
+                    <span className="text-[13px] text-stone-600">{w.youSaid}:</span>
+                    {p.typed && <TypedTag testId="check-said-typed" />}
+                    <span>“{p.transcript}”</span>
+                </div>
+            )}
 
             {unclear ? (
                 <>

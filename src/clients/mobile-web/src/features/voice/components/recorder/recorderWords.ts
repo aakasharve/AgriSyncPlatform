@@ -13,6 +13,7 @@
 import { t } from '../../../../i18n/translations';
 import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_NOT_KEPT_MESSAGE, OFFLINE_SAVED_MESSAGE } from '../../../../infrastructure/ai/offlineVoiceQueue';
 import { ONLINE_KEPT_MESSAGE, isKeptMessage } from '../../../../infrastructure/voice/keptForLater';
+import { NOTHING_HEARD_ANSWER } from '../../../../core/domain/helpers/nothingHeardAnswer';
 import { ERROR_WORDS, errorKindOf } from '../../../../shared/names/errorWords';
 import { voiceFlowWords } from '../../flowV2/voiceFlowWords';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
@@ -138,6 +139,12 @@ export const nothingHeardWords = (language?: string | null) => (language === 'en
         send: 'तरीही पाठवा',
     });
 
+/** S7 — the same, as one line, where a screen has room for no card (the planning mics): reuses the words above. */
+export const nothingHeardLine = (language?: string | null): string => {
+    const words = nothingHeardWords(language);
+    return `${words.title}. ${words.kept}`;
+};
+
 /**
  * A recording of AT LEAST this many seconds is uploaded as the recorder encoded it while he spoke (`encodedLive`), not
  * re-encoded after the stop. Lane V-1 set it to 60: the re-encode plays the sound through the browser in real time
@@ -186,6 +193,7 @@ const GENERIC_ERROR_EN = 'Something went wrong. Speak again or type it.';
  * message as it is in Marathi mode; anything else the plain line for the recorder.
  */
 export const readableError = (message: string, language?: string | null): string => {
+    if (message === NOTHING_HEARD_ANSWER) return nothingHeardWords(language).title; // S7: never the code, never "something went wrong"
     const offline = OFFLINE_WORDS[message];
     const en = language === 'en';
     if (offline) return en ? offline.en : offline.mr;

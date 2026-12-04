@@ -15,6 +15,8 @@ import { getDatabase } from '../storage/DexieDatabase';
 import type { VoiceClipCacheRecord } from '../storage/DexieDatabase';
 import { readVoiceClipPlaintext } from './VoiceClipRetention';
 import { toArchiveClipId } from './archiveClipId';
+import { systemClock } from '../../core/domain/services/Clock';
+import { logger } from '../observability/Logger';
 
 /** Which recording a parse came from: the clip's key when the recorder knew it, and the moment he spoke. */
 export interface RecordingRef {
@@ -53,6 +55,21 @@ export async function findClipForRecording(ref: RecordingRef): Promise<VoiceClip
         row = sameInstant.length === 1 ? sameInstant[0] : undefined;
     }
     return row;
+}
+
+/**
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — nothing could be heard in this recording: its clip
+ * says "recorded" (the sound is on the phone), never "processed" or waiting. The sound is untouched, and a clip already
+ * saved with a log is left alone. Never throws: what he is told does not depend on this label.
+ */
+export async function markClipNotHeard(ref: RecordingRef): Promise<void> {
+    try {
+        const row = await findClipForRecording(ref);
+        if (!row || row.dailyLogId || row.status === 'recorded') return;
+        await getDatabase().voiceClips.update(row.id, { status: 'recorded', lastError: undefined, updatedAt: systemClock.nowISO() });
+    } catch (error) {
+        logger.warn('voice clip: could not be marked as not heard', { error: String(error) });
+    }
 }
 
 /**

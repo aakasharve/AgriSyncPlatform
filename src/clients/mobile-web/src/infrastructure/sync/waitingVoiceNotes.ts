@@ -11,6 +11,8 @@
  *                    weak connection changes nothing here;
  *   - `working`    — being understood right now;
  *   - `understood` — understood, not saved yet ("समजलं — दाबा, बघून जतन करा");
+ *   - `nothingHeard` — finished: nothing could be heard in it (spec plr-d10-schedule-mechanism-pilot-2026-11-22, register
+ *                    S7). Never "understood": said as that, nothing to save, "पुन्हा बोला" / remove, its sound kept;
  *   - `unusable`   — finished, but its answer cannot be read (lane OF fix 1, M3): said plainly, "पुन्हा सांगा" / remove;
  *   - `stuck`      — the queue gave up on it but its sound (or typed words) is still on the phone (fix 1, M4): said plainly,
  *                    "पुन्हा प्रयत्न करा" puts it back in the queue. Fix 2 (N3): `why` names the real reason — it could not
@@ -24,9 +26,11 @@
  */
 import { getDatabase, type PendingAiJobRecord } from '../storage/DexieDatabase';
 import { systemClock } from '../../core/domain/services/Clock';
-import { markAiResultReviewed, parsedLogOf, type UnreviewedAiResult } from './PendingAiResultsReader';
+import { logger } from '../observability/Logger';
+import { markClipNotHeard } from '../voice/clipLogLink';
+import { markAiResultReviewed, nothingHeardInJob, parsedLogOf, type UnreviewedAiResult } from './PendingAiResultsReader';
 
-export type WaitingVoiceState = 'pending' | 'working' | 'understood' | 'unusable' | 'stuck' | 'lost';
+export type WaitingVoiceState = 'pending' | 'working' | 'understood' | 'nothingHeard' | 'unusable' | 'stuck' | 'lost';
 
 /** Fix 2 (N3) — why a recording is stuck: never sent (connection), sent and not understood, or not known. */
 export type StuckWhy = 'notSent' | 'notUnderstood' | 'unknown';
@@ -61,6 +65,7 @@ const stateOf = (job: PendingAiJobRecord): WaitingVoiceState | null => {
     if (job.status === 'processing') return 'working';
     if (job.status === 'failed_permanent') return soundKept(job) ? 'stuck' : 'lost';
     if (job.status === 'completed' && job.result && job.result.reviewedAtUtc === undefined) {
+        if (nothingHeardInJob(job)) return 'nothingHeard';
         return parsedLogOf(job as UnreviewedAiResult) ? 'understood' : 'unusable';
     }
     return null;
@@ -104,12 +109,15 @@ export async function listWaitingVoiceNotes(scope?: WaitingFarmScope): Promise<W
     return out.sort((a, b) => b.spokenAtUtc.localeCompare(a.spokenAtUtc));
 }
 
-export interface WaitingCounts { notYet: number; working: number; understood: number; stuck: number; total: number }
+export interface WaitingCounts { notYet: number; working: number; understood: number; nothingHeard: number; stuck: number; total: number }
 
 /** The counts the top line and the आवाज नोंदी row say (`stuck` = stuck, lost or unusable: each needs his tap). */
 export function waitingCounts(notes: readonly WaitingVoiceNote[]): WaitingCounts {
     const count = (...states: WaitingVoiceState[]) => notes.filter(n => states.includes(n.state)).length;
-    return { notYet: count('pending', 'working'), working: count('working'), understood: count('understood'), stuck: count('stuck', 'lost', 'unusable'), total: notes.length };
+    return {
+        notYet: count('pending', 'working'), working: count('working'), understood: count('understood'), nothingHeard: count('nothingHeard'),
+        stuck: count('stuck', 'lost', 'unusable'), total: notes.length,
+    };
 }
 
 /** Is this one a note he TYPED (no sound: his words live only in the queue row)? */
@@ -152,6 +160,23 @@ export async function retryWaitingVoiceNote(jobId: number): Promise<void> {
         if (clipId) await db.voiceClips.update(clipId, { status: 'queued', updatedAt: now });
     });
     noteVoiceNotesChanged();
+}
+
+/**
+ * Register S7 — a recording answered "nothing could be heard" BEFORE the phone knew that answer was marked "processed" in
+ * the diary. Puts each such clip right (also one already removed from the list); the sound is untouched. Never throws: the
+ * diary opens either way.
+ */
+export async function settleNothingHeardClips(): Promise<void> {
+    try {
+        const finished = await getDatabase().pendingAiJobs.where('status').equals('completed').toArray();
+        for (const job of finished) {
+            const clipId = isTypedNote(job) ? undefined : job.context.idempotencyKey;
+            if (clipId && nothingHeardInJob(job)) await markClipNotHeard({ clipId });
+        }
+    } catch (error) {
+        logger.warn('voice clips: those with nothing heard could not be checked', { error: String(error) });
+    }
 }
 
 /** A recording saved as a log is put down (it leaves the list and the number). Throws when that could not be written. */

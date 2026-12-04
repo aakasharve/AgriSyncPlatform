@@ -23,6 +23,7 @@ import type { AudioData, CropProfile, FarmerProfile } from '../../types';
 import { LOG_REASON_MAX_WORDS, SetLogReasonCommand, type LogReasonKind } from '../../application/usecases/sync/SetLogReasonCommand';
 import { understandPlanSpeech } from '../plannedWork/data/planVoice';
 import PlanMic from '../plannedWork/components/PlanMic';
+import { nothingHeardLine } from '../voice/components/recorder/recorderWords';
 import { idGenerator } from '../../core/domain/services/IdGenerator';
 import { shownScheduleDay } from '../scheduler/schedulePage/scheduleDates';
 import { KIND_ICON, PartIcon } from './compareBits';
@@ -33,7 +34,7 @@ import type { OwnWorkDto } from './compareFacts';
 const KINDS: readonly LogReasonKind[] = ['Practice', 'Extra', 'Weather'];
 const EMPTY_PROFILE = { operators: [], activeOperatorId: '', motors: [], waterResources: [], machineries: [] } as unknown as FarmerProfile;
 
-type Mic = 'idle' | 'working' | 'failed';
+type Mic = 'idle' | 'working' | 'failed' | 'nothingHeard';
 
 export const OwnWorkSheet: React.FC<{
     ctx: SheetContext;
@@ -78,6 +79,8 @@ export const OwnWorkSheet: React.FC<{
     const listen = async (audio: AudioData) => {
         setMic('working');
         const result = await understandPlanSpeech(audio, { crops, profile: profile ?? EMPTY_PROFILE });
+        // spec plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7): nothing could be heard is said as that, not as "not understood".
+        if (!result.ok && result.reason === 'nothingHeard') { setMic('nothingHeard'); return; }
         // ONLY what he said: `speech.words` is empty when the parse heard no transcript (then `transcript` is a task title, never his words);
         // whatever the parse also found (a planned task, a cue) is dropped. Cut to the server's limit so the save cannot be refused for length.
         const said = result.ok ? (result.speech.words ?? '').trim().slice(0, LOG_REASON_MAX_WORDS) : '';
@@ -139,6 +142,7 @@ export const OwnWorkSheet: React.FC<{
                     <PlanMic onAudio={audio => { void listen(audio); }} onProcessingStart={() => setMic('working')} disabled={mic === 'working'} />
                     {mic === 'working' && <p className="m-0 mt-1 text-[14px] font-bold text-stone-700" role="status">{words.micWorking}</p>}
                     {mic === 'failed' && <p className="m-0 mt-1 text-[14px] font-bold text-stone-700" role="status" data-testid="compare-mic-failed">{words.micFailed}</p>}
+                    {mic === 'nothingHeard' && <p className="m-0 mt-1 text-[14px] font-bold text-stone-700" role="status" data-testid="compare-mic-nothing-heard">{nothingHeardLine(lang)}</p>}
                     <p className="m-0 mt-1 text-[14px] font-semibold text-stone-600">{words.pictureEnough}</p>
                 </div>
             ) : (

@@ -19,6 +19,7 @@ import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import { PlanMic } from '../../../plannedWork/components/PlanMic';
 import { understandPlanSpeech, type PlanSpeech, type PlanSpeechResult } from '../../../plannedWork/data/planVoice';
 import { plannedWorkWords } from '../../../plannedWork/plannedWorkWords';
+import { nothingHeardLine } from '../../../voice/components/recorder/recorderWords';
 import type { ScheduleTaskKind } from '../../../../../../../../sync-contract/schemas/schedule-task.zod';
 import type { OwnLanguage } from '../ownScheduleWords';
 
@@ -35,7 +36,7 @@ export const MakerHeader: React.FC<{ title: string; onBack: () => void; sub?: st
     </div>
 );
 
-type VoiceState = 'idle' | 'working' | 'offline' | 'failed';
+type VoiceState = 'idle' | 'working' | 'offline' | 'failed' | 'nothingHeard';
 
 /** The planning mic and what it says. `onTitle` receives the heard work's name; nothing else is read from the speech. */
 export function useMakerVoice(opts: {
@@ -54,7 +55,7 @@ export function useMakerVoice(opts: {
         setVoice('working');
         const result = await (understand ?? ((a: AudioData) => understandPlanSpeech(a, { crops, profile: farmerProfile })))(audio);
         if (!alive.current) return;
-        if (!result.ok) { setVoice(result.reason === 'offline' ? 'offline' : 'failed'); return; }
+        if (!result.ok) { setVoice(result.reason); return; }
         setVoice('idle');
         setHeard(result.speech.transcript);
         onTitle?.(result.speech.title, result.speech);
@@ -65,6 +66,7 @@ export function useMakerVoice(opts: {
             {voice === 'working' && <p className="m-0 mt-1 text-[13px] font-bold text-stone-700" role="status" data-testid="own-voice-working">{planned.understanding}</p>}
             {voice === 'offline' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="own-voice-offline">{planned.voiceOffline}</p>}
             {voice === 'failed' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="own-voice-failed">{planned.voiceFailed}</p>}
+            {voice === 'nothingHeard' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="own-voice-nothing-heard">{nothingHeardLine(language)}</p>}
             {heard && <p className="m-0 mt-1 rounded-xl bg-emerald-50 px-3 py-2 text-[13px] font-bold leading-snug text-emerald-900" data-testid="own-heard">{planned.heard}: &ldquo;{heard}&rdquo;</p>}
         </>
     );
