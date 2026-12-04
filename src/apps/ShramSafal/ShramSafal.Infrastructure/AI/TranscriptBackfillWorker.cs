@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Domain.AI;
 using ShramSafal.Infrastructure.Persistence;
 
@@ -151,14 +152,7 @@ internal sealed class TranscriptBackfillWorker(
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ShramSafalDbContext>();
 
-        // Eager-load Attempts so we can read the first attempt's
-        // Provenance.ModelVersion without an N+1 round-trip per row.
-        var candidates = await db.AiJobs
-            .Include(j => j.Attempts)
-            .Where(j => j.TranscriptCodemix == null
-                        && j.NormalizedResultJson != null
-                        && j.Status == AiJobStatus.Succeeded)
-            .OrderBy(j => j.CreatedAtUtc)
+        var candidates = await Candidates(db.AiJobs)
             .Take(batchSize)
             .ToListAsync(ct)
             .ConfigureAwait(false);
@@ -239,6 +233,23 @@ internal sealed class TranscriptBackfillWorker(
 
         return updated;
     }
+
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7, review B7) — a recording in which nothing was heard
+    // is a succeeded job with an empty transcript: there is never anything to copy. Left in the candidates, and taken
+    // oldest first, a batch of them would be read for ever and block everything behind it.
+    private const string NothingToCopyShape =
+        "{\"dayOutcome\":\"" + NothingHeardAnswer.DayOutcome + "\",\"fullTranscript\":\"\"}";
+
+    /// <summary>The rows a batch is taken from, oldest first.</summary>
+    internal static IQueryable<AiJob> Candidates(IQueryable<AiJob> jobs) =>
+        // Eager-load Attempts so we can read the first attempt's
+        // Provenance.ModelVersion without an N+1 round-trip per row.
+        jobs.Include(j => j.Attempts)
+            .Where(j => j.TranscriptCodemix == null
+                        && j.NormalizedResultJson != null
+                        && j.Status == AiJobStatus.Succeeded
+                        && !EF.Functions.JsonContains(j.NormalizedResultJson!, NothingToCopyShape))
+            .OrderBy(j => j.CreatedAtUtc);
 
     /// <summary>
     /// Parse <paramref name="normalizedResultJson"/> and return the

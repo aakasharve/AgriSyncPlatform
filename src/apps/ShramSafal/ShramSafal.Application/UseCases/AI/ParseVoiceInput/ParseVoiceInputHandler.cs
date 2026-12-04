@@ -254,6 +254,7 @@ public sealed class ParseVoiceInputHandler(
                     promptVersion: canonicalResult.PromptVersion,
                     validationOutcome: "provider_fail",
                     fieldConfidenceCount: null,
+                    serverTiming: canonicalResult.StageTimings,
                     ct: ct);
 
                 // spec: voice-instant-phase-a-2026-11-23 (S6) - the recording is stored and no provider could finish it
@@ -267,6 +268,44 @@ public sealed class ParseVoiceInputHandler(
                     new Error(
                         ShramSafalErrors.AiParsingFailed.Code,
                         canonicalResult.Error ?? ShramSafalErrors.AiParsingFailed.Description));
+            }
+
+            // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — nothing was heard. The fixed empty answer
+            // goes back exactly as it is: no correction, place or timer is read into it, and there is no transcript to keep.
+            if (canonicalResult.NothingHeard)
+            {
+                using var empty = JsonDocument.Parse(canonicalResult.NormalizedJson);
+                var nothing = new VoiceParseResult(
+                    empty.RootElement.Clone(),
+                    0m,
+                    ExtractFieldConfidences(empty.RootElement),
+                    "manual_review",
+                    orchestration.ProviderUsed.ToString(),
+                    canonicalResult.PromptVersion,
+                    orchestration.ProviderUsed.ToString(),
+                    orchestration.FallbackUsed,
+                    0,
+                    "pass",
+                    PromptContentHash: canonicalResult.PromptContentHash,
+                    StageTimings: canonicalResult.StageTimings);
+
+                await EmitAiInvocationAsync(
+                    command,
+                    providerUsed: nothing.ProviderUsed,
+                    jobId: orchestration.JobId,
+                    fallbackUsed: orchestration.FallbackUsed,
+                    latencyMs: stopwatch.ElapsedMilliseconds,
+                    success: true,
+                    overallConfidence: null,
+                    error: null,
+                    modelUsed: null,
+                    promptVersion: canonicalResult.PromptVersion,
+                    validationOutcome: "nothing_heard",
+                    fieldConfidenceCount: 0,
+                    serverTiming: canonicalResult.StageTimings,
+                    ct: ct);
+
+                return Result.Success(nothing);
             }
 
             var heardWords = canonicalResult.RawTranscript ?? transcript ?? string.Empty;
@@ -449,6 +488,7 @@ public sealed class ParseVoiceInputHandler(
                 promptVersion: canonicalResult.PromptVersion,
                 validationOutcome: response.ValidationOutcome,
                 fieldConfidenceCount: fieldConfidences.Count,
+                serverTiming: canonicalResult.StageTimings,
                 ct: ct);
 
             return Result.Success(response);
@@ -469,6 +509,7 @@ public sealed class ParseVoiceInputHandler(
                 promptVersion: null,
                 validationOutcome: "exception",
                 fieldConfidenceCount: null,
+                serverTiming: null,
                 ct: ct);
 
             return Result.Failure<VoiceParseResult>(
@@ -491,8 +532,10 @@ public sealed class ParseVoiceInputHandler(
         string? promptVersion,
         string? validationOutcome,
         int? fieldConfidenceCount,
+        VoiceStageTimings? serverTiming,
         CancellationToken ct)
     {
+        var hasAudio = !string.IsNullOrWhiteSpace(command.AudioBase64);
         return analytics.EmitAsync(new AnalyticsEvent(
             EventId: Guid.NewGuid(),
             EventType: AnalyticsEventType.AiInvocation,
@@ -501,7 +544,8 @@ public sealed class ParseVoiceInputHandler(
             FarmId: new FarmId(command.FarmId),
             OwnerAccountId: null,
             ActorRole: "operator",
-            Trigger: "voice",
+            // spec: plr-d10 (pilot KPI sheet §4) — a recording and typed words are not the same thing to measure.
+            Trigger: hasAudio ? "voice" : "text",
             DeviceOccurredAtUtc: null,
             SchemaVersion: "v1",
             PropsJson: JsonSerializer.Serialize(new
@@ -519,9 +563,11 @@ public sealed class ParseVoiceInputHandler(
                 fieldConfidenceCount,
                 inputSpeechDurationMs = command.InputSpeechDurationMs,
                 inputRawDurationMs = command.InputRawDurationMs,
-                hasAudio = !string.IsNullOrWhiteSpace(command.AudioBase64),
+                hasAudio,
                 hasTextTranscript = !string.IsNullOrWhiteSpace(command.TextTranscript),
                 requestPayloadHashPresent = !string.IsNullOrWhiteSpace(command.RequestPayloadHash),
+                serverTiming = VoiceParseMeasurements.Server(serverTiming),
+                phonePreviousRecordingTiming = VoiceParseMeasurements.PhonePreviousRecording(command.PhonePreviousTiming),
                 error
             })
         ), ct);

@@ -188,6 +188,13 @@ internal sealed class FfmpegAudioTranscoder : IAudioTranscoder
             Kill(proc);
         }
 
+        // The kill at the deadline can end the read as an ordinary end of stream before the cancellation is seen: the
+        // exit code is then the kill's, and what happened is still a timeout. (A decode that finished by itself exits 0.)
+        if (proc.ExitCode != 0 && deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"ffmpeg did not finish decoding within {_timeout.TotalSeconds:0} s; it was stopped.");
+        }
+
         if (proc.ExitCode != 0)
         {
             var err = stderr.ToString().Trim();

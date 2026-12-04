@@ -13,9 +13,13 @@ namespace ShramSafal.Infrastructure.Integrations.Sarvam;
 /// Sarvam REST speech-to-text. PLR lane V-1 (register F67): Sarvam takes at most 30 s of audio per request, so a
 /// longer clip is cut by <see cref="AudioSplitter"/> into pieces of at most 25 s, the pieces are transcribed (two at a
 /// time) and their words joined in order. ALL OR NOTHING: if any piece fails, the whole transcription fails through
-/// the existing failure / fallback path — a partial transcript is never returned as success. A clip of 28 s or less,
-/// one that cannot be decoded go exactly as before (the original bytes, one request). A diarization request is refused
-/// without any request (Sarvam's REST has no diarization; see <c>TranscribeAsync</c>).
+/// the existing failure / fallback path — a partial transcript is never returned as success. A clip of 28 s or less
+/// with no long silence, and one that cannot be decoded, go exactly as before (the original bytes, one request).
+/// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — silence is never sent: speech-to-text answered it
+/// with words nobody said. A clip with nothing audible makes no request (<c>nothing_audible</c>); long silences and
+/// silent pieces are left out of what is sent. Audio that WAS sent and came back with an empty transcript stays a
+/// failure to try again: one empty answer is no proof that he said nothing.
+/// A diarization request is refused without any request (Sarvam's REST has no diarization; see <c>TranscribeAsync</c>).
 /// </summary>
 internal sealed class SarvamSttClient(
     IOptions<SarvamOptions> optionsAccessor,
@@ -88,6 +92,7 @@ internal sealed class SarvamSttClient(
 
             // PLR lane V-1 — a clip longer than Sarvam's 30 s goes in pieces. Diarization keeps one request: speaker
             // labels from separate pieces cannot be joined (the worker that asks for it is off by default).
+            var (sent, sentType, sentName) = (payload, mimeType, FileNameFor(mimeType));
             if (splitter is not null)
             {
                 var split = await splitter.SplitAsync(payload, mimeType, ct).ConfigureAwait(false);
@@ -100,6 +105,12 @@ internal sealed class SarvamSttClient(
                         pieces: 0);
                 }
 
+                if (split.IsSilent)
+                {
+                    // Nothing to hear: no request is made, because speech-to-text answers silence with words.
+                    return SarvamSttResult.DeterministicFailure(NoTranscriptError, TranscribeFailureCodes.NothingAudible, pieces: 0);
+                }
+
                 if (split.IsSplit)
                 {
                     return await TranscribePiecesAsync(
@@ -109,9 +120,15 @@ internal sealed class SarvamSttClient(
                         logger,
                         ct).ConfigureAwait(false);
                 }
+
+                if (split.SpeechWav is { } speech)
+                {
+                    // The copy without its long silences. The recording itself is the caller's, and is not changed.
+                    (sent, sentType, sentName) = (speech, "audio/wav", "audio.wav");
+                }
             }
 
-            var once = await SendOnceAsync(payload, mimeType, "audio.webm", language, ct).ConfigureAwait(false);
+            var once = await SendOnceAsync(sent, sentType, sentName, language, ct).ConfigureAwait(false);
             if (!once.IsSuccess)
             {
                 return SarvamSttResult.Failure(once.Error ?? "Sarvam STT call failed.");
@@ -127,6 +144,21 @@ internal sealed class SarvamSttClient(
             return SarvamSttResult.Failure(ex.Message);
         }
     }
+
+    /// <summary>
+    /// The name a clip that goes as it arrived is sent under: after its own type, so a WAV (the phone's shortened copy of
+    /// a recording with long silences is one) is never called <c>audio.webm</c>. A type not listed keeps that old name.
+    /// </summary>
+    private static string FileNameFor(string? mimeType) => (mimeType ?? string.Empty).Split(';')[0].Trim().ToLowerInvariant() switch
+    {
+        "audio/wav" or "audio/x-wav" or "audio/wave" => "audio.wav",
+        "audio/mpeg" or "audio/mp3" => "audio.mp3",
+        "audio/ogg" => "audio.ogg",
+        "audio/mp4" => "audio.m4a",
+        "audio/aac" => "audio.aac",
+        "audio/flac" => "audio.flac",
+        _ => "audio.webm",
+    };
 
     /// <summary>
     /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (voice live words) - ONE short WAV (a phrase of at most 12 s) in one
@@ -149,6 +181,7 @@ internal sealed class SarvamSttClient(
     /// PLR lane V-1 — the pieces of one clip, transcribed with at most <paramref name="maxParallel"/> in flight and
     /// joined in their order. ALL OR NOTHING: the first piece that fails stops the rest and fails the whole clip; a
     /// piece that comes back with no words fails it too, unless the piece is a pause (<see cref="AudioPiece.IsQuiet"/>).
+    /// A piece with nothing audible (<see cref="AudioPiece.IsSilent"/>) is never sent (register S7).
     /// Pure orchestration (the piece call is passed in), so a test can fake speech-to-text.
     /// </summary>
     internal static async Task<SarvamSttResult> TranscribePiecesAsync(
@@ -174,6 +207,12 @@ internal sealed class SarvamSttClient(
 
         async Task RunAsync(AudioPiece piece)
         {
+            if (piece.IsSilent)
+            {
+                texts[piece.Index] = string.Empty; // nothing to hear: nothing is asked and nothing is added
+                return;
+            }
+
             await gate.WaitAsync(stop.Token).ConfigureAwait(false);
             try
             {

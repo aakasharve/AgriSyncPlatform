@@ -655,7 +655,10 @@ public static class AiEndpoints
             // 400-rejected upstream. From here the value flows into
             // AiOrchestrator.ParseVoiceTwoStageAsync(capturedAtUtc:) and
             // ultimately the structurer prompt's {{captured_at}} token.
-            RecordedAtUtc: parsed.RecordedAtUtc);
+            RecordedAtUtc: parsed.RecordedAtUtc,
+            // spec: plr-d10 (pilot KPI sheet §4) — the phone's timing of its previous recording, also kept on the
+            // ai.invocation event (known numbers only).
+            PhonePreviousTiming: parsed.ClientTimingPrev);
 
         var handlerStartedAt = Stopwatch.GetTimestamp();
         var result = await handler.HandleAsync(command, ct);

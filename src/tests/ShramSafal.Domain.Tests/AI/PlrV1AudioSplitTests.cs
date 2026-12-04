@@ -79,6 +79,23 @@ public sealed class PlrV1AudioSplitTests
         Assert.InRange(split.TotalSamples / (double)Rate, 69.5, 70.5);
     }
 
+    [SkippableFact]
+    public async Task A_long_mu_law_wav_is_decoded_and_split_too()
+    {
+        // spec: plr-d10 (register S7) — the phone's shortened copy of a recording, when it is over 28 s, is an 8-bit
+        // G.711 mu-law WAV at 16 kHz.
+        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        var (pcm, _) = await GenerateAsync(Pattern(70));
+        var mulaw = await RunFfmpegAsync(AudioSplitter.ToWav(pcm, Rate), "-i", "pipe:0", "-c:a", "pcm_mulaw", "-f", "wav", "pipe:1");
+
+        var split = await Splitter().SplitAsync(mulaw, "audio/wav", CancellationToken.None);
+
+        Assert.Equal(4, split.Pieces.Count);
+        Assert.All(split.Pieces, p => Assert.True(p.Seconds <= AudioSplitter.MaxPieceSeconds));
+        AssertConsecutive(split);
+        Assert.InRange(split.TotalSamples / (double)Rate, 69.9, 70.1);
+    }
+
     // ------------------------------------------------------------------ real ffmpeg + faked speech-to-text, end to end
 
     [SkippableFact]
@@ -169,7 +186,7 @@ public sealed class PlrV1AudioSplitTests
         Assert.Equal("आज पाणी दिलं", result.Transcript);
         var only = Assert.Single(stt.Files);
         Assert.Equal(wav, only.Bytes);
-        Assert.Equal("audio.webm", only.FileName); // unchanged from before this lane
+        Assert.Equal("audio.wav", only.FileName); // register S7: the name follows the type (it used to say audio.webm)
     }
 
     // ------------------------------------------------------------------ the join rule, speech-to-text faked directly

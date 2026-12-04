@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports.External;
 using ShramSafal.Domain.AI;
 using ShramSafal.Infrastructure.AI;
@@ -59,6 +60,19 @@ internal sealed class SarvamAiProvider(
             else
             {
                 var stt = await sttClient.TranscribeAsync(audioStream, mimeType, languageHint, ct);
+                // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — nothing audible, nothing sent, is an
+                // answer: nothing is sorted, because a sorter given nothing has only invention to give back.
+                if (!stt.IsSuccess && stt.FailureCode == TranscribeFailureCodes.NothingAudible)
+                {
+                    return new VoiceParseCanonicalResult
+                    {
+                        Success = true,
+                        NothingHeard = true,
+                        NormalizedJson = NothingHeardAnswer.Json,
+                        OverallConfidence = 0m
+                    };
+                }
+
                 if (!stt.IsSuccess)
                 {
                     return new VoiceParseCanonicalResult

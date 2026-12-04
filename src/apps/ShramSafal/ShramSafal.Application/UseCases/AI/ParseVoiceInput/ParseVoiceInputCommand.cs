@@ -32,4 +32,8 @@ public sealed record ParseVoiceInputCommand(
     // recorded_at form field still compile and execute; the prompt
     // builder substitutes "unknown" downstream and the structurer is
     // instructed to omit referenced_date in that case.
-    DateTime? RecordedAtUtc = null);
+    DateTime? RecordedAtUtc = null,
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot KPI sheet §4) — the phone's timing line for its PREVIOUS
+    // recording (form field client_timing_prev, already made log-safe by the endpoint). Only its known numbers are kept
+    // on the ai.invocation event; null from phones that send none.
+    string? PhonePreviousTiming = null);

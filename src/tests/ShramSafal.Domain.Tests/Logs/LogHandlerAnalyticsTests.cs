@@ -86,7 +86,9 @@ public sealed class LogHandlerAnalyticsTests
         Assert.Equal(farmId, evt.FarmId);
         Assert.Null(evt.OwnerAccountId);
         Assert.Equal("primaryowner", evt.ActorRole);
-        Assert.Equal("manual", evt.Trigger);
+        // plr-d10 (KPI sheet §4 item 6): this command names no parse, no recording and no hand-entered day, so how
+        // the record came to be is not known. It used to say "manual" for every record.
+        Assert.Equal("unknown", evt.Trigger);
         Assert.Equal("v1", evt.SchemaVersion);
         Assert.Equal(now, evt.OccurredAtUtc);
 
