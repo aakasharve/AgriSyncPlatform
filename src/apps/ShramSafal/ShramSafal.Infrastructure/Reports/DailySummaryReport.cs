@@ -4,6 +4,7 @@ using System.Linq;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using ShramSafal.Application.Services;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Domain.Finance;
 
@@ -15,13 +16,16 @@ public class DailySummaryReport : IDocument
     private readonly DateOnly _date;
     private readonly List<DayLedger> _ledgers;
     private readonly string? _ruleNote;
+    private readonly IReadOnlyList<PendingSplit> _pending;
 
-    public DailySummaryReport(Farm farm, DateOnly date, List<DayLedger> ledgers, string? ruleNote = null)
+    public DailySummaryReport(
+        Farm farm, DateOnly date, List<DayLedger> ledgers, string? ruleNote = null, IReadOnlyList<PendingSplit>? pending = null)
     {
         _farm = farm;
         _date = date;
         _ledgers = ledgers;
         _ruleNote = ruleNote;
+        _pending = pending ?? [];
     }
 
     public void Compose(IDocumentContainer container)
@@ -62,9 +66,16 @@ public class DailySummaryReport : IDocument
                 column.Item().PaddingBottom(10).Text(_ruleNote).Italic();
             }
 
+            // spec: D-39 / P4 — bills whose split counts nowhere are said, never silently missing.
+            PendingSplitLines.Compose(column, PendingLines);
+
             if (!_ledgers.Any())
             {
-                column.Item().Text("No activities recorded for this date.").Italic();
+                if (EmptyLine is { } empty)
+                {
+                    column.Item().Text(empty).Italic();
+                }
+
                 return;
             }
 
@@ -125,6 +136,12 @@ public class DailySummaryReport : IDocument
 
     /// <summary>The W4 line this document carries, or null when it leaves nothing out.</summary>
     public string? RuleNote => _ruleNote;
+
+    /// <summary>The "split pending" lines this document carries.</summary>
+    public IReadOnlyList<string> PendingLines => PendingSplitLines.Of(_pending);
+
+    /// <summary>What this document says when it has no row at all, or null when it has something to show.</summary>
+    public string? EmptyLine => _ledgers.Count == 0 && _pending.Count == 0 ? "No activities recorded for this date." : null;
 
     public DocumentMetadata GetMetadata() => DocumentMetadata.Default;
 }

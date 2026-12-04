@@ -2907,7 +2907,8 @@ public sealed class PushSyncBatchHandler(
         string actorRole,
         CancellationToken ct)
     {
-        if (!PayloadHasOnly(payload, "financeCorrectionId", "costEntryId", "correctedAmount", "currencyCode", "reason", "correctedByUserId"))
+        // spec: D-18 / G2 - `duplicateOfCostEntryId` is optional and new; a phone that sends none is read exactly as before (P11).
+        if (!PayloadHasOnly(payload, "financeCorrectionId", "costEntryId", "correctedAmount", "currencyCode", "reason", "correctedByUserId", "duplicateOfCostEntryId"))
         {
             return MutationExecutionOutcome.Failure(
                 "ShramSafal.SyncInvalidPayload",
@@ -2943,7 +2944,8 @@ public sealed class PushSyncBatchHandler(
                 actorUserId,
                 request.FinanceCorrectionId,
                 actorRole,
-                clientRequestId),
+                clientRequestId,
+                DuplicateOfCostEntryId: request.DuplicateOfCostEntryId),
             ct);
 
         return ToOutcome(result);

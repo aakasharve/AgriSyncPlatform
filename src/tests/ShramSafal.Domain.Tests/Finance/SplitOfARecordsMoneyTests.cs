@@ -96,7 +96,7 @@ public sealed class SplitOfARecordsMoneyTests
         await w.Correct(entry, 2800m);
 
         (await w.Allocate(entry, "custom", (World.PlotD, 2800m))).Error.Code.Should().Be(NotInRecord);
-        var again = await w.Allocate(entry, "equal");
+        var again = await w.Allocate(entry, "custom", (World.PlotA, 1400m), (World.PlotB, 1400m));
 
         again.Value!.Allocations.Select(a => (a.PlotId, a.AllocatedAmount))
             .Should().BeEquivalentTo([(World.PlotA, 1400m), (World.PlotB, 1400m)]);

@@ -196,6 +196,12 @@ public static class FinanceEndpoints
                 AuditIpHash: auditIpHash);
 
             var result = await handler.HandleAsync(command, ct);
+            if (!result.IsSuccess && result.Error.Code == ShramSafalErrors.SplitAlreadyStands.Code)
+            {
+                // D-39 / P3 - another split on a bill whose split stands: a 409 with the reason, never a success that did nothing.
+                return Results.Conflict(new { error = result.Error.Code, message = result.Error.Description });
+            }
+
             return result.IsSuccess ? Results.Ok(result.Value) : ToErrorResult(result.Error);
         })
         .WithName("AllocateGlobalExpense")
@@ -239,7 +245,8 @@ public static class FinanceEndpoints
                 ClientCommandId: null,
                 ClientAppVersion: clientAppVersion,
                 AuditDeviceId: auditDeviceId,
-                AuditIpHash: auditIpHash);
+                AuditIpHash: auditIpHash,
+                DuplicateOfCostEntryId: request.DuplicateOfCostEntryId);
 
             var result = await handler.HandleAsync(command, ct);
             if (!result.IsSuccess && result.Error.Code == ShramSafalErrors.BillPriceLockedAfterApproval.Code)
@@ -578,10 +585,12 @@ public sealed record ApproveCostEntryRequest(
     int? BillVersion,
     Guid? ApprovalId = null);
 
+/// <summary>spec: D-18 / G2 — <c>duplicateOfCostEntryId</c> is "the same purchase": the other entry this one repeats, and only then may <c>correctedAmount</c> be 0.</summary>
 public sealed record CorrectCostEntryRequest(
     decimal CorrectedAmount,
     string CurrencyCode,
-    string Reason);
+    string Reason,
+    Guid? DuplicateOfCostEntryId = null);
 
 public sealed record AllocateGlobalExpenseAllocationRequest(
     Guid PlotId,

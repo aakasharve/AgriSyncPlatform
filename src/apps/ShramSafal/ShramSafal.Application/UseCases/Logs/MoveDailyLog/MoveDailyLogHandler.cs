@@ -71,7 +71,9 @@ namespace ShramSafal.Application.UseCases.Logs.MoveDailyLog;
 /// not, the edit's answer said why. A line with no stated amount expects no money and never blocks. The refusal NAMES the
 /// money it could not find (<c>[money:&lt;id&gt;,…]</c> at the end of its message, lane OF-M R4-1), so the phone looks at
 /// exactly that money;</item>
-/// <item>its money already shared out across plots by an allocation (<see cref="ShramSafalErrors.LogMoveMoneyShared"/>);</item>
+/// <item>its money shared out across plots by a split that counts (<see cref="ShramSafalErrors.LogMoveMoneyShared"/>). A
+/// split the bill has left behind (corrected since, D-39) does not hold the record; the move retires it, lines kept, so it
+/// never stands on the place the record left (<see cref="Domain.Finance.DayLedger.LeaveBehindForMove"/>);</item>
 /// <item>a हजेरी ruling on the OLD day for a person named on this record's labour, or an ABSENT ruling on the NEW day
 /// for one (<see cref="ShramSafalErrors.LogMoveAttendance"/>). A place-only move is not stopped by हजेरी: a ruling is
 /// about a person on a DAY and names no plot.</item>
@@ -259,6 +261,8 @@ public sealed class MoveDailyLogHandler(
             });
         }
 
+        // spec: D-39 - the splits the bills have left behind (corrected since): they hold nothing, and are retired below.
+        var splitsLeftBehind = new Dictionary<Guid, Domain.Finance.DayLedger>();
         foreach (var entry in money)
         {
             if (entry.JobCardId is not null)
@@ -267,11 +271,22 @@ public sealed class MoveDailyLogHandler(
                 return Result.Failure<MoveDailyLogResultDto>(ShramSafalErrors.LogMoveJobCard);
             }
 
-            if (await repository.GetDayLedgerBySourceCostEntryIdAsync(entry.Id, ct) is not null)
+            if (await repository.GetDayLedgerBySourceCostEntryIdAsync(entry.Id, ct) is not { } split)
+            {
+                continue;
+            }
+
+            var amountNow = (await repository.GetCorrectionsForEntriesAsync([entry.Id], ct))
+                .OrderByDescending(c => c.CorrectedAtUtc)
+                .Select(c => (decimal?)c.CorrectedAmount)
+                .FirstOrDefault() ?? entry.Amount;
+            if (StandingSplits.Counts(split, amountNow))
             {
                 logger.LogWarning("move_daily_log for {LogId} refused: its money entry {CostEntryId} is shared out across plots.", log.Id, entry.Id);
                 return Result.Failure<MoveDailyLogResultDto>(ShramSafalErrors.LogMoveMoneyShared);
             }
+
+            splitsLeftBehind[entry.Id] = split;
         }
 
         var dayChanges = targetDate != log.LogDate;
@@ -324,10 +339,25 @@ public sealed class MoveDailyLogHandler(
         // record's OLD day. An entry neither change reaches is not moved and not listed.
         var moneyMoved = new List<object>(money.Count);
         var movedMoney = new List<CostEntry>(money.Count);
+        var retiredSplits = new List<object>(splitsLeftBehind.Count);
         foreach (var entry in money)
         {
             var plot = placeChanges ? singlePlot : entry.PlotId;
             var day = dayChanges && entry.EntryDate == fromDay ? targetDate : entry.EntryDate;
+            // spec: D-39 / P3, P7 - shares stated about the place the record leaves never stand again, even if the bill returns
+            // to their sum (a record of several plots moves its plots without moving its money entry: asked first).
+            if ((placeChanges || day != entry.EntryDate) && splitsLeftBehind.TryGetValue(entry.Id, out var left))
+            {
+                retiredSplits.Add(new
+                {
+                    dayLedgerId = left.Id,
+                    costEntryId = entry.Id,
+                    fromLedgerDate = left.LedgerDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    allocationBasis = left.AllocationBasis,
+                });
+                left.LeaveBehindForMove(day);
+            }
+
             if (plot == entry.PlotId && day == entry.EntryDate)
             {
                 continue;
@@ -382,6 +412,7 @@ public sealed class MoveDailyLogHandler(
                     baseVersion = command.BaseVersion,
                     workRowsMoved = workRows.Count,
                     moneyMoved,
+                    retiredSplits,
                     observationsMoved = observations.Count,
                     reason = command.Reason,
                     phoneMovedAtUtc = command.RevisedAtUtc,

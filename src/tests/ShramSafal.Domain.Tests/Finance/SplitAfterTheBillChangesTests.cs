@@ -136,7 +136,7 @@ public sealed class SplitAfterTheBillChangesTests
         var (_, entry) = w.SharedSpray(3000m, World.PlotA, World.PlotB);
         await w.Allocate(entry, "equal");
         await w.Correct(entry, 2800m);
-        await w.Allocate(entry, "equal");
+        await w.Allocate(entry, "custom", (World.PlotA, 1400m), (World.PlotB, 1400m));
         await w.Correct(entry, 2000m);
 
         (await w.PlotSummary(World.PlotA)).TotalCosts.Should().Be(0m);
@@ -149,13 +149,14 @@ public sealed class SplitAfterTheBillChangesTests
     }
 
     [Fact]
-    public async Task While_the_split_stands_asking_again_changes_nothing()
+    public async Task While_the_split_stands_the_same_split_asked_again_changes_nothing()
     {
         var w = new World();
         var (_, entry) = w.SharedSpray(3000m, World.PlotA, World.PlotB);
         var first = await w.Allocate(entry, "custom", (World.PlotA, 2500m), (World.PlotB, 500m));
 
-        var again = await w.Allocate(entry, "custom", (World.PlotA, 1m), (World.PlotB, 2999m));
+        // Another split is refused with its own code (SplitStatedAgainTests).
+        var again = await w.Allocate(entry, "custom", (World.PlotA, 2500m), (World.PlotB, 500m));
 
         again.Value!.Allocations.Should().BeEquivalentTo(first.Value!.Allocations);
         w.Repo.Ledgers.Should().ContainSingle().Which.Allocations.Should().HaveCount(2);

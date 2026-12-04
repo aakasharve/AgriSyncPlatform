@@ -279,11 +279,15 @@ public sealed class PullSyncChangesHandler(
             .Where(audience.Visibility.MaySeeAttachment)
             .ToList();
         var financeCorrections = new List<Domain.Finance.FinanceCorrection>();
+        // spec: D-39 / P3 — every correction made since his cursor, the ones he is not sent included: each chooses its bill's
+        // split row to be read again below (PullDayLedgers). Only `financeCorrections` ever goes on the wire.
+        var correctedSince = new List<Domain.Finance.FinanceCorrection>();
         foreach (var (ids, since) in window.Groups(Any))
         {
+            var changed = await repository.GetFinanceCorrectionsChangedSinceAsync(ids, since, ct);
+            correctedSince.AddRange(changed);
             // lane MU-4 fix pass 1 (M5) — corrections follow the money records sent (his own included).
-            financeCorrections.AddRange((await repository.GetFinanceCorrectionsChangedSinceAsync(ids, since, ct))
-                .Where(c => costEntryIds.Contains(c.CostEntryId)));
+            financeCorrections.AddRange(changed.Where(c => costEntryIds.Contains(c.CostEntryId)));
         }
 
         if (readmittedCostIds.Count > 0)
@@ -293,13 +297,11 @@ public sealed class PullSyncChangesHandler(
         }
 
         financeCorrections = financeCorrections.DistinctBy(c => c.Id).ToList();
-        var costEntryFarm = costEntries.ToDictionary(c => c.Id, c => (Guid)c.FarmId);
         // lane MU-4 (D-39) — a bill split across plots reaches a chosen-plots seat as HIS share lines only
         // (RecordVisibility.Ledger), never as the whole bill; a bill kept by its audience not at all (PRV). Which rows are read
         // again, and what each one says once its bill has been corrected, is PullDayLedgers'.
         var dayLedgers = (await window.ReadAsync(Money, (ids, since) => repository.GetDayLedgersChangedSinceAsync(ids, since, ct), l => (Guid)l.FarmId))
-            .Concat(await PullDayLedgers.ReadAgainAsync(
-                repository, window, readmittedCostIds, financeCorrections.Select(c => c.CostEntryId).Distinct().ToList(), costEntryFarm, ct))
+            .Concat(await PullDayLedgers.ReadAgainAsync(repository, window, readmittedCostIds, correctedSince, ct))
             .Where(l => PullDayLedgers.Reaches(audience.Visibility, l))
             .DistinctBy(l => l.Id)
             .ToList();
@@ -565,6 +567,9 @@ public sealed class PullSyncChangesHandler(
 
         // lane L8c-1 - and past the newest task change sent (a task moves no plot's or season's clock).
         nextCursorUtc = PullPlannedWork.AdvanceCursor(nextCursorUtc, plannedWork);
+
+        // D-39 - and past a correction that brought a split row again (it moves no clock on that row, and is not always sent).
+        nextCursorUtc = PullDayLedgers.AdvanceCursor(nextCursorUtc, dayLedgers, correctedSince);
 
         // Sub-plan 03 Task 10 — collect partial-failure components.
         // When this list is non-empty, the response carries

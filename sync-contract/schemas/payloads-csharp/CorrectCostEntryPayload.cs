@@ -16,5 +16,6 @@ public sealed record CorrectCostEntryPayload(
     string CurrencyCode,
     string Reason,
     Guid? FinanceCorrectionId = null,
-    Guid? CorrectedByUserId = null
+    Guid? CorrectedByUserId = null,
+    Guid? DuplicateOfCostEntryId = null
 );

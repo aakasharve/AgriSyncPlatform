@@ -25,15 +25,20 @@ public class PdfReportExportService : IReportExportService
     }
 
     /// <summary>
-    /// spec: plr-d10 lane PRV fix pass 1 (M5) — the day-ledgers of a period this reader may see, and the W4 line when
-    /// one was left out. Public so the real-Postgres proof reads exactly what a report is built from.
+    /// spec: plr-d10 lane PRV fix pass 1 (M5) — the day-ledgers of a period this reader may see, the W4 line when
+    /// one was left out, and the bills whose split is pending. Public so the real-Postgres proof reads exactly what a report is
+    /// built from.
     /// </summary>
     public async Task<ExportLedgers> LedgersForAsync(Guid farmId, DateOnly fromDate, DateOnly toDate, Guid readerUserId, CancellationToken ct = default)
     {
-        // spec: D-39 / P7 — a report is built only from splits that still add up to what their bill says now (StandingSplits).
-        var ledgers = await StandingSplits.OfAsync(_repository, await _repository.GetDayLedgersForFarm(farmId, fromDate, toDate, ct), ct);
+        // spec: D-39 / P7 — a report is built only from splits that still add up to what their bill says now (StandingSplits);
+        // the others are said as pending (PendingSplits), never silently missing.
+        var inPeriod = await _repository.GetDayLedgersForFarm(farmId, fromDate, toDate, ct);
+        var standing = await StandingSplits.OfAsync(_repository, inPeriod, ct);
         var visibility = await RecordVisibility.ForFarmAsync(_repository, farmId, readerUserId, _clock.UtcNow, ct);
-        return ExportVisibility.Of(ledgers, visibility);
+        return await PendingSplits.SayAsync(
+            _repository, ExportVisibility.Of(standing, visibility), inPeriod.Except(standing).ToList(), visibility,
+            farmId, readerUserId, _clock.UtcNow, ct);
     }
 
     public async Task<byte[]> GenerateDailySummaryAsync(Guid farmId, DateOnly date, Guid readerUserId, CancellationToken ct = default)
@@ -43,7 +48,7 @@ public class PdfReportExportService : IReportExportService
 
         var ledgers = await LedgersForAsync(farmId, date, date, readerUserId, ct);
 
-        var report = new DailySummaryReport(farm, date, ledgers.Shown, ledgers.RuleNote);
+        var report = new DailySummaryReport(farm, date, ledgers.Shown, ledgers.RuleNote, ledgers.Pending);
         return report.GeneratePdf();
     }
 
@@ -57,7 +62,7 @@ public class PdfReportExportService : IReportExportService
 
         var ledgers = await LedgersForAsync(farmId, fromDate, toDate, readerUserId, ct);
 
-        var report = new MonthlyCostReport(farm, fromDate, toDate, ledgers.Shown, ledgers.RuleNote);
+        var report = new MonthlyCostReport(farm, fromDate, toDate, ledgers.Shown, ledgers.RuleNote, ledgers.Pending);
         return report.GeneratePdf();
     }
 
@@ -68,7 +73,7 @@ public class PdfReportExportService : IReportExportService
 
         var ledgers = await LedgersForAsync(farmId, fromDate, toDate, readerUserId, ct);
 
-        var report = new VerificationReport(farm, fromDate, toDate, ledgers.Shown, ledgers.RuleNote);
+        var report = new VerificationReport(farm, fromDate, toDate, ledgers.Shown, ledgers.RuleNote, ledgers.Pending);
         return report.GeneratePdf();
     }
 }

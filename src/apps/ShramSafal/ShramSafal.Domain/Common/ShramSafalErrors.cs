@@ -430,8 +430,26 @@ public static class ShramSafalErrors
         "This money belongs to an entry that names particular plots, and a share was put on a plot that is not in the entry. "
         + "Nothing was changed.");
 
-    // Its money was already shared out across plots (a day ledger allocation). An allocation is never undone (no
-    // command removes a DayLedger), so there is nothing for him to change first.
+    // spec: D-39 / P3 - one bill, one split row. While its shares add up to what the bill says, another split is refused, never
+    // answered as done (the same plots and amounts sent again are answered as they stand). The phone reads this exact code.
+    public static readonly Error SplitAlreadyStands = Error.Conflict(
+        "ShramSafal.SplitAlreadyStands",
+        "This bill is already split across plots, and that split stands. Nothing was changed.");
+
+    // spec: D-39 / P4, P7 - once the bill has left its split behind, "equal" or "by acreage" would write amounts per plot that
+    // nobody stated: it is stated again by amounts only. The bytes are the bytes, so the phone parks it (tail InvalidCommand).
+    public static readonly Error SplitMustBeStated = Error.Validation(
+        "ShramSafal.SplitMustBeStated.InvalidCommand",
+        "This bill changed after it was split. State each plot's amount again. Nothing was changed.");
+
+    // spec: D-18 / G2 - "the same purchase": the entry named as the one kept counts no more (corrected to nothing, or itself
+    // marked a repeat), so marking against it would leave the purchase counted nowhere. The phone parks it (InvalidCommand).
+    public static readonly Error DuplicateOfNotCounted = Error.Validation(
+        "ShramSafal.DuplicateOfNotCounted.InvalidCommand",
+        "The other entry no longer counts, so this one cannot be marked as the same purchase. Nothing was changed.");
+
+    // Its money is shared out across plots by a split that counts. A split is never undone (no command removes a DayLedger),
+    // so there is nothing for him to change first. One the bill has left behind does not hold the record (StandingSplits.Counts).
     public static readonly Error LogMoveMoneyShared = Error.Conflict(
         "ShramSafal.LogMoveMoneyShared.Conflict",
         "This entry's money is already shared out across plots, so it cannot be moved. Nothing was changed.");

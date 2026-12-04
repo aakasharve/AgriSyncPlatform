@@ -12,9 +12,19 @@ namespace ShramSafal.Application.Services;
 public static class StandingSplits
 {
     /// <summary>
-    /// Of <paramref name="ledgers"/>, those whose current lines add up to what their bill says now (its latest correction, else as made).
-    /// A ledger whose bill is not found on the ledger's own farm counts nowhere. A row holding no share line at all (the domain cannot
-    /// make one) states no share that could be wrong: it is passed through as it is.
+    /// Does <paramref name="ledger"/> count against a bill that says <paramref name="billAmountNow"/>? Its current lines add up to it
+    /// (<see cref="DayLedger.StandsFor"/>). A row holding no share line at all (the domain cannot make one) states no share that could be
+    /// wrong: it counts as it is. The one answer for every door that asks "is this money shared out?".
+    /// </summary>
+    public static bool Counts(DayLedger ledger, decimal billAmountNow)
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        return ledger.Allocations.Count == 0 || ledger.StandsFor(billAmountNow);
+    }
+
+    /// <summary>
+    /// Of <paramref name="ledgers"/>, those that count (<see cref="Counts"/>) against what their bill says now (its latest correction,
+    /// else as made). A ledger whose bill is not found on the ledger's own farm counts nowhere.
     /// </summary>
     public static async Task<List<DayLedger>> OfAsync(
         IShramSafalRepository repository, IReadOnlyCollection<DayLedger> ledgers, CancellationToken ct = default)
@@ -36,7 +46,7 @@ public static class StandingSplits
         return ledgers
             .Where(l => bills.TryGetValue(l.SourceCostEntryId, out var bill)
                 && bill.FarmId == l.FarmId
-                && (l.Allocations.Count == 0 || l.StandsFor(corrected.TryGetValue(bill.Id, out var now) ? now : bill.Amount)))
+                && Counts(l, corrected.TryGetValue(bill.Id, out var now) ? now : bill.Amount))
             .ToList();
     }
 }

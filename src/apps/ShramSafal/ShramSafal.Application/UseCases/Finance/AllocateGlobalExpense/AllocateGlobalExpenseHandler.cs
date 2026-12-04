@@ -107,59 +107,35 @@ public sealed class AllocateGlobalExpenseHandler(
             PaidFeature.EditFinance, ct);
         if (gate is not null) return gate;
 
-        // spec: D-39 / P3 - one bill, one split row. While its lines add up to what the bill says now it IS the split, and asking
-        // again answers it unchanged. Once the bill has left them behind (corrected after the split) they count nowhere
-        // (StandingSplits), and the split may be stated again: new lines on the same row, the old ones kept.
-        var existing = await repository.GetDayLedgerBySourceCostEntryIdAsync(command.CostEntryId, ct);
-        if (existing is not null && existing.StandsFor(amountNow))
-        {
-            return Result.Success(existing.ToDto());
-        }
-
         var normalizedBasis = NormalizeAllocationBasis(command.AllocationBasis);
         if (normalizedBasis is null)
         {
             return Result.Failure<DayLedgerDto>(ShramSafalErrors.InvalidCommand);
         }
 
-        var farmPlots = await repository.GetPlotsByFarmIdAsync(costEntry.FarmId, ct);
-        if (farmPlots.Count == 0)
-        {
-            return Result.Failure<DayLedgerDto>(ShramSafalErrors.PlotNotFound);
-        }
-
-        // spec: D-205 / D-39 - money of ONE record over several plots is split among the plots he named, never over the rest of
-        // the farm: "equal" and "by acreage" spread over those, an amount put anywhere else is refused. Money no such record made
-        // (a farm's own bill) keeps the whole farm.
-        var splitPlots = farmPlots;
-        if (await SharedRecordMoney.RecordOverPlotsOfAsync(
-                repository, costEntry, logger ?? NullLogger<AllocateGlobalExpenseHandler>.Instance, ct) is { } record)
-        {
-            splitPlots = farmPlots.Where(p => record.NamesPlot(p.Id)).ToList();
-            if (splitPlots.Count != record.PlotIds.Distinct().Count())
-            {
-                // A plot of the record that the farm no longer lists: its part is never moved onto the others.
-                return Result.Failure<DayLedgerDto>(ShramSafalErrors.PlotNotFound);
-            }
-
-            if (normalizedBasis == "custom" && (command.Allocations ?? []).Any(a => !record.NamesPlot(a.PlotId)))
-            {
-                return Result.Failure<DayLedgerDto>(ShramSafalErrors.SplitPlotNotInRecord);
-            }
-        }
-
+        // spec: D-39 / P3 - one bill, one split row. While its lines add up to what the bill says now it IS the split: the same
+        // split sent again is answered as it stands, any other is refused (never answered as done). Once the bill has left them
+        // behind (corrected after the split) they count nowhere (StandingSplits) and the split may be stated again, new lines on
+        // the same row with the old ones kept - by amounts only (P4: "equal" would write amounts nobody stated).
+        var existing = await repository.GetDayLedgerBySourceCostEntryIdAsync(command.CostEntryId, ct);
         var nowUtc = existing?.NextSplitStamp(clock.UtcNow) ?? clock.UtcNow;
-        var allocations = normalizedBasis switch
+        if (existing is not null && existing.StandsFor(amountNow))
         {
-            "equal" => BuildEqualAllocations(amountNow, costEntry.CurrencyCode, splitPlots, nowUtc),
-            "by_acreage" => BuildAcreageAllocations(amountNow, costEntry.CurrencyCode, splitPlots, nowUtc),
-            "custom" => BuildCustomAllocations(amountNow, costEntry.CurrencyCode, splitPlots, command.Allocations, nowUtc),
-            _ => null
-        };
+            var asked = await LinesAskedForAsync(command, costEntry, normalizedBasis, amountNow, nowUtc, ct);
+            return IsTheSameSplit(existing, normalizedBasis, command.Allocations, asked.IsSuccess ? asked.Value : null)
+                ? Result.Success(existing.ToDto())
+                : Result.Failure<DayLedgerDto>(ShramSafalErrors.SplitAlreadyStands);
+        }
 
-        if (allocations is null || allocations.Count == 0)
+        if (existing is not null && normalizedBasis != "custom")
         {
-            return Result.Failure<DayLedgerDto>(ShramSafalErrors.InvalidCommand);
+            return Result.Failure<DayLedgerDto>(ShramSafalErrors.SplitMustBeStated);
+        }
+
+        var lined = await LinesAskedForAsync(command, costEntry, normalizedBasis, amountNow, nowUtc, ct);
+        if (lined.IsFailure || lined.Value is not { } allocations)
+        {
+            return Result.Failure<DayLedgerDto>(lined.Error);
         }
 
         Domain.Finance.DayLedger dayLedger;
@@ -191,7 +167,7 @@ public sealed class AllocateGlobalExpenseHandler(
                     .Select(a => new { a.Id, a.PlotId, a.AllocatedAmount, a.CurrencyCode })
                     .ToList()
             };
-            existing.SplitAgain(normalizedBasis, allocations, nowUtc);
+            existing.SplitAgain(normalizedBasis, allocations, costEntry.EntryDate, nowUtc);
             dayLedger = existing;
         }
 
@@ -266,6 +242,82 @@ public sealed class AllocateGlobalExpenseHandler(
 
         return Result.Success(dayLedger.ToDto());
     }
+
+    /// <summary>The share lines this request states for the bill as it is now, or why it states none.</summary>
+    private async Task<Result<IReadOnlyCollection<Domain.Finance.DayLedgerAllocation>>> LinesAskedForAsync(
+        AllocateGlobalExpenseCommand command,
+        Domain.Finance.CostEntry costEntry,
+        string basis,
+        decimal amountNow,
+        DateTime atUtc,
+        CancellationToken ct)
+    {
+        var farmPlots = await repository.GetPlotsByFarmIdAsync(costEntry.FarmId, ct);
+        if (farmPlots.Count == 0)
+        {
+            return Result.Failure<IReadOnlyCollection<Domain.Finance.DayLedgerAllocation>>(ShramSafalErrors.PlotNotFound);
+        }
+
+        // spec: D-205 / D-39 - money of ONE record over several plots is split among the plots he named, never over the rest of
+        // the farm: "equal" and "by acreage" spread over those, an amount put anywhere else is refused. Money no such record made
+        // (a farm's own bill) keeps the whole farm.
+        var splitPlots = farmPlots;
+        if (await SharedRecordMoney.RecordOverPlotsOfAsync(
+                repository, costEntry, logger ?? NullLogger<AllocateGlobalExpenseHandler>.Instance, ct) is { } record)
+        {
+            splitPlots = farmPlots.Where(p => record.NamesPlot(p.Id)).ToList();
+            if (splitPlots.Count != record.PlotIds.Distinct().Count())
+            {
+                // A plot of the record that the farm no longer lists: its part is never moved onto the others.
+                return Result.Failure<IReadOnlyCollection<Domain.Finance.DayLedgerAllocation>>(ShramSafalErrors.PlotNotFound);
+            }
+
+            if (basis == "custom" && (command.Allocations ?? []).Any(a => !record.NamesPlot(a.PlotId)))
+            {
+                return Result.Failure<IReadOnlyCollection<Domain.Finance.DayLedgerAllocation>>(ShramSafalErrors.SplitPlotNotInRecord);
+            }
+        }
+
+        var lines = basis switch
+        {
+            "equal" => BuildEqualAllocations(amountNow, costEntry.CurrencyCode, splitPlots, atUtc),
+            "by_acreage" => BuildAcreageAllocations(amountNow, costEntry.CurrencyCode, splitPlots, atUtc),
+            "custom" => BuildCustomAllocations(amountNow, costEntry.CurrencyCode, splitPlots, command.Allocations, atUtc),
+            _ => null
+        };
+
+        return lines is null || lines.Count == 0
+            ? Result.Failure<IReadOnlyCollection<Domain.Finance.DayLedgerAllocation>>(ShramSafalErrors.InvalidCommand)
+            : Result.Success(lines);
+    }
+
+    /// <summary>
+    /// Does the request state the split that already stands: the same plots with the same amounts, to the paisa? For "custom" its
+    /// own amounts are what it states. For "equal" and "by acreage" the released contract does not read the amounts sent (the
+    /// phone sends none), so what the request would write now is what it states; the amounts sent beside the same basis count too.
+    /// </summary>
+    private static bool IsTheSameSplit(
+        Domain.Finance.DayLedger standing,
+        string basis,
+        IReadOnlyList<AllocateGlobalExpenseAllocationCommand>? sent,
+        IReadOnlyCollection<Domain.Finance.DayLedgerAllocation>? wouldWrite)
+    {
+        var holds = Shares(standing.CurrentAllocations().Select(a => (a.PlotId, a.AllocatedAmount)));
+        var stated = Shares((sent ?? []).Select(a => (a.PlotId, a.Amount)));
+        if (basis == "custom")
+        {
+            return holds.SequenceEqual(stated);
+        }
+
+        return (wouldWrite is not null && holds.SequenceEqual(Shares(wouldWrite.Select(a => (a.PlotId, a.AllocatedAmount)))))
+            || (basis == standing.AllocationBasis && holds.SequenceEqual(stated));
+    }
+
+    private static List<(Guid PlotId, decimal Amount)> Shares(IEnumerable<(Guid PlotId, decimal Amount)> lines) =>
+        lines.Select(l => (l.PlotId, Amount: decimal.Round(l.Amount, 2, MidpointRounding.AwayFromZero)))
+            .OrderBy(l => l.PlotId)
+            .ThenBy(l => l.Amount)
+            .ToList();
 
     private static string? NormalizeAllocationBasis(string rawBasis)
     {

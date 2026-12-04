@@ -6,7 +6,6 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Services;
-using ShramSafal.Application.UseCases.Sync.PullSyncChanges;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Domain.Finance;
 using ShramSafal.Infrastructure.Persistence;
@@ -62,7 +61,7 @@ public sealed class SplitRowHistoryAndPullTests
         stamp.Should().BeAfter(ledger.ModifiedAtUtc);
         ledger.NextSplitStamp(World.Start.AddSeconds(1).AddTicks(7)).Should().Be(World.Start.AddSeconds(1));
 
-        ledger.SplitAgain("custom", [Line(World.PlotB, 800m, stamp)], stamp);
+        ledger.SplitAgain("custom", [Line(World.PlotB, 800m, stamp)], World.Day, stamp);
 
         ledger.CurrentAllocations().Should().ContainSingle().Which.PlotId.Should().Be(World.PlotB);
         ledger.Allocations.Should().HaveCount(2);
@@ -83,7 +82,7 @@ public sealed class SplitRowHistoryAndPullTests
 
         var stamp = ledger.NextSplitStamp(World.Start.AddMinutes(1));
         var added = Line(World.PlotB, 800m, stamp);
-        ledger.SplitAgain("equal", [added], stamp);
+        ledger.SplitAgain("equal", [added], World.Day, stamp);
         db.ChangeTracker.DetectChanges();
 
         db.Entry(ledger).State.Should().Be(EntityState.Modified);
@@ -92,17 +91,19 @@ public sealed class SplitRowHistoryAndPullTests
         lines[old.Id].Should().Be(EntityState.Unchanged);
     }
 
+    // What the pull says of a split is asked of the REAL pull handler (SplitPullDoor), from the cursor the phone would send back.
     [Fact]
     public async Task A_corrected_bill_brings_its_split_again_and_it_says_no_lines()
     {
         var w = new World();
         var (_, entry) = w.SharedSpray(3000m, World.PlotA, World.PlotB);
         await w.Allocate(entry, "equal");
+        var held = await SplitPullDoor.Pull(w, World.Owner);
         await w.Correct(entry, 2800m);
 
-        var sent = await Pull(w, World.Owner, corrected: [entry.Id]);
+        var sent = await SplitPullDoor.Pull(w, World.Owner, SplitPullDoor.AsThePhoneKeepsIt(held.NextCursorUtc));
 
-        var row = sent.Should().ContainSingle().Subject;
+        var row = sent.DayLedgers.Should().ContainSingle().Subject;
         row.SourceCostEntryId.Should().Be(entry.Id);
         row.Allocations.Should().BeEmpty("the phone that holds the old shares is told there are none now");
     }
@@ -114,11 +115,11 @@ public sealed class SplitRowHistoryAndPullTests
         var (_, entry) = w.SharedSpray(3000m, World.PlotA, World.PlotB);
         await w.Allocate(entry, "equal");
         await w.Correct(entry, 2800m);
-        await w.Allocate(entry, "equal");
+        await w.Allocate(entry, "custom", (World.PlotA, 1400m), (World.PlotB, 1400m));
 
-        var sent = await Pull(w, World.Owner, corrected: [], changed: w.Repo.Ledgers);
+        var sent = await SplitPullDoor.Pull(w, World.Owner);
 
-        sent.Should().ContainSingle().Which.Allocations.Select(a => a.AllocatedAmount).Should().Equal(1400m, 1400m);
+        sent.DayLedgers.Should().ContainSingle().Which.Allocations.Select(a => a.AllocatedAmount).Should().Equal(1400m, 1400m);
     }
 
     [Fact]
@@ -128,14 +129,14 @@ public sealed class SplitRowHistoryAndPullTests
         var (_, entry) = w.SharedSpray(3000m, World.PlotA, World.PlotB);
         await w.Allocate(entry, "equal");
         w.SeatOnChosenPlots(World.Other, World.PlotA);
-        (await Pull(w, World.Other, corrected: [], changed: w.Repo.Ledgers))
-            .Should().ContainSingle().Which.Allocations.Should().ContainSingle().Which.PlotId.Should().Be(World.PlotA);
+        var held = await SplitPullDoor.Pull(w, World.Other);
+        held.DayLedgers.Should().ContainSingle().Which.Allocations.Should().ContainSingle().Which.PlotId.Should().Be(World.PlotA);
         await w.Correct(entry, 2800m);
         await w.Allocate(entry, "custom", (World.PlotB, 2800m));
 
-        var sent = await Pull(w, World.Other, corrected: [], changed: w.Repo.Ledgers);
+        var sent = await SplitPullDoor.Pull(w, World.Other, SplitPullDoor.AsThePhoneKeepsIt(held.NextCursorUtc));
 
-        sent.Should().ContainSingle().Which.Allocations.Should().BeEmpty("his share is gone; plot B's line is not his");
+        sent.DayLedgers.Should().ContainSingle().Which.Allocations.Should().BeEmpty("his share is gone; plot B's line is not his");
     }
 
     [Fact]
@@ -144,24 +145,9 @@ public sealed class SplitRowHistoryAndPullTests
         var w = new World();
         var (_, entry) = w.SharedSpray(3000m, World.PlotA, World.PlotB);
         await w.Allocate(entry, "equal");
+        await w.Correct(entry, 2800m);
         w.Repo.Access[World.Other] = new FarmAccess(AppRole.Mukadam, MembershipStatus.Active, IsRegistrant: false, FarmPermission.None);
 
-        (await Pull(w, World.Other, corrected: [entry.Id])).Should().BeEmpty();
-    }
-
-    // The handler's two steps around its own changed-since read.
-    private static async Task<List<DayLedgerDto>> Pull(
-        World w, Guid reader, IReadOnlyCollection<Guid> corrected, IReadOnlyCollection<DayLedger>? changed = null)
-    {
-        var scope = FarmReadScope.Of(World.Farm, w.Repo.Access[reader], w.Clock.UtcNow)!;
-        var window = new PullReadWindow(new Dictionary<Guid, FarmReadScope> { [World.Farm] = scope }, DateTime.UnixEpoch, w.Clock.UtcNow);
-        var visibility = await RecordVisibility.ForFarmsAsync(w.Repo, [World.Farm], reader, w.Clock.UtcNow);
-        var rows = (changed ?? [])
-            .Concat(await PullDayLedgers.ReadAgainAsync(
-                w.Repo, window, [], corrected, w.Repo.Entries.ToDictionary(e => e.Id, e => (Guid)e.FarmId), CancellationToken.None))
-            .Where(l => PullDayLedgers.Reaches(visibility, l))
-            .DistinctBy(l => l.Id)
-            .ToList();
-        return await PullDayLedgers.AsSentAsync(w.Repo, visibility, rows, CancellationToken.None);
+        (await SplitPullDoor.Pull(w, World.Other)).DayLedgers.Should().BeEmpty();
     }
 }

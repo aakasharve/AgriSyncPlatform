@@ -232,6 +232,18 @@ internal sealed class SplitDoorWorld
             return Task.CompletedTask;
         }
 
+        public override Task<List<CostEntry>> GetCostEntriesChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) =>
+            Task.FromResult(Entries.Where(e => e.ModifiedAtUtc > sinceUtc).ToList());
+
+        public override Task<List<FinanceCorrection>> GetFinanceCorrectionsChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) =>
+            Task.FromResult(Corrections.Where(c => c.ModifiedAtUtc > sinceUtc).ToList());
+
+        public override Task<List<DayLedger>> GetDayLedgersChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) =>
+            Task.FromResult(Ledgers.Where(l => l.ModifiedAtUtc > sinceUtc).ToList());
+
+        public override Task<DailyLog?> GetDailyLogByIdAsync(Guid dailyLogId, CancellationToken ct = default) =>
+            Task.FromResult(Logs.FirstOrDefault(l => l.Id == dailyLogId));
+
         public override Task<List<DayLedger>> GetDayLedgersForFarm(Guid farmId, DateOnly from, DateOnly to, CancellationToken ct = default) =>
             Task.FromResult(Ledgers.Where(l => (Guid)l.FarmId == farmId && l.LedgerDate >= from && l.LedgerDate <= to).ToList());
 
