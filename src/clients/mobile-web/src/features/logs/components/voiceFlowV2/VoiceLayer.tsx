@@ -27,6 +27,8 @@ import { enterVoiceLayer } from './voiceLayerSignal';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const SAFE_TOP = 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))';
+/** The waiting screen's top row (`flush`): the drawing's `.tb`, 52 px under the phone's safe area. */
+const DRAWN_TOP = 'min-h-[calc(52px+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pt-2.5';
 
 const BottomSlot = createContext<HTMLElement | null | undefined>(undefined);
 
@@ -65,7 +67,7 @@ export interface VoiceLayerProps {
     back?: React.ReactNode;
     /** Which part of the journey this is (for tests and logs). */
     step: string;
-    /** The step paints its own panel edge to edge (the waiting screen): the body adds no padding. */
+    /** The waiting screen's frame (register S8, the approved screen 4): it paints its own panel edge to edge, so the body adds no padding, and the top row is the drawing's 52 px. */
     flush?: boolean;
     children: React.ReactNode;
 }
@@ -86,8 +88,8 @@ export const VoiceLayer: React.FC<VoiceLayerProps> = ({ placeLabel: place, right
             <div className={`flex h-full min-h-0 flex-col bg-stone-50 ${PHONE_COLUMN}`} style={{ fontFamily: SANS }}>
                 {hasTop && (
                     // Hidden by the step on screen (`useHideVoiceLayerTop`): the same element, so the back control is never re-mounted.
-                    <div className={topHidden ? 'hidden' : 'flex shrink-0 items-center gap-2 px-3 pb-1.5 pt-2'}
-                        style={topHidden ? undefined : { paddingTop: `calc(0.5rem + ${SAFE_TOP})` }} data-testid="voice-layer-top" data-hidden={topHidden ? 'yes' : 'no'}>
+                    <div className={topHidden ? 'hidden' : `flex shrink-0 items-center gap-2 px-3 pb-1.5 ${flush ? DRAWN_TOP : 'pt-2'}`}
+                        style={topHidden ? undefined : { paddingTop: `calc(${flush ? '10px' : '0.5rem'} + ${SAFE_TOP})` }} data-testid="voice-layer-top" data-hidden={topHidden ? 'yes' : 'no'}>
                         {back}
                         {placeLabel && !topHidden && (
                             <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-[#DDE3DA] bg-white px-3 py-1 text-[14px] font-extrabold text-[#1C1917]" data-testid="voice-layer-place">

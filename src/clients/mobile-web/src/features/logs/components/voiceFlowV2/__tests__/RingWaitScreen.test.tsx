@@ -5,7 +5,7 @@
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (part 03, A4; founder 28 Nov) — the log tab's screen after stop:
  *   - "जतन झालं ✓" pops when his recording is really kept (the save path's 'kept' event), with ONE success buzz and ONE soft sound;
- *   - then the app's brain animation, waiting, with "श्रम साथी समजून घेत आहे", for as long as the real answer is pending (no timer
+ *   - then the app's brain animation, waiting, with "श्रमसाथी समजून घेत आहे" (the name as the approved screen 4 writes it), for as long as the real answer is pending (no timer
  *     ends it: it leaves only when the app's status changes); it never tells or lights a part by itself.
  * Test-build repair 04 (founder 4 Dec 2026): the brain of the final design's screen 4 - the existing cinematic scene, not a new one.
  */
@@ -55,12 +55,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); resetVoiceJourneyForTests(); });
 
 describe('A4 — the screen after stop', () => {
-    it('the brain animation, waiting, with "श्रम साथी समजून घेत आहे": the existing scene, eight parts, none told', () => {
+    it('the brain animation, waiting, with "श्रमसाथी समजून घेत आहे": the existing scene, eight parts, none told', () => {
         render(<RingWaitScreen />);
         // the approved screen 4: please wait over the brain, who is at work at its foot, "समजलं" (the default word) in the core
         expect(screen.getByTestId('ring-wait-head')).toHaveTextContent('थोडं थांबा…');
         expect(screen.getByTestId('ring-wait-head')).toHaveTextContent('पुन्हा बोलायची गरज नाही');
-        expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रम साथी समजून घेत आहे');
+        expect(screen.getByTestId('ring-wait-line')).toHaveTextContent('श्रमसाथी समजून घेत आहे');
+        expect(screen.getByTestId('ring-wait-line').textContent).not.toContain('श्रम साथी');
         expect(screen.getByTestId('ring-wait-brain').compareDocumentPosition(screen.getByTestId('ring-wait-line')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(alive()[0].opts.coreWord).toBeUndefined();
         expect(screen.getByTestId('ring-wait-brain')).toContainElement(screen.getByTestId('brain-waiting'));
@@ -71,6 +72,9 @@ describe('A4 — the screen after stop', () => {
         expect(m.opts.haptics).toBe(false);
         expect(m.data.nodes.map(n => n.id)).toEqual(['work', 'labour', 'inputs', 'water', 'machinery', 'expenses', 'observations', 'reminders']);
         expect(m.data.nodes[0].label).toBe('झालेली कामे');
+        // the two names with a stroke are drawn on two lines, as screen 4 has them
+        expect(m.data.nodes.find(n => n.id === 'water')?.label).toBe('पाणी /<br>सिंचन');
+        expect(m.data.nodes.find(n => n.id === 'machinery')?.label).toBe('यंत्र /<br>मशीनरी');
         expect(told()).toHaveLength(0);
         expect(screen.queryByTestId('sathi-ring')).not.toBeInTheDocument();
         expect(screen.queryByTestId('ring-wait-limit')).not.toBeInTheDocument();
@@ -151,6 +155,21 @@ describe('A4 — the screen after stop', () => {
         expect(screen.getByTestId('voice-layer-top')).toContainElement(screen.getByTestId('voice-layer-place'));
         expect(screen.queryByTestId('voice-layer-chip')).not.toBeInTheDocument();
         expect(screen.getByTestId('voice-layer-body').className).not.toMatch(/\bpx-4\b|\bpb-4\b/);   // the panel runs edge to edge
+        expect(screen.getByTestId('voice-layer-top').className).toContain('min-h-[calc(52px');      // the drawing's top row
+        expect(screen.getByTestId('voice-layer-top').className).toContain('pt-2.5');
+    });
+
+    it('control: every other step of the voice layer keeps its own top row', () => {
+        render(<VoiceLayer step="other" placeLabel="द्राक्ष 1"><p>x</p></VoiceLayer>);
+        const top = screen.getByTestId('voice-layer-top').className;
+        expect(top).not.toContain('min-h-');
+        expect(top).toMatch(/\bpt-2\b/);
+        expect(top).not.toContain('pt-2.5');
+    });
+
+    it('with no top row of the layer\'s, the screen\'s own row is the drawing\'s 52 px', () => {
+        render(<RingWaitScreen />);
+        expect(screen.getByTestId('ring-wait-top').style.minHeight).toContain('52px');
     });
 
     it('nothing kept yet (offline, or a failure before the save): no pop, no buzz, no sound', () => {
