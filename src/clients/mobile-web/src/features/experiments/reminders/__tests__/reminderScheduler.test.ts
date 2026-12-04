@@ -39,7 +39,7 @@ vi.mock('../../../../app/featureFlags', async importOriginal => {
 
 import { notifyFarmerSessionEnded } from '../../../../infrastructure/storage/endFarmerSession';
 import { onExperimentsReconciled } from '../../data/experimentsEvents';
-import { __resetReminderPermissionForTests, askReminderPermission } from '../reminderPermission';
+import { __resetReminderPermissionForTests, askReminderPermission, reminderWish, setReminderWish } from '../reminderPermission';
 import { fisReminderId } from '../reminderPlan';
 import { cancelAllFisReminders, FIS_REMINDER_IDS_KEY, rebuildReminders, startReminderRebuilds } from '../reminderScheduler';
 
@@ -72,6 +72,37 @@ beforeEach(() => {
     h.getPending.mockClear();
     h.experiments = [exp()];
     __resetReminderPermissionForTests();
+    localStorage.clear();
+});
+
+describe('his reminder switch (the stored wish)', () => {
+    it('wish off cancels what is scheduled and schedules nothing', async () => {
+        const db = fakeDb();
+        await rebuildReminders(asDb(db), NOW);
+        h.schedule.mockClear();
+        h.cancel.mockClear();
+        setReminderWish(false);
+        h.getPending.mockResolvedValueOnce({ notifications: [{ id: 22, extra: { kind: 'fis-observation' } }, { id: 33, extra: { kind: 'other' } }] });
+        await rebuildReminders(asDb(db), NOW);
+        expect(cancelled()).toEqual([p2, 22]);
+        expect(h.schedule).not.toHaveBeenCalled();
+        expect(db.meta.get(FIS_REMINDER_IDS_KEY)?.value).toEqual([]);
+    });
+
+    it('reminders turned on in the experiment flow override an earlier off', async () => {
+        setReminderWish(false);
+        h.display = 'prompt';
+        await expect(askReminderPermission()).resolves.toBe('granted');
+        expect(reminderWish()).toBe(true);
+        await rebuildReminders(asDb(fakeDb()), NOW);
+        expect(scheduled().map(n => n.id)).toEqual([p2]);
+    });
+
+    it('with no wish ever set, the in-flow choice decides, as before', async () => {
+        await rebuildReminders(asDb(fakeDb()), NOW);
+        expect(scheduled().map(n => n.id)).toEqual([p2]);
+        expect(reminderWish()).toBeNull();
+    });
 });
 
 describe('rebuildReminders', () => {

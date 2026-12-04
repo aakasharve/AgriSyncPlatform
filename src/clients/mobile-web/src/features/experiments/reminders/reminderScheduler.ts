@@ -5,7 +5,8 @@
 // marked as ours: another sign-in on this phone, or a run that stopped before storing), schedules the new plan and stores its ids. Day-level and
 // INEXACT (`isExactNotification: false`): a reminder may come a little after 08:00, and the phone never opens the "Alarms & reminders" settings
 // screen. So one set for 08:00 today whose item is still open is NOT cancelled after 08:00: its alarm may still be on its way, and the pull runs
-// every few seconds. On the web, or without the permission, it does nothing. Rebuilds and cancels run one at a time, in order.
+// every few seconds. On the web, or without the permission, it does nothing. With his reminder switch off (`reminderWish() === false`) it schedules
+// nothing and cancels what the phone holds. Rebuilds and cancels run one at a time, in order.
 //
 // When it runs (`startReminderRebuilds`, called by `useReminderTap` with VITE_FIS_EXPERIMENTS on):
 //   - at app start (each time the signed-in app mounts);
@@ -23,7 +24,7 @@ import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatal
 import { getLocalExperiments } from '../data/experimentsLocal';
 import { subscribeExperimentsReconciled } from '../data/experimentsEvents';
 import { FIS_REMINDER_KIND, planReminders, remindersDueEarlierToday, type PlannedReminder } from './reminderPlan';
-import { reminderPermissionState, subscribeReminderPermissionGranted } from './reminderPermission';
+import { reminderPermissionState, reminderWish, subscribeReminderPermissionGranted } from './reminderPermission';
 import { reminderNotificationWords } from './reminderWords';
 
 export const FIS_REMINDER_IDS_KEY = 'fis.reminderIds';
@@ -99,6 +100,8 @@ function holdSoonTime(plan: PlannedReminder[], now: Date, leave: Map<number, num
 
 async function rebuildNow(db: ReminderDb, now: Date): Promise<void> {
     if (!Capacitor.isNativePlatform()) return;
+    // His switch is off: a switch he sees must not lie. Never set (null), the experiment flow decides.
+    if (reminderWish() === false) return cancelNow(db);
     if ((await reminderPermissionState()) !== 'granted') return;
     const { LocalNotifications } = await load();
     const experiments = await getLocalExperiments(db as AgriLogDatabase);
