@@ -27,6 +27,8 @@ import { reconcileScheduleMechanism } from './reconcilers/scheduleMechanismRecon
 import { reconcilePlannedWork } from './reconcilers/plannedWorkReconciler';
 import { reconcileOwnScheduleItems } from './reconcilers/ownScheduleItemsReconciler';
 import { reconcileFarmSetup } from './reconcilers/farmSetupReconciler';
+import { reconcileExperiments } from './reconcilers/experimentsReconciler';
+import { onExperimentsReconciled } from '../../experiments/data/experimentsEvents';
 import { reconcileOwnerVoice } from './reconcilers/ownerVoiceReconciler';
 import { prefetchOwnerVoiceAfterPull } from '../../scheduler/ownerVoice/ownerVoicePrefetch';
 import { uploadHeldScheduleChoices } from '../../scheduler/schedulePage/uploadHeldScheduleChoices';
@@ -123,6 +125,9 @@ export async function reconcileSyncPull(payload: SyncPullResponse, options: Reco
         db.ownScheduleItems, db.ownScheduleItemRevisions,
         // repair D-9 - the farm's setup as the server holds it (server cache, replaced farm by farm when the pull carries it).
         db.farmWaterSources, db.farmMachines, db.farmPowerTimes, db.plotWater,
+        // spec: farmer-experiments-fis-2026-11-30 - the experiments as the server holds them (server cache, replaced whole when the pull carries them).
+        db.experiments, db.experimentVersions, db.experimentAnswers, db.experimentObservations, db.experimentReadings, db.experimentReviews,
+        db.experimentLogLinks,
     ], async () => {
         if (pendingLogIds) {
             importedLogs = await reconcileLogs(
@@ -151,6 +156,8 @@ export async function reconcileSyncPull(payload: SyncPullResponse, options: Reco
         await reconcileOwnScheduleItems(db, payload);
         // repair D-9 - each farm's water sources, motors, power times, machines and plot water, as the server holds them (an absent key leaves them).
         await reconcileFarmSetup(db, payload, receivedAtUtc);
+        // spec: farmer-experiments-fis-2026-11-30 (Task P2) - every experiment this person reads, FULL (an absent key leaves them); the start rule per farm.
+        await reconcileExperiments(db, payload);
         // slice 12b - the schedule owner's messages, clip metadata and what this plot did with them (each key replaces whole; an absent key leaves them).
         await reconcileOwnerVoice(db, payload);
         await reconcileAttentionBoard(db, payload);
@@ -189,6 +196,9 @@ export async function reconcileSyncPull(payload: SyncPullResponse, options: Reco
     });
 
     dispatchPostReconcileEvents(payload);
+    // spec: farmer-experiments-fis-2026-11-30 (Task P2) - the Sathi work and the reminders, told after the pull has landed and outside its transaction.
+    // Fire and forget: a subscriber's failure never fails or delays this pull.
+    void Promise.resolve().then(() => onExperimentsReconciled(db)).catch(() => undefined);
     // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT1c, Task 4) - the product library, asked for AFTER the pull has
     // landed and OUTSIDE its Dexie transaction, at most every INPUT_LIBRARY_POLL_MS. Fire and forget: the step never throws,
     // and the .catch (which also covers a throw before the first await) means nothing it does can fail or delay this pull.

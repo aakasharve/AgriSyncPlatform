@@ -54,6 +54,9 @@ export class TranscribeStreamConsumer {
      *                     `{{captured_at}}` (Slice B founder fix).
      * @param signal       Cancellation; aborting cancels the in-flight
      *                     fetch and the underlying reader.
+     * @param farmId       Optional farm the audio belongs to, sent as
+     *                     `farm_id` (spec: farmer-experiments-fis-2026-11-30,
+     *                     the प्रयोग साथी work queued while offline).
      */
     async *consume(
         audio: Blob,
@@ -61,6 +64,7 @@ export class TranscribeStreamConsumer {
         mode: string,
         recordedAtUtc: string | undefined,
         signal: AbortSignal,
+        farmId?: string,
     ): AsyncGenerator<TranscriptStreamEvent, void, unknown> {
         const baseUrl = resolveApiBaseUrl();
         const session = getAuthSession();
@@ -73,6 +77,9 @@ export class TranscribeStreamConsumer {
         formData.append('mode', mode);
         if (recordedAtUtc) {
             formData.append('recorded_at', recordedAtUtc);
+        }
+        if (farmId) {
+            formData.append('farm_id', farmId);
         }
 
         const headers: Record<string, string> = {

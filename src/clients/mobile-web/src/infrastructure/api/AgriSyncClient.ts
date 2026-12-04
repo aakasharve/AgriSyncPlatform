@@ -94,6 +94,8 @@ import * as Export from './resources/ExportResource';
 import * as Consent from './resources/ConsentResource';
 // spec: dfes-companion-2026-07-11
 import * as Dfes from './resources/DfesResource';
+// spec: farmer-experiments-fis-2026-11-30 (Task P2)
+import * as Fis from './resources/FisResource';
 
 // ---------------------------------------------------------------------------
 // Re-exports — keep every name the rest of the codebase imports from this
@@ -528,6 +530,22 @@ export class AgriSyncClient implements HttpTransport {
     /** spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT4 Task 0b) - each plot's own understanding of the day (IT3). */
     getPlotDayUnderstanding(farmId: string, date?: string): Promise<import('./resources/DfesResource').PlotDayUnderstandingDto[]> {
         return Dfes.getPlotDayUnderstanding(this, farmId, date);
+    }
+
+    // --- Fis ----------------------------------------------------------------
+    //
+    // spec: farmer-experiments-fis-2026-11-30 (Task P2) - the three प्रयोग साथी routes, each checked against fis-api.zod.ts.
+
+    fisQuestions(request: import('../../../../../../sync-contract/schemas/fis-api.zod').FisQuestionsRequestType) {
+        return Fis.fisQuestions(this, request);
+    }
+
+    fisDraft(request: import('../../../../../../sync-contract/schemas/fis-api.zod').FisDraftRequestType) {
+        return Fis.fisDraft(this, request);
+    }
+
+    fisObservation(request: import('../../../../../../sync-contract/schemas/fis-api.zod').FisObservationRequestType) {
+        return Fis.fisObservation(this, request);
     }
 
     // --- Internal: auth interceptor + 401 retry ---------------------------

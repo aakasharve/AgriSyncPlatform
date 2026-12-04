@@ -1,0 +1,94 @@
+/* spec: farmer-experiments-fis-2026-11-30 (Task P4) - the approved card motion (schedule-day cards: full-height snap pages, right progress
+   rail, stepin, askin amber ring, glow, pop/burst/confetti), from docs/prototypes/fis-v3/v3.css, layered on the app's OWN tokens (D-211a).
+   Every colour here is a var(--...) from styles/global-theme.css, mixed with color-mix where a soft shade is needed; every radius is a
+   --radius-* token. No font: the components use SANS from placeUi. Everything stops under prefers-reduced-motion. */
+
+.fis-deckwrap { flex: 1; min-height: 0; position: relative; }
+.fis-story { position: absolute; inset: 0; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.fis-story::-webkit-scrollbar { display: none; }
+.fis-vp { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; padding: 8px 26px 14px 12px; display: flex; flex-direction: column; }
+.fis-tail { height: 1px; }
+.fis-cardx { position: relative; flex: 1; min-height: 0; overflow-y: auto; background: var(--surface); border-radius: var(--radius-lg); border: 1px solid var(--surface-container); box-shadow: var(--elevation-2); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.fis-vp.fis-think .fis-cardx, .fis-vp.fis-final .fis-cardx, .fis-vp.fis-endc .fis-cardx { align-items: center; justify-content: center; text-align: center; }
+.fis-vp.fis-endc .fis-cardx { background: linear-gradient(180deg, var(--surface-success), var(--surface) 62%); }
+
+/* entrance: approved askin/pnew, once per card */
+.fis-vp.fis-enter .fis-cardx { animation: fis-pnew .55s cubic-bezier(.2, 1.2, .4, 1) both; }
+.fis-vp.fis-ask .fis-cardx { box-shadow: 0 0 0 3px var(--accent-sun), var(--elevation-3); }
+.fis-vp.fis-ask.fis-enter .fis-cardx { animation: fis-askin .6s cubic-bezier(.2, 1.4, .4, 1) both; }
+.fis-vp.fis-reveal .fis-cardx { box-shadow: 0 0 0 3px var(--accent-leaf), var(--elevation-3); }
+
+/* numbered steps slide in when the card is at least half on screen */
+.fis-vp .fis-steps li { opacity: 0; transform: translateY(12px); }
+.fis-vp.live .fis-steps li { animation: fis-stepin .45s cubic-bezier(.2, 1.2, .4, 1) forwards; }
+.fis-vp.live .fis-steps li:nth-child(1) { animation-delay: .1s; }
+.fis-vp.live .fis-steps li:nth-child(2) { animation-delay: .35s; }
+.fis-vp.live .fis-steps li:nth-child(3) { animation-delay: .6s; }
+.fis-vp.live .fis-steps li:nth-child(4) { animation-delay: .85s; }
+.fis-vp.live .fis-steps li:nth-child(5) { animation-delay: 1.1s; }
+.fis-vp.live .fis-steps li:nth-child(6) { animation-delay: 1.35s; }
+.fis-steps-static li { opacity: 1; transform: none; }
+
+/* the right progress rail; shimmering green at 100 */
+.fis-rail { position: absolute; right: 9px; top: 14px; bottom: 18px; width: 8px; border-radius: var(--radius-xs); background: var(--surface-container-high); z-index: 5; overflow: hidden; }
+.fis-rail > b { position: absolute; left: 0; right: 0; top: 0; border-radius: var(--radius-xs); background: linear-gradient(180deg, var(--status-confirmed), var(--accent-water)); transition: height .45s cubic-bezier(.2, 1.2, .4, 1); }
+.fis-rail.full > b { background: linear-gradient(180deg, var(--primary), var(--accent-leaf), var(--primary)); background-size: 100% 200%; animation: fis-shinev 1.4s linear infinite; }
+
+/* thinking card */
+.fis-tk > div { color: var(--status-draft); }
+.fis-tk > div.ok { color: var(--on-surface); animation: fis-stepin .45s cubic-bezier(.2, 1.2, .4, 1) both; }
+
+/* Sathi's face */
+.fis-face { border-radius: 50%; background: radial-gradient(circle at 38% 32%, var(--accent-leaf), var(--primary) 72%); color: var(--on-primary); box-shadow: 0 6px 14px -6px var(--primary); }
+.fis-face.big { animation: fis-bob 2.4s ease-in-out infinite; }
+
+/* answer stamp, tile pop, glow, mic rings and wave */
+.fis-stampin { animation: fis-stampin .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.fis-pop { animation: fis-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.fis-glow { animation: fis-glowy 1.6s ease-in-out infinite; }
+.fis-ring { position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--status-disputed); animation: fis-ring 1.3s ease-out infinite; pointer-events: none; }
+.fis-ring.r2 { animation-delay: .65s; }
+.fis-wave { display: flex; gap: 5px; align-items: center; height: 26px; }
+.fis-wave i { width: 6px; border-radius: var(--radius-xs); background: var(--status-disputed); height: 8px; animation: fis-wv 1s ease-in-out infinite; }
+.fis-wave i:nth-child(2) { animation-delay: .12s; }
+.fis-wave i:nth-child(3) { animation-delay: .24s; }
+.fis-wave i:nth-child(4) { animation-delay: .36s; }
+.fis-wave i:nth-child(5) { animation-delay: .48s; }
+.fis-wave i:nth-child(6) { animation-delay: .6s; }
+.fis-wave i:nth-child(7) { animation-delay: .72s; }
+.fis-downhint { animation: fis-bob 1.6s ease-in-out infinite; }
+.fis-sheen { position: relative; overflow: hidden; }
+.fis-sheen::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--surface) 70%, transparent) 50%, transparent 60%); background-size: 250% 100%; animation: fis-sheen 3.2s ease-in-out infinite; }
+.fis-hpin { animation: fis-hpin .4s cubic-bezier(.2, 1.2, .4, 1); }
+
+/* burst + confetti */
+.fis-burst { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center; z-index: 6; }
+.fis-burst i { width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent-leaf) 55%, transparent), transparent 70%); animation: fis-burst .65s ease-out forwards; }
+.fis-conf { position: absolute; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.fis-conf i { position: absolute; width: 10px; height: 14px; border-radius: var(--radius-xs); animation: fis-conf 1.2s cubic-bezier(.2, .8, .3, 1) forwards; }
+
+/* keyframes: the approved schedule-day set, plus stampin and sheen */
+@keyframes fis-pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes fis-askin { 0% { transform: scale(.92) translateY(30px); opacity: .3; } 100% { transform: none; opacity: 1; } }
+@keyframes fis-pnew { 0% { transform: scale(.94); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes fis-stepin { to { opacity: 1; transform: none; } }
+@keyframes fis-hpin { 0% { transform: translateY(40px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes fis-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+@keyframes fis-burst { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes fis-glowy {
+    0%, 100% { box-shadow: 0 14px 28px -12px var(--primary), 0 0 0 0 color-mix(in srgb, var(--accent-leaf) 50%, transparent); }
+    50% { box-shadow: 0 14px 28px -12px var(--primary), 0 0 0 14px transparent; }
+}
+@keyframes fis-ring { 0% { transform: scale(.9); opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }
+@keyframes fis-shinev { 0% { background-position: 0 0; } 100% { background-position: 0 200%; } }
+@keyframes fis-conf { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
+@keyframes fis-wv { 50% { height: 26px; } }
+@keyframes fis-stampin { 0% { transform: scale(1.25) rotate(-3deg); opacity: 0; } 60% { transform: scale(.97) rotate(.5deg); opacity: 1; } 100% { transform: none; } }
+@keyframes fis-sheen { 0%, 60% { background-position: 150% 0; } 100% { background-position: -60% 0; } }
+
+/* prototype v3.css:287 - everything turns off */
+@media (prefers-reduced-motion: reduce) {
+    .fis-deckwrap *, .fis-deckwrap *::before, .fis-deckwrap *::after,
+    .fis-motion, .fis-motion *, .fis-motion *::before, .fis-motion *::after { animation: none !important; transition: none !important; }
+    .fis-vp .fis-steps li { opacity: 1; transform: none; }
+}

@@ -118,6 +118,13 @@ const DAILY_LOG_PARENT_ARRAY_FIELD: Readonly<Record<string, string>> = {
 const ATTACHMENT_DAILY_LOG_ENTITY_TYPE = 'dailylog';
 
 /**
+ * spec: farmer-experiments-fis-2026-11-30 (Task P2) - an observation photo: `create_attachment` linked to `ExperimentObservation` waits for its
+ * observation's `experiment.observation.add`. That mutation's clientRequestId IS the observationId (FIS_REQUEST_ID_KEY in `_fis.zod.ts`), so the
+ * parent's key is the linked id itself: one equality hit on the unique index, as for the daily log.
+ */
+const ATTACHMENT_EXPERIMENT_OBSERVATION_ENTITY_TYPE = 'experimentobservation';
+
+/**
  * How a parent's queue status bears on its children.
  *
  * `Record<MutationQueueStatus, ...>` on purpose — see the header. The failure
@@ -166,7 +173,7 @@ export type DependencyDisposition =
 export interface DependencyVerdict {
     disposition: DependencyDisposition;
     /** What the parent is — absent means a daily log, the original and commonest case. */
-    parentKind?: 'plot' | 'crop cycle' | 'money entry' | 'schedule';
+    parentKind?: 'plot' | 'crop cycle' | 'money entry' | 'schedule' | 'experiment observation';
     /** The parent plot / crop-cycle id, when `parentKind` is set. */
     parentId?: string;
     /** The parent daily-log id, when one could be read off the payload. */
@@ -208,6 +215,13 @@ export function parentDailyLogIdOf(mutationType: string, payload: unknown): stri
     }
 
     return null;
+}
+
+/** spec: farmer-experiments-fis-2026-11-30 (Task P2) - the observation an observation photo waits for, or null. PURE. */
+export function parentExperimentObservationIdOf(mutationType: string, payload: unknown): string | null {
+    if (mutationType !== SyncMutationName.CreateAttachment) return null;
+    if (readStringField(payload, 'linkedEntityType')?.toLowerCase() !== ATTACHMENT_EXPERIMENT_OBSERVATION_ENTITY_TYPE) return null;
+    return readStringField(payload, 'linkedEntityId');
 }
 
 /**
@@ -273,6 +287,17 @@ export async function resolveDailyLogDependency(
     mutationType: string,
     payload: unknown,
 ): Promise<DependencyVerdict> {
+    const observationId = parentExperimentObservationIdOf(mutationType, payload);
+    if (observationId) {
+        const parent = await findQueuedRow(deviceId, observationId);
+        return {
+            disposition: parent ? classifyParentStatus(parent.status, parent.retryCount) : 'PARENT_UNRECOVERABLE',
+            parentKind: 'experiment observation',
+            parentId: observationId,
+            parentClientRequestId: observationId,
+            ...(parent ? { parentStatus: parent.status } : {}),
+        };
+    }
     const parents = parentDailyLogIdsOf(mutationType, payload);
     if (parents.length === 0) {
         return { disposition: 'NOT_A_DEPENDENCY' };
@@ -633,7 +658,7 @@ export function describeDependencyRejection(verdict: DependencyVerdict): string 
         : 'it is not in this device\'s queue at all';
 
     const code = verdict.parentKind === 'schedule' ? DEPENDENCY_SCHEDULE_UNRESOLVED_CODE
-        : verdict.parentKind ? DEPENDENCY_PLOT_UNRESOLVED_CODE : DEPENDENCY_PARENT_UNRESOLVED_CODE;
+        : verdict.parentKind && verdict.parentKind !== 'experiment observation' ? DEPENDENCY_PLOT_UNRESOLVED_CODE : DEPENDENCY_PARENT_UNRESOLVED_CODE;
     return `${code}: the server has no ${parentNamed(verdict)}, and ${parentState}. `
         + `This record cannot be sent until that ${verdict.parentKind ?? 'log'} reaches the server.`;
 }

@@ -55,4 +55,7 @@
     <!-- No READ_MEDIA_IMAGES: every image/audio pick is a WebView <input type="file">, which opens
          the system chooser and needs no storage permission. Google Play restricts this permission. -->
 
+    <!-- Notifications (D-207) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
 </manifest>

@@ -173,14 +173,16 @@ describe('WORD-1 (founder D-109) - "don\'t use recording but understanding": the
         expect(NOTICE_VERSION).toBe('notice-2026-11-28.1');
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane JOIN, V6c-A): the permissions page is a SECOND edition
         // with its own version and text; it counts beside this one.
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-11-28.1', 'notice-2026-11-28.2']);
+        // FIS R1 (D-207): the page's reminder-switch edition joined, and its previous edition still counts.
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-11-28.1', 'notice-2026-11-30.1', 'notice-2026-11-28.2']);
     });
 });
 
 describe('D-50 - material: the notice version moved and the one-time sheet asks once', () => {
     it('the notice version moved and only it (and, since lane JOIN V6c-A, the permissions page edition) counts as accepted', () => {
         expect(NOTICE_VERSION).toBe('notice-2026-11-28.1');
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION]);
+        // FIS R1 (D-207): plus the page's previous edition, because the reminder switch is not material.
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION, 'notice-2026-11-28.2']);
     });
 
     it('a farmer who accepted an earlier notice (11-02.2, 11-05.1, D-50\'s 11-06.1, the page\'s 11-27.1) is asked; one who accepted this is not', () => {

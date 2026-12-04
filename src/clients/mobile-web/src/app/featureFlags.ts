@@ -184,4 +184,14 @@ export const FEATURE_FLAGS = {
      * question sets VITE_DFES_STAGE_LOOK_TEST_APPROVED=1 to read that one entry as approved; nothing else changes and nothing in the bank is edited.
      */
     dfesStageLookTestApproved: isEnabled('VITE_DFES_STAGE_LOOK_TEST_APPROVED'),
+    /**
+     * spec: farmer-experiments-fis-2026-11-30 - शेतीतील प्रयोग with प्रयोग साथी (FIS): the experiments card, pages and the pull's `experiments=1`.
+     * Default OFF (env VITE_FIS_EXPERIMENTS absent -> false): ON in the fieldtest build, OFF in production until the founder says otherwise.
+     */
+    fisExperiments: isEnabled('VITE_FIS_EXPERIMENTS'),
+    /**
+     * spec: farmer-experiments-fis-2026-11-30 - TEST SEAM ONLY, default OFF, never set in a release build. A reminder fires a minute after it is planned
+     * instead of 08:00 on the due day, so a tester can see one without waiting a day.
+     */
+    fisReminderSoon: isEnabled('VITE_FIS_REMINDER_SOON'),
 } as const;

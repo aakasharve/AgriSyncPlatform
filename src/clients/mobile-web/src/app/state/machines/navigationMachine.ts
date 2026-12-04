@@ -92,6 +92,8 @@ const KNOWN_ROUTES: readonly AppRoute[] = [
     'farm-boundary',
     // lane L8c-2 - the plan section.
     'plan-work',
+    // spec: farmer-experiments-fis-2026-11-30 (Task P5) - शेतीतील प्रयोग.
+    'experiments',
     // DATA_PRINCIPLE_SPINE Phase 10.4 — admin PII review queue.
     'piiReview',
 ];
@@ -249,6 +251,7 @@ export const navigationMachine = setup({
                     { target: '.worker-profile', guard: ({ event }) => event.route === 'worker-profile', actions: 'pushHistory' },
                     { target: '.farm-boundary', guard: ({ event }) => event.route === 'farm-boundary', actions: 'pushHistory' },
                     { target: '.plan-work', guard: ({ event }) => event.route === 'plan-work', actions: 'pushHistory' },
+                    { target: '.experiments', guard: ({ event }) => event.route === 'experiments', actions: 'pushHistory' },
                 ],
                 BROWSER_BACK: [
                     { target: '.main', guard: ({ context }) => context.history.length > 1 && context.history[context.history.length - 2] === 'main', actions: 'popHistory' },
@@ -279,6 +282,7 @@ export const navigationMachine = setup({
                     { target: '.worker-profile', guard: ({ context }) => context.history.length > 1 && context.history[context.history.length - 2] === 'worker-profile', actions: 'popHistory' },
                     { target: '.farm-boundary', guard: ({ context }) => context.history.length > 1 && context.history[context.history.length - 2] === 'farm-boundary', actions: 'popHistory' },
                     { target: '.plan-work', guard: ({ context }) => context.history.length > 1 && context.history[context.history.length - 2] === 'plan-work', actions: 'popHistory' },
+                    { target: '.experiments', guard: ({ context }) => context.history.length > 1 && context.history[context.history.length - 2] === 'experiments', actions: 'popHistory' },
                 ],
                 BROWSER_FORWARD: [
                     { target: '.main', guard: ({ context }) => context.future[0] === 'main', actions: 'replayForward' },
@@ -309,6 +313,7 @@ export const navigationMachine = setup({
                     { target: '.worker-profile', guard: ({ context }) => context.future[0] === 'worker-profile', actions: 'replayForward' },
                     { target: '.farm-boundary', guard: ({ context }) => context.future[0] === 'farm-boundary', actions: 'replayForward' },
                     { target: '.plan-work', guard: ({ context }) => context.future[0] === 'plan-work', actions: 'replayForward' },
+                    { target: '.experiments', guard: ({ context }) => context.future[0] === 'experiments', actions: 'replayForward' },
                 ],
                 DEEP_LINK_REPLAY: [
                     { target: '.main', guard: ({ event }) => event.route === 'main', actions: ['replaceHistoryWithReplayedRoute', 'recordNudge'] },
@@ -339,6 +344,7 @@ export const navigationMachine = setup({
                     { target: '.worker-profile', guard: ({ event }) => event.route === 'worker-profile', actions: ['replaceHistoryWithReplayedRoute', 'recordNudge'] },
                     { target: '.farm-boundary', guard: ({ event }) => event.route === 'farm-boundary', actions: ['replaceHistoryWithReplayedRoute', 'recordNudge'] },
                     { target: '.plan-work', guard: ({ event }) => event.route === 'plan-work', actions: ['replaceHistoryWithReplayedRoute', 'recordNudge'] },
+                    { target: '.experiments', guard: ({ event }) => event.route === 'experiments', actions: ['replaceHistoryWithReplayedRoute', 'recordNudge'] },
                 ],
                 NUDGE_CONSUMED: { actions: 'clearNudge' },
                 RESET: { target: '.main', actions: 'resetHistory' },
@@ -372,6 +378,7 @@ export const navigationMachine = setup({
                 'worker-profile': {},
                 'farm-boundary': {},
                 'plan-work': {},
+                'experiments': {},
             },
         },
         // ----------------------------------------------------------------
