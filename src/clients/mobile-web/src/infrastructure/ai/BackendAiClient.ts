@@ -3,7 +3,7 @@ import { AgriLogResponse, CropProfile, FarmerProfile } from '../../types';
 import { LogScope } from '../../domain/types/log.types';
 import { agriSyncClient } from '../api/AgriSyncClient';
 import { getAuthSession } from '../storage/AuthTokenStore';
-import { getDatabase, type PendingAiJobContext, type VoiceClipStatus } from '../storage/DexieDatabase';
+import { getDatabase, type PendingAiJobContext, type VoiceClipCacheRecord, type VoiceClipStatus } from '../storage/DexieDatabase';
 import { IdempotencyKeyFactory } from './IdempotencyKeyFactory';
 import { annotateFieldConfidencesWithBuckets } from '../../domain/ai/contracts/FieldConfidence';
 import { computeProcessingVoiceClipExpiry, purgeExpiredProcessingVoiceClips } from '../voice/VoiceClipRetention';
@@ -38,6 +38,8 @@ import {
     resolveUserIdFromSession,
     estimateAudioDurationMs,
     buildVoiceSessionMetadataJson,
+    onlyPlotId,
+    noteKeptForLater,
     type VoiceUploadMaterial,
 } from './BackendAiClient.helpers';
 
@@ -89,7 +91,9 @@ export class BackendAiClient implements VoiceParserPort {
                 if (!chosen.ok) {
                     return { success: false, error: OFFLINE_DAY_REFUSED_MESSAGE };
                 }
-                await this.enqueueOfflineVoiceJob(input, farmId, userId, context, scope, chosen.day);
+                const kept = await this.enqueueOfflineVoiceJob(input, farmId, userId, context, scope, chosen.day);
+                // 'kept' only here: his words or recording are now written on this phone (a failed write says nothing).
+                noteKeptForLater(input.type, kept?.durationMs);
                 return {
                     success: false,
                     error: OFFLINE_SAVED_MESSAGE,
@@ -110,6 +114,8 @@ export class BackendAiClient implements VoiceParserPort {
                         const chosen = offlineVoiceDay();
                         if (chosen.ok) {
                             await this.enqueueOfflineVoiceJob(input, farmId, userId, context, scope, chosen.day);
+                            // A recording said 'kept' when its clip row was written; typed words are written only now.
+                            if (input.type === 'text') noteKeptForLater('text');
                             return { success: false, error: ONLINE_KEPT_MESSAGE };
                         }
                     } catch {
@@ -403,7 +409,7 @@ export class BackendAiClient implements VoiceParserPort {
                 parseContext,
                 farmId,
                 {
-                    plotId: scope.selectedPlotIds[0],
+                    plotId: onlyPlotId(scope),
                     cropCycleId: undefined,
                     idempotencyKey: material.idempotencyKey,
                     requestPayloadHash: material.requestPayloadHash,
@@ -465,8 +471,7 @@ export class BackendAiClient implements VoiceParserPort {
         scope: LogScope,
     ) {
         const transcript = safeTrim(input.content, 'input.content');
-        // spec voice-flow-v2-2026-11-23 — the v2 step list's "तुम्ही लिहिलेलं मिळालं". Display only.
-        try { noteVoiceJourney({ kind: 'kept', input: 'text' }); } catch { /* display only */ }
+        // No 'kept' here: typed words are not written anywhere on this phone before they are sent.
         // Lane AI-2 — the same words typed as a change to two different entries are two different requests: the
         // server returns a stored answer for a repeated key, so the entry being corrected is part of the hash.
         const correctionOf = (parseContext as { correctionOf?: unknown }).correctionOf;
@@ -487,7 +492,7 @@ export class BackendAiClient implements VoiceParserPort {
             parseContext,
             farmId,
             {
-                plotId: scope.selectedPlotIds[0],
+                plotId: onlyPlotId(scope),
                 cropCycleId: undefined,
                 idempotencyKey: keyMaterial.idempotencyKey,
                 requestPayloadHash,
@@ -553,13 +558,13 @@ export class BackendAiClient implements VoiceParserPort {
         parseContext: object,
         scope: LogScope,
         day?: string,
-    ): Promise<void> {
+    ): Promise<{ durationMs?: number }> {
         const db = getDatabase();
         const nowIso = new Date().toISOString();
         const baseContext: PendingAiJobContext = {
             farmId,
             userId,
-            plotId: scope.selectedPlotIds[0],
+            plotId: onlyPlotId(scope),
             cropCycleId: undefined,
             parseContext,
             // Lane OF (D-59 / D-60) — where and when he meant it, for the save once it is understood.
@@ -597,7 +602,7 @@ export class BackendAiClient implements VoiceParserPort {
             });
             await this.persistProcessingVoiceClip(material, farmId, scope, 'queued', pendingJobId);
             noteVoiceNotesChanged(); // lane OF (D-59): the gear's number goes up at once
-            return;
+            return { durationMs: material.inputRawDurationMs ?? material.inputSpeechDurationMs };
         }
 
         const transcript = safeTrim(input.content, 'input.content');
@@ -627,6 +632,7 @@ export class BackendAiClient implements VoiceParserPort {
             retryCount: 0,
         });
         noteVoiceNotesChanged(); // lane OF (D-59)
+        return {};
     }
 
     private async persistProcessingVoiceClip(
@@ -647,11 +653,14 @@ export class BackendAiClient implements VoiceParserPort {
         // win to keep idempotent re-persists stable.
         const recordedAtUtc = existing?.recordedAtUtc ?? material.recordedAtUtc ?? nowIso;
 
-        await db.voiceClips.put({
+        const row: VoiceClipCacheRecord & { plotIds?: string[] } = {
             ...existing,
             id: material.idempotencyKey,
             farmId,
+            // D-205: `plotIds` names every picked plot. `plotId` stays the one indexed value a plot page finds a clip
+            // by (`usePlotClips`, outside this layer) until that page reads `plotIds` too.
             plotId: scope.selectedPlotIds[0],
+            plotIds: scope.selectedPlotIds.length > 1 ? [...scope.selectedPlotIds] : undefined,
             cropCycleId: undefined,
             pendingAiJobId: pendingAiJobId ?? existing?.pendingAiJobId,
             recordedAtUtc,
@@ -665,7 +674,8 @@ export class BackendAiClient implements VoiceParserPort {
             createdAt: existing?.createdAt ?? nowIso,
             updatedAt: nowIso,
             lastError,
-        });
+        };
+        await db.voiceClips.put(row);
 
         await purgeExpiredProcessingVoiceClips();
     }

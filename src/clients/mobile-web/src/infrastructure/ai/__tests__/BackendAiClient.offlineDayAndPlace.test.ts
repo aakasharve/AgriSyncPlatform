@@ -45,7 +45,8 @@ describe('offline: the place and the day travel with the words', () => {
         window.removeEventListener(VOICE_NOTES_CHANGED, heard);
         expect(r).toEqual({ success: false, error: OFFLINE_SAVED_MESSAGE });
         const [job] = await getDatabase().pendingAiJobs.toArray();
-        expect(job.context).toMatchObject({ plotId: 'g1', scopeCropIds: ['grape'], scopePlotIds: ['g1', 'g2'], dateKey: '2026-10-28' });
+        expect(job.context).toMatchObject({ scopeCropIds: ['grape'], scopePlotIds: ['g1', 'g2'], dateKey: '2026-10-28' });
+        expect(job.context.plotId).toBeUndefined(); // audit A9: two plots, so neither is named as the one
         expect(heard).toHaveBeenCalledTimes(1);
     });
 
