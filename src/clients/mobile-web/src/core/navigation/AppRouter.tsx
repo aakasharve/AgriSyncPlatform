@@ -27,6 +27,7 @@ import { plotsOnlyOnFarm, seeMoneyDoor, useStoredAccessScopes } from '../session
 import { AUTHORITY, holdsAuthority, isPrimaryAccountHolderRole } from '../session/farmAuthorities';
 import { useAppRouterDerivations } from './hooks/useAppRouterDerivations';
 import { useNudgeRouteEffect } from './hooks/useNudgeRouteEffect';
+import { useReminderTap } from '../../features/experiments/reminders/useReminderTap';
 import { useLabourLogArrivalScroll } from './hooks/useLabourLogArrivalScroll';
 // spec: owner-oversight-loop (§P-I) — the SAME predicate `AppContent.tsx`
 // hands the tap path as `disabled`. Never re-write the expression here.
@@ -260,6 +261,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         setCurrentRoute,
         setMainView,
     });
+    useReminderTap({ setCurrentRoute });
 
     // FINDING F2 — the waiting drawer's `approval` row opens THIS router's
     // `ReviewInboxSheet` (mounted in `globalSheets.tsx`). The row lives in
