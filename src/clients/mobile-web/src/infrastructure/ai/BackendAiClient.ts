@@ -13,6 +13,7 @@ import { ONLINE_KEPT_MESSAGE, isRetryableParseFailure } from '../voice/keptForLa
 import { noteVoiceNotesChanged } from '../sync/waitingVoiceNotes';
 import { noteVoiceJourney } from '../voice/voiceJourneySignal';
 import { correctionParseContext } from './correctionParseContext';
+import { isNothingHeardAnswer } from '../../core/domain/helpers/nothingHeardAnswer';
 import { parseStreamConsumer } from './ParseStreamConsumer';
 import type { ParseStreamEvent } from '../../domain/ai/contracts/ParseStreamEvent';
 // spec: voice-diary-e2e-2026-05-17 (D.15) — internal pass-throughs to the
@@ -423,7 +424,9 @@ export class BackendAiClient implements VoiceParserPort {
                     recordedAtUtc: material.recordedAtUtc,
                 },
             );
-            await this.persistProcessingVoiceClip(material, farmId, scope, 'parsed');
+            // spec plr-d10-schedule-mechanism-pilot-2026-11-22 (register S7) — "nothing could be heard" comes as a
+            // successful answer. Its clip is never written "parsed": the app may be killed before the screen reacts.
+            await this.persistProcessingVoiceClip(material, farmId, scope, isNothingHeardAnswer(result.parsedLog) ? 'recorded' : 'parsed');
             return result;
         } catch (error) {
             // The note is about to be kept as a pending job (`parseInput`): no 'failed' window without a job.
