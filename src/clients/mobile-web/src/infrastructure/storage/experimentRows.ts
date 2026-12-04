@@ -165,6 +165,8 @@ export interface FisDraftRow {
     /** Set when confirm was queued; the row is kept so a second confirm reuses the same versionId. */
     confirmedAtUtc: string | null;
     updatedAt: string;
+    /** His idea was kept as voice because it could not be heard then: the list shows it until it is an experiment. Not indexed. */
+    keptIdea?: boolean;
 }
 
 // ---- reading one pull entry ---------------------------------------------------------------------------------------------------------------------

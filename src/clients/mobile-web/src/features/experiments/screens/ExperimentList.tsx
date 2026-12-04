@@ -2,10 +2,12 @@
 // Home card opens STRAIGHT to once any exists (even one). Each row: "प्रयोग NN", the title, "<crop> · <plot>", the status (सुरू आहे / पूर्ण झाला /
 // थांबवला), the next observation ("पुढचं निरीक्षण: दिवस N · <date>" or "आज निरीक्षण") and "उघडा". Foot: "+ नवीन प्रयोग", greyed for a seat the
 // server says may not start one (D-208); a tap then says so ("मालकांनी "प्रयोग" चालू केल्यावर ..."), and nothing opens.
+// A draft that waits for his yes adds "तपासा आणि सुरू करा" (its review card). A spoken idea not yet an experiment has its own row: his words once heard,
+// else "साथी नंतर समजून घेईल".
 import React, { useState } from 'react';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { BigButton, Chip, GlassCard, PageBar, SANS, Tap } from '../../../shared/components/ui/placeUi';
-import type { LocalExperiment } from '../data/experimentsLocal';
+import type { LocalExperiment, WaitingIdea } from '../data/experimentsLocal';
 import { pageWords, type PageWords } from './pageWords';
 
 export interface ExperimentListProps {
@@ -15,6 +17,9 @@ export interface ExperimentListProps {
     onOpen: (experimentId: string) => void;
     onNew: () => void;
     onBack: () => void;
+    ideas?: readonly WaitingIdea[];
+    onOpenIdea?: (ideaId: string) => void;
+    onReview?: (experimentId: string) => void;
 }
 
 export const experimentTitle = (e: LocalExperiment): string => e.version?.title ?? e.ideaText;
@@ -26,7 +31,7 @@ export function nextDueLine(e: LocalExperiment, today: string, W: PageWords): st
 
 const STATUS_TONE = { running: 'green', done: 'blue', stopped: 'stone', idea: 'amber' } as const;
 
-export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, today, mayStart, onOpen, onNew, onBack }) => {
+export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, today, mayStart, onOpen, onNew, onBack, ideas = [], onOpenIdea, onReview }) => {
     const language = useOptionalLanguage()?.language;
     const W = pageWords(language);
     const [blocked, setBlocked] = useState(false);
@@ -47,8 +52,29 @@ export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, tod
                             {place && <p className="m-0 mt-0.5 text-[13.5px] font-semibold text-stone-600">{place}</p>}
                             {due && <p data-words="page" data-testid={`experiment-due-${e.id}`} className="m-0 mt-1 text-[13.5px] font-bold text-emerald-800">{due}</p>}
                             {e.pending && <p data-words="page" className="m-0 mt-1 text-[12.5px] font-semibold text-stone-500">{W.list.pending}</p>}
-                            <div className="mt-2.5">
+                            <div className="mt-2.5 space-y-2">
+                                {e.draftReady && onReview && (
+                                    <BigButton onClick={() => onReview(e.id)} testId={`experiment-review-${e.id}`}>
+                                        <span data-words="page">{W.list.review}</span>
+                                    </BigButton>
+                                )}
                                 <BigButton onClick={() => onOpen(e.id)} tone={e.status === 'running' ? 'green' : 'white'} testId={`experiment-open-${e.id}`}>
+                                    <span data-words="page">{W.list.open}</span>
+                                </BigButton>
+                            </div>
+                        </GlassCard>
+                    );
+                })}
+                {ideas.map(i => {
+                    const place = [i.cropName, i.plotName].filter(Boolean).join(' · ');
+                    return (
+                        <GlassCard key={i.id} testId={`idea-row-${i.id}`}>
+                            <h3 data-testid={`idea-title-${i.id}`} data-words={i.words ? undefined : 'page'} className="m-0 text-[18px] font-extrabold leading-snug text-stone-900">
+                                {i.words ?? W.page.sathiPending}
+                            </h3>
+                            {place && <p className="m-0 mt-0.5 text-[13.5px] font-semibold text-stone-600">{place}</p>}
+                            <div className="mt-2.5">
+                                <BigButton onClick={() => onOpenIdea?.(i.id)} tone="white" testId={`idea-open-${i.id}`}>
                                     <span data-words="page">{W.list.open}</span>
                                 </BigButton>
                             </div>

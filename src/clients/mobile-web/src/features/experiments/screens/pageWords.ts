@@ -15,6 +15,8 @@ export interface PageWords {
         nextDue: (day: number, date: string) => string;
         dueToday: string;
         open: string;
+        /** Opens the review card of a draft that waits for his yes. */
+        review: string;
         newOne: string;
         mayNotStart: string;
         pending: string;
@@ -136,6 +138,7 @@ const mr: PageWords = {
         nextDue: (day, date) => `पुढचं निरीक्षण: दिवस ${mrNum(day)} · ${date}`,
         dueToday: 'आज निरीक्षण',
         open: 'उघडा',
+        review: 'तपासा आणि सुरू करा', // PROPOSED (Marathi)
         newOne: '+ नवीन प्रयोग',
         mayNotStart: 'मालकांनी "प्रयोग" चालू केल्यावर तुम्ही नवीन प्रयोग सुरू करू शकता',
         pending: 'पाठवायचं बाकी',
@@ -260,6 +263,7 @@ const en: PageWords = {
         nextDue: (day, date) => `Next observation: day ${day} · ${date}`,
         dueToday: 'Observation today',
         open: 'Open',
+        review: 'Check and start', // PROPOSED (English)
         newOne: '+ New experiment',
         mayNotStart: 'Once the owner turns on "Experiments" for you, you can start a new experiment',
         pending: 'Not sent yet',

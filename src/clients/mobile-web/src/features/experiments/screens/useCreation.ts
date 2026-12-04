@@ -8,7 +8,8 @@
 // minted by `createExperiment`, so confirm queues ONE mutation however often it is pressed. Each answer gets its own answerId (`saveAnswer`).
 // Offline, or Sathi unavailable: the fixed bank's `general` questions; the draft waits (`fisPendingAi` kind 'draft') and shows the pending line.
 // A spoken idea that cannot be heard now is never turned away (P9): its clip is kept (`fisPendingAi` kind 'idea') with the row at 'pending', nothing is
-// created, and once `runFisPending` has heard it the deck goes on from think1 (the questions and the match check, with him there).
+// created, and once `runFisPending` has heard it the deck goes on from think1 (the questions and the match check, with him there). A draft that arrives
+// later opens the review card. The list and the experiment page open one particular deck again by its row key (`resumeId`).
 // Turning the reminder switch on asks the phone's permission there and then (R1); confirm with it on asks too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
@@ -20,7 +21,7 @@ import type {
 } from '../../../../../../../sync-contract/schemas/fis-api.zod';
 import { addObservation, confirmExperiment, createExperiment, keepIdeaForSathi, mintFisId, saveAnswer, setAsideWaitingIdea } from '../data/experimentCommands';
 import { getLocalExperiment, getLocalExperiments, localToday } from '../data/experimentsLocal';
-import { FIS_IDEA_HEARD_EVENT } from '../data/fisPendingWorker';
+import { FIS_WAITING_WORK_EVENT } from '../data/fisPendingWorker';
 import { applyFills, nextUnanswered } from '../model/answerFills';
 import { dayIndex } from '../model/experimentModel';
 import { addPlanItem as withPlanItem, removePlanItem as withoutPlanItem } from '../model/planEdit';
@@ -72,6 +73,8 @@ export interface CreationPlace {
     farmId: string;
     plotId: string;
     cropCycleId: string | null;
+    /** The deck to open again (its `fisDrafts` key), chosen on the list or the experiment page; absent = this plot's latest unfinished one. */
+    resumeId?: string;
 }
 
 const IDEA_MAX = 2000;
@@ -223,31 +226,38 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
     const keepIdeaForLater = useCallback(async (audio: AudioData) => {
         const r = rowRef.current;
         if (!r || r.stage !== 'idea') return;
-        const next: CreationRow = { ...r, ideaText: '', ideaMode: 'voice', stage: 'pending', updatedAt: nowIso() };
+        const next: CreationRow = { ...r, ideaText: '', ideaMode: 'voice', stage: 'pending', keptIdea: true, updatedAt: nowIso() };
         // his clip is stored first; only then does the card say Sathi will understand it later
         await write(() => keepIdeaForSathi(db, next, { audio: audio.blob, recordedAtUtc: audio.recordedAtUtc ?? nowIso(), language: depsRef.current.language }));
         rowRef.current = next;
         if (alive.current) { setNotice(null); setRow(next); setGoTo('pending'); }
     }, [db, write]);
 
-    /** A kept idea whose words have since been heard goes on to the questions. */
-    const askIfHeard = useCallback(async () => {
+    /** What has arrived for a waiting deck: a kept idea's heard words go on to the questions; a draft opens the review card. */
+    const takeArrived = useCallback(async () => {
         const waiting = rowRef.current;
-        if (!waiting || !ideaWaiting(waiting)) return;
+        if (!waiting || waiting.stage !== 'pending') return;
         const stored = await db.fisDrafts.get(waiting.experimentId);
         const r = rowRef.current;
-        if (!stored || !r || !ideaWaiting(r) || r.experimentId !== stored.experimentId || stored.ideaText.trim().length === 0) return;
-        const next: CreationRow = { ...r, ideaText: stored.ideaText, ideaMode: 'voice', stage: 'think1' };
-        void save(next);
-        setGoTo('t1');
-        void askQuestions(next);
+        if (!stored || !r || r.stage !== 'pending' || r.experimentId !== stored.experimentId) return;
+        if (ideaWaiting(r)) {
+            if (stored.ideaText.trim().length === 0) return;
+            const next: CreationRow = { ...r, ideaText: stored.ideaText, ideaMode: 'voice', stage: 'think1' };
+            void save(next);
+            setGoTo('t1');
+            void askQuestions(next);
+            return;
+        }
+        if (!stored.draft) return;
+        void save({ ...r, draft: stored.draft, draftStamp: stored.draftStamp, stage: 'review' });
+        setGoTo('r-title');
     }, [askQuestions, db, save]);
 
     useEffect(() => {
-        const onHeard = () => { void askIfHeard(); };
-        window.addEventListener(FIS_IDEA_HEARD_EVENT, onHeard);
-        return () => window.removeEventListener(FIS_IDEA_HEARD_EVENT, onHeard);
-    }, [askIfHeard]);
+        const onArrived = () => { void takeArrived(); };
+        window.addEventListener(FIS_WAITING_WORK_EVENT, onArrived);
+        return () => window.removeEventListener(FIS_WAITING_WORK_EVENT, onArrived);
+    }, [takeArrived]);
 
     // ---- the draft ------------------------------------------------------------------------------------------------------------------------------
     const pendingDraft = useCallback(async (r: CreationRow) => {
@@ -297,7 +307,8 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         void (async () => {
             const all = await db.fisDrafts.toArray();
             const mine = all.filter(isDeckRow)
-                .filter(r => r.farmId === place.farmId && r.plotId === place.plotId && r.confirmedAtUtc === null)
+                .filter(r => r.farmId === place.farmId && r.confirmedAtUtc === null
+                    && (place.resumeId ? r.experimentId === place.resumeId : r.plotId === place.plotId))
                 .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
             if (!mine) { const r = freshRow(place); rowRef.current = r; setRow(r); setGoTo('idea'); return; }
             let r: CreationRow = mine;
@@ -307,7 +318,7 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
             setRow(r);
             if (r.stage === 'think1') void askQuestions(r);
             else if (r.stage === 'think2') void askDraft(r);
-            else if (ideaWaiting(r)) { setGoTo('pending'); void askIfHeard(); }
+            else if (ideaWaiting(r)) { setGoTo('pending'); void takeArrived(); }
             else if (r.stage === 'q') goToActive(r);
             else setGoTo(r.stage === 'review' ? 'r-title' : r.stage === 'match' ? 'match' : r.stage === 'pending' ? 'pending' : 'idea');
         })();

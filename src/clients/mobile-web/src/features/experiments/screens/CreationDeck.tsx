@@ -26,6 +26,8 @@ export interface CreationDeckProps {
     /** He added his idea to a running experiment. */
     onOpenExisting: (experimentId: string) => void;
     onBack?: () => void;
+    /** Opens this particular unfinished deck again (from the list or the experiment page) instead of the plot's latest. */
+    resumeId?: string;
     /** Stand-ins for tests; the app uses the real database, client, transcriber and permission ask. */
     deps?: Partial<CreationDeps>;
 }
@@ -44,7 +46,7 @@ const THINK_STEPS = 3;
 const THINK_TICK_MS = 650;
 const DONE_DELAY_MS = 950;
 
-export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, cropCycleId, onDone, onOpenExisting, onBack, deps: over }) => {
+export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, cropCycleId, onDone, onOpenExisting, onBack, resumeId, deps: over }) => {
     const lang = useOptionalLanguage()?.language === 'en' ? 'en' : 'mr';
     const w = creationWords(lang);
     const reducedMotion = prefersReducedMotion();
@@ -56,7 +58,7 @@ export const CreationDeck: React.FC<CreationDeckProps> = ({ farmId, plotId, crop
         askReminderPermission: over?.askReminderPermission ?? askReminderPermission,
         language: over?.language ?? lang,
     }), [over, lang]);
-    const place = useMemo(() => ({ farmId, plotId, cropCycleId }), [farmId, plotId, cropCycleId]);
+    const place = useMemo(() => ({ farmId, plotId, cropCycleId, resumeId }), [farmId, plotId, cropCycleId, resumeId]);
     const onOpenRef = useRef(onOpenExisting);
     onOpenRef.current = onOpenExisting;
     const on = useMemo(() => ({ onOpenExisting: (id: string) => onOpenRef.current(id), reducedMotion }), [reducedMotion]);

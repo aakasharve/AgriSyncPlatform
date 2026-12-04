@@ -9,7 +9,7 @@ import 'fake-indexeddb/auto';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({ language: 'mr' as 'mr' | 'en' }));
 vi.mock('../../../../i18n/LanguageContext', () => ({
@@ -20,11 +20,16 @@ vi.mock('../../../../shared/utils/haptics', () => ({ hapticFeedback: { light: vi
 
 import { ExperimentsPlace, type ExperimentsPlaceProps } from '../ExperimentsPlace';
 import { CreationDeck as RealCreationDeck } from '../CreationDeck';
+import { ExperimentPage as RealExperimentPage } from '../ExperimentPage';
+import { createExperiment, keepIdeaForSathi } from '../../data/experimentCommands';
+import { runFisPending, type FisPendingApi } from '../../data/fisPendingWorker';
+import { SyncMutationName } from '../../../../infrastructure/sync/SyncMutationCatalog';
+import type { FisDraftRow } from '../../../../infrastructure/storage/experimentRows';
 import { requestExperimentsOpen, takeExperimentsRequest } from '../../experimentsNav';
 import { getDatabase, resetDatabase } from '../../../../infrastructure/storage/DexieDatabase';
 import type { SyncPullResponse } from '../../../../infrastructure/api/AgriSyncClient';
 import { reconcileExperiments, fisMayStartKey } from '../../../sync/pull/reconcilers/experimentsReconciler';
-import { EXP, FARM, PLOT, serverExperiment } from '../../data/__tests__/fisFixtures';
+import { AT, EXP, FARM, HASH, PLOT, draft, question, serverExperiment } from '../../data/__tests__/fisFixtures';
 import type { CropProfile } from '../../../../types';
 
 const PLOT_B = '66666666-6666-4666-8666-666666666666';
@@ -64,6 +69,98 @@ beforeEach(async () => {
         db.experiments.clear(), db.experimentVersions.clear(), db.experimentObservations.clear(), db.mutationQueue.clear(), db.appMeta.clear(),
         db.fisPendingAi.clear(), db.fisDrafts.clear(),
     ]);
+});
+
+const IDEA = '99999999-9999-4999-8999-999999999999';
+/** The creation deck's own row, as the deck keeps it. */
+const deckRow = (over: Record<string, unknown> = {}) => ({
+    experimentId: IDEA, farmId: FARM, plotId: PLOT, cropCycleId: null, ideaText: '', ideaMode: 'voice', startKind: 'now', matchDecision: null,
+    questions: [], questionSource: null, answers: [], draft: null, draftStamp: null, experimentType: null, versionId: '', confirmedAtUtc: null,
+    updatedAt: AT, fisDeck: 1, stage: 'pending', created: false, match: null, matchChoices: [], info: null, editKey: null, remindersOn: false, ...over,
+}) as unknown as FisDraftRow;
+const keepIdea = () => keepIdeaForSathi(getDatabase(), deckRow(), { audio: new Blob(['voice'], { type: 'audio/webm' }), recordedAtUtc: AT, language: 'mr' });
+
+/** An experiment he told offline: created, its draft still waiting for Sathi. Returns its id. */
+const waitingForDraft = async (): Promise<string> => {
+    const db = getDatabase();
+    const id = await createExperiment(db, { farmId: FARM, plotId: PLOT, cropCycleId: null, ideaText: 'आंबवलेलं सोयाबीन', ideaMode: 'typed', startKind: 'now' });
+    const made = (await db.fisDrafts.get(id))!;
+    await db.fisDrafts.put(deckRow({
+        experimentId: id, ideaText: 'आंबवलेलं सोयाबीन', ideaMode: 'typed', versionId: made.versionId, created: true, questions: [question('change')],
+        questionSource: 'bank', answers: [{ key: 'change', text: 'एक लिटर', mode: 'typed' }], experimentType: 'general',
+    }));
+    await db.fisPendingAi.add({
+        kind: 'draft', experimentId: id, observationId: null, farmId: FARM, status: 'waiting', createdAt: AT, updatedAt: AT, attempts: 0, audio: null,
+        said: null, saidMode: 'typed', recordedAtUtc: AT, language: 'mr', readingId: null, observation: null, addQueued: false,
+    });
+    return id;
+};
+const sathiDrafts = (): FisPendingApi => ({
+    fisQuestions: vi.fn(), fisObservation: vi.fn(),
+    fisDraft: vi.fn().mockResolvedValue({ draft, source: 'sathi', retryAfterSeconds: null, promptVersion: 'fis-draft.v1', promptHash: HASH, model: 'gemini-3.5-flash-lite' }),
+});
+const queuedOf = (type: string) => getDatabase().mutationQueue.where('mutationType').equals(type).toArray();
+
+describe('what waits for Sathi can be found and finished', () => {
+    beforeEach(() => { vi.stubGlobal('matchMedia', (m: string) => ({ matches: m.includes('reduce'), media: m, addEventListener() {}, removeEventListener() {} })); });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('a kept idea is its own row even with no experiment: the pending line until heard, then his words, and it opens that idea with no wizard', async () => {
+        await keepIdea();
+        place({ CreationDeck: RealCreationDeck });
+        await screen.findByTestId(`idea-row-${IDEA}`);
+        expect(screen.getByTestId(`idea-title-${IDEA}`)).toHaveTextContent('साथी नंतर समजून घेईल');
+        fireEvent.click(screen.getByTestId(`idea-open-${IDEA}`));
+        await screen.findByTestId('idea-voice-kept');
+        expect(screen.queryByTestId('flow-step-crop')).toBeNull();
+        fireEvent.click(screen.getByTestId('page-back'));
+        await screen.findByTestId('experiment-list');
+
+        await runFisPending(getDatabase(), sathiDrafts(), { isOnline: () => true, transcribe: vi.fn().mockResolvedValue('सोयाबीन आंबवून दिलं तर') });
+        await waitFor(() => expect(screen.getByTestId(`idea-title-${IDEA}`)).toHaveTextContent('सोयाबीन आंबवून दिलं तर'));
+        expect(await getDatabase().mutationQueue.count()).toBe(0);
+    });
+
+    it('a draft that arrives later: the list offers the review card, and confirming starts that experiment, not a second one', async () => {
+        const id = await waitingForDraft();
+        place({ CreationDeck: RealCreationDeck });
+        await screen.findByTestId(`experiment-row-${id}`);
+        expect(screen.queryByTestId(`experiment-review-${id}`)).toBeNull();
+
+        await runFisPending(getDatabase(), sathiDrafts(), { isOnline: () => true });
+        fireEvent.click(await screen.findByTestId(`experiment-review-${id}`));
+        const confirm = await screen.findByTestId('creation-confirm');
+        expect(screen.queryByTestId('flow-step-crop')).toBeNull();
+        fireEvent.click(confirm);
+
+        expect(await screen.findByTestId('experiment-page')).toHaveAttribute('data-id', id);
+        expect((await queuedOf(SyncMutationName.ExperimentConfirm)).map(r => (r.payload as { experimentId: string }).experimentId)).toEqual([id]);
+        expect(await queuedOf(SyncMutationName.ExperimentCreate)).toHaveLength(1);
+    });
+
+    it('the experiment page offers the review card too, and back returns to the page', async () => {
+        const id = await waitingForDraft();
+        await runFisPending(getDatabase(), sathiDrafts(), { isOnline: () => true });
+        place({ CreationDeck: RealCreationDeck, ExperimentPage: RealExperimentPage });
+        fireEvent.click(await screen.findByTestId(`experiment-open-${id}`));
+        fireEvent.click(await screen.findByTestId('experiment-review-draft'));
+        await screen.findByTestId('creation-confirm');
+        fireEvent.click(screen.getByTestId('page-back'));
+        expect(await screen.findByTestId('experiment-review-draft')).toHaveTextContent('तपासा आणि सुरू करा');
+    });
+
+    it('a deck left waiting on screen moves to the review card when the draft arrives', async () => {
+        await waitingForDraft();
+        place({ CreationDeck: RealCreationDeck });
+        fireEvent.click(await screen.findByTestId('experiment-new'));
+        await screen.findByTestId('flow-step-crop');
+        pickPlot(PLOT);
+        fireEvent.click(screen.getByTestId('fis-place-choose'));
+        await screen.findByTestId('creation-pending-back');
+        await runFisPending(getDatabase(), sathiDrafts(), { isOnline: () => true });
+        await screen.findByTestId('creation-confirm');
+        expect(await queuedOf(SyncMutationName.ExperimentCreate)).toHaveLength(1);
+    });
 });
 
 describe('entry into शेतीतील प्रयोग (D-211c)', () => {

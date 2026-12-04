@@ -10,8 +10,8 @@ import { SyncMutationName } from '../../../../infrastructure/sync/SyncMutationCa
 import { reconcileExperiments } from '../../../sync/pull/reconcilers/experimentsReconciler';
 import { keepIdeaForSathi, recordObservationForSathi, setAsideWaitingIdea } from '../experimentCommands';
 import { getLocalExperiment } from '../experimentsLocal';
-import { FIS_IDEA_HEARD_EVENT, FIS_ONLY_COPY_RETRY_MS, FIS_PENDING_MAX_ATTEMPTS, runFisPending, type FisPendingApi } from '../fisPendingWorker';
-import { AT, EXP, FARM, PLOT, serverExperiment } from './fisFixtures';
+import { FIS_ONLY_COPY_RETRY_MS, FIS_PENDING_MAX_ATTEMPTS, FIS_WAITING_WORK_EVENT, runFisPending, type FisPendingApi } from '../fisPendingWorker';
+import { AT, EXP, FARM, HASH, PLOT, draft, serverExperiment } from './fisFixtures';
 
 const IDEA = '99999999-9999-4999-8999-999999999999';
 const row = (over: Partial<FisDraftRow> = {}): FisDraftRow => ({
@@ -34,12 +34,12 @@ describe('a spoken idea kept as audio', () => {
         const db = getDatabase();
         await keepIdeaForSathi(db, row(), clip());
         const told = vi.fn();
-        window.addEventListener(FIS_IDEA_HEARD_EVENT, told);
+        window.addEventListener(FIS_WAITING_WORK_EVENT, told);
         const sathi = api();
         const transcribe = vi.fn().mockResolvedValue('सोयाबीन आंबवून दिलं तर');
         await runFisPending(db, sathi, { ...online, transcribe });
         await runFisPending(db, sathi, { ...online, transcribe });
-        window.removeEventListener(FIS_IDEA_HEARD_EVENT, told);
+        window.removeEventListener(FIS_WAITING_WORK_EVENT, told);
         expect(transcribe).toHaveBeenCalledTimes(1);
         expect(told).toHaveBeenCalledTimes(1);
         expect(await db.fisDrafts.get(IDEA)).toMatchObject({ ideaText: 'सोयाबीन आंबवून दिलं तर', ideaMode: 'voice' });
@@ -58,6 +58,45 @@ describe('a spoken idea kept as audio', () => {
         });
         await runFisPending(db, api(), { ...online, transcribe });
         expect((await db.fisDrafts.get(IDEA))?.ideaText).toBe('नवं सांगितलेलं');
+    });
+});
+
+describe('a draft waiting for Sathi', () => {
+    const waitingDraft = async () => {
+        const db = getDatabase();
+        await db.fisDrafts.put(row({ ideaText: 'आंबवलेलं सोयाबीन', experimentType: 'general', versionId: EXP }));
+        await db.fisPendingAi.add({
+            kind: 'draft', experimentId: IDEA, observationId: null, farmId: FARM, status: 'waiting', createdAt: AT, updatedAt: AT, attempts: 0, audio: null,
+            said: null, saidMode: 'typed', recordedAtUtc: AT, language: 'mr', readingId: null, observation: null, addQueued: false,
+        });
+        return db;
+    };
+    const drafted = { draft, source: 'sathi' as const, retryAfterSeconds: null, promptVersion: 'fis-draft.v1', promptHash: HASH, model: 'gemini-3.5-flash-lite' };
+
+    it('is never given up, and its arrival is told', async () => {
+        const db = await waitingDraft();
+        const fisDraft = vi.fn().mockRejectedValue(new Error('Sathi is away'));
+        for (let i = 0; i < FIS_PENDING_MAX_ATTEMPTS + 3; i += 1) await runFisPending(db, { ...api(), fisDraft }, online);
+        const [waiting] = await db.fisPendingAi.toArray();
+        expect([waiting.status, fisDraft.mock.calls.length]).toEqual(['waiting', FIS_PENDING_MAX_ATTEMPTS]);
+
+        const told = vi.fn();
+        window.addEventListener(FIS_WAITING_WORK_EVENT, told);
+        await db.fisPendingAi.update(waiting.id!, { updatedAt: new Date(Date.now() - FIS_ONLY_COPY_RETRY_MS - 1000).toISOString() });
+        await runFisPending(db, { ...api(), fisDraft: vi.fn().mockResolvedValue(drafted) }, online);
+        window.removeEventListener(FIS_WAITING_WORK_EVENT, told);
+        expect(told).toHaveBeenCalledTimes(1);
+        expect((await db.fisDrafts.get(IDEA))?.draft?.title).toBe(draft.title);
+        expect((await db.fisPendingAi.toArray())[0].status).toBe('done');
+    });
+
+    it('never writes over a draft he already has', async () => {
+        const db = await waitingDraft();
+        await db.fisDrafts.update(IDEA, { draft: { ...draft, title: 'त्याने दुरुस्त केलेलं' } });
+        const fisDraft = vi.fn().mockResolvedValue(drafted);
+        await runFisPending(db, { ...api(), fisDraft }, online);
+        expect(fisDraft).not.toHaveBeenCalled();
+        expect((await db.fisDrafts.get(IDEA))?.draft?.title).toBe('त्याने दुरुस्त केलेलं');
     });
 });
 

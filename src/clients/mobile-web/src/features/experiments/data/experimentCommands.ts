@@ -211,7 +211,7 @@ export async function setAsideWaitingIdea(db: AgriLogDatabase, experimentId: str
 export async function keepIdeaForSathi(db: AgriLogDatabase, draft: FisDraftRow, clip: { audio: Blob; recordedAtUtc: string; language: 'mr' | 'en' }): Promise<void> {
     const now = nowIso();
     await db.transaction('rw', [db.fisDrafts, db.fisPendingAi], async () => {
-        await db.fisDrafts.put(draft);
+        await db.fisDrafts.put({ ...draft, keptIdea: true });
         await setAsideWaitingIdea(db, draft.experimentId);
         await db.fisPendingAi.add({
             kind: 'idea', experimentId: draft.experimentId, observationId: null, farmId: draft.farmId, status: 'waiting', createdAt: now, updatedAt: now,

@@ -83,8 +83,21 @@ export interface LocalExperiment {
     createdAtUtc: string;
     pending: boolean;
     sathiPending: boolean;
+    /** A drafted experiment waits on THIS phone for his yes (only the phone that told the idea holds its draft): its review card can be opened. */
+    draftReady: boolean;
     /** The next plan point due on or after today (local), or null. */
     nextDue: DueItem | null;
+}
+
+/** An idea he spoke that could not be heard then and is not an experiment yet. `words` is null while it has not been heard. */
+export interface WaitingIdea {
+    id: string;
+    farmId: string;
+    plotId: string;
+    cropCycleId: string | null;
+    cropName: string | null;
+    plotName: string | null;
+    words: string | null;
 }
 
 const WAITING: ReadonlySet<MutationQueueStatus> = new Set<MutationQueueStatus>(['PENDING', 'SENDING', 'FAILED']);
@@ -131,7 +144,8 @@ async function serverExperiment(db: AgriLogDatabase, row: ExperimentRow): Promis
                 pending: false, waitingForSathi: false,
             };
         }),
-        logLinks, close: row.close, createdByUserId: row.createdByUserId, createdAtUtc: row.createdAtUtc, pending: false, sathiPending: false, nextDue: null,
+        logLinks, close: row.close, createdByUserId: row.createdByUserId, createdAtUtc: row.createdAtUtc, pending: false, sathiPending: false,
+        draftReady: false, nextDue: null,
     };
 }
 
@@ -146,7 +160,7 @@ function layOver(all: Map<string, LocalExperiment>, type: string, payload: Recor
             cropName: null, plotName: null, status: 'idea', ideaText: String(payload.ideaText ?? ''), ideaMode: payload.ideaMode === 'voice' ? 'voice' : 'typed',
             startKind: payload.startKind === 'started' ? 'started' : 'now', startDate: null, remindersOn: false, version: null, versionNo: 0, answers: [],
             answersReadable: true, observations: [], logLinks: [], close: null, createdByUserId: null, createdAtUtc: String(payload.createdAtUtc ?? ''),
-            pending: true, sathiPending: false, nextDue: null,
+            pending: true, sathiPending: false, draftReady: false, nextDue: null,
         });
         return;
     }
@@ -225,6 +239,24 @@ function layOver(all: Map<string, LocalExperiment>, type: string, payload: Recor
     }
 }
 
+async function placeNames(db: AgriLogDatabase, plotId: string, cropCycleId: string | null): Promise<{ plotName: string | null; cropName: string | null }> {
+    const plot = await db.plots.get(plotId);
+    const cycle = cropCycleId ? await db.cropCycles.get(cropCycleId) : (await db.cropCycles.where('plotId').equals(plotId).toArray())[0];
+    return { plotName: nameOf(plot?.payload, 'name'), cropName: nameOf(cycle?.payload, 'cropName') };
+}
+
+/** One farm's kept ideas that are not experiments yet (none whose id is already among `experiments`), oldest first. */
+export async function getWaitingIdeas(db: AgriLogDatabase, farmId: string, experiments: readonly { id: string }[]): Promise<WaitingIdea[]> {
+    const made = new Set(experiments.map(e => e.id));
+    const rows = (await db.fisDrafts.toArray())
+        .filter(r => r.keptIdea === true && r.farmId === farmId && r.confirmedAtUtc === null && !made.has(r.experimentId))
+        .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+    return Promise.all(rows.map(async r => ({
+        id: r.experimentId, farmId: r.farmId, plotId: r.plotId, cropCycleId: r.cropCycleId, ...(await placeNames(db, r.plotId, r.cropCycleId)),
+        words: r.ideaText.trim() || null,
+    })));
+}
+
 async function buildAll(db: AgriLogDatabase, today: string): Promise<LocalExperiment[]> {
     const all = new Map<string, LocalExperiment>();
     for (const row of await db.experiments.toArray()) all.set(row.id, await serverExperiment(db, row));
@@ -258,12 +290,9 @@ async function buildAll(db: AgriLogDatabase, today: string): Promise<LocalExperi
     }
     for (const e of list) {
         e.observations.sort((a, b) => a.dayNumber - b.dayNumber || a.recordedAtUtc.localeCompare(b.recordedAtUtc));
-        const plot = await db.plots.get(e.plotId);
-        e.plotName = nameOf(plot?.payload, 'name');
-        const cycle = e.cropCycleId
-            ? await db.cropCycles.get(e.cropCycleId)
-            : (await db.cropCycles.where('plotId').equals(e.plotId).toArray())[0];
-        e.cropName = nameOf(cycle?.payload, 'cropName');
+        Object.assign(e, await placeNames(db, e.plotId, e.cropCycleId));
+        const deck = e.status === 'idea' ? await db.fisDrafts.get(e.id) : undefined;
+        e.draftReady = Boolean(deck?.draft) && deck?.confirmedAtUtc === null;
         e.nextDue = nextDueOf(e, today);
     }
     return list.sort((a, b) => a.farmId.localeCompare(b.farmId) || a.displayNo - b.displayNo);

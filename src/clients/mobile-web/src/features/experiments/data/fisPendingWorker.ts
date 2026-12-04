@@ -9,8 +9,10 @@
 //   4. Sathi's reading is queued as `experiment.observation.structure` - UNREVIEWED: the farmer reviews it on the experiment page (P1).
 // A spoken idea held as audio is only HEARD here: its words go into its deck row, and the creation deck asks Sathi with him there (the match check,
 // D-209a, is his decision).
-// A draft waiting for Sathi is asked for again and kept in `fisDrafts`. A failure leaves the row waiting for the next run (an AI failure never blocks:
-// the observation is already saved raw). It runs after every pull (`onExperimentsReconciled`) and when the phone comes online (`installFisPendingWorker`).
+// A draft waiting for Sathi is asked for again and kept in `fisDrafts` (never over a draft already there); it is never given up, as nothing else
+// would ask for it. A failure leaves the row waiting for the next run (an AI failure never blocks: the observation is already saved raw). A heard idea
+// or an arrived draft is told to the open screens (`FIS_WAITING_WORK_EVENT`). It runs after every pull (`onExperimentsReconciled`) and when the phone
+// comes online (`installFisPendingWorker`).
 import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { FisPendingAiRow } from '../../../infrastructure/storage/experimentRows';
 import type {
@@ -37,13 +39,13 @@ export interface FisPendingDeps {
 export const FIS_PENDING_MAX_ATTEMPTS = 8;
 
 /**
- * A row that is the ONLY place his words are held (see `isOnlyCopy`) is never marked failed: after the tries above it is tried again, but only
- * once in this long.
+ * A row that is the ONLY place his words are held (see `isOnlyCopy`), or a waiting draft, is never marked failed: after the tries above it is tried
+ * again, but only once in this long.
  */
 export const FIS_ONLY_COPY_RETRY_MS = 6 * 60 * 60 * 1000;
 
-/** Told when a waiting spoken idea has been heard, so an open creation deck can go on. */
-export const FIS_IDEA_HEARD_EVENT = 'agrisync:fis-idea-heard';
+/** Told when a waiting spoken idea has been heard or a waiting draft has arrived, so the open list, page and creation deck can show it. */
+export const FIS_WAITING_WORK_EVENT = 'agrisync:fis-waiting-work';
 
 const IDEA_MAX = 2000;
 
@@ -58,6 +60,10 @@ async function transcribeWithStream(audio: Blob, recordedAtUtc: string, farmId: 
 
 const nowIso = (): string => new Date().toISOString();
 
+const tellWaitingWork = (experimentId: string): void => {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FIS_WAITING_WORK_EVENT, { detail: { experimentId } }));
+};
+
 /** An idea not yet heard, or an observation not yet queued: nothing else holds what he said, and a stopped row would drop out of sight. */
 const isOnlyCopy = (row: FisPendingAiRow): boolean => (row.kind === 'idea' && row.said === null) || (row.kind === 'observation' && !row.addQueued);
 
@@ -65,10 +71,11 @@ async function failOnce(db: AgriLogDatabase, id: number): Promise<void> {
     const row = await db.fisPendingAi.get(id);
     if (!row || row.status !== 'waiting') return;
     const attempts = row.attempts + 1;
-    await db.fisPendingAi.update(id, { attempts, status: attempts >= FIS_PENDING_MAX_ATTEMPTS && !isOnlyCopy(row) ? 'failed' : 'waiting', updatedAt: nowIso() });
+    const givenUp = attempts >= FIS_PENDING_MAX_ATTEMPTS && row.kind !== 'draft' && !isOnlyCopy(row);
+    await db.fisPendingAi.update(id, { attempts, status: givenUp ? 'failed' : 'waiting', updatedAt: nowIso() });
 }
 
-/** A row past its tries (only an only-copy row can still be waiting then) rests between tries. */
+/** A row past its tries (one that is never given up) rests between tries. */
 const isResting = (row: FisPendingAiRow, now: number = Date.now()): boolean =>
     row.attempts >= FIS_PENDING_MAX_ATTEMPTS && now - Date.parse(row.updatedAt) < FIS_ONLY_COPY_RETRY_MS;
 
@@ -121,17 +128,26 @@ async function runObservation(db: AgriLogDatabase, row: FisPendingAiRow, api: Fi
 
 async function runDraft(db: AgriLogDatabase, row: FisPendingAiRow, api: FisPendingApi): Promise<void> {
     const draft = await db.fisDrafts.get(row.experimentId);
-    if (!draft || !draft.experimentType) { await failOnce(db, row.id!); return; }
+    if (!draft || !draft.experimentType) { await db.fisPendingAi.update(row.id!, { status: 'failed', updatedAt: nowIso() }); return; }
+    // he already has a draft (or has confirmed it): his corrections are never written over
+    if (draft.draft || draft.confirmedAtUtc !== null) { await db.fisPendingAi.update(row.id!, { status: 'done', updatedAt: nowIso() }); return; }
     const response = await api.fisDraft({
         farmId: draft.farmId, plotId: draft.plotId, cropCycleId: draft.cropCycleId, experimentId: draft.experimentId, ideaText: draft.ideaText,
         startKind: draft.startKind, experimentType: draft.experimentType as FisDraftRequestType['experimentType'], questions: draft.questions,
         answers: draft.answers, language: row.language,
     });
     if (response.source !== 'sathi' || !response.draft) { await failOnce(db, row.id!); return; }
-    await db.fisDrafts.update(draft.experimentId, {
-        draft: response.draft, draftStamp: { promptVersion: response.promptVersion, promptHash: response.promptHash, model: response.model }, updatedAt: nowIso(),
+    const arrived = response.draft;
+    await db.transaction('rw', [db.fisDrafts, db.fisPendingAi], async () => {
+        const held = await db.fisDrafts.get(row.experimentId);
+        if (held && !held.draft && held.confirmedAtUtc === null) {
+            await db.fisDrafts.update(row.experimentId, {
+                draft: arrived, draftStamp: { promptVersion: response.promptVersion, promptHash: response.promptHash, model: response.model }, updatedAt: nowIso(),
+            });
+        }
+        await db.fisPendingAi.update(row.id!, { status: 'done', updatedAt: nowIso() });
     });
-    await db.fisPendingAi.update(row.id!, { status: 'done', updatedAt: nowIso() });
+    tellWaitingWork(row.experimentId);
 }
 
 /** A spoken idea kept as audio: only its words are heard here, and put in its deck row. */
@@ -153,7 +169,7 @@ async function runIdea(db: AgriLogDatabase, row: FisPendingAiRow, deps: Required
         await db.fisDrafts.update(row.experimentId, { ideaText: heard, ideaMode: 'voice', updatedAt: nowIso() });
         return true;
     });
-    if (applied && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FIS_IDEA_HEARD_EVENT, { detail: { experimentId: row.experimentId } }));
+    if (applied) tellWaitingWork(row.experimentId);
 }
 
 let running: Promise<void> | null = null;

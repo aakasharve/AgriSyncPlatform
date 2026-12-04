@@ -2,6 +2,7 @@
 // GlassCard, CollapsibleBlock, BigButton):
 //   - the header: status, the readiness stage (a name, never a score), the day;
 //   - "आजचं निरीक्षण सांगा" while it runs; the missed notice (a missed plan day stays missed and is never filled in or counted);
+//   - "तपासा आणि सुरू करा" while a draft waits for his yes (it opens the creation deck's review card);
 //   - "तपासायची नोंद" (`WorkLogReview`) for what waits for his review;
 //   - the journey: what was recorded, each with who recorded it ("X यांनी नोंदवलं"); an unreviewed work-log item and one he set aside are not in it;
 //   - folded: readiness + what it needs next, the plan, objectives and criteria, the science; "प्रयोग पूर्ण करा / थांबवा"; the privacy line.
@@ -31,6 +32,8 @@ export interface ExperimentPageProps {
     /** A person's name on this farm, or null when this phone does not know it. */
     nameOf?: (userId: string | null) => string | null;
     meUserId?: string | null;
+    /** Opens the review card of the draft that waits for his yes. */
+    onReview?: () => void;
 }
 
 const OWNER_TIERS = new Set(['PrimaryOwner', 'SecondaryOwner']);
@@ -40,7 +43,7 @@ const STATUS_TONE = { running: 'green', done: 'blue', stopped: 'stone', idea: 'a
 export const inJourney = (o: LocalObservation): boolean =>
     o.latestReview?.decision !== 'notThis' && !(o.source === 'work_log' && !o.reviewed);
 
-export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, today, farmRole, onBack, onObserve, onChanged, nameOf, meUserId = null }) => {
+export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, today, farmRole, onBack, onObserve, onChanged, nameOf, meUserId = null, onReview }) => {
     const language = useOptionalLanguage()?.language;
     const W = pageWords(language);
     const F = FIS_WORDS[language === 'en' ? 'en' : 'mr'];
@@ -80,6 +83,8 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
                 )}
                 {e.sathiPending && <p className="m-0 mt-1 text-[13px] font-semibold text-stone-500">{W.page.sathiPending}</p>}
             </GlassCard>
+
+            {e.draftReady && onReview && <BigButton onClick={onReview} testId="experiment-review-draft">{W.list.review}</BigButton>}
 
             {e.status === 'running' && (
                 <Tap onClick={onObserve} data-testid="experiment-observe" rippleColor="rgba(255,255,255,0.35)"
