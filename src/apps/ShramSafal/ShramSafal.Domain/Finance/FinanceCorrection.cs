@@ -74,12 +74,13 @@ public sealed class FinanceCorrection : Entity<Guid>
     }
 
     /// <summary>
-    /// spec: plr-d10-redesign-real-integration-2026-10-25 (lane OF-M) — the money of a record line the farmer REMOVED by an
-    /// edit: no longer spent. A correction to ₹0, never a deletion — the entry and every earlier correction stay, so the
-    /// trail still says what was first said and when it stopped counting (P3). Every reader already takes the latest
-    /// correction's amount as the entry's amount, so ₹0 reads as "no longer spent" everywhere. Only the server makes it,
-    /// from the record itself; the released <c>correct_cost_entry</c> still refuses ₹0 (<see cref="Create"/>), so no
-    /// installed phone's request means anything new (P11).
+    /// spec: plr-d10-redesign-real-integration-2026-10-25 (lane OF-M) — money that is no longer spent through this entry. A
+    /// correction to ₹0, never a deletion — the entry and every earlier correction stay, so the trail still says what was first
+    /// said and when it stopped counting (P3). Every reader already takes the latest correction's amount as the entry's
+    /// amount, so ₹0 reads as "no longer spent" everywhere. Two doors make it: a record edit that removed the line the money
+    /// came from, and <c>correct_cost_entry</c> naming the other entry this one repeats (D-18 / G2, "the same purchase"). A
+    /// correction that names no other entry still refuses ₹0 (<see cref="Create"/>), so no installed phone's request means
+    /// anything new (P11).
     /// </summary>
     public static FinanceCorrection NoLongerSpent(
         Guid id,

@@ -189,11 +189,14 @@ internal sealed class EditMoney(
         var found = new Dictionary<Guid, FoundMoney>();
         foreach (var entry in money)
         {
-            var shared = await repository.GetDayLedgerBySourceCostEntryIdAsync(entry.Id, ct) is not null;
             var last = latest.GetValueOrDefault(entry.Id);
+            var amountNow = last?.CorrectedAmount ?? entry.Amount;
+            // spec: D-39 - shared out only while the split counts; one the bill has left behind shares nothing.
+            var shared = await repository.GetDayLedgerBySourceCostEntryIdAsync(entry.Id, ct) is { } split
+                && StandingSplits.Counts(split, amountNow);
             found[entry.Id] = new FoundMoney(
                 entry.Id,
-                last?.CorrectedAmount ?? entry.Amount,
+                amountNow,
                 shared,
                 entry.JobCardId is not null,
                 MoneyBook: last is not null && !await MadeByAnEditAsync(entry.Id, last.Id, ct),

@@ -83,17 +83,25 @@ public sealed class GetFinanceSummaryHandler(IShramSafalRepository repository, I
                 EffectiveAmount = effectiveAmount,
                 CorrectionsCount = correctionsCount
             };
-        }).ToList();
+        })
+            // spec: D-18 / G2 — an entry corrected to nothing (marked "the same purchase", or its line removed from its record)
+            // is no longer spent through: it is in no total, no count and no group of its own. The entry itself stays (P3).
+            .Where(row => row.EffectiveAmount != 0m)
+            .ToList();
 
         // spec: plr-d10 lane MU-4 fix pass 1 (L3, D-39) — "his plots'" total is the SAME number /finance/plot-summary gives:
         // a bill split across plots counts by its share lines on his plots (RecordVisibility.Ledger: never the whole bill,
         // a bill kept by its audience not at all), exactly as the plot summary adds them.
         foreach (var (farmId, plotScope) in plotScopes)
         {
-            var farmLedgers = await repository.GetDayLedgersForFarm(
-                new AgriSync.SharedKernel.Contracts.Ids.FarmId(farmId),
-                query.FromDate ?? DateOnly.MinValue,
-                query.ToDate ?? DateOnly.MaxValue,
+            // spec: D-39 / P7 — only a split that still adds up to what its bill says now has shares to count (StandingSplits).
+            var farmLedgers = await StandingSplits.OfAsync(
+                repository,
+                await repository.GetDayLedgersForFarm(
+                    new AgriSync.SharedKernel.Contracts.Ids.FarmId(farmId),
+                    query.FromDate ?? DateOnly.MinValue,
+                    query.ToDate ?? DateOnly.MaxValue,
+                    ct),
                 ct);
             // MU-1 fix round 1 (D-70): and the share lines of a day wage split across plots go with the entry they came from.
             var keptFromHim = await DayWageMoney.HiddenSourcesAsync(

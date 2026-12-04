@@ -103,7 +103,8 @@ public sealed class GetPlotFinanceSummaryHandler(
 
         var from = query.FromDate ?? DateOnly.MinValue;
         var to = query.ToDate ?? DateOnly.MaxValue;
-        var farmLedgers = await repository.GetDayLedgersForFarm(plot.FarmId, from, to, ct);
+        // spec: D-39 / P7 — only a split that still adds up to what its bill says now puts a share on a plot (StandingSplits).
+        var farmLedgers = await StandingSplits.OfAsync(repository, await repository.GetDayLedgersForFarm(plot.FarmId, from, to, ct), ct);
         // lane MU-4 (D-39) — a bill split across plots counts here by ITS SHARE on this plot (RecordVisibility.Ledger): the
         // share lines he may see, never the whole bill; a bill kept by its audience not at all (PRV).
         var keptFromHim = await DayWageMoney.HiddenSourcesAsync(
@@ -132,7 +133,7 @@ public sealed class GetPlotFinanceSummaryHandler(
             // lane MU-4 — "not counted by rule" (W4) is the AUDIENCE's alone; this plot is his, so nothing of it is out of place.
             RecordsNotCounted: plotEntries.Count(entry => visibility.HiddenByAudience(RecordKinds.CostEntry, entry.Id))
                 + farmLedgers.Count(ledger => visibility.HiddenByAudience(RecordKinds.CostEntry, ledger.SourceCostEntryId)
-                    && ledger.Allocations.Any(allocation => allocation.PlotId == query.PlotId))
+                    && ledger.CurrentAllocations().Any(allocation => allocation.PlotId == query.PlotId))
                 // D-205 — a shared entry its audience keeps from him is left out of the shared figure by rule, and said so (never
                 // one that his place alone hides: that is not his to count).
                 + sharedHere.Count(shared => visibility.HiddenByAudience(RecordKinds.CostEntry, shared.Entry.Id)

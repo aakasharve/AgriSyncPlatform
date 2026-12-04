@@ -29,6 +29,8 @@ public static class ExportVisibility
                 continue;
             }
 
+            // The row itself only when every line it holds is shown. The DTO carries the CURRENT lines, so a split stated again is
+            // rebuilt from those: the reports sum a row's Allocations, and the earlier lines it keeps are history (D-39, P7).
             shown.Add(seen.Allocations.Count == ledger.Allocations.Count
                 ? ledger
                 : DayLedger.Create(
@@ -52,4 +54,14 @@ public static class ExportVisibility
 }
 
 /// <summary>The day-ledgers an export may carry for its reader, and the W4 line when any was left out.</summary>
-public sealed record ExportLedgers(List<DayLedger> Shown, string? RuleNote);
+public sealed record ExportLedgers(List<DayLedger> Shown, string? RuleNote)
+{
+    /// <summary>The splits of the period their bills have left behind (<see cref="PendingSplits"/>): in no total, and said.</summary>
+    public IReadOnlyList<PendingSplit> Pending { get; init; } = [];
+}
+
+/// <summary>
+/// A bill of the period whose split counts nowhere: its row's day, and what the bill says now - <c>null</c> when the reader holds a
+/// share of it but may not read the bill itself.
+/// </summary>
+public sealed record PendingSplit(Guid CostEntryId, DateOnly LedgerDate, decimal? Amount, string CurrencyCode);

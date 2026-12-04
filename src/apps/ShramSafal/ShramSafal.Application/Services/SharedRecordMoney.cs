@@ -16,7 +16,8 @@ public sealed record SharedRecordCost(CostEntry Entry, DailyLog Record);
 /// <item>this farm's entry with no plot,</item>
 /// <item>made by a line of a record over several plots that names this plot — told by the entry's derived id
 /// (<see cref="RecordFirstMoney"/>), never guessed from words, day or amount,</item>
-/// <item>that no day ledger has split (a split entry counts by its share lines, on the plots they name).</item>
+/// <item>that no STANDING split covers (<see cref="StandingSplits"/>: a split entry counts by its share lines, on the plots they
+/// name; a split the bill has since left behind counts nowhere, so the money is shared and unsplit again).</item>
 /// </list>
 /// Nothing is divided: the caller gets the whole entry and must never add it into a plot's total (P4, P7). An entry whose
 /// record cannot be told (not made from a record's line, or made by a phone older than the derived ids) stays the farm's
@@ -45,8 +46,9 @@ public static class SharedRecordMoney
             return [];
         }
 
-        // Asked of the entry itself, whatever the ledger's own day: once split, it is not "split pending" any more.
-        foreach (var ledger in await repository.GetDayLedgersBySourceCostEntryIdsAsync([.. open.Keys], ct))
+        // Asked of the entry itself, whatever the ledger's own day: while its split stands, it is not "split pending" any more.
+        var ledgers = await repository.GetDayLedgersBySourceCostEntryIdsAsync([.. open.Keys], ct);
+        foreach (var ledger in await StandingSplits.OfAsync(repository, ledgers, ct))
         {
             open.Remove(ledger.SourceCostEntryId);
         }
@@ -78,5 +80,28 @@ public static class SharedRecordMoney
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// The record over several plots whose line made <paramref name="entry"/>, or null: told by the entry's derived id among that
+    /// day's records (a line's money carries its record's day), never guessed from words or amount. Null too for money no record
+    /// made, for a record of one plot or of the whole farm, and for money made by a phone older than the derived ids.
+    /// </summary>
+    public static async Task<DailyLog?> RecordOverPlotsOfAsync(
+        IShramSafalRepository repository, CostEntry entry, ILogger logger, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var records = await repository.GetDailyLogsForFarmDateAsync((Guid)entry.FarmId, entry.EntryDate, ct);
+        foreach (var record in records.Where(r => r.FarmId == entry.FarmId && r.Scope == DailyLogScope.MultiPlot))
+        {
+            if ((await RecordFirstMoney.OfAsync(repository, record, logger, ct)).Known.ContainsKey(entry.Id))
+            {
+                return record;
+            }
+        }
+
+        return null;
     }
 }
