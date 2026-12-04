@@ -172,7 +172,14 @@ public sealed record SyncPullResponseDto(
     // the farm has nothing yet (so the phone tells "empty" from "not sent"); only active rows. Sent ONLY to a phone that asks (farmSetup=1): NEVER A KEY
     // otherwise, so an old phone's pull is what it was (P11). Not behind the schedule switch: it is for every farm. No money is in any of it.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<FarmSetupDto>? FarmSetup = null);
+    IReadOnlyList<FarmSetupDto>? FarmSetup = null,
+    // spec: farmer-experiments-fis-2026-11-30 (Task S5) - शेतीतील प्रयोग, ONLY for a phone that asks (experiments=1): NEVER A KEY otherwise (P11). FULL on
+    // every pull: the experiments whose plot his seat covers, each with its plan and versions; observations, answers and closing words only where he may
+    // read that person's records. And his start rule per farm (D-208), so + नवीन प्रयोग is shown or greyed while offline.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<ShramSafal.Application.UseCases.Experiments.ExperimentSyncDto>? Experiments = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<ShramSafal.Application.UseCases.Experiments.ExperimentStartSyncDto>? ExperimentStart = null);
 
 /// <summary>
 /// spec: plr-d10 repair D-9 - one farm's setup as the pull sends it. The phone replaces its copy of the farm WHOLE. Every Active member receives the sources,

@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "_rule": "spec: farmer-experiments-fis-2026-11-30 (Task 0b). readinessStage -> 0..4 (कल्पना नोंदली, शोधक निरीक्षण, तुलनात्मक अभ्यास, रचनाबद्ध चाचणी, तज्ज्ञ तपासणीसाठी तयार). Only reviewed observations contribute measurementCount and outcome; an unreviewed one counts only toward n. l = n ? 1 : 0; comparative and some reviewed observation has measurementCount >= 2 -> 2; comparative, a reviewed base and at least 2 reviewed non-base observations with measurementCount >= 2 -> 3; status done and l >= 3 -> 4.",
+  "vectors": [
+    {
+      "name": "1 none",
+      "input": {
+        "comparative": true,
+        "status": "running",
+        "observations": []
+      },
+      "expected": 0
+    },
+    {
+      "name": "2 exploratory with 3 observations",
+      "input": {
+        "comparative": false,
+        "status": "running",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 7,
+            "outcome": "maybe",
+            "measurementCount": 0,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 14,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          }
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "3 comparative day 0 (2, base, reviewed)",
+      "input": {
+        "comparative": true,
+        "status": "running",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          }
+        ]
+      },
+      "expected": 2
+    },
+    {
+      "name": "4 then day 7 (0, maybe)",
+      "input": {
+        "comparative": true,
+        "status": "running",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 7,
+            "outcome": "maybe",
+            "measurementCount": 0,
+            "reviewed": true,
+            "source": "farmer"
+          }
+        ]
+      },
+      "expected": 2
+    },
+    {
+      "name": "5 then day 14 (2, up)",
+      "input": {
+        "comparative": true,
+        "status": "running",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 7,
+            "outcome": "maybe",
+            "measurementCount": 0,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 14,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          }
+        ]
+      },
+      "expected": 2
+    },
+    {
+      "name": "6 then day 21 (2, up)",
+      "input": {
+        "comparative": true,
+        "status": "running",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 7,
+            "outcome": "maybe",
+            "measurementCount": 0,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 14,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 21,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          }
+        ]
+      },
+      "expected": 3
+    },
+    {
+      "name": "7 then done",
+      "input": {
+        "comparative": true,
+        "status": "done",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 7,
+            "outcome": "maybe",
+            "measurementCount": 0,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 14,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 21,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          }
+        ]
+      },
+      "expected": 4
+    },
+    {
+      "name": "8 stopped at stage 3",
+      "input": {
+        "comparative": true,
+        "status": "stopped",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 7,
+            "outcome": "maybe",
+            "measurementCount": 0,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 14,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 21,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          }
+        ]
+      },
+      "expected": 3
+    },
+    {
+      "name": "9 comparative day 0 (2, base, unreviewed)",
+      "input": {
+        "comparative": true,
+        "status": "running",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": false,
+            "source": "farmer"
+          }
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "10 vector 6 with day 21 an unreviewed work-log observation",
+      "input": {
+        "comparative": true,
+        "status": "running",
+        "observations": [
+          {
+            "day": 0,
+            "outcome": "base",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 7,
+            "outcome": "maybe",
+            "measurementCount": 0,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 14,
+            "outcome": "up",
+            "measurementCount": 2,
+            "reviewed": true,
+            "source": "farmer"
+          },
+          {
+            "day": 21,
+            "outcome": null,
+            "measurementCount": 2,
+            "reviewed": false,
+            "source": "work_log"
+          }
+        ]
+      },
+      "expected": 2
+    }
+  ]
+}

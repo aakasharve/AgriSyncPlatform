@@ -100,6 +100,16 @@ export { FarmsetupPlotWaterSetPayload } from './farmsetup_plot_water_set.zod';
 export { FarmOwnBillApprovalSetPayload } from './farm_own_bill_approval_set.zod';
 // pilot lane PERM (27 Nov): the farm's money-private switch, the registrant's alone, off by default.
 export { FarmMoneyPrivateSetPayload } from './farm_money_private_set.zod';
+// spec: farmer-experiments-fis-2026-11-30 (Task 0a): शेतीतील प्रयोग - the nine experiment.* mutations, each with its own request id (_fis.zod.ts).
+export { ExperimentCreatePayload } from './experiment_create.zod';
+export { ExperimentAnswerSavePayload } from './experiment_answer_save.zod';
+export { ExperimentConfirmPayload } from './experiment_confirm.zod';
+export { ExperimentPlanUpdatePayload } from './experiment_plan_update.zod';
+export { ExperimentObjectiveAddPayload } from './experiment_objective_add.zod';
+export { ExperimentObservationAddPayload } from './experiment_observation_add.zod';
+export { ExperimentObservationStructurePayload } from './experiment_observation_structure.zod';
+export { ExperimentObservationReviewPayload } from './experiment_observation_review.zod';
+export { ExperimentClosePayload } from './experiment_close.zod';
 // Labour V2 R1 Task 3.5a — attendance.mark. The parity gate resolves
 // '<payloadSchema>Payload' against this barrel and fails OPEN on a miss
 // (PayloadValidator.ts), so the export name must stay exactly

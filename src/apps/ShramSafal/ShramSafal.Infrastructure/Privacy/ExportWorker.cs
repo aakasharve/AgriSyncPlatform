@@ -57,16 +57,20 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AgriSync.BuildingBlocks.Auditing;
 using AgriSync.BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ShramSafal.Application.Services;
 using ShramSafal.Application.Storage;
+using ShramSafal.Application.UseCases.Experiments;
 using ShramSafal.Domain.Audit;
 using ShramSafal.Domain.Privacy;
 using ShramSafal.Infrastructure.Persistence;
+using ShramSafal.Infrastructure.Persistence.Repositories;
 
 namespace ShramSafal.Infrastructure.Privacy;
 
@@ -286,6 +290,11 @@ public sealed class ExportWorker(
             // water arrangement. The rows describe the farm, so they are exported for the farm's owner; a seat-holder who typed a change owns no farm
             // and receives none of it. Admin context, so row security does not hide the farm rows; the filter is the farm's owner.
             await WriteFarmSetupAsync(zip, admin, userId, ct).ConfigureAwait(false);
+
+            // experiments (spec farmer-experiments-fis-2026-11-30, शेतीतील प्रयोग): every experiment HE created with its versions, every answer he gave,
+            // every observation he recorded with its reading, and every review he made - the rows as stored. Admin context, so row security does not
+            // hide another farm's row he wrote; the filter is the person. Read-only.
+            await WriteExperimentsAsync(zip, admin, userId, ct).ConfigureAwait(false);
 
             // identity_profile (pilot lane IDENT): his own identity card, the whole row as stored (or null when he never saved one).
             await WriteIdentityProfileAsync(zip, admin, userId, ct).ConfigureAwait(false);
@@ -570,6 +579,87 @@ VALUES ({0}, {1}, {2}, {3}, {4});";
     }
 
     /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (Task S6; DPDP export). Writes <c>experiments.json</c>: the experiments this person CREATED and the versions
+    /// of those (and any version he made himself), every answer he gave, every observation he recorded and the readings of those, and every review he
+    /// made, each row as stored. Another person's experiment, observation, answer or review is not his data and is not written. Another person's own
+    /// words inside his rows go only where he may read that person's records (<see cref="WithholdOthersWordsAsync"/>).
+    /// </summary>
+    internal static async Task WriteExperimentsAsync(ZipArchive zip, ShramSafalDbContext db, Guid userId, CancellationToken ct)
+    {
+        async Task<List<JsonObject>> RowsAsync(string sql) =>
+            (await db.Database.SqlQueryRaw<string>(sql, userId).ToListAsync(ct).ConfigureAwait(false))
+                .Select(row => JsonNode.Parse(row)!.AsObject())
+                .ToList();
+
+        var experiments = await RowsAsync(
+            "SELECT row_to_json(e)::text AS \"Value\" FROM ssf.experiments e WHERE e.created_by_user_id = {0} ORDER BY e.created_at_utc, e.id");
+        var versions = await RowsAsync(
+            "SELECT row_to_json(v)::text AS \"Value\" FROM ssf.experiment_versions v WHERE v.created_by_user_id = {0} "
+            + "OR v.experiment_id IN (SELECT e.id FROM ssf.experiments e WHERE e.created_by_user_id = {0}) ORDER BY v.experiment_id, v.version_no");
+        await WithholdOthersWordsAsync(db, userId, experiments, versions, ct).ConfigureAwait(false);
+
+        await WriteJsonEntryAsync(zip, "experiments.json",
+            new
+            {
+                experiments,
+                versions,
+                answers = await RowsAsync(
+                    "SELECT row_to_json(a)::text AS \"Value\" FROM ssf.experiment_answers a WHERE a.by_user_id = {0} ORDER BY a.answered_at_utc, a.id"),
+                observations = await RowsAsync(
+                    "SELECT row_to_json(o)::text AS \"Value\" FROM ssf.experiment_observations o WHERE o.by_user_id = {0} ORDER BY o.recorded_at_utc, o.id"),
+                readings = await RowsAsync(
+                    "SELECT row_to_json(r)::text AS \"Value\" FROM ssf.experiment_observation_readings r "
+                    + "WHERE r.observation_id IN (SELECT o.id FROM ssf.experiment_observations o WHERE o.by_user_id = {0}) ORDER BY r.created_at_utc, r.id"),
+                reviews = await RowsAsync(
+                    "SELECT row_to_json(w)::text AS \"Value\" FROM ssf.experiment_observation_reviews w WHERE w.by_user_id = {0} ORDER BY w.at_utc, w.id"),
+            },
+            ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (the pull's read rule, in the export too). Inside HIS experiments another person's own words are the closing
+    /// words of whoever else closed one, and the change note and said words of a version someone else made. Each is asked exactly as the pull asks it: his
+    /// seat on that farm today and <see cref="ExperimentReadRule.MayReadRecord"/> on the experiment's plot; no seat, nobody else's words. The rows and the
+    /// protocol stay; his own words always stay. A version he made on another person's experiment carries only his own words.
+    /// </summary>
+    private static async Task WithholdOthersWordsAsync(
+        ShramSafalDbContext db, Guid userId, IReadOnlyList<JsonObject> experiments, IReadOnlyList<JsonObject> versions, CancellationToken ct)
+    {
+        static Guid? IdIn(JsonObject row, string column) => row[column] is { } value ? Guid.Parse(value.GetValue<string>()) : null;
+
+        var farmIds = experiments.Select(e => IdIn(e, "farm_id")!.Value).Distinct().ToList();
+        if (farmIds.Count == 0)
+        {
+            return;
+        }
+
+        var accesses = await new ShramSafalRepository(db).GetFarmAccessesForUserAsync(userId, farmIds, ct).ConfigureAwait(false);
+        var nowUtc = DateTime.UtcNow;
+        var versionsOf = versions.ToLookup(v => IdIn(v, "experiment_id")!.Value);
+
+        foreach (var experiment in experiments)
+        {
+            var farmId = IdIn(experiment, "farm_id")!.Value;
+            var plotId = IdIn(experiment, "plot_id")!.Value;
+            var scope = FarmReadScope.Of(farmId, accesses.GetValueOrDefault(farmId), nowUtc);
+            bool MayReadWordsOf(Guid? author) =>
+                author == userId || (author is { } other && scope is not null && ExperimentReadRule.MayReadRecord(scope, plotId, userId, other));
+
+            if (!MayReadWordsOf(IdIn(experiment, "closed_by_user_id")))
+            {
+                experiment["conclusion"] = null;
+                experiment["conclusion_mode"] = null;
+            }
+
+            foreach (var version in versionsOf[IdIn(experiment, "id")!.Value].Where(v => !MayReadWordsOf(IdIn(v, "created_by_user_id"))))
+            {
+                version["change_note"] = null;
+                version["said_text"] = null;
+            }
+        }
+    }
+
+    /// <summary>
     /// spec: plr-d10 pilot lane IDENT (S1; DPDP export). Writes <c>identity_profile.json</c>: <c>{ "card": ... }</c>, his own identity card
     /// (<c>public.user_identity_profiles</c>, the User context's table) exactly as stored, every column, or <c>null</c> when he never saved one.
     /// Only his row: the filter is the person.
@@ -692,6 +782,7 @@ VALUES ({0}, {1}, {2}, {3}, {4});";
         - `/own_schedule_items.json` — the works of your own schedule (and any you wrote on another farm), each with every change made to it
         - `/schedule_task_events.json` — every answer you gave about a sign in a schedule (seen, not yet, not sure) and the day you looked
         - `/farm_setup.json` — the setup of the farms you own: water sources and their motors, power times, machines, and how each plot gets its water
+        - `/experiments.json` — your farm experiments: the ones you started with their plan versions, your answers, the observations you recorded with their readings, and your reviews
         - `/transcripts/` — speech-to-text outputs (Phase 08 placeholder)
         - `/parsed/` — structured parses derived from your voice (Phase 08 placeholder)
         - `/voice/` — raw voice clips (deferred until Phase 07)

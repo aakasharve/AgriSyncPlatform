@@ -255,6 +255,39 @@ public sealed class FarmMembership : Entity<Guid>
     }
 
     /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat in माझी टीम (<c>may_start_experiments</c>, default off): a
+    /// seat other than the registrant, the primary owner or a co-owner may START an experiment only with it. It decides starts only, never what he reads.
+    /// </summary>
+    public bool MayStartExperiments { get; private set; }
+
+    /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (D-208) - the registrant switches प्रयोग on or off for this seat. Returns <c>true</c> only when it moved.
+    /// It does NOT move <see cref="AccessChangedAtUtc"/> (what he may read is unchanged). Refused, with the words of <see cref="SetWorkKinds"/>: an ended
+    /// seat and the primary owner's own seat (he always may start; it is never chosen).
+    /// </summary>
+    public bool SetMayStartExperiments(bool on, DateTime utcNow)
+    {
+        if (IsTerminal)
+        {
+            throw new InvalidOperationException($"Cannot change who may start experiments on a {Status} membership.");
+        }
+
+        if (Role == AppRole.PrimaryOwner)
+        {
+            throw new InvalidOperationException("The primary owner always may start an experiment; his switch is not chosen.");
+        }
+
+        if (MayStartExperiments == on)
+        {
+            return false;
+        }
+
+        MayStartExperiments = on;
+        ModifiedAtUtc = utcNow;
+        return true;
+    }
+
+    /// <summary>
     /// lane MU-4 — the plot set a scope stores, or <see cref="ArgumentException"/>: chosen plots need one or more
     /// (non-empty) plot ids, and every other scope names none.
     /// </summary>

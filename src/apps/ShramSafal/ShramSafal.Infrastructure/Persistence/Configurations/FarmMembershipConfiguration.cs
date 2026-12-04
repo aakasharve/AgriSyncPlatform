@@ -205,6 +205,13 @@ internal sealed class FarmMembershipConfiguration : IEntityTypeConfiguration<Far
         builder.Property(x => x.WorkKindsChangedAtUtc)
             .HasColumnName("work_kinds_changed_at_utc");
 
+        // spec: farmer-experiments-fis-2026-11-30 (D-208) - migration AddFarmerExperiments. प्रयोग switched on for this seat: REQUIRED, default false, no
+        // back-fill, so every existing seat reads off (P11). ck_farm_memberships_work_kinds is untouched.
+        builder.Property(x => x.MayStartExperiments)
+            .HasColumnName("may_start_experiments")
+            .HasDefaultValue(false)
+            .IsRequired();
+
         // spec: plr-d10 lane MU-2 — three additive, nullable columns: every existing row reads NULL (no label guessed,
         // no invitation, no worker link), so an old seat answers exactly what it answered (P10, P11).
         builder.Property(x => x.Label)

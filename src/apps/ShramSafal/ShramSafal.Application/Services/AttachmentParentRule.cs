@@ -17,6 +17,7 @@ public sealed record RecordMaker(Guid DailyLogId, Guid FarmId, Guid OperatorUser
 /// <item><c>CostEntry</c> — a money receipt: only a seat that sees money;</item>
 /// <item><c>DailyLog</c> — where the record is read: the farm's records, or for an own-records-only seat
 /// only the records he made (the parent must be on the attachment's own farm, E4);</item>
+/// <item><c>ExperimentObservation</c> — where the observation is read: its plot, and its author's records (FIS, Task S6);</item>
 /// <item>anything else — the primary account holder only (a kind this rule does not know fails closed).</item>
 /// </list>
 /// The sync pull and the attachment reads (<c>/attachments</c>) share this one rule.
@@ -27,6 +28,13 @@ public static class AttachmentParentRule
     public const string BillParent = "Bill";
     public const string RecordParent = "DailyLog";
     public const string MoneyParent = "CostEntry";
+
+    /// <summary>
+    /// spec: farmer-experiments-fis-2026-11-30 (Task S6) — a photo on one experiment observation (शेतीतील प्रयोग). Read where the observation is
+    /// read: its plot is covered by the seat and the seat may read its author's records; its place is loaded by
+    /// <see cref="Ports.IExperimentStore.GetObservationPlacesAsync"/>, and a missing place answers no (fail closed).
+    /// </summary>
+    public const string ExperimentObservationParent = "ExperimentObservation";
 
     /// <summary>Is the parent a record (whose readability may depend on who made it)?</summary>
     public static bool IsRecordParent(string? linkedEntityType) =>
@@ -41,7 +49,19 @@ public static class AttachmentParentRule
     /// <paramref name="parentMaker"/> is needed only for a record's attachment on an own-records-only seat;
     /// when it is needed and absent (or on another farm) the answer is no.
     /// </summary>
-    public static bool MayRead(FarmReadScope? scope, Guid readerUserId, Attachment attachment, RecordMaker? parentMaker)
+    public static bool MayRead(FarmReadScope? scope, Guid readerUserId, Attachment attachment, RecordMaker? parentMaker) =>
+        MayRead(scope, readerUserId, attachment, parentMaker, null);
+
+    /// <summary>
+    /// The same rule with the place of an experiment observation (<see cref="ExperimentObservationParent"/>): needed only for such a photo; when it
+    /// is absent, names another observation or another farm, the answer is no.
+    /// </summary>
+    public static bool MayRead(
+        FarmReadScope? scope,
+        Guid readerUserId,
+        Attachment attachment,
+        RecordMaker? parentMaker,
+        Ports.ExperimentObservationPlace? observationPlace)
     {
         ArgumentNullException.ThrowIfNull(attachment);
         if (scope is null || scope.FarmId != (Guid)attachment.FarmId)
@@ -61,6 +81,11 @@ public static class AttachmentParentRule
                     && parentMaker.DailyLogId == attachment.LinkedEntityId
                     && parentMaker.FarmId == (Guid)attachment.FarmId
                     && scope.MayReadRecordOf(readerUserId, parentMaker.OperatorUserId)),
+            ExperimentObservationParent => observationPlace is not null
+                && observationPlace.ObservationId == attachment.LinkedEntityId
+                && observationPlace.FarmId == (Guid)attachment.FarmId
+                && scope.CoversPlot(observationPlace.PlotId)
+                && scope.MayReadRecordOf(readerUserId, observationPlace.ByUserId),
             _ => scope.IsPrimaryAccountHolder,
         };
     }
@@ -75,7 +100,8 @@ public static class AttachmentParentRule
         IReadOnlyCollection<Attachment> attachments,
         Guid readerUserId,
         DateTime atUtc,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Ports.IExperimentStore? experiments = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(attachments);
@@ -96,6 +122,17 @@ public static class AttachmentParentRule
             ? new Dictionary<Guid, RecordMaker>()
             : await repository.GetRecordMakersAsync(needMakers, ct);
 
+        // spec: farmer-experiments-fis-2026-11-30 (Task S6) — the places of the experiment observations, read ONCE; a caller that passes no store
+        // sees no experiment photo (the rule fails closed on a missing place).
+        var needPlaces = attachments
+            .Where(a => string.Equals(a.LinkedEntityType, ExperimentObservationParent, StringComparison.Ordinal))
+            .Select(a => a.LinkedEntityId)
+            .Distinct()
+            .ToList();
+        IReadOnlyDictionary<Guid, Ports.ExperimentObservationPlace> places = needPlaces.Count == 0 || experiments is null
+            ? new Dictionary<Guid, Ports.ExperimentObservationPlace>()
+            : await experiments.GetObservationPlacesAsync(needPlaces, ct);
+
         // spec: plr-d10 lane PRV (founder D-26) — and where its parent's AUDIENCE includes him: a photo of a record kept
         // from him, or a bill photo a money record kept from him names, is not his (one read for all their farms).
         // spec: plr-d10 lane MU-4 — and where its parent's PLACE is his (his plots, or his own work): the one place rule.
@@ -107,7 +144,12 @@ public static class AttachmentParentRule
             await repository.GetRestrictedRecordsAsync(scopes.Keys.ToList(), ct),
             placeFarms.Count == 0 ? null : await repository.GetRecordPlacesAsync(placeFarms, ct));
         return attachments
-            .Where(a => MayRead(scopes.GetValueOrDefault((Guid)a.FarmId), readerUserId, a, makers.GetValueOrDefault(a.LinkedEntityId)))
+            .Where(a => MayRead(
+                scopes.GetValueOrDefault((Guid)a.FarmId),
+                readerUserId,
+                a,
+                makers.GetValueOrDefault(a.LinkedEntityId),
+                places.GetValueOrDefault(a.LinkedEntityId)))
             .Where(visibility.MaySeeAttachment)
             .ToList();
     }
@@ -118,6 +160,7 @@ public static class AttachmentParentRule
         Attachment attachment,
         Guid readerUserId,
         DateTime atUtc,
-        CancellationToken ct = default) =>
-        (await ReadableAsync(repository, [attachment], readerUserId, atUtc, ct)).Count == 1;
+        CancellationToken ct = default,
+        Ports.IExperimentStore? experiments = null) =>
+        (await ReadableAsync(repository, [attachment], readerUserId, atUtc, ct, experiments)).Count == 1;
 }

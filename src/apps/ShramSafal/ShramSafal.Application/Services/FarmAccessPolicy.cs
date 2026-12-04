@@ -32,7 +32,10 @@ public sealed record FarmAccess(
     // spec: plr-d10 pilot lane PERM — the kinds of work this seat may RECORD (null = every kind: the registrant, a test double, every seat until the
     // registrant limits it), and when that last changed (the late-arrival window). They decide writes only (WorkKindGate), never what he reads.
     IReadOnlyCollection<string>? WorkKinds = null,
-    DateTime? WorkKindsChangedAtUtc = null)
+    DateTime? WorkKindsChangedAtUtc = null,
+    // spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat in माझी टीम (farm_memberships.may_start_experiments, default off):
+    // a seat other than the registrant, the primary owner or a co-owner may START an experiment only with it. It decides starts only, never reads.
+    bool MayStartExperiments = false)
 {
     /// <summary>
     /// lane MU-4 — the plots this standing covers, or <c>null</c> for every plot: the registrant and the primary owner's

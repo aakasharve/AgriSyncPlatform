@@ -233,6 +233,16 @@ public sealed class ShramSafalDbContext(DbContextOptions<ShramSafalDbContext> op
 
     public DbSet<PlotWaterLink> PlotWaterLinks => Set<PlotWaterLink>();
 
+    // spec: farmer-experiments-fis-2026-11-30 - शेतीतील प्रयोग: the experiments (current state) and their append-only versions, answers, observations,
+    // readings, reviews and work-log links (FORCE-RLS on farm_id); migration AddFarmerExperiments.
+    public DbSet<ShramSafal.Domain.Experiments.Experiment> Experiments => Set<ShramSafal.Domain.Experiments.Experiment>();
+    public DbSet<ShramSafal.Domain.Experiments.ExperimentVersion> ExperimentVersions => Set<ShramSafal.Domain.Experiments.ExperimentVersion>();
+    public DbSet<ShramSafal.Domain.Experiments.ExperimentAnswer> ExperimentAnswers => Set<ShramSafal.Domain.Experiments.ExperimentAnswer>();
+    public DbSet<ShramSafal.Domain.Experiments.ExperimentObservation> ExperimentObservations => Set<ShramSafal.Domain.Experiments.ExperimentObservation>();
+    public DbSet<ShramSafal.Domain.Experiments.ExperimentObservationReading> ExperimentObservationReadings => Set<ShramSafal.Domain.Experiments.ExperimentObservationReading>();
+    public DbSet<ShramSafal.Domain.Experiments.ExperimentObservationReview> ExperimentObservationReviews => Set<ShramSafal.Domain.Experiments.ExperimentObservationReview>();
+    public DbSet<ShramSafal.Domain.Experiments.ExperimentLogLink> ExperimentLogLinks => Set<ShramSafal.Domain.Experiments.ExperimentLogLink>();
+
     // spec: plr-d10 schedule slice 12b - the schedule owner's voice: clips' metadata, messages (FORCE-RLS by schedule chain) and what each farm's plots did with them (FORCE-RLS on farm_id);
     // migration AddScheduleOwnerVoice.
     public DbSet<ShramSafal.Domain.Planning.ScheduleOwnerClip> ScheduleOwnerClips => Set<ShramSafal.Domain.Planning.ScheduleOwnerClip>();

@@ -2000,6 +2000,573 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.ToTable("question_photo_checks", "ssf");
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.Experiment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CloseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("close_id");
+
+                    b.Property<short?>("CloseKind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("close_kind");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at_utc");
+
+                    b.Property<Guid?>("ClosedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_user_id");
+
+                    b.Property<string>("Conclusion")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("conclusion");
+
+                    b.Property<short?>("ConclusionMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("conclusion_mode");
+
+                    b.Property<Guid?>("ConfirmedVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_version_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid?>("CropCycleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("crop_cycle_id");
+
+                    b.Property<int>("CurrentVersionNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("current_version_no");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<short?>("FinalOutcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("final_outcome");
+
+                    b.Property<short>("IdeaMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("idea_mode");
+
+                    b.Property<string>("IdeaText")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("idea_text");
+
+                    b.Property<DateTime>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at_utc");
+
+                    b.Property<Guid>("PlotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plot_id");
+
+                    b.Property<bool>("RemindersOn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reminders_on");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<short>("StartKind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("start_kind");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "FarmId")
+                        .HasName("ux_experiments_id_farm");
+
+                    b.HasIndex("FarmId", "PlotId", "Status")
+                        .HasDatabaseName("ix_experiments_farm_plot_status");
+
+                    b.ToTable("experiments", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_experiments_closed", "(close_id IS NULL) = (status IN (0, 1))");
+
+                            t.HasCheckConstraint("ck_experiments_status", "status IN (0, 1, 2, 3)");
+
+                            t.HasCheckConstraint("ck_experiments_version_no", "current_version_no >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentAnswer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<short>("AnswerMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("answer_mode");
+
+                    b.Property<string>("AnswerText")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("answer_text");
+
+                    b.Property<DateTime>("AnsweredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answered_at_utc");
+
+                    b.Property<Guid>("ByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("by_user_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<string>("FromKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("from_key");
+
+                    b.Property<string>("PromptHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("prompt_hash");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("QuestionJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("question_json");
+
+                    b.Property<string>("QuestionKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("question_key");
+
+                    b.Property<short>("QuestionSource")
+                        .HasColumnType("smallint")
+                        .HasColumnName("question_source");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId")
+                        .HasDatabaseName("ix_experiment_answers_farm");
+
+                    b.HasIndex("ExperimentId", "FarmId");
+
+                    b.HasIndex("ExperimentId", "QuestionKey")
+                        .HasDatabaseName("ix_experiment_answers_experiment_key");
+
+                    b.ToTable("experiment_answers", "ssf");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentLogLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("DailyLogId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("daily_log_id");
+
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<short>("FeedOutcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("feed_outcome");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("model");
+
+                    b.Property<Guid?>("ObservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("observation_id");
+
+                    b.Property<string>("PromptHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("prompt_hash");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("prompt_version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId")
+                        .HasDatabaseName("ix_experiment_log_links_farm");
+
+                    b.HasIndex("ExperimentId", "DailyLogId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_experiment_log_links_experiment_log");
+
+                    b.HasIndex("ExperimentId", "FarmId");
+
+                    b.ToTable("experiment_log_links", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_experiment_log_links_outcome", "(feed_outcome = 0) = (observation_id IS NOT NULL) AND feed_outcome IN (0, 1)");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentObservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("by_user_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("DailyLogId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("daily_log_id");
+
+                    b.Property<int>("DayNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_number");
+
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<string>("FollowUpJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("follow_up_json");
+
+                    b.Property<short?>("Outcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("PlanItemId")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("plan_item_id");
+
+                    b.Property<Guid>("PlotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plot_id");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at_utc");
+
+                    b.Property<bool>("ReviewedAtRecord")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reviewed_at_record");
+
+                    b.Property<string>("Said")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("said");
+
+                    b.Property<short>("SaidMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("said_mode");
+
+                    b.Property<short>("Source")
+                        .HasColumnType("smallint")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "FarmId")
+                        .HasName("ux_experiment_observations_id_farm");
+
+                    b.HasIndex("FarmId")
+                        .HasDatabaseName("ix_experiment_observations_farm");
+
+                    b.HasIndex("ExperimentId", "DailyLogId")
+                        .HasDatabaseName("ix_experiment_observations_work_log")
+                        .HasFilter("source = 1");
+
+                    b.HasIndex("ExperimentId", "FarmId");
+
+                    b.ToTable("experiment_observations", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_experiment_observations_day", "day_number BETWEEN 0 AND 400");
+
+                            t.HasCheckConstraint("ck_experiment_observations_source", "(source = 1 AND daily_log_id IS NOT NULL AND NOT reviewed_at_record) OR (source = 0 AND daily_log_id IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentObservationReading", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<string>("FollowUpJson")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)")
+                        .HasColumnName("follow_up_json");
+
+                    b.Property<int>("MeasurementCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("measurement_count");
+
+                    b.Property<string>("MeasurementsJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)")
+                        .HasColumnName("measurements_json");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("model");
+
+                    b.Property<Guid>("ObservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("observation_id");
+
+                    b.Property<string>("PromptHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("prompt_hash");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("SathiLine")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("sathi_line");
+
+                    b.Property<string>("Seen")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("seen");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId")
+                        .HasDatabaseName("ix_experiment_observation_readings_farm");
+
+                    b.HasIndex("ObservationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_experiment_observation_readings_observation");
+
+                    b.HasIndex("ObservationId", "FarmId");
+
+                    b.ToTable("experiment_observation_readings", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_experiment_observation_readings_count", "measurement_count BETWEEN 0 AND 8");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentObservationReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at_utc");
+
+                    b.Property<Guid>("ByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("by_user_id");
+
+                    b.Property<short>("Decision")
+                        .HasColumnType("smallint")
+                        .HasColumnName("decision");
+
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<Guid>("ObservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("observation_id");
+
+                    b.Property<short?>("Outcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("outcome");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId")
+                        .HasDatabaseName("ix_experiment_observation_reviews_farm");
+
+                    b.HasIndex("ObservationId", "AtUtc")
+                        .HasDatabaseName("ix_experiment_observation_reviews_observation_at");
+
+                    b.HasIndex("ObservationId", "FarmId");
+
+                    b.ToTable("experiment_observation_reviews", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_experiment_observation_reviews_decision", "decision IN (0, 1)");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ChangeNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("change_note");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("ExperimentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("experiment_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("PromptHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("prompt_hash");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("ProtocolJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("protocol_json");
+
+                    b.Property<int>("ProtocolSchema")
+                        .HasColumnType("integer")
+                        .HasColumnName("protocol_schema");
+
+                    b.Property<string>("SaidText")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("said_text");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("version_no");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId")
+                        .HasDatabaseName("ix_experiment_versions_farm");
+
+                    b.HasIndex("ExperimentId", "FarmId");
+
+                    b.HasIndex("ExperimentId", "VersionNo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_experiment_versions_experiment_no");
+
+                    b.ToTable("experiment_versions", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_experiment_versions_kind", "kind IN (0, 1, 2)");
+
+                            t.HasCheckConstraint("ck_experiment_versions_no", "version_no >= 1");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.Farms.ApplicationInputItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2613,6 +3180,12 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("LastSeenAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at_utc");
+
+                    b.Property<bool>("MayStartExperiments")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("may_start_experiments");
 
                     b.Property<DateTime>("ModifiedAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -9044,6 +9617,72 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentAnswer", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.Experiments.Experiment", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId", "FarmId")
+                        .HasPrincipalKey("Id", "FarmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_experiment_answers_experiment_farm");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentLogLink", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.Experiments.Experiment", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId", "FarmId")
+                        .HasPrincipalKey("Id", "FarmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_experiment_log_links_experiment_farm");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentObservation", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.Experiments.Experiment", null)
+                        .WithMany()
+                        .HasForeignKey("ExperimentId", "FarmId")
+                        .HasPrincipalKey("Id", "FarmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_experiment_observations_experiment_farm");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentObservationReading", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.Experiments.ExperimentObservation", null)
+                        .WithMany()
+                        .HasForeignKey("ObservationId", "FarmId")
+                        .HasPrincipalKey("Id", "FarmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_experiment_observation_readings_observation_farm");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentObservationReview", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.Experiments.ExperimentObservation", null)
+                        .WithMany()
+                        .HasForeignKey("ObservationId", "FarmId")
+                        .HasPrincipalKey("Id", "FarmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_experiment_observation_reviews_observation_farm");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.ExperimentVersion", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.Experiments.Experiment", null)
+                        .WithMany("Versions")
+                        .HasForeignKey("ExperimentId", "FarmId")
+                        .HasPrincipalKey("Id", "FarmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_experiment_versions_experiment_farm");
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.Farms.FarmBoundary", b =>
                 {
                     b.HasOne("ShramSafal.Domain.Farms.Farm", null)
@@ -9777,6 +10416,11 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("ShramSafal.Domain.AI.AiJob", b =>
                 {
                     b.Navigation("Attempts");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.Experiments.Experiment", b =>
+                {
+                    b.Navigation("Versions");
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.Logs.DailyLog", b =>

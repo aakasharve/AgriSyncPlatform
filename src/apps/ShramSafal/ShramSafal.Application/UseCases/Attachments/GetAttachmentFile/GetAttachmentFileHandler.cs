@@ -12,7 +12,9 @@ namespace ShramSafal.Application.UseCases.Attachments.GetAttachmentFile;
 public sealed class GetAttachmentFileHandler(
     IShramSafalRepository repository,
     IAttachmentStorageService storageService,
-    IClock? clock = null)
+    IClock? clock = null,
+    // spec: farmer-experiments-fis-2026-11-30 - the place of an experiment observation, so its photo opens for whoever may see the observation.
+    IExperimentStore? experimentStore = null)
 {
     public async Task<Result<GetAttachmentFileResult>> HandleAsync(GetAttachmentFileQuery query, CancellationToken ct = default)
     {
@@ -30,7 +32,7 @@ public sealed class GetAttachmentFileHandler(
         var canReadFarm = await repository.IsUserMemberOfFarmAsync(attachment.FarmId, query.RequestedByUserId, ct);
         if (!canReadFarm
             || !await AttachmentParentRule.MayReadAsync(
-                repository, attachment, query.RequestedByUserId, clock?.UtcNow ?? DateTime.UtcNow, ct))
+                repository, attachment, query.RequestedByUserId, clock?.UtcNow ?? DateTime.UtcNow, ct, experimentStore))
         {
             return Result.Failure<GetAttachmentFileResult>(ShramSafalErrors.Forbidden);
         }

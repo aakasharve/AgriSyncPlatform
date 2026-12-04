@@ -689,6 +689,29 @@ public static class MembershipEndpoints
                 workKinds: request?.WorkKinds);
         })
         .WithName("SetFarmMemberWorkKinds");
+        // spec: farmer-experiments-fis-2026-11-30 (D-208, Task S3) - the registrant switches प्रयोग on or off for one seat (माझी टीम): body
+        // { mayStartExperiments: true | false }. A seat other than the registrant, the primary owner or a co-owner may START an experiment only with it on.
+        // Refused for anyone else (403), for the primary owner's seat or a missing value (400); audited once per real change (from and to). Reads do not move.
+        group.MapPut("/farms/{farmId:guid}/memberships/{targetUserId:guid}/may-start-experiments", async Task<IResult> (
+            Guid farmId, Guid targetUserId, SetMemberMayStartExperimentsRequest? request, HttpContext httpContext,
+            ClaimsPrincipal user, IHandler<ManageMembershipCommand, LabourPermissionDto> handler,
+            ICallerFarmTenantScope scope, CancellationToken ct) =>
+        {
+            if (!EndpointActorContext.TryGetUserId(user, out var userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var scopeResult = await scope.EstablishForCallerAsync(farmId, userId, ct);
+            if (!scopeResult.IsSuccess)
+            {
+                return ToErrorResult(scopeResult.Error);
+            }
+
+            return await DecideAsync(farmId, targetUserId, userId, MembershipDecision.SetMayStartExperiments, httpContext, handler, ct,
+                mayStartExperiments: request?.MayStartExperiments);
+        })
+        .WithName("SetFarmMemberMayStartExperiments");
 
         // Minimal "my farms" list so the frontend can resolve the real farmId.
         //
@@ -740,7 +763,8 @@ public static class MembershipEndpoints
         IReadOnlyList<AuthorityGrantDto>? authorities = null,
         string? plotScope = null,
         IReadOnlyList<Guid>? plotIds = null,
-        IReadOnlyList<string>? workKinds = null)
+        IReadOnlyList<string>? workKinds = null,
+        bool? mayStartExperiments = null)
     {
         var (auditDeviceId, auditIpHash) = httpContext.AuditClaims();
         var result = await handler.HandleAsync(
@@ -759,6 +783,7 @@ public static class MembershipEndpoints
                 PlotScope: plotScope,
                 PlotIds: plotIds,
                 WorkKinds: workKinds,
+                MayStartExperiments: mayStartExperiments,
                 ClientAppVersion: ResolveClientAppVersion(httpContext),
                 AuditDeviceId: auditDeviceId,
                 AuditIpHash: auditIpHash),
@@ -912,3 +937,6 @@ public sealed record SetMemberPlotScopeRequest(string? PlotScope = null, IReadOn
 /// record (<c>cropActivities</c>, <c>irrigation</c>, <c>inputs</c>, <c>labour</c>, <c>machinery</c>, <c>activityExpenses</c>; all six = no limit).
 /// </summary>
 public sealed record SetMemberWorkKindsRequest(IReadOnlyList<string>? WorkKinds = null);
+
+/// <summary>FIS (D-208) - body of <c>PUT farms/{farmId}/memberships/{userId}/may-start-experiments</c>: प्रयोग on or off for that seat.</summary>
+public sealed record SetMemberMayStartExperimentsRequest(bool? MayStartExperiments = null);
