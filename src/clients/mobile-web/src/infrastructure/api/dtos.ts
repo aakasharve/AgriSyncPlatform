@@ -13,6 +13,7 @@ import type { PullAudienceFields, RecordAudienceFields } from './recordAudienceD
 import type { ScheduleSubscriptionDto } from './scheduleSubscriptionDtos';
 import type { PlannedWorkDto } from './plannedWorkDtos';
 import type { ExperimentStartDto, ExperimentSyncDto } from './experimentDtos';
+import type { SharedRecordFields } from './sharedRecordDtos';
 export type { FarmAccessScopeDto } from './accessScopeDtos';
 
 export type VerificationStatus =
@@ -166,7 +167,8 @@ export type DailyLogScope = 'Plot' | 'MultiPlot' | 'Farm';
 // `DayOutcomeDto` followed the same path for the same reason.
 export type { AttendanceMarkDto, AttributedOperatorDto, DayOutcomeDto, LabourEngagementDto };
 
-export interface DailyLogDto extends RecordAudienceFields {
+// spec: plr-d10-s4p-5dec (D-205) — the record's weather, plot count and per-plot rows are in `sharedRecordDtos.ts`.
+export interface DailyLogDto extends RecordAudienceFields, SharedRecordFields {
     id: string;
     farmId: string;
     /**

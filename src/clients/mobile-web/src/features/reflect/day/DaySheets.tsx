@@ -13,6 +13,9 @@
  *     block for work with no plot; each block its identity, "N वेळा सांगितलं" and ONE row of time chips, a tap opening
  *     that recording right there in the block.
  * No source-words panel and no quoted words on either (fix pass D4). Nothing summed across recordings (P4).
+ *
+ * spec: plr-d10-s4p-5dec (D-205, A6, A7): a plot's day says which of its work is ONE record over several plots - the
+ * note under the count (with this plot's own row) and a mark beside each of its values and its time.
  */
 import React, { useEffect, useMemo } from 'react';
 import { ArrowLeft, Map as MapIcon, Mic } from 'lucide-react';
@@ -23,7 +26,10 @@ import { PHONE_COLUMN } from '../../logs/components/phoneColumn';
 import { BlockerRow, DayRow } from '../../logs/components/voiceResult/DayParts';
 import { withoutQuotes } from '../../logs/components/voiceResult/partNames';
 import { PARTS, type PartKey } from '../../logs/components/voiceResult/resultModel';
+import { sharedPlotCountOf } from '../../../domain/logs/sharedRecord';
+import type { SharedBlock } from '../overview/plotDayModel';
 import { CropPhoto } from '../overview/ui';
+import { RowContext, SharedLine, SharedTag } from '../shared/SharedRecordParts';
 import { dayPartsOf, type DayRecording } from './dayRecordings';
 import { RecordingTimes, recId } from './RecordingTimes';
 import { useReflectCopy } from './RecordingParts';
@@ -70,8 +76,10 @@ export const PlotDayView: React.FC<{
     onEdit?: (log: DailyLog) => void;
     /** "आणखी सांगा" — today only (a recording is always today's, so another day offers no such button, P5). */
     onTellMore?: () => void;
+    /** The plot's records over several plots that day, with this plot's own row for each (D-205). */
+    shared?: readonly SharedBlock[];
     onClose: () => void;
-}> = ({ title, subtitle, dayLabel, dateKey, isToday, recordings, listen, openKey = null, fresh = NO_IDS, onEdit, onTellMore, onClose }) => {
+}> = ({ title, subtitle, dayLabel, dateKey, isToday, recordings, listen, openKey = null, fresh = NO_IDS, onEdit, onTellMore, shared, onClose }) => {
     const copy = useReflectCopy();
     const { currentFarmId } = useFarmContext();
     const logsCount = recordings.reduce((n, r) => n + r.logs.length, 0);
@@ -83,6 +91,15 @@ export const PlotDayView: React.FC<{
     const { byPart, byLog } = dayPartsOf(recordings);
     const freshParts = useMemo(() => new Set<PartKey>(PARTS.map(p => p.key).filter(k => byPart[k].some(e => fresh.has(e.logId)))), [byPart, fresh]);
     const blockers = withoutQuotes(recordings.flatMap(r => r.view.blockers));
+    // D-205 (A6): the values that came from a record over several plots are the whole record's, and say so.
+    const sharedPlots = new Map(recordings.flatMap(r => r.logs).flatMap(log => {
+        const plots = sharedPlotCountOf(log);
+        return plots === null ? [] : [[log.id, plots] as const];
+    }));
+    const noteOf = sharedPlots.size === 0 ? undefined : (logId: string) => {
+        const plots = sharedPlots.get(logId);
+        return plots === undefined ? null : <SharedTag plots={plots} />;
+    };
     const head = (
         <span className="min-w-0 flex-1">
             <span className="block truncate text-[17px] font-extrabold leading-tight text-stone-900" data-testid="rf-day-title">{title}</span>
@@ -105,11 +122,17 @@ export const PlotDayView: React.FC<{
             ) : (
                 <>
                     <p className="m-0 text-[18px] font-extrabold text-stone-900" data-testid="rf-day-synopsis">{copy.timesTold(logsCount, isToday)}</p>
+                    {shared?.map(block => (
+                        <div key={block.key} data-testid={`rf-day-shared-${block.key}`} className="rounded-2xl bg-stone-100 px-3 py-2 ring-1 ring-stone-200">
+                            <SharedLine plots={block.plots} />
+                            <RowContext context={block.context} />
+                        </div>
+                    ))}
                     <div data-testid="rf-day-parts">
                         <p className="m-0 mb-2 text-[13px] font-semibold text-stone-600">{copy.dayViewHint(isToday)}</p>
                         <div className="space-y-2">
                             {PARTS.filter(m => byPart[m.key].length > 0).map(m => (
-                                <DayRow key={m.key} part={m.key} entries={withoutQuotes(byPart[m.key])} byLog={byLog} touched={freshParts.has(m.key)} showWho nowIds={fresh} defaultOpen />
+                                <DayRow key={m.key} part={m.key} entries={withoutQuotes(byPart[m.key])} byLog={byLog} touched={freshParts.has(m.key)} showWho nowIds={fresh} defaultOpen noteOf={noteOf} />
                             ))}
                             {blockers.map(b => <BlockerRow key={b.id} entry={b} />)}
                         </div>

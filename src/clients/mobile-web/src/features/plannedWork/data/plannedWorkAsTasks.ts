@@ -50,6 +50,8 @@ export function toPlannedTask(task: LocalPlannedWork, me: string | null): Planne
         description: task.note ?? undefined,
         dueDate: task.plannedDate ?? undefined,
         plotId: placed ?? FARM_GLOBAL,
+        // plr-d10-s4p-5dec (G11, D-30): one task on several plots keeps them all; `plotId` alone would name only the first.
+        ...(task.scope === 'MultiPlot' && task.plotIds.length > 1 && { plotIds: [...task.plotIds] }),
         cropId: placed ? undefined : FARM_GLOBAL,
         priority: 'normal',
         status: task.status === 'Done' ? 'done' : task.status === 'Cancelled' ? 'cancelled' : 'pending',

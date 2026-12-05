@@ -18,11 +18,15 @@
  * the one place that decides, and it sets the field explicitly on every path — because the weather
  * clients fill it with `'farm'` / `'device'` / `'unknown'`, and any of those reaching `ZGuid` would throw
  * out of `MutationQueue.enqueue` and cost the farmer the entire record.
+ *
+ * spec: plr-d10-s4p-5dec (G8) — and only a reading of the record's OWN day goes up (`recordDay`).
  */
 import type { WeatherStampPayload } from '../../../application/usecases/sync/CreateDailyLogCommand';
+import { weatherOfRecordDay } from '../../../core/domain/services/recordWeather';
 import type { DailyLog } from '../../../types';
 
-export function buildWeatherStampPayload(stamp: DailyLog['weatherStamp']): WeatherStampPayload | undefined {
+export function buildWeatherStampPayload(held: DailyLog['weatherStamp'], recordDay: string): WeatherStampPayload | undefined {
+    const stamp = weatherOfRecordDay(held, recordDay);
     return stamp
         ? {
               ...(stamp.plotId ? { plotId: stamp.plotId } : {}),

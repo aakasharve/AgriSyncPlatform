@@ -21,6 +21,9 @@
  *   - `canToggle`: only a task the store holds can be ticked from here — the store is what the tick
  *     updates, so a tick on any other task would look like it worked and change nothing (P5).
  * Every Marathi string is PROPOSED.
+ *
+ * spec: plr-d10-s4p-5dec (G11, D-205, D-30): a task that stands on several plots (`plotIds`) is in view when any of
+ * them is picked, and its place names them (or counts them) - never "पूर्ण शेत", never the first plot alone.
  */
 import type { CropProfile, PlannedTask } from '../../../types';
 import { dateLabel, fromDateKey, offsetOf, weekdayOf } from './reflectDates';
@@ -28,6 +31,8 @@ import type { ViewScope } from './reflectSelection';
 import { cropNameIn } from '../../../shared/names/namesIn';
 import { placeMarksOf } from '../../../domain/logs/openPlace';
 import { matchesChip, type ReminderChip } from '../../plannedWork/reminders/reminderModel';
+import { plotCountText } from '../../context/components/plotSelectorRules';
+import { NAMED_PLOTS_MAX } from '../shared/sharedRecordWords';
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
 
@@ -188,27 +193,40 @@ export function buildTodoList({ tasks, storeIds, crops, scope, wholeFarm, todayK
     const plotOwner = new Map<string, CropProfile>();
     for (const c of crops) for (const p of c.plots ?? []) plotOwner.set(p.id, c);
 
+    const isPicked = (plotId: string, owner: CropProfile): boolean => {
+        if (!scope.viewCrops.includes(owner.id)) return false;
+        const picked = scope.viewPlots[owner.id] ?? [];
+        return picked.length === 0 || picked.includes(plotId);
+    };
+
     const inScope = (t: PlannedTask): boolean => {
-        if (wholeFarm || isFarmWide(t)) return true;
+        if (wholeFarm) return true;
+        if (t.plotIds?.length) return t.plotIds.some(id => { const owner = plotOwner.get(id); return owner ? isPicked(id, owner) : false; });
+        if (isFarmWide(t)) return true;
         const owner = t.plotId ? plotOwner.get(t.plotId) : undefined;
-        if (owner) {
-            if (!scope.viewCrops.includes(owner.id)) return false;
-            const picked = scope.viewPlots[owner.id] ?? [];
-            return picked.length === 0 || picked.includes(t.plotId);
-        }
+        if (owner) return isPicked(t.plotId, owner);
         if (t.cropId && crops.some(c => c.id === t.cropId)) return scope.viewCrops.includes(t.cropId);
         return true;
     };
 
+    // spec I18 — the crop in his language; the plot's own name as he wrote it.
+    const plotNameOf = (plotId: string, owner: CropProfile): string => owner.plots.find(p => p.id === plotId)!.name;
+    const placeOnPlots = (plotIds: readonly string[]): TodoItem['place'] => {
+        const held = plotIds.flatMap(id => { const owner = plotOwner.get(id); return owner ? [{ id, owner }] : []; });
+        if (held.length === 0) return undefined;
+        const names = held.length > NAMED_PLOTS_MAX ? plotCountText(held.length, language) : held.map(x => plotNameOf(x.id, x.owner)).join(', ');
+        const crop = held.every(x => x.owner === held[0].owner) ? held[0].owner : undefined;
+        return crop ? { label: `${names} · ${cropNameIn(crop.name, language, crop.masterId)}`, color: crop.color } : { label: names };
+    };
+
     const placeOf = (t: PlannedTask): TodoItem['place'] => {
+        if (t.plotIds?.length) return placeOnPlots(t.plotIds);
         // Lane L8c-4: a reminder whose place he did not say shows no place (never "पूर्ण शेत", which is a place he named).
         if (t.listSource?.scope === 'Unspecified' && isFarmWide(t)) return undefined;
         // D-204: nor one said about another place, taken from a log (it was written with no plot of its own).
         if (placeMarksOf(t).placeAnchor && isFarmWide(t)) return undefined;
         if (isFarmWide(t)) return { label: 'पूर्ण शेत' };
-        const owner = t.plotId ? plotOwner.get(t.plotId) : undefined;
-        // spec I18 — the crop in his language; the plot's own name as he wrote it.
-        if (owner) return { label: `${owner.plots.find(p => p.id === t.plotId)!.name} · ${cropNameIn(owner.name, language, owner.masterId)}`, color: owner.color };
+        if (t.plotId && plotOwner.has(t.plotId)) return placeOnPlots([t.plotId]);
         const cropOf = crops.find(c => c.id === t.cropId);
         return cropOf ? { label: cropNameIn(cropOf.name, language, cropOf.masterId), color: cropOf.color } : undefined;
     };

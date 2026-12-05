@@ -98,14 +98,21 @@ export const toViewScope = (crops: readonly CropProfile[], sel: ReflectSelection
     return { viewCrops, viewPlots };
 };
 
-/** The page's long-standing visibility rule for a log (notes, the day's tasks): its crop is picked and, when that crop has picked plots, one of them. */
-export const isLogInScope = (log: DailyLog, scope: ViewScope): boolean => {
-    const context = log.context?.selection?.[0];
-    if (!context || !scope.viewCrops.includes(context.cropId)) return false;
+/** One crop's part of a record, in view: its crop is picked and, when that crop has picked plots, it holds one of them. */
+export const isSelectionInScope = (context: DailyLog['context']['selection'][number], scope: ViewScope): boolean => {
+    if (!scope.viewCrops.includes(context.cropId)) return false;
     const picked = scope.viewPlots[context.cropId] ?? [];
     if (picked.length === 0) return true;
     return context.selectedPlotIds?.some(id => picked.includes(id)) ?? false;
 };
+
+/**
+ * The page's visibility rule for a log (calendar, notes, the day's tasks): any part of it is in view. spec:
+ * plr-d10-s4p-5dec (D-205) - it used to read only the first crop, so a record over two crops was missing from the
+ * second crop's pages.
+ */
+export const isLogInScope = (log: DailyLog, scope: ViewScope): boolean =>
+    log.context?.selection?.some(context => isSelectionInScope(context, scope)) ?? false;
 
 /** One card per picked plot (and one per plot-less crop in view), in the farm's own order. */
 export const plotRefsInScope = (crops: readonly CropProfile[], scope: ViewScope): PlotRef[] =>

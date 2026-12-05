@@ -391,7 +391,9 @@ const taskInScope = (task: PlannedTask, scope?: ScopeOptions): boolean => {
     if (scope?.selectedCropIds?.length && task.cropId && !scope.selectedCropIds.includes(task.cropId)) {
         return false;
     }
-    if (scope?.selectedPlotIds?.length && !scope.selectedPlotIds.includes(task.plotId)) {
+    // spec: plr-d10-s4p-5dec (G11, D-30) — a task on several plots is in view when any one of them is.
+    const places = task.plotIds?.length ? task.plotIds : [task.plotId];
+    if (scope?.selectedPlotIds?.length && !places.some(id => scope.selectedPlotIds?.includes(id))) {
         return false;
     }
     return true;

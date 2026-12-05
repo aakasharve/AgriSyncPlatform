@@ -292,8 +292,9 @@ const SchedulerPage: React.FC<SchedulerPageProps> = ({ crops, logs, tasks = [], 
     // and the page comes back on that crop and plot.
     const handleEditorSave = (choice: EditorChoice) => {
         saveCrops(applyEditorChoice(crops, choice, todayKey));
-        // The editor's save = that plot only (founder C2), with its day 0.
-        sendChoice([{ plotId: choice.plotId, templateId: choice.templateId, referenceDate: choice.startDate }]);
+        // The editor's save = that plot only (founder C2). Its day 0 goes up only when he ENTERED it (G49, P4): the
+        // server reads any day it is sent as one he named, and the box is pre-filled.
+        sendChoice([{ plotId: choice.plotId, templateId: choice.templateId, referenceDate: choice.startDateEntered ? choice.startDate : null }]);
         setCropId(choice.cropId);
         setPlotId(choice.plotId);
         setView('HOME');

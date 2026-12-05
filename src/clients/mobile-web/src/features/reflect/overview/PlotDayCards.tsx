@@ -15,6 +15,9 @@
  * more cards on screen shows its photo ONCE in a header and its plots as two small cards across - the crop's colour edge, the plot's name
  * and number, ONE status in words (all from what the card already holds) and, where the full card would show "अजून सांगा", a small mic. A tap
  * anywhere else opens the plot's day, as before. A crop with 1 to 3 cards keeps today's full card with its photo.
+ *
+ * spec: plr-d10-s4p-5dec (founder D-205 = 1; A6): a record over several plots is drawn apart from the plot's own chips,
+ * under the line that says it is ONE record of N plots, with this plot's own row; a small card marks it.
  */
 import React, { useState } from 'react';
 import { AlertTriangle, Check, ChevronDown, ChevronRight, ChevronUp, Droplets, HelpCircle, IndianRupee, Map as MapIcon, Mic, Paperclip, Thermometer, User } from 'lucide-react';
@@ -24,6 +27,7 @@ import { PartIcon } from '../../logs/components/voiceResult/HisWords';
 import { cropNameIn, partNameIn } from '../../logs/components/voiceResult/partNames';
 import { partMeta } from '../../logs/components/voiceResult/resultModel';
 import { StatusChip, useReflectCopy } from '../day/RecordingParts';
+import { RowContext, SharedLine, SharedTag } from '../shared/SharedRecordParts';
 import { WATER_LABEL, type DayCardCore, type DayChip, type PlotDayCard, type WaterState } from './plotDayModel';
 import { rupees } from './reflectDates';
 import type { PlotRef } from './reflectSelection';
@@ -90,7 +94,7 @@ const Chips: React.FC<{ card: DayCardCore; testKey: string; onCost?: () => void 
     const label = money ? `${partNameIn('expense', language)} ${digitsFor(rupees(money.amount as number), language)} ${copy.fromLedger}` : '';
     const look = 'inline-flex items-center gap-1.5 rounded-xl px-2 py-1 text-[14.5px] font-extrabold text-stone-900';
     return (
-        <span className="mt-2.5 flex flex-wrap gap-1.5" data-testid={`plot-chips-${testKey}`}>
+        <span className="mt-2.5 flex flex-wrap gap-1.5 empty:hidden" data-testid={`plot-chips-${testKey}`}>
             {card.chips.map(c => <Chip key={c.id} chip={c} />)}
             {money && (onCost
                 ? <Tap onClick={e => { e.stopPropagation(); onCost(); }} data-testid={`plot-money-${testKey}`} aria-label={label} className={look} style={{ background: MONEY_TINT }}>{inner}</Tap>
@@ -98,6 +102,19 @@ const Chips: React.FC<{ card: DayCardCore; testKey: string; onCost?: () => void 
         </span>
     );
 };
+
+/** D-205 - each record over several plots on this plot's card: that it is one record of N plots, its whole values, this plot's own row. */
+const SharedBlocks: React.FC<{ card: DayCardCore; testKey: string }> = ({ card, testKey }) => (
+    <>
+        {card.shared?.map(block => (
+            <span key={block.key} className="mt-2.5 block rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200" data-testid={`plot-shared-${testKey}-${block.key}`}>
+                <SharedLine plots={block.plots} testId={`plot-shared-line-${testKey}-${block.key}`} />
+                <span className="mt-1.5 flex flex-wrap gap-1.5 empty:hidden">{block.chips.map(c => <Chip key={c.id} chip={c} />)}</span>
+                <RowContext context={block.context} testId={`plot-shared-context-${testKey}-${block.key}`} />
+            </span>
+        ))}
+    </>
+);
 
 /** "आज N वेळा सांगितलं" and the way into the day — or what an empty day says. */
 const Foot: React.FC<{ card: DayCardCore; isToday: boolean; testKey: string }> = ({ card, isToday, testKey }) => {
@@ -150,6 +167,11 @@ const SmallPlotCard: React.FC<{ card: PlotDayCard; number?: number; isToday: boo
                     {status === 'told' && <Check size={13} strokeWidth={3} className="shrink-0" aria-hidden="true" />}
                     <span className="min-w-0">{status === 'problem' ? w.problem : status === 'told' ? copy.timesTold(card.recordings, isToday) : copy.nothingTold(isToday)}</span>
                 </span>
+                {card.shared && (
+                    <span className="mt-1 flex flex-wrap gap-1">
+                        {[...new Set(card.shared.map(block => block.plots))].map(plots => <SharedTag key={plots} plots={plots} />)}
+                    </span>
+                )}
             </span>
             {mic && (
                 <Tap onClick={e => { e.stopPropagation(); onTell?.(ref); }} data-testid={`plot-hint-speak-${ref.key}`} aria-label={`${copy.moreToTell} ${card.nextHint}`}
@@ -310,11 +332,17 @@ const PlotDayCardView: React.FC<{ card: PlotDayCard; isToday: boolean; onOpen: (
                 </span>
             </span>
             <Chips card={card} testKey={ref.key} onCost={onCost ? () => onCost(ref) : undefined} />
+            <SharedBlocks card={card} testKey={ref.key} />
             <WhoAndHint card={card} testKey={ref.key} onTell={onTell ? () => onTell(ref) : undefined} />
             {(card.water || card.weather) && (
                 <span className="mt-2 flex flex-wrap gap-1.5">
                     {card.water && <span className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-extrabold ${WATER_TONE[card.water]}`}><Droplets size={13} aria-hidden="true" />{WATER_LABEL[card.water]}</span>}
-                    {card.weather && <span className="flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 text-[12.5px] font-bold text-sky-800 ring-1 ring-sky-100"><Thermometer size={13} aria-hidden="true" /><Digits language={language}>{card.weather.temp}</Digits> · {card.weather.condition}</span>}
+                    {card.weather && (
+                        <span className="flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 text-[12.5px] font-bold text-sky-800 ring-1 ring-sky-100">
+                            <Thermometer size={13} className="shrink-0" aria-hidden="true" />
+                            <span>{card.weather.label}: <Digits language={language}>{card.weather.temp}</Digits>{card.weather.condition && ` · ${card.weather.condition}`}</span>
+                        </span>
+                    )}
                 </span>
             )}
             <Foot card={card} isToday={isToday} testKey={ref.key} />

@@ -179,8 +179,12 @@ export function adoptForCrop(crops: readonly CropProfile[], cropId: string, temp
     });
 }
 
-/** What the editor hands back: one plot, the schedule it should follow, and that plot's day 0. */
-export interface EditorChoice { cropId: string; plotId: string; templateId: string; startDate: string }
+/**
+ * What the editor hands back: one plot, the schedule it should follow, and that plot's day 0 as the box showed it ('' = the
+ * phone could not know the day the server counts from, so none was shown). `startDateEntered` is set only when HE entered
+ * that day on the screen: the box is pre-filled, and a pre-filled day is never sent to the server as a day he named (G49, P4).
+ */
+export interface EditorChoice { cropId: string; plotId: string; templateId: string; startDate: string; startDateEntered?: boolean }
 
 /**
  * The editor's save. spec: plr-d10 lane L8b-2 (founder C2) - a schedule chosen in "शेड्यूल बदला" applies to THAT PLOT only,
@@ -194,12 +198,13 @@ export function applyEditorChoice(crops: readonly CropProfile[], choice: EditorC
     const plot = crop?.plots.find(p => p.id === choice.plotId);
     const startDate = toDayKey(choice.startDate);
     const template = getScheduleById(choice.templateId);
-    if (!crop || !plot || !startDate || !template) return [...crops];
+    if (!crop || !plot || (!startDate && choice.startDate !== '') || !template) return [...crops];
     return crops.map(c => c.id !== crop.id ? c : {
         ...c,
         plots: c.plots.map(p => {
             if (p.id !== plot.id) return p;
-            const next = { ...switchTo(c, p, template, todayKey), referenceDate: startDate };
+            // No day was shown: the schedule is switched and no day is written.
+            const next = { ...switchTo(c, p, template, todayKey), ...(startDate ? { referenceDate: startDate } : {}) };
             return { ...p, schedule: writeBack(p, next, true) };
         }),
     });

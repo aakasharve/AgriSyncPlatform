@@ -21,8 +21,16 @@
  * It keeps from lane RF: the status ("पक्कं नाही" / "✔ पक्कं केलं", confirmed only when EVERY recording is), how many
  * times the day was told, the plot's identity (crop, plot, variety, area, season day), water state, weather, and the
  * same non-deleted set of logs the day view shows (review B006).
+ *
+ * spec: plr-d10-s4p-5dec (founder D-205 = 1; A6, A7, G8): ONE record over several plots is kept apart from the plot's
+ * own chips (`shared`), says it covers N plots, and shows its amounts whole, never a part of them. The plot's day and
+ * context for it come from the server's row for THIS plot (`shared/plotRecordContext`); the weather is the record's
+ * stamp, said as the farm's (`weatherWords`).
  */
 import type { CropPhase, DailyLog } from '../../../types';
+import { sharedPlotCountOf, plotEntryOf } from '../../../domain/logs/sharedRecord';
+import { NO_TEMPLATES, plotDayLabelOf, plotRowContext, type PlotRowContext, type TemplateOfSubscription } from '../shared/plotRecordContext';
+import { plotCardWeather, type CardWeather } from './weatherWords';
 import { entryText } from '../../logs/components/voiceResult/partNames';
 import { digitsFor } from '../../../shared/utils/marathiDigits';
 import {
@@ -31,7 +39,6 @@ import {
 } from '../../logs/components/voiceResult/resultModel';
 import { dayLogsOf, plotLogFilter } from '../day/dayRecordings';
 import { getPhaseAndDay } from '../../../shared/utils/timelineUtils';
-import { formatTemperature } from '../../../shared/utils/weatherFormatter';
 import { getDayStatus, getIrrigationStatus } from '../helpers';
 import type { MoneyFigure } from './moneyModel';
 import type { PlotRef, ViewScope } from './reflectSelection';
@@ -53,13 +60,33 @@ export interface DayChip {
     recordingKey?: string;
 }
 
+/** One record over several plots, as one plot's card shows it. */
+export interface SharedBlock {
+    /** The record's id. */
+    key: string;
+    /** How many plots this ONE record covers. */
+    plots: number;
+    /** What it says, as chips: the whole record's values, never a part of them for this plot. */
+    chips: DayChip[];
+    /** This plot's own row for it, in words; absent when nothing of the row can be shown. */
+    context?: PlotRowContext;
+}
+
+/** The plot a card is of, for the records it shares with other plots. */
+export interface CardPlace {
+    plotId?: string;
+    templateOf: TemplateOfSubscription;
+}
+
 /** What a card (a plot's, or the whole farm's) says for the day. */
 export interface DayCardCore {
     log?: DailyLog;
     status: 'worked' | 'blocked' | 'empty';
     stoppedReason?: string;
-    /** Only what happened; empty = nothing told. */
+    /** Only what happened; empty = nothing told. On a plot's card, only what is the plot's own: see `shared`. */
     chips: DayChip[];
+    /** The records over several plots that name this plot, each apart; absent when there is none. */
+    shared?: SharedBlock[];
     /** The ledger's money for this place that day; absent when there is none to show. */
     money?: MoneyFigure;
     /** Every recording of the day is confirmed; absent when nothing was told. */
@@ -70,10 +97,11 @@ export interface DayCardCore {
 
 export interface PlotDayCard extends DayCardCore {
     ref: PlotRef;
-    weather?: { temp: string; condition: string };
+    /** The farm's weather as a record of that day holds it; absent when none does. */
+    weather?: CardWeather;
     /** `2.5 एकर` — only when the plot records its area. */
     area?: string;
-    /** `दिवस 25`, `जमीन तयारी · दिवस 3`, `जमीन तयारी`; absent when the plot has no season at all. */
+    /** `दिवस 25`, `जमीन तयारी · दिवस 3`, `जमीन तयारी`; absent when the plot has no season at all, or `plotDayLabelOf` says none. */
     dayLabel?: string;
     phase: CropPhase;
     water?: WaterState;
@@ -179,17 +207,38 @@ export function dayChipsOf(logs: readonly DailyLog[], language?: string | null):
     return [...PARTS.flatMap(p => byPart.get(p.key) ?? []), ...blockers];
 }
 
-/** The card facts every place shares: status, chips, money, trust, how many times told. */
-export function buildDayCardCore(logs: readonly DailyLog[], money?: MoneyFigure, language?: string | null): DayCardCore {
+function sharedBlockOf(log: DailyLog, plots: number, place: CardPlace, language?: string | null): SharedBlock {
+    const context = place.plotId ? plotRowContext(plotEntryOf(log, place.plotId), place.templateOf, language, log) : undefined;
+    return {
+        key: log.id,
+        plots,
+        chips: dayChipsOf([log], language).map(chip => ({ ...chip, id: `shared:${log.id}:${chip.id}` })),
+        ...(context && { context }),
+    };
+}
+
+/**
+ * The card facts every place shares: status, chips, money, trust, how many times told. For a plot's card (`place`) a
+ * record over several plots is kept out of the plot's chips and drawn as its own block (D-205, A6).
+ */
+export function buildDayCardCore(logs: readonly DailyLog[], money?: MoneyFigure, language?: string | null, place?: CardPlace): DayCardCore {
     const statuses = logs.map(l => getDayStatus(l));
     // Worked when any recording of the day says work was done; stopped only when none did and one says it stopped.
     const status: DayCardCore['status'] = statuses.includes('worked') ? 'worked' : statuses.includes('blocked') ? 'blocked' : 'empty';
     const stopper = logs.find(l => l.disturbance?.scope === 'FULL_DAY');
+    const own: DailyLog[] = [];
+    const shared: SharedBlock[] = [];
+    for (const log of logs) {
+        const plots = place ? sharedPlotCountOf(log) : null;
+        if (place && plots !== null) shared.push(sharedBlockOf(log, plots, place, language));
+        else own.push(log);
+    }
     return {
         log: logs[0],
         status,
         stoppedReason: status === 'blocked' ? stopper?.disturbance?.reason : undefined,
-        chips: dayChipsOf(logs, language),
+        chips: dayChipsOf(own, language),
+        ...(shared.length > 0 && { shared }),
         ...(money && money.amount !== null && !money.hidden ? { money } : {}),
         ...(logs.length > 0 ? { confirmed: logs.every(isConfirmed) } : {}),
         recordings: groupByRecording(logs).length,
@@ -217,21 +266,18 @@ export function withNextHint(card: PlotDayCard, hint: string | null | undefined)
     return card.recordings > 0 && text ? { ...card, nextHint: text } : card;
 }
 
-export function buildPlotDayCard(ref: PlotRef, history: readonly DailyLog[], _scope: ViewScope, dateKey: string, date: Date, money?: MoneyFigure, language?: string | null, who?: WhoDeps): PlotDayCard {
+export function buildPlotDayCard(ref: PlotRef, history: readonly DailyLog[], _scope: ViewScope, dateKey: string, date: Date, money?: MoneyFigure, language?: string | null, who?: WhoDeps, templateOf: TemplateOfSubscription = NO_TEMPLATES): PlotDayCard {
     const logs = plotDayLogs(history, ref, dateKey);
     const timelinePlot = ref.plot ?? ref.crop.plots?.[0];
     const timeline = getPhaseAndDay(timelinePlot, date);
     const water = getIrrigationStatus(date, ref.plot, logs.find(l => (l.irrigation ?? []).length > 0) ?? logs[0]);
     const baseline = ref.plot?.baseline;
-    const weatherLog = logs.find(l => l.weatherSnapshot);
     return {
         ref,
-        ...buildDayCardCore(logs, money, language),
-        weather: weatherLog?.weatherSnapshot
-            ? { temp: formatTemperature(weatherLog.weatherSnapshot.current.tempC), condition: weatherLog.weatherSnapshot.current.conditionText }
-            : undefined,
+        ...buildDayCardCore(logs, money, language, { plotId: ref.plotId, templateOf }),
+        weather: plotCardWeather(logs, ref.plotId, language),
         area: baseline?.totalArea ? `${digitsFor(baseline.totalArea, language)} ${AREA_UNIT[baseline.unit] ?? baseline.unit}` : undefined,
-        dayLabel: dayLabelOf(timeline.phase, timeline.day, !!timelinePlot, language),
+        dayLabel: plotDayLabelOf(logs, ref.plotId, dayLabelOf(timeline.phase, timeline.day, !!timelinePlot, language), language),
         phase: timeline.phase,
         water: water === 'ON_TRACK' || water === 'MISSED' || water === 'EXTRA' ? water : undefined,
         speakers: who ? speakersOf(logs, who) : [],

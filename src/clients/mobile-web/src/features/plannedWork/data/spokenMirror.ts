@@ -12,11 +12,15 @@
  * there under that id - the server's row, an earlier mirror, a task he cancelled - is left exactly as it is.
  *
  * Words only (D-31): the title and a day from a clear cue. No transcript, no source text, no interpretation, no place he did not say.
+ *
+ * spec: plr-d10-s4p-5dec (G11, D-30): a reminder out of ONE record over several plots stands on those plots (or on the
+ * one the item itself names), as the server will make it - never on the whole farm.
  */
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
-import type { PlannedWorkRow } from '../../../infrastructure/storage/plannedWorkRow';
+import type { PlannedWorkPlotRow, PlannedWorkRow } from '../../../infrastructure/storage/plannedWorkRow';
 import type { DailyLog } from '../../../types';
 import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
+import { recordPlotIds } from '../../../domain/logs/sharedRecord';
 import { logContentFor } from '../../logs/services/logContentPayload';
 import { resolveLogFarmId } from '../../logs/services/logSyncMutationService';
 import { projectSpokenReminders } from './spokenReminders';
@@ -25,12 +29,23 @@ import { getDateKey } from '../../../core/domain/services/DateKeyService';
 /** Fired after a mirror was written, so the lists that read the store read it again. */
 export const PLANNED_WORK_CHANGED_EVENT = 'agrisync:planned-work-changed';
 
-/** The single plot a log stood on (the server's `source_plot_id`: only a single-plot log has one). */
-function sourcePlotOf(log: DailyLog): string | null {
-    if (isOpenPlaceLog(log)) return null; // D-204: its place is not decided; this phone's copy claims none.
-    const plots = new Set<string>();
-    for (const selection of log.context?.selection ?? []) for (const id of selection.selectedPlotIds ?? []) plots.add(id);
-    return plots.size === 1 ? [...plots][0] : null;
+type ReminderPlace = Pick<PlannedWorkRow, 'scope' | 'plots' | 'sourcePlotId'>;
+
+const pendingOn = (plotId: string): PlannedWorkPlotRow => ({ plotId, status: 'Pending', doneAtUtc: null, doneByUserId: null, linkedDailyLogIds: [] });
+
+/**
+ * Where the reminder made from one item stands until the server's row arrives (the server's `SpokenReminders`): a log of
+ * one plot keeps it as its `source_plot_id`; a log over several plots puts it on the one the item names, else on all of
+ * them; an item naming a plot outside the log claims none.
+ */
+function placeOfReminder(log: DailyLog, namedPlotId: string | null): ReminderPlace {
+    const none: ReminderPlace = { scope: 'Unspecified', plots: [], sourcePlotId: null };
+    if (isOpenPlaceLog(log)) return none; // D-204: its place is not decided; this phone's copy claims none.
+    const plots = recordPlotIds(log);
+    if (plots.length < 2) return { ...none, sourcePlotId: plots[0] ?? null };
+    if (namedPlotId === null) return { scope: 'MultiPlot', plots: plots.map(pendingOn), sourcePlotId: null };
+    const named = plots.find(id => id.toLowerCase() === namedPlotId);
+    return named ? { scope: 'Plot', plots: [pendingOn(named)], sourcePlotId: null } : none;
 }
 
 /** Whether the log is something he SAID (the server's rule): a voice parse, a recording, his whole words, or an item the parse extracted. */
@@ -84,7 +99,7 @@ export async function mirrorSpokenReminders(
                     id: item.id,
                     farmId,
                     title: item.title,
-                    scope: 'Unspecified',
+                    ...placeOfReminder(log, item.namedPlotId),
                     // Review round 3 (N2): a NEW reminder is never dated before today either - a cue that resolves (against the log's
                     // day) to a day already past leaves it undated, exactly like a cue with no clear day.
                     plannedDate: item.dueDate !== null && item.dueDate < today ? null : item.dueDate,
@@ -101,7 +116,6 @@ export async function mirrorSpokenReminders(
                     sourceKind: spoken ? 'Spoken' : 'Typed',
                     sourceDailyLogId: log.id,
                     sourceLogTaskId: null,
-                    sourcePlotId: sourcePlotOf(log),
                     recordedOn: log.date,
                     linkedDailyLogIds: [],
                     createdByUserId: userId ?? '',
@@ -114,7 +128,6 @@ export async function mirrorSpokenReminders(
                     cancelledAtUtc: null,
                     cancelledByUserId: null,
                     cancelReason: null,
-                    plots: [],
                     mirror: true,
                 };
                 await db.plannedWork.put(row);

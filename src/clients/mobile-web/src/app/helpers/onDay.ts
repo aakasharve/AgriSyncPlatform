@@ -11,6 +11,7 @@
  */
 import type { DailyLog } from '../../types';
 import { assertNotAfterFarmToday } from '../../core/domain/services/farmDay';
+import { forgetFactsOfTheOldDayOrPlots } from '../../application/usecases/movedRecordFacts';
 
 /**
  * Lane OF fix pass 1 (H1): a day after the farm's today (or a key that is not a day) is REFUSED — it throws
@@ -20,11 +21,14 @@ export function onDay(log: DailyLog, dateKey: string): DailyLog {
     assertNotAfterFarmToday(dateKey);
     if (log.date === dateKey) return log;
     const was = log.date;
-    return {
+    const moved: DailyLog = {
         ...log,
         date: dateKey,
         ...(log.observations && {
             observations: log.observations.map(o => (o.dateKey === was ? { ...o, dateKey } : o)),
         }),
     };
+    // spec: plr-d10-s4p-5dec (G8) — today's weather, crop phase and day number do not go to the day he chose.
+    forgetFactsOfTheOldDayOrPlots(log, moved);
+    return moved;
 }

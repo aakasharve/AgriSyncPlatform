@@ -163,6 +163,74 @@ describe('a schedule chosen on the page is saved on the server (L8b-2 Task 2)', 
         expect(rows.filter(r => r.pending).map(r => [r.templateId, r.referenceDate])).toEqual([[SPRAY_TEMPLATE_ID, '2026-10-17']]);
     });
 
+    /**
+     * spec: plr-d10-s4p-5dec (G49; doctrine P4) - the editor PRE-FILLS a date (the plot's held day, else its start,
+     * else today). The server reads any `referenceDate` it is sent as a day the farmer NAMED, so only a date he
+     * entered goes up; the pre-filled one is never sent as his statement.
+     */
+    it('G49: a switch in the editor with the date untouched names no day 0 (the server keeps the plot\'s own)', async () => {
+        await seedSeasons([[PLOT_1, CYCLE_1]]);
+        await getDatabase().scheduleSubscriptions.put({
+            id: 'dddddddd-0000-4000-8000-000000000001', farmId: FARM, plotId: PLOT_1, cropCycleId: CYCLE_1, templateId: TEMPLATE_ID,
+            referenceDate: '2026-10-17', state: 'Active', adoptedAtUtc: '2026-10-17T00:00:00Z',
+        });
+        mount([crop([plot({ id: PLOT_1, schedule: { ...plot().schedule, plotId: PLOT_1 } })])]);
+        fireEvent.click(await screen.findByTestId('open-editor'));
+        fireEvent.click(screen.getByTestId(`editor-schedule-${SPRAY_TEMPLATE_ID}`));
+        fireEvent.click(screen.getByTestId('editor-save'));
+
+        await waitFor(async () => expect(await queued()).toHaveLength(1), { timeout: 10000 });
+        const [row] = await queued();
+        expect(row.type).toBe(SyncMutationName.MigrateSchedule);
+        expect(row.payload).toMatchObject({ plotId: PLOT_1, newScheduleTemplateId: SPRAY_TEMPLATE_ID });
+        expect(row.payload).not.toHaveProperty('referenceDate');
+    });
+
+    it('G49: a first adopt in the editor with the date untouched names no day 0 (today pre-filled is not his date)', async () => {
+        await seedSeasons([[PLOT_1, CYCLE_1], [PLOT_2, CYCLE_2]]);
+        mount(twoPlots());
+        fireEvent.click(screen.getByTestId('open-editor'));
+        fireEvent.click(screen.getByTestId(`editor-schedule-${SPRAY_TEMPLATE_ID}`));
+        fireEvent.click(screen.getByTestId('editor-save'));
+
+        await waitFor(async () => expect(await queued()).toHaveLength(1), { timeout: 10000 });
+        const [row] = await queued();
+        expect(row.type).toBe(SyncMutationName.AdoptSchedule);
+        expect(row.payload).toMatchObject({ plotId: PLOT_1, scheduleTemplateId: SPRAY_TEMPLATE_ID });
+        expect(row.payload).not.toHaveProperty('referenceDate');
+    });
+
+    it('G49: a date typed while one plot was chosen is not named for the plot he then picks', async () => {
+        await seedSeasons([[PLOT_1, CYCLE_1], [PLOT_2, CYCLE_2]]);
+        mount(twoPlots());
+        fireEvent.click(screen.getByTestId('open-editor'));
+        fireEvent.change(screen.getByTestId('editor-date'), { target: { value: '2026-10-18' } });
+        fireEvent.click(screen.getByTestId(`editor-plot-${PLOT_2}`));
+        fireEvent.click(screen.getByTestId(`editor-schedule-${SPRAY_TEMPLATE_ID}`));
+        fireEvent.click(screen.getByTestId('editor-save'));
+
+        await waitFor(async () => expect(await queued()).toHaveLength(1), { timeout: 10000 });
+        const [row] = await queued();
+        expect(row.payload).toMatchObject({ plotId: PLOT_2 });
+        expect(row.payload).not.toHaveProperty('referenceDate');
+    });
+
+    it('G49: saving the same schedule with the date untouched says nothing to the server, even when the server holds no day 0', async () => {
+        await seedSeasons([[PLOT_1, CYCLE_1]]);
+        await getDatabase().scheduleSubscriptions.put({
+            id: 'dddddddd-0000-4000-8000-000000000001', farmId: FARM, plotId: PLOT_1, cropCycleId: CYCLE_1, templateId: TEMPLATE_ID,
+            referenceDate: null, state: 'Active', adoptedAtUtc: '2026-10-17T00:00:00Z',
+        });
+        mount([crop([plot({ id: PLOT_1, schedule: { ...plot().schedule, plotId: PLOT_1 } })])]);
+        fireEvent.click(await screen.findByTestId('open-editor'));
+        await waitFor(() => expect(screen.getByTestId(`editor-schedule-${TEMPLATE_ID}`)).toHaveAttribute('aria-pressed', 'true'), { timeout: 10000 });
+        fireEvent.click(screen.getByTestId('editor-save'));
+
+        await waitFor(() => expect(screen.getByTestId('schedule-page')).toHaveAttribute('data-view', 'HOME'), { timeout: 10000 });
+        await new Promise(resolve => setTimeout(resolve, 400));
+        expect(await queued()).toHaveLength(0);
+    });
+
     it('a plot with no crop season on the server: nothing is queued and the page says why; the choice still shows', async () => {
         await seedSeasons([[PLOT_1, CYCLE_1]]); // plot 2 has no season
         mount(twoPlots());

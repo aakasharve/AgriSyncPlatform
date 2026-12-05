@@ -20,6 +20,7 @@ import DayCard, { type BlockStatus, type DayCardProps, type DayCardWords } from 
 import { addDays, dayDateLabel, shownScheduleDay } from '../schedulePage/scheduleDates';
 import { SC, mrNum } from '../schedulePage/scheduleCopy';
 import { PART_LABEL, type CellStatus, type DayCell, type ScheduleDay, type ScheduleModel } from '../schedulePage/scheduleModel';
+import { weatherOfRecordDay } from '../../../core/domain/services/recordWeather';
 
 interface SchedulerTimelineProps {
     model: ScheduleModel;
@@ -44,13 +45,13 @@ const note = (cell: DayCell): string | undefined =>
     cell.items.length > 0 ? cell.items.map(i => i.detail ?? i.title).join(', ') : cell.status === 'extra' ? SC.extraWord : undefined;
 
 function weatherOf(day: ScheduleDay): DayCardProps['weatherContext'] {
-    const log = day.logs.find(l => l.weatherStamp || l.weatherSnapshot?.current);
-    if (!log) return undefined;
-    if (log.weatherStamp) {
-        const ws = log.weatherStamp;
-        return { tempC: ws.tempC, conditionText: ws.conditionText, iconCode: ws.iconCode, humidity: ws.humidity, windKph: ws.windKph, cloudCover: ws.cloudCoverPct, isSevere: ws.precipMm > 15 || ws.windKph > 40 };
+    // G8 (plr-d10-s4p-5dec): only a reading observed on the record's own day is that day's weather.
+    const stamp = day.logs.map(l => weatherOfRecordDay(l.weatherStamp, l.date)).find(Boolean);
+    if (stamp) {
+        return { tempC: stamp.tempC, conditionText: stamp.conditionText, iconCode: stamp.iconCode, humidity: stamp.humidity, windKph: stamp.windKph, cloudCover: stamp.cloudCoverPct, isSevere: stamp.precipMm > 15 || stamp.windKph > 40 };
     }
-    const ws = log.weatherSnapshot!.current;
+    const ws = day.logs.find(l => l.weatherSnapshot?.current)?.weatherSnapshot?.current;
+    if (!ws) return undefined;
     return { tempC: ws.tempC, conditionText: ws.conditionText, iconCode: ws.iconCode, humidity: ws.humidity, windKph: ws.windKph, cloudCover: 0, isSevere: ws.precipMm > 15 || ws.windKph > 40 };
 }
 
