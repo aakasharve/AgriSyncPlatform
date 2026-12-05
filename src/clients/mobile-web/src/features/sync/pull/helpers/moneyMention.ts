@@ -20,7 +20,7 @@ export const MONEY_KEYS: ReadonlySet<string> = new Set([
 /** His words inside a record (the server's `LogContentDocument.WordKeys`). */
 export const WORD_KEYS: ReadonlySet<string> = new Set([
     'fullTranscript', 'sourceText', 'spokenText', 'notes', 'note', 'impact', 'dueHint', 'rawText', 'description',
-    'systemInterpretation',
+    'systemInterpretation', 'placeWords', 'assigneeWords',
 ]);
 
 /** The parts of a log that carry what was said and stated (buckets, crews, the disturbance, the transcript). */

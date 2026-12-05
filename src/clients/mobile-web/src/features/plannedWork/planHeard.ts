@@ -18,7 +18,8 @@ export const planRowMark = (filled: boolean, heard: boolean): PlanRowMark => (he
 /** What a spoken cue filled under "कधी?". */
 export interface FilledDay { plannedDate?: string; looseWhen?: PlannedWorkLooseWhenName }
 
-const wordsOf = (text: string): string[] => text
+/** Text as whole words: lower case, plain digits, every punctuation a break. */
+export const wordsOf = (text: string): string[] => text
     .toLowerCase()
     .replace(/[०-९]/g, ch => String(ch.charCodeAt(0) - 0x0966))
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')

@@ -12,6 +12,9 @@
  * Fix pass (review B006): an ALLOW-LIST per bucket — only the fields the model needs to copy reach the parse. No ids of
  * any kind (row ids, assigneeId, sourceObservationId, observation links, gradeId, weather links), no vendor or vendor
  * phone, no recommendedBy, no worker names or wages. A field not listed here never leaves the phone with a correction.
+ * G33: a planned item also sends what he said of it (placeWords, assigneeWords, which may be a person's name as he said
+ * it, and headcount), so that a change about something else does not drop them. Whether an old value still stands is the
+ * server's judgement; the phone puts none back by itself.
  * Labour is shaped for the merge's identity rule (review B001): what tells the engagements apart (type, engagement,
  * group) and the numbers a labour correction can change.
  */
@@ -32,7 +35,7 @@ const ALLOWED: Readonly<Record<string, Fields>> = {
     machinery: ['type', 'ownership', 'hoursUsed', 'rentalCost', 'fuelCost', 'fuelType', 'fuelQuantity', 'implement', 'nozzlesActive', 'operationPerformed', 'notes'],
     activityExpenses: ['reason', 'category', 'totalAmount', 'items', 'notes'],
     observations: ['noteType', 'textRaw', 'severity'],
-    plannedTasks: ['title', 'dueHint', 'category'],
+    plannedTasks: ['title', 'dueHint', 'category', 'placeWords', 'assigneeWords', 'headcount'],
 };
 
 /** Inside a list field, the same rule: the mixed products of a spray, the items of an expense. */

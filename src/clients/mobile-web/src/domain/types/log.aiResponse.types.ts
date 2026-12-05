@@ -14,6 +14,7 @@ import type {
 } from './log.types';
 import type { LabourEvent } from './log.labour.types';
 import type { ObservationNote } from './observation.types';
+import type { PlanHeard } from '../ai/contracts/PlanHeard';
 
 // =============================================================================
 // QUESTIONS FOR USER (AI clarification requests)
@@ -70,7 +71,8 @@ export interface AgriLogResponse {
     machinery: MachineryEvent[];
     activityExpenses: ActivityExpenseEvent[];
     observations?: ObservationNoteDraft[];
-    plannedTasks?: Array<{
+    // G33: each planned item may carry what he said of its place, its person and how many (`PlanHeard`). Absent = not heard.
+    plannedTasks?: Array<PlanHeard & {
         title: string;
         dueHint?: string | null;
         category: 'maintenance' | 'procurement' | 'coordination' | 'general';

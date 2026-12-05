@@ -10,6 +10,7 @@ import type { ObservationNoteDraft, ScoreContext } from '../../domain/types/log.
 import { getDateKey } from './services/DateKeyService';
 import { resolveDueDate } from './dueDateResolver';
 import { plannedTaskTagsOf, reminderTasksOf } from './helpers/plannedTaskTags';
+import { readPlanHeard } from '../../domain/ai/contracts/PlanHeard';
 import { isCompletedIrrigationEvent } from './services/IrrigationCompletionService';
 // import { AgriLogResponse } from '../../domain/ai/contracts/AgriLogResponseSchema'; // REMOVED
 import { LogProvenance } from '../../domain/ai/LogProvenance';
@@ -397,7 +398,8 @@ export class LogFactory {
             sourceType: 'ai_extracted',
             plotId: FARM_GLOBAL_ID,
             cropId: FARM_GLOBAL_ID,
-            ...plannedTaskTagsOf(pt) // audit 29 Nov L4a: a tagged item keeps its tag, and is no reminder
+            ...plannedTaskTagsOf(pt), // audit 29 Nov L4a: a tagged item keeps its tag, and is no reminder
+            ...readPlanHeard(pt) // G33: the place words, person words and headcount he said; no plot or person is set from them
         })) || [];
 
         const mirroredObservations: ObservationNote[] = [

@@ -20,8 +20,14 @@
  * no audio of its own and sends no voice reference (R15).
  *
  * spec: plr-d10-schedule-approved-spec-2026-11-23 + its approved drawing - once he has spoken, कुठे / कधी / कोणाला carry the card's
- * marks (`planHeard.ts`). The speech fills only the work and the day, so only the day can ever read "ऐकलं" here: the form reads no
- * place and no person from his words (CTX-1; the parse is asked with no place), and never marks what it did not read.
+ * marks (`planHeard.ts`).
+ *
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (G33, phone half) - the parse also sends his own words for the place and the person,
+ * and a number of people he said (the server keeps each only when his words held it). A plot or a person is chosen only when exactly one
+ * fits (`planHeardMatch.ts`, CTX-1); otherwise his words stand on the row and he chooses. "संपूर्ण शेत" said plainly chooses the
+ * selector's own whole-farm card, where the selector offers one; speech owns only what it put there itself (`planPlace.ts`). "किती
+ * माणसं" is drawn only when a number was heard, and is never counted from names. The place and person WORDS are shown here only: the
+ * saved task has no field for them.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -36,16 +42,18 @@ import { PlannedWorkCommands, type CreatePlannedWorkInput } from '../data/planne
 import { understandPlanSpeech, type PlanSpeechResult } from '../data/planVoice';
 import { pickForDate, toIso, whenFields, type WhenPick } from '../planDates';
 import { daySaid, planRowMark, type FilledDay, type PlanRowMark } from '../planHeard';
+import { matchAssigneeWords, matchPlaceWords, saysWholeFarm } from '../planHeardMatch';
+import { NO_PLACE, WHOLE_FARM, isChosen, placeAfterSpeech, placeIdOf, type NamedPlace, type PlanPlace } from '../planPlace';
+import { useOptionalFarmContext } from '../../../core/session/FarmContext';
+import { plotsOnlyOnFarm, useStoredAccessScopes } from '../../../core/session/storedFarmScope';
 import { plannedWorkWords } from '../plannedWorkWords';
 import { fontFor } from './PlanCard';
-import { PlanAssigneeChips, type AssigneeChoice } from './PlanAssigneeChips';
+import { PlanAssigneeChips, sameChoice, type AssigneeChoice } from './PlanAssigneeChips';
 import { PlanChip, PlanQuestion, PlanRow } from './PlanChip';
+import { PlanCountRow, PlanSaidLine } from './PlanHeardRows';
 import { PlanMic } from './PlanMic';
 import { ScheduleAdviceCard } from './ScheduleAdviceCard';
 import { nothingHeardLine } from '../../voice/components/recorder/recorderWords';
-
-/** The selector's own two steps (controlled here, so the form can keep the plot step open). */
-type PlaceStep = 'crop' | 'plot';
 
 /** The server's role name of the seat the crew fields are for (display only; the server decides). */
 const CREW_ROLE = 'Mukadam';
@@ -94,15 +102,40 @@ export interface PlanFormProps {
 
 type VoiceState = 'idle' | 'working' | 'offline' | 'failed' | 'nothingHeard';
 
+/** The last recording that was understood: what the rows quote and mark. */
+interface Spoken {
+    /** His words as the parse heard them ('' = none). */
+    said: string;
+    /** The day those words held (null = none). */
+    day: FilledDay | null;
+    /** His words for the place, and the one plot or whole farm they name (id null = neither). Null = no place words came. */
+    place: { words: string; id: string | null } | null;
+    /** A planned item was read from his words and held no place, so the drawing's "जागा सांगितली नाही" is true. */
+    placeNotSaid: boolean;
+    person: { words: string; choice: AssigneeChoice } | null;
+    /** The number of people this recording held (null = none). */
+    count: number | null;
+    /** Whether the "किती माणसं" row is drawn: a number was heard, or he has since typed over one. */
+    countRow: boolean;
+}
+
+/** After a recording with nothing in it, no line about an earlier one stays on the screen; what that one filled keeps its mark. */
+const unquoted = (s: Spoken): Spoken => ({ ...s, said: '', placeNotSaid: false, place: s.place && { ...s.place, words: '' }, person: s.person && { ...s.person, words: '' } });
+
 export const PlanForm: React.FC<PlanFormProps> = ({
     farmId, userId, language, crops, farmerProfile, mayAssign, assignees, assigneesFromCache, today, understand, onSaved, onPlaceChanged, saveHeld = false, mayAdvise = false,
 }) => {
     const words = plannedWorkWords(language);
     const font = fontFor(language);
     const [work, setWork] = useState('');
-    const [cropIds, setCropIds] = useState<string[]>([]);
-    const [plotsByCrop, setPlotsByCrop] = useState<Record<string, string[]>>({});
-    const [placeStep, setPlaceStep] = useState<PlaceStep>('crop');
+    // The selector's selection and step, controlled here. The ref holds it as it is NOW, for the answer that arrives after he has tapped.
+    const [place, setPlace] = useState<PlanPlace>(NO_PLACE);
+    const placeNow = useRef<PlanPlace>(NO_PLACE);
+    const putPlace = useCallback((next: PlanPlace) => { placeNow.current = next; setPlace(next); }, []);
+    const { crops: cropIds, plots: plotsByCrop } = place;
+    // The selector offers "संपूर्ण शेत" to every seat but one limited to chosen plots (F03); speech may choose only what it offers.
+    const farmCtx = useOptionalFarmContext();
+    const farmOffered = !plotsOnlyOnFarm(useStoredAccessScopes(), farmCtx?.currentFarmId, farmCtx?.currentFarm);
     const [whenPick, setWhenPick] = useState<WhenPick>(null);
     const [dateText, setDateText] = useState('');
     const [assignee, setAssignee] = useState<AssigneeChoice>(null);
@@ -112,24 +145,33 @@ export const PlanForm: React.FC<PlanFormProps> = ({
     const [crewText, setCrewText] = useState('');
     const [headcount, setHeadcount] = useState('');
     const [voice, setVoice] = useState<VoiceState>('idle');
-    // The last speech that was understood: his words as the parse heard them, and the day those words held (null = none).
-    const [spoken, setSpoken] = useState<{ said: string; day: FilledDay | null } | null>(null);
+    const [spoken, setSpoken] = useState<Spoken | null>(null);
     const [saving, setSaving] = useState(false);
     const [failed, setFailed] = useState(false);
     const alive = useRef(true);
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+    // What on the form was put there by speech and not by his own tap or typing: a later recording takes that back unless it names it
+    // again. For the place it is the ONE plot (or the whole farm) speech put there, whatever he taps beside it.
+    const bySpeech = useRef<{ place: string | null; person: boolean; count: boolean }>({ place: null, person: false, count: false });
+    // The people this seat may hand work to, as they are when the answer comes (the list can arrive while he speaks).
+    const team = useRef<readonly PlannedWorkAssigneeDto[]>([]);
+    useEffect(() => { team.current = mayAssign ? assignees : []; }, [mayAssign, assignees]);
 
-    const whole = cropIds.includes('FARM_GLOBAL');
+    const whole = cropIds.includes(WHOLE_FARM);
     const plotIds = [...new Set(Object.values(plotsByCrop).flat())];
     const placeChosen = whole || plotIds.length > 0;
     // spec: plr-d10 lane SCH-GATE-b - the page in front of the form hears which place is chosen (keyed, so it hears a change only once).
     const placeKey = `${whole ? 'W' : 'P'}:${plotIds.join('|')}`;
     useEffect(() => { onPlaceChanged?.({ plotIds, whole }); }, [placeKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const when = whenFields(whenPick, dateText, today);
-    // "ऐकलं" only while the day on the form is still the day his words held; the place and the person are never read from speech.
+    // "ऐकलं" only while what is on the form is still what his words named: that day, that one plot (or the farm), that person, that number.
     const dayHeard = !!spoken?.day && !!when && spoken.day.plannedDate === when.plannedDate && spoken.day.looseWhen === when.looseWhen;
+    const placeHeard = spoken?.place?.id === WHOLE_FARM ? whole : !whole && plotIds.length === 1 && plotIds[0] === spoken?.place?.id;
+    const personHeard = sameChoice(assignee, spoken?.person?.choice ?? null);
+    const people = Number.parseInt(headcount, 10);
     const markOf = (filled: boolean, heard = false): PlanRowMark | null => (spoken ? planRowMark(filled, heard) : null);
     const markWords: Record<PlanRowMark, string> = { heard: words.markHeard, say: words.markSay, change: words.markChange };
+    const saidLine = (said: string, ask: string | null): string => `${words.heard}: “${said}”${ask ? ` · ${ask}` : ''}`;
     // spec: plr-d10 lane SCH-ADV - the question the advice card asks once the work, ONE plot and the day are there (the server reads one
     // plot's schedules; the whole farm or several plots ask nothing). Only the plain words and the day go to the server; the result never comes back here.
     const adviceWords = work.trim();
@@ -164,7 +206,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         if (!result.ok) {
             setVoice(result.reason);
             // Nothing was heard in THIS recording: an earlier one's quote must not stand beside that line (what it filled stays).
-            if (result.reason === 'nothingHeard') setSpoken(s => s && { ...s, said: '' });
+            if (result.reason === 'nothingHeard') setSpoken(s => s && unquoted(s));
             return;
         }
         setVoice('idle');
@@ -185,17 +227,40 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 if (fields && daySaid(said, result.speech.dueHint, fields)) day = fields;
             }
         }
-        setSpoken({ said, day });
-    }, [understand, crops, farmerProfile, today]);
+        // CTX-1: a plot or a person is chosen only when exactly one fits. What an earlier recording chose or filled is taken back
+        // unless this one names it too: nothing stands on this plan that was not heard in it or entered by his own hand.
+        const heard = result.speech.heard ?? {};
+        const earlier = bySpeech.current;
+        const named: NamedPlace | null = heard.placeWords
+            ? matchPlaceWords(heard.placeWords, crops) ?? (farmOffered && saysWholeFarm(heard.placeWords) ? 'farm' : null)
+            : null;
+        const after = placeAfterSpeech(placeNow.current, earlier.place, named);
+        putPlace(after.place);
+        const choice = heard.assigneeWords ? matchAssigneeWords(heard.assigneeWords, team.current, userId) : null;
+        if (choice || earlier.person) setAssignee(choice);
+        // A number longer than the server takes is not put in the box (it is never cut to fit).
+        const count = heard.headcount !== undefined && String(heard.headcount).length <= LIMITS.headcountDigits ? heard.headcount : null;
+        if (count !== null || earlier.count) setHeadcount(count === null ? '' : String(count));
+        bySpeech.current = { place: after.bySpeech, person: !!choice, count: count !== null };
+        setSpoken(before => ({
+            said, day, count,
+            countRow: count !== null || (!earlier.count && !!before?.countRow),
+            place: heard.placeWords ? { words: heard.placeWords, id: named ? placeIdOf(named) : null } : null,
+            // Not claimed when the server took the place off, or when no planned item was found (the box then holds his words themselves).
+            placeNotSaid: !heard.placeWords && !result.speech.placeNotKept && !!said && said !== result.speech.title,
+            person: heard.assigneeWords ? { words: heard.assigneeWords, choice } : null,
+        }));
+    }, [understand, crops, farmerProfile, today, userId, farmOffered, putPlace]);
     // The phone itself judged a recording silent: its card stands alone - no line or quote of an earlier one (what that filled stays).
-    const heardNothing = useCallback(() => { setVoice('idle'); setSpoken(s => s && { ...s, said: '' }); }, []);
+    const heardNothing = useCallback(() => { setVoice('idle'); setSpoken(s => s && unquoted(s)); }, []);
 
     const submit = async () => {
         if (!ready || when === null || assignee === null) return;
         setSaving(true);
         setFailed(false);
         const toPerson = assignee.kind === 'person' ? assignee.userId : assignee.kind === 'self' ? userId ?? undefined : undefined;
-        const count = Number.parseInt(headcount, 10);
+        // A number is sent only from a box he saw, and only with a person: the server keeps none for "फक्त आठवण".
+        const countSeen = crewFields || !!spoken?.countRow;
         const input: CreatePlannedWorkInput = {
             plannedWorkId: idGenerator.generate(),
             farmId,
@@ -205,7 +270,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
             ...when,
             assigneeUserId: toPerson,
             crewText: crewFields ? crewText.trim() || undefined : undefined,
-            expectedHeadcount: crewFields && Number.isFinite(count) && count > 0 ? count : undefined,
+            expectedHeadcount: countSeen && toPerson && people > 0 ? people : undefined,
             quantityText: qty.trim() || undefined,
             payMode: pay ?? undefined,
             note: note.trim() || undefined,
@@ -220,8 +285,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         }
         if (!alive.current) return;
         onSaved({ reminder, assignedTo: person?.displayName ?? null });
-        setWork(''); setCropIds([]); setPlotsByCrop({}); setPlaceStep('crop'); setWhenPick(null); setDateText(''); setAssignee(null);
+        setWork(''); putPlace(NO_PLACE); setWhenPick(null); setDateText(''); setAssignee(null);
         setQty(''); setPay(null); setNote(''); setCrewText(''); setHeadcount(''); setSpoken(null); setVoice('idle');
+        bySpeech.current = { place: null, person: false, count: false };
         setSaving(false);
     };
 
@@ -245,13 +311,19 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 </div>
             </div>
 
-            <PlanRow name="where" testId="plan-where" question={words.q2} mark={markOf(placeChosen)} markWords={markWords}>
+            <PlanRow name="where" testId="plan-where" question={words.q2} mark={markOf(placeChosen, placeHeard)} markWords={markWords}>
+                {spoken?.place?.words && <PlanSaidLine testId="plan-said-where">{saidLine(spoken.place.words, placeChosen ? null : words.chooseSaidPlot)}</PlanSaidLine>}
+                {spoken?.placeNotSaid && !placeChosen && <PlanSaidLine testId="plan-where-not-said">{words.placeNotSaid}</PlanSaidLine>}
                 {/* THE crop -> plot selector (rule CTX-1): the one the log flow uses, not a second picker. */}
                 <CropSelector
                     mode="log" layout="stepper" crops={crops}
                     selectedCrops={cropIds} selectedPlots={plotsByCrop}
-                    onSelectionChange={(newCrops, newPlots) => { setCropIds(newCrops); setPlotsByCrop(newPlots); }}
-                    stepper={{ step: placeStep, onStepChange: setPlaceStep, labels: STEPPER_LABELS }}
+                    onSelectionChange={(newCrops, newPlots) => {
+                        putPlace({ ...placeNow.current, crops: newCrops, plots: newPlots });
+                        // Taken off by his hand, speech's one is no longer speech's: if he puts it back, it is his.
+                        if (bySpeech.current.place && !isChosen(placeNow.current, bySpeech.current.place)) bySpeech.current.place = null;
+                    }}
+                    stepper={{ step: place.step, onStepChange: step => putPlace({ ...placeNow.current, step }), labels: STEPPER_LABELS }}
                 />
                 {!placeChosen && <p className="m-0 mt-1 text-[12px] font-semibold text-stone-600" data-testid="plan-where-hint">{words.noWhere}</p>}
             </PlanRow>
@@ -275,10 +347,16 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 </div>
             </PlanRow>
 
+            {spoken?.countRow && (
+                <PlanCountRow value={headcount} onChange={next => { bySpeech.current.count = false; setHeadcount(next); }} maxDigits={LIMITS.headcountDigits} language={language} words={words} markWords={markWords}
+                    mark={people > 0 ? planRowMark(true, people === spoken.count) : null} notKept={people > 0 && assignee?.kind === 'none'} />
+            )}
+
             <ScheduleAdviceCard ask={adviceAsk} language={language} />
 
-            <PlanRow name="who" question={words.q4} mark={markOf(assignee !== null)} markWords={markWords}>
-                <PlanAssigneeChips value={assignee} onChange={setAssignee} mayAssign={mayAssign} assignees={assignees}
+            <PlanRow name="who" question={words.q4} mark={markOf(assignee !== null, personHeard)} markWords={markWords}>
+                {spoken?.person?.words && <PlanSaidLine testId="plan-said-who">{saidLine(spoken.person.words, assignee ? null : words.chooseSaidPerson)}</PlanSaidLine>}
+                <PlanAssigneeChips value={assignee} onChange={next => { bySpeech.current.person = false; setAssignee(next); }} mayAssign={mayAssign} assignees={assignees}
                     myUserId={userId} language={language} fromCache={assigneesFromCache} />
             </PlanRow>
 
@@ -297,9 +375,14 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                         <label className="block text-[13px] font-extrabold text-stone-700" htmlFor="plan-crew">{words.crew}</label>
                         <input id="plan-crew" maxLength={LIMITS.crewText} value={crewText} onChange={e => setCrewText(e.target.value)} placeholder={words.crewPh} data-testid="plan-crew"
                             className="min-h-[48px] w-full rounded-2xl border-2 border-stone-300 bg-white px-3 text-[16px] font-bold text-stone-900 outline-none focus:border-[#1448E6]" />
-                        <label className="block text-[13px] font-extrabold text-stone-700" htmlFor="plan-headcount">{words.expectedHeadcount}</label>
-                        <input id="plan-headcount" inputMode="numeric" value={headcount} onChange={e => setHeadcount(e.target.value.replace(/[^0-9]/g, '').slice(0, LIMITS.headcountDigits))} data-testid="plan-headcount"
-                            className="min-h-[48px] w-full rounded-2xl border-2 border-stone-300 bg-white px-3 text-[16px] font-bold text-stone-900 outline-none focus:border-[#1448E6]" />
+                        {/* One box for the number: once a number was heard it is the "किती माणसं" row above. */}
+                        {!spoken?.countRow && (
+                            <>
+                                <label className="block text-[13px] font-extrabold text-stone-700" htmlFor="plan-headcount">{words.expectedHeadcount}</label>
+                                <input id="plan-headcount" inputMode="numeric" value={headcount} onChange={e => setHeadcount(e.target.value.replace(/[^0-9]/g, '').slice(0, LIMITS.headcountDigits))} data-testid="plan-headcount"
+                                    className="min-h-[48px] w-full rounded-2xl border-2 border-stone-300 bg-white px-3 text-[16px] font-bold text-stone-900 outline-none focus:border-[#1448E6]" />
+                            </>
+                        )}
                     </div>
                 )}
                 <label className="mb-1 block text-[13px] font-extrabold text-stone-700" htmlFor="plan-note">{words.note}</label>
