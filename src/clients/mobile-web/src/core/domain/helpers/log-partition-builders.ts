@@ -25,6 +25,7 @@ import { getPhaseAndDay } from '../../../shared/utils/timelineUtils';
 import { getDateKey } from '../services/DateKeyService';
 import { resolveDueDate } from '../dueDateResolver';
 import { plannedTaskTagsOf, reminderTasksOf } from './plannedTaskTags';
+import { readPlanHeard } from '../../../domain/ai/contracts/PlanHeard';
 import { LogProvenance } from '../../../domain/ai/LogProvenance';
 import { IdGenerator } from '../services/IdGenerator';
 import { VersionRegistry } from '../../contracts/VersionRegistry';
@@ -409,7 +410,9 @@ export function buildVoicePartitionLog(
             cropId: anchorCropId,
             // Audit 29 Nov, lane L4a: an item the server tagged (said as done / not in his words) keeps its tag on the saved log,
             // so the document still says it and neither the server nor this phone makes a reminder of it.
-            ...plannedTaskTagsOf(pt)
+            ...plannedTaskTagsOf(pt),
+            // G33: the place words, person words and headcount he said. The partition's own plot stays; none is read from the words.
+            ...readPlanHeard(pt)
         })) || [];
 
     const mirroredObservations: ObservationNote[] = [

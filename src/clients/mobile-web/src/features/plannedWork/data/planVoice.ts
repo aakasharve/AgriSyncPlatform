@@ -30,6 +30,7 @@ import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_NOT_KEPT_MESSAGE, OFFLINE_SAVED_ME
 import { mayKeepOffline } from '../../../core/speak/speakFlow';
 import { isNotAReminder } from '../../../core/domain/helpers/plannedTaskTags';
 import { isNothingHeardAnswer } from '../../../core/domain/helpers/nothingHeardAnswer';
+import { readPlanHeard, type PlanHeard } from '../../../domain/ai/contracts/PlanHeard';
 import { systemClock } from '../../../core/domain/services/Clock';
 import { markClipNotHeard } from '../../../infrastructure/voice/clipLogLink';
 
@@ -78,6 +79,13 @@ export interface PlanSpeech {
     words?: string;
     /** Slice 16: the timer he spoke, when the server was sure of one; absent otherwise. */
     spokenTimer?: SpokenTimer;
+    /**
+     * G33: what he SAID of the place, the person and how many (the server keeps each only when his own words held it), read from the
+     * same planned item as the title. Absent = none of the three was heard.
+     */
+    heard?: PlanHeard;
+    /** G33: the server took the item's place words off (`unsaidRemoved`), so the screen must not tell him that no place was said. */
+    placeNotKept?: boolean;
 }
 
 export type PlanSpeechResult =
@@ -90,7 +98,7 @@ export interface PlanVoiceDeps {
     profile: FarmerProfile;
 }
 
-/** The planning parse reads no place: it is asked with an empty scope; the form asks "कुठे" itself (CTX-1). */
+/** The planning parse is given no place (an empty scope): the form asks "कुठे" itself, and ties his place words to a plot only when one fits (CTX-1). */
 const NO_SCOPE: LogScope = { selectedCropIds: [], selectedPlotIds: [], mode: 'single', applyPolicy: 'broadcast' };
 
 let sharedParser: BackendAiClient | null = null;
@@ -142,9 +150,20 @@ export async function understandPlanSpeech(audio: AudioData, deps: PlanVoiceDeps
         const title = task?.title.trim() ?? words;
         if (!title) return { ok: false, reason: 'failed' };
         // Round 3 (review L1): the timer of the SAME item the title came from - never a tagged item's; with no titled item, the first untagged one.
-        const timerItem = task ?? result.data.plannedTasks?.find(t => !isNotAReminder(t));
-        const spokenTimer = readSpokenTimer((timerItem as Record<string, unknown> | undefined)?.spokenTimer);
-        return { ok: true, speech: { transcript: words || title, title, dueHint: task?.dueHint?.trim() || null, words, ...(spokenTimer ? { spokenTimer } : {}) } };
+        // G33: the place, the person and the headcount are that same item's too, never borrowed from another.
+        const ownItem = (task ?? result.data.plannedTasks?.find(t => !isNotAReminder(t))) as Record<string, unknown> | undefined;
+        const spokenTimer = readSpokenTimer(ownItem?.spokenTimer);
+        const heard = readPlanHeard(ownItem);
+        const placeNotKept = Array.isArray(ownItem?.unsaidRemoved) && ownItem.unsaidRemoved.includes('placeWords');
+        return {
+            ok: true,
+            speech: {
+                transcript: words || title, title, dueHint: task?.dueHint?.trim() || null, words,
+                ...(spokenTimer ? { spokenTimer } : {}),
+                ...(Object.keys(heard).length > 0 ? { heard } : {}),
+                ...(placeNotKept ? { placeNotKept } : {}),
+            },
+        };
     } catch {
         return { ok: false, reason: isOffline() ? 'offline' : 'failed' };
     }

@@ -36,7 +36,7 @@ export const PlanQuestion: React.FC<{ children: React.ReactNode; hint?: string }
  * or a blue "सांगा" on an amber row for what is still missing, or a blue "बदला" for what is filled but was not heard. No mark = as before.
  */
 export const PlanRow: React.FC<{
-    name: 'where' | 'when' | 'who';
+    name: 'where' | 'when' | 'who' | 'count';
     question: React.ReactNode;
     mark: PlanRowMark | null;
     markWords: Record<PlanRowMark, string>;

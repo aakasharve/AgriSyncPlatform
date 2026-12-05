@@ -15,6 +15,8 @@
  * one group here that a reader looks for on its own.
  */
 
+import type { PlanHeard } from '../ai/contracts/PlanHeard';
+
 // =============================================================================
 // OBSERVATIONS & NOTES (Facts - immutable)
 // =============================================================================
@@ -74,7 +76,11 @@ export interface ObservationNote {
 // PLANNED TASKS (Intent - mutable)
 // =============================================================================
 
-export interface PlannedTask {
+/**
+ * G33: `placeWords` / `assigneeWords` / `headcount` (`PlanHeard`) are what he SAID about a spoken plan, kept as the parse sent them.
+ * They are words and a count only: `plotId` and `assigneeId` are never set from them by the record.
+ */
+export interface PlannedTask extends PlanHeard {
     id: string;
     title: string;
     description?: string;

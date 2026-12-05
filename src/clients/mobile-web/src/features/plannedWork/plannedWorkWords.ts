@@ -172,6 +172,12 @@ export interface PlannedWorkWords {
     markHeard: string;
     markSay: string;
     markChange: string;
+    /** G33 - the spoken plan: the "how many people" row, and the lines of a place or a person that was said but not chosen. */
+    countRow: string;
+    countNotKept: string;
+    placeNotSaid: string;
+    chooseSaidPlot: string;
+    chooseSaidPerson: string;
     assigneeListOld: string;
     sendFailed: string;
     noWhere: string;
@@ -412,6 +418,11 @@ const mr: PlannedWorkWords = {
     markHeard: 'ऐकलं', // the approved drawing's
     markSay: 'सांगा', // the approved drawing's
     markChange: 'बदला', // the approved drawing's
+    countRow: 'किती माणसं', // the approved drawing's
+    countNotKept: 'फक्त आठवणीसोबत माणसांची संख्या जतन होत नाही.', // PROPOSED (Marathi)
+    placeNotSaid: 'जागा सांगितली नाही', // the approved drawing's
+    chooseSaidPlot: 'कोणता प्लॉट ते निवडा', // PROPOSED (Marathi)
+    chooseSaidPerson: 'कोणाला ते निवडा', // PROPOSED (Marathi)
     assigneeListOld: 'ही यादी नेट असताना घेतली होती.', // PROPOSED (Marathi)
     sendFailed: 'हे जतन करता आलं नाही. पुन्हा प्रयत्न करा.', // PROPOSED (Marathi)
     noWhere: 'प्लॉट निवडा किंवा संपूर्ण शेत', // PROPOSED (Marathi)
@@ -551,6 +562,11 @@ const en: PlannedWorkWords = {
     markHeard: 'Heard', // PROPOSED (English)
     markSay: 'Say it', // PROPOSED (English)
     markChange: 'Change', // PROPOSED (English)
+    countRow: 'How many people', // PROPOSED (English)
+    countNotKept: 'The number of people is not saved with a reminder only.', // PROPOSED (English)
+    placeNotSaid: 'Place not said', // PROPOSED (English)
+    chooseSaidPlot: 'Choose which plot', // PROPOSED (English)
+    chooseSaidPerson: 'Choose who', // PROPOSED (English)
     assigneeListOld: 'This list was taken when the net was on.', // PROPOSED (English)
     sendFailed: 'This could not be saved. Try again.', // PROPOSED (English)
     noWhere: 'Choose a plot or the whole farm', // PROPOSED (English)
