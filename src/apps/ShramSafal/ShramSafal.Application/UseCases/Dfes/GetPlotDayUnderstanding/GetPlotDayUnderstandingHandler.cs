@@ -85,10 +85,14 @@ public sealed class GetPlotDayUnderstandingHandler(
                 logs.Where(l => l.Scope == DailyLogScope.MultiPlot).Select(l => l.Id).ToList(), ct))
             .ToLookup(row => row.DailyLogId);
 
+        // G25 (D-204) - a record whose "which plot" is not answered is no plot's yet: it scores none and says nothing on any.
+        var undecided = await OpenPlaceRecords.AmongAsync(repository, logs, ct);
+
         var result = new List<PlotDayUnderstandingDto>(plots.Count);
         foreach (var plot in plots)
         {
-            var plotLogs = logs.Where(l => l.NamesPlot(plot.Id)).ToList(); // D-205: a record over several plots is each one's
+            // D-205: a record over several plots is each one's
+            var plotLogs = logs.Where(l => l.NamesPlot(plot.Id) && !undecided.Contains(l.Id)).ToList();
             if (plotLogs.Count == 0)
             {
                 result.Add(new PlotDayUnderstandingDto(plot.Id, null, [], null));

@@ -362,9 +362,13 @@ internal sealed class EditMoney(
         var made = new List<CostEntry>();
         Domain.Farms.Farm? moneyFarm = null;
         var notFollowed = staged.Steps.Where(s => s.Action == EditMoneyAction.NotFollowed).ToList();
-        foreach (var step in staged.Steps.Where(s => s.Action == EditMoneyAction.Create))
+        var toMake = staged.Steps.Where(s => s.Action == EditMoneyAction.Create).ToList();
+        // spec: plr-d10 register G25 (D-204) - judged on the version just saved: while "which plot" is not answered, new money
+        // names no plot and no season (P4, P7).
+        var placeOpen = toMake.Count > 0 && await OpenPlaceRecords.IsOpenAsync(repository, log, ct);
+        foreach (var step in toMake)
         {
-            var entry = await NewMoneyAsync(log, step, stamp, now, ct);
+            var entry = await NewMoneyAsync(log, placeOpen, step, stamp, now, ct);
             var created = Audit(stamp, "CostEntry", entry.Id, "Created", (Guid)log.FarmId, new
             {
                 entry.Id,
@@ -467,10 +471,11 @@ internal sealed class EditMoney(
         return char.ToLowerInvariant(name[0]) + name[1..];
     }
 
-    private async Task<CostEntry> NewMoneyAsync(DailyLog log, EditMoneyStep step, ContentAuditStamp stamp, DateTime now, CancellationToken ct)
+    private async Task<CostEntry> NewMoneyAsync(
+        DailyLog log, bool placeOpen, EditMoneyStep step, ContentAuditStamp stamp, DateTime now, CancellationToken ct)
     {
         var line = step.Line!;
-        var plot = RecordMoneyPlace.PlotOf(log);
+        var plot = placeOpen ? null : RecordMoneyPlace.PlotOf(log);
         var season = plot is { } onIt
             ? await RecordMoneyPlace.SeasonAsync(repository, (Guid)log.FarmId, onIt, log.LogDate, ct)
             : null;

@@ -65,6 +65,21 @@ public sealed class GetPlotDayUnderstandingHandlerTests
         both.Single(r => r.PlotId == PlotB).Understood.Should().NotContain(PlotUnderstandingWords.Understood("PRODUCT_ID")!);
     }
 
+    // spec: plr-d10 register G25 (D-204) - "which plot" not answered: the record is no plot's yet.
+    [Fact]
+    public async Task ARecordWhosePlotIsNotDecided_CountsForNoPlot()
+    {
+        var repo = Repo();
+        repo.AddLog(SprayLog(Day, PlotA), "{\"schema\":1,\"inputs\":[{\"id\":\"e1\",\"method\":\"Spray\",\"placeKind\":\"otherPlace\","
+            + "\"placeAnchor\":[\"" + PlotA + "\"],\"mix\":[{\"id\":\"m0\",\"productName\":\"" + FoundName + "\"}]}]}");
+
+        var a = (await Read(repo)).Single(r => r.PlotId == PlotA);
+
+        a.Score0To10.Should().BeNull("the plot picked on screen is only where the record is kept");
+        a.Understood.Should().BeEmpty();
+        a.NextHint.Should().BeNull();
+    }
+
     [Fact]
     public async Task FarmLevelLog_CountsForNoPlot()
     {

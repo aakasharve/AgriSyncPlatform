@@ -2,6 +2,7 @@
 using AgriSync.BuildingBlocks.Abstractions;
 using ShramSafal.Application.Ports;
 using ShramSafal.Domain.Inputs;
+using ShramSafal.Domain.Logs;
 using ShramSafal.Domain.Schedules;
 
 namespace ShramSafal.Application.Services;
@@ -11,11 +12,13 @@ namespace ShramSafal.Application.Services;
 /// (<c>ssf.input_use_facts</c> and <c>ssf.input_use_ingredients</c>). It READS what he said and never changes it (P7): the product words,
 /// the amount, how sure he was and the method stay in <c>application_input_items</c>. Each derived row records what it was derived with
 /// (the library version, the facts-file version, which schedule gave day zero and where that day zero came from, P8). A value that cannot
-/// be worked out is left blank, never guessed (P4): a product the library does not know has no ingredients, a plot with no main schedule
-/// has no day and no stage, a use dated before day zero has no day.
+/// be worked out is left blank, never guessed (P4): a product the library does not know has no ingredients, a plot with no single crop
+/// season on the use's day has no crop, a day no schedule or stated day 0 covers has no day and no stage, a use dated before day zero
+/// has no day.
 ///
 /// <para><b>Rebuildable (P10).</b> It reads only rows the server holds, so <see cref="RebuildFarmAsync"/> can recompute every use of a
-/// farm from its saved records at any time.</para>
+/// farm from its saved records at any time. Crop, day and stage are read for THE USE'S DAY (<see cref="PlotSeasonOnDay"/>, the rule
+/// of the per-plot rows), never for the plot's current season, so working an older use out again gives what it gave.</para>
 /// </summary>
 public interface IInputUseDerivation
 {
@@ -30,7 +33,7 @@ public interface IInputUseDerivation
 public sealed class InputUseDerivation(
     IInputUseStore store,
     IShramSafalRepository repository,
-    IPlotSeasonReader plotSeasons,
+    IPlotSeasonsByDate seasons,
     IIdGenerator ids,
     IClock clock) : IInputUseDerivation
 {
@@ -50,36 +53,39 @@ public sealed class InputUseDerivation(
 
         var farm = await repository.GetFarmByIdAsync(farmId, ct);
         var ownerUserId = farm?.OwnerUserId.Value ?? Guid.Empty;
-        var cache = new Dictionary<Guid, PlotSeason>();
+        // The farm's schedules, read once per call and only when a use has a season to ask about. A failed read throws: the facts
+        // that stand are never replaced by "unknown" because the library could not be read.
+        IPlotSeasonBook? book = null;
+        var onDays = new Dictionary<(Guid Plot, DateOnly Day), PlotDaySeason?>();
         var now = clock.UtcNow;
         var facts = new List<InputUseFact>(uses.Count);
         var ingredients = new List<InputUseIngredient>();
 
         foreach (var use in uses)
         {
-            var season = PlotSeason.None;
-            if (use.PlotId is { } plotId && ownerUserId != Guid.Empty)
+            PlotDaySeason? season = null;
+            if (use.PlotId is { } plotId && ownerUserId != Guid.Empty && !onDays.TryGetValue((plotId, use.UseDate), out season))
             {
-                if (!cache.TryGetValue(plotId, out var cached))
+                if (await PlotSeasonOnDay.CycleAsync(repository, farmId, plotId, use.UseDate, ct) is { } cycle)
                 {
-                    cached = await plotSeasons.ReadAsync(farmId, plotId, ownerUserId, ct);
-                    cache[plotId] = cached;
+                    book ??= await seasons.OpenAsync(farmId, ownerUserId, ct);
+                    season = PlotSeasonOnDay.Of(book, cycle, use.UseDate, out _);
                 }
 
-                season = cached;
+                onDays[(plotId, use.UseDate)] = season;
             }
 
             var product = LibraryProductOf(use);
             var factId = ids.New();
             var rows = product is null ? [] : IngredientsOf(farmId, factId, product, use);
-            int? day = season.DayZero is { } zero && use.UseDate >= zero ? use.UseDate.DayNumber - zero.DayNumber : null;
+            var day = season?.DayOn(use.UseDate);
             var groups = rows.Select(r => r.GroupCode).Where(g => !string.IsNullOrWhiteSpace(g)).Distinct(StringComparer.Ordinal).ToList();
 
             facts.Add(new InputUseFact(
                 factId, farmId, use.PlotId, use.OperationId, use.ItemId, use.UseDate, use.ProductName,
-                product?.Id, InputCatalog.Version, IngredientFactsReference.Version, season.Crop,
-                season.DayZero, season.DayZeroSource, season.TemplateId, day,
-                season.StageOn(use.UseDate), groups.Count == 0 ? null : string.Join("; ", groups), now));
+                product?.Id, InputCatalog.Version, IngredientFactsReference.Version, season?.CropName,
+                season?.DayZeroDate, season?.DayZeroSource, season?.ScheduleTemplateId, day,
+                day is null ? null : season!.StageName, groups.Count == 0 ? null : string.Join("; ", groups), now));
             ingredients.AddRange(rows);
         }
 

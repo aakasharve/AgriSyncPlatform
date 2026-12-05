@@ -333,6 +333,9 @@ public sealed class MoveDailyLogHandler(
 
         var wasShared = log.Scope == DailyLogScope.MultiPlot;
         log.MoveTo(scope, targetPlots, singlePlot, cropCycleId, targetDate, now);
+        // spec: plr-d10 register G25 (D-204) - a move back onto the plot the record was first kept on, with "which plot" never
+        // answered, reads "not decided" again (the phone's rule): what follows the record then names no plot.
+        var landedPlot = placeChanges && !await OpenPlaceRecords.IsOpenAsync(repository, log, ct) ? singlePlot : null;
         foreach (var row in workRows)
         {
             row.FollowEngagementToDay(targetDate);
@@ -345,7 +348,7 @@ public sealed class MoveDailyLogHandler(
         var retiredSplits = new List<object>(splitsLeftBehind.Count);
         foreach (var entry in money)
         {
-            var plot = placeChanges ? singlePlot : entry.PlotId;
+            var plot = placeChanges ? landedPlot : entry.PlotId;
             var day = dayChanges && entry.EntryDate == fromDay ? targetDate : entry.EntryDate;
             // spec: D-39 / P3, P7 - shares stated about the place the record leaves never stand again, even if the bill returns
             // to their sum (a record of several plots moves its plots without moving its money entry: asked first).
@@ -382,7 +385,7 @@ public sealed class MoveDailyLogHandler(
             : [];
         foreach (var observation in observations)
         {
-            observation.FollowRecordToPlot(singlePlot);
+            observation.FollowRecordToPlot(landedPlot);
         }
 
         var isCreator = command.ActorUserId == log.OperatorUserId.Value;

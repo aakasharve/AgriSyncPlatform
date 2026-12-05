@@ -61,13 +61,13 @@ internal sealed class SplitDoorWorld
         return (log, RecordMoney(log, amount));
     }
 
-    public CostEntry RecordMoney(DailyLog log, decimal amount)
+    public CostEntry RecordMoney(DailyLog log, decimal amount, string moreOfTheLine = "")
     {
         Repo.Logs.Add(log);
         var line = Guid.NewGuid().ToString("D");
         Repo.Contents.Add(ProductDay.ContentOf(
             log, "{\"schema\":1,\"inputs\":[{\"id\":\"" + line + "\",\"productName\":\"सल्फर\",\"cost\":"
-                + amount.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}]}"));
+                + amount.ToString(System.Globalization.CultureInfo.InvariantCulture) + moreOfTheLine + "}]}"));
         return Entry(MoneyEntryIdentity.ForRecordLine(log.Id, MoneyEntryIdentity.Input, line), amount);
     }
 
@@ -281,6 +281,15 @@ internal sealed class SplitDoorWorld
 
         Task<IReadOnlyList<DailyLogContent>> IShramSafalRepository.GetDailyLogContentVersionsAsync(Guid dailyLogId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<DailyLogContent>>(Contents.Where(c => c.DailyLogId == dailyLogId).ToList());
+
+        // As the real read: the newest version of each record asked for.
+        Task<IReadOnlyList<DailyLogContent>> IShramSafalRepository.GetCurrentDailyLogContentsAsync(
+            IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<DailyLogContent>>(Contents
+                .Where(c => dailyLogIds.Contains(c.DailyLogId))
+                .GroupBy(c => c.DailyLogId)
+                .Select(g => g.OrderByDescending(c => c.ContentVersion).First())
+                .ToList());
 
         public override Task AddAuditEventAsync(AuditEvent auditEvent, CancellationToken ct = default)
         {

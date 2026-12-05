@@ -45,7 +45,7 @@ public interface IPlotEntryDerivation
 /// <see cref="IPlotEntryDerivation"/> from what the server really holds about each plot, and nothing else (P4). Everything is read
 /// for THE RECORD'S DATE, never for "now":
 /// <list type="bullet">
-/// <item><b>Season and crop</b> - the ONE crop season of that plot covering the record's day (<see cref="RecordMoneyPlace"/>'s rule:
+/// <item><b>Season and crop</b> - the ONE crop season of that plot covering the record's day (<see cref="PlotSeasonOnDay"/>:
 /// none or two means unknown, never the newest and never another plot's).</item>
 /// <item><b>Day, schedule and stage</b> - from what that season's followings say about the record's day
 /// (<see cref="IPlotSeasonsByDate"/>, <see cref="ScheduleOnDay"/>). A later season, or leaving or completing a schedule later,
@@ -138,8 +138,12 @@ public sealed class PlotEntryDerivation(
         }
 
         var held = await repository.GetPlotEntriesForDailyLogsAsync([log.Id], ct);
+        // spec: plr-d10 register G25 (D-204) - while "which plot" is not answered the record is no plot's: no plot gets a day,
+        // a stage or a verdict from it. His answer or a move derives the rows then.
         IReadOnlyList<DailyLogPlotEntry> fresh =
-            log.Scope == DailyLogScope.MultiPlot ? await ReadPlotsAsync(log, held, once, aPersonSaved, ct) : [];
+            log.Scope == DailyLogScope.MultiPlot && !await OpenPlaceRecords.IsOpenAsync(repository, log, ct)
+                ? await ReadPlotsAsync(log, held, once, aPersonSaved, ct)
+                : [];
         if (held.Count == fresh.Count && fresh.All(row => held.Any(row.SaysTheSameAs)))
         {
             return;
@@ -165,15 +169,12 @@ public sealed class PlotEntryDerivation(
                 continue;
             }
 
-            var cycle = await RecordMoneyPlace.SeasonAsync(repository, farmId, plotId, log.LogDate, ct) is { } cycleId
-                ? await repository.GetCropCycleByIdAsync(cycleId, ct)
-                : null;
+            var cycle = await PlotSeasonOnDay.CycleAsync(repository, farmId, plotId, log.LogDate, ct);
             PlotDaySeason? season = null;
             List<PlotScheduleCheck>? checks = null;
             if (cycle is not null)
             {
-                var read = (await once.OfAsync(farmId, farm.OwnerUserId.Value, ct)).On(cycle, log.LogDate);
-                season = OnTheRecordsDay(log, cycle, read);
+                season = PlotSeasonOnDay.Of(await once.OfAsync(farmId, farm.OwnerUserId.Value, ct), cycle, log.LogDate, out var read);
                 var given = held
                     .FirstOrDefault(row => row.PlotId == plotId && row.CropCycleId == cycle.Id && row.IsFor(log))
                     ?.ScheduleChecks;
@@ -185,13 +186,6 @@ public sealed class PlotEntryDerivation(
 
         return rows;
     }
-
-    private static PlotDaySeason OnTheRecordsDay(DailyLog log, CropCycle cycle, PlotSeason read) =>
-        read.DayZero is { } dayZero
-            ? new PlotDaySeason(
-                cycle.Id, cycle.CropName, dayZero, read.DayZeroSource, read.TemplateId,
-                log.LogDate >= dayZero ? read.StageOn(log.LogDate) : null)
-            : new PlotDaySeason(cycle.Id, cycle.CropName, null, null, null, null);
 
     /// <summary>Every live line's verdict on this plot after a person saved the record: one already given stands, another is given now.</summary>
     private async Task<List<PlotScheduleCheck>> JudgedAsync(

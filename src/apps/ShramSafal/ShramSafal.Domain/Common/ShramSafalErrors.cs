@@ -430,6 +430,14 @@ public static class ShramSafalErrors
         "This money belongs to an entry that names particular plots, and a share was put on a plot that is not in the entry. "
         + "Nothing was changed.");
 
+    // spec: D-204 / D-205 (register G25) - while "which plot" is not answered, the plots of the record are only where it is
+    // kept, so no share of its money may be put on any plot. The bytes are the bytes, so the phone parks it (tail
+    // InvalidCommand) and the split is stated again after the plot is answered.
+    public static readonly Error SplitPlotNotDecided = Error.Validation(
+        "ShramSafal.SplitPlotNotDecided.InvalidCommand",
+        "This money belongs to an entry whose plot has not been answered. Answer which plot first, then split it. "
+        + "Nothing was changed.");
+
     // spec: D-39 / P3 - one bill, one split row. While its shares add up to what the bill says, another split is refused, never
     // answered as done (the same plots and amounts sent again are answered as they stand). The phone reads this exact code.
     public static readonly Error SplitAlreadyStands = Error.Conflict(

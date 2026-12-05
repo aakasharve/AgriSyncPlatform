@@ -366,6 +366,34 @@ public sealed class InputUseFactsRealPostgresTests(ITestOutputHelper output) : S
         (await ItemsOfAsync(log)).Single()["dose_amount"].Should().Be(250m, "what he said is never touched (P7)");
     }
 
+    // Test app register G42: a use keeps the season that covered ITS day. A rebuild after a new season has started neither gives the
+    // older use that new season's crop nor blanks its day.
+    [Fact]
+    public async Task Rebuild_AfterANewSeason_KeepsTheOlderUsesCropDayAndStage()
+    {
+        await AssertAppRoleIsNotVacuousAsync();
+        var usedOn = TodayIst().AddDays(-20);
+        var zero = usedOn.AddDays(-9);
+        var (plot, cycle) = await FollowingScheduleAsync(zero);
+        await ExecOnSuperuserAsync(
+            "UPDATE ssf.schedule_subscriptions SET adopted_at_utc = NOW() - INTERVAL '40 days' WHERE crop_cycle_id = @cycle", ("cycle", cycle));
+        var log = await SaveAsync("facts-season", plot, cycle, usedOn, Draft("Karate", 250, "ml"));
+        await ExecOnSuperuserAsync("""
+            UPDATE ssf.crop_cycles SET end_date = @end WHERE "Id" = @cycle;
+            INSERT INTO ssf.crop_cycles ("Id", farm_id, plot_id, crop_name, stage, start_date, created_at_utc, modified_at_utc)
+            VALUES (gen_random_uuid(), @farm, @plot, 'ऊस', 'Vegetative', @start, NOW(), NOW());
+            """, ("end", usedOn.AddDays(9)), ("cycle", cycle), ("farm", FarmA), ("plot", plot), ("start", usedOn.AddDays(10)));
+
+        using (var rebuild = await SendAsync(HttpMethod.Post, $"/shramsafal/farms/{FarmA}/input-use/rebuild", Owner))
+            rebuild.IsSuccessStatusCode.Should().BeTrue();
+
+        var fact = (await FactsOfAsync(log)).Should().ContainSingle().Subject;
+        fact["crop_name"].Should().Be("Grapes", "the season that covered the day he used it, not the plot's current one");
+        fact["day_zero_date"].Should().Be(zero);
+        fact["day_of_season"].Should().Be(9);
+        fact["stage_name"].Should().Be("Post Pruning");
+    }
+
     private async Task<long> FarmIngredientsAsync() =>
         (long)(await SuperRowsAsync("SELECT count(*) AS n FROM ssf.input_use_ingredients WHERE farm_id = @farm", ("farm", FarmA)))[0]["n"]!;
 

@@ -180,6 +180,12 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         // DerivedPlotScope / RoutineIsRepresentableForScope.
         var derivedPlotScope = DerivedPlotScope(log);
 
+        // spec: plr-d10 register G25 (D-204) - while "which plot" is not answered the log's plot is only where it is kept: no
+        // typed row names it and no routine is learned from it. The IDENTITY keeps derivedPlotScope, so a row written while open
+        // is superseded by the one written after he answers, and two records of one parse never merge into one identity.
+        var placeOpen = OpenPlace.IsOpen(log, root);
+        var statedPlot = placeOpen ? null : derivedPlotScope;
+
         // B002 (founder ruling 2026-08-31) — at the हजेरी door (`labourOnly`) every
         // branch below EXCEPT labour is skipped: the same utterance may have parsed a
         // spray or an irrigation, but the farmer confirmed only WHO came, so nothing
@@ -255,7 +261,7 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
                 var op = FarmOperation.Create(
                     id: opId,
                     farmId: log.FarmId,
-                    plotId: derivedPlotScope,
+                    plotId: statedPlot,
                     operationType: "application",
                     operationDate: log.LogDate,
                     sourceDailyLogId: log.Id,
@@ -673,7 +679,7 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         // MultiPlot log is skipped, deliberately and visibly; see
         // RoutineIsRepresentableForScope.
         // Lane L2 — a REVISION is the same day's water restated, not a second sample of his routine: it reinforces nothing.
-        if (!revision && irrigationRoutine is RoutineSeed seed && RoutineIsRepresentableForScope(log.Scope))
+        if (!revision && !placeOpen && irrigationRoutine is RoutineSeed seed && RoutineIsRepresentableForScope(log.Scope))
         {
             await UpsertRoutineAsync(
                 log.FarmId, derivedPlotScope, "irrigation", seed, ids, now, ct);

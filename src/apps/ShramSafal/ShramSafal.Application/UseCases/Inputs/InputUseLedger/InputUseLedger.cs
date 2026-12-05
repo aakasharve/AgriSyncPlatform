@@ -112,13 +112,15 @@ public sealed class GetInputUseLedgerHandler(IInputUseStore store, IShramSafalRe
         var logs = (await repository.GetDailyLogsForFarmByIdsAsync(new FarmId(farmId), ids, ct))
             .Where(l => (Guid)l.FarmId == farmId && l.Scope == DailyLogScope.MultiPlot)
             .ToDictionary(l => l.Id);
+        // G25 (D-204) - while "which plot" is not answered, the use is listed under none of the plots its record is kept on.
+        var undecided = await OpenPlaceRecords.AmongAsync(repository, logs.Values, ct);
         var held = (await repository.GetPlotEntriesForDailyLogsAsync(logs.Keys.ToList(), ct)).ToLookup(e => e.DailyLogId);
         var names = (await repository.GetPlotsByFarmIdAsync(farmId, ct))
             .Where(p => (Guid)p.FarmId == farmId)
             .ToDictionary(p => p.Id, p => p.Name);
         foreach (var row in shared)
         {
-            if (!logs.TryGetValue(row.Used.SourceDailyLogId!.Value, out var log))
+            if (!logs.TryGetValue(row.Used.SourceDailyLogId!.Value, out var log) || undecided.Contains(log.Id))
             {
                 continue;
             }

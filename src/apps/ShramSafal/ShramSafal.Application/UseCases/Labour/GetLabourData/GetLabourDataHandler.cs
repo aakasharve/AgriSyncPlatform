@@ -622,6 +622,11 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
             .GroupBy(a => a.DailyLogId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        // plr-d10 register G25 (D-204) - the records (of the queue and of today) whose "which plot" is not answered: the plot
+        // they are kept on is never named as where the work was.
+        var plotUndecided = await OpenPlaceRecords.AmongAsync(
+            repository, reviewLogs.Concat(farmLogs.Where(l => l.LogDate == farmLocalToday)), ct);
+
         // Plot NAMES, and only when some row in the queue actually names a plot
         // - a farm whose logs are all farm-wide has nothing to resolve and
         // should not pay for a query to learn that.
@@ -702,7 +707,7 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
                 // `PlotScope` is what keeps "the farmer said the whole farm" (a
                 // stated fact) distinguishable from "we cannot name the plot"
                 // (an absence) - the client renders the two differently.
-                var plotNames = l.PlotIds
+                var plotNames = (plotUndecided.Contains(l.Id) ? Enumerable.Empty<Guid>() : l.PlotIds)
                     .Select(id => plotNameById.GetValueOrDefault(id))
                     .Where(n => !string.IsNullOrWhiteSpace(n))
                     .ToList();
@@ -818,7 +823,7 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
         }
 
         var attendance = BuildAttendanceDraft(
-            farmLogs, allAssignments, plotNameById, farmLocalToday, todaysWorkRows);
+            farmLogs, allAssignments, plotNameById, farmLocalToday, todaysWorkRows, plotUndecided);
 
         var home = BuildLabourHome(allAssignments, todaysLogIdSet);
         if (moneyHiddenLogIds.Count > 0)
@@ -1565,7 +1570,9 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
         IReadOnlyList<LabourAssignment> allAssignments,
         IReadOnlyDictionary<Guid, string> plotNameById,
         DateOnly farmLocalToday,
-        IReadOnlyList<FieldOperatorWorkRow> todaysWorkRows)
+        IReadOnlyList<FieldOperatorWorkRow> todaysWorkRows,
+        // plr-d10 register G25 - the records whose "which plot" is not answered.
+        IReadOnlySet<Guid>? plotUndecided = null)
     {
         var todaysLogs = farmLogs.Where(l => l.LogDate == farmLocalToday).ToList();
         if (todaysLogs.Count == 0)
@@ -1594,7 +1601,8 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
         // is not one plot to name, and picking the first would put a plot on the
         // screen the farmer never singled out.
         var todaysPlotIds = todaysLogs.SelectMany(l => l.PlotIds).Distinct().ToList();
-        var plot = todaysPlotIds.Count == 1
+        // plr-d10 register G25 - nor when any of today's records has its place undecided: today does not yet speak with one.
+        var plot = todaysPlotIds.Count == 1 && !todaysLogs.Any(l => plotUndecided?.Contains(l.Id) == true)
             ? plotNameById.GetValueOrDefault(todaysPlotIds[0], string.Empty)
             : string.Empty;
 

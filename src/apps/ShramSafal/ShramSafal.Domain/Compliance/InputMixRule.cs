@@ -1,5 +1,6 @@
 // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT2, Task 3)
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ShramSafal.Domain.Dfes;
 using ShramSafal.Domain.Inputs;
 using ShramSafal.Domain.Logs;
@@ -28,9 +29,12 @@ namespace ShramSafal.Domain.Compliance;
 /// emitted again; a different record, a different version of the record, or a different pair is a new alert. A record that
 /// is revised so the mix is gone simply produces no evidence, and the pipeline auto-resolves the open signal.</para>
 ///
-/// <para><b>A record with no single plot</b> (multi-plot or farm-wide scope) cannot be a signal: the signal row needs a
-/// plot, and inventing one or fanning one alert across plots is what founder decision O-1 ruled out. Such a red mix is
-/// named by <see cref="RedMixesWithNoPlot"/> so the handler can say out loud what it could not represent.</para>
+/// <para><b>A record over several plots</b> (founder D-205; register G10) raises it on each of its plots, once each
+/// (<see cref="RecordWarningPlaces"/>): the same one record and the same one mix, no quantity read or divided. Each plot's
+/// alert has its own fingerprint (<c>...@plotId</c>), so पाहिलं on one plot takes nothing off another. A record whose plot
+/// is not decided raises none until he answers. <b>A whole-farm record</b> cannot be a signal: the row needs a plot, and
+/// inventing one is ruled out (O-1). Such a red mix is named by <see cref="RedMixesWithNoPlot"/> so the handler can say
+/// out loud what it could not represent.</para>
 /// </summary>
 public static class InputMixRule
 {
@@ -55,48 +59,60 @@ public static class InputMixRule
         var evidence = new List<ComplianceEvidence>();
         foreach (var red in RedMixes(input, rules))
         {
-            if (red.Log.PlotId is not { } plotId)
+            var (en, mr) = Describe(red.Result);
+            var (descriptionEn, descriptionMr) = RecordWarningPlaces.Words(red.Log, en, mr);
+            var shared = RecordWarningPlaces.IsShared(red.Log);
+            foreach (var (plotId, cropCycleId) in RecordWarningPlaces.Of(input, red.Log))
             {
-                continue;
-            }
-
-            if (acknowledged is not null && acknowledged.Contains(red.Fingerprint))
-            {
-                continue;
-            }
-
-            var (descriptionEn, descriptionMr) = Describe(red.Result);
-            evidence.Add(new ComplianceEvidence(
-                input.FarmId,
-                plotId,
-                red.Log.CropCycleId,
-                JsonSerializer.Serialize(new
+                var fingerprint = shared ? OnPlot(red.Fingerprint, plotId.ToString()) : red.Fingerprint;
+                if (acknowledged is not null && acknowledged.Contains(fingerprint))
                 {
-                    logId = red.Log.Id,
-                    contentVersion = red.Content.ContentVersion,
-                    ruleId = red.Result.RuleId,
-                    productIds = red.ProductIds,
-                    inputEventIds = red.InputEventIds,
-                }),
-                descriptionEn,
-                descriptionMr));
+                    continue;
+                }
+
+                evidence.Add(new ComplianceEvidence(
+                    input.FarmId, plotId, cropCycleId, PayloadOf(red, shared ? plotId : null), descriptionEn, descriptionMr));
+            }
         }
 
         return evidence;
     }
 
-    /// <summary>The records that hold a red mix but have no single plot, so no signal can be written for them.</summary>
+    /// <summary>The records that hold a red mix but name no plot at all (the whole farm), so no signal can be written for them.</summary>
     public static IReadOnlyList<Guid> RedMixesWithNoPlot(ComplianceEvaluationInput input, IReadOnlyList<MixRule> rules)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(rules);
 
         return RedMixes(input, rules)
-            .Where(r => r.Log.PlotId is null)
+            .Where(r => r.Log.PlotId is null && !RecordWarningPlaces.IsShared(r.Log))
             .Select(r => r.Log.Id)
             .Distinct()
             .ToList();
     }
+
+    /// <summary>The alert's evidence. A shared record's also says which of its plots THIS alert is on - and names no other.</summary>
+    private static string PayloadOf(Red red, Guid? sharedPlotId)
+    {
+        var payload = new JsonObject
+        {
+            ["logId"] = red.Log.Id,
+            ["contentVersion"] = red.Content.ContentVersion,
+            ["ruleId"] = red.Result.RuleId,
+            ["productIds"] = new JsonArray(red.ProductIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
+            ["inputEventIds"] = new JsonArray(red.InputEventIds.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
+        };
+        if (sharedPlotId is { } plot)
+        {
+            payload[SharedPlotKey] = plot;
+        }
+
+        return payload.ToJsonString();
+    }
+
+    private const string SharedPlotKey = "sharedPlotId";
+
+    private static string OnPlot(string fingerprint, string plotId) => $"{fingerprint}@{plotId}";
 
     /// <summary><c>logId:contentVersion:ruleId:productIds</c>, the products sorted and joined with commas.</summary>
     public static string Fingerprint(string logId, int contentVersion, string ruleId, IEnumerable<string> productIds) =>
@@ -124,7 +140,15 @@ public static class InputMixRule
             }
 
             var ids = products.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.String).Select(p => p.GetString()!).ToList();
-            return ids.Count == 0 ? null : Fingerprint(log.GetString()!, contentVersion, rule.GetString()!, ids);
+            if (ids.Count == 0)
+            {
+                return null;
+            }
+
+            var fingerprint = Fingerprint(log.GetString()!, contentVersion, rule.GetString()!, ids);
+            return root.TryGetProperty(SharedPlotKey, out var plot) && plot.ValueKind == JsonValueKind.String
+                ? OnPlot(fingerprint, plot.GetString()!)
+                : fingerprint;
         }
         catch (JsonException)
         {

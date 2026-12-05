@@ -1,6 +1,7 @@
 // spec: plr-d10-redesign-real-integration-2026-10-25 - lane REM-1 (founder D-79 "unfinished work from daily logs", D-78; R14; P3, P4, P11).
 using System.Text.Json;
 using ShramSafal.Application.Ports;
+using ShramSafal.Application.Services;
 using ShramSafal.Application.UseCases.Planning.PlannedWork;
 using ShramSafal.Domain.Logs;
 using ShramSafal.Domain.Planning;
@@ -60,7 +61,9 @@ public static class LogLeftovers
     {
         ArgumentNullException.ThrowIfNull(task);
         return IsLeftover(task.ExecutionStatus)
-            && await StageAsync(repository, log, PlannedWorkIds.ForLeftover(log.Id, task.Id), task.Id, task.ActivityType, nowUtc, caller, ct);
+            && await StageAsync(
+                repository, log, PlannedWorkIds.ForLeftover(log.Id, task.Id), task.Id, task.ActivityType,
+                await OpenPlaceRecords.IsOpenAsync(repository, log, ct), nowUtc, caller, ct);
     }
 
     /// <summary>
@@ -95,7 +98,9 @@ public static class LogLeftovers
                 continue;
             }
 
-            await StageAsync(repository, log, PlannedWorkIds.ForLeftover(log.Id, line.TaskId), line.TaskId, line.ActivityType, nowUtc, caller, ct);
+            await StageAsync(
+                repository, log, PlannedWorkIds.ForLeftover(log.Id, line.TaskId), line.TaskId, line.ActivityType,
+                OpenPlace.IsOpen(log, content), nowUtc, caller, ct);
         }
     }
 
@@ -126,7 +131,8 @@ public static class LogLeftovers
                 continue;
             }
 
-            await StageAsync(repository, log, PlannedWorkIds.ForLeftoverJobItem(log.Id, index), null, activity, nowUtc, caller, ct);
+            await StageAsync(
+                repository, log, PlannedWorkIds.ForLeftoverJobItem(log.Id, index), null, activity, placeOpen: false, nowUtc, caller, ct);
         }
     }
 
@@ -154,6 +160,8 @@ public static class LogLeftovers
         Guid id,
         Guid? logTaskId,
         string activity,
+        // spec: plr-d10 register G25 (D-204) - "which plot" not answered: the reminder names no plot and no source plot.
+        bool placeOpen,
         DateTime nowUtc,
         PlannedWorkCaller caller,
         CancellationToken ct)
@@ -178,7 +186,7 @@ public static class LogLeftovers
             title = title[..PlannedWork.MaxTitle].TrimEnd();
         }
 
-        var plots = log.PlotIds.Append(log.PlotId ?? Guid.Empty).Where(p => p != Guid.Empty).Distinct().ToList();
+        var plots = placeOpen ? [] : log.PlotIds.Append(log.PlotId ?? Guid.Empty).Where(p => p != Guid.Empty).Distinct().ToList();
         var scope = plots.Count switch
         {
             0 => PlannedWorkScope.Unspecified,
@@ -202,7 +210,7 @@ public static class LogLeftovers
                 nowUtc,
                 sourceDailyLogId: log.Id,
                 sourceLogTaskId: logTaskId,
-                sourcePlotId: log.PlotId);
+                sourcePlotId: placeOpen ? null : log.PlotId);
         }
         catch (ArgumentException)
         {

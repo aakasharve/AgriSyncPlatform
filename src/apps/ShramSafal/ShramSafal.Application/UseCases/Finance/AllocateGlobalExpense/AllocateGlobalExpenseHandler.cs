@@ -127,6 +127,15 @@ public sealed class AllocateGlobalExpenseHandler(
                 : Result.Failure<DayLedgerDto>(ShramSafalErrors.SplitAlreadyStands);
         }
 
+        // G25 (D-204) - the money of an entry whose "which plot" is not answered goes onto no plot: no kind of split, over one
+        // plot or several, and a split stored before is left as it is. Asked before anything about plots or amounts, so the one
+        // thing he is told is to answer the plot.
+        if (await SharedRecordMoney.OfAnUndecidedRecordAsync(
+                repository, costEntry, logger ?? NullLogger<AllocateGlobalExpenseHandler>.Instance, ct))
+        {
+            return Result.Failure<DayLedgerDto>(ShramSafalErrors.SplitPlotNotDecided);
+        }
+
         if (existing is not null && normalizedBasis != "custom")
         {
             return Result.Failure<DayLedgerDto>(ShramSafalErrors.SplitMustBeStated);

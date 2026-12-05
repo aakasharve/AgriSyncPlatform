@@ -177,8 +177,11 @@ public sealed class AddLogTaskHandler(
         // There is no schedule for "the whole farm", so for a plot-less log
         // there is no verdict to give and `Compliance` stays null. Absence
         // recorded as absence, never a manufactured outcome.
+        // spec: plr-d10 register G25 (D-204) - nor while "which plot" is not answered: the cycle is only that of the plot picked
+        // on screen, and no schedule step of it was done (P4).
+        var placeOpen = await Services.OpenPlaceRecords.IsOpenAsync(repository, log, ct);
         ComplianceResult? compliance = null;
-        if (cropCycle is not null && log.CropCycleId is { } complianceCycleId)
+        if (!placeOpen && cropCycle is not null && log.CropCycleId is { } complianceCycleId)
         {
             compliance = await complianceService.EvaluateAsync(
                 new ScheduleComplianceQuery(
@@ -287,9 +290,11 @@ public sealed class AddLogTaskHandler(
                     // Explicit, not inferred from two nulls: an auditor five
                     // years from now must be able to tell "no schedule matched"
                     // from "there was no schedule to match against".
-                    complianceNotEvaluatedReason = compliance is null
-                        ? $"parent daily log scope '{log.Scope}' has no crop cycle"
-                        : null
+                    complianceNotEvaluatedReason = compliance is not null
+                        ? null
+                        : placeOpen
+                            ? "the record's place is not decided"
+                            : $"parent daily log scope '{log.Scope}' has no crop cycle"
                 },
                 farmId: log.FarmId,
                 clientCommandId: command.ClientCommandId,

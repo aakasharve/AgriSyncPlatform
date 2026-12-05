@@ -24,4 +24,10 @@ public sealed record ComplianceEvaluationInput(
     //   MixRules.Shippable - the reviewed, sourced rules in the rule file, empty until the founder's agronomist ticks them
     //   (D-96). A test hands its own reviewed rule here; the verdict still counts only rules that are reviewed and sourced
     //   (MixVerdict.IsShippable), so an unreviewed rule placed here changes nothing.
-    IReadOnlyList<ShramSafal.Domain.Inputs.MixRule>? MixRulesInForce = null);
+    IReadOnlyList<ShramSafal.Domain.Inputs.MixRule>? MixRulesInForce = null,
+    // spec: plr-d10 test app register G10 and G25 - what a warning about one record needs to name its plots (RecordWarningPlaces).
+    //   SharedRecordSeasons: for a record over several plots, the ONE crop season of each of its plots covering its day; a plot
+    //   with none, or two, is simply absent (never guessed).
+    IReadOnlyDictionary<(Guid DailyLogId, Guid PlotId), Guid>? SharedRecordSeasons = null,
+    //   UndecidedPlaceLogIds: records whose "which plot" is not answered (OpenPlace): they raise nothing on any plot.
+    IReadOnlySet<Guid>? UndecidedPlaceLogIds = null);

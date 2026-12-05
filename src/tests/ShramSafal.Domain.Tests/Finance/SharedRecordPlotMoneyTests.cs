@@ -80,6 +80,24 @@ public sealed class SharedRecordPlotMoneyTests
         a.SharedUnsplitCosts.Should().Be(3000m, "beside it, not inside it");
     }
 
+    // spec: plr-d10 register G25 (D-204) - while "which plot" is not answered, the money is on neither anchor plot's page.
+    [Fact]
+    public async Task Money_of_a_record_whose_plots_are_not_decided_is_shown_on_none_of_them_and_stays_once_in_the_farm_total()
+    {
+        var repo = Repo();
+        repo.AddSharedSpray([PlotA, PlotB], 900m, marks: ",\"placeKind\":\"otherPlace\",\"placeAnchor\":[\"" + PlotA + "\",\"" + PlotB + "\"]");
+
+        foreach (var plot in new[] { PlotA, PlotB })
+        {
+            var summary = await PlotSummary(repo, plot);
+            summary.TotalCosts.Should().Be(0m);
+            summary.SharedUnsplitCosts.Should().Be(0m, "the record is not yet known to be about this plot");
+            summary.SharedUnsplit.Should().BeNull();
+        }
+
+        (await FarmSummary(repo)).GrandTotal.Should().Be(900m, "it is still the farm's money, counted once");
+    }
+
     [Fact]
     public async Task A_stated_split_ends_split_pending_and_the_farm_total_does_not_move()
     {
@@ -247,22 +265,23 @@ public sealed class SharedRecordPlotMoneyTests
         public List<RecordPlace> Places { get; } = [];
         public Dictionary<Guid, FarmAccess> Access { get; } = [];
 
-        public (DailyLog Log, CostEntry Entry) AddSharedSpray(IReadOnlyList<Guid> plots, decimal amount, Guid? maker = null)
+        public (DailyLog Log, CostEntry Entry) AddSharedSpray(
+            IReadOnlyList<Guid> plots, decimal amount, Guid? maker = null, string marks = "")
         {
             var log = DailyLog.CreateForMultiPlot(
                 Guid.NewGuid(), new FarmId(Farm), plots, new UserId(maker ?? Owner), Day, null, null, Now);
-            return (log, AddRecordWithMoney(log, amount));
+            return (log, AddRecordWithMoney(log, amount, marks));
         }
 
         // A record whose one priced input line made one money entry, under the id derived from the record and the line; the
         // entry has no plot, as the phone and the server store money of a record that is not one plot's.
-        public CostEntry AddRecordWithMoney(DailyLog log, decimal amount)
+        public CostEntry AddRecordWithMoney(DailyLog log, decimal amount, string marks = "")
         {
             Logs.Add(log);
             var line = Guid.NewGuid().ToString("D");
             Contents.Add(ProductDay.ContentOf(
                 log, "{\"schema\":1,\"inputs\":[{\"id\":\"" + line + "\",\"productName\":\"सल्फर\",\"cost\":"
-                    + amount.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}]}"));
+                    + amount.ToString(System.Globalization.CultureInfo.InvariantCulture) + marks + "}]}"));
             return Add(MoneyEntryIdentity.ForRecordLine(log.Id, MoneyEntryIdentity.Input, line), null, amount, log.OperatorUserId.Value);
         }
 
@@ -344,5 +363,13 @@ public sealed class SharedRecordPlotMoneyTests
 
         Task<IReadOnlyList<DailyLogContent>> IShramSafalRepository.GetDailyLogContentVersionsAsync(Guid dailyLogId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<DailyLogContent>>(Contents.Where(c => c.DailyLogId == dailyLogId).ToList());
+
+        Task<IReadOnlyList<DailyLogContent>> IShramSafalRepository.GetCurrentDailyLogContentsAsync(
+            IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<DailyLogContent>>(Contents
+                .Where(c => dailyLogIds.Contains(c.DailyLogId))
+                .GroupBy(c => c.DailyLogId)
+                .Select(versions => versions.OrderByDescending(c => c.ContentVersion).First())
+                .ToList());
     }
 }

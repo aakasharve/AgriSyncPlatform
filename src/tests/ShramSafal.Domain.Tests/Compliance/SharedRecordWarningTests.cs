@@ -1,0 +1,206 @@
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register G10 and G25; founder D-205, D-204; doctrine P4, P7) - a
+// warning about ONE record over several plots is raised on each of its plots, once each; a record whose plot is not decided
+// raises none
+using System.Text.Json;
+using AgriSync.BuildingBlocks.Abstractions;
+using AgriSync.SharedKernel.Contracts.Ids;
+using AgriSync.SharedKernel.Contracts.Roles;
+using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
+using ShramSafal.Application.UseCases.Compliance.EvaluateCompliance;
+using ShramSafal.Domain.Compliance;
+using ShramSafal.Domain.Crops;
+using ShramSafal.Domain.Inputs;
+using ShramSafal.Domain.Logs;
+using Xunit;
+
+namespace ShramSafal.Domain.Tests.Compliance;
+
+public sealed class SharedRecordWarningTests
+{
+    private static readonly FarmId Farm = new(Guid.Parse("d5000000-0000-4000-8000-000000000001"));
+    private static readonly UserId Speaker = new(Guid.Parse("d5000000-0000-4000-8000-000000000002"));
+    private static readonly UserId Owner = new(Guid.Parse("d5000000-0000-4000-8000-000000000003"));
+    private static readonly Guid A = Guid.Parse("d5000000-0000-4000-8000-0000000000a1");
+    private static readonly Guid B = Guid.Parse("d5000000-0000-4000-8000-0000000000a2");
+    private static readonly DateTime Now = new(2026, 11, 8, 6, 30, 0, DateTimeKind.Utc);
+    private static readonly DateOnly Today = new(2026, 11, 8);
+
+    private static readonly LocalizedText Why = new("कॅल्शियम आणि फॉस्फेट एकत्र टाकल्यावर साका बनतो", "calcium and phosphate form a precipitate");
+
+    private static readonly MixRule Reviewed = new(
+        "T-R1", "never", new RuleSelector("calcium-source", null), new RuleSelector("phosphate-source", null),
+        Why, Why, new LocalizedText("वेगळं द्या", "give them separately"),
+        [new RuleSource("UF/IFAS EDIS HS1202 (test)", "UF/IFAS", "https://example.org/edis", "2026-11-06")],
+        "test-fixture", "2026-11-06", [MixVerdict.Fertigation, MixVerdict.Spray]);
+
+    private const string WrongMix = """{"schema":1,"inputs":[{"id":"e1","method":"Drip","mix":[{"id":"m0","productName":"calcium nitrate"},{"id":"m1","productName":"19:19:19","npkGrade":"19:19:19"}]}]}""";
+
+    [Fact]
+    public async Task A_wrong_mix_on_a_record_over_two_plots_is_raised_on_each_once_with_that_plots_season()
+    {
+        var farm = new World();
+        var seasonA = farm.Season(A, Today.AddDays(-20));
+        var log = farm.Shared(Today, WrongMix);
+
+        var first = await farm.EvaluateAsync();
+        var again = await farm.EvaluateAsync();
+
+        first.Opened.Should().Be(2);
+        again.Opened.Should().Be(0, "evaluating again never raises it a second time");
+        again.Refreshed.Should().Be(2);
+        farm.Signals.All.Should().HaveCount(2);
+        var onA = farm.Signals.All.Single(s => s.PlotId == A);
+        var onB = farm.Signals.All.Single(s => s.PlotId == B);
+        onA.CropCycleId.Should().Be(seasonA.Id, "the one season of that plot covering the record's day");
+        onB.CropCycleId.Should().BeNull("no season of plot B covered the day: unknown, never another plot's");
+        foreach (var (signal, other) in new[] { (onA, B), (onB, A) })
+        {
+            using var payload = JsonDocument.Parse(signal.PayloadJson);
+            payload.RootElement.GetProperty("logId").GetGuid().Should().Be(log.Id, "both name the ONE record");
+            payload.RootElement.GetProperty("sharedPlotId").GetGuid().Should().Be(signal.PlotId);
+            signal.PayloadJson.Should().NotContain(other.ToString(), "a plot's warning does not name the record's other plots");
+            signal.DescriptionEn.Should().Contain("This is one record covering several plots.");
+            signal.DescriptionMr.Should().Contain("ही अनेक प्लॉटची एकच नोंद आहे.");
+        }
+    }
+
+    [Fact]
+    public async Task Pahila_on_one_plot_does_not_take_the_warning_off_the_other()
+    {
+        var farm = new World();
+        farm.Shared(Today, WrongMix);
+        await farm.EvaluateAsync();
+        var onA = farm.Signals.All.Single(s => s.PlotId == A);
+        onA.Acknowledge(Owner, Now.AddMinutes(5));
+
+        var next = await farm.EvaluateAsync();
+
+        next.Opened.Should().Be(0, "what he acknowledged on plot A does not come back");
+        next.AutoResolved.Should().Be(0, "the mix still stands on plot B");
+        farm.Signals.All.Single(s => s.PlotId == B).IsOpen.Should().BeTrue();
+        farm.Signals.All.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_one_plot_record_and_a_shared_one_on_the_same_plot_and_season_are_one_open_warning()
+    {
+        var farm = new World();
+        var seasonA = farm.Season(A, Today.AddDays(-20));
+        farm.Shared(Today.AddDays(-1), WrongMix);
+        farm.OnePlot(A, seasonA.Id, Today, WrongMix);
+
+        await farm.EvaluateAsync();
+
+        farm.Signals.All.Should().HaveCount(2, "one open warning per plot, rule and season");
+        farm.Signals.All.Select(s => s.PlotId).Should().BeEquivalentTo([A, B]);
+    }
+
+    [Fact]
+    public async Task An_old_dispute_on_a_record_over_two_plots_is_raised_on_each_once()
+    {
+        var farm = new World();
+        var log = farm.Shared(Today.AddDays(-5), document: null);
+        Dispute(log);
+
+        var first = await farm.EvaluateAsync();
+        var again = await farm.EvaluateAsync();
+
+        first.Opened.Should().Be(2);
+        again.Opened.Should().Be(0);
+        farm.Signals.All.Should().HaveCount(2);
+        farm.Signals.All.Should().OnlyContain(s => s.RuleCode == ComplianceRuleCode.UnresolvedDisputeAgeHigh);
+        farm.Signals.All.Select(s => s.PlotId).Should().BeEquivalentTo([A, B]);
+        farm.Signals.All.Should().OnlyContain(s => s.PayloadJson.Contains(log.Id.ToString()));
+        farm.Signals.All.Should().OnlyContain(s => s.DescriptionMr.Contains("ही अनेक प्लॉटची एकच नोंद आहे."));
+    }
+
+    [Fact]
+    public async Task A_record_whose_plot_is_not_decided_raises_nothing_until_he_answers()
+    {
+        var farm = new World();
+        var open = "{\"schema\":1,\"inputs\":[{\"id\":\"e1\",\"method\":\"Drip\",\"placeKind\":\"otherPlace\",\"placeAnchor\":[\"" + A
+            + "\"],\"mix\":[{\"id\":\"m0\",\"productName\":\"calcium nitrate\"},{\"id\":\"m1\",\"productName\":\"19:19:19\",\"npkGrade\":\"19:19:19\"}]}]}";
+        var log = farm.OnePlot(A, farm.Season(A, Today.AddDays(-20)).Id, Today.AddDays(-5), open);
+        Dispute(log);
+
+        (await farm.EvaluateAsync()).Opened.Should().Be(0, "the plot picked on screen is only where the record is kept");
+
+        farm.Revise(log, open.Replace("\"placeAnchor\"", "\"placeAnswered\":true,\"placeAnchor\""));
+        (await farm.EvaluateAsync()).Opened.Should().Be(2, "the wrong mix and the old dispute, on the plot he confirmed");
+        farm.Signals.All.Should().OnlyContain(s => s.PlotId == A);
+    }
+
+    [Fact]
+    public async Task A_disputed_record_whose_plots_are_not_decided_is_on_no_plot()
+    {
+        var farm = new World();
+        var log = farm.Shared(
+            Today.AddDays(-5),
+            "{\"schema\":1,\"cropActivities\":[{\"id\":\"a1\",\"placeKind\":\"unclear\",\"placeAnchor\":[\"" + A + "\",\"" + B + "\"]}]}");
+        Dispute(log);
+
+        (await farm.EvaluateAsync()).Opened.Should().Be(0);
+    }
+
+    private static void Dispute(DailyLog log)
+    {
+        log.Verify(Guid.NewGuid(), VerificationStatus.Confirmed, null, AppRole.Mukadam, Speaker, Now.AddDays(-5));
+        log.Verify(Guid.NewGuid(), VerificationStatus.Disputed, "wrong data", AppRole.PrimaryOwner, Owner, Now.AddDays(-4));
+    }
+
+    private sealed class World : IClock
+    {
+        private readonly InputMixEvaluationTests.EvalFake _repo = new();
+
+        public InputMixEvaluationTests.InMemorySignals Signals { get; } = new();
+
+        public DateTime UtcNow => Now;
+
+        public CropCycle Season(Guid plot, DateOnly start)
+        {
+            var cycle = CropCycle.Create(Guid.NewGuid(), Farm, plot, "द्राक्ष", "Vegetative", start, null, Now.AddDays(-30));
+            _repo.Cycles.Add(cycle);
+            return cycle;
+        }
+
+        public DailyLog Shared(DateOnly day, string? document) =>
+            Keep(DailyLog.CreateForMultiPlot(Guid.NewGuid(), Farm, [A, B], Speaker, day, null, null, Now.AddHours(-2)), document);
+
+        public DailyLog OnePlot(Guid plot, Guid cycle, DateOnly day, string? document) =>
+            Keep(DailyLog.Create(Guid.NewGuid(), Farm, plot, cycle, Speaker, day, null, null, Now.AddHours(-2)), document);
+
+        public void Revise(DailyLog log, string document)
+        {
+            var from = log.ContentVersion;
+            log.NoteContentChanged();
+            _repo.Put(log, DailyLogContent.Create(
+                Guid.NewGuid(), log, 1, document, DailyLogContent.OriginRevision, from, Speaker, Now.AddHours(-1), null, null));
+        }
+
+        public async Task<EvaluateComplianceResult> EvaluateAsync()
+        {
+            var handler = new EvaluateComplianceHandler(
+                _repo, Signals, new InputMixEvaluationTests.EmptyTestInstances(), this,
+                NullLogger<EvaluateComplianceHandler>.Instance, [Reviewed]);
+            var result = await handler.HandleAsync(new EvaluateComplianceCommand(Farm));
+            result.IsSuccess.Should().BeTrue();
+            return result.Value!;
+        }
+
+        private DailyLog Keep(DailyLog log, string? document)
+        {
+            if (document is null)
+            {
+                _repo.Add(log);
+            }
+            else
+            {
+                _repo.Put(log, DailyLogContent.Create(
+                    Guid.NewGuid(), log, 1, document, DailyLogContent.OriginCreate, null, Speaker, Now.AddHours(-1), null, null));
+            }
+
+            return log;
+        }
+    }
+}

@@ -410,10 +410,18 @@ public sealed class InputMixEvaluationTests
 
     // ── doubles ──────────────────────────────────────────────────────────────────────────
 
-    private sealed class EvalFake : FakeShramSafalRepository, IShramSafalRepository
+    internal sealed class EvalFake : FakeShramSafalRepository, IShramSafalRepository
     {
         private readonly Dictionary<Guid, DailyLog> logs = [];
         private readonly Dictionary<Guid, DailyLogContent> contents = [];
+
+        /// <summary>The farm's crop seasons, read per plot.</summary>
+        public List<ShramSafal.Domain.Crops.CropCycle> Cycles { get; } = [];
+
+        public override Task<List<ShramSafal.Domain.Crops.CropCycle>> GetCropCyclesByPlotIdAsync(Guid plotId, CancellationToken ct = default) =>
+            Task.FromResult(Cycles.Where(c => c.PlotId == plotId).ToList());
+
+        public void Add(DailyLog log) => logs[log.Id] = log;
 
         /// <summary>The newest content of a log is the one with the highest version: later Puts replace earlier ones.</summary>
         public void Put(DailyLog log, DailyLogContent content)
@@ -446,7 +454,7 @@ public sealed class InputMixEvaluationTests
         public override Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 
-    private sealed class InMemorySignals : IComplianceSignalRepository
+    internal sealed class InMemorySignals : IComplianceSignalRepository
     {
         public List<ComplianceSignal> All { get; } = [];
 
@@ -506,7 +514,7 @@ public sealed class InputMixEvaluationTests
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 
-    private sealed class EmptyTestInstances : ITestInstanceRepository
+    internal sealed class EmptyTestInstances : ITestInstanceRepository
     {
         public Task AddAsync(ShramSafal.Domain.Tests.TestInstance instance, CancellationToken ct = default) => throw new NotSupportedException();
         public Task AddRangeAsync(IEnumerable<ShramSafal.Domain.Tests.TestInstance> instances, CancellationToken ct = default) => throw new NotSupportedException();

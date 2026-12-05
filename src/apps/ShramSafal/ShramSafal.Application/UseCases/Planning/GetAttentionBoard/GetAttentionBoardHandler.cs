@@ -212,9 +212,12 @@ public sealed class GetAttentionBoardHandler(
                 var disputeCount = await repository.GetDisputedLogCountForPlotAsync(plot.Id, ct);
                 if (visibility.HiddenLogIds.Count > 0)
                 {
-                    var hiddenDisputes = (await repository.GetDailyLogsForFarmByIdsAsync(new FarmId(farmId), visibility.HiddenLogIds.ToList(), ct))
-                        .Count(l => l.NamesPlot(plot.Id) && l.CurrentVerificationStatus == VerificationStatus.Disputed);
-                    disputeCount = Math.Max(0, disputeCount - hiddenDisputes);
+                    var hiddenDisputed = (await repository.GetDailyLogsForFarmByIdsAsync(new FarmId(farmId), visibility.HiddenLogIds.ToList(), ct))
+                        .Where(l => l.NamesPlot(plot.Id) && l.CurrentVerificationStatus == VerificationStatus.Disputed)
+                        .ToList();
+                    // G25 (D-204) - the count above leaves out a record whose "which plot" is not answered; so does what is taken off.
+                    var undecided = await Services.OpenPlaceRecords.AmongAsync(repository, hiddenDisputed, ct);
+                    disputeCount = Math.Max(0, disputeCount - hiddenDisputed.Count(l => !undecided.Contains(l.Id)));
                 }
 
                 // CEI Phase 2 §4.5 — missing tests on this plot
@@ -263,11 +266,13 @@ public sealed class GetAttentionBoardHandler(
 
                 // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT2) - a wrong-mix alert whose evidence names a record kept
                 // from him (its audience, his plots) is not his to read, exactly as the pull and the compliance door already
-                // hold for every warning they send: no card, no id and no word of it reaches him. Asked of this rule's signals
-                // only, so every other warning's card is exactly as it was.
+                // hold for every warning they send: no card, no id and no word of it reaches him. Asked of the two rules whose
+                // evidence is a record (register G10: an old dispute too, now raised for records over several plots), so every
+                // other warning's card is exactly as it was.
                 var plotSignals = complianceSignals
                     .Where(s => s.PlotId == plot.Id)
-                    .Where(s => s.RuleCode != ComplianceRuleCode.InputMixNeverTogether || !visibility.MentionsHidden(s.PayloadJson))
+                    .Where(s => s.RuleCode is not (ComplianceRuleCode.InputMixNeverTogether or ComplianceRuleCode.UnresolvedDisputeAgeHigh)
+                                || !visibility.MentionsHidden(s.PayloadJson))
                     .ToList();
                 var openComplianceSignalCount = plotSignals.Count;
                 ComplianceSignal? highestSeveritySignal = plotSignals

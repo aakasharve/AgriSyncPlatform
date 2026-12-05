@@ -132,8 +132,11 @@ public static class LogContentStaging
         // LABOUR_PHASE2 P2.3 — compliance only when the log names a crop cycle; a plot-less log
         // records its tasks with no verdict (null = the evaluator never ran), exactly as
         // AddLogTaskHandler does.
+        // spec: plr-d10 register G25 (D-204) - nor while "which plot" is not answered: the cycle on the log is then only that
+        // of the plot picked on screen, and no schedule step of it was done (P4).
+        var placeOpen = OpenPlace.IsOpen(log, content);
         Domain.Crops.CropCycle? cycle = null;
-        if (complianceService is not null && log.CropCycleId is { } cycleId)
+        if (complianceService is not null && !placeOpen && log.CropCycleId is { } cycleId)
         {
             cycle = await repository.GetCropCycleByIdAsync(cycleId, ct);
         }
@@ -175,9 +178,11 @@ public static class LogContentStaging
                         complianceDeltaDays = compliance?.DeltaDays,
                         complianceNotEvaluatedReason = compliance is not null
                             ? null
-                            : cycle is null
-                                ? $"parent daily log scope '{log.Scope}' has no crop cycle"
-                                : "schedule compliance was not evaluated",
+                            : placeOpen
+                                ? "the record's place is not decided"
+                                : cycle is null
+                                    ? $"parent daily log scope '{log.Scope}' has no crop cycle"
+                                    : "schedule compliance was not evaluated",
                         writtenFrom = "content",
                         contentVersion = log.ContentVersion,
                         bucket = line.Bucket,

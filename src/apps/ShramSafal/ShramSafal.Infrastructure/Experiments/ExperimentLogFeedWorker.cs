@@ -280,6 +280,18 @@ public sealed class ExperimentLogFeedWorker(
     /// <summary>The live task lines (the type of a work skipped or put off is not a work done, so only its note goes) and the recording's own words.</summary>
     private static async Task<LogWords> ReadWordsAsync(ShramSafalDbContext db, DailyLog log, CancellationToken ct)
     {
+        // plr-d10 register G25 (D-204) - "which plot" not answered: nothing said in it is fed to the experiment of the plot it is
+        // kept on. No words = held back until the log changes (his answer or a move).
+        var current = await db.DailyLogContents.AsNoTracking()
+            .Where(c => c.DailyLogId == log.Id && c.FarmId == log.FarmId)
+            .OrderByDescending(c => c.ContentVersion)
+            .Select(c => c.DocumentJson)
+            .FirstOrDefaultAsync(ct);
+        if (OpenPlace.IsOpen(log, current))
+        {
+            return new LogWords([], [], null);
+        }
+
         var lines = log.LiveTasks.OrderBy(t => t.OccurredAtUtc).ThenBy(t => t.Id).ToList();
         var activities = lines
             .Where(t => t.ExecutionStatus is not (ExecutionStatus.Skipped or ExecutionStatus.Delayed))

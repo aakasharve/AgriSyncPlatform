@@ -12,6 +12,7 @@ using ShramSafal.Domain.Common;
 using ShramSafal.Domain.Dfes;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Domain.Inputs;
+using ShramSafal.Domain.Logs;
 
 namespace ShramSafal.Application.UseCases.Dfes.RecordQuestionEvent;
 
@@ -125,8 +126,8 @@ public sealed class RecordQuestionEventHandler(
         }
 
         // spec: plr-d10 lane PRV fix pass 1 (H2) — a question about a record kept from him is not his to answer.
-        if (cmd.DailyLogId is { } aboutLogId
-            && await repository.GetDailyLogByIdAsync(aboutLogId, ct) is { } aboutLog
+        var aboutLog = cmd.DailyLogId is { } aboutLogId ? await repository.GetDailyLogByIdAsync(aboutLogId, ct) : null;
+        if (aboutLog is not null
             && !await Services.RecordAudienceGate.MaySeeLogAsync(repository, aboutLog, cmd.CallerUserId, clock.UtcNow, ct))
         {
             return Result.Failure<Guid>(ShramSafalErrors.RecordAudienceClosed);
@@ -192,8 +193,16 @@ public sealed class RecordQuestionEventHandler(
         // Nothing is invented (doctrine P4): TextRaw is his transcript verbatim. Whether
         // it EARNS anything is not decided here — DfesLensExtractor asks ObservationAnchor,
         // and a filler answer earns zero extra and never anything less (decision 15).
+        // G25 (D-204) - while "which plot" of the record asked about is not answered, its plots are only where it is KEPT:
+        // neither the question's row nor the note made of his answer is written onto one of them.
+        var keptOnly = aboutLog is not null && (Guid)aboutLog.FarmId == cmd.FarmId
+            && await OpenPlaceRecords.IsOpenAsync(repository, aboutLog, ct)
+                ? aboutLog.PlotIds
+                : null;
+        var askedPlot = cmd.PlotId is { } named && keptOnly?.Contains(named) == true ? null : cmd.PlotId;
+
         var eventId = Guid.NewGuid();
-        var answerLink = await BuildAnswerObservationAsync(cmd, eventId, now, ct);
+        var answerLink = await BuildAnswerObservationAsync(cmd, askedPlot, keptOnly is not null, eventId, now, ct);
         var answerObservation = answerLink?.Observation;
         if (answerObservation is not null)
         {
@@ -201,7 +210,7 @@ public sealed class RecordQuestionEventHandler(
         }
 
         var entity = QuestionEvent.Create(
-            id: eventId, dailyLogId: cmd.DailyLogId, farmId: cmd.FarmId, plotId: cmd.PlotId,
+            id: eventId, dailyLogId: cmd.DailyLogId, farmId: cmd.FarmId, plotId: askedPlot,
             questionKey: cmd.QuestionKey, crop: cmd.Crop, expectedStage: cmd.ExpectedStage,
             actualStageApplicability: cmd.ActualStageApplicability, anchorDateType: cmd.AnchorDateType,
             triggerType: cmd.TriggerType, questionType: cmd.QuestionType, lens: cmd.Lens,
@@ -394,8 +403,10 @@ public sealed class RecordQuestionEventHandler(
             return Result.Failure<Guid>(spoken.Error);
         }
 
+        // G25 (D-204) - the record's plot only once "which plot" is answered (judged on the content just read, this farm's).
+        var plotOfAnswer = OpenPlace.IsOpen(log, content.DocumentJson) ? null : log.PlotId;
         var entity = QuestionEvent.Create(
-            id: Guid.NewGuid(), dailyLogId: log.Id, farmId: cmd.FarmId, plotId: log.PlotId,
+            id: Guid.NewGuid(), dailyLogId: log.Id, farmId: cmd.FarmId, plotId: plotOfAnswer,
             questionKey: storedKey, crop: cmd.Crop, expectedStage: cmd.ExpectedStage,
             actualStageApplicability: cmd.ActualStageApplicability, anchorDateType: cmd.AnchorDateType,
             triggerType: cmd.TriggerType, questionType: cmd.QuestionType, lens: cmd.Lens,
@@ -459,7 +470,8 @@ public sealed class RecordQuestionEventHandler(
     /// honestly become one.
     /// </summary>
     private async Task<AnswerLink?> BuildAnswerObservationAsync(
-        RecordQuestionEventCommand cmd, Guid questionEventId, DateTime now, CancellationToken ct)
+        RecordQuestionEventCommand cmd, Guid? askedPlot, bool plotNotDecided, Guid questionEventId, DateTime now,
+        CancellationToken ct)
     {
         // A skip or a bare acknowledgement is SILENCE, and silence never becomes an
         // observation (doctrine P4) — the same rule AnsweredGap.TryFrom already applies to
@@ -498,8 +510,8 @@ public sealed class RecordQuestionEventHandler(
         var observation = ObservationEvent.Create(
             id: Guid.NewGuid(),
             dailyLogId: log.Id,
-            // The question's own plot when it named one; otherwise the log's. Never invented.
-            plotId: cmd.PlotId ?? log.PlotId,
+            // The question's own plot when it named one; otherwise the log's, once that is decided. Never invented.
+            plotId: askedPlot ?? (plotNotDecided ? null : log.PlotId),
             // A noticing, not a tip: ObservationNoteType.Observation is what the extractor's
             // NoticingNoteTypes set recognises, and it is what an answer to Sathi actually is.
             noteType: ObservationNoteType.Observation,

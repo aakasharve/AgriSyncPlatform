@@ -56,6 +56,11 @@ public sealed class CompleteJobCardHandler(
         if (dailyLog.FarmId != jobCard.FarmId || dailyLog.PlotId != jobCard.PlotId)
             return Result.Failure<CompleteJobCardResult>(ShramSafalErrors.JobCardDailyLogMismatch);
 
+        // G25 (D-204) - while "which plot" is not answered, the record's plot is only where it is KEPT: it proves no work on
+        // the card's plot. Once answered (or moved), the same record is accepted.
+        if (await Services.OpenPlaceRecords.IsOpenAsync(repository, dailyLog, ct))
+            return Result.Failure<CompleteJobCardResult>(ShramSafalErrors.JobCardDailyLogMismatch);
+
         // 4. Assert at least one matching ActivityType.
         var jobActivityTypes = jobCard.LineItems
             .Select(li => li.ActivityType)

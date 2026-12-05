@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.SharedKernel.Contracts.Ids;
 using Microsoft.Extensions.Logging.Abstractions;
+using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases.Dfes.RecordQuestionEvent;
 using ShramSafal.Application.UseCases.Logs.CreateDailyLog;
 using ShramSafal.Domain.Dfes;
@@ -352,8 +355,14 @@ public sealed partial class RecordQuestionEventHandlerTests
 
     // Extends the shared FakeShramSafalRepository (all members throw); override only
     // the three the handler touches.
-    private sealed class CapturingRepo(bool memberOfFarm, DailyLog? log = null) : FakeShramSafalRepository
+    private sealed class CapturingRepo(bool memberOfFarm, DailyLog? log = null, string? document = null)
+        : FakeShramSafalRepository, IShramSafalRepository
     {
+        Task<IReadOnlyList<DailyLogContent>> IShramSafalRepository.GetCurrentDailyLogContentsAsync(
+            IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<DailyLogContent>>(
+                log is not null && document is not null && dailyLogIds.Contains(log.Id) ? [ProductDay.ContentOf(log, document)] : []);
+
         public QuestionEvent? Captured { get; private set; }
         public ObservationEvent? CapturedObservation { get; private set; }
         public bool SavedChanges { get; private set; }

@@ -89,7 +89,8 @@ public static class SpokenReminders
         IReadOnlyList<SpokenReminder> saidBefore = isRevision && previousContent is { } previous
             ? PlannedWorkProjection.Project(log.Id, log.LogDate, previous)
             : [];
-        await StageAsync(repository, log, found, saidBefore, spokenLog, isRevision, nowUtc, audit, ct);
+        // spec: plr-d10 register G25 (D-204) - "which plot" not answered: the record's plots are not places he said.
+        await StageAsync(repository, log, found, saidBefore, spokenLog, isRevision, OpenPlace.IsOpen(log, content), nowUtc, audit, ct);
     }
 
     /// <summary>
@@ -128,7 +129,7 @@ public static class SpokenReminders
 
         if (found.Count > 0)
         {
-            await StageAsync(repository, log, found, saidBefore: [], spokenLog: true, isRevision: false, nowUtc, audit, ct);
+            await StageAsync(repository, log, found, saidBefore: [], spokenLog: true, isRevision: false, placeOpen: false, nowUtc, audit, ct);
         }
     }
 
@@ -139,6 +140,7 @@ public static class SpokenReminders
         IReadOnlyList<SpokenReminder> saidBefore,
         bool spokenLog,
         bool isRevision,
+        bool placeOpen,
         DateTime nowUtc,
         ContentAuditStamp audit,
         CancellationToken ct)
@@ -203,7 +205,10 @@ public static class SpokenReminders
                 continue;
             }
 
-            var (scope, plotIds) = await PlaceAsync(repository, farmId, reminder, ownPlaces, sharedPlots, audit.ActorUserId, nowUtc, ct);
+            // Place not decided (D-204): no plot at all - not the record's, and not the id the phone put on the item from it.
+            var (scope, plotIds) = placeOpen
+                ? (PlannedWorkScope.Unspecified, (IReadOnlyList<Guid>)[])
+                : await PlaceAsync(repository, farmId, reminder, ownPlaces, sharedPlots, audit.ActorUserId, nowUtc, ct);
             var spoken = spokenLog || reminder.ItemSourceType == "ai_extracted";
 
             Domain.Planning.PlannedWork task;
@@ -221,7 +226,7 @@ public static class SpokenReminders
                     createdByUserId: audit.ActorUserId,
                     nowUtc,
                     sourceDailyLogId: log.Id,
-                    sourcePlotId: log.PlotId);
+                    sourcePlotId: placeOpen ? null : log.PlotId);
             }
             catch (ArgumentException)
             {
