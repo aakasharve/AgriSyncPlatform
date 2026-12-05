@@ -21,6 +21,7 @@ import React, { useMemo, useState } from 'react';
 import { BookOpen, FileCheck2, Info } from 'lucide-react';
 import { AppRoute } from '../types';
 import { financeSelectors } from '../features/finance/financeSelectors';
+import { useCorrectionsVersion } from '../features/finance/useCorrectionsVersion';
 import { MoneyCategory } from '../features/finance/finance.types';
 import { useFarmContext } from '../core/session/FarmContext';
 import { useOptionalLanguage } from '../i18n/LanguageContext';
@@ -54,9 +55,12 @@ const ReportsPage: React.FC<ReportsPageProps> = ({ currentRoute, onNavigate, onB
 
     const filters = useMemo(() => periodFilters(timeRange), [timeRange]);
 
+    // `corrections` is a re-read trigger: his own corrections changed (one refused, one sent - G-MONEY second review).
+    const corrections = useCorrectionsVersion();
     const events = useMemo(() => {
         return financeSelectors.getEffectiveMoneyEvents(filters);
-    }, [filters]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [filters, corrections]);
 
     const income = events.filter(e => e.type === 'Income').reduce((sum, e) => sum + e.effectiveAmount, 0);
     const expense = events.filter(e => e.type === 'Expense').reduce((sum, e) => sum + e.effectiveAmount, 0);

@@ -12,6 +12,7 @@
 import React from 'react';
 import type { CropProfile, DailyLog, FarmerProfile } from '../../../types';
 import { financeSelectors } from '../../../features/finance/financeSelectors';
+import { useCorrectionsVersion } from '../../../features/finance/useCorrectionsVersion';
 import { computeDayState } from '../../../shared/utils/dayState';
 import { getDateKey } from '../../domain/services/DateKeyService';
 
@@ -156,6 +157,8 @@ export function useAppRouterDerivations({
         return { filters: { cropId: undefined, plotId: undefined }, label: 'संपूर्ण शेत' };
     }, [crops, scopeCropIds, scopePlotIds]);
     const baseFinanceFilters = costScope.filters;
+    // spec: plr-d10 lane G-MONEY, second review - a correction of his that was refused (or sent) changes these at once.
+    const corrections = useCorrectionsVersion();
 
     const costSnapshot = React.useMemo(() => {
         const today = financeSelectors.getTotalCost({
@@ -164,8 +167,9 @@ export function useAppRouterDerivations({
             toDate: todayDateKey,
         });
         const cropSoFar = financeSelectors.getTotalCost(baseFinanceFilters);
+        // spec: plr-d10 lane G-MONEY - the same cache the totals above have just asked for (`getTotalCost` starts the read).
         const unverifiedToday = financeSelectors
-            .getBreakdown({
+            .peekBreakdown({
                 ...baseFinanceFilters,
                 fromDate: todayDateKey,
                 toDate: todayDateKey,
@@ -173,7 +177,7 @@ export function useAppRouterDerivations({
             .lines.filter(line => line.trustStatus === 'Unverified').length;
         return { today, cropSoFar, unverifiedToday, scopeLabel: costScope.label };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [baseFinanceFilters, costScope.label, todayDateKey, history.length]);
+    }, [baseFinanceFilters, costScope.label, todayDateKey, history.length, corrections]);
 
     const yesterdayCost = React.useMemo(
         () => financeSelectors.getTotalCost({
@@ -182,7 +186,7 @@ export function useAppRouterDerivations({
             toDate: yesterdayDate,
         }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [baseFinanceFilters, yesterdayDate, history.length],
+        [baseFinanceFilters, yesterdayDate, history.length, corrections],
     );
 
     const getLogContextSnapshot = (log: DailyLog) => {

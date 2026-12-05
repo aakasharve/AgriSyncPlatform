@@ -1,3 +1,4 @@
+import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { mutationQueue } from '../../../infrastructure/sync/MutationQueue';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
 
@@ -8,7 +9,7 @@ import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatal
  * property name falls outside its allow-list, so an extra key here is not a
  * tolerated hint — it is a refusal of the farmer's correction. The allow-list
  * is `{financeCorrectionId, costEntryId, correctedAmount, currencyCode, reason,
- * correctedByUserId}` and the canonical shape is
+ * correctedByUserId, duplicateOfCostEntryId}` and the canonical shape is
  * `sync-contract/schemas/payloads/correct_cost_entry.zod.ts`.
  *
  * TWO FIELDS THAT USED TO BE HERE, AND WHY NEITHER IS COMING BACK
@@ -43,6 +44,11 @@ export interface CorrectCostEntryPayload {
      correctedAmount: number;
      currencyCode: string;
      reason: string;
+     /**
+      * spec: plr-d10 lane G-MONEY (D-18) — "the same purchase": the entry this
+      * one repeats. The server takes a `correctedAmount` of 0 only with it.
+      */
+     duplicateOfCostEntryId?: string;
 }
 
 export class CorrectCostEntryCommand {
@@ -63,6 +69,27 @@ export class CorrectCostEntryCommand {
      static async enqueue(payload: CorrectCostEntryPayload): Promise<string> {
           const clientRequestId = `${SyncMutationName.CorrectCostEntry}:${payload.financeCorrectionId}`;
           return mutationQueue.enqueue(SyncMutationName.CorrectCostEntry, payload, {
+               clientRequestId,
+               clientCommandId: clientRequestId
+          });
+     }
+
+     /**
+      * spec: plr-d10 lane G-MONEY review fix B001 — "the same purchase" is an
+      * answer he may give again after the server refused it. An answer that has
+      * had a refusal is taken back and armed afresh, so it goes now with its tries
+      * unspent; one still waiting, being sent or applied is left as it is.
+      */
+     static async enqueueSameAs(payload: CorrectCostEntryPayload & { duplicateOfCostEntryId: string }): Promise<string> {
+          const clientRequestId = `${SyncMutationName.CorrectCostEntry}:${payload.financeCorrectionId}`;
+          const held = await getDatabase().mutationQueue
+               .where('[deviceId+clientRequestId]')
+               .equals([mutationQueue.getDeviceId(), clientRequestId])
+               .first();
+          if (held?.id !== undefined && held.retryCount > 0 && (held.status === 'FAILED' || held.status === 'PENDING')) {
+               await mutationQueue.markRejectedDropped(held.id);
+          }
+          return mutationQueue.enqueueRepeatable(SyncMutationName.CorrectCostEntry, payload, {
                clientRequestId,
                clientCommandId: clientRequestId
           });

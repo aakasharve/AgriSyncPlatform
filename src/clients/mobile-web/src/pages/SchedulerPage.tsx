@@ -27,6 +27,7 @@ import { getDateKey } from '../core/domain/services/DateKeyService';
 import { useBackDismiss } from '../core/navigation/useBackDismiss';
 import { computeDayState, getTaskCompletion } from '../shared/utils/dayState';
 import { financeSelectors } from '../features/finance/financeSelectors';
+import { useCorrectionsVersion } from '../features/finance/useCorrectionsVersion';
 import { MoneyLensDrawer } from '../features/finance/components/MoneyLensDrawer';
 import { GlassCard, PageBar, SANS, Tap } from '../shared/components/ui/placeUi';
 import SchedulerTimeline from '../features/scheduler/components/SchedulerTimeline';
@@ -194,8 +195,10 @@ const SchedulerPage: React.FC<SchedulerPageProps> = ({ crops, logs, tasks = [], 
         return { dueToday: model ? dueTodayCount(model) : 0, tasksOpen: getTaskCompletion(tasks, todayKey, scope).pending, lastActions };
     }, [logs, tasks, todayKey, cropId, plotId, model]);
     const moneyFilters = useMemo(() => ({ fromDate: todayKey, toDate: todayKey, cropId: cropId || undefined, plotId: plotId || undefined }), [todayKey, cropId, plotId]);
+    // A correction of his that was refused or sent changes this at once (G-MONEY second review).
+    const corrections = useCorrectionsVersion();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const todaySpend = useMemo(() => financeSelectors.getTotalCost(moneyFilters), [moneyFilters, logs.length]);
+    const todaySpend = useMemo(() => financeSelectors.getTotalCost(moneyFilters), [moneyFilters, logs.length, corrections]);
     const libraryCount = useMemo(() => libraryTemplates(crops).length, [crops]);
     // spec: plr-d10 lane L8b-1F - what to say under a followed schedule that is not checked / was withdrawn (R7, R8).
     const checkNote = useMemo(() => {

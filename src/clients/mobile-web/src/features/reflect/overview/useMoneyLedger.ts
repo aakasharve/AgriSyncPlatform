@@ -27,6 +27,7 @@ import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
 import type { QueueRowWithFacts } from '../../../infrastructure/sync/queueRowFacts';
 import type { AddCostEntryPayload } from '../../../application/usecases/sync/AddCostEntryCommand';
+import { countedShares } from '../../finance/confirmedSplits';
 import { financeSelectors } from '../../finance/financeSelectors';
 import { financeService } from '../../finance/financeService';
 import { readHeldMoney } from '../../finance/heldMoney';
@@ -40,16 +41,25 @@ const dateKeyOf = (value: string | undefined): string => (value ? moneyDayKey(va
 
 /** The ledger entries of this farm (every farm when the farm is not known yet), as the cache holds them now. */
 export function readLedgerEntries(farmId: string | null): LedgerEntry[] {
+    const splits = financeService.peekSplits?.() ?? [];
     return financeSelectors.peekEffectiveMoneyEvents()
         .filter(e => !farmId || e.farmId === farmId)
-        .map(e => ({
-            id: e.id,
-            ...(e.plotId ? { plotId: e.plotId } : {}),
-            dateKey: dateKeyOf(e.dateTime),
-            direction: e.type,
-            category: e.category,
-            amount: e.effectiveAmount,
-        }));
+        .flatMap(e => {
+            const entry: LedgerEntry = {
+                id: e.id,
+                ...(e.plotId ? { plotId: e.plotId } : {}),
+                dateKey: dateKeyOf(e.dateTime),
+                direction: e.type,
+                category: e.category,
+                amount: e.effectiveAmount,
+            };
+            // spec: plr-d10 lane G-MONEY (D-39) - a split the server holds puts each part on its plot; the parts add up to the
+            // expense, so the farm's total is unchanged. The first part keeps the entry's own id (the gaps are read by id).
+            const parts = countedShares(e, splits);
+            return parts
+                ? parts.map((p, i) => ({ ...entry, id: i === 0 ? e.id : `${e.id}#${p.plotId}`, plotId: p.plotId, amount: p.amount }))
+                : [entry];
+        });
 }
 
 /** Money told on this phone that the ledger does not hold yet. Rejects when the outbox cannot be read. */

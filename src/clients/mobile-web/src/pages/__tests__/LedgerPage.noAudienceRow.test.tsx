@@ -16,7 +16,7 @@ import { EVENTS } from './financeFixtures';
 import { getDatabase } from '../../infrastructure/storage/DexieDatabase';
 
 const h = vi.hoisted(() => ({ events: [] as unknown[] }));
-vi.mock('../../features/finance/financeSelectors', () => ({ financeSelectors: { getEffectiveMoneyEvents: () => h.events } }));
+vi.mock('../../features/finance/financeSelectors', () => ({ financeSelectors: { peekEffectiveMoneyEvents: () => h.events } }));
 vi.mock('../../features/finance/financeCommandService', () => ({ financeCommandService: { applyAdjustment: vi.fn() } }));
 vi.mock('../../features/finance/components/MoneyLensDrawer', () => ({ MoneyLensDrawer: () => null }));
 vi.mock('../../features/export', () => ({ useExportReport: () => ({ exportReport: vi.fn(async () => true), isExporting: false, error: null }) }));

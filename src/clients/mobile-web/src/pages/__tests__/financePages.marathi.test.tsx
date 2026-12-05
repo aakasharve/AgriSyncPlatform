@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
 vi.mock('../../features/finance/financeSelectors', () => ({
     financeSelectors: {
         getEffectiveMoneyEvents: () => h.events,
+        peekEffectiveMoneyEvents: () => h.events,
         getPipelineBuckets: () => h.buckets,
         getTotalCost: () => (h.events as { type: string; effectiveAmount: number }[])
             .filter(e => e.type === 'Expense').reduce((s, e) => s + e.effectiveAmount, 0),
@@ -41,6 +42,9 @@ vi.mock('../../features/finance/financeSelectors', () => ({
 vi.mock('../../features/finance/financeService', () => ({
     financeService: {
         getPriceBook: () => h.rates,
+        refreshFromPhone: async () => undefined,
+        // lane G-MONEY second review - the वही asks which rows carry an unsent or refused correction: none here.
+        peekCorrectionMarks: () => new Map(),
     },
 }));
 vi.mock('../../features/finance/financeCommandService', () => ({

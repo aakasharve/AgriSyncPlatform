@@ -15,6 +15,7 @@ import { AddCostEntryCommand } from '../../application/usecases/sync/AddCostEntr
 import { SetPriceConfigCommand } from '../../application/usecases/sync/SetPriceConfigCommand';
 import { CorrectCostEntryCommand } from '../../application/usecases/sync/CorrectCostEntryCommand';
 import { financeService } from './financeService';
+import { isCorrectionAmount } from './ownCorrections';
 import { moneyEntryIdFor } from './moneyEntryIdentity';
 import { resolveMoneyPlace } from './moneyPlace';
 import { moneyDayKey } from './moneyDay';
@@ -250,7 +251,8 @@ export const financeCommandService = {
         financeService._addEvent(event);
         void queueMoneyEntry(event, payload)
             .catch(err => console.error('[finance] queueing a money entry failed', err))
-            .finally(triggerSyncBestEffort);
+            // spec: plr-d10 lane G-MONEY - it is written down now (queued, or kept here): screens that show that say so.
+            .finally(() => { financeService.announceChange(); triggerSyncBestEffort(); });
 
         return event;
     },
@@ -276,6 +278,7 @@ export const financeCommandService = {
         if (!financeService.getMoneyEvents().some(e => e.id === id)) financeService._addEvent(event);
         const outcome = await queueMoneyEntry(event, confirmed);
         if (outcome === 'queued') await releaseHeldMoney(id).catch(() => undefined);
+        financeService.announceChange();
         triggerSyncBestEffort();
         return outcome;
     },
@@ -315,6 +318,13 @@ export const financeCommandService = {
     },
 
     applyAdjustment(adjustment: ApplyAdjustmentInput): MoneyAdjustment {
+        // spec: plr-d10 lane G-MONEY, second review (finding 1) - a plain correction states an amount above zero. An
+        // emptied box is not ₹0, and ₹0 is only ever a "same purchase" answer (`questions/possibleRepeat.keepOne`).
+        const stated = adjustment.correctedFields?.amount;
+        if (stated !== undefined && !isCorrectionAmount(stated)) {
+            throw new Error('A correction must state an amount above zero.');
+        }
+
         const next: MoneyAdjustment = {
             ...adjustment,
             // BARE UUID. This id travels as `financeCorrectionId`, which the sync
@@ -327,6 +337,7 @@ export const financeCommandService = {
         };
 
         financeService._addAdjustment(next);
+        financeService.announceChange();
 
         // The corrected amount is the farmer's whole statement here. When there
         // is none — a notes-only correction — nothing is sent, because the
@@ -348,7 +359,11 @@ export const financeCommandService = {
                 correctedAmount,
                 currencyCode: 'INR',
                 reason: adjustment.reason,
-            }).catch(err => noteNeverReachedOutbox(next.id, 'correction', err));
+            }).catch(err => {
+                // Nothing will ever send it: it stops counting at once (finding 1).
+                financeService._dropAdjustment(next.id);
+                noteNeverReachedOutbox(next.id, 'correction', err);
+            });
         }
         triggerSyncBestEffort();
 
@@ -360,19 +375,7 @@ export const financeCommandService = {
     // and its local "verified" vanished on the next reload. Approving a money entry needs a
     // server path that does not exist yet (PENDING D-12); until then nothing offers it.
 
-    /**
-     * `correctionId` is optional for the same reason it is on `applyAdjustment`:
-     * a caller that captured the intent once (one opened line, one decision)
-     * should pass the id it minted then, so a second tap collapses onto the same
-     * idempotency key instead of marking the entry a duplicate twice.
-     */
-    markAsDuplicate(id: string, correctedByUserId: string, correctionId?: string): void {
-        this.applyAdjustment({
-            ...(correctionId ? { id: correctionId } : {}),
-            adjustsMoneyEventId: id,
-            correctedFields: { amount: 0, notes: 'Marked as duplicate' },
-            reason: 'Duplicate entry',
-            correctedByUserId,
-        });
-    },
+    // `markAsDuplicate` was removed (spec: plr-d10 lane G-MONEY, review fix B001): it sent ₹ 0 naming
+    // no other entry, which the server always refuses, while the phone showed it done. A double is now
+    // removed only through `questions/possibleRepeat.keepOne`, which names the entry that is kept.
 };

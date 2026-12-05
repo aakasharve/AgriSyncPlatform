@@ -6,10 +6,18 @@
  * Aggregation/selectors are in financeSelectors.ts.
  */
 
+import { liveQuery, type Subscription } from 'dexie';
 import { idGenerator } from '../../core/domain/services/IdGenerator';
 import { systemClock } from '../../core/domain/services/Clock';
 import { getDatabase } from '../../infrastructure/storage/DexieDatabase';
+import type { MutationQueueItem } from '../../infrastructure/storage/DexieDatabase.types';
+import { SyncMutationName } from '../../infrastructure/sync/SyncMutationCatalog';
 import { moneyDayKey } from './moneyDay';
+import { splitsFromDayLedgers, type ConfirmedSplit } from './confirmedSplits';
+import {
+    correctionMarksOf, correctionStanding, ownCountingCorrections, OWN_CORRECTIONS_CHANGED,
+    type CorrectionMark, type CorrectPayload,
+} from './ownCorrections';
 import {
     MoneyAdjustment,
     MoneyApproval,
@@ -96,6 +104,13 @@ interface FinanceCacheState {
     events: MoneyEvent[];
     adjustments: MoneyAdjustment[];
     priceBook: PriceBookItem[];
+    /** spec: plr-d10 lane G-MONEY (D-39) - the server's splits of an expense over plots (pulled day ledgers). */
+    splits: ConfirmedSplit[];
+    /** G-MONEY review 2 - this phone's own corrections: their outbox rows, and the ones made a moment ago. */
+    ownRows: MutationQueueItem[];
+    unsent: MoneyAdjustment[];
+    /** The database `ownRows` and `unsent` belong to: another farmer's sign-in empties them. */
+    ownDb: ReturnType<typeof getDatabase> | null;
 }
 
 type FinanceSyncPayload = {
@@ -110,12 +125,113 @@ const cache: FinanceCacheState = {
     events: [],
     adjustments: [],
     priceBook: [],
+    splits: [],
+    ownRows: [],
+    unsent: [],
+    ownDb: null,
 };
 
 // ── Dexie hydration helpers (read-only transforms) ─────────────────────
 
+/** The pulled day ledgers as splits; `null` when they cannot be read (what the cache holds is then kept). */
+async function readDayLedgerSplits(db: ReturnType<typeof getDatabase>): Promise<ConfirmedSplit[] | null> {
+    try {
+        const rows = await db.dayLedgers?.toArray();
+        return rows ? splitsFromDayLedgers(rows.map(row => row.payload)) : null;
+    } catch (error) {
+        console.warn('[financeService] could not read the expense splits on this phone', error);
+        return null;
+    }
+}
+
 function asArray<T>(value: unknown): T[] {
     return Array.isArray(value) ? value as T[] : [];
+}
+
+// ── His own corrections (G-MONEY review 2, findings 1 and 2) ────────────
+// One rule (`ownCorrections.ts`) lays this phone's own corrections over the server's, at read time: a waiting one
+// counts on every page, a refused one nowhere. Their outbox rows are watched, so a refusal shows at once.
+
+const correctionIdOf = (row: MutationQueueItem): string | undefined => (row.payload as CorrectPayload | undefined)?.financeCorrectionId;
+
+/** The corrections made a moment ago that neither the outbox nor the server shows yet. */
+function unshown(): MoneyAdjustment[] {
+    const known = new Set([...cache.adjustments.map(a => a.id), ...cache.ownRows.map(correctionIdOf)]);
+    return cache.unsent.filter(u => !known.has(u.id));
+}
+
+/** The server's corrections with this phone's own ones that count now. */
+function correctionsNow(): MoneyAdjustment[] {
+    return [...cache.adjustments, ...ownCountingCorrections(cache.ownRows, new Set(cache.adjustments.map(a => a.id))), ...unshown()];
+}
+
+const ownSignature = (): string => JSON.stringify([
+    cache.ownRows.map(row => `${row.clientRequestId}:${correctionStanding(row)}:${row.createdAt}`).sort(),
+    cache.unsent.map(u => u.id),
+]);
+
+function announceOwnChange(): void {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OWN_CORRECTIONS_CHANGED));
+}
+
+/** `ownRows` and `unsent` belong to one database: moving to another (another sign-in) empties them first. */
+function ownBelongsTo(db: ReturnType<typeof getDatabase>): void {
+    if (cache.ownDb === db) return;
+    cache.ownDb = db;
+    cache.ownRows = [];
+    cache.unsent = [];
+}
+
+/** Takes the outbox's rows as they are now; `true` when what his corrections count or say has changed. */
+function takeOwnRows(db: ReturnType<typeof getDatabase>, rows: MutationQueueItem[]): boolean {
+    const before = ownSignature();
+    ownBelongsTo(db);
+    cache.ownRows = rows;
+    const inOutbox = new Set(rows.map(correctionIdOf));
+    // One with no amount is never sent (nothing would be in the outbox for it): it stays.
+    cache.unsent = cache.unsent.filter(u => u.correctedFields?.amount === undefined || !inOutbox.has(u.id));
+    return ownSignature() !== before;
+}
+
+/**
+ * The outbox's correction rows. `anyOf`, NOT `equals`, on purpose: Dexie (4.3.0) keeps a live copy of a table for a plain
+ * range read inside `liveQuery`, and one refused add (the same request queued twice) then breaks that copy, so no later
+ * change is told. An `anyOf` read walks a cursor and keeps none (`ownCorrectionsWatch.gmoney.test.ts`).
+ */
+const ownCorrectionQuery = (db: ReturnType<typeof getDatabase>) =>
+    db.mutationQueue.where('mutationType').anyOf([SyncMutationName.CorrectCostEntry]).toArray();
+
+/** This phone's correction rows; `null` when they cannot be read (what the cache holds is then kept). */
+async function readOwnCorrectionRows(db: ReturnType<typeof getDatabase>): Promise<MutationQueueItem[] | null> {
+    try {
+        const rows = db.mutationQueue ? await ownCorrectionQuery(db) : null;
+        return rows;
+    } catch (error) {
+        console.warn('[financeService] could not read the corrections waiting on this phone', error);
+        return null;
+    }
+}
+
+let watched: { db: ReturnType<typeof getDatabase>; subscription?: Subscription } | null = null;
+
+/** Follows the correction rows of the active database: sent, refused, taken back - said as soon as it is written. */
+function watchOwnCorrections(db: ReturnType<typeof getDatabase>): void {
+    if (watched?.db === db || !db.mutationQueue?.where) return;
+    watched?.subscription?.unsubscribe();
+    const watch: NonNullable<typeof watched> = { db };
+    watched = watch;
+    watch.subscription = liveQuery(() => ownCorrectionQuery(db))
+        .subscribe({
+            next: rows => {
+                if (watched !== watch || cache.ownDb !== db || !takeOwnRows(db, rows)) return;
+                emitFinanceCacheUpdated();
+                announceOwnChange();
+            },
+            error: error => {
+                console.warn('[financeService] stopped following the corrections waiting on this phone', error);
+                if (watched === watch) watched = null;
+            },
+        });
 }
 
 /** lane OF-M (F88) — one rule for a money day (`moneyDay.ts`). */
@@ -207,7 +323,7 @@ function readApproval(raw: ServerCostEntry['approval']): MoneyApproval | undefin
     };
 }
 
-function mapCostEntryToMoneyEvent(entry: ServerCostEntry): MoneyEvent {
+export function mapCostEntryToMoneyEvent(entry: ServerCostEntry): MoneyEvent {
     const id = entry.id || `me_${idGenerator.generate()}`;
     const amount = Number(entry.amount || 0);
     const createdAt = entry.createdAtUtc || systemClock.nowISO();
@@ -263,7 +379,7 @@ function mapCostEntryToMoneyEvent(entry: ServerCostEntry): MoneyEvent {
     };
 }
 
-function mapCorrection(entry: ServerFinanceCorrection): MoneyAdjustment {
+export function mapCorrection(entry: ServerFinanceCorrection): MoneyAdjustment {
     return {
         id: entry.id || `madj_${idGenerator.generate()}`,
         adjustsMoneyEventId: entry.costEntryId || '',
@@ -331,6 +447,22 @@ function mergeFinanceSnapshot(payload: FinanceSyncPayload): void {
     cache.priceBook = upsertById(cache.priceBook, asArray<ServerPriceConfig>(payload.priceConfigs).map(mapPriceConfig));
     if (cache.hydrating) rehydrateAfterCurrent = true;
     emitFinanceCacheUpdated();
+    refreshSplits();
+}
+
+/** A pull writes its day ledgers before it announces: read them again, and announce only when they changed. */
+function refreshSplits(): void {
+    let db: ReturnType<typeof getDatabase>;
+    try {
+        db = getDatabase();
+    } catch {
+        return;
+    }
+    void readDayLedgerSplits(db).then(splits => {
+        if (!splits || getDatabase() !== db || JSON.stringify(splits) === JSON.stringify(cache.splits)) return;
+        cache.splits = splits;
+        emitFinanceCacheUpdated();
+    });
 }
 
 async function hydrateFromDexie(force = false): Promise<void> {
@@ -355,14 +487,19 @@ async function hydrateFromDexie(force = false): Promise<void> {
         for (;;) {
             const db = getDatabase();
             try {
-                const [costEntryRows, correctionRows, priceConfigsMeta] = await Promise.all([
+                watchOwnCorrections(db);
+                const [costEntryRows, correctionRows, priceConfigsMeta, splits, ownRows] = await Promise.all([
                     db.costEntries.toArray(),
                     db.financeCorrections.toArray(),
                     db.appMeta.get('shramsafal_finance_price_configs_v1'),
+                    readDayLedgerSplits(db),
+                    readOwnCorrectionRows(db),
                 ]);
                 if (getDatabase() !== db) {
                     continue;
                 }
+                if (splits) cache.splits = splits;
+                const ownChanged = ownRows ? takeOwnRows(db, ownRows) : false;
 
                 const costEntries = costEntryRows
                     .map(row => row.payload as ServerCostEntry)
@@ -376,6 +513,7 @@ async function hydrateFromDexie(force = false): Promise<void> {
                     corrections,
                     priceConfigs,
                 });
+                if (ownChanged) announceOwnChange();
                 return;
             } catch (err) {
                 if (getDatabase() !== db) {
@@ -426,7 +564,11 @@ if (typeof window !== 'undefined') {
         mergeFinanceSnapshot(detail);
     });
     // spec: plr-d10 lane PRV — a money record this person may no longer see left the phone's store: re-read it.
-    window.addEventListener('agrisync:finance-records-withdrawn', () => refreshInBackground());
+    // A read already under way may have read the tables before the records left: it is followed by one more.
+    window.addEventListener('agrisync:finance-records-withdrawn', () => {
+        if (cache.hydrating) rehydrateAfterCurrent = true;
+        refreshInBackground();
+    });
 }
 
 // ── Public API: Dexie reads + settings ─────────────────────────────────
@@ -450,7 +592,7 @@ export const financeService = {
 
     getAdjustments(): MoneyAdjustment[] {
         refreshInBackground();
-        return [...cache.adjustments];
+        return correctionsNow();
     },
 
     // ── spec: plr-d10 lane RF (review B003) — reads that do NOT ask for a refresh ──
@@ -463,9 +605,19 @@ export const financeService = {
         return [...cache.events].sort((a, b) => new Date(b.dateTime).getTime() - new Date(a.dateTime).getTime());
     },
 
-    /** The corrections as they stand, without starting a re-read. */
+    /** The corrections as they stand (his own that count now included), without starting a re-read. */
     peekAdjustments(): MoneyAdjustment[] {
-        return [...cache.adjustments];
+        return correctionsNow();
+    },
+
+    /** Per entry, what its row must say about his own correction: waiting to be sent, or refused. */
+    peekCorrectionMarks(): Map<string, CorrectionMark> {
+        return correctionMarksOf(cache.ownRows, cache.adjustments, unshown());
+    },
+
+    /** spec: plr-d10 lane G-MONEY (D-39) - the server's expense splits as the cache holds them. */
+    peekSplits(): ConfirmedSplit[] {
+        return [...cache.splits];
     },
 
     /**
@@ -478,14 +630,32 @@ export const financeService = {
 
     // ── Internal mutation helpers (used by financeCommandService only) ──
 
+    /** @internal Money on this phone changed without a read of its tables (a correction made here; an entry queued or kept): say so. */
+    announceChange(): void {
+        emitFinanceCacheUpdated();
+    },
+
     /** @internal Add a new event to the cache */
     _addEvent(event: MoneyEvent): void {
         cache.events = [event, ...cache.events];
     },
 
-    /** @internal Add a new adjustment to the cache */
+    /** @internal A correction made a moment ago: counted at once, marked as waiting, until the outbox shows it. */
     _addAdjustment(adjustment: MoneyAdjustment): void {
-        cache.adjustments = [...cache.adjustments, adjustment];
+        try {
+            ownBelongsTo(getDatabase());
+        } catch (error) {
+            console.warn('[financeService] no active database for a new correction', error);
+        }
+        cache.unsent = [...cache.unsent.filter(u => u.id !== adjustment.id), adjustment];
+        announceOwnChange();
+    },
+
+    /** @internal Takes back a correction that never reached the outbox: nothing will ever send it, so it never counts. */
+    _dropAdjustment(id: string): void {
+        cache.unsent = cache.unsent.filter(u => u.id !== id);
+        emitFinanceCacheUpdated();
+        announceOwnChange();
     },
 
     /** @internal Add a new price book item to the cache */

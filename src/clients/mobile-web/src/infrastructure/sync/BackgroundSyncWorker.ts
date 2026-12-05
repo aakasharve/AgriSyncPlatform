@@ -15,6 +15,7 @@ import {
     categorizeRejection,
     isDependencyPendingRejection,
     isEntitlementHeldRejection,
+    isExpenseNotFoundRejection,
     isMoneyDependencyRejection,
     isPlotDependencyRejection,
     isScheduleParentRejection,
@@ -24,6 +25,7 @@ import {
     describeDependencyWait,
     missingMoneyIdsIn,
     resolveDailyLogDependency,
+    resolveExpenseDependency,
     resolveMoneyDependency,
     resolvePlotDependency,
     resolveScheduleDependency,
@@ -37,6 +39,7 @@ import type { QueueRowWithFacts } from './queueRowFacts';
 import { lineAmountNow } from '../../features/finance/recordMoneyNow';
 import { restoreRefusedAudienceChoice } from '../../features/recordAudience/refusedAudience';
 import { settleBillVersions } from '../../features/finance/billVersionsMarker';
+import { noteServerRepeatFlag } from '../../features/finance/questions/questionMarks';
 import { settleScheduleSubscriptions } from '../../features/scheduler/schedulePage/scheduleSubscriptionsMarker';
 
 /** A record's first money that reached the server is in step only when it went at its line's current amount. */
@@ -399,6 +402,20 @@ export class BackgroundSyncWorker {
                 }
             }
 
+            // spec: plr-d10 lane G-MONEY review fix B006 - a split, or a "same purchase" answer, of an expense still on its way
+            // from this phone waits for it, uncharged (as above); an expense that can never arrive parks it, naming the expense.
+            const expense = await resolveExpenseDependency(mutationQueue.getDeviceId(), mutation.mutationType, mutation.payload);
+            if (expense.disposition === 'PARENT_UNRECOVERABLE') {
+                const reason = describeDependencyRejection(expense);
+                await mutationQueue.markRejectedUserReview(mutation.id as number, reason);
+                notifySync({ type: 'MUTATION_REJECTED', mutationId: mutation.clientRequestId, reason });
+                continue;
+            }
+            if (expense.disposition === 'PARENT_IN_PROGRESS' && !(expense.parentStatus === 'PENDING' && selectedKeys.has(expense.parentClientRequestId ?? ''))) {
+                await mutationQueue.markFailed(mutation.id as number, describeDependencyWait(expense), 'DEPENDENCY');
+                continue;
+            }
+
             const mutationType = toSyncMutationType(mutation.mutationType);
             if (!mutationType) {
                 // A verdict, reached locally: this client's own catalog refuses
@@ -479,6 +496,13 @@ export class BackgroundSyncWorker {
                             console.error('BackgroundSyncWorker: the money words could not be cleared', error);
                         });
                     }
+                    // spec: plr-d10 lane G-MONEY (D-18, audit B10) — the server flags a possible repeat only in this answer:
+                    // kept, so he can be shown both entries and asked. It changes no money. A failure is said.
+                    if (mutation.mutationType === SyncMutationName.AddCostEntry) {
+                        await noteServerRepeatFlag(mutation.payload, result.data).catch((error: unknown) => {
+                            console.error('BackgroundSyncWorker: the possible-repeat answer could not be kept', error);
+                        });
+                    }
                     if (mutation.mutationType === SyncMutationName.ReviseLogContent) {
                         const dailyLogId = String((mutation.payload as { dailyLogId?: unknown } | null)?.dailyLogId ?? '');
                         await takeEditMoney(dailyLogId, result.data).catch((error: unknown) => {
@@ -543,7 +567,9 @@ export class BackgroundSyncWorker {
                                 resolveMoneyDependency(device, type, payload, missingMoneyIdsIn(result.errorMessage))
                             : isScheduleParentRejection(rejection) && mutation.mutationType === SyncMutationName.ScheduleEdit
                                 ? resolveScheduleDependency
-                                : null;
+                                // G-MONEY second review (finding 11) - "expense not found" waits only while it is still coming.
+                                : isExpenseNotFoundRejection(rejection) ? resolveExpenseDependency
+                                    : null;
                 if (resolveDependency) {
                     const verdict = await resolveDependency(
                         mutationQueue.getDeviceId(),

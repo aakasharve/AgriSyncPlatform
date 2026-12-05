@@ -48,6 +48,7 @@ import type { DailyLog } from '../../types';
 import { isWholeFarmSelection } from '../analysis/components/costAnalysisHelpers';
 import { getHarvestSessions } from '../../services/harvestService';
 import { MoneyLensDrawer } from '../finance/components/MoneyLensDrawer';
+import { PlotSplitNotice } from '../finance/questions/PlotSplitNotice';
 import type { FinanceFilters } from '../finance/finance.types';
 import { mayShowFarmMoney } from '../labour/homeAttendanceDoor';
 import { getPhaseAndDay } from '../../shared/utils/timelineUtils';
@@ -405,6 +406,8 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                     <SectionBlock id="cost" title="उत्पन्न आणि खर्च" icon={<PieChart size={22} aria-hidden="true" />} tone="rose" hint={costHint}
                         strip={money.totals.cost.hidden ? undefined : <MoneyStripFace figure={money.totals.cost} hint={costHint} />} {...fold}>
                         <CostSection totals={money.totals} spend={money.spend} range={money.range} onOpenFinance={navigate ? () => navigate('finance-ledger') : undefined} />
+                        {/* Lane G-MONEY (founder D-39) — narrowed to plots, these figures leave out an expense naming them that is not split yet; say so. */}
+                        {!wholeFarm && moneyVisible && currentFarmId && <div className="mt-3 empty:hidden"><PlotSplitNotice plotIds={refs.flatMap(r => (r.plotId ? [r.plotId] : []))} /></div>}
                     </SectionBlock>
                 );
             }

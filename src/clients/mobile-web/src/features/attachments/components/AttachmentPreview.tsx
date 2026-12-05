@@ -30,14 +30,19 @@ type PhotoState =
      | { kind: 'notSent' }
      | { kind: 'failed' };
 
-// PROPOSED words (lane F99 fix pass 2, N-2).
-const PHOTO_WORDS = {
+// PROPOSED words (lane F99 fix pass 2, N-2). Lane G-MONEY: a PDF bill opens here too, so its close button and fallback
+// names follow the language as well.
+export const PHOTO_WORDS = {
      mr: {
           loading: 'फोटो आणत आहे…',
           forbidden: 'हा फोटो पाहण्याची परवानगी नाही.',
           missing: 'हा फोटो सर्व्हरवर सापडला नाही.',
           notSent: 'हा फोटो अजून सर्व्हरवर पोहोचलेला नाही.',
           failed: 'फोटो आणता आला नाही. नेटवर्क तपासून पुन्हा उघडा.',
+          photo: 'फोटो',
+          file: 'जोडलेली फाइल',
+          unknownType: 'प्रकार माहीत नाही',
+          close: 'बंद करा',
      },
      en: {
           loading: 'Loading the photo…',
@@ -45,6 +50,10 @@ const PHOTO_WORDS = {
           missing: 'This photo was not found on the server.',
           notSent: 'This photo has not reached the server yet.',
           failed: 'Could not load the photo. Check the network and open it again.',
+          photo: 'Photo',
+          file: 'Attached file',
+          unknownType: 'Type unknown',
+          close: 'Close',
      },
 } as const;
 
@@ -52,7 +61,7 @@ const PHOTO_WORDS = {
 export const attachmentDownloadPath = (remoteAttachmentId: string) =>
      `/shramsafal/attachments/${encodeURIComponent(remoteAttachmentId)}/download`;
 
-function usePhoto(attachment: AttachmentRecord, isImage: boolean): PhotoState {
+export function usePhoto(attachment: AttachmentRecord, isImage: boolean): PhotoState {
      const localPath = attachment.localPath;
      const remoteId = attachment.remoteAttachmentId;
      const [state, setState] = useState<PhotoState>(() =>
@@ -105,6 +114,7 @@ const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({ attachment, onClo
                {/* Close button */}
                <button
                     onClick={onClose}
+                    aria-label={words.close}
                     className="absolute top-4 right-4 z-50 p-2 bg-white/10 hover:bg-white/20 rounded-full transition-colors"
                >
                     <X size={20} className="text-white" />
@@ -116,7 +126,7 @@ const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({ attachment, onClo
                          {photo.kind === 'ready' ? (
                               <img
                                    src={photo.src}
-                                   alt={attachment.originalFileName || 'जोडलेली फाइल'}
+                                   alt={attachment.originalFileName || words.file}
                                    className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
                                    data-testid="attachment-preview-image"
                               />
@@ -130,7 +140,7 @@ const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({ attachment, onClo
                               </p>
                          )}
                          <p className="text-center text-white/60 text-xs mt-2">
-                              {attachment.originalFileName || 'फोटो'}
+                              {attachment.originalFileName || words.photo}
                          </p>
                     </div>
                ) : (
@@ -140,10 +150,10 @@ const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({ attachment, onClo
                               <FileText size={32} className="text-slate-400" />
                          </div>
                          <h3 className="font-bold text-slate-800 text-center mb-2 truncate">
-                              {attachment.originalFileName || 'फाइल'}
+                              {attachment.originalFileName || words.file}
                          </h3>
                          <p className="text-sm text-slate-400 text-center mb-1">
-                              {attachment.mimeType || 'प्रकार माहीत नाही'}
+                              {attachment.mimeType || words.unknownType}
                          </p>
                          {attachment.sizeBytes && (
                               <p className="text-sm text-slate-400 text-center mb-4">
@@ -154,7 +164,7 @@ const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({ attachment, onClo
                               onClick={onClose}
                               className="w-full py-3 bg-slate-100 text-slate-600 font-bold text-sm rounded-xl hover:bg-slate-200 transition-colors"
                          >
-                              Close
+                              {words.close}
                          </button>
                     </div>
                )}

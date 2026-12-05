@@ -13,6 +13,7 @@ import React, { useMemo, useState } from 'react';
 import { Sparkles, TriangleAlert } from 'lucide-react';
 import { AppRoute } from '../types';
 import { financeSelectors } from '../features/finance/financeSelectors';
+import { useCorrectionsVersion } from '../features/finance/useCorrectionsVersion';
 import { MoneyChip } from '../features/finance/components/MoneyChip';
 import { MoneyLensDrawer } from '../features/finance/components/MoneyLensDrawer';
 import { FinanceFilters } from '../features/finance/finance.types';
@@ -57,9 +58,11 @@ const ReviewInboxPage: React.FC<ReviewInboxPageProps> = ({ currentRoute, onNavig
     // id — the server found no such log, recorded nothing, and the mark vanished on the
     // next reload. Lane BILL-1 gave it a real server path (`approve_cost_entry`); the
     // action is queued, and the entry leaves this list only on the server's answer.
-    // `currentRoute` and `refresh` are re-read triggers: the selector reads a mutable store.
+    // `currentRoute`, `refresh` and `corrections` (his own corrections changed - G-MONEY second review) are re-read
+    // triggers: the selector reads a mutable store.
+    const corrections = useCorrectionsVersion();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const entries = useMemo(() => financeSelectors.getReviewInbox(), [currentRoute, refresh]);
+    const entries = useMemo(() => financeSelectors.getReviewInbox(), [currentRoute, refresh, corrections]);
 
     return (
         <MoneyPage title={FINANCE_TITLE['finance-review-inbox']} testId="fin-review" currentRoute={currentRoute} onNavigate={onNavigate} onBack={onBack}>

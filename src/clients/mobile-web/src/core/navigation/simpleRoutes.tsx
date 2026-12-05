@@ -366,6 +366,7 @@ export const renderFinanceManagerRoute = (ctx: AppRouterContext): React.ReactNod
             // pilot lane RATE — the open farm and its records, for the "अंदाजे" machine cost (kept apart from every figure there).
             farmId={ctx.activeFarmId}
             logs={ctx.history}
+            nameOf={id => ctx.operatorNameById.get(id)}
         />
     );
 };
@@ -380,6 +381,7 @@ export const renderFinanceLedgerRoute = (ctx: AppRouterContext): React.ReactNode
             onBack={() => ctx.goBackOr('finance-manager')}
             isPrimaryHolder={ctx.farmRole === 'PrimaryOwner'}
             selfUserId={getSessionUserId()}
+            nameOf={id => ctx.operatorNameById.get(id)}
         />
     );
 };

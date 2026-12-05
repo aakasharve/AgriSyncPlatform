@@ -17,7 +17,7 @@ vi.mock('../../features/finance/moneyEntryState', async (importOriginal) => ({
 }));
 vi.mock('../../features/procurement/components/ReceiptCaptureSheet', () => ({ ReceiptCaptureSheet: () => null }));
 vi.mock('../../features/finance/components/MoneyLensDrawer', () => ({ MoneyLensDrawer: () => null }));
-vi.mock('../../features/finance/financeSelectors', () => ({ financeSelectors: { getEffectiveMoneyEvents: () => h.events } }));
+vi.mock('../../features/finance/financeSelectors', () => ({ financeSelectors: { peekEffectiveMoneyEvents: () => h.events } }));
 vi.mock('../../services/procurementRepository', () => ({
     procurementRepository: {
         getExpenses: () => [
