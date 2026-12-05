@@ -30,7 +30,7 @@ namespace ShramSafal.Infrastructure.Persistence.Repositories;
 // ILogger<T> into the optional parameter, so the Task 8.5 duplicate-identity
 // observer below is always armed on the live path. A null logger is a test
 // harness's explicit acceptance of silence, not a production state.
-internal sealed class ShramSafalRepository(
+internal sealed partial class ShramSafalRepository(
     ShramSafalDbContext db,
     ILogger<ShramSafalRepository>? logger = null) : IShramSafalRepository
 {
@@ -1400,7 +1400,8 @@ internal sealed class ShramSafalRepository(
                         || EF.Property<List<Guid>>(log, "_plotIds").Contains(cyclePlotId)))
             select task)
             .ToListAsync(ct);
-        return await OnlyLiveLinesOfFarmAsync(cycleFarmId, executed, ct);
+        // plr-d10 register G25 (D-204) - a record whose "which plot" is not answered is done on no plot's season yet.
+        return await OnlyDecidedPlaceLinesAsync(cycleFarmId, await OnlyLiveLinesOfFarmAsync(cycleFarmId, executed, ct), ct);
     }
 
     public async Task<List<CostEntry>> GetCostEntriesAsync(DateOnly? fromDate, DateOnly? toDate, CancellationToken ct = default)
@@ -2208,6 +2209,7 @@ internal sealed class ShramSafalRepository(
     public async Task SaveChangesAsync(CancellationToken ct = default)
     {
         _supersededLinesOfFarm.Clear(); // a save may have revised a record: the farm-wide live-line lookup is made afresh
+        _openPlaceLogsOfFarm.Clear(); // and may have answered or moved one whose place was open
         await db.SaveChangesAsync(ct);
     }
 
@@ -2311,7 +2313,16 @@ internal sealed class ShramSafalRepository(
             .Include(l => l.VerificationEvents)
             .ToListAsync(ct);
 
-        return logs.Count(l => l.CurrentVerificationStatus == VerificationStatus.Disputed);
+        var disputed = logs.Where(l => l.CurrentVerificationStatus == VerificationStatus.Disputed).ToList();
+
+        // plr-d10 register G25 (D-204) - a dispute on a record whose "which plot" is not answered is on no plot's card yet.
+        var undecided = new HashSet<Guid>();
+        foreach (var farm in disputed.Select(l => l.FarmId).Distinct().ToList())
+        {
+            undecided.UnionWith(await OpenPlaceLogsOfFarmAsync(farm, ct));
+        }
+
+        return disputed.Count(l => !undecided.Contains(l.Id));
     }
 
     // --- CEI Phase 3 §4.6 -----------------------------------------------------------------
@@ -2850,6 +2861,7 @@ internal sealed class ShramSafalRepository(
     public async Task<bool> TrySaveContentRevisionAsync(CancellationToken ct = default)
     {
         _supersededLinesOfFarm.Clear(); // this save IS a revision: the farm-wide live-line lookup is made afresh
+        _openPlaceLogsOfFarm.Clear();
         try
         {
             // L2b round 2 (review M2) - a planner edit of one of the record's reminders that lands at the same moment must

@@ -61,8 +61,11 @@ public static class SharedRecordMoney
         // A line's money carries its record's day (RecordMoneyPlace), so only those days' records are asked.
         var days = open.Values.Select(e => e.EntryDate).Distinct().ToList();
         var records = await repository.GetMultiPlotLogsNamingPlotAsync(farmId, plotId, days, ct);
+        // G25 (D-204) - the money of a record whose "which plot" is not answered is shown on none of the plots it is kept on.
+        var undecided = await OpenPlaceRecords.AmongAsync(repository, records, ct);
         var found = new List<SharedRecordCost>();
-        foreach (var record in records.Where(r => (Guid)r.FarmId == farmId && r.Scope == DailyLogScope.MultiPlot && r.NamesPlot(plotId)))
+        foreach (var record in records.Where(r =>
+                     (Guid)r.FarmId == farmId && r.Scope == DailyLogScope.MultiPlot && r.NamesPlot(plotId) && !undecided.Contains(r.Id)))
         {
             if (open.Count == 0)
             {
@@ -80,6 +83,32 @@ public static class SharedRecordMoney
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// G25 (D-204) - was <paramref name="entry"/> made by a line of a record whose "which plot" is not answered, over one plot
+    /// or several? Told the same way as below, by the derived id among that day's records of the entry's farm. Such money is no
+    /// plot's yet, so no share of it may be put on one.
+    /// </summary>
+    public static async Task<bool> OfAnUndecidedRecordAsync(
+        IShramSafalRepository repository, CostEntry entry, ILogger logger, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var records = (await repository.GetDailyLogsForFarmDateAsync((Guid)entry.FarmId, entry.EntryDate, ct))
+            .Where(r => r.FarmId == entry.FarmId)
+            .ToList();
+        var undecided = await OpenPlaceRecords.AmongAsync(repository, records, ct);
+        foreach (var record in records.Where(r => undecided.Contains(r.Id)))
+        {
+            if ((await RecordFirstMoney.OfAsync(repository, record, logger, ct)).Known.ContainsKey(entry.Id))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

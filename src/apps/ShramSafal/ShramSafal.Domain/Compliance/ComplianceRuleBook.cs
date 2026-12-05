@@ -131,19 +131,18 @@ public static class ComplianceRuleBook
             ComplianceSuggestedAction.ResolveDispute,
             "Dispute open for 3+ days",
             "वाद ३ दिवसांपासून सुरू",
-            input =>
-            {
-                var disputed = UnresolvedDisputes(input)
-                    .Where(d => d.PlotId.HasValue)
-                    .ToList();
-
-                return disputed.Select(d => new ComplianceEvidence(
-                    d.FarmId, d.PlotId!.Value, d.CropCycleId,
-                    PayloadJson: JsonSerializer.Serialize(new { dailyLogId = d.Id, disputedSince = DisputedSince(d) }),
-                    DescriptionEn: $"This daily log has been disputed since {DisputedSince(d):yyyy-MM-dd}.",
-                    DescriptionMr: $"हा लॉग {DisputedSince(d):yyyy-MM-dd} पासून वादात आहे."
-                )).ToArray();
-            }),
+            input => UnresolvedDisputes(input)
+                .SelectMany(d =>
+                {
+                    // spec: plr-d10 register G10 (D-205) - one record, shown on each of its plots (RecordWarningPlaces).
+                    var since = DisputedSince(d);
+                    var (en, mr) = RecordWarningPlaces.Words(
+                        d, $"This daily log has been disputed since {since:yyyy-MM-dd}.", $"हा लॉग {since:yyyy-MM-dd} पासून वादात आहे.");
+                    var payload = JsonSerializer.Serialize(new { dailyLogId = d.Id, disputedSince = since });
+                    return RecordWarningPlaces.Of(input, d)
+                        .Select(place => new ComplianceEvidence(d.FarmId, place.PlotId, place.CropCycleId, payload, en, mr));
+                })
+                .ToArray()),
 
         new ComplianceRule(
             ComplianceRuleCode.ProtocolBreakInStage,
@@ -214,12 +213,10 @@ public static class ComplianceRuleBook
     /// part of the partial unique index
     /// <c>(farm_id, plot_id, rule_code, crop_cycle_id)</c>
     /// (<c>20260421045922_AddComplianceSignalsTable.cs:21,60</c>). A
-    /// <c>MultiPlot</c> or <c>Farm</c> scoped log has no plot, and the two ways
-    /// of giving it one are both fabrications this project has already ruled
-    /// out (founder decision O-1): inventing a plot id, or fanning ONE dispute
-    /// out across every plot so the farmer is told he has N disputes when he
-    /// has one. Widening that column is a second schema change on a second
-    /// table and is a later, separate decision.</para>
+    /// <c>Farm</c> scoped log names no plot, and inventing one is a fabrication
+    /// this project has already ruled out (founder decision O-1). A record over
+    /// several plots names them, and since D-205 its warning stands on each
+    /// (<see cref="RecordWarningPlaces"/>), so it is not listed here.</para>
     ///
     /// <para><b>What this method is for.</b> So the gap is observable rather
     /// than silent. <c>EvaluateComplianceHandler</c> calls it and logs what it
@@ -230,6 +227,6 @@ public static class ComplianceRuleBook
     public static IReadOnlyList<DailyLog> UnresolvedDisputesWithNoRepresentableSignal(
         ComplianceEvaluationInput input)
         => UnresolvedDisputes(input)
-            .Where(d => !d.PlotId.HasValue)
+            .Where(d => !d.PlotId.HasValue && !RecordWarningPlaces.IsShared(d))
             .ToList();
 }

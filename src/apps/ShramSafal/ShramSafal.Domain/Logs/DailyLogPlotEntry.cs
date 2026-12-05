@@ -20,7 +20,11 @@ public sealed record PlotScheduleCheck(
 
 /// <summary>What the server knows about one plot's season on a record's day. Every part but the season itself may be unknown.</summary>
 public sealed record PlotDaySeason(
-    Guid CropCycleId, string? CropName, DateOnly? DayZeroDate, string? DayZeroSource, Guid? ScheduleTemplateId, string? StageName);
+    Guid CropCycleId, string? CropName, DateOnly? DayZeroDate, string? DayZeroSource, Guid? ScheduleTemplateId, string? StageName)
+{
+    /// <summary><paramref name="day"/> minus day 0; null when day 0 is unknown or the day is before it.</summary>
+    public int? DayOn(DateOnly day) => DayZeroDate is { } zero && day >= zero ? day.DayNumber - zero.DayNumber : null;
+}
 
 /// <summary>
 /// <c>ssf.daily_log_plot_entries</c> — one plot of ONE record over several plots (founder D-205), holding that plot's own context:
@@ -163,7 +167,7 @@ public sealed class DailyLogPlotEntry : Entity<Guid>
         entry.DayZeroDate = season.DayZeroDate;
         entry.DayZeroSource = season.DayZeroSource;
         entry.ScheduleTemplateId = season.ScheduleTemplateId;
-        entry.DayOfSeason = season.DayZeroDate is { } zero && log.LogDate >= zero ? log.LogDate.DayNumber - zero.DayNumber : null;
+        entry.DayOfSeason = season.DayOn(log.LogDate);
         entry.StageName = entry.DayOfSeason is null ? null : Clip(season.StageName);
         entry.ScheduleChecksJson = checks is null
             ? null

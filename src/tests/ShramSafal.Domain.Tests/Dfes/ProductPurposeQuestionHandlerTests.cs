@@ -87,6 +87,22 @@ public sealed class ProductPurposeQuestionHandlerTests
         g.Repo.QuestionEvents.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheAnswersPlot_IsTheRecordsOnlyOnceItsPlotIsDecided(bool answeredWhichPlot)
+    {
+        // G25 (D-204) - while "which plot" is not answered, the record's plot is only where it is kept.
+        var f = new Fixture(document: "{\"schema\":1,\"inputs\":[{\"id\":\"e1\",\"method\":\"Spray\",\"mix\":[{\"id\":\"m0\",\"productName\":\""
+            + FoundName + "\"}],\"placeKind\":\"otherPlace\",\"placeAnchor\":[\"" + PlotA + "\"]"
+            + (answeredWhichPlot ? ",\"placeAnswered\":true" : string.Empty) + "}]}");
+
+        var result = await f.Answer(Speaker, "करपा", ProductPurposeAnswerModes.Chip, "downy");
+
+        result.IsSuccess.Should().BeTrue(result.IsFailure ? result.Error.Code : "");
+        f.Repo.QuestionEvents.Single().PlotId.Should().Be(answeredWhichPlot ? PlotA : null);
+    }
+
     // ── nothing but a real answer is stored ──────────────────────────────────
 
     [Theory]

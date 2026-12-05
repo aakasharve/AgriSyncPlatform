@@ -355,6 +355,8 @@ public sealed class CompletePlannedWorkHandler(IShramSafalRepository repository,
                 .Where(l => (Guid)l.FarmId == command.FarmId)
                 .ToDictionary(l => l.Id);
             var onPlots = new Dictionary<Guid, List<Guid>>();
+            // spec: plr-d10 register G25 (D-204) - a record whose "which plot" is not answered is work on no plot yet.
+            var undecided = await OpenPlaceRecords.AmongAsync(repository, logs.Values, ct);
             foreach (var logId in command.DailyLogIds)
             {
                 if (!logs.TryGetValue(logId, out var log)
@@ -364,12 +366,16 @@ public sealed class CompletePlannedWorkHandler(IShramSafalRepository repository,
                     return Result.Failure<PlannedWorkDto>(ShramSafalErrors.DailyLogNotFound);
                 }
 
-                if (live.Count == 0)
+                // A task with no plots takes the record as it is; so does his own reminder when the record's plot is undecided (it is
+                // linked to the reminder and to no plot of it). Handed-out work needs a record that names its plot: refused below.
+                if (live.Count == 0 || (!handedOut && undecided.Contains(logId)))
                 {
                     continue;
                 }
 
-                var logPlots = log.PlotIds.Concat(log.PlotId is { } single ? [single] : []).ToHashSet();
+                var logPlots = undecided.Contains(logId)
+                    ? new HashSet<Guid>()
+                    : log.PlotIds.Concat(log.PlotId is { } single ? [single] : []).ToHashSet();
                 // The plots this step is about: the ones named, or - when none are (closing a task whose plots are all done) - its own.
                 var named = (plotIds.Count > 0 ? plotIds : live.Select(p => p.PlotId).ToList()).Where(logPlots.Contains).ToList();
                 if (named.Count == 0)

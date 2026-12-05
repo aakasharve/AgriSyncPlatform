@@ -98,9 +98,20 @@ internal sealed class DayScorer(
         try
         {
             var logsById = logs.ToDictionary(l => l.Id);
+            var undecided = new HashSet<Guid>(); // G25 (D-204): "which plot" not answered
             foreach (var stored in await repository.GetCurrentDailyLogContentsAsync(logIds, ct))
             {
-                if (stored.Origin == DailyLogContent.OriginManualDraft || !logsById.TryGetValue(stored.DailyLogId, out var itsLog))
+                if (!logsById.TryGetValue(stored.DailyLogId, out var itsLog))
+                {
+                    continue;
+                }
+
+                if (OpenPlace.IsOpen(itsLog, stored.DocumentJson))
+                {
+                    undecided.Add(itsLog.Id);
+                }
+
+                if (stored.Origin == DailyLogContent.OriginManualDraft)
                 {
                     continue;
                 }
@@ -202,9 +213,9 @@ internal sealed class DayScorer(
             // null, and the weather match becomes plot-agnostic — because a day with no
             // single plot has no single plot to be wrong about, and demanding a stamp for
             // "the" plot would silently keep the bucket owed forever on multi-plot farms.
-            var plotId = logs.Select(l => (Guid?)l.PlotId).Distinct().Count() == 1
-                ? (Guid?)logs[0].PlotId
-                : null;
+            // A record whose "which plot" is not answered names none (G25): the plot picked on screen is only where it is kept.
+            var plotsSaid = logs.Select(l => undecided.Contains(l.Id) ? null : (Guid?)l.PlotId).Distinct().ToList();
+            var plotId = plotsSaid.Count == 1 ? plotsSaid[0] : null;
 
             // dfes-5 (lane IT3) - the products he named, judged from the LATEST stored content, the library's match and the
             // newest answers (never the parse job). Read for every recompute at this one point, like the answered gaps, so

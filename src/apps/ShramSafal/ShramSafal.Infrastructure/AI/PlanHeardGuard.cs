@@ -20,7 +20,8 @@ namespace ShramSafal.Infrastructure.AI;
 /// <item><c>placeWords</c>, <c>assigneeWords</c>: text in the task's words, compared as the place check compares words
 /// (<see cref="PlaceSaidClassifier.Normalize"/>), starting where a word starts and ending where it ends, or going on only
 /// with a listed case ending or postposition: "रमेश" is found in "रमेशने", never in "रमेशराव"; "प्लॉट 1" never in "प्लॉट 12".
-/// Words with a "no" right after them are not kept ("रमेश नको").</item>
+/// A copy that stops short of a joining, negating or nearness word beside it ("रमेश नको", "G1 प्लॉट जवळ") is widened to
+/// that piece of his sentence (the widening parts of this class say which words).</item>
 /// <item><c>headcount</c>: only the one plain shape. The SENTENCE the quote stands in holds exactly one number of any kind,
 /// standing right before a listed people word ("चार बायका") or written with the people ("दोघांनी", "पाचजण"); no other word
 /// that names people; no "no", "perhaps", "or", guess or limit; no "more"; no rate ("एकरी", "दरेक"); the number is no label
@@ -33,15 +34,17 @@ namespace ShramSafal.Infrastructure.AI;
 /// guard's note, so "he said none" and "the server refused one" can be told apart); an empty value, or a 0, goes without a note.
 /// The task itself is never removed. With no transcript nothing can be checked, so the keys go.</para>
 ///
-/// <para><b>What it cannot tell:</b> that the model copied all of it ("रमेश" out of "रमेश आणि सुरेश" passes), a person added
-/// by name with no "आणि" or by a people word that is not listed, a second crew told in a full sentence of its own with no
-/// "more" word, or which of two tasks run together with no pause a value belongs to.</para>
+/// <para><b>What a headcount cannot tell:</b> a person added by name with no "आणि" or by a people word that is not listed, a
+/// second crew told in a full sentence of its own with no "more" word, or which of two tasks run together with no pause a
+/// value belongs to.</para>
 /// </summary>
 internal static partial class PlanHeardGuard
 {
     private const string HeadCountKey = "headcount";
 
-    private static readonly string[] SaidTextKeys = ["placeWords", "assigneeWords"];
+    private const string PlaceKey = "placeWords";
+
+    private static readonly string[] SaidTextKeys = [PlaceKey, "assigneeWords"];
 
     // ------------------------------------------------------------------------------------------------ words of a headcount
 
@@ -130,7 +133,7 @@ internal static partial class PlanHeardGuard
         }
 
         var sentences = SentencesOf(transcript);
-        var unsettledAnywhere = sentences.Any(AddsToOrTakesBackACount);
+        var unsettledAnywhere = sentences.Any(s => AddsToOrTakesBackACount(s.Read));
 
         foreach (var task in planned.OfType<JsonObject>())
         {
@@ -141,32 +144,47 @@ internal static partial class PlanHeardGuard
             }
 
             var unsettled = unsettledAnywhere
-                            || (wording is not null && sentences.Any(s => !ReferenceEquals(s, wording.Sentence) && OnlySpeaksOfACount(s)));
+                            || (wording is not null && sentences.Any(s => !ReferenceEquals(s, wording.Sentence) && OnlySpeaksOfACount(s.Read)));
             CheckHeadCount(task, unsettled ? null : wording);
         }
     }
 
-    private static List<string> SentencesOf(string transcript) =>
-        SentenceMarks()
-            .Split(AbbreviationDots().Replace(transcript, dotted => dotted.Value.Replace('.', ' ')))
-            .Where(s => PlaceSaidClassifier.Normalize(s).Length > 0)
-            .ToList();
+    /// <summary>One sentence as the checks read it (abbreviation dots blanked) and as written; the two are the same length.</summary>
+    private sealed record Sentence(string Read, string Written);
+
+    private static List<Sentence> SentencesOf(string transcript)
+    {
+        var read = AbbreviationDots().Replace(transcript, dotted => dotted.Value.Replace('.', ' '));
+        var sentences = new List<Sentence>();
+        var from = 0;
+        foreach (var (at, length) in SentenceMarks().Matches(read).Select(mark => (mark.Index, mark.Length)).Append((read.Length, 0)))
+        {
+            if (PlaceSaidClassifier.Normalize(read[from..at]).Length > 0)
+            {
+                sentences.Add(new Sentence(read[from..at], transcript[from..at]));
+            }
+
+            from = at + length;
+        }
+
+        return sentences;
+    }
 
     /// <summary>The words a task's values may come from: its own words, and the sentence they stand in.</summary>
-    private sealed record Wording(string Own, string Sentence);
+    private sealed record Wording(string Own, Sentence Sentence);
 
     /// <summary>Null when nothing in the recording can safely be tied to this task.</summary>
-    private static Wording? WordingOf(JsonObject task, List<string> sentences)
+    private static Wording? WordingOf(JsonObject task, List<Sentence> sentences)
     {
         var quote = Text(task["sourceText"]) ?? string.Empty;
         var plain = PlaceSaidClassifier.Normalize(quote);
         var holding = plain.Length == 0
             ? []
-            : sentences.Where(s => $" {PlaceSaidClassifier.Normalize(s)} ".Contains($" {plain} ", StringComparison.Ordinal)).ToList();
+            : sentences.Where(s => $" {PlaceSaidClassifier.Normalize(s.Read)} ".Contains($" {plain} ", StringComparison.Ordinal)).ToList();
 
         // With no usable quote only one plain sentence can be the task's: a pause may part two tasks.
         var wording = holding is [var quoted] ? new Wording(quote, quoted)
-            : sentences is [var only] && !ClauseBreaks().IsMatch(only) ? new Wording(only, only)
+            : sentences is [var only] && !ClauseBreaks().IsMatch(only.Read) ? new Wording(only.Read, only)
             : null;
 
         return wording is null || FutureTenseActivityGuard.SaysWorkDone(wording.Own) ? null : wording;
@@ -188,41 +206,21 @@ internal static partial class PlanHeardGuard
         }
 
         var said = Compared(text ?? string.Empty);
-        if (said.Length == 0 || wording is null || !StandsIn(wording.Own, said) || !StandsIn(wording.Sentence, said))
+        if (said.Length == 0 || wording is null || !StandsIn(wording.Own, said) || !StandsIn(wording.Sentence.Read, said))
         {
             Refuse(task, key);
+        }
+        else if (Widened(wording, said, key == PlaceKey) is { } asHeSaidIt)
+        {
+            task[key] = asHeSaidIt;
         }
     }
 
     /// <summary>The words as compared, with the figures of one number kept together: "1.5", "1-2" and "1/2" are not "1".</summary>
     private static string Compared(string text) => PlaceSaidClassifier.Normalize(InsideANumber().Replace(text, GluedFigures));
 
-    /// <summary>
-    /// Do <paramref name="said"/> (as compared) stand in the text as whole words, the last one perhaps with an ending, and with
-    /// no "no" right after them ("रमेश नको", "विहिरीजवळ नाही")?
-    /// </summary>
-    private static bool StandsIn(string text, string said)
-    {
-        var heard = Compared(text);
-        for (var at = heard.IndexOf(said, StringComparison.Ordinal); at >= 0; at = heard.IndexOf(said, at + 1, StringComparison.Ordinal))
-        {
-            if (at > 0 && heard[at - 1] != ' ')
-            {
-                continue;
-            }
-
-            var end = at + said.Length;
-            var space = heard.IndexOf(' ', end);
-            var rest = space < 0 ? heard[end..] : heard[end..space];
-            if ((rest.Length == 0 || (Pronouns.Contains(said) ? EmphaticOnly : WordGoesOn).IsMatch(rest))
-                && !SpokenPlanWords.SayNo(space < 0 ? string.Empty : heard[(space + 1)..].Split(' ')[0]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    /// <summary>Do <paramref name="said"/> (as compared) stand in the text as whole words, the last one perhaps with an ending?</summary>
+    private static bool StandsIn(string text, string said) => Mentions(WordsIn(text), said).Count > 0;
 
     private static void CheckHeadCount(JsonObject task, Wording? wording)
     {
@@ -259,7 +257,7 @@ internal static partial class PlanHeardGuard
 
     /// <summary>The headcount these words give the task, or null: the sentence's one count, standing in the task's own words.</summary>
     private static int? HeadCountSaid(Wording wording) =>
-        TheOneCount(SaidNumbers.Tokens(wording.Sentence)) is { } count
+        TheOneCount(SaidNumbers.Tokens(wording.Sentence.Read)) is { } count
         && CountsIn(SaidNumbers.Tokens(wording.Own)).Any(c => c.People == count)
             ? count
             : null;

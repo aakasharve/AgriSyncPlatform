@@ -652,6 +652,33 @@ public sealed class GetAttentionBoardHandlerTests
         Assert.Equal(ShramSafal.Domain.Compliance.ComplianceRuleCode.UnresolvedDisputeAgeHigh, card.TopSignalRuleCode);
     }
 
+    // Test app register G10: a dispute warning now stands on each plot of a record over several plots, so, like the pull and the
+    // compliance door, the board keeps one naming a record that is kept from the reader.
+    [Fact]
+    public async Task ADisputeWarningNamingARecordKeptFromHim_IsNotOnHisCard()
+    {
+        var (repo, cycle) = PlotWithACycle();
+        var kept = DailyLog.Create(
+            Guid.NewGuid(), new FarmId(FarmId), PlotId1, cycle.Id, new UserId(Guid.NewGuid()),
+            DateOnly.FromDateTime(Now), null, null, Now.AddHours(-4));
+        kept.SetAudience(ShramSafal.Domain.RecordPrivacy.RecordAudience.OnlyMe, Now.AddHours(-1));
+        repo.AddDailyLog(kept);
+        repo.Restricted.Add(ShramSafal.Application.Services.RestrictedRecord.Of(kept, []));
+        repo.AccessOverride = new ShramSafal.Application.Services.FarmAccess(
+            AppRole.SecondaryOwner, MembershipStatus.Active, IsRegistrant: false, null);
+        var warning = ShramSafal.Domain.Compliance.ComplianceSignal.Open(
+            Guid.NewGuid(), new FarmId(FarmId), PlotId1, cycle.Id,
+            ShramSafal.Domain.Compliance.ComplianceRuleCode.UnresolvedDisputeAgeHigh,
+            ShramSafal.Domain.Compliance.ComplianceSeverity.NeedsAttention,
+            ShramSafal.Domain.Compliance.ComplianceSuggestedAction.ResolveDispute,
+            "A dispute is old", "वाद जुना आहे", "Three days.", "तीन दिवस.",
+            "{\"dailyLogId\":\"" + kept.Id + "\"}", Now.AddHours(-1));
+
+        var result = await HandlerWithSignals(repo, warning).HandleAsync(new GetAttentionBoardQuery(UserId), CancellationToken.None);
+
+        Assert.DoesNotContain(result.Value!.Cards, c => c.OpenComplianceSignalCount > 0 || c.TopSignalId == warning.Id);
+    }
+
     [Fact]
     public async Task ACardWithNoSignal_KeepsItsRankBranchWords()
     {

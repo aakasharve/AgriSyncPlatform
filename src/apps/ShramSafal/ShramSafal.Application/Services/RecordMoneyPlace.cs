@@ -1,4 +1,5 @@
 using ShramSafal.Application.Ports;
+using ShramSafal.Domain.Crops;
 using ShramSafal.Domain.Logs;
 
 namespace ShramSafal.Application.Services;
@@ -19,9 +20,13 @@ public static class RecordMoneyPlace
 
     /// <summary>The one season on <paramref name="plotId"/> (this farm) covering <paramref name="day"/>, or none.</summary>
     public static async Task<Guid?> SeasonAsync(
-        IShramSafalRepository repository, Guid farmId, Guid plotId, DateOnly day, CancellationToken ct)
+        IShramSafalRepository repository, Guid farmId, Guid plotId, DateOnly day, CancellationToken ct) =>
+        OneCovering(await repository.GetCropCyclesByPlotIdAsync(plotId, ct), farmId, plotId, day);
+
+    /// <summary>The same rule over seasons already read.</summary>
+    public static Guid? OneCovering(IEnumerable<CropCycle> seasons, Guid farmId, Guid plotId, DateOnly day)
     {
-        var covering = (await repository.GetCropCyclesByPlotIdAsync(plotId, ct))
+        var covering = seasons
             .Where(c => (Guid)c.FarmId == farmId && c.PlotId == plotId
                         && c.StartDate <= day && (c.EndDate is null || c.EndDate >= day))
             .Select(c => c.Id)

@@ -67,6 +67,21 @@ public sealed class BuildAttendanceDraftTests
             createdAtUtc: CreatedAtUtc);
 
     /// <summary>
+    /// plr-d10 register G25 (D-204): while "which plot" is not answered on one of today's records, today names no plot.
+    /// </summary>
+    [Fact]
+    public void ARecordWhosePlotIsNotDecidedLeavesTodayWithNoPlotToName()
+    {
+        var undecided = PlotLog(Guid.NewGuid(), Today, PlotA);
+        var logs = new List<DailyLog> { PlotLog(Guid.NewGuid(), Today, PlotA), undecided };
+
+        var draft = GetLabourDataHandler.BuildAttendanceDraft(
+            logs, [], PlotNames, Today, [], new HashSet<Guid> { undecided.Id });
+
+        Assert.Equal(string.Empty, draft.Plot);
+    }
+
+    /// <summary>
     /// Nothing logged today is UNKNOWN, not zero. Nobody has said anything about
     /// today yet, and a 0 would claim they had.
     /// </summary>

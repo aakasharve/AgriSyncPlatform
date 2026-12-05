@@ -212,6 +212,27 @@ public sealed class InputMixRuleTests
         Assert.Equal([farmWide.Log.Id], InputMixRule.RedMixesWithNoPlot(input, [Reviewed]));
     }
 
+    // Test app register G10: a record over several plots is judged once and its alert is each plot's own.
+    [Fact]
+    public void ARecordOverSeveralPlots_IsOneAlertPerPlot_EachWithItsOwnFingerprint()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        var log = DailyLog.CreateForMultiPlot(Guid.NewGuid(), Farm, [first, second], Speaker, Today, null, null, Now.AddHours(-2));
+        var content = DailyLogContent.Create(
+            Guid.NewGuid(), log, 1, CalciumNitratePlus191919Drip, DailyLogContent.OriginCreate, null, Speaker, Now.AddHours(-2), null, null);
+
+        var evidence = InputMixRule.Evaluate(Input([(log, content)]), [Reviewed]);
+
+        Assert.Equal([first, second], evidence.Select(e => e.PlotId).OrderBy(id => id == first ? 0 : 1));
+        var fingerprints = evidence.ToDictionary(e => e.PlotId, e => InputMixRule.FingerprintOfPayload(e.PayloadJson)!);
+        Assert.NotEqual(fingerprints[first], fingerprints[second]);
+        var left = Assert.Single(InputMixRule.Evaluate(Input([(log, content)], [fingerprints[first]]), [Reviewed]));
+        Assert.Equal(second, left.PlotId);
+        Assert.Empty(InputMixRule.RedMixesWithNoPlot(Input([(log, content)]), [Reviewed]));
+        Assert.Empty(InputMixRule.Evaluate(
+            Input([(log, content)]) with { UndecidedPlaceLogIds = new HashSet<Guid> { log.Id } }, [Reviewed]));
+    }
+
     [Fact]
     public void NoContentsLoaded_EmitsNothing_AndAnOldInputShapeStillBuilds()
     {

@@ -301,12 +301,166 @@ public sealed class SpokenPlanHeardTests
     public void The_start_of_a_longer_word_or_number_is_not_his_word(string transcript, string key, string words) =>
         AssertRefused(Plan(transcript, $$""","{{key}}":"{{words}}" """), key);
 
+    // Test app register G54: a copy that stops short of a "no", a joining word or a nearness word would let the phone pick the
+    // person or the plot and mark it heard. The kept words are widened to that literal piece of what he said instead, so the phone
+    // picks nothing and shows his words.
     [Theory]
-    [InlineData("रमेश नको, सुरेश खुरपणी करेल", "assigneeWords", "रमेश")]
-    [InlineData("विहिरीजवळ नाही, शेतात फवारणी करायची आहे", "placeWords", "विहिरीजवळ")]
-    [InlineData("उद्या रमेशला नको सांगू", "assigneeWords", "रमेश")]
-    public void A_person_or_a_place_he_says_no_to_right_after_is_not_kept(string transcript, string key, string words) =>
-        AssertRefused(Plan(transcript, $$""","{{key}}":"{{words}}" """), key);
+    [InlineData("रमेश नको, सुरेश खुरपणी करेल", "assigneeWords", "रमेश", "रमेश नको")]
+    [InlineData("विहिरीजवळ नाही, शेतात फवारणी करायची आहे", "placeWords", "विहिरीजवळ", "विहिरीजवळ नाही")]
+    [InlineData("उद्या रमेशला नको सांगू", "assigneeWords", "रमेश", "रमेशला नको")]
+    [InlineData("उद्या रमेशला पण नको सांगू", "assigneeWords", "रमेश", "रमेशला पण नको")]
+    [InlineData("उद्या नको रमेश, तो आजारी आहे", "assigneeWords", "रमेश", "उद्या नको रमेश")]
+    [InlineData("रमेश नको सुरेश लावा", "assigneeWords", "सुरेश", "रमेश नको सुरेश")] // "not Ramesh, Suresh" said with no pause
+    [InlineData("उद्या रमेश सोडून सगळे या", "assigneeWords", "रमेश", "रमेश सोडून")]
+    [InlineData("उद्या रमेशशिवाय काम करायचं आहे", "assigneeWords", "रमेश", "रमेशशिवाय")]
+    [InlineData("उद्या रमेशऐवजी सुरेश करेल", "assigneeWords", "रमेश", "रमेशऐवजी")]
+    [InlineData("उद्या रमेश ऐवजी सुरेश करेल", "assigneeWords", "रमेश", "रमेश ऐवजी सुरेश")]
+    [InlineData("उद्या रमेश आणि सुरेश फवारणी करतील", "assigneeWords", "रमेश", "रमेश आणि सुरेश")]
+    [InlineData("उद्या रमेश आणि सुरेश फवारणी करतील", "assigneeWords", "सुरेश", "रमेश आणि सुरेश")]
+    [InlineData("उद्या रमेशने आणि सुरेशने फवारणी करायची आहे", "assigneeWords", "रमेश", "रमेशने आणि सुरेशने")]
+    [InlineData("उद्या रमेश व सुरेश येतील", "assigneeWords", "रमेश", "रमेश व सुरेश")]
+    [InlineData("उद्या रमेश किंवा सुरेश करेल", "assigneeWords", "रमेश", "रमेश किंवा सुरेश")]
+    [InlineData("उद्या रमेश आणि सुरेश आणि गणेश करतील", "assigneeWords", "रमेश", "रमेश आणि सुरेश आणि गणेश")]
+    [InlineData("उद्या रमेश, सुरेश आणि गणेश करतील", "assigneeWords", "सुरेश", "सुरेश आणि गणेश")]
+    [InlineData("उद्या रमेश आणि आणखी दोन माणसं लावा", "assigneeWords", "रमेश", "रमेश आणि आणखी दोन माणसं")]
+    [InlineData("उद्या रमेश आणि त्याचा भाऊ येतील", "assigneeWords", "रमेश", "रमेश आणि त्याचा भाऊ")]
+    [InlineData("उद्या दोन गडी आणि रमेश लावा", "assigneeWords", "रमेश", "दोन गडी आणि रमेश")]
+    [InlineData("उद्या रमेशसोबत जायचं आहे", "assigneeWords", "रमेश", "रमेशसोबत")]
+    [InlineData("उद्या रमेश सोबत सुरेश जाईल", "assigneeWords", "रमेश", "रमेश सोबत सुरेश")]
+    [InlineData("उद्या G1 जवळ फवारणी करायची आहे", "placeWords", "G1", "G1 जवळ")]
+    [InlineData("उद्या G1जवळ फवारणी करायची आहे", "placeWords", "G1", "G1जवळ")]
+    [InlineData("उद्या G1 च्या शेजारी खत टाकायचं आहे", "placeWords", "G1", "G1 च्या शेजारी")]
+    [InlineData("उद्या G1 च्या बाजूला खत टाकायचं आहे", "placeWords", "G1", "G1 च्या बाजूला")]
+    [InlineData("उद्या G1 शेजारच्या प्लॉटला फवारणी करायची आहे", "placeWords", "G1", "G1 शेजारच्या प्लॉटला")]
+    [InlineData("उद्या बाजूच्या G1 मध्ये फवारणी करायची आहे", "placeWords", "G1", "बाजूच्या G1")]
+    [InlineData("उद्या G1 आणि G2 मध्ये फवारणी करायची आहे", "placeWords", "G1", "G1 आणि G2")]
+    [InlineData("उद्या प्लॉट 1 आणि प्लॉट 2 मध्ये फवारणी करायची आहे", "placeWords", "प्लॉट 2", "प्लॉट 1 आणि प्लॉट 2")]
+    [InlineData("उद्या प्लॉट 1 ते 3 मध्ये फवारणी करायची आहे", "placeWords", "प्लॉट 1", "प्लॉट 1 ते 3")]
+    [InlineData("उद्या G1-G2 मध्ये फवारणी करायची आहे", "placeWords", "G1", "G1-G2")]
+    [InlineData("उद्या प्लॉट नं. 2 जवळ फवारणी करायची आहे", "placeWords", "प्लॉट नं. 2", "प्लॉट नं. 2 जवळ")]
+    [InlineData("उद्या विहिरीजवळ फवारणी करायची आहे", "placeWords", "विहिरी", "विहिरीजवळ")]
+    [InlineData("उद्या G1 मध्ये नको, G2 मध्ये फवारणी करा", "placeWords", "G1", "G1 मध्ये नको")]
+    [InlineData("उद्या G1 ला लागून असलेल्या ओळी तोडा", "placeWords", "G1", "G1 ला लागून")]
+    [InlineData("उद्या विहिरीच्या बाजूच्या G1 मध्ये फवारणी करा", "placeWords", "G1", "विहिरीच्या बाजूच्या G1")]
+    [InlineData("उद्या G1 & G2 मध्ये फवारणी करा", "placeWords", "G2", "G1 & G2")]
+    [InlineData("tomorrow spray near G1", "placeWords", "G1", "near G1")]
+    [InlineData("tomorrow spray next to G1", "placeWords", "G1", "next to G1")]
+    // review B001: an ordinary word between the copied words and the word that changes them - plot and garden words
+    [InlineData("उद्या G1 प्लॉट नको", "placeWords", "G1", "G1 प्लॉट नको")]
+    [InlineData("उद्या G1 प्लॉट सोडून सगळीकडे फवारणी करा", "placeWords", "G1", "G1 प्लॉट सोडून")]
+    [InlineData("spray everywhere except plot G1", "placeWords", "G1", "everywhere except plot G1")]
+    [InlineData("उद्या G1 प्लॉटच्या जवळ फवारणी करा", "placeWords", "G1", "G1 प्लॉटच्या जवळ")]
+    [InlineData("उद्या G1 प्लॉट जवळ फवारणी करा", "placeWords", "G1", "G1 प्लॉट जवळ")]
+    [InlineData("उद्या G1 प्लॉटजवळ फवारणी करा", "placeWords", "G1", "G1 प्लॉटजवळ")]
+    [InlineData("उद्या G1 बागेजवळ फवारणी करा", "placeWords", "G1", "G1 बागेजवळ")]
+    [InlineData("उद्या G1 प्लॉटच्या बाजूला खत टाका", "placeWords", "G1", "G1 प्लॉटच्या बाजूला")]
+    [InlineData("उद्या G1 प्लॉट आणि G2 मध्ये फवारणी करा", "placeWords", "G1", "G1 प्लॉट आणि G2")]
+    [InlineData("उद्या G1 बाग आणि G2 मध्ये फवारणी करा", "placeWords", "G1", "G1 बाग आणि G2")]
+    [InlineData("उद्या G1 आणि प्लॉट G2 मध्ये फवारणी करा", "placeWords", "G2", "G1 आणि प्लॉट G2")]
+    [InlineData("उद्या G1 द्राक्ष बाग सोडून फवारणी करा", "placeWords", "G1", "G1 द्राक्ष बाग सोडून")]
+    [InlineData("उद्या G1 च्या मोठ्या प्लॉटजवळ पाणी द्या", "placeWords", "G1", "G1 च्या मोठ्या प्लॉटजवळ")]
+    [InlineData("उद्या बाजूच्या प्लॉट G1 मध्ये फवारणी करा", "placeWords", "G1", "बाजूच्या प्लॉट G1")]
+    // - titles, a surname, possessives, यांच्या
+    [InlineData("उद्या रमेश भाऊ आणि सुरेश फवारणी करतील", "assigneeWords", "रमेश", "रमेश भाऊ आणि सुरेश")]
+    [InlineData("उद्या रमेश भाऊ आणि सुरेश फवारणी करतील", "assigneeWords", "सुरेश", "रमेश भाऊ आणि सुरेश")]
+    [InlineData("उद्या रमेश दादा आणि सुरेश येतील", "assigneeWords", "रमेश", "रमेश दादा आणि सुरेश")]
+    [InlineData("उद्या रमेश पाटील आणि सुरेश येतील", "assigneeWords", "रमेश", "रमेश पाटील आणि सुरेश")]
+    [InlineData("उद्या रमेश कुंभार आणि सुरेश येतील", "assigneeWords", "रमेश", "रमेश कुंभार आणि सुरेश")]
+    [InlineData("उद्या सुरेश आणि आमचा रमेश येतील", "assigneeWords", "रमेश", "सुरेश आणि आमचा रमेश")]
+    [InlineData("उद्या रमेश भाऊ नको", "assigneeWords", "रमेश", "रमेश भाऊ नको")]
+    [InlineData("उद्या रमेश भाऊ सोडून बाकी सगळे या", "assigneeWords", "रमेश", "रमेश भाऊ सोडून")]
+    [InlineData("उद्या रमेश यांच्यासोबत जायचं आहे", "assigneeWords", "रमेश", "रमेश यांच्यासोबत")]
+    [InlineData("उद्या रमेश भाऊंना नको सांगू", "assigneeWords", "रमेश", "रमेश भाऊंना नको")]
+    [InlineData("उद्या रमेशला आज सकाळी नको सांगू", "assigneeWords", "रमेश", "रमेशला आज सकाळी नको")]
+    [InlineData("उद्या रमेश येणार नाही", "assigneeWords", "रमेश", "रमेश येणार नाही")]
+    // - a comma list that ends in a joining word
+    [InlineData("उद्या रमेश, सुरेश आणि गणेश करतील", "assigneeWords", "रमेश", "रमेश, सुरेश आणि गणेश")]
+    [InlineData("उद्या रमेश भाऊ, सुरेश आणि गणेश करतील", "assigneeWords", "रमेश", "रमेश भाऊ, सुरेश आणि गणेश")]
+    [InlineData("उद्या G1, G2 आणि G3 मध्ये फवारणी करा", "placeWords", "G1", "G1, G2 आणि G3")]
+    // - वगैरे, आणखी, आसपास, "पासून ... पर्यंत", "with"
+    [InlineData("उद्या रमेश वगैरे येतील", "assigneeWords", "रमेश", "रमेश वगैरे")]
+    [InlineData("उद्या G1 वगैरे सगळीकडे फवारणी करा", "placeWords", "G1", "G1 वगैरे")]
+    [InlineData("उद्या रमेश आणखी सुरेश येतील", "assigneeWords", "रमेश", "रमेश आणखी सुरेश")]
+    [InlineData("उद्या G1 आसपास फवारणी करा", "placeWords", "G1", "G1 आसपास")]
+    [InlineData("उद्या G1 पासून G4 पर्यंत फवारणी करा", "placeWords", "G1", "G1 पासून G4 पर्यंत")]
+    [InlineData("उद्या G1 पासून G4 पर्यंत फवारणी करा", "placeWords", "G4", "G1 पासून G4 पर्यंत")]
+    [InlineData("उद्या G1पासून G4पर्यंत फवारणी करा", "placeWords", "G1", "G1पासून G4पर्यंत")]
+    [InlineData("उद्या प्लॉट 1पासून प्लॉट 4पर्यंत फवारणी करा", "placeWords", "प्लॉट 4", "प्लॉट 1पासून प्लॉट 4पर्यंत")]
+    [InlineData("उद्या रमेशपासून सुरेशपर्यंत सगळ्यांना सांगा", "assigneeWords", "रमेश", "रमेशपासून सुरेशपर्यंत")]
+    [InlineData("spray G1 with G2 tomorrow", "placeWords", "G1", "G1 with G2")]
+    [InlineData("tomorrow send Ramesh with Suresh", "assigneeWords", "Ramesh", "Ramesh with Suresh")]
+    // - the same on the left side
+    [InlineData("उद्या सुरेश आणि कुंभार रमेश येतील", "assigneeWords", "रमेश", "सुरेश आणि कुंभार रमेश")]
+    [InlineData("उद्या सुरेश आणि रमेश पाटील येतील", "assigneeWords", "पाटील", "सुरेश आणि रमेश पाटील")]
+    [InlineData("उद्या रमेशसोबत सुरेश जाईल", "assigneeWords", "सुरेश", "रमेशसोबत सुरेश")]
+    [InlineData("उद्या विहिरीजवळच्या G1 मध्ये फवारणी करा", "placeWords", "G1", "विहिरीजवळच्या G1")]
+    [InlineData("उद्या G1 आणि वरच्या G2 मध्ये फवारणी करा", "placeWords", "G2", "G1 आणि वरच्या G2")]
+    [InlineData("उद्या G1 आणि मग G2 मध्ये फवारणी करा", "placeWords", "G2", "G1 आणि मग G2")]
+    [InlineData("spray G1 and also G2 tomorrow", "placeWords", "G2", "G1 and also G2")]
+    [InlineData("उद्या G1 च्या वरच्या बाजूला फवारणी करा", "placeWords", "G1", "G1 च्या वरच्या बाजूला")]
+    [InlineData("उद्या रमेश तसंच सुरेश येतील", "assigneeWords", "रमेश", "रमेश तसंच सुरेश")]
+    public void A_copy_that_stops_short_is_widened_to_what_he_really_said(string transcript, string key, string words, string kept)
+    {
+        var task = Plan(transcript, $$""","{{key}}":"{{words}}" """);
+
+        Assert.Equal(kept, Text(task, key));
+        Assert.Contains(kept, transcript, StringComparison.Ordinal); // never a word he did not say, in the order he said it
+        Assert.Empty(Removed(task));
+    }
+
+    [Theory]
+    [InlineData("उद्या रमेशला सांगायचं आहे", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेश ला बोलवायचं आहे", "assigneeWords", "रमेश")]
+    [InlineData("उद्या G1 मध्ये फवारणी करायची आहे", "placeWords", "G1")]
+    [InlineData("उद्या G1 वर फवारणी करायची आहे", "placeWords", "G1")]
+    [InlineData("उद्या रमेशला पुढच्या आठवड्यात सांगायचं आहे", "assigneeWords", "रमेश")] // next week is a time, not a place
+    [InlineData("उद्या रमेश पुढच्या आठवड्यात येईल", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेशला शेजारच्या प्लॉटवर पाठवा", "assigneeWords", "रमेश")] // he has his own ending: the neighbour is the plot
+    [InlineData("tomorrow spray plot no 2", "placeWords", "2")] // "no" is the number sign here
+    [InlineData("उद्या रमेश-ला सांगायचं आहे", "assigneeWords", "रमेश")] // an ending written with a hyphen joins nobody
+    [InlineData("रमेश नको, सुरेश खुरपणी करेल", "assigneeWords", "सुरेश")] // the "no" is the other man's, across the comma
+    [InlineData("आणि रमेश उद्या खुरपणी करेल", "assigneeWords", "रमेश")] // nothing joined to him in this sentence
+    [InlineData("उद्या सुरेश ऐवजी रमेश करेल", "assigneeWords", "रमेश")]
+    [InlineData("उद्या विहिरीजवळ रमेशने खुरपणी करायची आहे", "assigneeWords", "रमेश")] // "near the well" is the well's
+    [InlineData("उद्या रमेश, सुरेश आणि गणेश करतील", "assigneeWords", "रमेश, सुरेश आणि गणेश")]
+    // review B001: these must stay narrow
+    [InlineData("उद्या रमेशला खुरपणी सांगायची आहे", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेशने फवारणी करायची", "assigneeWords", "रमेश")]
+    [InlineData("उद्या G1 मध्ये फवारणी", "placeWords", "G1")]
+    [InlineData("उद्या G1 वर पाणी सोड", "placeWords", "G1")]
+    [InlineData("उद्या रमेशला शेजारच्या प्लॉटवर", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेशला पुढच्या आठवड्यात", "assigneeWords", "रमेश")]
+    // a word of work, of time, or the pump he is to stop is not a word between
+    [InlineData("उद्या रमेश फवारणी आणि खुरपणी करेल", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेश आज आणि उद्या येईल", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेश पंप बंद कर", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेश विहिरीजवळ थांबेल", "assigneeWords", "रमेश")] // the nearness is the well's
+    [InlineData("उद्या G1 प्लॉट मध्ये फवारणी करा", "placeWords", "G1")]
+    [InlineData("उद्या G1 प्लॉटवर पाणी आणि खत द्या", "placeWords", "G1")]
+    [InlineData("उद्या G1 मध्ये सकाळपासून संध्याकाळपर्यंत पाणी द्या", "placeWords", "G1")] // a stretch of time, not of plots
+    [InlineData("रमेश, उद्या विहिरीजवळ गवत काढ", "assigneeWords", "रमेश")] // the comma only calls him
+    [InlineData("उद्या G1 मध्ये, खुरपणी आणि फवारणी करा", "placeWords", "G1")] // a list of works is no list of plots
+    [InlineData("उद्या रमेश भाऊ फवारणी करतील", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेश काका कडे जा", "assigneeWords", "रमेश")]
+    [InlineData("उद्या रमेश बागेत आणि शेतात फवारणी करेल", "assigneeWords", "रमेश")] // the gardens are joined, not he
+    [InlineData("उद्या रमेशऐवजी सुरेश करेल", "assigneeWords", "सुरेश")] // he is the replacement
+    [InlineData("उद्या रमेशशिवाय सुरेश करेल", "assigneeWords", "सुरेश")] // the other one is left out, not he
+    [InlineData("उद्या रमेशच्या G1 मध्ये फवारणी", "placeWords", "G1")]
+    public void A_plain_ending_or_a_word_that_is_somebody_elses_leaves_the_copy_as_it_is(string transcript, string key, string words)
+    {
+        var task = Plan(transcript, $$""","{{key}}":"{{words}}" """);
+
+        Assert.Equal(words, Text(task, key));
+        Assert.Empty(Removed(task));
+    }
+
+    [Fact]
+    public void A_word_joined_outside_the_tasks_own_quote_still_widens_the_copy()
+    {
+        var task = PlanFrom("उद्या रमेश आणि सुरेश खुरपणी करतील", "सुरेश खुरपणी करतील", ""","assigneeWords":"सुरेश" """);
+
+        Assert.Equal("रमेश आणि सुरेश", Text(task, "assigneeWords"));
+    }
 
     [Theory]
     [InlineData("उद्या रमेशला सांगायचं आहे", "assigneeWords", "रमेश")]

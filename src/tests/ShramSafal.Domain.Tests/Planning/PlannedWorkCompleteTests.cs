@@ -57,6 +57,17 @@ public sealed class PlannedWorkCompleteTests
             return log;
         }
 
+        private readonly List<DailyLogContent> contents = [];
+
+        /// <summary>The record is stored with the phone's "plot not decided" mark on the plots it sits on (G25).</summary>
+        public void LeavePlotUndecided(DailyLog log) =>
+            contents.Add(ShramSafal.Domain.Tests.Logs.OpenPlaceKit.Content(
+                log, ShramSafal.Domain.Tests.Logs.OpenPlaceKit.OpenWork([.. log.PlotIds])));
+
+        public Task<IReadOnlyList<DailyLogContent>> GetCurrentDailyLogContentsAsync(
+            IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<DailyLogContent>>(contents.Where(c => dailyLogIds.Contains(c.DailyLogId)).ToList());
+
         public override Task AddAuditEventAsync(AuditEvent auditEvent, CancellationToken ct = default)
         {
             Audit.Add(auditEvent);
@@ -338,6 +349,29 @@ public sealed class PlannedWorkCompleteTests
         }
 
         await Task.CompletedTask;
+    }
+
+    // spec: plr-d10 register G25 (D-204) - a record whose plot is not decided is work on no plot yet.
+    [Fact]
+    public async Task A_record_whose_plot_is_not_decided_finishes_no_plot_of_handed_out_work_and_is_credited_to_no_plot_of_a_reminder()
+    {
+        var repo = new Repo();
+        var handedOut = TwoPlotUrea(repo);
+        var open = repo.Log(PlotA, morePlots: PlotB);
+        repo.LeavePlotUndecided(open);
+
+        var refused = await Handler(repo).HandleAsync(Complete(handedOut, Raju, [PlotA], [open.Id]));
+        refused.Error.Code.Should().Be(ShramSafalErrors.PlannedWorkLogInvalid.Code);
+        handedOut.LivePlots.Should().OnlyContain(p => p.Status == PlannedWorkPlotStatus.Pending);
+
+        // His own reminder: his tap still counts, the record is linked to the reminder, and no plot of it claims the record.
+        var reminder = Make(Details(), by: Raju);
+        repo.Hold(reminder);
+        var done = await Handler(repo).HandleAsync(Complete(reminder, Raju, [PlotA], [open.Id]));
+        done.IsSuccess.Should().BeTrue(done.IsFailure ? done.Error.Code : "");
+        done.Value!.Status.Should().Be("Done");
+        done.Value.Plots.Single(p => p.PlotId == PlotA).LinkedDailyLogIds.Should().BeEmpty();
+        done.Value.LinkedDailyLogIds.Should().Equal(open.Id);
     }
 
     // ── the owner's reopen ───────────────────────────────────────────────────────────────────────────────────────────

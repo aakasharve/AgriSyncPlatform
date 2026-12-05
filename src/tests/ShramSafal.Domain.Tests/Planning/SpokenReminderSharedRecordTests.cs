@@ -4,6 +4,7 @@ using AgriSync.SharedKernel.Contracts.Ids;
 using FluentAssertions;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases.Logs.Content;
+using ShramSafal.Application.UseCases.Planning.PlannedWork;
 using ShramSafal.Domain.Audit;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Domain.Logs;
@@ -84,6 +85,60 @@ public sealed class SpokenReminderSharedRecordTests
         task.SourcePlotId.Should().Be(PlotA);
     }
 
+    // ── G25: a record whose place is not decided ─────────────────────────────
+
+    [Fact]
+    public async Task A_task_of_a_record_whose_plot_is_not_decided_claims_no_plot()
+    {
+        var onePlot = DailyLog.Create(Guid.NewGuid(), new FarmId(Farm), PlotA, Guid.NewGuid(), new UserId(Speaker), Day, null, null, Now);
+        foreach (var log in new[] { onePlot, Shared() })
+        {
+            var repo = Repo();
+            var anchor = string.Join(",", log.PlotIds.Select(p => "\"" + p + "\""));
+            using var content = JsonDocument.Parse(
+                "{\"schema\":1,\"plannedTasks\":[{\"id\":\"t1\",\"title\":\"पाणी देणे\",\"dueHint\":\"उद्या\",\"plotId\":\""
+                + PlotA + "\",\"placeKind\":\"otherPlace\",\"placeAnchor\":[" + anchor + "]}]}");
+
+            await SpokenReminders.StageFromContentAsync(
+                repo, log, content.RootElement, isRevision: false, Now,
+                new ContentAuditStamp(Speaker, "PrimaryOwner", "cmd-1", "test", "device", "ip"), CancellationToken.None);
+
+            var task = repo.Made.Should().ContainSingle().Subject;
+            task.Scope.Should().Be(PlannedWorkScope.Unspecified);
+            task.LivePlots.Should().BeEmpty();
+            task.SourcePlotId.Should().BeNull("the plot picked on screen is not a place he said");
+            task.SourceDailyLogId.Should().Be(log.Id);
+        }
+    }
+
+    [Fact]
+    public async Task Unfinished_work_of_a_record_whose_plot_is_not_decided_claims_no_plot()
+    {
+        var log = DailyLog.Create(Guid.NewGuid(), new FarmId(Farm), PlotA, Guid.NewGuid(), new UserId(Speaker), Day, null, null, Now);
+        var document = "{\"schema\":1,\"cropActivities\":[{\"id\":\"a1\",\"title\":\"फवारणी\",\"status\":\"partial\","
+            + "\"placeKind\":\"unclear\",\"placeAnchor\":[\"" + PlotA + "\"]}]}";
+        var caller = new PlannedWorkCaller(Speaker, "PrimaryOwner", "cmd-1", "test", "device", "ip");
+
+        var fromContent = Repo();
+        using (var content = JsonDocument.Parse(document))
+        {
+            await LogLeftovers.StageFromContentAsync(fromContent, log, content.RootElement, Now, caller, CancellationToken.None);
+        }
+
+        var fromLine = Repo();
+        fromLine.Contents.Add(Logs.OpenPlaceKit.Content(log, document));
+        var line = log.AddTask(Guid.NewGuid(), "फवारणी", null, Now, ExecutionStatus.Partial, "weather", null);
+        await LogLeftovers.StageForTaskAsync(fromLine, log, line, Now, caller, CancellationToken.None);
+
+        foreach (var repo in new[] { fromContent, fromLine })
+        {
+            var task = repo.Made.Should().ContainSingle().Subject;
+            task.Scope.Should().Be(PlannedWorkScope.Unspecified);
+            task.LivePlots.Should().BeEmpty();
+            task.SourcePlotId.Should().BeNull();
+        }
+    }
+
     // ── harness ──────────────────────────────────────────────────────────────
 
     private static DailyLog Shared() => DailyLog.CreateForMultiPlot(
@@ -114,6 +169,11 @@ public sealed class SpokenReminderSharedRecordTests
     {
         public List<Plot> Plots { get; } = [];
         public List<PlannedWork> Made { get; } = [];
+        public List<DailyLogContent> Contents { get; } = [];
+
+        Task<IReadOnlyList<DailyLogContent>> IShramSafalRepository.GetCurrentDailyLogContentsAsync(
+            IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<DailyLogContent>>(Contents.Where(c => dailyLogIds.Contains(c.DailyLogId)).ToList());
 
         public override Task<Plot?> GetPlotByIdAsync(Guid plotId, CancellationToken ct = default) =>
             Task.FromResult(Plots.FirstOrDefault(p => p.Id == plotId));

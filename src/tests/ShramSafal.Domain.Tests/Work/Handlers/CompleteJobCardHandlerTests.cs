@@ -137,6 +137,33 @@ public sealed class CompleteJobCardHandlerTests
         repo.AuditEvents.Should().ContainSingle(a => a.Action == "jobcard.completed");
     }
 
+    // G25 (D-204) - while "which plot" is not answered, the record's plot is only where it is KEPT: it proves no work on the
+    // plot of a job card.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompleteJobCard_ARecordProvesTheCardsPlot_OnlyOnceItsPlotIsDecided(bool answeredWhichPlot)
+    {
+        var job = BuildInProgressJobCard(); // job has "spray"
+        var log = BuildDailyLog(FarmId, PlotGuid, "spray");
+        var document = "{\"schema\":1,\"cropActivities\":[{\"id\":\"a1\",\"title\":\"spray\",\"placeKind\":\"otherPlace\",\"placeAnchor\":[\""
+            + PlotGuid + "\"]" + (answeredWhichPlot ? ",\"placeAnswered\":true" : string.Empty) + "}]}";
+        var repo = new FakeRepo(job, log, document);
+        var handler = new CompleteJobCardHandler(repo, new FixedClock(Now.AddHours(4)));
+
+        var result = await handler.HandleAsync(new CompleteJobCardCommand(
+            JobCardId: job.Id, DailyLogId: log.Id, CallerUserId: WorkerUserId, ClientCommandId: null));
+
+        result.IsSuccess.Should().Be(answeredWhichPlot, result.IsFailure ? result.Error.Code : "");
+        job.Status.Should().Be(answeredWhichPlot ? JobCardStatus.Completed : JobCardStatus.InProgress);
+        if (!answeredWhichPlot)
+        {
+            result.Error.Code.Should().Contain("JobCardDailyLogMismatch");
+            job.LinkedDailyLogId.Should().BeNull();
+            repo.AuditEvents.Should().BeEmpty();
+        }
+    }
+
     // ─── Test doubles ────────────────────────────────────────────────────────
 
     private sealed class FixedClock(DateTime utcNow) : IClock
@@ -144,9 +171,14 @@ public sealed class CompleteJobCardHandlerTests
         public DateTime UtcNow { get; } = utcNow;
     }
 
-    private sealed class FakeRepo(JobCard jobCard, DailyLog dailyLog) : StubShramSafalRepository
+    private sealed class FakeRepo(JobCard jobCard, DailyLog dailyLog, string? document = null) : StubShramSafalRepository
     {
         public List<AuditEvent> AuditEvents { get; } = [];
+
+        public override Task<IReadOnlyList<DailyLogContent>> GetCurrentDailyLogContentsAsync(
+            IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<DailyLogContent>>(
+                document is not null && dailyLogIds.Contains(dailyLog.Id) ? [ShramSafal.Domain.Tests.Dfes.ProductDay.ContentOf(dailyLog, document)] : []);
 
         public override Task<JobCard?> GetJobCardByIdAsync(Guid jobCardId, CancellationToken ct = default)
             => Task.FromResult<JobCard?>(jobCard.Id == jobCardId ? jobCard : null);

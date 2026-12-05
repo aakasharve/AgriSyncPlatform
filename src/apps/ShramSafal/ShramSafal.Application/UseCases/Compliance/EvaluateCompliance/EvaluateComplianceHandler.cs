@@ -5,9 +5,11 @@ using AgriSync.BuildingBlocks.Results;
 using AgriSync.SharedKernel.Contracts.Ids;
 using Microsoft.Extensions.Logging;
 using ShramSafal.Application.Ports;
+using ShramSafal.Application.Services;
 using ShramSafal.Domain.Audit;
 using ShramSafal.Domain.Compare;
 using ShramSafal.Domain.Compliance;
+using ShramSafal.Domain.Crops;
 using ShramSafal.Domain.Dfes;
 using ShramSafal.Domain.Inputs;
 using ShramSafal.Domain.Logs;
@@ -116,13 +118,18 @@ public sealed class EvaluateComplianceHandler(
             AcknowledgedMixFingerprints: acknowledgedMixFingerprints,
             MixRulesInForce: mixRulesInForce);
 
-        // A red mix in a record with no single plot (multi-plot or farm-wide scope) cannot become a signal: the signal row needs a
-        // plot, and inventing one or fanning one alert across plots is what founder decision O-1 ruled out. Say so out loud
-        // (P5) rather than let the skip be silent - exactly as the unrepresentable disputes below.
+        // spec: plr-d10 register G10 and G25 - which plots a warning about ONE record stands on (RecordWarningPlaces): each plot
+        // of a record over several plots, under that plot's one season of the record's day; none while "which plot" is not
+        // answered.
+        input = await WithRecordPlacesAsync(input, ct);
+
+        // A red mix in a whole-farm record cannot become a signal: the signal row needs a plot, and inventing one is what founder
+        // decision O-1 ruled out. Say so out loud (P5) rather than let the skip be silent - exactly as the unrepresentable
+        // disputes below.
         if (latestContents is { Count: > 0 } && InputMixRule.RedMixesWithNoPlot(input, mixRules) is { Count: > 0 } plotless)
         {
             logger.LogWarning(
-                "EvaluateCompliance: farm {FarmId} has {PlotlessMixCount} saved record(s) with a wrong mix but no single plot (scope MultiPlot or Farm). No InputMixNeverTogether signal can be opened for them because ssf.compliance_signals.plot_id is NOT NULL. Daily log ids: {PlotlessMixLogIds}.",
+                "EvaluateCompliance: farm {FarmId} has {PlotlessMixCount} saved record(s) with a wrong mix but no plot (scope Farm). No InputMixNeverTogether signal can be opened for them because ssf.compliance_signals.plot_id is NOT NULL. Daily log ids: {PlotlessMixLogIds}.",
                 farmId,
                 plotless.Count,
                 string.Join(",", plotless));
@@ -131,20 +138,18 @@ public sealed class EvaluateComplianceHandler(
         // LABOUR_PHASE2 P2.3 — say out loud what this pass cannot represent.
         //
         // ssf.compliance_signals.plot_id is NOT NULL and is part of
-        // ix_compliance_signals_open_unique, so a disputed log whose scope is
-        // MultiPlot or Farm (plot_id IS NULL by design — the farmer named no
-        // single plot) cannot get an UnresolvedDisputeAgeHigh signal at this
-        // schema. The rule book therefore skips it. A skip nobody can see is
-        // indistinguishable from a bug, so the skip is counted and reported
-        // here rather than being an accidental silence. Inventing a plot, or
-        // fanning one dispute across every plot, are the two fabrications
-        // founder decision O-1 closed; neither is on the table.
+        // ix_compliance_signals_open_unique, so a disputed log of the whole
+        // farm (it names no plot) cannot get an UnresolvedDisputeAgeHigh signal
+        // at this schema. The rule book therefore skips it. A skip nobody can
+        // see is indistinguishable from a bug, so the skip is counted and
+        // reported here rather than being an accidental silence. Inventing a
+        // plot for it is a fabrication founder decision O-1 closed.
         var unrepresentableDisputes =
             ComplianceRuleBook.UnresolvedDisputesWithNoRepresentableSignal(input);
         if (unrepresentableDisputes.Count > 0)
         {
             logger.LogWarning(
-                "EvaluateCompliance: farm {FarmId} has {UnrepresentableDisputeCount} unresolved disputed log(s) with no plot (scope MultiPlot or Farm). No UnresolvedDisputeAgeHigh signal can be opened for them because ssf.compliance_signals.plot_id is NOT NULL and part of the open-signal unique index. They are not ignored — they are unrepresentable at this schema. Daily log ids: {UnrepresentableDisputeLogIds}.",
+                "EvaluateCompliance: farm {FarmId} has {UnrepresentableDisputeCount} unresolved disputed log(s) with no plot (scope Farm). No UnresolvedDisputeAgeHigh signal can be opened for them because ssf.compliance_signals.plot_id is NOT NULL and part of the open-signal unique index. They are not ignored — they are unrepresentable at this schema. Daily log ids: {UnrepresentableDisputeLogIds}.",
                 farmId,
                 unrepresentableDisputes.Count,
                 string.Join(",", unrepresentableDisputes.Select(d => d.Id)));
@@ -384,6 +389,62 @@ public sealed class EvaluateComplianceHandler(
         await repository.SaveChangesAsync(ct);
 
         return Result.Success(new EvaluateComplianceResult(opened, refreshed, autoResolved));
+    }
+
+    /// <summary>
+    /// The input with what the rules need to name the plots of ONE record (register G10 and G25): the records, among those a rule
+    /// can warn about now (an old dispute; content read for the wrong-mix rule), whose place is not decided; and for the others
+    /// over several plots the one season of each plot covering the record's day. Nothing is read when there is no such record.
+    /// </summary>
+    private async Task<ComplianceEvaluationInput> WithRecordPlacesAsync(ComplianceEvaluationInput input, CancellationToken ct)
+    {
+        var farmId = (Guid)input.FarmId;
+        var disputed = ComplianceRuleBook.UnresolvedDisputes(input).ToList();
+        var undecided = new HashSet<Guid>(await OpenPlaceRecords.AmongAsync(repository, disputed, ct));
+        var logs = input.DailyLogs.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First());
+        var withContent = new List<DailyLog>();
+        foreach (var content in input.LatestContents ?? [])
+        {
+            if (logs.TryGetValue(content.DailyLogId, out var log) && content.FarmId == log.FarmId)
+            {
+                withContent.Add(log);
+                if (OpenPlace.IsOpen(log, content.DocumentJson))
+                {
+                    undecided.Add(log.Id);
+                }
+            }
+        }
+
+        var seasons = new Dictionary<(Guid DailyLogId, Guid PlotId), Guid>();
+        var seasonsOfPlot = new Dictionary<Guid, List<CropCycle>>();
+        foreach (var log in disputed.Concat(withContent)
+                     .Where(l => l.Scope == DailyLogScope.MultiPlot && !undecided.Contains(l.Id))
+                     .DistinctBy(l => l.Id))
+        {
+            foreach (var plotId in log.PlotIds)
+            {
+                if (!seasonsOfPlot.TryGetValue(plotId, out var ofPlot))
+                {
+                    seasonsOfPlot[plotId] = ofPlot = await repository.GetCropCyclesByPlotIdAsync(plotId, ct);
+                }
+
+                if (RecordMoneyPlace.OneCovering(ofPlot, farmId, plotId, log.LogDate) is { } season)
+                {
+                    seasons[(log.Id, plotId)] = season;
+                }
+            }
+        }
+
+        if (undecided.Count > 0)
+        {
+            logger.LogInformation(
+                "EvaluateCompliance: farm {FarmId} has {UndecidedPlaceCount} record(s) whose plot is not decided; they raise no warning on any plot until he answers. Daily log ids: {UndecidedPlaceLogIds}.",
+                farmId,
+                undecided.Count,
+                string.Join(",", undecided));
+        }
+
+        return input with { SharedRecordSeasons = seasons, UndecidedPlaceLogIds = undecided };
     }
 
     /// <summary>
