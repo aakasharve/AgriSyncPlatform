@@ -11,140 +11,24 @@
  *
  * Same data, timeline and handle as the flat renderer (understandingEngine.ts); pick with `variant`.
  *
- * `waiting` (founder 4 Dec 2026, test-build repair 04: the final design's screen 4, 28 Nov, "brain screen should remain unless
- * and until the auto bucketing part is being done") is this SAME scene while the real answer is still on its way: the brain
- * alone, then the ring and the parts round it, the brain breathing above them with its synapses twinkling and a quiet light
- * going round the parts. There is no score, count, lit part, lock or celebration, and no timer ends it (P4): it runs until the
- * caller destroys it. The core is drawn as the approved screen 4 draws it (result-v12-final, `.bz-core`): the word "समजलं" with
- * its count still empty - no number until the real answer.
- *
- * Register S8 (4 Dec 2026): waiting is drawn at the approved screen 4's own sizes (`WAIT_SHAPE`, `WAIT_BRAIN`), with no card of its own
- * (the screen's panel shows through), and the brain stays the pale one: colour comes only when a part has been understood. Its rows,
- * discs, ring, core and names are the drawing's own paint (`drawnRows`, `drawnDisc`, `drawnCore`), at rest flat and square. Once
- * risen the parts stand still; what moves while the app works is the brain, the motes and the light stepping round (`chaseAt`),
- * and it all stops the moment the caller takes the scene down (repair requirement 04: real processing, no added waiting).
+ * `waiting` (the same scene while the real answer is still on its way) is described, measured and partly painted in
+ * cinematicWaiting.ts.
  */
 import { ICONS, type IconName } from './icons';
-import { defaultMessage, digits, type MessageFn, type Numerals } from './messages';
-import type { NodeState, Tone } from './categories';
+import { defaultMessage, digits, type Numerals } from './messages';
 import { CINEMATIC_PACING, clamp, ease, landed, mix, plan, prog, reelPos, rng, type Plan } from './timeline';
 import { makeSound } from './sound';
 import { BRAIN_EMPTY, BRAIN_FULL, BRAIN_H, BRAIN_LOBE, BRAIN_SPARKS, BRAIN_W } from './brain';
+import {
+  BUILD, BURST_Y, EMBER, GROUND_Y, LW, RESULT_SHAPE, RING, SCX, SCY, TONE_RGB,
+  noise, polyArc, project, rampArea, rgba, segRGB, strokePts, type BrainPose, type Cam,
+} from './cinematicScene';
+import { makeBurst, makeDust, makeFeed, sprite, svgImage, tinter } from './cinematicSprites';
+import { DRAWN, WAIT_BRAIN, WAIT_BUILT_MS, WAIT_CHASE_FROM_MS, WAIT_SHAPE, chaseAt, drawnCore, drawnDisc, drawnRows } from './cinematicWaiting';
+import type { CineData, CineHandle, CineNode, CineOptions, HapticKind } from './cinematicTypes';
 
-export interface CineNode { id: string; label: string; state: NodeState; tone?: Tone; hint?: string; icon?: IconName | string }
-export interface CineData { nodes: CineNode[]; score: number; total: number }
-export type HapticKind = 'land' | 'lock';
-export interface CineOptions {
-  numerals?: Numerals;
-  ringMode?: 'gauge' | 'mapped';
-  quality?: 'high' | 'lite' | 'auto';
-  sound?: boolean;
-  haptics?: boolean | ((kind: HapticKind) => void);
-  autoplay?: boolean;
-  ignoreReducedMotion?: boolean;
-  /** device pixel ratio for the canvas (default: min(devicePixelRatio, 2)); the recorder passes its own */
-  dpr?: number;
-  message?: MessageFn;
-  onMissedTap?: (node: CineNode) => void;
-  /** The answer is not here yet: the scene builds and then waits (see the header). The score and node states are not used. */
-  waiting?: boolean;
-  /** The word in the middle of the ring; default "समजलं". */
-  coreWord?: string;
-}
-export interface CineHandle { ready: Promise<void>; play(): void; seek(ms: number): void; readonly duration: number; setSound(on: boolean): void; destroy(): void }
-
-// ---------------------------------------------------------------- scene constants (logical px; canvas scales to the container)
-const LW = 440;                                   // scene box width; its height is the shape's (the frosted card sits below it in the DOM)
-const SCX = 220, SCY = 292;                       // screen centre of the ring
-const RING = 1;
-/** The scene's proportions. World units, except LH (box height), SY (the ring's centre moved down) and LABEL (name size) in logical px; GAP is the angle between two ring pieces. */
-interface Shape { LH: number; SY: number; RX: number; RY: number; ORB: number; RING_W: number; GAP: number; CORE: number; LABEL: number; WORD: number; WORD_Y: number }
-const RESULT_SHAPE: Shape = { LH: 600, SY: 0, RX: 1.95, RY: 2.5, ORB: 0.36, RING_W: 0.17, GAP: 0.09, CORE: 0.76, LABEL: 13, WORD: 0.27, WORD_Y: -0.24 };
-// Register S8 - the approved screen 4 as drawn 360 wide (result-v12-final, `.bz-*`): a 482 px view with the ring's centre at 244; a
-// 60 px ring on a 12 px band; the parts on a 130 x 160 ellipse, 50 px discs, 11.5 px names; a 98 px core with a 16 px "समजलं".
-const WAIT_SHAPE: Shape = { LH: 589, SY: 6, RX: 2.2, RY: 2.71, ORB: 0.423, RING_W: 0.203, GAP: 0.12, CORE: 0.83, LABEL: 14.06, WORD: 0.327, WORD_Y: -0.2 };
-// ... and its brain: 118 px wide while alone, then 64 px wide, 101 px above the ring's centre (aloneW logical; the others world).
-const WAIT_BRAIN = { aloneW: 144, hoverW: 1.08, hoverUp: 1.72 };
-const GROUND_Y = 3.35;
-const BUILD = 1500;                              // the brain is alone on the panel until here, then the world builds round it
-const BURST_Y = -1.6;                            // world height of the hovering brain: the celebration bursts from here
-const WAIT_BUILT_MS = 4600;                      // waiting: by here the whole scene stands (also the reduced-motion still)
-const WAIT_CHASE_FROM_MS = BUILD + 1000;         // waiting: the quiet light starts once the parts have risen
-export const WAIT_CHASE_STEP_MS = 230;           // waiting: the light moves on to the next part every 0.23 s, as screen 4 does
-const WAIT_CHASE_FADE_MS = 350;                  // ... and takes the drawing's 0.35 s to come and to go (`.bo`'s transition)
-const WAIT_LIGHT: [number, number, number] = [245, 196, 81];   // the chase's own warm light (the drawing's #F5C451): never a "told" colour
-/** How strongly the light is on part `i` of `n`, `since` ms after it set off: one part's turn per step, soft in and out. */
-function chaseAt(since: number, i: number, n: number): number {
-  const own = since - i * WAIT_CHASE_STEP_MS;
-  if (own < 0) return 0;
-  const into = own % (n * WAIT_CHASE_STEP_MS), soft = (ms: number) => ease.outCubic(clamp(ms / WAIT_CHASE_FADE_MS));
-  return into < WAIT_CHASE_STEP_MS ? soft(into) : soft(WAIT_CHASE_STEP_MS) * (1 - soft(into - WAIT_CHASE_STEP_MS));
-}
-const TONE_RGB: Record<Tone, [number, number, number]> = { g: [30, 158, 90], b: [45, 127, 249], o: [240, 138, 36] };
-const EMBER: [number, number, number] = [229, 72, 77];
-const rgba = (c: [number, number, number], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
-function segRGB(s: number, n: number): [number, number, number] {
-  const k = s / Math.max(1, n - 1), c0 = [23, 163, 74], c1 = [19, 168, 160], c2 = [30, 86, 230];   // the app's ramp
-  const [a, b, kk] = k < 0.5 ? [c0, c1, k * 2] : [c1, c2, (k - 0.5) * 2];
-  return [0, 1, 2].map((i) => Math.round(mix(a[i], b[i], kk))) as [number, number, number];
-}
-function noise(t: number, seed: number) { return Math.sin(t * 0.0017 + seed) * 0.6 + Math.sin(t * 0.0041 + seed * 2.3) * 0.4; }
-
-interface Cam { pitch: number; yaw: number; dist: number; f: number; px: number; py: number; sx: number; sy: number }
-interface P2 { x: number; y: number; k: number; z: number }
-interface BrainPose { x: number; y: number; w: number; lift: number; home: number; homeY: number; homeW: number; cx: number; cy: number; cr: number }
-function project(x: number, y: number, z: number, c: Cam): P2 {
-  const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
-  const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
-  const y2 = y * cp + z1 * sp, z2 = -y * sp + z1 * cp;
-  const zc = Math.max(0.5, z2 + c.dist), k = c.f / zc;
-  return { x: SCX + c.sx + (x1 + c.px) * k, y: SCY + c.sy + (y2 + c.py) * k, k, z: zc };
-}
-
-// ---------------------------------------------------------------- waiting: the approved screen 4's own paint (result-v12-final, `.bz-*`)
-/** Logical units in one px of the drawing (360 wide). */
-const DRAWN = LW / 360;
-/** `.bz-rows`: flat rows across the foot of the view, a 150 px band. `height`: the scene box. */
-function drawnRows(g: CanvasRenderingContext2D, height: number) {
-  const top = height - 150 * DRAWN;
-  const line = (x0: number, y0: number, x1: number, y1: number, w: number, a: number) => {
-    g.strokeStyle = rgba([30, 140, 80], a); g.lineWidth = w * DRAWN; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-  };
-  for (let i = 0; i < 9; i++) { const y = 20 + i * i * 1.6 + i * 6; if (y <= 150) line(0, top + y * DRAWN, LW, top + y * DRAWN, 0.6 + i * 0.15, 0.04 + i * 0.012); }
-  for (let i = -6; i <= 6; i++) line(SCX + i * 14 * DRAWN, top, SCX + i * 70 * DRAWN, height, 1, 0.08);
-}
-/** `.bo` / `.bo.chase`: a white disc, a thin pale rim and a soft shadow; the light going round is an amber halo. `S`: canvas px per logical unit. */
-function drawnDisc(g: CanvasRenderingContext2D, x: number, y: number, r: number, chase: number, S: number) {
-  const u = r / 25;                                  // one drawn px on this disc (the drawing's is 50 px across)
-  if (chase > 0) { g.fillStyle = rgba(WAIT_LIGHT, 0.32 * chase); g.beginPath(); g.arc(x, y, r + 6 * u, 0, Math.PI * 2); g.fill(); }
-  g.save(); g.shadowColor = rgba([23, 50, 31], 0.08 * (1 - chase)); g.shadowBlur = 10 * u * S; g.shadowOffsetY = 4 * u * S;
-  g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.restore();
-  g.lineWidth = 2 * u; g.strokeStyle = rgba([230, 236, 231].map((v, i) => Math.round(mix(v, WAIT_LIGHT[i], chase))) as [number, number, number], 1);
-  g.beginPath(); g.arc(x, y, r - u, 0, Math.PI * 2); g.stroke();
-}
-/** `.bz-core`: white running to a pale green, a soft shadow under it and a 2 px pale rim inside. */
-function drawnCore(g: CanvasRenderingContext2D, x: number, y: number, r: number, S: number) {
-  const u = r / 49, lx = x - 9.8 * u, ly = y - 14.7 * u;       // the drawing's core is 98 px; its light sits at 40% 35%
-  const fill = g.createRadialGradient(lx, ly, 0, lx, ly, 86.7 * u);
-  fill.addColorStop(0, '#FFFFFF'); fill.addColorStop(1, '#EEF8F1');
-  g.save(); g.shadowColor = 'rgba(20,82,37,.14)'; g.shadowBlur = 14 * u * S; g.shadowOffsetY = 6 * u * S;
-  g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.restore();
-  g.lineWidth = 2 * u; g.strokeStyle = '#E0EEE4'; g.beginPath(); g.arc(x, y, r - u, 0, Math.PI * 2); g.stroke();
-}
-
-function svgImage(markup: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(img); img.onerror = () => resolve(null);
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
-  });
-}
-function sprite(size: number, stops: [number, string][]): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = c.height = size;
-  const g = c.getContext('2d')!, gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  stops.forEach(([o, col]) => gr.addColorStop(o, col)); g.fillStyle = gr; g.fillRect(0, 0, size, size);
-  return c;
-}
+export type { CineData, CineHandle, CineNode, CineOptions, HapticKind } from './cinematicTypes';
+export { WAIT_CHASE_STEP_MS } from './cinematicWaiting';
 
 export function mountCinematicRing(container: HTMLElement, data: CineData, options: CineOptions = {}): CineHandle {
   const opts = { numerals: 'deva' as Numerals, ringMode: 'gauge' as const, quality: 'auto' as const, sound: false, haptics: true as CineOptions['haptics'],
@@ -214,21 +98,12 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     Promise.race([fontsLoad, new Promise<void>((r) => window.setTimeout(r, 700))]),   // never hold the first paint on a slow font
   ]).then(() => undefined);
   const bokehSprite = sprite(128, [[0, 'rgba(255,255,255,.9)'], [0.35, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']]);
-  const r0 = rng(3);
-  const dust = Array.from({ length: high ? 70 : 34 }, () => ({
-    x: (r0() - 0.5) * 12, y: (r0() - 0.5) * 11, z: -3 + r0() * 17, s: 0.03 + r0() * 0.09, sp: 0.4 + r0(), ph: r0() * 6.28,
-    c: r0() < 0.15 ? [240, 190, 90] : r0() < 0.55 ? [43, 182, 115] : [45, 127, 249] as number[],
-  }));
-  const r1 = rng(19);
-  const burst = Array.from({ length: high ? 80 : 40 }, (_, i) => {
-    const a = r1() * Math.PI * 2, el = (r1() - 0.3) * 1.2, v = 1.6 + r1() * 2.6;
-    return { leaf: i % 3 !== 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.9 - 1.2, vz: el * v * 0.6, spin: (r1() - 0.5) * 14, rot: r1() * 6.28,
-             size: 0.08 + r1() * 0.1, delay: r1() * 180, col: [[30, 158, 90], [130, 190, 30], [19, 168, 160], [240, 190, 90], [45, 127, 249]][i % 5] as [number, number, number] };
-  });
+  const tint = tinter(bokehSprite);
+  const dust = makeDust(high);
+  const burst = makeBurst(high);
   // information packets: a burst from each told orb as it lights, then a trickle until the lock
   const FEED_MS = 720;
-  const r2 = rng(47);
-  const feed = P.lights.map(() => Array.from({ length: high ? 12 : 6 }, (_, j) => ({ d: j * 55 + r2() * 30, bend: (r2() - 0.5) * 0.9, sz: 0.75 + r2() * 0.55, chip: j % 3 === 1 })));
+  const feed = makeFeed(P.lights, high);
   const arrivals = P.lights.map((l) => l.t + 120 + FEED_MS);
   const lobe = new Path2D(BRAIN_LOBE), brainPath = new Path2D();
   brainPath.addPath(lobe); brainPath.addPath(lobe, new DOMMatrix([-1, 0, 0, 1, BRAIN_W, 0]));
@@ -275,26 +150,12 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   }
 
   // time integrals of the eased ramps, so phases driven by a changing rate stay continuous
-  function rampArea(tt: number, a: number, d: number) {          // ∫ outCubic(prog(τ, a, d)) dτ up to tt
-    if (tt <= a) return 0;
-    if (tt >= a + d) return d * 0.75 + (tt - a - d);
-    const x = (tt - a) / d; return d * (x + (Math.pow(1 - x, 4) - 1) / 4);
-  }
   function chargeArea(tt: number) {                              // ∫ of the brain's charge curve up to tt
     const x = prog(tt, P.lock - 600, 600), y = prog(tt, P.lock, 160);
     return tt <= P.lock ? 600 * (x / 2 - Math.sin(Math.PI * x) / (2 * Math.PI)) : 300 + 160 * (y - (y * y) / 2);
   }
 
   // ---- drawing helpers (all in logical px; ctx is pre-scaled)
-  function polyArc(c: Cam, r: number, a0: number, a1: number, steps = 18) {
-    const pts: P2[] = [];
-    for (let i = 0; i <= steps; i++) { const a = a0 + (a1 - a0) * (i / steps); pts.push(project(Math.cos(a) * r, Math.sin(a) * r, 0, c)); }
-    return pts;
-  }
-  function strokePts(g: CanvasRenderingContext2D, pts: P2[], width: number, style: string | CanvasGradient) {
-    g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
-    g.lineWidth = width; g.strokeStyle = style; g.stroke();
-  }
   const segA = (s: number): [number, number] => { const span = (Math.PI * 2) / total, a0 = -Math.PI / 2 + s * span - span / 2 + GAP / 2; return [a0, a0 + span - GAP]; };
 
   // ---------------------------------------------------------------- one frame
@@ -866,18 +727,6 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     }
   }
 
-  // tinted copies of the soft sprite (cached per colour)
-  const tints = new Map<string, HTMLCanvasElement>();
-  function tint(col: [number, number, number]) {
-    const key = col.join(','); let c = tints.get(key);
-    if (!c) {
-      c = document.createElement('canvas'); c.width = c.height = 64;
-      const g = c.getContext('2d')!; g.drawImage(bokehSprite, 0, 0, 64, 64);
-      g.globalCompositeOperation = 'source-in'; g.fillStyle = `rgb(${key})`; g.fillRect(0, 0, 64, 64);
-      tints.set(key, c);
-    }
-    return c;
-  }
   function haptic(kind: HapticKind) {
     if (typeof opts.haptics === 'function') opts.haptics(kind);
     else if (opts.haptics && navigator.vibrate) navigator.vibrate(kind === 'lock' ? [10, 60, 18] : 12);

@@ -22,6 +22,7 @@ import type { PatchEvent } from '../ledger/PatchEvent';
 import type { VlogScore } from './vlog-score.types'; // local use in DailyLog; re-exported below
 import type { TranscriptSnapshot } from './log-timeline.types'; // local use in DailyLog; re-exported below
 import type { DailyLogServerState } from './log.server.types'; // lane F1 — the server's copy (version, details source)
+import type { LogVerification } from './log.verification.types'; // local use in DailyLog; re-exported below
 
 // =============================================================================
 // FIELD-LEVEL PROVENANCE (W1.P2 — per-field confidence signal)
@@ -490,71 +491,10 @@ export interface HarvestUnit {
 
 export type CropPhase = 'LAND_PREPARATION' | 'CROP_CYCLE';
 
-/**
- * LogVerificationStatus — the 5-state DFES verification model.
- *
- * V2 states (DFES MVP):
- *   DRAFT → CONFIRMED → VERIFIED → DISPUTED → CORRECTION_PENDING
- *
- * V1 states (deprecated, kept for migration compatibility):
- *   PENDING, APPROVED, REJECTED, AUTO_APPROVED
- *
- * Migration mapping (V1 → V2):
- *   PENDING      → DRAFT
- *   AUTO_APPROVED → CONFIRMED
- *   APPROVED     → VERIFIED
- *   REJECTED     → DISPUTED
- */
-export enum LogVerificationStatus {
-    // ── V2 (DFES MVP) ──────────────────────────────────
-    DRAFT = 'DRAFT',                         // AI-parsed or manually entered, not yet reviewed
-    CONFIRMED = 'CONFIRMED',                 // Operator saved/confirmed (or auto-confirmed by high-confidence AI)
-    VERIFIED = 'VERIFIED',                   // Owner confirmed "this matches"
-    DISPUTED = 'DISPUTED',                   // Owner flagged an issue
-    CORRECTION_PENDING = 'CORRECTION_PENDING', // Transient: correction in progress after dispute
-
-    // ── V1 (deprecated — kept for stored data migration) ──
-    /** @deprecated Use DRAFT instead. Will be removed after migration. */
-    PENDING = 'PENDING',
-    /** @deprecated Use VERIFIED instead. Will be removed after migration. */
-    APPROVED = 'APPROVED',
-    /** @deprecated Use DISPUTED instead. Will be removed after migration. */
-    REJECTED = 'REJECTED',
-    /** @deprecated Use CONFIRMED instead. Will be removed after migration. */
-    AUTO_APPROVED = 'AUTO_APPROVED',
-}
-
-/**
- * Maps V1 status values to their V2 equivalents.
- * Used during schema migration (V1→V2) and runtime normalization.
- */
-export function migrateVerificationStatus(status: LogVerificationStatus): LogVerificationStatus {
-    switch (status) {
-        case LogVerificationStatus.PENDING: return LogVerificationStatus.DRAFT;
-        case LogVerificationStatus.AUTO_APPROVED: return LogVerificationStatus.CONFIRMED;
-        case LogVerificationStatus.APPROVED: return LogVerificationStatus.VERIFIED;
-        case LogVerificationStatus.REJECTED: return LogVerificationStatus.DISPUTED;
-        // V2 values pass through unchanged
-        case LogVerificationStatus.DRAFT:
-        case LogVerificationStatus.CONFIRMED:
-        case LogVerificationStatus.VERIFIED:
-        case LogVerificationStatus.DISPUTED:
-        case LogVerificationStatus.CORRECTION_PENDING:
-            return status;
-        default:
-            return LogVerificationStatus.DRAFT;
-    }
-}
-
-/**
- * Check if a status is a V1 (deprecated) value that needs migration.
- */
-export function isV1Status(status: LogVerificationStatus): boolean {
-    return status === LogVerificationStatus.PENDING
-        || status === LogVerificationStatus.APPROVED
-        || status === LogVerificationStatus.REJECTED
-        || status === LogVerificationStatus.AUTO_APPROVED;
-}
+// The verification states, their records and the V1 -> V2 mapping live in `log.verification.types.ts` (800-line cap)
+// and are re-exported here, so every `from './log.types'` import keeps working.
+export { LogVerificationStatus, migrateVerificationStatus, isV1Status } from './log.verification.types';
+export type { VerificationRecord, VerificationTransition, LogVerification } from './log.verification.types';
 
 export interface LogMeta {
     createdAtISO: string;
@@ -572,46 +512,6 @@ export interface LogMeta {
     farmId?: string;
 }
 
-/**
- * VerificationRecord — DFES V2 replacement for LogVerification.
- * Tracks the full verification lifecycle with actor attribution and history.
- */
-export interface VerificationRecord {
-    status: LogVerificationStatus;
-    required: boolean;
-    confirmedByActorId?: string;
-    confirmedAtISO?: string;
-    verifiedByActorId?: string;
-    verifiedAtISO?: string;
-    disputedByActorId?: string;
-    disputedAtISO?: string;
-    disputeReason?: string;
-    notes?: string;
-    statusHistory?: VerificationTransition[];
-}
-
-/**
- * A single state transition in the verification lifecycle.
- */
-export interface VerificationTransition {
-    from: LogVerificationStatus;
-    to: LogVerificationStatus;
-    actorId: string;
-    timestamp: string;
-    reason?: string;
-}
-
-/**
- * @deprecated Use VerificationRecord instead. Kept for backward compatibility during migration.
- */
-export interface LogVerification {
-    status: LogVerificationStatus;
-    required: boolean;
-    verifiedByOperatorId?: string;
-    verifiedAtISO?: string;
-    notes?: string;
-}
-
 export interface LogDeletion {
     deletedAtISO: string;
     deletedByOperatorId: string;
@@ -622,17 +522,9 @@ export interface LogDeletion {
 // 800-line cap; re-exported so consumers importing from log.types keep working.
 export type { TranscriptSnapshot, LogTimelineEntry, DayTranscriptSummary } from './log-timeline.types';
 
-// =============================================================================
-// QUESTIONS FOR USER (AI clarification requests)
-// =============================================================================
-
-export interface QuestionForUser {
-    id: string;
-    type: 'LABOUR_SOURCE_CHECK' | 'CONTEXT_CHECK';
-    target: 'LABOUR' | 'CONTEXT';
-    text: string;
-    options?: string[]; // For Context Check (e.g. ["Plot A", "Plot B"])
-}
+// QUESTIONS FOR USER and the AI RESPONSE TYPES (below) — moved to ./log.aiResponse.types.ts for the 800-line cap;
+// re-exported so consumers importing from log.types keep working.
+export type { QuestionForUser, UnclearReason, UnclearSegment, ObservationNoteDraft, UnclearSegmentDraft, AgriLogResponse } from './log.aiResponse.types';
 
 // UNDERSTANDING METER TYPES (W1.P3) — moved to ./vlog-score.types.ts for the
 // 800-line cap; re-exported so the 34 consumers importing from log.types work.
@@ -746,85 +638,6 @@ export interface DailyLog extends DailyLogServerState {
 }
 
 // =============================================================================
-// AI RESPONSE TYPES
-// =============================================================================
-
-export type UnclearReason =
-    | 'ambiguous_verb'           // Can't determine past vs future
-    | 'unknown_vocabulary'       // Word not recognized
-    | 'incomplete_sentence'      // Fragment
-    | 'conflicting_markers'      // Past + Future mixed
-    | 'no_actionable_content'    // Filler
-    | 'audio_quality'            // Noise
-    | 'mixed_languages'          // Code switching
-    | 'unknown';                 // Fallback
-
-export interface UnclearSegment {
-    id: string;
-    rawText: string;
-    highlightRange?: number[]; // [start, end] indices in fullTranscript
-    confidence: number;
-    reason: UnclearReason;
-
-    // Empathetic messaging
-    userMessage: string;
-    userMessageEn?: string;
-
-    // Suggestions
-    suggestedRephrase?: string;
-}
-
-export type ObservationNoteDraft = Partial<ObservationNote> & { textRaw: string };
-
-export type UnclearSegmentDraft = Partial<UnclearSegment>;
-
-export interface AgriLogResponse {
-    summary: string;
-    dayOutcome: DayOutcome;
-    cropActivities: CropActivityEvent[];
-    irrigation: IrrigationEvent[];
-    labour: LabourEvent[];
-    inputs: InputEvent[];
-    machinery: MachineryEvent[];
-    activityExpenses: ActivityExpenseEvent[];
-    observations?: ObservationNoteDraft[];
-    plannedTasks?: Array<{
-        title: string;
-        dueHint?: string | null;
-        category: 'maintenance' | 'procurement' | 'coordination' | 'general';
-        sourceText: string;
-        systemInterpretation: string;
-        // ANTI-FABRICATION GUARDRAIL (spec: dfes-companion-2026-07-11) — see
-        // CropActivityEvent.provenanceVerified for the contract. Missing = verified.
-        provenanceVerified?: boolean;
-        // Audit 29 Nov, lane L4a - the server's tags on a planned item that is NOT a reminder (`core/domain/helpers/plannedTaskTags`):
-        // his words say the work is already done, or the item is not in his words at all. Missing = an ordinary planned item (P11).
-        saidAsDone?: boolean;
-        taskWordsMissing?: boolean;
-    }>;
-    disturbance?: DisturbanceEvent;
-    missingSegments: LogSegment[];
-    confidence?: Record<string, number>;
-
-    // Phase 7: Unclear Segment Handling
-    unclearSegments?: UnclearSegmentDraft[];
-
-    questionsForUser?: QuestionForUser[];
-    fullTranscript?: string;
-
-    // Transparency Support
-    aiSourceSummary?: string;
-    originalLogId?: string;
-
-    // Global Voice Context Suggestion
-    suggestedContext?: {
-        cropId?: string;
-        plotId?: string;
-        reason?: string;
-    };
-}
-
-// =============================================================================
 // CONTEXT TYPES (Inline to avoid circular deps)
 // =============================================================================
 
@@ -839,4 +652,3 @@ export interface SelectedCropContext {
 export interface FarmContext {
     selection: SelectedCropContext[];
 }
-
