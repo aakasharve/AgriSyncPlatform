@@ -18,7 +18,10 @@ namespace ShramSafal.Application.UseCases.Planning.OwnSchedule;
 // plot to a new version by itself (SM-8), never another plot.
 
 /// <summary><c>ownschedule.item.save</c>: the first save of a key makes the work; every later save of it is an edit (two phones, one key = one work).</summary>
-public sealed class SaveOwnScheduleItemHandler(IShramSafalRepository repository, IOwnScheduleStore store, OwnScheduleMainSwitch main, IClock clock)
+public sealed class SaveOwnScheduleItemHandler(
+    IShramSafalRepository repository, IOwnScheduleStore store, OwnScheduleMainSwitch main, IClock clock,
+    // spec: plr-d10 (register S4 slice 2, D-205) - a save that moves the plot to a new version works its shared records out again.
+    IPlotEntryDerivation? plotEntries = null)
 {
     public async Task<Result<OwnScheduleItemResult>> HandleAsync(SaveOwnScheduleItemCommand command, CancellationToken ct = default)
     {
@@ -53,12 +56,15 @@ public sealed class SaveOwnScheduleItemHandler(IShramSafalRepository repository,
             return Result.Failure<OwnScheduleItemResult>(ShramSafalErrors.OwnScheduleInvalid(problem!.Code, problem.Message));
         }
 
-        return await OwnScheduleChange.FinishAsync(repository, store, main, season, work, revision, works, command.Caller, "OwnScheduleItemSaved", now, ct);
+        return await OwnScheduleChange.FinishAsync(
+            repository, store, main, season, work, revision, works, command.Caller, "OwnScheduleItemSaved", now, plotEntries, ct);
     }
 }
 
 /// <summary><c>ownschedule.item.remove</c>: takes a work out (its row and history stay). Removing a removed work changes nothing and is applied.</summary>
-public sealed class RemoveOwnScheduleItemHandler(IShramSafalRepository repository, IOwnScheduleStore store, OwnScheduleMainSwitch main, IClock clock)
+public sealed class RemoveOwnScheduleItemHandler(
+    IShramSafalRepository repository, IOwnScheduleStore store, OwnScheduleMainSwitch main, IClock clock,
+    IPlotEntryDerivation? plotEntries = null)
 {
     public async Task<Result<OwnScheduleItemResult>> HandleAsync(RemoveOwnScheduleItemCommand command, CancellationToken ct = default)
     {
@@ -84,7 +90,8 @@ public sealed class RemoveOwnScheduleItemHandler(IShramSafalRepository repositor
         }
 
         work.Remove(new UserId(season.OwnerUserId), new UserId(command.Caller.UserId), now, out var revision);
-        return await OwnScheduleChange.FinishAsync(repository, store, main, season, work, revision, works, command.Caller, "OwnScheduleItemRemoved", now, ct);
+        return await OwnScheduleChange.FinishAsync(
+            repository, store, main, season, work, revision, works, command.Caller, "OwnScheduleItemRemoved", now, plotEntries, ct);
     }
 }
 
@@ -93,7 +100,8 @@ public sealed class RemoveOwnScheduleItemHandler(IShramSafalRepository repositor
 /// (<see cref="ScheduleChangeGate"/>) as well as the own-schedule gate, and at least one work.
 /// </summary>
 public sealed class MakeOwnScheduleMainHandler(
-    IShramSafalRepository repository, OwnScheduleMainSwitch main, IEntitlementPolicy entitlementPolicy, IClock clock)
+    IShramSafalRepository repository, OwnScheduleMainSwitch main, IEntitlementPolicy entitlementPolicy, IClock clock,
+    IPlotEntryDerivation? plotEntries = null)
 {
     public async Task<Result<OwnScheduleMainResult>> HandleAsync(MakeOwnScheduleMainCommand command, CancellationToken ct = default)
     {
@@ -130,9 +138,17 @@ public sealed class MakeOwnScheduleMainHandler(
             return made;
         }
 
-        return await repository.TrySaveScheduleSubscriptionAsync(ct) == ScheduleSubscriptionSave.Saved
-            ? made
-            : Result.Failure<OwnScheduleMainResult>(ShramSafalErrors.ScheduleChangedElsewhere);
+        if (await repository.TrySaveScheduleSubscriptionAsync(ct) != ScheduleSubscriptionSave.Saved)
+        {
+            return Result.Failure<OwnScheduleMainResult>(ShramSafalErrors.ScheduleChangedElsewhere);
+        }
+
+        if (plotEntries is not null)
+        {
+            await plotEntries.DeriveForSeasonAsync(season.FarmId, season.Season);
+        }
+
+        return made;
     }
 }
 
@@ -150,6 +166,7 @@ internal static class OwnScheduleChange
         OwnScheduleCaller caller,
         string action,
         DateTime now,
+        IPlotEntryDerivation? plotEntries,
         CancellationToken ct)
     {
         if (revision is null)
@@ -220,6 +237,12 @@ internal static class OwnScheduleChange
         else
         {
             await repository.SaveChangesAsync(ct);
+        }
+
+        // Only a plot that moved to a new version follows something else than before.
+        if (movedTo is not null && plotEntries is not null)
+        {
+            await plotEntries.DeriveForSeasonAsync(season.FarmId, season.Season);
         }
 
         return Result.Success(ResultOf(work, revision.Id, movedTo, notMoved));

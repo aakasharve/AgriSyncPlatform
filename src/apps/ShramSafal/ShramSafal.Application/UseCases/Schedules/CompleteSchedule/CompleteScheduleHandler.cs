@@ -20,7 +20,10 @@ public sealed class CompleteScheduleHandler(
     IShramSafalRepository repository,
     IClock clock,
     IEntitlementPolicy entitlementPolicy,
-    IAnalyticsWriter analytics)
+    IAnalyticsWriter analytics,
+    // spec: plr-d10 (register S4 slice 2, D-205; CTO ruling 5 Dec) - works the plot's records over several plots out again after the
+    // save. Isolated: it never fails the change. Optional for direct construction.
+    Services.IPlotEntryDerivation? plotEntries = null)
 {
     public async Task<Result<ScheduleSubscriptionDto>> HandleAsync(
         CompleteScheduleCommand command,
@@ -141,6 +144,13 @@ public sealed class CompleteScheduleHandler(
                 templateId = subscription.ScheduleTemplateId.Value
             })
         ), ct);
+
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R007) - last, after everything that listens to the caller: nothing can
+        // take the change back once the shared records are being worked out again.
+        if (plotEntries is not null)
+        {
+            await plotEntries.DeriveForSeasonAsync(command.FarmId, cropCycle);
+        }
 
         return Result.Success(subscription.ToDto());
     }

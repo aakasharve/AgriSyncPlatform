@@ -214,10 +214,13 @@ public sealed class InputUseFactsRealPostgresTests(ITestOutputHelper output) : S
     {
         await AssertAppRoleIsNotVacuousAsync();
         var (plot, cycle) = await FollowingScheduleAsync(TodayIst().AddDays(-9));
+        // The farm's seed already holds product uses of its own (the owner's and the mukadam's record): measured against them.
+        var factsBefore = await CountAsAppAsync(FarmA, "ssf.input_use_facts");
+        var ingredientsBefore = await CountAsAppAsync(FarmA, "ssf.input_use_ingredients");
         await SaveAsync("facts-f", plot, cycle, TodayIst(), Draft("Karate"));
 
-        (await CountAsAppAsync(FarmA, "ssf.input_use_facts")).Should().Be(1, "under its own farm's scope the row is there (else the proof is vacuous)");
-        (await CountAsAppAsync(FarmA, "ssf.input_use_ingredients")).Should().BeGreaterThan(0);
+        (await CountAsAppAsync(FarmA, "ssf.input_use_facts")).Should().Be(factsBefore + 1, "under its own farm's scope the row is there (else the proof is vacuous)");
+        (await CountAsAppAsync(FarmA, "ssf.input_use_ingredients")).Should().BeGreaterThan(ingredientsBefore);
         (await CountAsAppAsync(FarmB, "ssf.input_use_facts")).Should().Be(0, "farm B's scope sees none of farm A's uses");
         (await CountAsAppAsync(FarmB, "ssf.input_use_ingredients")).Should().Be(0);
         (await CountAsAppAsync(null, "ssf.input_use_facts")).Should().Be(0, "no scope sees nothing");
@@ -239,14 +242,21 @@ public sealed class InputUseFactsRealPostgresTests(ITestOutputHelper output) : S
     {
         await AssertAppRoleIsNotVacuousAsync();
         var (plot, cycle) = await FollowingScheduleAsync(TodayIst().AddDays(-9));
-        await SaveAsync("ledger-1", plot, cycle, TodayIst(), Draft("Karate", 250, "ml"));
-        await SaveAsync("ledger-2", plot, cycle, TodayIst(), Draft("Karate", 500, "ml"));
-        await SaveAsync("ledger-3", plot, cycle, TodayIst(), Draft("कोणतंतरी औषध"));
+        // The farm's seed already holds product uses of its own: this test's three are told apart by their records.
+        var before = (await LedgerAsync(Owner, FarmA)).GetProperty("rows").GetArrayLength();
+        var mine = new[]
+        {
+            await SaveAsync("ledger-1", plot, cycle, TodayIst(), Draft("Karate", 250, "ml")),
+            await SaveAsync("ledger-2", plot, cycle, TodayIst(), Draft("Karate", 500, "ml")),
+            await SaveAsync("ledger-3", plot, cycle, TodayIst(), Draft("कोणतंतरी औषध")),
+        };
 
         var ledger = await LedgerAsync(Owner, FarmA);
 
-        var rows = ledger.GetProperty("rows").EnumerateArray().ToList();
-        rows.Should().HaveCount(3);
+        var all = ledger.GetProperty("rows").EnumerateArray().ToList();
+        all.Should().HaveCount(before + 3, "the three saves add one use each and nothing else");
+        var rows = all.Where(r => mine.Contains(r.GetProperty("dailyLogId").GetGuid())).ToList();
+        rows.Select(r => r.GetProperty("dailyLogId").GetGuid()).Should().BeEquivalentTo(mine, "one use for each record saved here");
         rows.Where(r => r.GetProperty("productSaid").GetString() == "Karate").Should().OnlyContain(r => r.GetProperty("dayOfSeason").GetInt32() == 9 && r.GetProperty("derived").GetBoolean());
         rows.First(r => r.GetProperty("productSaid").GetString() == "Karate").GetProperty("ingredientsMr").EnumerateArray().Select(i => i.GetString())
             .Should().ContainSingle().Which.Should().MatchRegex("[\\u0900-\\u097F]", "a Marathi screen is shown the Marathi ingredient name the library holds");
@@ -267,8 +277,13 @@ public sealed class InputUseFactsRealPostgresTests(ITestOutputHelper output) : S
     {
         await AssertAppRoleIsNotVacuousAsync();
         var (plot, cycle) = await FollowingScheduleAsync(TodayIst().AddDays(-9));
-        await SaveAsync("csv-1", plot, cycle, TodayIst(), Draft("Karate", 250, "ml"));
-        await SaveAsync("csv-2", plot, cycle, TodayIst(), Draft("=HYPERLINK(\"x\")"));
+        // The farm's seed already holds product uses of its own: the lines are measured against the file as it was before.
+        var before = (await CsvLinesAsync()).Length;
+        var mine = new[]
+        {
+            await SaveAsync("csv-1", plot, cycle, TodayIst(), Draft("Karate", 250, "ml")),
+            await SaveAsync("csv-2", plot, cycle, TodayIst(), Draft("=HYPERLINK(\"x\")")),
+        };
 
         using var response = await SendAsync(HttpMethod.Get, $"/shramsafal/farms/{FarmA}/input-use.csv", Owner);
         response.IsSuccessStatusCode.Should().BeTrue();
@@ -277,8 +292,24 @@ public sealed class InputUseFactsRealPostgresTests(ITestOutputHelper output) : S
         bytes.Take(3).Should().Equal(new byte[] { 0xEF, 0xBB, 0xBF }, "Excel reads UTF-8 only with the mark");
         var text = System.Text.Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
         text.Should().Contain("तारीख").And.Contain("Karate").And.Contain("lambda");
-        text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().HaveCount(3, "one header and one line per use");
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCount(before + 2, "one line per use, and the two saves add one each");
+        lines[0].Should().Contain("तारीख", "the first line is the one header");
+        foreach (var log in mine)
+        {
+            lines.Count(line => line.Contains(log.ToString(), StringComparison.OrdinalIgnoreCase)).Should().Be(1, "one line per use");
+        }
+
         text.Should().Contain("\"'=HYPERLINK", "a farmer's words are never run as a spreadsheet formula");
+    }
+
+    /// <summary>The owner's season ledger file of farm A, one string per line (header first).</summary>
+    private async Task<string[]> CsvLinesAsync()
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"/shramsafal/farms/{FarmA}/input-use.csv", Owner);
+        response.IsSuccessStatusCode.Should().BeTrue();
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        return System.Text.Encoding.UTF8.GetString(bytes).Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     [Fact]
@@ -314,6 +345,8 @@ public sealed class InputUseFactsRealPostgresTests(ITestOutputHelper output) : S
 
         (await FactsOfAsync(log)).Should().BeEmpty("the derivation failed while the table was away");
         (await LedgerAsync(Owner, FarmA)).GetProperty("notYetDerived").GetInt32().Should().Be(1, "the ledger says one use is not worked out yet");
+        // The seed's own uses hold their ingredients already: measured against them.
+        var ingredientsBefore = await FarmIngredientsAsync();
 
         using (var first = await SendAsync(HttpMethod.Post, $"/shramsafal/farms/{FarmA}/input-use/rebuild", Owner))
             first.IsSuccessStatusCode.Should().BeTrue();
@@ -325,10 +358,16 @@ public sealed class InputUseFactsRealPostgresTests(ITestOutputHelper output) : S
             second.IsSuccessStatusCode.Should().BeTrue();
         var afterSecond = await FactsOfAsync(log);
         afterSecond.Should().ContainSingle("a rebuild replaces, it never duplicates");
-        (await SuperRowsAsync("SELECT count(*) AS n FROM ssf.input_use_ingredients WHERE farm_id = @farm", ("farm", FarmA)))[0]["n"]
-            .Should().Be(1L, "Karate holds one ingredient, and a second rebuild left no second copy of it");
+        (await SuperRowsAsync(
+                "SELECT 1 FROM ssf.input_use_ingredients WHERE input_use_fact_id = @id", ("id", afterSecond[0]["Id"]!)))
+            .Should().ContainSingle("Karate holds one ingredient");
+        (await FarmIngredientsAsync()).Should().Be(
+            ingredientsBefore + 1, "the farm gained that one ingredient only: a second rebuild left no second copy of any, orphaned or not");
         (await ItemsOfAsync(log)).Single()["dose_amount"].Should().Be(250m, "what he said is never touched (P7)");
     }
+
+    private async Task<long> FarmIngredientsAsync() =>
+        (long)(await SuperRowsAsync("SELECT count(*) AS n FROM ssf.input_use_ingredients WHERE farm_id = @farm", ("farm", FarmA)))[0]["n"]!;
 
     private async Task<long> CountAsAppAsync(Guid? farm, string table)
     {

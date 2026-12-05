@@ -6173,6 +6173,85 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.ToTable("daily_log_contents", "ssf");
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.Logs.DailyLogPlotEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CropCycleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("crop_cycle_id");
+
+                    b.Property<string>("CropName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("crop_name");
+
+                    b.Property<Guid>("DailyLogId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("daily_log_id");
+
+                    b.Property<int?>("DayOfSeason")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_season");
+
+                    b.Property<DateOnly?>("DayZeroDate")
+                        .HasColumnType("date")
+                        .HasColumnName("day_zero_date");
+
+                    b.Property<string>("DayZeroSource")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("day_zero_source");
+
+                    b.Property<DateTime>("DerivedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("derived_at_utc");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<Guid>("PlotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plot_id");
+
+                    b.Property<DateOnly>("RecordDate")
+                        .HasColumnType("date")
+                        .HasColumnName("record_date");
+
+                    b.Property<string>("ScheduleChecksJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("schedule_checks");
+
+                    b.Property<Guid?>("ScheduleTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_template_id");
+
+                    b.Property<string>("StageName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("stage_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId")
+                        .HasDatabaseName("ix_daily_log_plot_entries_farm_id");
+
+                    b.HasIndex("DailyLogId", "PlotId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_daily_log_plot_entries_log_plot");
+
+                    b.ToTable("daily_log_plot_entries", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_log_plot_entries_context", "(crop_cycle_id IS NOT NULL OR (crop_name IS NULL AND day_zero_date IS NULL AND schedule_checks IS NULL)) AND (day_zero_date IS NULL) = (day_zero_source IS NULL) AND (day_zero_date IS NOT NULL OR (schedule_template_id IS NULL AND day_of_season IS NULL)) AND (stage_name IS NULL OR day_of_season IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_daily_log_plot_entries_day_of_season", "day_of_season IS NULL OR day_of_season >= 0");
+
+                            t.HasCheckConstraint("ck_daily_log_plot_entries_day_zero_source", "day_zero_source IS NULL OR day_zero_source IN ('schedule', 'crop-cycle-start', 'stated-later')");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.Logs.LogPracticeReason", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8851,6 +8930,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("adopted_at_utc");
 
+                    b.Property<DateTime?>("AdoptionDecidedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("adoption_decided_at_utc");
+
                     b.Property<string>("CheckStateAtAdopt")
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
@@ -8865,6 +8948,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("crop_key");
+
+                    b.Property<bool?>("DayZeroIsStatement")
+                        .HasColumnType("boolean")
+                        .HasColumnName("day_zero_is_statement");
 
                     b.Property<Guid>("FarmId")
                         .HasColumnType("uuid")
@@ -8918,6 +9005,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("StateChangedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("state_changed_at_utc");
+
+                    b.Property<DateTime?>("StateDecidedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("state_decided_at_utc");
 
                     b.HasKey("Id");
 

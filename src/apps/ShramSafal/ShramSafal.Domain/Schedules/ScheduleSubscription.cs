@@ -59,6 +59,17 @@ public sealed class ScheduleSubscription : Entity<Guid>
     public DateOnly? ReferenceDate { get; private set; }
 
     /// <summary>
+    /// spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec) - did the farmer NAME <see cref="ReferenceDate"/>? <c>false</c> = a door
+    /// carried it here: a switch that names none, a new version of his own schedule, an added schedule given the very day 0 the
+    /// main one already counts, or the phone's one-time carry-over upload. <c>null</c> = there is no day 0, or the row was made
+    /// before this and its day 0 counts as named.
+    /// </summary>
+    public bool? DayZeroIsStatement { get; private set; }
+
+    /// <summary>Is this following's day 0 something the farmer said, which may be read back onto earlier days (<see cref="ScheduleOnDay"/>)?</summary>
+    public bool StatesItsDayZero => ReferenceDate is not null && DayZeroIsStatement != false;
+
+    /// <summary>
     /// spec: plr-d10 lane L8b-1F (R5) - whose schedule this is. <c>null</c> = chosen before this lane; read as
     /// <see cref="ScheduleOrigin.Outside"/> (L8b-3 backfills it, so no row has none once that migration has run).
     /// </summary>
@@ -79,6 +90,23 @@ public sealed class ScheduleSubscription : Entity<Guid>
     /// </summary>
     public short? Slot { get; private set; }
 
+    /// <summary>How old a stated decision time may be and still be believed: older than this, the server's own time counts (F004).</summary>
+    public const int MaxDecisionAgeDays = 90;
+
+    /// <summary>
+    /// spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R006) - when the farmer DECIDED to take this up, as his phone stated it,
+    /// kept only when not after the server's own time of taking it in and not more than <see cref="MaxDecisionAgeDays"/> days before
+    /// it. <see cref="AdoptedAtUtc"/> stays the server's time (the pull reads it). <c>null</c> = not stated or not believed (and every
+    /// row made before this, and every door that sends none): the server's time counts.
+    /// </summary>
+    public DateTime? AdoptionDecidedAtUtc { get; private set; }
+
+    /// <summary>
+    /// The same for leaving or switching it (<see cref="StateChangedAtUtc"/> stays the server's time): kept under the same two bounds,
+    /// and only when not before it was taken up. <c>null</c> = not stated or not believed, or the row is still Active.
+    /// </summary>
+    public DateTime? StateDecidedAtUtc { get; private set; }
+
     public static ScheduleSubscription Adopt(
         Guid id,
         FarmId farmId,
@@ -91,7 +119,9 @@ public sealed class ScheduleSubscription : Entity<Guid>
         DateOnly? referenceDate = null,
         ScheduleOrigin? origin = null,
         ScheduleCheckState? checkStateAtAdopt = null,
-        short? slot = null)
+        short? slot = null,
+        DateTime? decidedAtUtc = null,
+        bool dayZeroCarried = false)
     {
         if (id == Guid.Empty)
         {
@@ -159,13 +189,41 @@ public sealed class ScheduleSubscription : Entity<Guid>
             referenceDate,
             origin,
             checkStateAtAdopt,
-            slot);
+            slot)
+        {
+            AdoptionDecidedAtUtc = Believed(decidedAtUtc, adoptedAtUtc),
+            DayZeroIsStatement = referenceDate is null ? null : !dayZeroCarried,
+        };
     }
+
+    /// <summary>
+    /// The phone's stated time as UTC, when it is not after the server's own and not more than <see cref="MaxDecisionAgeDays"/> days
+    /// before it; else <c>null</c>.
+    /// </summary>
+    private static DateTime? Believed(DateTime? stated, DateTime serverUtc)
+    {
+        if (stated is not { } value)
+        {
+            return null;
+        }
+
+        var utc = value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+        };
+        return utc <= serverUtc && utc >= serverUtc.AddDays(-MaxDecisionAgeDays) ? utc : null;
+    }
+
+    private DateTime? DecidedEnd(DateTime? stated, DateTime serverUtc) =>
+        Believed(stated, serverUtc) is { } end && end >= (AdoptionDecidedAtUtc ?? AdoptedAtUtc) ? end : null;
 
     public void Migrate(
         ScheduleSubscriptionId newSubscriptionId,
         ScheduleMigrationReason reason,
-        DateTime utcNow)
+        DateTime utcNow,
+        DateTime? decidedAtUtc = null)
     {
         if (State != ScheduleSubscriptionState.Active)
         {
@@ -187,9 +245,10 @@ public sealed class ScheduleSubscription : Entity<Guid>
         MigrationReason = reason;
         MigratedToSubscriptionId = newSubscriptionId;
         StateChangedAtUtc = utcNow;
+        StateDecidedAtUtc = DecidedEnd(decidedAtUtc, utcNow);
     }
 
-    public void Abandon(DateTime utcNow)
+    public void Abandon(DateTime utcNow, DateTime? decidedAtUtc = null)
     {
         if (State != ScheduleSubscriptionState.Active)
         {
@@ -199,6 +258,7 @@ public sealed class ScheduleSubscription : Entity<Guid>
 
         State = ScheduleSubscriptionState.Abandoned;
         StateChangedAtUtc = utcNow;
+        StateDecidedAtUtc = DecidedEnd(decidedAtUtc, utcNow);
     }
 
     public void Complete(DateTime utcNow)

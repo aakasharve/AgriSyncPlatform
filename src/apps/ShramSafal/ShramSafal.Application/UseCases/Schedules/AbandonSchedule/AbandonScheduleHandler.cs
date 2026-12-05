@@ -21,7 +21,10 @@ public sealed class AbandonScheduleHandler(
     IShramSafalRepository repository,
     IClock clock,
     IEntitlementPolicy entitlementPolicy,
-    IAnalyticsWriter analytics)
+    IAnalyticsWriter analytics,
+    // spec: plr-d10 (register S4 slice 2, D-205; CTO ruling 5 Dec) - works the plot's records over several plots out again after the
+    // save. Isolated: it never fails the change. Optional for direct construction.
+    Services.IPlotEntryDerivation? plotEntries = null)
 {
     public async Task<Result<ScheduleSubscriptionDto>> HandleAsync(
         AbandonScheduleCommand command,
@@ -93,7 +96,8 @@ public sealed class AbandonScheduleHandler(
         }
 
         var nowUtc = clock.UtcNow;
-        subscription.Abandon(nowUtc);
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R006) - when he decided it, if his phone says so.
+        subscription.Abandon(nowUtc, command.DecidedAtUtc);
 
         // DATA_PRINCIPLE_SPINE sub-phase 04.3b — migrate from AuditEvent.Create
         // (sentinel provenance) to AuditEventFactory.Create with the real
@@ -150,6 +154,13 @@ public sealed class AbandonScheduleHandler(
                 hasReasonText = !string.IsNullOrWhiteSpace(command.ReasonText)
             })
         ), ct);
+
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R007) - last, after everything that listens to the caller: nothing can
+        // take the change back once the shared records are being worked out again.
+        if (plotEntries is not null)
+        {
+            await plotEntries.DeriveForSeasonAsync(command.FarmId, cropCycle);
+        }
 
         return Result.Success(subscription.ToDto());
     }

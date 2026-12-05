@@ -13,7 +13,10 @@ public sealed class AdoptScheduleHandler(
     IShramSafalRepository repository,
     IIdGenerator idGenerator,
     IClock clock,
-    IEntitlementPolicy entitlementPolicy)
+    IEntitlementPolicy entitlementPolicy,
+    // spec: plr-d10 (register S4 slice 2, D-205; CTO ruling 5 Dec) - works the plot's records over several plots out again after the
+    // save. Isolated: it never fails the schedule change. Optional so the direct-construction unit tests keep compiling.
+    Services.IPlotEntryDerivation? plotEntries = null)
 {
     public async Task<Result<ScheduleSubscriptionDto>> HandleAsync(
         AdoptScheduleCommand command,
@@ -95,7 +98,7 @@ public sealed class AdoptScheduleHandler(
         var versionTag = Services.ScheduleLibrary.VersionTagOf(template);
 
         // Stages the choice in place `slot`: the subscription, its audit row and the late-change flag (one unit of work, saved by the caller).
-        async Task<ScheduleSubscription> StageAsync(short slot)
+        async Task<ScheduleSubscription> StageAsync(short slot, bool dayZeroCarried)
         {
             var nowUtc = clock.UtcNow;
             var staged = ScheduleSubscription.Adopt(
@@ -110,7 +113,10 @@ public sealed class AdoptScheduleHandler(
                 command.ReferenceDate,
                 choice.Value.Origin,
                 choice.Value.CheckStateAtAdopt,
-                slot);
+                slot,
+                // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R006) - when he decided it, if his phone says so.
+                command.DecidedAtUtc,
+                dayZeroCarried: dayZeroCarried);
 
             await repository.AddScheduleSubscriptionAsync(staged, ct);
             // DATA_PRINCIPLE_SPINE sub-phase 04.3b — migrate from AuditEvent.Create
@@ -154,6 +160,26 @@ public sealed class AdoptScheduleHandler(
             return staged;
         }
 
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec) - is the day 0 sent with an ADDED schedule only the one the plot's main
+        // schedule already counts? Then it repeats that one and states nothing new about the plot (ScheduleOnDay).
+        async Task<bool> RepeatsTheMainDayZeroAsync(IReadOnlyList<ScheduleSubscription> followed)
+        {
+            if (command.ReferenceDate is not { } sent || followed.Count == 0)
+            {
+                return false;
+            }
+
+            var main = followed.Count == 1
+                ? followed[0]
+                : MainSchedule.Pick(
+                    followed,
+                    await Services.MainScheduleFactsReader.FromRepositoryAsync(
+                        repository, followed.Select(s => s.ScheduleTemplateId).ToList(), ct),
+                    farm.OwnerUserId.Value);
+            // A main schedule with no date of its own counts from the season's start.
+            return (main?.ReferenceDate ?? cropCycle.StartDate) == sent;
+        }
+
         var origin = choice.Value.Origin;
         var limit = origin == ScheduleOrigin.Own ? ShramSafalErrors.OwnScheduleLimitReached : ShramSafalErrors.ScheduleLimitReached;
 
@@ -190,7 +216,9 @@ public sealed class AdoptScheduleHandler(
                 return Result.Failure<ScheduleSubscriptionDto>(limit);
             }
 
-            var staged = await StageAsync(slot.Value);
+            // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec) - the phone's one-time carry-over upload names no day 0: the date it
+            // sends can be the plot's start or that day's own, which nobody said.
+            var staged = await StageAsync(slot.Value, command.CarryOver || await RepeatsTheMainDayZeroAsync(active));
             switch (await repository.TrySaveScheduleSubscriptionAsync(ct))
             {
                 case ScheduleSubscriptionSave.Saved:
@@ -207,6 +235,11 @@ public sealed class AdoptScheduleHandler(
         if (subscription is null)
         {
             return Result.Failure<ScheduleSubscriptionDto>(limit);
+        }
+
+        if (plotEntries is not null)
+        {
+            await plotEntries.DeriveForSeasonAsync(command.FarmId, cropCycle);
         }
 
         // spec: plr-d10 lane SCH-OWN - a farm's own schedule carries no check state (D-82 = 3).

@@ -219,6 +219,15 @@ public sealed class PullSyncChangesHandler(
             .Where(w => dailyLogFarmById.ContainsKey(w.DailyLogId))
             .ToLookup(w => w.DailyLogId);
 
+        // ── spec: plr-d10 (register S4 slice 2; founder D-205) — each plot's own context of the records over several plots ──
+        // A child of `dailyLogs` like labour and weather, so farm scope is inherited from the parent; each row's farm, day and plot
+        // are checked again where it is mapped (DailyLogPlotEntry.CurrentFor, E4). Writing the rows moves the record's clock, so a
+        // record whose rows came after a phone first read it comes down again.
+        var plotEntriesByLogId =
+            (await repository.GetPlotEntriesForDailyLogsAsync(
+                dailyLogs.Where(l => l.Scope == Domain.Logs.DailyLogScope.MultiPlot).Select(l => l.Id).ToList(), ct))
+            .ToLookup(e => e.DailyLogId);
+
         // NOTE — the cursor is NOT advanced from labour, on purpose.
         // ssf.labour_assignments has no modified_at_utc; the parent log's
         // ModifiedAtUtc is the only real clock, and inventing one here would be a
@@ -967,12 +976,16 @@ public sealed class PullSyncChangesHandler(
                         labourByLogId.TryGetValue(l.Id, out var labour) ? labour : [],
                         contentDtoByLogId.GetValueOrDefault(l.Id),
                         // D-205 (audit A7, A8) — its weather, only when it is the record's own day's.
-                        RecordWeather.For(l, weatherByLogId[l.Id]));
+                        RecordWeather.For(l, weatherByLogId[l.Id]),
+                        // D-205 slice 2 — a record over several plots states the rows held for it ([] when none); others say nothing.
+                        l.Scope == Domain.Logs.DailyLogScope.MultiPlot ? plotEntriesByLogId[l.Id].ToList() : null);
                     // lane PRV fix pass 2 (D-69) — a record whose own money is kept from him is projected as for a seat
                     // without see money: no amount, and no words when it mentions money.
                     var scope = window.ScopeOf((Guid)l.FarmId);
                     return WithAudience(
-                        ReadScopeProjection.Record(dto, RecordMoneyAccess.ScopeFor(dto, scope, audience.Visibility), query.UserId),
+                        ReadScopeProjection.PlotSchedules(
+                            ReadScopeProjection.Record(dto, RecordMoneyAccess.ScopeFor(dto, scope, audience.Visibility), query.UserId),
+                            scope),
                         l.Audience,
                         scope,
                         audience.Visibility.Restricted(Domain.RecordPrivacy.RecordKinds.DailyLog, l.Id));

@@ -79,6 +79,19 @@ internal sealed class ScheduleSubscriptionConfiguration : IEntityTypeConfigurati
         builder.Property(x => x.StateChangedAtUtc)
             .HasColumnName("state_changed_at_utc");
 
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R006) - when the farmer DECIDED to take it up, and to leave or switch it,
+        // beside the server's own times (NULL = not stated).
+        builder.Property(x => x.AdoptionDecidedAtUtc)
+            .HasColumnName("adoption_decided_at_utc");
+
+        builder.Property(x => x.StateDecidedAtUtc)
+            .HasColumnName("state_decided_at_utc");
+
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec) - did the farmer name the day 0 below? false = a door copied it; NULL = no
+        // day 0, or a row made before this, which counts as named.
+        builder.Property(x => x.DayZeroIsStatement)
+            .HasColumnName("day_zero_is_statement");
+
         // spec: plr-d10 lane L8b-1 — the plot's day 0 (NULL = the crop season's start).
         builder.Property(x => x.ReferenceDate)
             .HasColumnName("reference_date")
@@ -102,6 +115,7 @@ internal sealed class ScheduleSubscriptionConfiguration : IEntityTypeConfigurati
             .HasColumnType("smallint");
 
         builder.Ignore(x => x.SubscriptionId);
+        builder.Ignore(x => x.StatesItsDayZero);
         builder.Ignore(x => x.DomainEvents);
 
         builder.HasIndex(x => x.FarmId);

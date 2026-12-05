@@ -20,4 +20,11 @@ public sealed record PlotDayUnderstandingDto(
     Guid PlotId,
     [property: JsonPropertyName("score0to10")] int? Score0To10,
     IReadOnlyList<LocalizedText> Understood,
-    LocalizedText? NextHint);
+    LocalizedText? NextHint,
+    // spec: D-205 (register S4 slice 2) — what the server knows of THIS plot for the day's records over several plots; LEFT OUT when
+    // it knows nothing or the records disagree. The score is read from the record itself and is never changed by it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    PlotSharedContextDto? SharedRecordContext = null);
+
+/// <summary>This plot's own context of the day's shared records: season, crop, day of the season and stage. Each part may be unknown.</summary>
+public sealed record PlotSharedContextDto(Guid CropCycleId, string? CropName, int? DayOfSeason, string? StageName);

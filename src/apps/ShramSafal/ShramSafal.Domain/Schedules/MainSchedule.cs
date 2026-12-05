@@ -45,14 +45,26 @@ public static class MainSchedule
         ArgumentNullException.ThrowIfNull(active);
         ArgumentNullException.ThrowIfNull(factsOf);
 
-        var followed = active.Where(s => s.State == ScheduleSubscriptionState.Active).ToList();
+        return Rank(
+            active.Where(s => s.State == ScheduleSubscriptionState.Active).ToList(), s => factsOf(s.ScheduleTemplateId), plotFarmOwnerUserId);
+    }
+
+    /// <summary>
+    /// The same order over schedules the caller already knows were followed at the moment it asks about, whatever their state is
+    /// now, with the facts as they count for each following (<see cref="ScheduleOnDay"/> asks about a record's day).
+    /// </summary>
+    internal static ScheduleSubscription? Rank(
+        IReadOnlyList<ScheduleSubscription> followed,
+        Func<ScheduleSubscription, MainScheduleFacts?> factsOf,
+        Guid? plotFarmOwnerUserId)
+    {
         if (followed.Count == 0)
         {
             return null;
         }
 
         var own = followed
-            .Where(s => IsOwnWithStages(factsOf(s.ScheduleTemplateId), plotFarmOwnerUserId ?? Guid.Empty))
+            .Where(s => IsOwnWithStages(factsOf(s), plotFarmOwnerUserId ?? Guid.Empty))
             .OrderBy(InPlaceOrder)
             .FirstOrDefault();
         if (own is not null)
@@ -61,7 +73,7 @@ public static class MainSchedule
         }
 
         var institution = followed
-            .Where(s => factsOf(s.ScheduleTemplateId) is { OwnerType: ScheduleOwnerType.Institution, IsCheckedNow: true })
+            .Where(s => factsOf(s) is { OwnerType: ScheduleOwnerType.Institution, IsCheckedNow: true })
             .OrderBy(InPlaceOrder)
             .FirstOrDefault();
         if (institution is not null)

@@ -171,6 +171,20 @@ internal sealed class SplitDoorWorld
         public List<AuditEvent> Audit { get; } = [];
         public Dictionary<Guid, FarmAccess> Access { get; } = [];
 
+        // D-205 slice 2 - the per-plot context rows, and (opt-in, so the split pulls keep asking only what they asked) the records.
+        public List<DailyLogPlotEntry> PlotEntries { get; } = [];
+
+        public bool ServeLogs { get; set; }
+
+        public override Task<List<DailyLog>> GetDailyLogsChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) =>
+            ServeLogs
+                ? Task.FromResult(Logs.Where(l => l.ModifiedAtUtc > sinceUtc).ToList())
+                : base.GetDailyLogsChangedSinceAsync(sinceUtc, ct);
+
+        Task<IReadOnlyList<DailyLogPlotEntry>> IShramSafalRepository.GetPlotEntriesForDailyLogsAsync(
+            IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<DailyLogPlotEntry>>(PlotEntries.Where(e => dailyLogIds.Contains(e.DailyLogId)).ToList());
+
         public override Task<Plot?> GetPlotByIdAsync(Guid plotId, CancellationToken ct = default) =>
             Task.FromResult(Plots.FirstOrDefault(p => p.Id == plotId));
 

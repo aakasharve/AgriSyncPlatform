@@ -507,6 +507,15 @@ public sealed class DailyLog : Entity<Guid>
         }
     }
 
+    /// <summary>
+    /// spec: D-205 (register S4 slice 2) — this record's per-plot context rows (<see cref="DailyLogPlotEntry"/>) were written or
+    /// changed, so the sync cursor must carry the record to every phone, including one that pulled it just before they were written.
+    /// Only the clock moves, strictly forward and never onto a whole second (<see cref="AudienceStamp.NextModified"/>): what he said
+    /// did not change, so its version does not.
+    /// </summary>
+    public void MarkPlotContextDerived(DateTime derivedAtUtc) =>
+        ModifiedAtUtc = AudienceStamp.NextModified(ModifiedAtUtc, derivedAtUtc);
+
     public void MarkLabourCorrected(DateTime correctedAtUtc)
     {
         if (correctedAtUtc > ModifiedAtUtc)

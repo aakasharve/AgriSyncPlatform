@@ -1027,24 +1027,27 @@ public sealed class PushSyncBatchHandler(
             var responsePayloadJson = JsonSerializer.Serialize(
                 execution.Data,
                 mutationType is "move_daily_log" or "revise_log_content" ? MoveAnswerOptions : SerializerOptions);
+            // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R007) - the change is made. From here to its commit nothing listens to
+            // the caller: a phone that gave up waiting (the work that follows a season or schedule change takes time) must not take it
+            // back. It reads the stored answer when it sends again.
             var stored = await syncMutationStore.TryStoreSuccessAsync(
                 deviceId,
                 clientRequestId,
                 mutationType,
                 responsePayloadJson,
                 clock.UtcNow,
-                ct);
+                CancellationToken.None);
 
             if (!stored)
             {
-                await RollbackAsync(transaction, ct);
+                await RollbackAsync(transaction, CancellationToken.None);
                 dbContext.ChangeTracker.Clear();
                 return await ResolveDuplicateOrStoreFailureAsync(deviceId, clientRequestId, mutationType, ct);
             }
 
             if (transaction is not null)
             {
-                await transaction.CommitAsync(ct);
+                await transaction.CommitAsync(CancellationToken.None);
             }
 
             return CreateAppliedResult(clientRequestId, mutationType, execution.Data);

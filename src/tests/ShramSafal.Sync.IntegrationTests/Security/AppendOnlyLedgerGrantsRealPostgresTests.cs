@@ -389,6 +389,12 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    (six of them append-only by its own GRANT/REVOKE with the effective-privilege guard) and one column on ssf.farm_memberships. It grants and revokes nothing on
         //    an existing ledger. Down() refuses while any experiment row exists or any seat is switched on (none is in this proof) and otherwise drops exactly what Up() added.
         "20261130071724_AddFarmerExperiments",
+        // ── Reviewed 2026-12-05 by its author (spec: plr-d10-schedule-mechanism-pilot-2026-11-22, register S4 slice 2); Up() and Down() read in full: Up() creates one
+        //    table, ssf.daily_log_plot_entries, GRANTs SELECT, INSERT, DELETE (REVOKEs UPDATE, TRUNCATE where held) on that new table only, with the effective-privilege
+        //    guard; and adds three nullable columns to ssf.schedule_subscriptions (adoption_decided_at_utc, state_decided_at_utc, day_zero_is_statement) with no
+        //    back-fill and no change of grant there. No ledger this suite asserts about is touched. Down() refuses while any row of the new table exists, and while any
+        //    followed schedule keeps a decision time or has day_zero_is_statement false (this proof makes neither); otherwise it drops the three columns and the table.
+        "20261204225411_AddDailyLogPlotEntries",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

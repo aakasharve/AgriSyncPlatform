@@ -442,9 +442,14 @@ public sealed class TenantTransactionMiddleware
 
             await _next(context);
 
+            // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R007) - work that must not undo the request's change asked for the
+            // commit to go ahead even if the caller has gone away.
+            var commitUnder = context.RequestServices?.GetService(typeof(CommitDespiteAbort)) is CommitDespiteAbort { IsRequired: true }
+                ? CancellationToken.None
+                : context.RequestAborted;
             foreach (var tx in transactions)
             {
-                await tx.CommitAsync(context.RequestAborted);
+                await tx.CommitAsync(commitUnder);
             }
         }
         catch

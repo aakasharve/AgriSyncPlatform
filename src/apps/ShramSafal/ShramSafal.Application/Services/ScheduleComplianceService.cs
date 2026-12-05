@@ -27,16 +27,9 @@ public sealed class ScheduleComplianceService(IShramSafalRepository repo) : ISch
             return ComplianceResult.Unscheduled();
         }
 
-        // spec: plr-d10 lane L8b-3 (R6, D-76) - a plot-season may follow several schedules (3 + 1); a record is measured against the
-        // मुख्य one, the same pick the pull sends. One followed schedule is that one (no lookups).
-        var followed = await repo.GetActiveScheduleSubscriptionsAsync(cycle.PlotId, cycle.Id, ct);
-        // spec: plr-d10 lane CMP-OWN - his own plan with stages is the main one: the pick needs the owner of the plot's farm (read only when it picks).
-        var active = followed.Count <= 1
-            ? followed.FirstOrDefault()
-            : MainSchedule.Pick(
-                followed,
-                await MainScheduleFactsReader.FromRepositoryAsync(repo, followed.Select(s => s.ScheduleTemplateId).ToList(), ct),
-                (await repo.GetFarmByIdAsync(cycle.FarmId.Value, ct))?.OwnerUserId.Value);
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R001) - a caller judging a record of an earlier day names what was
+        // followed THEN; without it, what the plot-season follows now.
+        var active = query.Against?.Following ?? await FollowedNowAsync(cycle, ct);
         if (active is null)
         {
             return ComplianceResult.Unscheduled();
@@ -47,7 +40,7 @@ public sealed class ScheduleComplianceService(IShramSafalRepository repo) : ISch
         {
             // spec: plr-d10 lane CMP-D2 - a LIBRARY schedule (schedule_templates) is not in the old model: it used to stamp every record
             // "Unscheduled". It is read from its row, counting from the subscription's own day 0.
-            return await EvaluateLibraryAsync(query, cycle, active, ct);
+            return await EvaluateLibraryAsync(query, active, query.Against?.DayZero ?? active.ReferenceDate ?? cycle.StartDate, ct);
         }
 
         var normalizedType = query.TaskType.Trim().ToLowerInvariant();
@@ -93,12 +86,26 @@ public sealed class ScheduleComplianceService(IShramSafalRepository repo) : ISch
             bestMatch.ToleranceDaysPlusMinus);
     }
 
+    private async Task<ScheduleSubscription?> FollowedNowAsync(Domain.Crops.CropCycle cycle, CancellationToken ct)
+    {
+        // spec: plr-d10 lane L8b-3 (R6, D-76) - a plot-season may follow several schedules (3 + 1); a record is measured against the
+        // मुख्य one, the same pick the pull sends. One followed schedule is that one (no lookups).
+        var followed = await repo.GetActiveScheduleSubscriptionsAsync(cycle.PlotId, cycle.Id, ct);
+        // spec: plr-d10 lane CMP-OWN - his own plan with stages is the main one: the pick needs the owner of the plot's farm (read only when it picks).
+        return followed.Count <= 1
+            ? followed.FirstOrDefault()
+            : MainSchedule.Pick(
+                followed,
+                await MainScheduleFactsReader.FromRepositoryAsync(repo, followed.Select(s => s.ScheduleTemplateId).ToList(), ct),
+                (await repo.GetFarmByIdAsync(cycle.FarmId.Value, ct))?.OwnerUserId.Value);
+    }
+
     /// <summary>
     /// A library row that STORES its days: the nearest stored day of the SAME work (WORK-ID, either language) within the match window wins. A row
     /// that stores no days, or work that is not in it, is "Unscheduled" - never a guess from the name (P4).
     /// </summary>
     private async Task<ComplianceResult> EvaluateLibraryAsync(
-        ScheduleComplianceQuery query, Domain.Crops.CropCycle cycle, ScheduleSubscription active, CancellationToken ct)
+        ScheduleComplianceQuery query, ScheduleSubscription active, DateOnly dayZero, CancellationToken ct)
     {
         var row = await repo.GetScheduleTemplateByIdAsync(active.ScheduleTemplateId.Value, ct);
         if (row is null || !row.HasStoredDays)
@@ -106,7 +113,6 @@ public sealed class ScheduleComplianceService(IShramSafalRepository repo) : ISch
             return ComplianceResult.Unscheduled();
         }
 
-        var dayZero = active.ReferenceDate ?? cycle.StartDate;
         ExpectedStep? best = null;
         var bestAbs = int.MaxValue;
         foreach (var step in ScheduleFollowEngine.Expand(ScheduleDefinitionMapper.FromRow(row), dayZero))
