@@ -53,6 +53,7 @@ import { VoiceLayer } from '../voiceFlowV2/VoiceLayer';
 import { isMicOpen } from '../../../../shared/utils/recordingPathBusy';
 import { clearEntryOpening, peekEntryOpening } from './entryOpening';
 import { MicPage, MicPageBar, useSwipeUp } from './MicPage';
+import { retireKeptInput } from '../../../voice/keptInput';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const EMPTY_SCOPE: LogScope = { selectedCropIds: [], selectedPlotIds: [], mode: 'single', applyPolicy: 'broadcast' };
@@ -152,6 +153,7 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     const [micPage, setMicPage] = useState(() => twoPages && step === 'entry' && entryStep === 'plot');
     /** He opened the mic page (the green bar, a swipe up, or a farm with one plot): its countdown is armed by this opening. */
     const openMicPage = () => {
+        retireKeptInput(); // a mic page opened again starts clean, for the same plot too (review B002)
         hapticFeedback.light();
         setMicPage(true);
         setArmSeq(n => n + 1);

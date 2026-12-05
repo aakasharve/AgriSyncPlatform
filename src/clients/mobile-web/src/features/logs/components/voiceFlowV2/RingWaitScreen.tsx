@@ -17,8 +17,8 @@
  * lights the parts he told, `RingReveal`), or when the existing failure / offline paths take over. It never lights a part by itself.
  *
  * Register S8 (4 Dec 2026), to the approved drawing (result-v12-final, screen 4): its panel edge to edge, its sizes, the pale brain, and
- * after the pop a small "जतन झालं ✓" in the top right. Both are shown ONLY on a voice 'kept', which the save path sends once the clip's
- * write on this phone has finished; typed words (their 'kept' comes before any write) show neither.
+ * after the pop a small "जतन झालं ✓" in the top right (`SavedMark`). Both are shown ONLY on this input's 'kept', which the AI layer sends
+ * once the recording, or the typed words, are written on this phone; with no write there is no 'kept', and neither is shown.
  *
  * The pop's sub-line in the final design ("छान! आजचं काम जतन झालं") is left out: at this moment only his voice is kept; the work is not yet
  * understood or written (P10). A journey that began before this screen (an earlier recording) is ignored.
@@ -36,6 +36,7 @@ import { liveJourney } from './journeyModel';
 import { BrainWaiting, CATEGORY_META, type RingNodeData } from '../shramsathi/understandingRing';
 import { RING_V2_ORDER } from '../voiceResult/resultModel';
 import { AfterStopNotice } from '../../../voice/components/recorder/AfterStopNotice';
+import { SavedMark } from './SavedMark';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const SERIF = "'Noto Serif Devanagari', serif";
@@ -49,21 +50,7 @@ export const SAVED_POP_MS = 1800;
 const POP_CSS = '@keyframes rwPop{0%{transform:scale(.7);opacity:0}100%{transform:none;opacity:1}}'
     + '@keyframes rwFade{0%{opacity:0}100%{opacity:1}}'
     + '@keyframes rwDraw{to{stroke-dashoffset:0}}'
-    + '@keyframes rwPill{0%{transform:scale(.4);opacity:0}100%{transform:none;opacity:1}}'
     + '@keyframes rwDot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}';
-
-/** The design's `.svpill`: what stays in the top right once the pop has stepped aside. */
-const SavedMark: React.FC<{ title: string }> = ({ title }) => (
-    <span className="inline-flex items-center gap-[5px] whitespace-nowrap rounded-full border-[1.5px] border-[#9FD9B5] bg-[#E9F8EE] px-2.5 py-1 text-[12.5px] font-extrabold text-[#0F6B3A] motion-safe:[animation:rwPill_.45s_cubic-bezier(.3,1.6,.5,1)_both]"
-        data-testid="ring-wait-saved" style={{ fontFamily: SANS }}>
-        <i className="grid h-4 w-4 place-items-center rounded-full bg-[#1E9E5A]" aria-hidden="true">
-            <svg viewBox="0 0 16 16" width="10" height="10">
-                <path d="M3.5 8.4l3 3L12.5 5" stroke="#fff" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-        </i>
-        {title}
-    </span>
-);
 
 /** A line led by the app's name in brand green. */
 export const BrandLine: React.FC<{ brand: string; rest: string; testId: string }> = ({ brand, rest, testId }) => (
@@ -107,14 +94,13 @@ export const RingWaitScreen: React.FC = () => {
     const [mountedAt] = useState(() => Date.now());
     const snapshot = useSyncExternalStore(subscribeVoiceJourney, readVoiceJourney, readVoiceJourney);
     const journey = liveJourney(snapshot, mountedAt);
-    // Only a VOICE 'kept' says the recording is on this phone (it is sent after the clip's write has finished). The typed words'
-    // 'kept' is sent before anything is written, so it claims nothing here.
-    const kept = journey?.input === 'audio' && journey.keptAt !== undefined;
+    // 'kept' says this input is on this phone: it is sent only after the recording, or the typed words, are written.
+    const kept = journey?.keptAt !== undefined;
     const [pop, setPop] = useState<'none' | 'open' | 'closed'>('none');
     const popped = useRef(false);
 
     useEffect(() => { logger.info('voice_v2.ring.shown'); }, []);
-    // The recording is really kept on this phone: the pop, one success buzz, the soft sound — once.
+    // His words are really kept on this phone: the pop, one success buzz, the soft sound — once.
     useEffect(() => {
         if (!kept || popped.current) return;
         popped.current = true;
@@ -133,7 +119,7 @@ export const RingWaitScreen: React.FC = () => {
     // Where the mark goes: the right end of the voice layer's top row; with no such row (the ONE mic's own screen), a row of its own.
     const topRight = useVoiceLayerTopRight();
     const inLayer = useVoiceLayerBottom() !== undefined;
-    // The mark stands only while it is true: the recording is kept on this phone (and the pop has stepped aside).
+    // The mark stands only while it is true: his words are kept on this phone (and the pop has stepped aside).
     const mark = kept && pop === 'closed' ? <SavedMark title={`${W.savedTitle} ✓`} /> : null;
 
     return (

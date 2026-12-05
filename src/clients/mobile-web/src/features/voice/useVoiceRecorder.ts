@@ -17,7 +17,7 @@ import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import type { PendingLadderLevel } from './continuity/pendingInterpretation';
 import { PendingInterpretationStore } from './continuity/PendingInterpretationStore'; import { nothingHeardError, noWorkError } from './noWorkAnswer';
 import { DeviceSpeechRecognizer } from '../../infrastructure/voice/DeviceSpeechRecognizer';
-import { yieldToPaint, hasSuccessfulIrrigation, bindDraftProvenance, typedRecordingRef, liveEncodedUpload, type UseVoiceRecorderProps, type PreprocessedAudioResult, type VoiceRecordingRef } from './useVoiceRecorder.types';
+import { yieldToPaint, hasSuccessfulIrrigation, bindDraftProvenance, typedRecordingRef, liveEncodedUpload, watchKeptInput, pendingWords, joinAnswer, type UseVoiceRecorderProps, type PreprocessedAudioResult, type VoiceRecordingRef, type ParseInput, type PendingWords } from './useVoiceRecorder.types';
 
 export const useVoiceRecorder = ({
     currentLogContext,
@@ -38,7 +38,7 @@ export const useVoiceRecorder = ({
     const [provenance, setProvenance] = useState<LogProvenance | null>(null);
     const [recordingSegment, setRecordingSegment] = useState<LogSegment | null>(null);
     const [clarificationNeeded, setClarificationNeeded] = useState<QuestionForUser | null>(null);
-    const pendingTranscript = useRef<string | null>(null); // a ref, so words joined once are gone at once (state re-joined them on every re-entry)
+    const pendingTranscript = useRef<PendingWords | null>(null); // a ref, so words joined once are gone at once (state re-joined them on every re-entry)
     // VOICE_LATENCY_PIPELINE_V2 Phase 3 (§7 Task 3.12) — streaming UX state.
     // streamingPhase tracks the SSE lifecycle when DEFAULT_VOICE_CONFIG.useStreamingParse
     // is on; fieldsArrived collects the top-level field names from `field_complete`
@@ -439,7 +439,7 @@ export const useVoiceRecorder = ({
                 // so the gold-standard Gemini-multimodal parse runs and a
                 // log is guaranteed. The original audio is preserved in
                 // `preprocessed` for exactly this purpose.
-                const streamCommitted = await runStreamingTextParse(result.transcript, recordedAtUtc);
+                const streamCommitted = await runStreamingTextParse(result.transcript, recordedAtUtc, preprocessed.inputRawDurationMs);
                 if (streamCommitted) {
                     return;
                 }
@@ -501,7 +501,7 @@ export const useVoiceRecorder = ({
     // voice can never dead-end with no log.
     const runStreamingTextParse = async (
         transcript: string,
-        recordedAtUtc: string,
+        recordedAtUtc: string, spokenMs?: number,
     ): Promise<boolean> => {
         const result = await runStreamingParse({
             type: 'text',
@@ -516,7 +516,7 @@ export const useVoiceRecorder = ({
             return false;
         }
 
-        return commitParsedDraft(result, transcript);
+        return commitParsedDraft(result, transcript, { type: 'audio', inputRawDurationMs: spokenMs });
     };
 
     // voice-sarvam-live-captions-2026-06-11 — shared draft-commit logic.
@@ -527,10 +527,11 @@ export const useVoiceRecorder = ({
     // IRRELEVANT_INPUT) — i.e. nothing more to do. Returns false ONLY when
     // the parse failed and the caller should fall back to the batch path.
     // `originalData` is the transcript/text the input carried, used as the
-    // pending-transcript seed for the clarification re-entry flow.
+    // pending-transcript seed for the clarification re-entry flow; `from` says
+    // whether those words were spoken, and for how long.
     const commitParsedDraft = async (
         result: VoiceParseResult,
-        originalData: string,
+        originalData: string, from: Pick<ParseInput, 'type' | 'spoken' | 'inputRawDurationMs'>,
     ): Promise<boolean> => {
         if (!result.success || !result.data) {
             return false;
@@ -547,13 +548,13 @@ export const useVoiceRecorder = ({
         // RE-ENTRY LOGIC (Audio Answer):
         // If we had a pending transcript and just parsed new audio -> Combine and Re-Process
         if (pendingTranscript.current && response.fullTranscript) {
-            const combined = `${pendingTranscript.current} ${response.fullTranscript}`;
+            const combined = joinAnswer(pendingTranscript.current, response.fullTranscript);
             // F24: no console.log of `combined` here - it is what the farmer SAID, and a transcript never goes to a log.
             pendingTranscript.current = null;
             setClarificationNeeded(null);
 
             // Recursive call with combined text
-            await processInput({ type: 'text', data: combined });
+            await processInput(combined);
             return true;
         }
 
@@ -566,7 +567,7 @@ export const useVoiceRecorder = ({
                 setStatus('idle');
                 setClarificationNeeded(contextQuestion);
                 // Store the original intent (e.g., "Watered") to combine with the answer
-                pendingTranscript.current = response.fullTranscript || originalData;
+                pendingTranscript.current = pendingWords(response.fullTranscript || originalData, from);
                 return true;
             }
 
@@ -649,22 +650,7 @@ export const useVoiceRecorder = ({
         await processInput({ type: 'text', data: text }); // mimeType not needed for text
     };
 
-    const processInput = async (input: {
-        type: 'audio' | 'text';
-        data: string;
-        mimeType?: string;
-        inputSpeechDurationMs?: number;
-        inputRawDurationMs?: number;
-        segmentMetadataJson?: string;
-        idempotencyKey?: string;
-        requestPayloadHash?: string;
-        // SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-21 founder fix — only
-        // applies to the audio branch; text inputs don't have a
-        // recording moment (the farmer typed). When present, threaded
-        // into VoiceInput so BackendAiClient can stamp the multipart
-        // form field.
-        recordedAtUtc?: string;
-    }) => {
+    const processInput = async (input: ParseInput) => {
         if (!hasActiveLogContext) {
             // PHASE 25: Allow Global Log (Removed Blocker)
             // We pass a "NULL" flag or leave it as is, Parser handles it.
@@ -679,8 +665,7 @@ export const useVoiceRecorder = ({
         // If input is TEXT (clicked option), we can combine immediately.
         let payloadInput = input;
         if (input.type === 'text' && pendingTranscript.current) {
-            const combined = `${pendingTranscript.current} ${input.data}`;
-            payloadInput = { type: 'text', data: combined };
+            payloadInput = joinAnswer(pendingTranscript.current, input.data);
             // Cleared here: the answer is joined to it once.
             pendingTranscript.current = null;
             setClarificationNeeded(null);
@@ -689,6 +674,8 @@ export const useVoiceRecorder = ({
 
         const isSegmentUpdate = !!draftLog && !!recordingSegment;
         const focusCategory = isSegmentUpdate ? recordingSegment : undefined;
+
+        const noteKept = watchKeptInput(payloadInput, kept => setError(now => (now === kept ? null : now))); // typed? written? gone once he moves on
 
         try {
             // Construct correct payload type — forward preprocessor metadata for audio
@@ -716,7 +703,7 @@ export const useVoiceRecorder = ({
                 // payload's text-variant doesn't have a recordedAtUtc
                 // in its compile-time shape; BackendAiClient reads it
                 // via a runtime cast (see fetchParseVoiceStream).
-                : { type: 'text' as const, content: payloadInput.data, recordedAtUtc: payloadInput.recordedAtUtc };
+                : { type: 'text' as const, content: payloadInput.data, recordedAtUtc: payloadInput.recordedAtUtc, inputRawDurationMs: payloadInput.inputRawDurationMs };
 
             // VOICE_LATENCY_PIPELINE_V2 Phase 3 (§7 Task 3.12) — streaming routing.
             // Conditions for the SSE path: flag on AND adapter implements
@@ -771,11 +758,12 @@ export const useVoiceRecorder = ({
 
             if (!result.success || !result.data) {
                 setStatus('idle');
+                noteKept(result.error);
                 setError(result.error || "Could not process audio");
                 return false;
             }
 
-            return await commitParsedDraft(result, input.type === 'text' ? input.data : ''); // a recording carries no words of its own
+            return await commitParsedDraft(result, input.type === 'text' ? input.data : '', payloadInput); // a recording carries no words of its own
 
         } catch (err) {
             console.error(err);

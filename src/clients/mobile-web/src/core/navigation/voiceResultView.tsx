@@ -40,6 +40,7 @@ import { resultStr } from '../../features/logs/components/voiceResult/resultStri
 import { cropNameIn } from '../../shared/names/namesIn';
 import { placeWords } from '../../shared/names/placeWords';
 import { stashPendingQuestionAnswer } from '../../features/logs/services/pendingQuestionAnswer';
+import { questionPlaceOf } from '../../features/logs/services/questionPlace';
 import { requestSpeak, type SpeakRequestInput } from '../speak/speakStore';
 import { findConfirmableTaskCloses } from '../../features/logs/services/taskAutoClose';
 import { isOpenPlaceLog } from '../../domain/logs/openPlace';
@@ -118,6 +119,8 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
     // D-204 — nothing that works by plot (the product question, the task close, the month) reads a record whose place is not decided.
     const placedLogs = logs.filter(l => !isOpenPlaceLog(l));
     const placedSaved = savedLog && !isOpenPlaceLog(savedLog) ? savedLog : undefined;
+    // D-205 — Sathi's question gets a plot only when all he recorded is on that one plot (never the first of several).
+    const questionPlace = questionPlaceOf(placedLogs);
     const topTaskClose = FEATURE_FLAGS.taskCloseConfirm && placedSaved
         ? findConfirmableTaskCloses(ctx.plannedTasks ?? [], placedSaved, placedSaved.date ?? getDateKey())[0]
         : undefined;
@@ -186,8 +189,8 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
                             key={placedSaved.id}
                             holdQuestion={holdOtherQuestion}
                             farmId={farmId}
-                            plotId={selection?.selectedPlotIds?.[0] ?? null}
-                            crop={selection?.cropName ?? ''}
+                            plotId={questionPlace.plotId}
+                            crop={questionPlace.crop}
                             todayLocalDate={placedSaved.date}
                             crops={ctx.crops}
                             savedLog={placedSaved}

@@ -29,6 +29,7 @@ import { useMicLevel } from '../hooks/useMicLevel';
 import RecorderFace from './recorder/RecorderFace';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { AUTO_STOP_SEC, LIVE_ENCODE_AFTER_SEC, REC_WORDS, keptNoteOf, readableError } from './recorder/recorderWords';
+import { retireKeptInput, useKeptInput } from '../keptInput';
 import { forgetRecordingEnding, noteRecordingCut, noteRecordingLimitEnded } from './recorder/recordingEndings';
 import { NOTHING_LOST, watchCapture, type CaptureState, type CaptureWatch } from './recorder/captureWatch';
 import { holdScreenAwake } from './recorder/wakeLock';
@@ -51,11 +52,15 @@ interface AudioRecorderProps {
   onRequestContextSelection?: () => void;
   /** Told when the mic starts / stops listening (the entry flow hides its choices meanwhile). */
   onRecordingChange?: (recording: boolean) => void;
+  /** Told when the PHONE itself judges a recording silent: nothing is sent, and the card stands here. */
+  onNothingHeard?: () => void;
   /** spec voice-flow-v2-2026-11-23 — handed to RecorderFace as is. */
   flowV2?: RecorderFlowV2;
 }
 
-const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCaptured, disabled, externalError, transcript, suggestInteraction, onRequestContextSelection, onRecordingChange, flowV2 }) => {
+const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCaptured, disabled, externalError, transcript, suggestInteraction, onRequestContextSelection, onRecordingChange, onNothingHeard, flowV2 }) => {
+  const nothingHeardRef = useRef(onNothingHeard);
+  nothingHeardRef.current = onNothingHeard;
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   // I12-V1-m3 — the mic's own failure, in Marathi whatever the app language; its technical cause
@@ -77,11 +82,12 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
   // Combine errors: External (from AI) takes precedence if present, otherwise internal (mic permission).
   // An English message from the parse service is shown as plain Marathi (no English on this screen).
   const language = useOptionalLanguage()?.language;
-  // P4: his words were kept after a server failure: a calm line (the v2 flow's own words in v2), not the red error box.
-  const keptNote = keptNoteOf(externalError, language, flowV2 !== undefined);
+  // P4: his words were kept (a server failure; in v2 also offline, once written): a calm line, not the red error box.
+  const kept = useKeptInput(externalError);
+  const keptNote = keptNoteOf(externalError, language, flowV2 !== undefined, kept);
   const answeredSilent = externalError === NOTHING_HEARD_ANSWER; // S7: the server heard nothing in it: its own card, no red box
   const parseError = answeredSilent ? null : externalError;
-  const displayError = keptNote ? null : parseError ? readableError(parseError, language) : internalError;
+  const displayError = keptNote ? null : parseError ? readableError(parseError, language, kept?.typed) : internalError;
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -117,6 +123,7 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
   useEffect(() => { recordingChangeRef.current?.(isRecording); }, [isRecording]);
 
   const startRecording = useCallback(async () => {
+    retireKeptInput(); // he starts something else: the earlier input's kept line and mark go (review B001)
     setInternalError(null);
     setInternalErrorCode(null);
     setMicRefused(false);
@@ -195,7 +202,7 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
               if (sound && nothingWasHeard(sound, false)) {
                 const cut = heard?.cut ? 'certain' : heard?.maybeCut ? 'possible' : null;
                 const held = await keepUnheard(audio, currentFarmId ?? 'unknown-farm', cut);
-                if (take === takeRef.current) setUnheard(held);
+                if (take === takeRef.current) { setUnheard(held); nothingHeardRef.current?.(); }
                 return;
               }
               if (sound) await offerShorterWireCopy(sound, blob, false);
@@ -349,6 +356,7 @@ const AudioRecorder: React.FC<AudioRecorderProps> = ({ onAudioCaptured, onTextCa
         suggest={suggestInteraction}
         error={notHeard ? null : displayError}
         keptNote={notHeard ? null : keptNote}
+        keptSaved={flowV2 !== undefined && kept?.saved === true}
         errorCode={parseError ? null : internalErrorCode}
         transcript={notHeard ? undefined : transcript}
         lastInputTyped={lastInputTyped}

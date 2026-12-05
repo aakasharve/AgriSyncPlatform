@@ -18,12 +18,14 @@ import { AfterStopNotice } from '../../voice/components/recorder/AfterStopNotice
 export const PlanMic: React.FC<{
     onAudio: (audio: AudioData) => void;
     onProcessingStart?: () => void;
+    /** The phone judged this recording silent (nothing is sent): the form drops what it says about an earlier one. */
+    onNothingHeard?: () => void;
     disabled?: boolean;
-}> = ({ onAudio, onProcessingStart, disabled }) => (
+}> = ({ onAudio, onProcessingStart, onNothingHeard, disabled }) => (
     <div data-testid="plan-mic">
         {DEFAULT_VOICE_CONFIG.streamingPcm.enabled
-            ? <AudioRecorderStreaming onAudioCaptured={onAudio} onProcessingStart={onProcessingStart} disabled={disabled} suggestInteraction />
-            : <AudioRecorder onAudioCaptured={onAudio} disabled={disabled} suggestInteraction />}
+            ? <AudioRecorderStreaming onAudioCaptured={onAudio} onProcessingStart={onProcessingStart} onNothingHeard={onNothingHeard} disabled={disabled} suggestInteraction />
+            : <AudioRecorder onAudioCaptured={onAudio} onNothingHeard={onNothingHeard} disabled={disabled} suggestInteraction />}
         {/* Voice repair round 2 (4 Dec): the words that come back may be from a cut or limit-ended recording. */}
         <AfterStopNotice />
     </div>

@@ -57,8 +57,17 @@ export function useDfesQuestion(
     // that RENDERS with it — the respeak route, which must carry the shown-at moment
     // across a trip to the microphone — re-renders when a new question is selected.
     const [shownAtUtc, setShownAtUtc] = useState('');
+    // Review B005 (founder D-205) - a question belongs to the place it was chosen for. The answer to an open-place line can
+    // move a result to another plot, or onto two, while a question stands.
+    const place = `${plotId ?? ''}|${inputs.crop}`;
+    const chosenFor = useRef(place);
 
     useEffect(() => {
+        if (chosenFor.current !== place) {
+            chosenFor.current = place;
+            if (recordedRef.current) return; // already answered: it stays as he answered it, and nothing new is asked
+            setSelected(null); // never left standing for the old place, where its answer would have no home
+        }
         // Flag gate: no farm or feature OFF → do not touch the network.
         if (!enabled || !farmId) {
             setSelected(null);
@@ -98,7 +107,7 @@ export function useDfesQuestion(
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [enabled, farmId, inputs.todayLocalDate]);
+    }, [enabled, farmId, inputs.todayLocalDate, place]);
 
     const recordOutcome = useCallback(async (outcome: QuestionOutcome): Promise<RecordResult> => {
         if (!selected || recordedRef.current) return 'ignored';

@@ -127,6 +127,12 @@ export type VoiceInput =
         content: string;
         idempotencyKey?: string;
         requestPayloadHash?: string;
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — set only when
+        // these words were SPOKEN and are sent again as text (joined with the
+        // answer to the server's question): the original recording's length,
+        // so the server does not record the note as typed. Typed words never
+        // carry it.
+        inputRawDurationMs?: number;
     };
 
 /**

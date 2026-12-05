@@ -120,8 +120,16 @@ export function waitingCounts(notes: readonly WaitingVoiceNote[]): WaitingCounts
     };
 }
 
-/** Is this one a note he TYPED (no sound: his words live only in the queue row)? */
-export const isTypedNote = (job: PendingAiJobRecord): boolean => job.context.operation === 'text';
+/**
+ * Is this one a note he TYPED (no sound: his words live only in the queue row)? A SPOKEN note sent again as words (his
+ * answer to a question joined to it) keeps its recording's length: it is not typed.
+ */
+export const isTypedNote = (job: PendingAiJobRecord): boolean =>
+    job.context.operation === 'text' && job.context.inputRawDurationMs === undefined;
+
+/** The clip of this note's own sound on this phone: only a recording's request key names one (words have none). */
+export const clipKeyOf = (job: PendingAiJobRecord): string | undefined =>
+    job.context.operation === 'text' ? undefined : job.context.idempotencyKey;
 
 /**
  * Lane OF fix 1 (M3) — "काढून टाका", his explicit decision (always after a confirm). Fix 2 (N2) — what it does, exactly:
@@ -133,7 +141,7 @@ export const isTypedNote = (job: PendingAiJobRecord): boolean => job.context.ope
  */
 export async function removeWaitingVoiceNote(note: WaitingVoiceNote): Promise<void> {
     const db = getDatabase();
-    const clipId = isTypedNote(note.job) ? undefined : note.job.context.idempotencyKey;
+    const clipId = clipKeyOf(note.job);
     await db.transaction('rw', db.pendingAiJobs, db.voiceClips, async () => {
         if (note.job.result && !isTypedNote(note.job)) { await markAiResultReviewed(note.jobId); return; }
         await db.pendingAiJobs.delete(note.jobId);
@@ -156,7 +164,7 @@ export async function retryWaitingVoiceNote(jobId: number): Promise<void> {
             status: 'pending', retryCount: 0, attemptSignatures: [], lastError: undefined, nextRetryAfterMs: undefined, updatedAt: now,
         });
         if (changed === 0) throw new Error(`voice note ${jobId} is no longer on this phone`);
-        const clipId = job && !isTypedNote(job) ? job.context.idempotencyKey : undefined;
+        const clipId = job && clipKeyOf(job);
         if (clipId) await db.voiceClips.update(clipId, { status: 'queued', updatedAt: now });
     });
     noteVoiceNotesChanged();
@@ -171,7 +179,7 @@ export async function settleNothingHeardClips(): Promise<void> {
     try {
         const finished = await getDatabase().pendingAiJobs.where('status').equals('completed').toArray();
         for (const job of finished) {
-            const clipId = isTypedNote(job) ? undefined : job.context.idempotencyKey;
+            const clipId = clipKeyOf(job);
             if (clipId && nothingHeardInJob(job)) await markClipNotHeard({ clipId });
         }
     } catch (error) {

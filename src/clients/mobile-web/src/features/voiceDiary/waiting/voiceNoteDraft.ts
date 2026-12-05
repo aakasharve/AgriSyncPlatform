@@ -15,6 +15,7 @@ import { getDateKey } from '../../../core/domain/services/DateKeyService';
 import {
     nothingHeardInJob, parsedLogOf, provenanceOf, resolveRecordedInstant, type UnreviewedAiResult,
 } from '../../../infrastructure/sync/PendingAiResultsReader';
+import { clipKeyOf, isTypedNote } from '../../../infrastructure/sync/waitingVoiceNotes';
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,11 +44,15 @@ export function scopeOfJob(job: UnreviewedAiResult, crops: readonly CropProfile[
     return { selectedCropIds: ofCrops, selectedPlotIds: known, mode: known.length > 1 ? 'multi' : 'single', applyPolicy: 'broadcast' };
 }
 
-/** The recording as the save names it: its clip key on this phone (audio), or a typed note's own moment. */
+/**
+ * The recording as the save names it: its clip key on this phone (audio), or a typed note's own moment. A spoken note sent
+ * again as words is not typed, and has no sound under its words request's key: none is named (never a guessed clip).
+ */
 export function recordingOfJob(job: UnreviewedAiResult): VoiceRecordingRef {
-    const typed = job.context.operation === 'text';
     const recordedAtUtc = job.context.recordedAtUtc ?? job.createdAt;
-    return typed ? { recordedAtUtc, typed: true } : { recordedAtUtc, ...(job.context.idempotencyKey && { clipId: job.context.idempotencyKey }) };
+    if (isTypedNote(job)) return { recordedAtUtc, typed: true };
+    const clipId = clipKeyOf(job);
+    return { recordedAtUtc, ...(clipId && { clipId }) };
 }
 
 /** The understood recording, ready to check and save; null when the job holds nothing to read (never fabricated). */
@@ -61,6 +66,6 @@ export function voiceNoteDraft(job: UnreviewedAiResult, crops: readonly CropProf
         dayKey: chosenDay && DAY_KEY.test(chosenDay) ? chosenDay : getDateKey(resolveRecordedInstant(job)),
         scope: scopeOfJob(job, crops),
         recording: recordingOfJob(job),
-        typed: job.context.operation === 'text',
+        typed: isTypedNote(job),
     };
 }

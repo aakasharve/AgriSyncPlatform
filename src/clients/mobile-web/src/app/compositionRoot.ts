@@ -16,6 +16,7 @@ import { useLogCommands } from './hooks/useLogCommands';
 
 // Existing Hooks (Preserved)
 import { useVoiceRecorder } from '../features/voice/useVoiceRecorder';
+import { useRetireKeptOnNewPage } from '../features/voice/keptInput';
 import { useWeatherMonitor } from '../features/weather/useWeatherMonitor';
 import { useLocationCapture } from '../features/location/hooks/useLocationCapture';
 import { useLogContext } from './context/LogContext';
@@ -110,6 +111,8 @@ export const useAgriLogApp = ({ initialCrops, currentFarmId, currentFarmName }: 
         voicePreprocessor,
         onVoiceDraft: (draft, provenance, recording) => voiceDraftSink.current?.(draft, provenance, recording) ?? Promise.resolve(false),
     });
+    // spec plr-d10 (review B002) — another screen, tab or plot is a newly opened mic page: an earlier input's kept line stays behind.
+    useRetireKeptOnNewPage([navigation.currentRoute, navigation.mainView, ...logScope.selectedCropIds, ...logScope.selectedPlotIds].join('|'));
 
     // --- 5. COMMANDS (Consumer) ---
     const commands = useLogCommands({

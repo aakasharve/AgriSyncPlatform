@@ -26,6 +26,7 @@
 import type { AppRouterContext } from './routeContext';
 import type { CompletingTask } from '../../features/plannedWork/doneFlow/completingTask';
 import { isRecordingPathBusy } from '../../shared/utils/recordingPathBusy';
+import { retireKeptInput } from '../../features/voice/keptInput';
 
 export type LogFlowDoorCtx = Pick<AppRouterContext, 'status' | 'draftLog' | 'handleReset' | 'setLogScope' | 'setMode' | 'setMainView' | 'setCompletingTask'>;
 
@@ -44,6 +45,7 @@ export function openLogFlow(ctx: LogFlowDoorCtx, plot?: LogFlowTarget | readonly
         ctx.setMainView('log');
         return 'waiting';
     }
+    retireKeptInput(); // an input kept for later leaves status idle: its line does not meet him on the page he opens now
     if (ctx.status === 'success' || ctx.status === 'error') ctx.handleReset();
     const targets: readonly LogFlowTarget[] = plot === undefined ? [] : Array.isArray(plot) ? plot : [plot as LogFlowTarget];
     if (targets.length > 0) {

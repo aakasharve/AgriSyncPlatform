@@ -85,11 +85,15 @@ describe('runPreviewVoiceJourney — the real events, in the real order', () => 
         expect(h.saved?.summary.every(s => s.syncQueued === null)).toBe(true);
     });
 
-    it('typed words: kept as text, and the result says typed', async () => {
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — the real save says 'kept' for typed words only once they are
+    // written on the phone for later; the preview keeps nothing, so it never claims it.
+    it('typed words: no "kept" is claimed (nothing is written), and the result says typed', async () => {
         const h = harness('text');
         await h.run;
         h.unsubscribe();
-        expect(h.trail[1]).toBe('kept:text');
+        expect(h.trail.filter(t => t.startsWith('kept'))).toEqual([]);
+        expect(readVoiceJourney()).toBeNull();
+        expect(h.trail).toEqual(['status:processing', 'history', 'result', 'lastSaved', 'status:success']);
         expect(h.result?.typed).toBe(true);
     });
 

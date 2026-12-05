@@ -9,7 +9,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ estimate: vi.fn(), parseVoiceLog: vi.fn() }));
+const h = vi.hoisted(() => ({ estimate: vi.fn(), parseVoiceLog: vi.fn(), parseTextLog: vi.fn() }));
 
 vi.mock('../BackendAiClient.helpers', async importOriginal => ({
     ...(await importOriginal<typeof import('../BackendAiClient.helpers')>()),
@@ -18,7 +18,7 @@ vi.mock('../BackendAiClient.helpers', async importOriginal => ({
     estimateAudioDurationMs: h.estimate,
 }));
 vi.mock('../../api/AgriSyncClient', () => ({
-    agriSyncClient: { parseTextLog: vi.fn(), parseVoiceLog: h.parseVoiceLog },
+    agriSyncClient: { parseTextLog: h.parseTextLog, parseVoiceLog: h.parseVoiceLog },
 }));
 
 import { BackendAiClient } from '../BackendAiClient';
@@ -65,5 +65,29 @@ describe('Task 2 - no duplicate decode', () => {
             SCOPE, [] as CropProfile[], PROFILE);
         expect(h.estimate).toHaveBeenCalledTimes(1);
         expect((await getDatabase().voiceClips.get('clip-3'))?.durationMs).toBe(9_000);
+    });
+
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register G34) - a spoken note re-sent as text after a question
+    // keeps its recording's length, so the server does not count it as typed. Typed words carry no length.
+    it('a spoken note re-sent as text sends its recording length; typed words send none', async () => {
+        h.parseTextLog.mockReset().mockResolvedValue(ANSWER);
+        const client = new BackendAiClient();
+
+        await client.parseInput({ type: 'text', content: 'पहिली नोंद', inputRawDurationMs: 31_400 }, SCOPE, [] as CropProfile[], PROFILE);
+        await client.parseInput({ type: 'text', content: 'टाइप केलेली नोंद' }, SCOPE, [] as CropProfile[], PROFILE);
+
+        expect(h.parseTextLog.mock.calls[0][3]).toMatchObject({ inputRawDurationMs: 31_400 });
+        expect((h.parseTextLog.mock.calls[1][3] as { inputRawDurationMs?: number }).inputRawDurationMs).toBeUndefined();
+    });
+
+    it('kept offline, the re-sent note keeps that length with its waiting job', async () => {
+        online.mockReturnValue(false);
+
+        await new BackendAiClient().parseInput(
+            { type: 'text', content: 'ऑफलाइन नोंद', inputRawDurationMs: 31_400 }, SCOPE, [] as CropProfile[], PROFILE);
+
+        const jobs = await getDatabase().pendingAiJobs.toArray();
+        expect(jobs).toHaveLength(1);
+        expect(jobs[0].context).toMatchObject({ operation: 'text', inputRawDurationMs: 31_400 });
     });
 });

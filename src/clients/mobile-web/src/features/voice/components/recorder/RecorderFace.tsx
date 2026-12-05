@@ -37,7 +37,9 @@ import { CaptureWarning } from './CaptureWarning';
 import { holdMicOpen } from '../../../../shared/utils/recordingPathBusy';
 import type { CaptureState } from './captureWatch';
 import { RecordingLimitWarning } from './RecordingLimit';
+import { KeptSavedMark } from '../../../logs/components/voiceFlowV2/SavedMark';
 import { MIC_INSTRUCTION, REC_WORDS, STOP_HINT_AFTER_SEC, STOP_HINT_FOR_SEC, formatClock } from './recorderWords';
+import { retireKeptInput } from '../../keptInput';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 /** How long "बोलणं रद्द केलं" stays on the card after cancel. */
@@ -57,8 +59,10 @@ export interface RecorderFaceProps {
     suggest?: boolean;
     /** What went wrong, already in words he can read. */
     error?: string | null;
-    /** P4 (voice-instant-phase-a): his words were KEPT after a server failure: a calm line, never the red error box. */
+    /** P4 (voice-instant-phase-a): his words were KEPT after a server failure (in v2 also offline): a calm line, never the red error box. */
     keptNote?: string | null;
+    /** spec plr-d10 — this input is really written on this phone: the approved drawing's "जतन झालं ✓" stands with the calm line. */
+    keptSaved?: boolean;
     /** The technical cause of a mic failure (e.g. NotReadableError): never shown, kept on the box for diagnosis. */
     errorCode?: string | null;
     /** The words behind the error (what was heard, or what he typed). */
@@ -155,7 +159,7 @@ const Recording: React.FC<RecordingProps> = ({ seconds, level, onStop, onCancel,
 };
 
 export const RecorderFace: React.FC<RecorderFaceProps> = ({
-    isRecording, seconds, level, disabled, suggest, error, keptNote, errorCode, transcript, lastInputTyped, micRefused,
+    isRecording, seconds, level, disabled, suggest, error, keptNote, keptSaved, errorCode, transcript, lastInputTyped, micRefused,
     onStart, onStop, onCancel, onRequestContextSelection, onTextCaptured, flowV2, liveWords, phrases, capture, onRestart,
 }) => {
     const language = useOptionalLanguage()?.language;
@@ -242,6 +246,7 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
                 </p>
             )}
 
+            {keptNote && keptSaved && <KeptSavedMark />}
             {keptNote && (
                 <div role="status" data-testid="mic-kept" className="mt-3 w-full rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-emerald-900 shadow-sm">
                     <p className="m-0 flex items-center justify-center gap-2 text-[16px] font-bold"><Check size={20} strokeWidth={3} className="shrink-0" aria-hidden="true" /><span>{keptNote}</span></p>
@@ -262,7 +267,7 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
                 </div>
             )}
 
-            {onTextCaptured && <TypedLink strong={micRefused} onClick={() => setTypedOpen(true)} />}
+            {onTextCaptured && <TypedLink strong={micRefused} onClick={() => { retireKeptInput(); setTypedOpen(true); }} />}
             {onTextCaptured && typedOpen && (
                 <TypedSheet
                     onClose={() => setTypedOpen(false)}

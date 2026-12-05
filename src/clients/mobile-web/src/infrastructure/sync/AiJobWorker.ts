@@ -263,6 +263,11 @@ export class AiJobWorker {
         const parseContext = context.parseContext ?? {};
 
         if (job.operationType === 'voice_parse') {
+            // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder D-205: one record on each picked plot) — the
+            // server is told ONE plot only when he picked at most one; a job that holds the first of several (an older
+            // build's) must not parse them all as that one.
+            const plotId = (context.scopePlotIds?.length ?? 0) <= 1 ? context.plotId : undefined;
+
             if (context.operation === 'text') {
                 const transcript = context.textTranscript?.trim();
                 if (!transcript) {
@@ -274,7 +279,7 @@ export class AiJobWorker {
                     parseContext,
                     farmId,
                     {
-                        plotId: context.plotId,
+                        plotId,
                         cropCycleId: context.cropCycleId,
                         idempotencyKey: context.idempotencyKey,
                         requestPayloadHash: context.requestPayloadHash,
@@ -304,7 +309,7 @@ export class AiJobWorker {
                 parseContext,
                 farmId,
                 {
-                    plotId: context.plotId,
+                    plotId,
                     cropCycleId: context.cropCycleId,
                     idempotencyKey: context.idempotencyKey,
                     requestPayloadHash: context.requestPayloadHash,

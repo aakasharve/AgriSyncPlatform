@@ -499,6 +499,8 @@ export class BackendAiClient implements VoiceParserPort {
                 cropCycleId: undefined,
                 idempotencyKey: keyMaterial.idempotencyKey,
                 requestPayloadHash,
+                // G34 — a spoken note re-sent as text keeps its recording's length; typed words carry none.
+                inputRawDurationMs: input.inputRawDurationMs,
             },
         );
     }
@@ -628,6 +630,7 @@ export class BackendAiClient implements VoiceParserPort {
                 textTranscript: transcript,
                 idempotencyKey: keyMaterial.idempotencyKey,
                 requestPayloadHash,
+                ...(input.inputRawDurationMs !== undefined && { inputRawDurationMs: input.inputRawDurationMs }),
             },
             status: 'pending',
             createdAt: nowIso,
@@ -660,8 +663,8 @@ export class BackendAiClient implements VoiceParserPort {
             ...existing,
             id: material.idempotencyKey,
             farmId,
-            // D-205: `plotIds` names every picked plot. `plotId` stays the one indexed value a plot page finds a clip
-            // by (`usePlotClips`, outside this layer) until that page reads `plotIds` too.
+            // D-205: `plotIds` names every picked plot; `plotId` is the first of them. A plot page finds a clip by
+            // either index (`usePlotClips`; Dexie v35 added the `plotIds` one).
             plotId: scope.selectedPlotIds[0],
             plotIds: scope.selectedPlotIds.length > 1 ? [...scope.selectedPlotIds] : undefined,
             cropCycleId: undefined,
