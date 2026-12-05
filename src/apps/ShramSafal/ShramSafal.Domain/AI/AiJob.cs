@@ -301,6 +301,18 @@ public sealed class AiJob
         }
     }
 
+    /// <summary>
+    /// spec: plr-d10 (test app register G34 / G39) — did a recording's length come with this job's input? A recording carries
+    /// it, and so does a spoken note the phone sends again as TEXT; words he typed carry none.
+    /// </summary>
+    public bool CameWithRecordingLength() => InputRawDurationMs > 0 || InputSpeechDurationMs > 0;
+
+    /// <summary>
+    /// spec: plr-d10 (G31) — were his words typed: the server noted the input was text AND no recording's length came with it.
+    /// A spoken note sent again as text (<see cref="CameWithRecordingLength"/>) is not typed words.
+    /// </summary>
+    public bool WasTypedWordsOnly() => WasTypedInput() && !CameWithRecordingLength();
+
     // ── SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-21 Task 1.1 ────────────────
     // Domain encapsulation for the six transcript variants emitted by the
     // voice pipeline. All variant strings are optional (provider may emit

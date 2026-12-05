@@ -286,16 +286,50 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
             return null;
         }
 
-        // The interface default, plus the work kinds when a test set them.
+        // The interface default, plus the work kinds and the stored permissions when a test set them.
         var grant = await GetLabourManagementGrantAsync(farmId, userId, DateTime.UtcNow, ct);
+        FarmPermission? stored = _permissions.TryGetValue((farmId, userId), out var set) ? set : null;
+        if (grant)
+        {
+            stored = (stored ?? FarmPermission.None) | FarmPermission.ConfirmRecords;
+        }
+
         return new ShramSafal.Application.Services.FarmAccess(
             role.Value,
             MembershipStatus.Active,
             IsRegistrant: false,
-            StoredPermissions: grant ? FarmPermission.ConfirmRecords : null,
+            StoredPermissions: stored,
             LabourGrant: grant,
             WorkKinds: _workKinds.GetValueOrDefault((farmId, userId)));
     }
+
+    // plr-d10 (register S9, fix round 1) - a stored permission set (who may give work), the audit rows read farm-wide by action as
+    // the SQL read does, a record that is gone, and a task kept through the real planned-work doors.
+    private readonly Dictionary<(Guid FarmId, Guid UserId), FarmPermission> _permissions = new();
+
+    public void SetPermissions(Guid farmId, Guid userId, FarmPermission permissions) => _permissions[(farmId, userId)] = permissions;
+
+    public Task<IReadOnlyList<AuditEvent>> GetAuditEventsForFarmByActionsAsync(
+        Guid farmId, IReadOnlyCollection<string> actions, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<AuditEvent>>(
+            _auditEvents.Where(a => a.FarmId == farmId && actions.Contains(a.Action)).OrderBy(a => a.OccurredAtUtc).ToList());
+
+    public void RemoveLog(Guid dailyLogId) => _logs.Remove(dailyLogId);
+
+    public Task AddPlannedWorkAsync(PlannedWork work, CancellationToken ct = default)
+    {
+        _plannedWork[work.Id] = work;
+        return Task.CompletedTask;
+    }
+
+    // plr-d10 (register S9) - the farm's tasks, read back by id as the record doors read them. Unseeded = none, exactly the
+    // interface default.
+    private readonly Dictionary<Guid, PlannedWork> _plannedWork = new();
+
+    public void SeedTask(PlannedWork task) => _plannedWork[task.Id] = task;
+
+    public Task<PlannedWork?> GetPlannedWorkByIdAsync(Guid id, CancellationToken ct = default)
+        => Task.FromResult(_plannedWork.GetValueOrDefault(id));
 
     // lane L2 (BIND) - every stored version of a record's content, oldest first, as production keeps them (append-only), and the
     // typed rows read back per record, so a revision can be followed through the real derivation.
@@ -489,26 +523,28 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
     public Task<FarmMembership?> GetFarmMembershipAsync(Guid farmId, Guid userId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<bool> IsUserOwnerOfFarmAsync(Guid farmId, Guid userId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task AddPlotAsync(Plot plot, CancellationToken ct = default) => throw new NotImplementedException();
-    // T-IGH-03-PIPELINE-ROLLOUT (AddCostEntry): no-op so the pipeline
-    // happy-path test can save without persistence side-effects we
-    // don't assert on. Tests that assert specific persistence shape
-    // should use a more capable stub or a real DbContext.
-    public Task AddCostEntryAsync(CostEntry costEntry, CancellationToken ct = default) => Task.CompletedTask;
+    // Money and its corrections are kept in memory (plr-d10 register S9: a record edit and a move read a record's money by
+    // its derived ids). No split is ever stored here.
+    public List<CostEntry> Money { get; } = [];
+    public List<FinanceCorrection> Corrections { get; } = [];
+    public Task AddCostEntryAsync(CostEntry costEntry, CancellationToken ct = default)
+    { Money.Add(costEntry); return Task.CompletedTask; }
+    public Task<CostEntry?> FindCostEntryForReplayAsync(Guid costEntryId, CancellationToken ct = default)
+        => Task.FromResult(Money.FirstOrDefault(e => e.Id == costEntryId));
     public Task<CostEntry?> GetCostEntryByIdAsync(Guid costEntryId, CancellationToken ct = default) => throw new NotImplementedException();
-    // lane IT3a — a content revision asks for the record's money by its derived ids (EditMoney). No cost entry is ever
-    // stored here (AddCostEntryAsync above keeps nothing), so the honest answer is "none".
     public Task<List<CostEntry>> GetCostEntriesByIdsAsync(IEnumerable<Guid> costEntryIds, CancellationToken ct = default)
-        => Task.FromResult(new List<CostEntry>());
+        => Task.FromResult(Money.Where(e => costEntryIds.Contains(e.Id)).ToList());
     // T-IGH-03-PIPELINE-ROLLOUT (AddCostEntry): the AddCostEntry
     // handler body calls this for duplicate detection on every save.
     // The pipeline tests don't seed any CostEntries, so an empty list
     // is the right behaviour — exercising the "no duplicates" path.
     public Task<List<CostEntry>> GetCostEntriesForDuplicateCheck(FarmId farmId, Guid? plotId, string category, DateTime since, CancellationToken ct = default)
         => Task.FromResult(new List<CostEntry>());
-    public Task AddFinanceCorrectionAsync(FinanceCorrection correction, CancellationToken ct = default) => throw new NotImplementedException();
+    public Task AddFinanceCorrectionAsync(FinanceCorrection correction, CancellationToken ct = default)
+    { Corrections.Add(correction); return Task.CompletedTask; }
     public Task AddDayLedgerAsync(DayLedger dayLedger, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<DayLedger?> GetDayLedgerByIdAsync(Guid dayLedgerId, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task<DayLedger?> GetDayLedgerBySourceCostEntryIdAsync(Guid costEntryId, CancellationToken ct = default) => throw new NotImplementedException();
+    public Task<DayLedger?> GetDayLedgerBySourceCostEntryIdAsync(Guid costEntryId, CancellationToken ct = default) => Task.FromResult<DayLedger?>(null);
     public Task<List<DayLedger>> GetDayLedgersForFarm(Guid farmId, DateOnly from, DateOnly to, CancellationToken ct = default) => throw new NotImplementedException();
     public Task AddAttachmentAsync(Attachment attachment, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<Attachment?> GetAttachmentByIdAsync(Guid attachmentId, CancellationToken ct = default) => throw new NotImplementedException();
@@ -519,9 +555,8 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
     public Task<List<PlannedActivity>> GetPlannedActivitiesByCropCycleIdAsync(Guid cropCycleId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<LogTask>> GetExecutedTasksByCropCycleIdAsync(Guid cropCycleId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<CostEntry>> GetCostEntriesAsync(DateOnly? fromDate, DateOnly? toDate, CancellationToken ct = default) => throw new NotImplementedException();
-    // lane IT3a — as GetCostEntriesByIdsAsync: no money is stored here, so it has no corrections either.
     public Task<List<FinanceCorrection>> GetCorrectionsForEntriesAsync(IEnumerable<Guid> costEntryIds, CancellationToken ct = default)
-        => Task.FromResult(new List<FinanceCorrection>());
+        => Task.FromResult(Corrections.Where(c => costEntryIds.Contains(c.CostEntryId)).ToList());
     public Task<List<Farm>> GetFarmsChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<Plot>> GetPlotsChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<CropCycle>> GetCropCyclesChangedSinceAsync(DateTime sinceUtc, CancellationToken ct = default) => throw new NotImplementedException();

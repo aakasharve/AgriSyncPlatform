@@ -5,7 +5,8 @@ using ShramSafal.Domain.Planning;
 namespace ShramSafal.Application.Services;
 
 /// <summary>
-/// The audit trail of a task (entity type <c>PlannedWork</c>, payload exactly <c>{ PlannedWorkId, FarmId, Status, Step }</c>)
+/// The audit trail of a task (entity type <c>PlannedWork</c>; payload <c>{ PlannedWorkId, FarmId, Status, Step }</c>, plus the
+/// owner's reason on a reopen, the names of the changed fields on an edit and the days on a spoken re-dating)
 /// is shown to the people who may see the TASK, by the one rule of <see cref="PlannedWorkVisibility"/> - never to anyone else,
 /// even a reader who may read the farm's whole trail. Everywhere data travels follows the reader's rights (D-26).
 /// </summary>

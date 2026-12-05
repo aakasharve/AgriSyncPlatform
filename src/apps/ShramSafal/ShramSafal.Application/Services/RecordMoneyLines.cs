@@ -46,6 +46,9 @@ public static class RecordMoneyLines
         ("activityExpenses", MoneyEntryIdentity.ActivityExpense),
     ];
 
+    /// <summary>The document bucket whose lines have money of this <see cref="MoneyEntryIdentity"/> kind; null for money that is no document line (a crew's).</summary>
+    public static string? BucketOf(string moneyKind) => Buckets.FirstOrDefault(b => b.Kind == moneyKind).Bucket;
+
     /// <summary>Every line of the document that has an id, priced or not (Amount 0 when it states none).</summary>
     public static IReadOnlyList<RecordMoneyLine> Of(Guid dailyLogId, JsonElement document)
     {

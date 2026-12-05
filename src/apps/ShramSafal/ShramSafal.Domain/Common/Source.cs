@@ -14,6 +14,15 @@ public static class Source
     /// <summary>AI-parsed from a voice note.</summary>
     public const string Voice = "voice";
 
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register G31) — AI-parsed from words he TYPED: the server
+    /// noted the parse arrived as text and no recording's length came with it. Never <see cref="Voice"/> (nothing was heard)
+    /// and never <see cref="Manual"/> (the figures were read out of his sentence by the model, doctrine P8). Always read;
+    /// written only while the server setting <c>Provenance:WriteTypedTextSource</c> is on (a server one version back cannot
+    /// read it).
+    /// </summary>
+    public const string Text = "text";
+
     /// <summary>Manually entered through the UI without AI assistance.</summary>
     public const string Manual = "manual";
 
@@ -41,6 +50,7 @@ public static class Source
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         Voice,
+        Text,
         Manual,
         ReceiptOcr,
         PattiOcr,

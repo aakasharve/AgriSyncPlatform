@@ -139,7 +139,10 @@ public sealed class TypedLedgerRederivation(
         {
             var decision = await WorkKindGate.DecideAsync(
                 repository, (Guid)log!.FarmId, log.OperatorUserId.Value, [], clock.UtcNow, happenedAtUtc: null, ct);
-            closedKinds = decision.ClosedKinds.Count == 0 ? null : decision.ClosedKinds;
+            // spec: plr-d10 (register S9) - a kind a task opened on THIS record is derived, as its create derived it.
+            var opened = AssignedTaskWork.OpenedKinds(marks, (Guid)log.FarmId, log.OperatorUserId.Value);
+            var closed = decision.ClosedKinds.Where(kind => !opened.Contains(kind)).ToHashSet(StringComparer.Ordinal);
+            closedKinds = closed.Count == 0 ? null : closed;
         }
 
         var repaired = await RunAsync(log!, current.DocumentJson, stamp, ct, closedKinds);

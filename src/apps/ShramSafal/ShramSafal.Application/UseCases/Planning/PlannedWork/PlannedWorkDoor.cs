@@ -119,10 +119,16 @@ internal static class PlannedWorkDoor
         return null;
     }
 
-    /// <summary>Stages the audit row of a step: exactly <c>{ PlannedWorkId, FarmId, Status, Step }</c> - no title, no words, no person (P6) - plus, on a reopen only, <c>Reason</c> (the owner's words, lane L8c-3).</summary>
+    /// <summary>
+    /// Stages the audit row of a step: <c>{ PlannedWorkId, FarmId, Status, Step }</c> - no title, no words, no person (P6) - plus,
+    /// on a reopen, <c>Reason</c> (the owner's words, lane L8c-3) and, on an edit, <c>ChangedFields</c> (the names of the fields
+    /// it changed, never their values; register S9).
+    /// </summary>
     public static Task AuditAsync(
         IShramSafalRepository repository, Domain.Planning.PlannedWork work, string step, PlannedWorkCaller caller, CancellationToken ct,
-        string? reason = null) =>
+        string? reason = null,
+        // spec: plr-d10 (register S9) - for an edit: the NAMES of the fields it changed (PlannedWork.FieldsChanged), never their words.
+        IReadOnlyList<string>? changedFields = null) =>
         repository.AddAuditEventAsync(
             AuditEventFactory.Create(
                 entityType: AuditEntityType,
@@ -130,9 +136,11 @@ internal static class PlannedWorkDoor
                 action: $"PlannedWork{step}",
                 actorUserId: caller.ActorUserId,
                 actorRole: caller.ActorRole,
-                payload: reason is null
-                    ? (object)new { PlannedWorkId = work.Id, FarmId = (Guid)work.FarmId, Status = work.Status.ToString(), Step = step }
-                    : new { PlannedWorkId = work.Id, FarmId = (Guid)work.FarmId, Status = work.Status.ToString(), Step = step, Reason = reason },
+                payload: changedFields is not null
+                    ? new { PlannedWorkId = work.Id, FarmId = (Guid)work.FarmId, Status = work.Status.ToString(), Step = step, ChangedFields = changedFields }
+                    : reason is null
+                        ? (object)new { PlannedWorkId = work.Id, FarmId = (Guid)work.FarmId, Status = work.Status.ToString(), Step = step }
+                        : new { PlannedWorkId = work.Id, FarmId = (Guid)work.FarmId, Status = work.Status.ToString(), Step = step, Reason = reason },
                 farmId: (Guid)work.FarmId,
                 clientCommandId: caller.ClientMutationId,
                 appVersion: string.IsNullOrWhiteSpace(caller.ClientAppVersion) || caller.ClientAppVersion == "unknown"
@@ -144,7 +152,7 @@ internal static class PlannedWorkDoor
             ct);
 
     /// <summary>
-    /// The audit row of a re-dating by the speaker's own spoken correction (in-app test 30 Nov, 2c; P3): the four fields of
+    /// The audit row of a re-dating by the speaker's own spoken correction (in-app test 30 Nov, 2c; P3): the four basic fields of
     /// <see cref="AuditAsync"/> plus the day it WAS (and the loose word it had, if any) and the day it IS. Days only - still no
     /// title, no words, no person. Who and when are the row's own actor and time.
     /// </summary>

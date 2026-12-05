@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ShramSafal.Domain.Logs;
 
 namespace ShramSafal.Application.UseCases.Logs.Content;
 
@@ -120,6 +121,21 @@ public static class LogContentDocument
         "totalCost",
     };
 
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register G58; founder D-204) — where the record's LABOUR was
+    /// said to be, when he named another place than the plot picked and has not answered (<c>ZLabourPlace</c>). Labour rows are
+    /// not part of this document, so the mark travels beside the buckets. Read by <c>OpenPlace</c>; it holds no words of his
+    /// (a reading and a plot name) and no money.
+    /// </summary>
+    public const string LabourPlaceKey = OpenPlace.LabourPlaceKey;
+
+    /// <summary><c>ZLabourPlace.targetPlotName</c>'s bound.</summary>
+    public const int MaxTargetPlotNameLength = 200;
+
+    /// <summary><c>ZLabourPlace.placeAnchor</c>'s bounds: how many plots, and how long each id may be.</summary>
+    public const int MaxPlaceAnchorPlots = 200;
+    public const int MaxPlaceAnchorIdLength = 64;
+
     private static readonly HashSet<string> BucketSet = new(Buckets, StringComparer.Ordinal);
 
     private static readonly HashSet<string> ScalarKeys = new(StringComparer.Ordinal)
@@ -128,6 +144,7 @@ public static class LogContentDocument
         "capturedAtUtc",
         "fullTranscript",
         "disturbance",
+        LabourPlaceKey,
     };
 
     private static readonly JsonSerializerOptions WriteOptions = new()
@@ -232,10 +249,99 @@ public static class LogContentDocument
                     }
 
                     break;
+                case LabourPlaceKey:
+                    if (value.ValueKind != JsonValueKind.Null && LabourPlaceProblem(value) is { } labourPlaceProblem)
+                    {
+                        return labourPlaceProblem;
+                    }
+
+                    break;
             }
         }
 
         return sawSchema ? null : $"content schema must be {SchemaVersion}.";
+    }
+
+    /// <summary>
+    /// The same shape as the phone's <c>ZLabourPlace</c> (strict: it builds the object field by field): <c>placeKind</c> one of
+    /// otherPlace / allWord / unclear, <c>placeAnchor</c> 1 to 200 ids, and optionally <c>targetPlotName</c> and
+    /// <c>placeAnswered</c>. Nothing else.
+    /// </summary>
+    private static string? LabourPlaceProblem(JsonElement value)
+    {
+        const string Refused = "content labourPlace must be an object with placeKind, placeAnchor and only the known keys.";
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            return Refused;
+        }
+
+        var sawKind = false;
+        var sawAnchor = false;
+        foreach (var property in value.EnumerateObject())
+        {
+            var field = property.Value;
+            switch (property.Name)
+            {
+                case "placeKind":
+                    if (field.ValueKind != JsonValueKind.String || field.GetString() is not ("otherPlace" or "allWord" or "unclear"))
+                    {
+                        return "content labourPlace placeKind must be otherPlace, allWord or unclear.";
+                    }
+
+                    sawKind = true;
+                    break;
+                case "targetPlotName":
+                    if (field.ValueKind != JsonValueKind.String || field.GetString()!.Length > MaxTargetPlotNameLength)
+                    {
+                        return $"content labourPlace targetPlotName must be a string of at most {MaxTargetPlotNameLength} characters.";
+                    }
+
+                    break;
+                case OpenPlace.AnchorKey:
+                    if (field.ValueKind != JsonValueKind.Array
+                        || field.GetArrayLength() is < 1 or > MaxPlaceAnchorPlots
+                        || field.EnumerateArray().Any(id => id.ValueKind != JsonValueKind.String
+                            || id.GetString() is not { Length: >= 1 and <= MaxPlaceAnchorIdLength }))
+                    {
+                        return $"content labourPlace placeAnchor must be 1 to {MaxPlaceAnchorPlots} plot ids.";
+                    }
+
+                    sawAnchor = true;
+                    break;
+                case "placeAnswered":
+                    if (field.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        return "content labourPlace placeAnswered must be true or false.";
+                    }
+
+                    break;
+                default:
+                    return Refused;
+            }
+        }
+
+        return sawKind && sawAnchor ? null : Refused;
+    }
+
+    /// <summary>
+    /// A revision whose document says nothing about where the labour was keeps what the record holds: a phone that does not
+    /// know the key drops it when it re-sends the document, and that is not his answer (P3, P4; the phone's
+    /// <c>keepRecordOpen</c>). His answer is sent (<c>placeAnswered</c>), and a move changes the plots the anchor must match.
+    /// Returns <paramref name="incomingJson"/> itself when there is nothing to carry.
+    /// </summary>
+    public static string CarryLabourPlaceForward(string currentJson, string incomingJson)
+    {
+        if (!currentJson.Contains(LabourPlaceKey, StringComparison.Ordinal)
+            || JsonNode.Parse(currentJson) is not JsonObject current
+            || current[LabourPlaceKey] is not JsonObject held
+            || JsonNode.Parse(incomingJson) is not JsonObject incoming
+            || incoming[LabourPlaceKey] is not null)
+        {
+            return incomingJson;
+        }
+
+        incoming[LabourPlaceKey] = held.DeepClone();
+        return incoming.ToJsonString(WriteOptions);
     }
 
     /// <summary>Whether a stored document and an incoming one say exactly the same thing.</summary>

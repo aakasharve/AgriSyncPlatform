@@ -489,6 +489,8 @@ public static class DependencyInjection
         services.AddScoped<ISubscriptionReader, SubscriptionReader>();
         // spec: plr-d10 pilot lane NO-TRIAL — Pilot:TrialEnforcementEnabled (absent = false = the pilot, no time limit).
         services.Configure<PilotOptions>(configuration.GetSection(PilotOptions.SectionName));
+        // spec: plr-d10 (register G31; B007) — Provenance:WriteTypedTextSource (absent = false = "text" is read, never written).
+        services.Configure<ProvenanceWriteOptions>(configuration.GetSection(ProvenanceWriteOptions.SectionName));
         services.AddScoped<IEntitlementPolicy, DefaultEntitlementPolicy>();
         services.AddScoped<IDocumentExtractionSessionRepository, DocumentExtractionSessionRepository>();
         services.AddScoped<IReportExportService, PdfReportExportService>();

@@ -186,7 +186,7 @@ public static class EditMoneyPlan
     }
 
     /// <summary>The amount a line makes money for: what it states, when it states more than nothing.</summary>
-    private static decimal Priced(RecordMoneyLine? line) =>
+    internal static decimal Priced(RecordMoneyLine? line) =>
         line is { Amount: > 0m } ? decimal.Round(line.Amount, 2, MidpointRounding.AwayFromZero) : 0m;
 
     /// <summary>

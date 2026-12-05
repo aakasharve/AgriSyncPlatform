@@ -123,6 +123,14 @@ public sealed class AddCostEntryHandler(
             }
         }
 
+        // spec: plr-d10 (register S9) — a priced line a task let in has no money, and the phone re-sends its refused entry unchanged. Under that line's id
+        // money is taken only while it still says what the record says now. After the id replay and the kind check; asked of every sender; only refuses.
+        if (await Services.AssignedTaskWork.RefuseOutOfDateLineMoneyAsync(
+                repository, command.FarmId, command.CostEntryId, command.Amount, command.PlotId, command.EntryDate, ct) is { } outOfDate)
+        {
+            return Result.Failure<AddCostEntryResultDto>(outOfDate);
+        }
+
         // Phase 5 entitlement gate (PaidFeature.EditFinance).
         var gate = await EntitlementGate.CheckAsync<AddCostEntryResultDto>(
             entitlementPolicy, new UserId(command.CreatedByUserId), farmId,

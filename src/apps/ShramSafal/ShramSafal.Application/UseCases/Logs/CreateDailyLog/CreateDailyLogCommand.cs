@@ -95,7 +95,11 @@ public sealed record CreateDailyLogCommand(
     // against LogContentDocument.Validate at the boundary. Stored with the log in the SAME save
     // (doctrine P1). Added LAST; null = an older phone, whose manual draft (if any) is stored
     // as the content instead, and otherwise today's path exactly (P11).
-    string? ContentJson = null)
+    string? ContentJson = null,
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register S9) — the task this record is the done-record of,
+    // as the phone names it. The server trusts nothing about it: it is read only when the kinds-of-work limit would refuse the
+    // record (AssignedTaskWork). Added LAST; null = today's behaviour exactly (P11).
+    Guid? CompletesPlannedTaskId = null)
 {
     public string? IdempotencyKey
     {

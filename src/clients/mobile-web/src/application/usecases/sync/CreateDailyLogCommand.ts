@@ -201,6 +201,11 @@ export interface CreateDailyLogPayload {
      // server stores it with the log and writes the task lines itself, so a log that carries it sends
      // no add_log_task. Same RELEASE GATE as autoSavedFromVoice (server first).
      content?: LogContentPayload;
+     // Test app register S9 — the assigned task this record is the work of: the server then lets that
+     // task's own work through a kinds-of-work limit. Type only here (CreateDailyLogPayload.scope.test.ts
+     // makes this twin carry every contract field); a later phone lane sends it. Same RELEASE GATE as
+     // autoSavedFromVoice (server first).
+     completesPlannedTaskId?: string;
 }
 
 export class CreateDailyLogCommand {

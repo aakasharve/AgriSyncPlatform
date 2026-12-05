@@ -376,6 +376,8 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
 
         var reviewOperatorIds = new List<Guid>();
         reviewOperatorIds.AddRange(farmLogs.Select(l => l.OperatorUserId.Value));
+        // plr-d10 register G27 - and whoever confirmed, approved or doubted a record, so the checking list can name him.
+        reviewOperatorIds.AddRange(farmLogs.SelectMany(l => l.DeliberateDecisions()).Select(v => v.VerifiedByUserId.Value));
 
         var operatorIds = labourMemberships.Select(m => m.UserId.Value)
             .Concat(reviewOperatorIds)
@@ -383,6 +385,10 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
             .ToList();
         var operators = await repository.GetOperatorsByIdsAsync(operatorIds, ct);
         var displayNameByUserId = operators.ToDictionary(o => o.UserId, o => o.DisplayName);
+        // plr-d10 register G27 (P4) - only a Marathi name the person saved himself; no row here means none is held.
+        var marathiNameByUserId = operators
+            .Where(o => !string.IsNullOrWhiteSpace(o.NameMr))
+            .ToDictionary(o => o.UserId, o => o.NameMr!);
 
         // ── 5. Assemble People (Option-3 wage-book fields per person). ──────
         var people = new List<LabourPersonDto>();
@@ -447,7 +453,8 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
                 Trust: null, // Reliability scoring is a separate read-model (WorkerProfile), not this task.
                 Access: "review", // trust-graduation not yet built — every worker defaults to owner-review.
                 DaysActive: daysActive,
-                CleanRecord: null));
+                CleanRecord: null,
+                NameMr: marathiNameByUserId.GetValueOrDefault(workerId)));
         }
 
         // ── 6. Dashboard rollups — SAME population as the People rows below,
@@ -732,7 +739,9 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
                     Products: judgedProducts.TryGetValue(l.Id, out var judged) ? ReviewProducts.Of(judged) : null,
                     UncheckedProductCount: judgedProducts.TryGetValue(l.Id, out var judgedForCount)
                         ? ReviewProducts.UncheckedCount(judgedForCount)
-                        : null);
+                        : null,
+                    WhoMr: marathiNameByUserId.GetValueOrDefault(l.OperatorUserId.Value),
+                    Decisions: ReviewDecisionsOf(l, displayNameByUserId, marathiNameByUserId));
             })
             .ToList();
 
@@ -878,9 +887,49 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
             // lane MU-1 (D-70 option 2, F124): no day wages for a seat on chosen plots.
             seesDayWages: seesDayWages);
 
+        // plr-d10 register G27 - MU-3's naming rule on the approvals too: a seat on own records, or one narrowed to its own
+        // row, is sent no other person's name (that he is another person, and when, still goes, as on the pull).
+        if (callerReadScope?.OwnRecordsOnly == true || narrowToCaller)
+        {
+            projected = WithoutOtherDeciderNames(projected, query.CallerUserId.Value);
+        }
+
         // spec: plr-d10 lane MU-4 fix pass 2 (M1 label) — his money figures are his plots' only: said, never left to guess.
         return Result.Success(projected with { ScopedToPlots = callerReadScope is { PlotIds: not null, IsPrimaryAccountHolder: false } });
     }
+
+    // spec: plr-d10 (test app register G27) - the acts of people on one record, for its card; null when there are none.
+    private static IReadOnlyList<LabourReviewDecisionDto>? ReviewDecisionsOf(
+        DailyLog log, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> marathiNames)
+    {
+        var decisions = log.DeliberateDecisions()
+            .Select(v => new LabourReviewDecisionDto(
+                Status: v.Status.ToString(),
+                ByUserId: v.VerifiedByUserId.Value,
+                ByRecorder: v.VerifiedByUserId == log.OperatorUserId,
+                AtUtc: v.OccurredAtUtc,
+                ByName: names.GetValueOrDefault(v.VerifiedByUserId.Value),
+                ByNameMr: marathiNames.GetValueOrDefault(v.VerifiedByUserId.Value),
+                LogVersion: v.ConfirmedLogVersion,
+                ReviewBasis: v.ReviewBasis))
+            .ToList();
+        return decisions.Count > 0 ? decisions : null;
+    }
+
+    private static LabourDataDto WithoutOtherDeciderNames(LabourDataDto dto, Guid callerUserId) =>
+        dto with
+        {
+            Review = dto.Review
+                .Select(card => card.Decisions is null
+                    ? card
+                    : card with
+                    {
+                        Decisions = card.Decisions
+                            .Select(d => d.ByUserId == callerUserId ? d : d with { ByName = null, ByNameMr = null })
+                            .ToList(),
+                    })
+                .ToList(),
+        };
 
     /// <summary>
     /// lane PRV fix pass 3 (M-B) — from the server's own flags (<c>RecordAttendanceMarkHandler</c>): per mark, open while its

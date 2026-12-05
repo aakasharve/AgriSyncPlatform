@@ -83,16 +83,25 @@ public sealed class LogCreatedTriggerTests
     }
 
     [Fact]
-    public async Task A_text_parse_that_names_a_recording_is_not_guessed()
+    public async Task A_typed_parse_that_names_a_recording_but_no_length_is_not_guessed()
     {
         var job = Job();
         job.RecordTypedInput();
-        var withLength = Job();
-        withLength.RecordTypedInput();
-        withLength.SetInputDurations(speechDurationMs: 4200, rawDurationMs: 6000);
 
         Assert.Equal("unknown", await TriggerAsync(job, c => c with { SourceAiJobId = job.Id, VoiceClipId = Guid.NewGuid() }));
-        Assert.Equal("unknown", await TriggerAsync(withLength, c => c with { SourceAiJobId = withLength.Id }));
+    }
+
+    // spec: plr-d10 (test app register G34 / G39) - the phone sends a spoken note again as TEXT (it re-reads the words it
+    // heard) and carries the recording's length with it. Typed words carry no length. The record is a voice record.
+    [Fact]
+    public async Task A_spoken_note_sent_again_as_text_is_voice()
+    {
+        var resent = Job();
+        resent.RecordTypedInput();
+        resent.SetInputDurations(speechDurationMs: null, rawDurationMs: 6000);
+
+        Assert.Equal("voice", await TriggerAsync(resent, c => c with { SourceAiJobId = resent.Id }));
+        Assert.Equal("voice", await TriggerAsync(resent, c => c with { SourceAiJobId = resent.Id, VoiceClipId = Guid.NewGuid() }));
     }
 
     [Fact]

@@ -68,7 +68,8 @@ namespace ShramSafal.Application.UseCases.Logs.MoveDailyLog;
 /// phone, or not arrived yet (<see cref="ShramSafalErrors.LogMoveMoneyNotFound"/>). The stated lines are: a crew with a
 /// stated total; an input, machinery or expense line with an amount in the record's create-time details. A line priced by
 /// a later edit never blocks: the edit made its money itself (lane OF-M, at the record's place then), and where it could
-/// not, the edit's answer said why. A line with no stated amount expects no money and never blocks. The refusal NAMES the
+/// not, the edit's answer said why. A line with no stated amount expects no money and never blocks, nor does a priced line a task
+/// let in at create, which never has money (<see cref="AssignedTaskWork.LinesLeftWithoutMoneyAsync"/>). The refusal NAMES the
 /// money it could not find (<c>[money:&lt;id&gt;,…]</c> at the end of its message, lane OF-M R4-1), so the phone looks at
 /// exactly that money;</item>
 /// <item>its money shared out across plots by a split that counts (<see cref="ShramSafalErrors.LogMoveMoneyShared"/>). A
@@ -214,6 +215,14 @@ public sealed class MoveDailyLogHandler(
             return Result.Success(await AnswerAsync(log, [], command.ActorUserId, now, ct));
         }
 
+        // spec: plr-d10 (register S9) - a record that stands on what a task opened for a person limited from that work cannot be
+        // carried by a move to where, or to a day, the task would not have opened it. Every other record is untouched.
+        if (await AssignedTaskWork.RefuseMoveAsync(repository, log, command.ActorUserId, scope, targetPlots, targetDate, now, ct) is { } outsideTask)
+        {
+            logger.LogWarning("move_daily_log for {LogId} refused: the task that opened its kind of work does not cover that place or day.", log.Id);
+            return Result.Failure<MoveDailyLogResultDto>(outsideTask);
+        }
+
         // ── 5. Never over a newer change. ───────────────────────────────────────────────────────
         if (command.BaseVersion < log.ContentVersion)
         {
@@ -252,6 +261,9 @@ public sealed class MoveDailyLogHandler(
             .Where(entry => entry.FarmId == log.FarmId) // E4: never another farm's row
             .ToList();
         var missing = lines.Stated.Where(id => money.All(entry => entry.Id != id)).OrderBy(id => id).ToList();
+        // spec: plr-d10 register S9 (fix round 2, B008) - a priced line a task let in never had money: nothing of it to carry.
+        var neverMade = await AssignedTaskWork.LinesLeftWithoutMoneyAsync(repository, log, lines, missing, ct);
+        missing = missing.Where(id => !neverMade.Contains(id)).ToList();
         if (missing.Count > 0)
         {
             logger.LogWarning("move_daily_log for {LogId} refused: the money of {Missing} stated line(s) was not found.", log.Id, missing.Count);

@@ -49,7 +49,9 @@ namespace ShramSafal.Application.UseCases.Logs.ReviseLogContent;
 /// same idea as D-12: a reviewed amount is changed by a reviewer, in the money book.</item>
 /// <item><b>Only when ALL its first money is found</b> (fix pass 1, call B; the move's rule, <see cref="RecordFirstMoney"/>)
 /// — a record with no create-time details, or with first money not found under its derived ids, changes no money at all,
-/// and it is said: a re-said line can never leave two live entries.</item>
+/// and it is said: a re-said line can never leave two live entries. Not counted among it: a priced line a task let in at
+/// create, which never has money (<see cref="AssignedTaskWork.LinesLeftWithoutMoneyAsync"/>); no edit makes money from it,
+/// and a new price for it is answered "not found" for that line alone.</item>
 /// <item><b>The farm's money switch</b> — making or correcting money also needs the farm's <c>EditFinance</c> (the first
 /// save's rule, a farm-level paid switch, not a person's grant): without it nothing changes, it is said
 /// (<see cref="EditMoneyNotFollowed.NotAllowed"/>), and the edit itself still lands (P9); the next edit puts it right.</item>
@@ -205,11 +207,20 @@ internal sealed class EditMoney(
 
         // Call B — the record's money follows edits only when ALL its first money is found (the move's rule).
         var missingFirst = first.Stated.Where(id => !found.ContainsKey(id)).ToList();
+        // spec: plr-d10 register S9 (fix round 2, B008; P3, P4) - a priced line a task let in has no money because a task never
+        // makes money. It states none: it holds no other line's money back.
+        var taskLines = await AssignedTaskWork.LinesLeftWithoutMoneyAsync(repository, log, first, missingFirst, ct);
+        missingFirst = missingFirst.Where(id => !taskLines.Contains(id)).ToList();
         EditMoneyNotFollowed? blocked = !first.HeldFromCreate ? EditMoneyNotFollowed.DetailsNotHeld
             : missingFirst.Count > 0 ? EditMoneyNotFollowed.NotFound
             : null;
 
         var steps = EditMoneyPlan.Of(log.Id, stated, first.Known, missingFirst, blocked, found).ToList();
+        if (taskLines.Count > 0)
+        {
+            steps = await WithNothingMadeForAsync(log, steps, taskLines, ct);
+        }
+
         if (steps.Count == 0)
         {
             return Staged.None;
@@ -279,6 +290,26 @@ internal sealed class EditMoney(
         }
 
         return new Staged(steps, corrected);
+    }
+
+    /// <summary>
+    /// The steps of lines a task let in without money: nothing is ever made from them, and only a price this edit newly states
+    /// (against the version it replaces) is answered, as not found.
+    /// </summary>
+    private async Task<List<EditMoneyStep>> WithNothingMadeForAsync(
+        DailyLog log, List<EditMoneyStep> steps, IReadOnlySet<Guid> taskLines, CancellationToken ct)
+    {
+        var current = (await repository.GetDailyLogContentVersionsAsync(log.Id, ct)).MaxBy(v => v.ContentVersion);
+        IReadOnlyList<RecordMoneyLine> before = current is null ? [] : Read(log, current.DocumentJson) ?? [];
+        var saidBefore = before
+            .GroupBy(l => MoneyEntryIdentity.ForRecordLine(log.Id, l.Kind, l.LineId))
+            .ToDictionary(g => g.Key, g => EditMoneyPlan.Priced(g.First()));
+        return steps
+            .Where(s => !taskLines.Contains(s.MoneyId) || (s.Amount > 0m && s.Amount != saidBefore.GetValueOrDefault(s.MoneyId)))
+            .Select(s => taskLines.Contains(s.MoneyId) && s.Action == EditMoneyAction.Create
+                ? s with { Action = EditMoneyAction.NotFollowed, Reason = EditMoneyNotFollowed.NotFound }
+                : s)
+            .ToList();
     }
 
     /// <summary>

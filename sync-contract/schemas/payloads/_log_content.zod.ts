@@ -56,6 +56,19 @@ const ZContentItem = z.object({
 
 const ZContentBucket = z.array(ZContentItem);
 
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register G58; founder D-204) — where the LABOUR of the record
+// was said to be, when he named another place than the plot picked and has not answered. Labour rows are not part of this
+// document, so a record of labour alone had no line that could say "which plot is not answered yet". Same words and the
+// same rule as the `place*` marks the phone writes on every other line. `.strict()`: the phone builds it, field by field.
+const ZLabourPlace = z.object({
+    placeKind: z.enum(['otherPlace', 'allWord', 'unclear']),
+    targetPlotName: z.string().max(200).optional(),
+    /** The plots the record was saved on while its place was open. */
+    placeAnchor: z.array(z.string().min(1).max(64)).min(1).max(200),
+    /** He said it was the anchor itself. */
+    placeAnswered: z.boolean().optional(),
+}).strict();
+
 const LogContentObject = z.object({
     schema: z.literal(LOG_CONTENT_SCHEMA_VERSION),
     /** When the phone captured it (`meta.createdAtISO`), the time its task lines carry. */
@@ -71,6 +84,8 @@ const LogContentObject = z.object({
     plannedTasks: ZContentBucket.optional(),
     /** The day's disturbance chip, as the phone holds it (an object, not a bucket). */
     disturbance: z.object({}).passthrough().optional(),
+    /** The record's labour was said at another place and that is not answered yet (`ZLabourPlace`). RELEASE GATE: server first. */
+    labourPlace: ZLabourPlace.optional(),
 }).strict();
 
 /** UTF-8 bytes of the document as it goes on the wire (`JSON.stringify`, no spaces). */

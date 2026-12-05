@@ -398,6 +398,40 @@ public sealed class AiOrchestratorTests
         Guid UserId,
         Guid FarmId);
 
+    // spec: plr-d10 (test app register G39) - a spoken note re-sent as TEXT carries the recording's length for the voice count;
+    // the text call hears nothing, so that length is kept on the job and is not what the call is priced by. Audio still is.
+    [Theory]
+    [InlineData("text/plain", false)]
+    [InlineData("audio/webm", true)]
+    public async Task Only_a_call_that_hears_the_recording_is_priced_by_its_length(string mimeType, bool pricedByLength)
+    {
+        var harness = CreateHarness(CreateConfig());
+        harness.Gemini.EnqueueVoiceResult(SuccessVoiceResult(0.91m));
+        var words = System.Text.Encoding.UTF8.GetBytes("आज द्राक्षाला पाणी दिलं");
+        await using var payload = new MemoryStream(words);
+
+        var execution = await harness.Orchestrator.ParseVoiceWithFallbackAsync(
+            harness.UserId,
+            harness.FarmId,
+            payload,
+            mimeType,
+            "system-prompt",
+            $"orchestrator-cost-{pricedByLength}",
+            inputRawDurationMs: 60_000,
+            ct: CancellationToken.None);
+
+        Assert.True(execution.Result.Success);
+        var job = (await harness.Repository.GetByIdAsync(execution.JobId))!;
+        Assert.Equal(60_000, job.InputRawDurationMs);
+        var expected = new AiAttemptCostEstimator().EstimateUnits(
+            execution.ProviderUsed,
+            AiOperationType.VoiceToStructuredLog,
+            words.Length,
+            inputSpeechDurationMs: null,
+            inputRawDurationMs: pricedByLength ? 60_000 : null);
+        Assert.Equal(expected, Assert.Single(job.Attempts).EstimatedCostUnits);
+    }
+
     /// <summary>
     /// DATA_PRINCIPLE_SPINE 02-patch: assert that a successful voice parse
     /// stamps the AiJob's <see cref="AiJob.RawInputRef"/> with the SHA-256

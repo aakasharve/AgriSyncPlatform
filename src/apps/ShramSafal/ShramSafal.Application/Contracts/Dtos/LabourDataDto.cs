@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ShramSafal.Application.Contracts.Dtos;
 
 /// <summary>
@@ -105,7 +107,12 @@ public sealed record LabourPersonDto(
     int? Trust,
     string? Access,
     int? DaysActive,
-    bool? CleanRecord);
+    bool? CleanRecord,
+    // spec: plr-d10 (test app register G27; P4, P8) — ADDITIVE: the person's name in Marathi as HE saved it on his own
+    // identity card (typed, or suggested and confirmed by him). Absent when the server holds none; never converted here.
+    // It goes only where <see cref="Name"/> goes.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? NameMr = null);
 
 /// <summary>
 /// Task 9 (spec: 2026-08-28-labour-v2-release-1), as corrected by R13 (Task
@@ -361,7 +368,44 @@ public sealed record LabourReviewItemDto(
     /// the confirm-records authority who is not the record's speaker). Checking is optional everywhere and NEVER blocks मंजूर
     /// (D-95). Null where <see cref="Products"/> is null.
     /// </summary>
-    int? UncheckedProductCount = null);
+    int? UncheckedProductCount = null,
+
+    /// <summary>
+    /// spec: plr-d10 (test app register G27; P4) - <see cref="Who"/> in Marathi as that person saved it on his own identity
+    /// card. Absent when the server holds none (and on an older server); never converted here.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? WhoMr = null,
+
+    /// <summary>
+    /// spec: plr-d10 (test app register G27; founder D-149 part 5 "who saw and approved") - what people did on this record,
+    /// oldest first (<c>DailyLog.DeliberateDecisions</c>). Only an owner's confirmation records which version of the record
+    /// it was given on (<see cref="LabourReviewDecisionDto.LogVersion"/>): where that is below <see cref="Version"/>, the
+    /// approval was of an earlier state. A plain confirm, a doubt and an older approval carry no version, so nothing here
+    /// says which state they were about. Absent when nobody did anything (and on an older server).
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LabourReviewDecisionDto>? Decisions = null);
+
+/// <summary>
+/// spec: plr-d10 (test app register G27) - one deliberate act of a person on a record: <c>Confirmed</c> (he confirmed the
+/// record), <c>Verified</c> (the owner's approval) or <c>Disputed</c> (a doubt). The reason is not carried here: it comes
+/// with the record on the pull, under the pull's own money rule. <see cref="ByRecorder"/> = the record's own speaker did it,
+/// which is never "someone else approved". The names are left out for a seat that is sent no other person's name.
+/// </summary>
+public sealed record LabourReviewDecisionDto(
+    string Status,
+    Guid ByUserId,
+    bool ByRecorder,
+    DateTime AtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ByName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ByNameMr = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? LogVersion = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ReviewBasis = null);
 
 /// <summary>
 /// lane IT3, Task 3a - one product of a record on its approval card. <see cref="Match"/> is what the library made of his words

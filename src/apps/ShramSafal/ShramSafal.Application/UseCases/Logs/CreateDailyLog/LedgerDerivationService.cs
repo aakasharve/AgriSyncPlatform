@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.SharedKernel.Contracts.Ids;
+using Microsoft.Extensions.Options;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases.Labour;
 using ShramSafal.Application.UseCases.Logs.Content;
@@ -27,7 +28,10 @@ namespace ShramSafal.Application.UseCases.Logs.CreateDailyLog;
 /// tolerant (missing / null → skipped or safe default); a malformed blob throws
 /// nothing the caller doesn't already guard.</para>
 /// </summary>
-public sealed class LedgerDerivationService(IShramSafalRepository repository) : ILedgerDerivationService
+public sealed class LedgerDerivationService(
+    IShramSafalRepository repository,
+    // spec: plr-d10 (register G31; B007) - whether "text" may be WRITTEN (Provenance:WriteTypedTextSource). Absent or off: not.
+    IOptions<ProvenanceWriteOptions>? provenanceWrites = null) : ILedgerDerivationService
 {
     private static readonly JsonSerializerOptions ReadOptions = new(JsonSerializerDefaults.Web);
 
@@ -39,10 +43,11 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(sourceJob);
 
-        // Reuse the SOURCE job's provenance (Source.Voice + real model/prompt
-        // versions), never a fabricated parallel lineage (Global Constraint).
+        // Reuse the SOURCE job's provenance (real model/prompt versions, with the
+        // record's own voice-or-text source), never a fabricated parallel lineage
+        // (Global Constraint).
         var provenance = new Provenance(
-            source: Source.Voice,
+            source: ParsedSourceOf(log),
             modelVersion: sourceJob.Provenance.ModelVersion,
             promptVersion: sourceJob.Provenance.PromptVersion,
             promptContentHash: sourceJob.Provenance.PromptContentHash,
@@ -111,9 +116,9 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
         // the rows of one parse saved on two plots still share a lineage. With no job the record's own provenance stands in, and the
         // anchor is the job the record names, else the record itself (a typed day), the same on every later revision.
         var provenance = sourceJob is null
-            ? log.Provenance
+            ? StandInFor(log)
             : new Provenance(
-                source: Source.Voice,
+                source: ParsedSourceOf(log),
                 modelVersion: sourceJob.Provenance.ModelVersion,
                 promptVersion: sourceJob.Provenance.PromptVersion,
                 promptContentHash: sourceJob.Provenance.PromptContentHash,
@@ -125,6 +130,26 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
             log, contentJson, provenance, sourceId, ids, clock,
             deriveLabour, labourOnly, ct, closedKinds, revision: revision, fromContent: true);
     }
+
+    private bool WritesTypedTextSource => provenanceWrites?.Value.WriteTypedTextSource == true;
+
+    // spec: plr-d10 (test app register G31; doctrine P8) — the rows read out of a record's parse say what the record says
+    // about itself: words he typed (Source.Text, decided once when the record was made) or voice. With the setting off no
+    // new row says "text", even of a record that reads so.
+    private string ParsedSourceOf(DailyLog log) =>
+        WritesTypedTextSource && log.Provenance.Source == Source.Text ? Source.Text : Source.Voice;
+
+    // The record's own provenance, standing in for a parse job nobody proved. The same rule for "text".
+    private Provenance StandInFor(DailyLog log) =>
+        WritesTypedTextSource || log.Provenance.Source != Source.Text
+            ? log.Provenance
+            : new Provenance(
+                Source.Voice,
+                log.Provenance.ModelVersion,
+                log.Provenance.PromptVersion,
+                log.Provenance.PromptContentHash,
+                log.Provenance.AppVersion,
+                log.Provenance.ExtractorCodeSha);
 
     /// <summary>
     /// The one persistence body, shared by the voice and manual paths. Takes the wire
@@ -165,7 +190,7 @@ public sealed class LedgerDerivationService(IShramSafalRepository repository) : 
 
         // An observation with no explicit source belongs to whatever produced this
         // derivation. Defaulting a hand-typed note to "voice" would misattribute it.
-        var observationFallback = provenance.Source == Source.Manual
+        var observationFallback = provenance.Source is Source.Manual or Source.Text
             ? ObservationSource.Manual
             : ObservationSource.Voice;
 

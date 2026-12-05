@@ -987,6 +987,20 @@ public sealed class DailyLog : Entity<Guid>
     }
 
     /// <summary>
+    /// spec: plr-d10 (test app register G27; founder D-149 part 5; doctrine P4) — what PEOPLE did on this record, oldest
+    /// first: confirmed it, approved it or doubted it. Left out are the Draft events (capture and not-counted marks, and a
+    /// change that re-opened the record) and the events the server wrote by itself: the owner's attestation at save, its
+    /// one-time backfill, and the confirm walked through on the way to an approval. "Seen" without a decision is recorded
+    /// nowhere, so nothing here claims it.
+    /// </summary>
+    public IReadOnlyList<VerificationEvent> DeliberateDecisions() =>
+        _verificationEvents
+            .Where(v => v.Status is VerificationStatus.Confirmed or VerificationStatus.Verified or VerificationStatus.Disputed
+                && v.Reason is not (EnRouteConfirmReason or SelfAttestationReason or BackfilledAttestationReason))
+            .OrderBy(v => v.OccurredAtUtc)
+            .ToList();
+
+    /// <summary>
     /// spec: plr-d10 (I27; founder D-44 §3) — stamps the owner confirmation's evidence on the
     /// <see cref="VerificationStatus.Verified"/> event just written: the record version it
     /// covered (this log's <see cref="ContentVersion"/> now) and whether the confirmer heard
