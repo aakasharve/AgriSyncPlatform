@@ -215,7 +215,18 @@ public sealed record DailyLogDto(
     /// absent states nothing, and the phone keeps what it holds.
     /// </summary>
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    WeatherStampDto? WeatherStamp = null);
+    WeatherStampDto? WeatherStamp = null,
+
+    /// <summary>
+    /// spec: D-205 (register S4 slice 2) — each plot's OWN context of a record over several plots, in the record's plot order
+    /// (<see cref="DailyLogPlotEntryDto"/>): its season, crop, day, stage and each work line's schedule verdict there, only where
+    /// the server knows it. Never a quantity or money. <c>null</c> (key left out) = no statement (a record of one plot or the whole
+    /// farm, and every answer but the pull): the phone keeps what it holds. <c>[]</c> = the server holds none for this record.
+    /// A chosen-plots seat gets only its plots'; what a schedule says (day 0, day, stage, verdicts) goes only to a reader who sees
+    /// the farm's overview (<see cref="Services.ReadScopeProjection.PlotSchedules"/>), whatever is followed now.
+    /// </summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<DailyLogPlotEntryDto>? PlotEntries = null);
 
 /// <summary>
 /// spec: plr-d10 (lane F1) — one stored content row on the wire.

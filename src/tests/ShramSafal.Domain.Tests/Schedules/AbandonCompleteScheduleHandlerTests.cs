@@ -305,6 +305,70 @@ public sealed class AbandonCompleteScheduleHandlerTests
         Assert.Equal(ShramSafalErrors.ScheduleChangedElsewhere, ended.Error);
     }
 
+    // ------- spec: plr-d10 (register S4 slice 2, D-205): the plot's records over several plots are worked out again -------
+
+    [Fact]
+    public async Task Leaving_or_finishing_a_schedule_works_the_plots_shared_records_out_again_after_the_save()
+    {
+        var repo = BuildRepoWithBasics();
+        var one = FollowingAt(1);
+        var two = FollowingAt(2);
+        repo.Subscriptions.AddRange([one, two]);
+        var savesWhenAsked = new List<int>();
+        var asked = new ShramSafal.Domain.Tests.Logs.PlotEntryWorld.RecordingPlotEntries { OnAsked = () => savesWhenAsked.Add(repo.SaveCalls) };
+        var abandon = new AbandonScheduleHandler(repo, new FixedClock(Now), new AllowEntitlementPolicy(), new CapturingAnalyticsWriter(), asked);
+        var complete = new CompleteScheduleHandler(repo, new FixedClock(Now), new AllowEntitlementPolicy(), new CapturingAnalyticsWriter(), asked);
+
+        var refused = await abandon.HandleAsync(AbandonOf(null));
+        var left = await abandon.HandleAsync(AbandonOf(one.Id));
+        var finished = await complete.HandleAsync(CompleteOf(two.Id));
+
+        Assert.Equal(ShramSafalErrors.ScheduleChoiceNeeded, refused.Error);
+        Assert.True(left.IsSuccess && finished.IsSuccess);
+        Assert.Equal([(FarmIdVal.Value, PlotIdVal), (FarmIdVal.Value, PlotIdVal)], asked.PlotsAsked);
+        Assert.Equal([1, 2], savesWhenAsked);
+    }
+
+    // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R007) - the walk is the last thing the door does, and listens to no caller.
+    [Fact]
+    public async Task A_caller_who_goes_away_while_the_records_are_worked_out_takes_nothing_back()
+    {
+        var repo = BuildRepoWithBasics();
+        var one = FollowingAt(1);
+        var two = FollowingAt(2);
+        repo.Subscriptions.AddRange([one, two]);
+        var analytics = new CapturingAnalyticsWriter();
+        var eventsWhenAsked = new List<int>();
+        using var leaving = new CancellationTokenSource();
+        using var finishing = new CancellationTokenSource();
+        var asked = new ShramSafal.Domain.Tests.Logs.PlotEntryWorld.RecordingPlotEntries();
+        var abandon = new AbandonScheduleHandler(repo, new FixedClock(Now), new AllowEntitlementPolicy(), analytics, asked);
+        var complete = new CompleteScheduleHandler(repo, new FixedClock(Now), new AllowEntitlementPolicy(), analytics, asked);
+
+        asked.OnAsked = () => { eventsWhenAsked.Add(analytics.Events.Count); leaving.Cancel(); };
+        var left = await abandon.HandleAsync(AbandonOf(one.Id), leaving.Token);
+        asked.OnAsked = () => { eventsWhenAsked.Add(analytics.Events.Count); finishing.Cancel(); };
+        var finished = await complete.HandleAsync(CompleteOf(two.Id), finishing.Token);
+
+        Assert.True(left.IsSuccess && finished.IsSuccess);
+        Assert.Equal([1, 2], eventsWhenAsked);
+    }
+
+    // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R006)
+    [Fact]
+    public async Task Leaving_keeps_the_time_the_farmer_decided_it_when_the_phone_states_one()
+    {
+        var repo = BuildRepoWithBasics();
+        var one = FollowingAt(1);
+        repo.Subscriptions.Add(one);
+
+        var left = await AbandonHandler(repo).Handler.HandleAsync(AbandonOf(one.Id) with { DecidedAtUtc = Now.AddDays(-2) });
+
+        Assert.True(left.IsSuccess, left.IsFailure ? left.Error.Code : null);
+        Assert.Equal(Now.AddDays(-2), one.StateDecidedAtUtc);
+        Assert.Equal(Now, one.StateChangedAtUtc);
+    }
+
     // ------- Helpers ---------
 
     private static FakeAbandonCompleteRepo BuildRepoWithBasics()

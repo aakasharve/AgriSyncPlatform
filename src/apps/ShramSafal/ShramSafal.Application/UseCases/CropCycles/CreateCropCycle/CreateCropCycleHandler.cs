@@ -28,7 +28,11 @@ public sealed class CreateCropCycleHandler(
     IShramSafalRepository repository,
     IIdGenerator idGenerator,
     IClock clock,
-    IEntitlementPolicy entitlementPolicy)
+    IEntitlementPolicy entitlementPolicy,
+    // spec: plr-d10 (register S4 slice 2, D-205; CTO ruling 5 Dec) - a season changes what is true of the dates it covers, so the plot's
+    // records over several plots are worked out again after the save. Isolated: it never fails the season. Optional so the
+    // direct-construction unit tests keep compiling.
+    Services.IPlotEntryDerivation? plotEntries = null)
     : IHandler<CreateCropCycleCommand, CropCycleDto>
 {
     public async Task<Result<CropCycleDto>> HandleAsync(CreateCropCycleCommand command, CancellationToken ct = default)
@@ -145,6 +149,11 @@ public sealed class CreateCropCycleHandler(
                 sourceAiJobId: null),
             ct);
         await repository.SaveChangesAsync(ct);
+
+        if (plotEntries is not null)
+        {
+            await plotEntries.DeriveForSeasonAsync(command.FarmId, cycle);
+        }
 
         return Result.Success(cycle.ToDto());
     }

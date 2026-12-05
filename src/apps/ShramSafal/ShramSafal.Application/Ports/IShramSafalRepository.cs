@@ -2453,4 +2453,52 @@ public interface IShramSafalRepository
     /// <summary>lane RATE-1 — the whole shared price list (the suggestion door filters it to ShramSafal's own rows).</summary>
     Task<IReadOnlyList<PriceConfig>> GetPriceConfigsAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<PriceConfig>>([]);
+
+    // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2; founder D-205) — each plot's own context of one record
+    //    over several plots (ssf.daily_log_plot_entries): derived rows, replaced whole per record, rebuilt from the record (P10) ──
+
+    /// <summary>
+    /// The per-plot context rows of these records, every one held (the caller asks <see cref="DailyLogPlotEntry.CurrentFor"/> which
+    /// still stand for the record, and checks each row's farm, E4). Default empty: a double that holds none states none.
+    /// </summary>
+    Task<IReadOnlyList<DailyLogPlotEntry>> GetPlotEntriesForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<DailyLogPlotEntry>>([]);
+
+    /// <summary>
+    /// The ids of a farm's records over several plots, oldest first: of those naming <paramref name="plotId"/> when given, dated from
+    /// <paramref name="from"/> to <paramref name="to"/> when given. What a re-derivation of their per-plot rows walks. Default refuses:
+    /// a store that cannot list them must never answer "none".
+    /// </summary>
+    Task<IReadOnlyList<Guid>> GetSharedDailyLogIdsAsync(
+        Guid farmId, Guid? plotId, DateOnly? from, DateOnly? to, CancellationToken ct = default)
+        => throw new NotSupportedException("This store cannot list a farm's records over several plots.");
+
+    /// <summary>Replaces every row of one record with <paramref name="entries"/> (none: the record keeps no row).</summary>
+    Task ReplacePlotEntriesAsync(Guid dailyLogId, IReadOnlyList<DailyLogPlotEntry> entries, CancellationToken ct = default)
+        => throw new NotSupportedException("This store cannot hold per-plot context rows.");
+
+    /// <summary>
+    /// Runs the writing of a record's per-plot rows ISOLATED from the record itself: what the server derives (Phase 2) must never undo
+    /// or fail what the farmer saved (Phase 1, doctrine P1). Production wraps <paramref name="work"/> in a savepoint on the ambient
+    /// (sync) transaction, or in its own transaction when there is none, saves it, and on failure rolls back and forgets ONLY that
+    /// work. Returns the failure for the caller to log (never silent), or <c>null</c> when saved. The default (test doubles) runs and
+    /// saves the work as is.
+    /// </summary>
+    async Task<Exception?> RunPlotEntryDerivationAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+    {
+        try
+        {
+            await work(ct);
+            await SaveChangesAsync(ct);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent(
+                "daily_log.plot_entries.failed",
+                tags: new System.Diagnostics.ActivityTagsCollection { ["exception.type"] = ex.GetType().Name }));
+            return ex;
+        }
+    }
 }

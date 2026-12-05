@@ -124,7 +124,9 @@ public sealed class OwnScheduleMainSwitch(
             ownPlace?.ReferenceDate,
             ScheduleOrigin.Own,
             checkStateAtAdopt: null,
-            ScheduleSlots.OwnSlot);
+            ScheduleSlots.OwnSlot,
+            // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec) - a new version keeps the day 0 of the one it replaces: a copy.
+            dayZeroCarried: true);
         var carried = 0;
         if (ownPlace is not null)
         {

@@ -99,7 +99,9 @@ public sealed class MoveDailyLogHandler(
     DbContext? dbContext = null,
     // spec: schedule slice 5 (review focus 3) - a record that closed a plan from the own schedule moved to another day: the works that follow it move
     // with it (history kept). Optional so direct-construction tests compile; without it nothing follows.
-    ShramSafal.Application.UseCases.Planning.PlannedWork.ScheduleFeed? scheduleFeed = null)
+    ShramSafal.Application.UseCases.Planning.PlannedWork.ScheduleFeed? scheduleFeed = null,
+    // spec: plr-d10 (register S4 slice 2; founder D-205) - the per-plot context follows the record to its new plots and day.
+    IPlotEntryDerivation? plotEntries = null)
     : IHandler<MoveDailyLogCommand, MoveDailyLogResultDto>
 {
     /// <summary>The audit action of the one ledger row a move writes.</summary>
@@ -329,6 +331,7 @@ public sealed class MoveDailyLogHandler(
         var fromDay = log.LogDate;
         var fromVersion = log.ContentVersion;
 
+        var wasShared = log.Scope == DailyLogScope.MultiPlot;
         log.MoveTo(scope, targetPlots, singlePlot, cropCycleId, targetDate, now);
         foreach (var row in workRows)
         {
@@ -485,6 +488,14 @@ public sealed class MoveDailyLogHandler(
         }
 
         await RecomputeDayAsync((Guid)log.FarmId, targetDate, ct);
+
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2; founder D-205) - the per-plot context of a record
+        // that is, or was, over several plots is worked out again for where and when it is now (none once it is one plot's or the
+        // whole farm's). Isolated: it never fails the move.
+        if (plotEntries is not null && (wasShared || log.Scope == DailyLogScope.MultiPlot))
+        {
+            await plotEntries.DeriveForLogAsync(log.Id, ct);
+        }
 
         return Result.Success(await AnswerAsync(log, movedMoney.Select(entry => entry.ToDto()).ToList(), command.ActorUserId, now, ct));
     }

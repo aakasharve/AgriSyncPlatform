@@ -276,6 +276,11 @@ public sealed class ShramSafalDbContext(DbContextOptions<ShramSafalDbContext> op
     public DbSet<InputUseFact> InputUseFacts => Set<InputUseFact>();
     public DbSet<InputUseIngredient> InputUseIngredients => Set<InputUseIngredient>();
 
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2; founder D-205) - each plot's own context of ONE record over
+    // several plots. DERIVED and rebuildable (P10), replaced whole: FORCE-RLS on its own farm_id, the app role may SELECT / INSERT /
+    // DELETE and never UPDATE (migration AddDailyLogPlotEntries). No quantity or money column (P7).
+    public DbSet<DailyLogPlotEntry> DailyLogPlotEntries => Set<DailyLogPlotEntry>();
+
     // spec: plr-d10 lane L8c-1 (founder D-24c) — planned work and reminders (migration AddPlannedWork): two tables, FORCE-RLS on
     // their own farm_id, SELECT / INSERT / UPDATE for the app role and never DELETE. Row version = xmin.
     public DbSet<PlannedWork> PlannedWork => Set<PlannedWork>();

@@ -732,6 +732,13 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // policies, and ONE column on ssf.farm_memberships (may_start_experiments, NOT NULL DEFAULT false). It creates and alters no farm_memberships or farm_join_requests
         // policy, no ssf.farms policy, no seat. Down() refuses while any experiment row exists or any seat is switched on (none is in this proof) and otherwise drops exactly those.
         "20261130071724_AddFarmerExperiments",
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2) - Up() and Down() read in full (by their author). Up() creates one table,
+        // ssf.daily_log_plot_entries, with forced row security (a tenant policy, and a read policy that only READS ssf.farms and ssf.farm_memberships) and
+        // SELECT, INSERT, DELETE for the app role; and adds three nullable columns to ssf.schedule_subscriptions (adoption_decided_at_utc,
+        // state_decided_at_utc, day_zero_is_statement), with no back-fill. It creates and alters no farm_memberships or farm_join_requests object, no
+        // ssf.farms policy, no seat. Down() refuses while any row of the new table exists, and while any followed schedule keeps a decision time or has
+        // day_zero_is_statement false (this proof makes neither); otherwise it drops the three columns and the table.
+        "20261204225411_AddDailyLogPlotEntries",
     ];
 
     /// <summary>
@@ -802,6 +809,9 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         "p_user_select_experiment_observation_readings",
         "p_user_select_experiment_observation_reviews",
         "p_user_select_experiment_log_links",
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2) - 20261204225411_AddDailyLogPlotEntries creates ssf.daily_log_plot_entries with this
+        // policy ALREADY narrowed (m.status = 3). Down() drops the table with it.
+        "p_user_select_daily_log_plot_entries",
     ];
 
     /// <summary>(user-scoped DATA policies still testing NOT IN (5,6), those testing status = 3) —

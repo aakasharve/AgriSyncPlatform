@@ -59,7 +59,9 @@ public sealed class AddLogTaskHandler(
     // task addition drops a log OUT of Verified, a payout authorisation that was
     // granted on the strength of that Verified log has to be withdrawn. See the
     // re-open block below.
-    Work.Handlers.OnLogVerifiedAutoVerifyJobCard? logVerificationChanged = null)
+    Work.Handlers.OnLogVerifiedAutoVerifyJobCard? logVerificationChanged = null,
+    // spec: plr-d10 (register S4 slice 2; founder D-205) - a line added to a record over several plots gets its verdict on each plot.
+    Services.IPlotEntryDerivation? plotEntries = null)
     : IHandler<AddLogTaskCommand, DailyLogDto>
 {
     public async Task<Result<DailyLogDto>> HandleAsync(AddLogTaskCommand command, CancellationToken ct = default)
@@ -387,6 +389,13 @@ public sealed class AddLogTaskHandler(
                 new UserId(command.ActorUserId),
                 new Work.Handlers.ChangeProvenance(command.ClientCommandId, command.ClientAppVersion, command.AuditDeviceId, command.AuditIpHash),
                 ct);
+        }
+
+        // spec: plr-d10 (register S4 slice 2; founder D-205) - a line added to a record over several plots gets its verdict on each
+        // plot (the line itself stays unstamped: it belongs to no one plot). Isolated: it never fails the task.
+        if (plotEntries is not null && log.Scope == DailyLogScope.MultiPlot)
+        {
+            await plotEntries.DeriveForLogAsync(log.Id, ct);
         }
 
         // lane MU-3 fix 1 (F5) — the record as the PULL would send it to this person.

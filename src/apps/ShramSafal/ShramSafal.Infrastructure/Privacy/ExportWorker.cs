@@ -211,6 +211,10 @@ public sealed class ExportWorker(
                     .ToListAsync(ct).ConfigureAwait(false),
                 ct).ConfigureAwait(false);
 
+            // daily_log_plot_entries (register S4 slice 2, founder D-205): for the records HE made that cover several plots, what is held for each plot.
+            // Admin context, so row security does not hide another farm's row; the filter is the person. Read-only.
+            await WritePlotEntriesAsync(zip, admin, userId, ct).ConfigureAwait(false);
+
             // own_schedule_items (schedule mechanism slice 3): the works of HIS own schedule (the plot-seasons of farms he owns: owner_user_id) and every work he
             // wrote on another owner's farm, each with its full history (every revision). The work is the canonical task JSON, exactly as stored. Admin
             // context, so row security does not hide the farm rows; the filter is the person. (Versions frozen by "make main" are schedule_templates rows: not
@@ -676,6 +680,61 @@ VALUES ({0}, {1}, {2}, {3}, {4});";
     }
 
     /// <summary>
+    /// spec: plr-d10 register S4 slice 2 (founder D-205; DPDP export). Writes <c>daily_log_plot_entries.json</c>: for every record this person MADE that
+    /// covers several plots, the row held for each plot (<c>ssf.daily_log_plot_entries</c>; only a row of its record's own farm). The record's day, the
+    /// plot, its crop season and crop are written for every one. The day zero, the schedule, the day of the season, the stage and the verdicts come from
+    /// that farm's schedule, so they are written only for a farm he OWNS; elsewhere they are left out and the line says so
+    /// (<c>scheduleFieldsIncluded: false</c>), never written as if nothing were held. No quantity, labour or money is held on these rows.
+    /// </summary>
+    internal static async Task WritePlotEntriesAsync(ZipArchive zip, ShramSafalDbContext db, Guid userId, CancellationToken ct)
+    {
+        var userKey = new AgriSync.SharedKernel.Contracts.Ids.UserId(userId);
+        var ownedFarmIds = (await db.Farms.AsNoTracking().Where(f => f.OwnerUserId == userKey).Select(f => f.Id).ToListAsync(ct).ConfigureAwait(false))
+            .Select(id => id.Value)
+            .ToHashSet();
+        var rows = await (
+                from entry in db.DailyLogPlotEntries.AsNoTracking()
+                join log in db.DailyLogs.AsNoTracking() on entry.DailyLogId equals log.Id
+                where log.OperatorUserId == userKey && entry.FarmId == log.FarmId
+                orderby entry.RecordDate, entry.DailyLogId, entry.PlotId
+                select entry)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        await WriteJsonEntryAsync(zip, "daily_log_plot_entries.json",
+            rows.Select(e =>
+            {
+                var own = ownedFarmIds.Contains((Guid)e.FarmId);
+                return new
+                {
+                    e.DailyLogId,
+                    FarmId = (Guid)e.FarmId,
+                    e.PlotId,
+                    e.RecordDate,
+                    e.CropCycleId,
+                    e.CropName,
+                    ScheduleFieldsIncluded = own,
+                    DayZeroDate = own ? e.DayZeroDate : null,
+                    DayZeroSource = own ? e.DayZeroSource : null,
+                    ScheduleTemplateId = own ? e.ScheduleTemplateId : null,
+                    DayOfSeason = own ? e.DayOfSeason : null,
+                    StageName = own ? e.StageName : null,
+                    ScheduleChecks = own
+                        ? e.ScheduleChecks?.Select(c => new
+                        {
+                            c.TaskId,
+                            Outcome = c.Outcome.ToString(),
+                            c.ScheduleSubscriptionId,
+                            c.PrescribedTaskId,
+                            c.DeltaDays,
+                        }).ToList()
+                        : null,
+                    e.DerivedAtUtc,
+                };
+            }).ToList(),
+            ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// spec: plr-d10 lane SCH-ID-S (founder D-146; DPDP export). Writes <c>pictures/metadata.json</c> (one line per picture he owns: kind, date, size,
     /// type, hash, and whether the file was found) and each file under <c>pictures/</c>. Only his: kind PERSON with his id as subject, and kind
     /// SCHEDULE rows he set. A file the storage cannot return is listed in the metadata with <c>fileIncluded: false</c>, never skipped silently.
@@ -783,6 +842,7 @@ VALUES ({0}, {1}, {2}, {3}, {4});";
         - `/schedule_task_events.json` — every answer you gave about a sign in a schedule (seen, not yet, not sure) and the day you looked
         - `/farm_setup.json` — the setup of the farms you own: water sources and their motors, power times, machines, and how each plot gets its water
         - `/experiments.json` — your farm experiments: the ones you started with their plan versions, your answers, the observations you recorded with their readings, and your reviews
+        - `/daily_log_plot_entries.json` — for the records you made that cover several plots, what is held for each plot: the day, the plot and its crop; the schedule's day, stage and verdicts only for farms you own
         - `/transcripts/` — speech-to-text outputs (Phase 08 placeholder)
         - `/parsed/` — structured parses derived from your voice (Phase 08 placeholder)
         - `/voice/` — raw voice clips (deferred until Phase 07)

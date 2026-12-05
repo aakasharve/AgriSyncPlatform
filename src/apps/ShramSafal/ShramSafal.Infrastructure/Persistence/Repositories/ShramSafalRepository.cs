@@ -4345,6 +4345,157 @@ internal sealed class ShramSafalRepository(
         }
     }
 
+    // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2; founder D-205) — each plot's own context ──────
+
+    /// <summary>
+    /// The per-plot rows of these records. Only a row whose <c>farm_id</c> is its record's own farm counts (doctrine E4, as
+    /// <see cref="StoredDocumentsAsync"/>). Untracked: a row is never edited, only replaced. Row security applies.
+    /// </summary>
+    public async Task<IReadOnlyList<DailyLogPlotEntry>> GetPlotEntriesForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dailyLogIds);
+        if (dailyLogIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = dailyLogIds as IList<Guid> ?? dailyLogIds.ToList();
+        return await (
+                from entry in db.DailyLogPlotEntries.AsNoTracking()
+                join log in db.DailyLogs.AsNoTracking() on entry.DailyLogId equals log.Id
+                where ids.Contains(entry.DailyLogId) && entry.FarmId == log.FarmId
+                select entry)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// The records over several plots of this farm: all of them, those naming <paramref name="plotId"/>, or those dated in the range
+    /// (a missing end is open). Oldest first. Row security applies.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> GetSharedDailyLogIdsAsync(
+        Guid farmId, Guid? plotId, DateOnly? from, DateOnly? to, CancellationToken ct = default)
+    {
+        var typedFarmId = new FarmId(farmId);
+        var shared = db.DailyLogs.AsNoTracking()
+            .Where(l => l.FarmId == typedFarmId && l.Scope == DailyLogScope.MultiPlot);
+        if (plotId is { } plot)
+        {
+            shared = shared.Where(l => EF.Property<List<Guid>>(l, "_plotIds").Contains(plot));
+        }
+
+        if (from is { } first)
+        {
+            shared = shared.Where(l => l.LogDate >= first);
+        }
+
+        if (to is { } last)
+        {
+            shared = shared.Where(l => l.LogDate <= last);
+        }
+
+        return await shared.OrderBy(l => l.LogDate).ThenBy(l => l.Id).Select(l => l.Id).ToListAsync(ct);
+    }
+
+    /// <summary>Replaces one record's rows. Called inside <see cref="RunPlotEntryDerivationAsync"/>, which saves the new rows.</summary>
+    public async Task ReplacePlotEntriesAsync(
+        Guid dailyLogId, IReadOnlyList<DailyLogPlotEntry> entries, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var held = await db.DailyLogPlotEntries.Where(e => e.DailyLogId == dailyLogId).ToListAsync(ct);
+        if (held.Count > 0)
+        {
+            // Deleted FIRST, in its own statement: the new rows take the same (record, plot) places.
+            db.DailyLogPlotEntries.RemoveRange(held);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await db.DailyLogPlotEntries.AddRangeAsync(entries, ct);
+    }
+
+    /// <summary>
+    /// Doctrine P1 — the isolation of <see cref="RunTypedLedgerRederivationAsync"/>, for the per-plot rows: a SAVEPOINT of the
+    /// ambient transaction (or the work's own transaction), so that a failure here can never undo or block the record it
+    /// describes. What the caller staged and had not yet saved is saved FIRST, outside the work: its failure is the caller's.
+    /// </summary>
+    public async Task<Exception?> RunPlotEntryDerivationAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        await db.SaveChangesAsync(ct);
+
+        var relational = db.Database.IsRelational();
+        var ambient = relational ? db.Database.CurrentTransaction : null;
+        const string savepoint = "ssf_daily_log_plot_entries";
+
+        if (ambient is not null)
+        {
+            await ambient.CreateSavepointAsync(savepoint, ct);
+            try
+            {
+                await work(ct);
+                await db.SaveChangesAsync(ct);
+                await ambient.ReleaseSavepointAsync(savepoint, ct);
+                return null;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await ambient.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+                ForgetThePlotEntryWork();
+                return ex;
+            }
+        }
+
+        if (relational)
+        {
+            await using var own = await db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                await work(ct);
+                await db.SaveChangesAsync(ct);
+                await own.CommitAsync(ct);
+                return null;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await own.RollbackAsync(CancellationToken.None);
+                ForgetThePlotEntryWork();
+                return ex;
+            }
+        }
+
+        try
+        {
+            await work(ct);
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ForgetThePlotEntryWork();
+            return ex;
+        }
+    }
+
+    /// <summary>
+    /// After a rolled-back derivation: forgets the rows it tracked (none is what the database holds), and takes back the
+    /// record's moved clock WITHOUT letting go of the record, which was saved before the work ran and which the caller may
+    /// still change.
+    /// </summary>
+    private void ForgetThePlotEntryWork()
+    {
+        foreach (var entry in db.ChangeTracker.Entries<DailyLogPlotEntry>().ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        foreach (var entry in db.ChangeTracker.Entries<DailyLog>().Where(e => e.State == EntityState.Modified).ToList())
+        {
+            var modified = entry.Property(log => log.ModifiedAtUtc);
+            modified.CurrentValue = modified.OriginalValue;
+            modified.IsModified = false;
+        }
+    }
+
     /// <summary>
     /// RoutineMemory upsert lookup — filter on farm_id + plot_id (nullable) +
     /// operation_type. PlotId null matches farm-wide patterns.

@@ -65,6 +65,8 @@ public static class ReadScopeProjection
                 PlotIds = kept,
                 PlotId = dto.PlotId is { } single && his.Contains(single) ? single : null,
                 CropCycleId = dto.PlotId is { } one && his.Contains(one) ? dto.CropCycleId : null,
+                // spec: D-205 (register S4 slice 2) — and only HIS plots' own context.
+                PlotEntries = dto.PlotEntries?.Where(entry => his.Contains(entry.PlotId)).ToList(),
             };
             scope = RecordMoneyAccess.WithoutMoney(scope);
         }
@@ -136,6 +138,37 @@ public static class ReadScopeProjection
             part.StartsWith("Cost: ₹", StringComparison.Ordinal)
             || part.StartsWith("Rent: ₹", StringComparison.Ordinal)
             || part.StartsWith("Fuel: ₹", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// spec: D-205 (register S4 slice 2; CTO ruling 5 Dec) — what a schedule says about each plot of a shared record (day 0, the day
+    /// count, the stage, the verdicts) reaches only a reader of that plot's schedules: a seat that sees the farm's overview. A seat on
+    /// chosen plots gets nothing of any other plot, not even on a record he made himself. What he may read stays as it was judged: a
+    /// schedule switched or left since takes nothing away. Without the overview: which plot, season and crop stay, the rest goes.
+    /// </summary>
+    public static DailyLogDto PlotSchedules(DailyLogDto dto, FarmReadScope? scope)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        if (dto.PlotEntries is not { Count: > 0 } entries)
+        {
+            return dto;
+        }
+
+        IEnumerable<DailyLogPlotEntryDto> his = scope is null ? entries : entries.Where(entry => scope.CoversPlot(entry.PlotId));
+        return dto with
+        {
+            PlotEntries = (scope?.SeeFarmOverview == true ? his : his.Select(WithoutSchedule)).ToList(),
+        };
+
+        static DailyLogPlotEntryDto WithoutSchedule(DailyLogPlotEntryDto entry) => entry with
+        {
+            DayZeroDate = null,
+            DayZeroSource = null,
+            ScheduleTemplateId = null,
+            DayOfSeason = null,
+            StageName = null,
+            ScheduleChecks = null,
+        };
     }
 
     /// <summary>

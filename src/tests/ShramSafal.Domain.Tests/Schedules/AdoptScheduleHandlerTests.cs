@@ -382,6 +382,117 @@ public sealed class AdoptScheduleHandlerTests
             Guid.NewGuid(), FarmIdVal, PlotIdVal, CycleIdVal, "grapes", template, "v1", Now, null, ScheduleOrigin.Own, null, 0).Slot);
     }
 
+    // ------- spec: plr-d10 (register S4 slice 2, D-205): the plot's records over several plots are worked out again -------
+
+    [Fact]
+    public async Task Adopting_works_the_plots_shared_records_out_again_after_the_save_and_a_refused_adopt_does_not()
+    {
+        var repo = BuildRepoWithBasics();
+        var template = BuildPublishedTemplate("grapes");
+        repo.Templates[template.TemplateId] = template;
+        var savesWhenAsked = -1;
+        var asked = new ShramSafal.Domain.Tests.Logs.PlotEntryWorld.RecordingPlotEntries { OnAsked = () => savesWhenAsked = repo.TrySaveCalls };
+        var handler = new AdoptScheduleHandler(
+            repo, new SequentialIdGenerator(Guid.NewGuid()), new FixedClock(Now), new AllowEntitlementPolicy(), asked);
+
+        var taken = await handler.HandleAsync(AdoptOf(template.Id));
+        var again = await handler.HandleAsync(AdoptOf(template.Id));
+
+        Assert.True(taken.IsSuccess, taken.IsFailure ? taken.Error.Code : null);
+        Assert.Equal(ShramSafalErrors.ScheduleAlreadyAdopted, again.Error);
+        Assert.Equal([(FarmIdVal.Value, PlotIdVal)], asked.PlotsAsked);
+        Assert.Equal(1, savesWhenAsked);
+    }
+
+    [Fact]
+    public async Task Adopting_keeps_the_time_the_farmer_decided_it_when_the_phone_states_one()
+    {
+        var repo = BuildRepoWithBasics();
+        var template = BuildPublishedTemplate("grapes");
+        repo.Templates[template.TemplateId] = template;
+
+        var taken = await CreateHandler(repo).HandleAsync(AdoptOf(template.Id) with { DecidedAtUtc = Now.AddDays(-2) });
+
+        Assert.True(taken.IsSuccess, taken.IsFailure ? taken.Error.Code : null);
+        var stored = repo.Subscriptions.Single();
+        Assert.Equal(Now.AddDays(-2), stored.AdoptionDecidedAtUtc);
+        Assert.Equal(Now, stored.AdoptedAtUtc);
+    }
+
+    // ------- spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec): is the day 0 something the farmer said, or a copy? -------
+
+    [Fact]
+    public async Task A_day_zero_named_on_the_plots_first_schedule_is_a_statement()
+    {
+        var repo = BuildRepoWithBasics();
+        var template = BuildPublishedTemplate("grapes");
+        repo.Templates[template.TemplateId] = template;
+
+        var taken = await CreateHandler(repo).HandleAsync(AdoptOf(template.Id) with { ReferenceDate = new DateOnly(2026, 2, 20) });
+
+        Assert.True(taken.IsSuccess, taken.IsFailure ? taken.Error.Code : null);
+        Assert.True(repo.Subscriptions.Single().DayZeroIsStatement);
+    }
+
+    [Fact]
+    public async Task A_day_zero_sent_by_the_phones_one_time_carry_over_was_not_named_by_the_farmer()
+    {
+        var repo = BuildRepoWithBasics();
+        var template = BuildPublishedTemplate("grapes");
+        repo.Templates[template.TemplateId] = template;
+
+        var taken = await CreateHandler(repo).HandleAsync(AdoptOf(template.Id, carryOver: true) with { ReferenceDate = Day("2026-04-19") });
+
+        Assert.True(taken.IsSuccess, taken.IsFailure ? taken.Error.Code : null);
+        var stored = repo.Subscriptions.Single();
+        Assert.Equal(Day("2026-04-19"), stored.ReferenceDate);
+        Assert.False(stored.DayZeroIsStatement);
+    }
+
+    [Theory]
+    [InlineData("2026-02-20", "2026-02-20", false)] // the very day 0 the main one counts: a copy
+    [InlineData("2026-02-20", "2026-02-25", true)]
+    [InlineData(null, "2026-03-01", false)] // the main one names none, so it counts from the season's start
+    [InlineData(null, "2026-02-25", true)]
+    public async Task An_added_schedule_states_a_day_zero_only_when_it_differs_from_the_one_the_main_schedule_counts(
+        string? main, string added, bool states)
+    {
+        var repo = BuildRepoWithBasics();
+        var first = BuildPublishedTemplate("grapes");
+        var second = BuildPublishedTemplate("grapes");
+        repo.Templates[first.TemplateId] = first;
+        repo.Templates[second.TemplateId] = second;
+        var handler = CreateHandler(repo);
+        await handler.HandleAsync(AdoptOf(first.Id) with { ReferenceDate = main is null ? null : Day(main) });
+
+        var taken = await handler.HandleAsync(AdoptOf(second.Id) with { ReferenceDate = Day(added) });
+
+        Assert.True(taken.IsSuccess, taken.IsFailure ? taken.Error.Code : null);
+        var stored = repo.Subscriptions.Single(s => s.ScheduleTemplateId == second.TemplateId);
+        Assert.Equal(Day(added), stored.ReferenceDate);
+        Assert.Equal(states, stored.StatesItsDayZero);
+    }
+
+    [Theory]
+    [InlineData("2026-02-20", false)] // the main one's (place 1)
+    [InlineData("2026-02-25", true)] // another added one's: not what the plot counts
+    public async Task Of_several_followed_it_is_the_main_ones_day_zero_that_a_copy_repeats(string third, bool states)
+    {
+        var repo = BuildRepoWithBasics();
+        var templates = Enumerable.Range(1, 3).Select(_ => BuildPublishedTemplate("grapes")).ToList();
+        foreach (var t in templates) repo.Templates[t.TemplateId] = t;
+        var handler = CreateHandler(repo);
+        await handler.HandleAsync(AdoptOf(templates[0].Id) with { ReferenceDate = Day("2026-02-20") });
+        await handler.HandleAsync(AdoptOf(templates[1].Id) with { ReferenceDate = Day("2026-02-25") });
+
+        var taken = await handler.HandleAsync(AdoptOf(templates[2].Id) with { ReferenceDate = Day(third) });
+
+        Assert.True(taken.IsSuccess, taken.IsFailure ? taken.Error.Code : null);
+        Assert.Equal(states, repo.Subscriptions.Single(s => s.ScheduleTemplateId == templates[2].TemplateId).StatesItsDayZero);
+    }
+
+    private static DateOnly Day(string iso) => DateOnly.ParseExact(iso, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
     private static FakeAdoptRepo BuildRepoWithBasics()
     {
         var repo = new FakeAdoptRepo();
@@ -603,7 +714,9 @@ public sealed class AdoptScheduleHandlerTests
         public Task<List<CropScheduleTemplate>> GetCropScheduleTemplatesForCropAsync(string cropKey, string? regionCode, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ScheduleSubscription?> GetScheduleSubscriptionByIdAsync(ScheduleSubscriptionId subscriptionId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task AddScheduleMigrationEventAsync(ScheduleMigrationEvent migrationEvent, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<ScheduleTemplate?> GetScheduleTemplateByIdAsync(Guid templateId, CancellationToken ct = default) => throw new NotSupportedException();
+        // register S4 slice 2 - which of several is the main one is read from the followed rows.
+        public Task<ScheduleTemplate?> GetScheduleTemplateByIdAsync(Guid templateId, CancellationToken ct = default) =>
+            Task.FromResult(Templates.Values.FirstOrDefault(t => t.Id == templateId)?.Row);
         public Task<bool> HasActiveOwnerMembershipAsync(Guid userId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<ScheduleTemplate>> GetScheduleLineageAsync(Guid rootTemplateId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<int> GetDisputedLogCountForPlotAsync(Guid plotId, CancellationToken ct = default) => throw new NotSupportedException();

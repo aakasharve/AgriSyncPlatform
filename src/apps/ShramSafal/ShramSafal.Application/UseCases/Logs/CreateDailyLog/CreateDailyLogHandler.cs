@@ -67,7 +67,10 @@ public sealed class CreateDailyLogHandler(
     // spec: facts-card-input-truth-2026-11-19 (lane FACTS) - works out what the server can say about each product of the saved record
     // (library product, ingredients, day of the season, stage). Optional so the direct-construction unit tests keep compiling; when it
     // is absent, or fails, the record is exactly as it was (P1): see PersistInputUseSideCarAsync.
-    ShramSafal.Application.Services.IInputUseDerivation? inputUseDerivation = null)
+    ShramSafal.Application.Services.IInputUseDerivation? inputUseDerivation = null,
+    // spec: plr-d10 (register S4 slice 2; founder D-205) - writes each plot's own context of a record over several plots, isolated
+    // after the record is saved. Optional so the direct-construction unit tests keep compiling; without it no row is written.
+    ShramSafal.Application.Services.IPlotEntryDerivation? plotEntries = null)
     : IHandler<CreateDailyLogCommand, DailyLogDto>
 {
     private static readonly JsonSerializerOptions DraftReadOptions = new(JsonSerializerDefaults.Web);
@@ -318,6 +321,9 @@ public sealed class CreateDailyLogHandler(
                     "re-running the richness side-car in case the original attempt's Phase 2 never ran.",
                     existing.Id, existing.FarmId.Value, existing.LogDate);
                 await PersistRichnessRecomputeSideCarAsync(existing.FarmId.Value, existing.LogDate, ct);
+                // spec: plr-d10 (register S4 slice 2) - and the per-plot context of a record over several plots, if the original
+                // attempt never wrote it. Rows already saying it are left alone.
+                await WritePlotEntriesAsync(existing, ct);
                 // lane PRV fix pass 3 (item 5) — the stored record goes back as the pull would send it to the sender: whole
                 // to its maker, projected (money, wages, words that name them; D-66/D-67/D-69) to anyone else.
                 return Result.Success(await Services.ReadScopeProjection.RecordForAsync(
@@ -1009,6 +1015,7 @@ public sealed class CreateDailyLogHandler(
         // derivation failure here must NEVER discard the (already-committed) log.
         await PersistSideCarAsync(
             log, command, sourceJobForEvidence, confirmedContentJson, storedContentOrigin is not null, kindsDecision.ClosedKinds, ct);
+        await WritePlotEntriesAsync(log, ct);
 
         await analytics.EmitAsync(new AnalyticsEvent(
             EventId: Guid.NewGuid(),
@@ -1480,6 +1487,17 @@ public sealed class CreateDailyLogHandler(
         // each product (library product, ingredients, day of the season, stage) can be worked out from them. In its OWN savepoint, last:
         // a failure there is logged and rolled back alone and can never discard the record, the typed rows or the richness score (P1).
         await PersistInputUseSideCarAsync(log.FarmId.Value, log.Id, ct);
+    }
+
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2; founder D-205) - each plot's own context of ONE record over
+    // several plots. Derived (Phase 2): after the record is durable, isolated inside the derivation (it never throws), and on its own,
+    // so neither it nor the side-car can undo the other. A record of one plot or of the whole farm asks nothing.
+    private async Task WritePlotEntriesAsync(Domain.Logs.DailyLog log, CancellationToken ct)
+    {
+        if (plotEntries is not null && log.Scope == Domain.Logs.DailyLogScope.MultiPlot)
+        {
+            await plotEntries.DeriveForLogAsync(log.Id, ct);
+        }
     }
 
     // spec: facts-card-input-truth-2026-11-19 (lane FACTS) - the non-blocking isolation contract of PersistSideCarAsync, scoped to ONLY

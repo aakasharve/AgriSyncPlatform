@@ -34,4 +34,8 @@ public sealed record SharedPlotCostDto(
     decimal Amount,
     string CurrencyCode,
     int SharedPlotCount,
-    IReadOnlyList<Guid> PlotIds);
+    IReadOnlyList<Guid> PlotIds,
+    // spec: D-205 (register S4 slice 2) — THIS plot's own crop season for that shared record, where the server knows it; LEFT OUT
+    // otherwise. It says which season the money's record belongs to on this plot; it never gives the plot a part of the money.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? CropCycleId = null);

@@ -24,6 +24,11 @@ public sealed class ExperimentMigrationRealPostgresTests(ITestOutputHelper outpu
 {
     private const string ThisMigration = "AddFarmerExperiments";
     private const string MigrationBefore = "20261128091742_AddProductPurposeAnswers";
+    // 20261204225411_AddDailyLogPlotEntries (plr-d10 register S4 slice 2): a new table ssf.daily_log_plot_entries (checks, indexes, forced row security with two policies,
+    // SELECT/INSERT/DELETE for the app role) and three nullable columns on ssf.schedule_subscriptions (adoption_decided_at_utc, state_decided_at_utc,
+    // day_zero_is_statement), no back-fill; nothing of the experiments. Down() refuses while any row of the new table exists, and while any followed schedule keeps a
+    // decision time or has day_zero_is_statement false (this proof makes neither); otherwise it drops the three columns and the table.
+    private static readonly string[] ReviewedLaterMigrations = ["20261204225411_AddDailyLogPlotEntries"];
     private const string AppRole = TestRoleCredentials.AppRoleUser;
 
     private static readonly string[] AppendOnly =
@@ -312,7 +317,9 @@ public sealed class ExperimentMigrationRealPostgresTests(ITestOutputHelper outpu
     public async Task Down_refuses_when_rows_exist()
     {
         var applied = await AppliedShramSafalMigrationsAsync();
-        applied.Last().Should().EndWith("_" + ThisMigration);
+        // No longer the head of the chain: whatever comes after it is reverted first, and re-applied at the end, so each is reviewed here.
+        applied.SkipWhile(m => !m.EndsWith("_" + ThisMigration, StringComparison.Ordinal)).Skip(1).Should().BeSubsetOf(ReviewedLaterMigrations,
+            "read its Down() and add it to ReviewedLaterMigrations; do not delete this guard");
 
         var experiment = Guid.NewGuid();
         await ExecSuperAsync(InsertExperimentSql(experiment, FarmA, PlotA, null));

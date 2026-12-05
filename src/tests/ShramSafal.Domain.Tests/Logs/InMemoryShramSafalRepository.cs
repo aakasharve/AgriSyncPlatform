@@ -394,15 +394,101 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
 
     public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
 
+    // D-205 slice 2 - the per-plot context rows of records over several plots, and the plot/season reads their derivation makes.
+    public List<DailyLogPlotEntry> PlotEntries { get; } = [];
+
+    public int PlotEntryReplaces { get; private set; }
+
+    public Task<IReadOnlyList<DailyLogPlotEntry>> GetPlotEntriesForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<DailyLogPlotEntry>>(PlotEntries.Where(e => dailyLogIds.Contains(e.DailyLogId)).ToList());
+
+    public Exception? SharedListFails { get; set; }
+
+    public Task<IReadOnlyList<Guid>> GetSharedDailyLogIdsAsync(
+        Guid farmId, Guid? plotId, DateOnly? from, DateOnly? to, CancellationToken ct = default)
+        => SharedListFails is { } listing
+            ? Task.FromException<IReadOnlyList<Guid>>(listing)
+            : Task.FromResult<IReadOnlyList<Guid>>(_logs.Values
+                .Where(l => (Guid)l.FarmId == farmId && l.Scope == DailyLogScope.MultiPlot
+                            && (plotId is not { } plot || l.PlotIds.Contains(plot))
+                            && (from is null || l.LogDate >= from) && (to is null || l.LogDate <= to))
+                .OrderBy(l => l.LogDate)
+                .ThenBy(l => l.Id)
+                .Select(l => l.Id)
+                .ToList());
+
+    public Task AddCropCycleAsync(CropCycle cropCycle, CancellationToken ct = default)
+    {
+        AddCropCycle(cropCycle);
+        return Task.CompletedTask;
+    }
+
+    public Task ReplacePlotEntriesAsync(Guid dailyLogId, IReadOnlyList<DailyLogPlotEntry> entries, CancellationToken ct = default)
+    {
+        PlotEntryReplaces++;
+        PlotEntries.RemoveAll(e => e.DailyLogId == dailyLogId);
+        PlotEntries.AddRange(entries);
+        return Task.CompletedTask;
+    }
+
+    public Task<List<Plot>> GetPlotsByFarmIdAsync(Guid farmId, CancellationToken ct = default)
+        => Task.FromResult(_plots.Values.Where(p => (Guid)p.FarmId == farmId).ToList());
+
+    public Task<List<CropCycle>> GetCropCyclesByPlotIdAsync(Guid plotId, CancellationToken ct = default)
+        => Task.FromResult(_cropCycles.Values.Where(c => c.PlotId == plotId).ToList());
+
+    // D-205 slice 2 - the library rows and every followed schedule (any state), for the REAL season reader behind the per-plot context.
+    public List<ScheduleTemplate> Templates { get; } = [];
+
+    public List<ScheduleSubscription> Subscriptions { get; } = [];
+
+    public int LibraryReads { get; private set; }
+
+    public Exception? LibraryFails { get; set; }
+
+    public Task<List<ScheduleTemplate>> GetScheduleTemplatesAsync(CancellationToken ct = default)
+    {
+        LibraryReads++;
+        return LibraryFails is { } fail ? Task.FromException<List<ScheduleTemplate>>(fail) : Task.FromResult(Templates.ToList());
+    }
+
+    public Task<List<ScheduleSubscription>> GetActiveScheduleSubscriptionsAsync(Guid plotId, Guid cropCycleId, CancellationToken ct = default)
+        => Task.FromResult(Subscriptions
+            .Where(s => s.PlotId == plotId && s.CropCycleId == cropCycleId && s.State == ScheduleSubscriptionState.Active)
+            .ToList());
+
+    public Task AddScheduleTemplateAsync(ScheduleTemplate template, CancellationToken ct = default)
+    {
+        Templates.Add(template);
+        return Task.CompletedTask;
+    }
+
+    public Task<ScheduleTemplate?> GetScheduleTemplateByIdAsync(Guid templateId, CancellationToken ct = default)
+        => Task.FromResult(Templates.FirstOrDefault(t => t.Id == templateId));
+
+    public Task AddScheduleSubscriptionAsync(ScheduleSubscription subscription, CancellationToken ct = default)
+    {
+        Subscriptions.Add(subscription);
+        return Task.CompletedTask;
+    }
+
+    public Task AddScheduleMigrationEventAsync(ScheduleMigrationEvent migrationEvent, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task<List<ScheduleSubscription>> GetScheduleSubscriptionsChangedSinceAsync(
+        IEnumerable<Guid> farmIds, DateTime sinceUtc, CancellationToken ct = default)
+    {
+        var farms = farmIds.ToHashSet();
+        return Task.FromResult(Subscriptions.Where(s => farms.Contains(s.FarmId.Value)).ToList());
+    }
+
     // --- Everything below is intentionally not wired for these tests.
     public Task AddFarmAsync(Farm farm, CancellationToken ct = default) => throw new NotImplementedException();
     public Task AddFarmMembershipAsync(FarmMembership membership, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<FarmMembership?> GetFarmMembershipAsync(Guid farmId, Guid userId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<bool> IsUserOwnerOfFarmAsync(Guid farmId, Guid userId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task AddPlotAsync(Plot plot, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task<List<Plot>> GetPlotsByFarmIdAsync(Guid farmId, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task AddCropCycleAsync(CropCycle cropCycle, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task<List<CropCycle>> GetCropCyclesByPlotIdAsync(Guid plotId, CancellationToken ct = default) => throw new NotImplementedException();
     // T-IGH-03-PIPELINE-ROLLOUT (AddCostEntry): no-op so the pipeline
     // happy-path test can save without persistence side-effects we
     // don't assert on. Tests that assert specific persistence shape
@@ -428,8 +514,6 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
     public Task<Attachment?> GetAttachmentByIdAsync(Guid attachmentId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<Attachment>> GetAttachmentsForEntityAsync(Guid entityId, string entityType, CancellationToken ct = default) => throw new NotImplementedException();
     public Task AddPriceConfigAsync(PriceConfig config, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task AddScheduleTemplateAsync(ScheduleTemplate template, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task<List<ScheduleTemplate>> GetScheduleTemplatesAsync(CancellationToken ct = default) => throw new NotImplementedException();
     public Task AddPlannedActivitiesAsync(IEnumerable<PlannedActivity> plannedActivities, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<PlannedActivity?> GetPlannedActivityByIdAsync(Guid id, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<PlannedActivity>> GetPlannedActivitiesByCropCycleIdAsync(Guid cropCycleId, CancellationToken ct = default) => throw new NotImplementedException();
@@ -459,11 +543,7 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
     public Task AddCropScheduleTemplateAsync(CropScheduleTemplate template, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<CropScheduleTemplate?> GetCropScheduleTemplateByIdAsync(ScheduleTemplateId templateId, CancellationToken ct = default) => Task.FromResult<CropScheduleTemplate?>(null);
     public Task<List<CropScheduleTemplate>> GetCropScheduleTemplatesForCropAsync(string cropKey, string? regionCode, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task AddScheduleSubscriptionAsync(ScheduleSubscription subscription, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<ScheduleSubscription?> GetScheduleSubscriptionByIdAsync(ScheduleSubscriptionId subscriptionId, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task<List<ScheduleSubscription>> GetActiveScheduleSubscriptionsAsync(Guid plotId, Guid cropCycleId, CancellationToken ct = default) => Task.FromResult(new List<ScheduleSubscription>());
-    public Task AddScheduleMigrationEventAsync(ScheduleMigrationEvent migrationEvent, CancellationToken ct = default) => throw new NotImplementedException();
-    public Task<ScheduleTemplate?> GetScheduleTemplateByIdAsync(Guid templateId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<bool> HasActiveOwnerMembershipAsync(Guid userId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<List<ScheduleTemplate>> GetScheduleLineageAsync(Guid rootTemplateId, CancellationToken ct = default) => throw new NotImplementedException();
     public Task<int> GetDisputedLogCountForPlotAsync(Guid plotId, CancellationToken ct = default) => throw new NotSupportedException();

@@ -399,6 +399,98 @@ public sealed class MigrateScheduleHandlerTests
     }
 
 
+    // ------- spec: plr-d10 (register S4 slice 2, D-205): the plot's records over several plots are worked out again -------
+
+    [Fact]
+    public async Task Switching_works_the_plots_shared_records_out_again_after_the_save_and_a_lost_switch_does_not()
+    {
+        var (repo, followed, templates) = TwoFollowed();
+        var savesWhenAsked = -1;
+        var asked = new ShramSafal.Domain.Tests.Logs.PlotEntryWorld.RecordingPlotEntries { OnAsked = () => savesWhenAsked = repo.SaveCalls };
+        var handler = new MigrateScheduleHandler(
+            repo, new SequentialIdGenerator(), new FixedClock(Now), new AllowEntitlementPolicy(), new CapturingAnalyticsWriter(), asked);
+
+        var switched = await handler.HandleAsync(SwitchTo(templates[2], followed[0].Id));
+
+        Assert.True(switched.IsSuccess, switched.IsFailure ? switched.Error.Code : null);
+        Assert.Equal([(FarmIdVal.Value, PlotIdVal)], asked.PlotsAsked);
+        Assert.Equal(1, savesWhenAsked);
+
+        var (rivalRepo, rivalFollowed, rivalTemplates) = TwoFollowed();
+        rivalRepo.PlaceTakenOnSave = true;
+        var untouched = new ShramSafal.Domain.Tests.Logs.PlotEntryWorld.RecordingPlotEntries();
+        var lost = await new MigrateScheduleHandler(
+                rivalRepo, new SequentialIdGenerator(), new FixedClock(Now), new AllowEntitlementPolicy(), new CapturingAnalyticsWriter(),
+                untouched)
+            .HandleAsync(SwitchTo(rivalTemplates[2], rivalFollowed[0].Id));
+
+        Assert.Equal(ShramSafalErrors.ScheduleChangedElsewhere, lost.Error);
+        Assert.Empty(untouched.PlotsAsked);
+    }
+
+    // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R006 and R007)
+    [Fact]
+    public async Task Switching_keeps_the_farmers_decision_time_on_both_rows_and_works_the_records_out_last()
+    {
+        var (repo, followed, templates) = TwoFollowed();
+        var analytics = new CapturingAnalyticsWriter();
+        var eventsWhenAsked = -1;
+        using var caller = new CancellationTokenSource();
+        var asked = new ShramSafal.Domain.Tests.Logs.PlotEntryWorld.RecordingPlotEntries();
+        asked.OnAsked = () => { eventsWhenAsked = analytics.Events.Count; caller.Cancel(); };
+        var handler = new MigrateScheduleHandler(
+            repo, new SequentialIdGenerator(), new FixedClock(Now), new AllowEntitlementPolicy(), analytics, asked);
+
+        var switched = await handler.HandleAsync(SwitchTo(templates[2], followed[0].Id) with { DecidedAtUtc = Now.AddDays(-2) }, caller.Token);
+
+        Assert.True(switched.IsSuccess, switched.IsFailure ? switched.Error.Code : null);
+        Assert.Equal(Now.AddDays(-2), followed[0].StateDecidedAtUtc);
+        Assert.Equal(Now.AddDays(-2), repo.Subscriptions.Single(s => s.Id == switched.Value.Id).AdoptionDecidedAtUtc);
+        Assert.Equal(1, eventsWhenAsked);
+    }
+
+    // A switch "decided" before the row it replaces was taken up contradicts itself: neither row keeps it, so the two never overlap.
+    [Fact]
+    public async Task A_switch_decided_before_the_replaced_row_was_taken_up_leaves_both_rows_on_the_servers_time()
+    {
+        var (repo, followed, templates) = TwoFollowed();
+
+        var switched = await CreateHandler(repo, new CapturingAnalyticsWriter())
+            .HandleAsync(SwitchTo(templates[2], followed[0].Id) with { DecidedAtUtc = Now.AddDays(-20) });
+
+        Assert.True(switched.IsSuccess, switched.IsFailure ? switched.Error.Code : null);
+        Assert.Null(followed[0].StateDecidedAtUtc);
+        Assert.Null(repo.Subscriptions.Single(s => s.Id == switched.Value.Id).AdoptionDecidedAtUtc);
+    }
+
+    // CTO ruling 5 Dec: a switch that names no day 0 carries the old one over - a copy, not something the farmer said.
+    [Theory]
+    [InlineData(null, "2026-03-05", false)]
+    [InlineData("2026-03-20", "2026-03-20", true)]
+    [InlineData("2026-03-05", "2026-03-05", true)] // naming the same day again is still naming it
+    public async Task A_switch_states_a_day_zero_only_when_it_names_one(string? named, string stored, bool states)
+    {
+        var repo = BuildRepoWithBasics();
+        var old = BuildPublishedTemplate("grapes", "v1");
+        var next = BuildPublishedTemplate("grapes", "v2");
+        repo.Templates[old.TemplateId] = old;
+        repo.Templates[next.TemplateId] = next;
+        var prev = ScheduleSubscription.Adopt(
+            Guid.NewGuid(), FarmIdVal, PlotIdVal, CycleIdVal, "grapes", old.TemplateId, old.VersionTag, Now.AddDays(-9),
+            Day("2026-03-05"), ScheduleOrigin.Outside, ScheduleCheckState.NotChecked, 1);
+        repo.Subscriptions.Add(prev);
+
+        var switched = await CreateHandler(repo, new CapturingAnalyticsWriter())
+            .HandleAsync(SwitchTo(next, prev.Id) with { ReferenceDate = named is null ? null : Day(named) });
+
+        Assert.True(switched.IsSuccess, switched.IsFailure ? switched.Error.Code : null);
+        var row = repo.Subscriptions.Single(s => s.Id == switched.Value.Id);
+        Assert.Equal(Day(stored), row.ReferenceDate);
+        Assert.Equal(states, row.StatesItsDayZero);
+    }
+
+    private static DateOnly Day(string iso) => DateOnly.ParseExact(iso, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
     private static LibraryTemplate BuildPublishedTemplate(string cropKey, string versionTag) =>
         BuildTemplate(cropKey, versionTag, publish: true);
 

@@ -18,6 +18,10 @@ namespace ShramSafal.Application.Services;
 /// <summary>The newest crop season of a plot: its id, its crop name and its start date (the default day 0).</summary>
 public sealed record PlanningSeason(Guid CycleId, string CropName, DateOnly StartDate);
 
+/// <summary>Every following one farm ever had, in any state, the library entries describing them, and the farm's owner.</summary>
+public sealed record FarmFollowHistory(
+    Guid? PlotFarmOwnerUserId, IReadOnlyList<ScheduleSubscription> Subscriptions, IReadOnlyList<ScheduleTemplateDto> Listing);
+
 /// <summary>
 /// The owner account's subscription as ShramSafal may read it (<c>ssf.subscription_projections</c>): is it Trialing, when the trial
 /// ends (null = the row carries no trial end), and when its validity ends.
@@ -296,6 +300,34 @@ public sealed class ScheduleRequirement(
         }
 
         return Result.Success<IReadOnlyDictionary<Guid, PlanningFacts>>(result);
+    }
+
+    /// <summary>
+    /// spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec) - every following this farm ever had, in ANY state, with the library
+    /// entries that describe them as <paramref name="callerUserId"/> reads them: what a question about one earlier day needs
+    /// (<see cref="ScheduleOnDay"/>). Gathers only; it asks no decision. The library is read once, and not at all for a farm that never
+    /// followed anything.
+    /// </summary>
+    public async Task<Result<FarmFollowHistory>> FollowHistoryAsync(Guid farmId, Guid callerUserId, CancellationToken ct = default)
+    {
+        var farm = await repository.GetFarmByIdAsync(farmId, ct);
+        if (farm is null)
+        {
+            return Result.Success(new FarmFollowHistory(null, [], []));
+        }
+
+        var subscriptions = (await repository.GetScheduleSubscriptionsChangedSinceAsync([farmId], DateTime.UnixEpoch, ct))
+            .Where(s => (Guid)s.FarmId == farmId) // E4: only this farm's own followings
+            .ToList();
+        if (subscriptions.Count == 0)
+        {
+            return Result.Success(new FarmFollowHistory(farm.OwnerUserId.Value, [], []));
+        }
+
+        var listing = await templates.HandleAsync(callerUserId, subscriptions.Select(s => s.ScheduleTemplateId.Value).Distinct().ToList(), ct);
+        return listing.IsSuccess
+            ? Result.Success(new FarmFollowHistory(farm.OwnerUserId.Value, subscriptions, listing.Value ?? []))
+            : Result.Failure<FarmFollowHistory>(listing.Error);
     }
 
     public async Task<Result<PlotPlanningState>> ForPlotAsync(Guid farmId, Guid plotId, Guid callerUserId, CancellationToken ct = default)

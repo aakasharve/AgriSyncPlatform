@@ -67,7 +67,9 @@ public sealed class ReviseLogContentHandler(
     Work.Handlers.OnLogVerifiedAutoVerifyJobCard? logVerificationChanged = null,
     // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane L2 BIND, audit D4) — re-derives the record's typed rows from its new
     // version. Optional for direct tests; without it the typed rows stay as first derived, exactly as before this lane.
-    ILedgerDerivationService? ledgerDerivation = null)
+    ILedgerDerivationService? ledgerDerivation = null,
+    // spec: plr-d10 (register S4 slice 2; founder D-205) - the per-plot context of a record over several plots follows the new version.
+    Services.IPlotEntryDerivation? plotEntries = null)
     : IHandler<ReviseLogContentCommand, ReviseLogContentResultDto>
 {
     /// <summary>How many times a revision that lost the race for its version is re-applied on top.</summary>
@@ -287,6 +289,9 @@ public sealed class ReviseLogContentHandler(
                     }
                 }
 
+                // spec: plr-d10 (register S4 slice 2) - the same repair moment for the per-plot context of a shared record.
+                await WritePlotEntriesAsync(log, ct);
+
                 return Result.Success(await ForReaderAsync(new ReviseLogContentResultDto(log.ToDto(), [], [], []), log, command.ActorUserId, now, ct));
             }
         }
@@ -499,7 +504,19 @@ public sealed class ReviseLogContentHandler(
                 ct);
         }
 
+        // spec: plr-d10 (register S4 slice 2; founder D-205) - last, after everything the correction itself saved: each plot's own
+        // context of a record over several plots follows the new version (isolated; it never fails the correction).
+        await WritePlotEntriesAsync(log, ct);
+
         return Result.Success(await ForReaderAsync(answer, log, command.ActorUserId, now, ct));
+    }
+
+    private async Task WritePlotEntriesAsync(DailyLog log, CancellationToken ct)
+    {
+        if (plotEntries is not null && log.Scope == DailyLogScope.MultiPlot)
+        {
+            await plotEntries.DeriveForLogAsync(log.Id, ct);
+        }
     }
 
     /// <summary>Lane L2 — the one re-derivation (<see cref="TypedLedgerRederivation"/>), stamped with this change's provenance.</summary>

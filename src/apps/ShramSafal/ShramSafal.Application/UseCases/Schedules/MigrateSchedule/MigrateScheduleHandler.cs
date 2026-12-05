@@ -37,7 +37,10 @@ public sealed class MigrateScheduleHandler(
     IIdGenerator idGenerator,
     IClock clock,
     IEntitlementPolicy entitlementPolicy,
-    IAnalyticsWriter analytics)
+    IAnalyticsWriter analytics,
+    // spec: plr-d10 (register S4 slice 2, D-205; CTO ruling 5 Dec) - works the plot's records over several plots out again after the
+    // save (a corrected day 0 replaces the value). Isolated: it never fails the switch. Optional for direct construction.
+    Services.IPlotEntryDerivation? plotEntries = null)
 {
     public async Task<Result<ScheduleSubscriptionDto>> HandleAsync(
         MigrateScheduleCommand command,
@@ -181,7 +184,8 @@ public sealed class MigrateScheduleHandler(
         // I-15: all four writes below happen inside the single EF SaveChangesAsync
         // transaction. If any step fails (including a lost race for the place, the
         // places unique index), the whole migration rolls back.
-        prev.Migrate(newSubscriptionId, command.Reason, nowUtc);
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R006) - when he decided it, if his phone says so, on both rows.
+        prev.Migrate(newSubscriptionId, command.Reason, nowUtc, command.DecidedAtUtc);
 
         var newSubscription = ScheduleSubscription.Adopt(
             newSubscriptionId.Value,
@@ -197,7 +201,11 @@ public sealed class MigrateScheduleHandler(
             command.ReferenceDate ?? prev.ReferenceDate,
             choice.Value.Origin,
             choice.Value.CheckStateAtAdopt,
-            slot);
+            slot,
+            // the same decision as the row it replaces kept, or neither: the two rows of one switch never overlap on his own time.
+            prev.StateDecidedAtUtc,
+            // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec) - a day 0 kept this way is a copy, not something he said now.
+            dayZeroCarried: command.ReferenceDate is null);
         newSubscription.AttachMigratedFrom(prev.SubscriptionId);
 
         // Phase 4 will populate this from ScheduleComplianceSnapshot rollups.
@@ -293,6 +301,13 @@ public sealed class MigrateScheduleHandler(
                 complianceAtMigrationPct
             })
         ), ct);
+
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R007) - last, after everything that listens to the caller: nothing can
+        // take the change back once the shared records are being worked out again.
+        if (plotEntries is not null)
+        {
+            await plotEntries.DeriveForSeasonAsync(command.FarmId, cropCycle);
+        }
 
         return Result.Success(newSubscription.ToDto(choice.Value.Origin == ScheduleOrigin.Own ? null : choice.Value.LiveCheckState.ToString()));
     }

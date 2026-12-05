@@ -3,9 +3,11 @@ using System.Globalization;
 using System.Text;
 using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.BuildingBlocks.Results;
+using AgriSync.SharedKernel.Contracts.Ids;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Services;
 using ShramSafal.Domain.Common;
+using ShramSafal.Domain.Logs;
 
 namespace ShramSafal.Application.UseCases.Inputs.InputUseLedger;
 
@@ -38,7 +40,14 @@ public sealed record InputUseLedgerRowDto(
     string? LibraryVersion,
     string? FactsVersion,
     string? DayZeroSource,
-    bool Derived);
+    bool Derived,
+    // spec: D-205 (register S4 slice 2) — a use recorded over several plots: each plot's own crop, day and stage, where known. The use
+    // stays ONE row with its quantity once; nothing is divided or repeated per plot (P4, P7). LEFT OUT for every other row.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InputUsePlotDto>? Plots = null);
+
+/// <summary>One plot of a use recorded over several plots, with what the server knows of it on that day.</summary>
+public sealed record InputUsePlotDto(Guid PlotId, string? PlotName, string? CropName, int? DayOfSeason, string? StageName, string? DayZeroSource);
 
 /// <summary>A roll-up by product. <see cref="Total"/> is filled only when EVERY use of the product states an amount, in one unit, with no "per" basis: never a sum of guesses (P4).</summary>
 public sealed record InputUseProductTotalDto(string Product, string? LibraryProductId, int Uses, DateOnly LastUsed, decimal? Total, string? Unit, string? NoTotalBecause);
@@ -80,10 +89,62 @@ public sealed class GetInputUseLedgerHandler(IInputUseStore store, IShramSafalRe
         }
 
         var rows = await store.ReadLedgerAsync(farmId, first, last, ct);
-        return Result.Success(Build(first, last, rows));
+        return Result.Success(Build(first, last, rows, await PlotsOfSharedUsesAsync(farmId, rows, ct)));
     }
 
-    internal static InputUseLedgerDto Build(DateOnly from, DateOnly to, IReadOnlyList<InputUseLedgerRow> rows)
+    /// <summary>
+    /// spec: D-205 (register S4 slice 2; CTO ruling 5 Dec) — for each use recorded over several plots, EVERY plot its record names
+    /// (this farm's, E4), keyed by the use's input item. What a plot knows comes from the stored row that still stands for the record
+    /// on the use's own day; a plot with no such row is listed with everything unknown, never dropped. Read only; the use itself, and
+    /// its quantity, are never split or repeated (P4, P7).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, IReadOnlyList<InputUsePlotDto>>> PlotsOfSharedUsesAsync(
+        Guid farmId, IReadOnlyList<InputUseLedgerRow> rows, CancellationToken ct)
+    {
+        var shared = rows.Where(r => r.Used.PlotId is null && r.Used.SourceDailyLogId is not null).ToList();
+        var byItem = new Dictionary<Guid, IReadOnlyList<InputUsePlotDto>>();
+        if (shared.Count == 0)
+        {
+            return byItem;
+        }
+
+        var ids = shared.Select(r => r.Used.SourceDailyLogId!.Value).Distinct().ToList();
+        var logs = (await repository.GetDailyLogsForFarmByIdsAsync(new FarmId(farmId), ids, ct))
+            .Where(l => (Guid)l.FarmId == farmId && l.Scope == DailyLogScope.MultiPlot)
+            .ToDictionary(l => l.Id);
+        var held = (await repository.GetPlotEntriesForDailyLogsAsync(logs.Keys.ToList(), ct)).ToLookup(e => e.DailyLogId);
+        var names = (await repository.GetPlotsByFarmIdAsync(farmId, ct))
+            .Where(p => (Guid)p.FarmId == farmId)
+            .ToDictionary(p => p.Id, p => p.Name);
+        foreach (var row in shared)
+        {
+            if (!logs.TryGetValue(row.Used.SourceDailyLogId!.Value, out var log))
+            {
+                continue;
+            }
+
+            // A row speaks only for the day the use was made: a use and a record that disagree on the day get no context.
+            var known = log.LogDate == row.Used.UseDate
+                ? DailyLogPlotEntry.CurrentFor(log, held[log.Id]).ToDictionary(e => e.PlotId)
+                : [];
+            var plots = log.PlotIds
+                .Where(names.ContainsKey)
+                .Select(plotId => known.TryGetValue(plotId, out var e)
+                    ? new InputUsePlotDto(plotId, names[plotId], e.CropName, e.DayOfSeason, e.StageName, e.DayZeroSource)
+                    : new InputUsePlotDto(plotId, names[plotId], null, null, null, null))
+                .ToList();
+            if (plots.Count > 0)
+            {
+                byItem[row.Used.ItemId] = plots;
+            }
+        }
+
+        return byItem;
+    }
+
+    internal static InputUseLedgerDto Build(
+        DateOnly from, DateOnly to, IReadOnlyList<InputUseLedgerRow> rows,
+        IReadOnlyDictionary<Guid, IReadOnlyList<InputUsePlotDto>>? plotsByItem = null)
     {
         var dtos = rows.Select(r =>
         {
@@ -94,7 +155,8 @@ public sealed class GetInputUseLedgerHandler(IInputUseStore store, IShramSafalRe
                 u.ProductName, f?.LibraryProductId, r.Ingredients.OrderBy(i => i.Ordinal).Select(i => i.IngredientName).ToList(),
                 r.Ingredients.OrderBy(i => i.Ordinal).Select(i => i.IngredientNameMr).ToList(), f?.GroupCodes,
                 u.DoseAmount, u.DoseUnit, u.DoseBasisQty, u.DoseBasisUnit, u.DoseCertainty, u.DoseSpokenText, u.Method, u.CarrierWaterLitres,
-                f?.LibraryVersion, f?.FactsVersion, f?.DayZeroSource, f is not null);
+                f?.LibraryVersion, f?.FactsVersion, f?.DayZeroSource, f is not null,
+                plotsByItem?.GetValueOrDefault(u.ItemId));
         }).OrderBy(r => r.Date).ThenBy(r => r.PlotName, StringComparer.Ordinal).ToList();
 
         var products = dtos.GroupBy(r => r.LibraryProductId ?? ("said:" + r.ProductSaid.Trim().ToLowerInvariant())).Select(g =>
@@ -119,18 +181,33 @@ public sealed class GetInputUseLedgerHandler(IInputUseStore store, IShramSafalRe
     }
 }
 
+/// <summary>
+/// What the owner's rebuild did: the input uses it derived, and - spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R009) - how
+/// many records over several plots it could NOT write the per-plot context of. <c>null</c> = it could not list them, or this server
+/// writes no per-plot context: never read as zero.
+/// </summary>
+public sealed record InputUseRebuild(int Derived, int? PlotContextNotWritten);
+
 /// <summary>Rebuilds the derived rows of a farm from its saved records (P10). Owner only. Idempotent: it replaces, never duplicates.</summary>
-public sealed class RebuildInputUseHandler(IInputUseDerivation derivation, IShramSafalRepository repository, IClock clock)
+public sealed class RebuildInputUseHandler(
+    IInputUseDerivation derivation, IShramSafalRepository repository, IClock clock,
+    // spec: plr-d10 (register S4 slice 2, D-205; CTO ruling 5 Dec) - the owner's rebuild is also the rebuild door of the per-plot
+    // context of records over several plots (rows a failed write left owed). Optional for direct construction.
+    IPlotEntryDerivation? plotEntries = null)
 {
-    public async Task<Result<int>> HandleAsync(Guid farmId, Guid callerUserId, DateOnly? from, DateOnly? to, CancellationToken ct = default)
+    public async Task<Result<InputUseRebuild>> HandleAsync(Guid farmId, Guid callerUserId, DateOnly? from, DateOnly? to, CancellationToken ct = default)
     {
         var scope = await FarmReadGate.ScopeAsync(repository, farmId, callerUserId, clock.UtcNow, ct);
         if (scope is not { IsPrimaryAccountHolder: true })
         {
-            return Result.Failure<int>(ShramSafalErrors.Forbidden);
+            return Result.Failure<InputUseRebuild>(ShramSafalErrors.Forbidden);
         }
 
-        return Result.Success(await derivation.RebuildFarmAsync(farmId, from, to, ct));
+        var derived = await derivation.RebuildFarmAsync(farmId, from, to, ct);
+        // A per-plot row that cannot be written is logged and left owed (P1), and the owner is told how many.
+        var notWritten = plotEntries is null ? null : await plotEntries.RebuildFarmAsync(farmId, from, to, ct);
+
+        return Result.Success(new InputUseRebuild(derived, notWritten));
     }
 }
 
@@ -157,12 +234,13 @@ public static class InputUseLedgerCsv
             var per = r.PerQuantity is { } q ? Number(q) + (string.IsNullOrWhiteSpace(r.PerUnit) ? string.Empty : " " + r.PerUnit) : string.Empty;
             string[] cells =
             [
-                r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), r.PlotName ?? string.Empty, r.CropName ?? string.Empty,
-                r.DayOfSeason?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, r.StageName ?? string.Empty, r.ProductSaid,
+                r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                PlotCell(r, p => p.PlotName, r.PlotName), PlotCell(r, p => p.CropName, r.CropName),
+                PlotCell(r, p => Day(p.DayOfSeason), Day(r.DayOfSeason)), PlotCell(r, p => p.StageName, r.StageName), r.ProductSaid,
                 r.LibraryProductId ?? string.Empty, string.Join("; ", r.Ingredients), r.GroupCodes ?? string.Empty,
                 r.Amount is { } a ? Number(a) : string.Empty, r.Unit ?? string.Empty, per, r.AmountCertainty ?? string.Empty, r.AmountSpokenText ?? string.Empty,
                 r.Method ?? string.Empty, r.CarrierWaterLitres is { } w ? Number(w) : string.Empty, r.DailyLogId?.ToString() ?? string.Empty,
-                r.LibraryVersion ?? string.Empty, r.FactsVersion ?? string.Empty, r.DayZeroSource ?? string.Empty,
+                r.LibraryVersion ?? string.Empty, r.FactsVersion ?? string.Empty, PlotCell(r, p => p.DayZeroSource, r.DayZeroSource),
             ];
             sb.Append(string.Join(",", cells.Select(Quote))).Append("\r\n");
         }
@@ -172,6 +250,19 @@ public static class InputUseLedgerCsv
     }
 
     private static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string? Day(int? day) => day?.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A plot column of one line. A use over several plots stays ONE line (its amount once): each plot's own value in the record's
+    /// plot order, joined, "—" where that plot's is not known; empty when no plot's is. Every other use: its own value.
+    /// </summary>
+    private static string PlotCell(InputUseLedgerRowDto row, Func<InputUsePlotDto, string?> of, string? own) =>
+        row.Plots is not { Count: > 0 } plots
+            ? own ?? string.Empty
+            : plots.All(p => string.IsNullOrWhiteSpace(of(p)))
+                ? string.Empty
+                : string.Join("; ", plots.Select(p => string.IsNullOrWhiteSpace(of(p)) ? "—" : of(p)));
 
     private static string Quote(string value)
     {

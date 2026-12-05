@@ -300,6 +300,11 @@ public static class DependencyInjection
         // spec: facts-card-input-truth-2026-11-19 (lane FACTS) - what the server works out about each used product, and its rebuild.
         services.AddScoped<ShramSafal.Application.Services.IInputUseDerivation, ShramSafal.Application.Services.InputUseDerivation>();
         services.AddScoped<ShramSafal.Application.Services.IPlotSeasonReader, ShramSafal.Application.Services.PlotSeasonReader>();
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2; D-205) - each plot's own context of a record over several plots.
+        services.AddScoped<ShramSafal.Application.Services.IPlotSeasonsByDate, ShramSafal.Application.Services.PlotSeasonReader>();
+        services.AddScoped<ShramSafal.Application.Services.IPlotEntryDerivation, ShramSafal.Application.Services.PlotEntryDerivation>();
+        // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R007) - one per request; the tenant transaction middleware reads it.
+        services.AddScoped<AgriSync.BuildingBlocks.Persistence.CommitDespiteAbort>();
         services.AddScoped<ShramSafal.Application.UseCases.Inputs.InputUseLedger.GetInputUseLedgerHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Inputs.InputUseLedger.RebuildInputUseHandler>();
         services.AddScoped<ShramSafal.Application.Services.FarmCompareService>();

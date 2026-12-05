@@ -7,6 +7,7 @@ using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Services;
 using ShramSafal.Domain.Common;
+using ShramSafal.Domain.Logs;
 using ShramSafal.Domain.RecordPrivacy;
 
 namespace ShramSafal.Application.UseCases.Finance.GetPlotFinanceSummary;
@@ -85,6 +86,11 @@ public sealed class GetPlotFinanceSummaryHandler(
             costEntries.Sum(entry => latest.TryGetValue(entry.Id, out var now) ? now : entry.Amount),
             2,
             MidpointRounding.AwayFromZero);
+        // spec: D-205 (register S4 slice 2) — beside each shared entry, THIS plot's own season for its record, where the server knows
+        // it (only a row that still stands for the record). It names the season; it gives the plot no part of the money.
+        var rowsHere = (await repository.GetPlotEntriesForDailyLogsAsync(sharedSeen.Select(shared => shared.Record.Id).Distinct().ToList(), ct))
+            .Where(row => row.PlotId == query.PlotId)
+            .ToLookup(row => row.DailyLogId);
         // Each shared entry WHOLE: never divided by the plots, never added into this plot's own figures (P4, P7).
         var sharedUnsplit = sharedSeen
             .Select(shared => new SharedPlotCostDto(
@@ -95,7 +101,8 @@ public sealed class GetPlotFinanceSummaryHandler(
                     latest.TryGetValue(shared.Entry.Id, out var now) ? now : shared.Entry.Amount, 2, MidpointRounding.AwayFromZero),
                 shared.Entry.CurrencyCode,
                 shared.Record.SharedPlotCount()!.Value,
-                shared.Record.PlotIds.Where(readScope.CoversPlot).ToList()))
+                shared.Record.PlotIds.Where(readScope.CoversPlot).ToList(),
+                DailyLogPlotEntry.CurrentFor(shared.Record, rowsHere[shared.Record.Id]).FirstOrDefault()?.CropCycleId))
             .Where(shared => shared.Amount != 0m)
             .OrderBy(shared => shared.EntryDate)
             .ThenBy(shared => shared.CostEntryId)

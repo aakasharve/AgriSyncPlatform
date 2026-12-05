@@ -1504,6 +1504,13 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         // functions, their policies and grants, and one boolean column on ssf.farm_memberships. It never touches ssf.audit_events, its policies or its grants. Down()
         // refuses while any experiment row exists or any seat is switched on (none is in this proof) and otherwise drops exactly what Up() added. Safe mid-proof.
         "20261130071724_AddFarmerExperiments",
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2) - Up() and Down() read in full (by their author). Up() creates one table,
+        // ssf.daily_log_plot_entries (three check constraints, two indexes, no foreign key), with forced row security (a tenant policy and a read policy) and
+        // SELECT, INSERT, DELETE for the app role; and adds three nullable columns to ssf.schedule_subscriptions (adoption_decided_at_utc,
+        // state_decided_at_utc, day_zero_is_statement), with no back-fill. It never touches ssf.audit_events, its policies or its grants. Down() refuses twice:
+        // while any row of the new table exists, and while any followed schedule keeps a decision time or is marked as holding a copied day 0
+        // (day_zero_is_statement false). Otherwise it drops the three columns and the table. Safe mid-proof: this proof makes neither.
+        "20261204225411_AddDailyLogPlotEntries",
     ];
 
     /// <summary>

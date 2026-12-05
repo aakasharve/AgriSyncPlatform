@@ -99,7 +99,10 @@ internal static class DtoMappingExtensions
         this DailyLog log,
         IReadOnlyList<LabourEngagementDto>? labour = null,
         LogContentDto? content = null,
-        WeatherStampDto? weather = null) =>
+        WeatherStampDto? weather = null,
+        // spec: D-205 (register S4 slice 2) — the per-plot context rows held for this record, or null: nothing is stated. Only the
+        // pull loads them.
+        IReadOnlyList<DailyLogPlotEntry>? plotEntries = null) =>
         new(
             log.Id,
             log.FarmId,
@@ -157,7 +160,41 @@ internal static class DtoMappingExtensions
             EditableUntilUtc: log.EditableUntilUtc,
             // D-205 — "shared by N plots": only a record over two or more plots says it.
             SharedPlotCount: log.SharedPlotCount(),
-            WeatherStamp: weather);
+            WeatherStamp: weather,
+            // D-205 slice 2 — each plot's own context, only for a record over several plots and only when the caller loaded it.
+            PlotEntries: PlotEntriesOnTheWire(log, plotEntries));
+
+    /// <summary>
+    /// spec: D-205 (register S4 slice 2) — the rows that still stand for the record (<see cref="DailyLogPlotEntry.CurrentFor"/>: same
+    /// record, farm, day and plot, E4), in the record's plot order, each carrying only the checks of lines that are still live.
+    /// Projected verbatim: nothing is filled in for a plot or a part the server does not know (P4).
+    /// </summary>
+    private static List<DailyLogPlotEntryDto>? PlotEntriesOnTheWire(DailyLog log, IReadOnlyList<DailyLogPlotEntry>? held)
+    {
+        if (held is null || log.Scope != DailyLogScope.MultiPlot)
+        {
+            return null;
+        }
+
+        var live = log.LiveTasks.Select(task => task.Id).ToHashSet();
+        return DailyLogPlotEntry.CurrentFor(log, held)
+            .Select(row => new DailyLogPlotEntryDto(
+                row.PlotId,
+                row.CropCycleId,
+                row.CropName,
+                row.DayZeroDate,
+                row.DayZeroSource,
+                row.ScheduleTemplateId,
+                row.DayOfSeason,
+                row.StageName,
+                row.ScheduleChecks?
+                    .Where(check => live.Contains(check.TaskId))
+                    .Select(check => new PlotScheduleCheckDto(
+                        check.TaskId, check.Outcome.ToString(), check.ScheduleSubscriptionId, check.PrescribedTaskId, check.DeltaDays))
+                    .ToList(),
+                row.DerivedAtUtc))
+            .ToList();
+    }
 
     /// <summary>
     /// spec: plr-d10 (lane F1) — a stored content row on the wire, the document VERBATIM. Nothing

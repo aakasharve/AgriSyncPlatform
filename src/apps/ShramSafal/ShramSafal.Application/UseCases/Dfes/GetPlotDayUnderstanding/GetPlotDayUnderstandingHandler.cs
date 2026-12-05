@@ -8,6 +8,7 @@ using ShramSafal.Application.UseCases.Logs.CreateDailyLog;
 using ShramSafal.Domain.Common;
 using ShramSafal.Domain.Dfes;
 using ShramSafal.Domain.Inputs;
+using ShramSafal.Domain.Logs;
 
 namespace ShramSafal.Application.UseCases.Dfes.GetPlotDayUnderstanding;
 
@@ -30,6 +31,10 @@ namespace ShramSafal.Application.UseCases.Dfes.GetPlotDayUnderstanding;
 /// <item><b>The hint</b> is the unearned part with the highest weight (ties by name); "understood" lists the parts fully earned.</item>
 /// <item><b>Only what the caller may see.</b> A plot outside a chosen-plots seat is not listed; a record kept from him or outside
 /// his place counts for nothing. Another farm is Forbidden.</item>
+/// <item><b>This plot's own context of a shared record</b> (D-205, slice 2): beside the score, what the server holds for THIS plot
+/// for the day's records over several plots — season and crop, and, to the primary account holder only (this read sends no
+/// schedule), the day of the season and the stage. Nothing when it holds nothing or the records disagree. It never changes the
+/// score.</item>
 /// </list>
 /// Nothing here writes: no row, no points, no recompute. The score never changes a stored quantity, dose, name or date (P7).
 /// </summary>
@@ -75,6 +80,11 @@ public sealed class GetPlotDayUnderstandingHandler(
         // The version the farm day was scored under decides which rules run, exactly as in the recompute; no row = the current engine.
         var scoredUnder = (await repository.GetDailyRichnessAggregateAsync(query.FarmId, query.LocalDate, ct))?.ScoreEngineVersion;
 
+        // D-205 slice 2 - the stored per-plot context of the day's shared records he may see.
+        var plotRows = (await repository.GetPlotEntriesForDailyLogsAsync(
+                logs.Where(l => l.Scope == DailyLogScope.MultiPlot).Select(l => l.Id).ToList(), ct))
+            .ToLookup(row => row.DailyLogId);
+
         var result = new List<PlotDayUnderstandingDto>(plots.Count);
         foreach (var plot in plots)
         {
@@ -108,9 +118,29 @@ public sealed class GetPlotDayUnderstandingHandler(
                 .OfType<LocalizedText>()
                 .FirstOrDefault();
 
-            result.Add(new PlotDayUnderstandingDto(plot.Id, DayUnderstandingScore.From(scored.Input), understood, hint));
+            result.Add(new PlotDayUnderstandingDto(
+                plot.Id, DayUnderstandingScore.From(scored.Input), understood, hint,
+                SharedContext(plot.Id, plotLogs, plotRows, scope.IsPrimaryAccountHolder)));
         }
 
         return Result.Success<IReadOnlyList<PlotDayUnderstandingDto>>(result);
+    }
+
+    /// <summary>
+    /// What the server holds for <paramref name="plotId"/> across the day's records over several plots: said only when every one of
+    /// them that has a standing row says the same season; a plot whose season is not known says nothing (P4).
+    /// </summary>
+    private static PlotSharedContextDto? SharedContext(
+        Guid plotId, IReadOnlyList<DailyLog> plotLogs, ILookup<Guid, DailyLogPlotEntry> rows, bool withScheduleDay)
+    {
+        var said = plotLogs
+            .SelectMany(log => DailyLogPlotEntry.CurrentFor(log, rows[log.Id]).Where(row => row.PlotId == plotId))
+            .Select(row => row.CropCycleId is { } cycle
+                ? new PlotSharedContextDto(
+                    cycle, row.CropName, withScheduleDay ? row.DayOfSeason : null, withScheduleDay ? row.StageName : null)
+                : null)
+            .Distinct()
+            .ToList();
+        return said.Count == 1 ? said[0] : null;
     }
 }

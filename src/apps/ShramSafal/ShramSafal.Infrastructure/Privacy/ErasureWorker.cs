@@ -648,6 +648,16 @@
 //     Proven through the WHOLE worker: ErasureWorkerPersonIdentityRealPostgresTests runs the real worker and proves the request Completes,
 //     his card is gone, another person's card stays and the audit row names the table.
 //
+//   - ssf.daily_log_plot_entries (plr-d10 register S4 slice 2, founder D-205; migration AddDailyLogPlotEntries) — KEEP. One row is what the server
+//     knows about ONE plot of a saved record over several plots: the farm, record and plot ids, the record's day, that plot's crop season and crop
+//     name, its day zero and where it came from, the day of the season, the stage name, and each work line's schedule verdict (line, schedule and
+//     task ids, one outcome word, a number of days). NO person's id, name, phone or words, and no quantity or money: the only person link of the
+//     record is ssf.daily_logs.operator_user_id, handled with the record itself. Doctrine P6: anonymise the person, never the work. The app role
+//     cannot edit a row (SELECT, INSERT, DELETE). EXPORTED: ExportWorker writes /daily_log_plot_entries.json for the records he made. Proven
+//     through the WHOLE worker: ErasureWorkerPlotEntriesRealPostgresTests runs the real worker and proves the request Completes and every row is
+//     untouched.
+//     KEEP - conscious gate-4 disposition. No scrub action.
+//
 //   - ssf.pictures (plr-d10 lane SCH-ID-S, founder D-146) — DELETE, an ACTION (DeletePicturesOfUserAsync), not a disposition. One row is the
 //     current picture of a PERSON (his own face or chosen image; subject = his user id), of ONE schedule (SCHEDULE; set_by = the owner who chose
 //     it) or of an outside schedule's institution (INSTITUTION). The erased person's PERSON row and every SCHEDULE row he set are DELETED with

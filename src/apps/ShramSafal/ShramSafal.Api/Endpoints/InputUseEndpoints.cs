@@ -50,7 +50,7 @@ public static class InputUseEndpoints
             if (await RouteFarmScope.OpenAsync(farmScope, farmId, actorUserId, ct) is { } refused) return ToErrorResult(refused);
 
             var result = await handler.HandleAsync(farmId, actorUserId, from, to, ct);
-            return result.IsSuccess ? Results.Ok(new { derived = result.Value }) : ToErrorResult(result.Error);
+            return result.IsSuccess ? Results.Ok(new { derived = result.Value.Derived, plotContextNotWritten = result.Value.PlotContextNotWritten }) : ToErrorResult(result.Error);
         })
         .WithName("RebuildInputUse");
 
