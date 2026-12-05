@@ -756,7 +756,7 @@ export async function enqueueLogsForSync(
             // PLR-D10 I27 — the recording behind this log (only the log carrying his words has one). Absent = no key.
             ...(log.voiceClipId && { voiceClipId: log.voiceClipId }),
             // B2.8 / B1d — the weather captured at confirm-time; the rules live with the builder.
-            weatherStamp: buildWeatherStampPayload(log.weatherStamp),
+            weatherStamp: buildWeatherStampPayload(log.weatherStamp, log.date),
             ...(content && { content }),
             // Labour V1 Task 8.1 — structured labour rides on the SAME payload as
             // the log so the server can stage it in Phase 1. Omitted (not `[]`)

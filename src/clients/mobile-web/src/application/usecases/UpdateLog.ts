@@ -17,6 +17,7 @@ import { ReviseLogContentCommand } from './sync/ReviseLogContentCommand';
 import { CorrectLabourAssignmentCommand, type CorrectLabourAssignmentPayload } from './sync/CorrectLabourAssignmentCommand';
 import { canQueueLabourCountOffline } from '../../features/logs/components/correction/correctionCapabilities';
 import { keepRecordOpen } from '../../domain/logs/openPlace';
+import { forgetFactsOfTheOldDayOrPlots } from './movedRecordFacts';
 // import { AuditLogRepository } from '../../infrastructure/storage/AuditLogRepository'; // Deprecated Fix-07
 
 interface UpdateLogRequest {
@@ -593,6 +594,7 @@ export const updateLog = async (
         // 2. Prepare Update Logic
         // D-204: a change of a record whose place is not decided leaves it not decided (`keepRecordOpen`; any other record as is).
         const finalLog: DailyLog = { ...existingLog, ...keepRecordOpen(existingLog, request.updatedData) };
+        forgetFactsOfTheOldDayOrPlots(existingLog, finalLog); // plr-d10-s4p-5dec (G8, D-205)
 
         // 3. Handle Verification Invariance
         if (existingLog.verification?.status === LogVerificationStatus.APPROVED ||

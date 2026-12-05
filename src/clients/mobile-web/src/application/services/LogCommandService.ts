@@ -31,6 +31,7 @@ import { takeOutClosedKinds } from '../../features/workKinds/closedKinds';
 import type { UpdateLogResponse } from '../usecases/UpdateLog';
 import type { PlotGeo } from '../../domain/types';
 import { isFarmCentreMissing } from '../../infrastructure/weather/WeatherFetchError';
+import { dropWeatherOfAnotherDay } from '../../core/domain/services/recordWeather';
 
 /**
  * LABOUR_PHASE2 B1d — where to ask about the weather for a record that names no
@@ -248,6 +249,10 @@ export class LogCommandServiceImpl implements LogCommandService {
         //     taken out HERE, before the write and the enqueue, so the phone's copy is what the server receives (P10). His words stay;
         //     the log's meta says which kinds were not saved. Only closed kinds: refused before anything is written (WorkKindsClosedError).
         await takeOutClosedKinds(logs);
+
+        // 2d. spec: plr-d10-s4p-5dec (G8; P4) — a record carries weather only of ITS OWN day. The phone can read only the
+        //     weather of now, so a record filled for another day keeps none (in place: this array goes on to the queue).
+        dropWeatherOfAnotherDay(logs);
 
         // 3. Update UI State (Optimistic or Confirmed)
         if (updateState) {

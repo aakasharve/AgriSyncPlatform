@@ -263,6 +263,8 @@ export interface PlotComparisonSummary {
     // Cost tracking
     plannedCostEstimate?: number;
     actualCostSpent: number;
+    /** D-205: records over several plots whose money no standing split has put on this plot ("वाटणी बाकी"). */
+    sharedRecordsSplitPending?: number;
 }
 
 // Compare page state

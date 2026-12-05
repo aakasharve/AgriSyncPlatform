@@ -92,6 +92,11 @@ export interface PlannedTask extends PlanHeard {
 
     // Context binding
     plotId: string;
+    /**
+     * spec: plr-d10-s4p-5dec (G11, A14; doctrine P4, P7) - the item was said inside ONE record over several plots and
+     * names none of them: it belongs to THOSE plots (`plotId` stays the no-single-plot value). Absent = `plotId` says it all.
+     */
+    plotIds?: string[];
     cropId?: string;
 
     // Task lifecycle (mutable - tasks can change status)

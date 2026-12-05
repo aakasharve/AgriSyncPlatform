@@ -40,4 +40,9 @@ export interface ScheduleSubscriptionRow {
     ending?: true;
     /** spec: lane L8b-3 fix 1 (L004) - set on the COPY a reader returns for a pending row whose request was refused / given up (read from the queue; never stored). */
     refused?: true;
+    /**
+     * spec: plr-d10-s4p-5dec (G49; doctrine P4, P10) - on a choice that never left the phone (`pending`, no season: cropCycleId ''): HE
+     * TYPED its day 0, so that day goes up with whatever is sent in its place. Absent = nobody typed it. Never indexed.
+     */
+    dayZeroEntered?: true;
 }

@@ -25,6 +25,7 @@ import { normalizeMojibakeText } from '../../../../shared/utils/textEncoding';
 import { systemClock } from '../../../../core/domain/services/Clock';
 import { keepPlaceMarks } from '../../../../domain/logs/openPlace';
 import { mapLabourEngagements } from '../helpers/mapLabourEngagements';
+import { sharedRecordFields } from '../helpers/mapSharedRecord';
 import { mapVerificationStatus } from '../helpers/mapVerificationStatus';
 import {
     detailsFromContent,
@@ -328,7 +329,10 @@ function preserveLocalOnlyFields(
         legacyPartial: serverStatedDetails ? false : keepOwnDetails ? existing.legacyPartial : true,
         manualTotalCost: existing.manualTotalCost ?? incoming.manualTotalCost,
         understanding: existing.understanding ?? incoming.understanding,
-        weatherStamp: existing.weatherStamp ?? incoming.weatherStamp,
+        // spec: plr-d10-s4p-5dec (D-205) — the wire carries the record's weather now: the server's reading stands,
+        // silence keeps this phone's. Each plot's own rows are kept the same way (`[]` is the server saying "none").
+        weatherStamp: incoming.weatherStamp ?? existing.weatherStamp,
+        ...(incoming.plotEntries === undefined && existing.plotEntries !== undefined && { plotEntries: existing.plotEntries }),
         phaseAtLogTime: existing.phaseAtLogTime ?? incoming.phaseAtLogTime,
         dayNumberAtLogTime: existing.dayNumberAtLogTime ?? incoming.dayNumberAtLogTime,
         deletion: existing.deletion ?? incoming.deletion,
@@ -676,6 +680,8 @@ function toDailyLog(
         ...(typeof source.editableUntilUtc === 'string' && source.editableUntilUtc.trim() !== '' && { editableUntilUtc: source.editableUntilUtc }),
         // lane PRV (D-26) — who may see it, as the server tells the farm's primary account holder (absent = the team).
         ...((source.audience === 'Selected' || source.audience === 'OnlyMe') && { audience: source.audience, audienceUserIds: source.audienceUserIds ?? [] }),
+        // spec: plr-d10-s4p-5dec (D-205) — how many plots this one record covers, each plot's own row and the weather of its day.
+        ...sharedRecordFields(source),
         legacyPartial: !statedDetails,
         // LABOUR_PHASE2 Phase 3 — the read-back. `?? []` is NOT a reading of the
         // empty set: an empty set is on-the-wire and flows through

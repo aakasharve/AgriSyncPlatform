@@ -7,6 +7,8 @@
  * (`npm run check:file-sizes`); `DailyLog` extends this interface, so every reader still sees the
  * members on the log itself.
  */
+import type { DailyLogPlotEntry } from './plotEntry.types';
+
 export interface DailyLogServerState {
     /**
      * The record's version on the server (`DailyLog.ContentVersion`) as this phone last received it:
@@ -61,4 +63,14 @@ export interface DailyLogServerState {
 
     /** lane PRV — the people the holder chose (`Selected`). */
     audienceUserIds?: string[];
+
+    /**
+     * spec: plr-d10-s4p-5dec (D-205) - how many plots this ONE record covers, as the server counts them
+     * (`DailyLogDto.sharedPlotCount`, two or more). It stays true for a person who is sent only some of those plots.
+     * Absent = the server said nothing: one plot, the whole farm, or an older server.
+     */
+    sharedPlotCount?: number;
+
+    /** spec: plr-d10-s4p-5dec - the server's row for each plot of this record, for its day. Absent = never sent; `[]` = it holds none. */
+    plotEntries?: DailyLogPlotEntry[];
 }

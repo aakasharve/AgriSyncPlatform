@@ -126,7 +126,7 @@ const englishOnly = (text: string | undefined | null): string => {
     return DEVANAGARI.test(s) ? '' : s;
 };
 /** A parser label in this language (Marathi mode: Marathi only; English mode: English only). */
-const labelIn = (language: string) => (text: string | undefined | null): string => (language === 'en' ? englishOnly(text) : marathiOnly(text));
+export const labelIn = (language: string) => (text: string | undefined | null): string => (language === 'en' ? englishOnly(text) : marathiOnly(text));
 const firstIn = (language: string, ...texts: Array<string | undefined | null>): string => texts.map(labelIn(language)).find(Boolean) ?? '';
 /**
  * His own words kept on the record (an observation's `textRaw`, a stoppage's note): Marathi mode keeps the Marathi rule
@@ -137,7 +137,7 @@ const saidIn = (language: string) => (text: string | undefined | null): string =
  * A work type / work title in this language: the app's own work words first ("फवारणी" ↔ "Spraying", `workTypeNameIn`),
  * then the label itself when it is written in this language.
  */
-const workIn = (language: string, ...texts: Array<string | undefined | null>): string =>
+export const workIn = (language: string, ...texts: Array<string | undefined | null>): string =>
     texts.map(t => workTypeNameIn(t, language, { strict: true })).find(Boolean) ?? '';
 
 // PROPOSED (Marathi) — machine names for the parser's machine types.
@@ -172,6 +172,11 @@ const UNITS_EN: Units = {
     machine: MACHINE_EN,
 };
 const unitsIn = (language: string): Units => (language === 'en' ? UNITS_EN : UNITS_MR);
+
+// Audit 29 Nov, lane L4a (finding D14): the app's name for a machine type it knows, as before; for a row whose type is missing
+// or has no name here ("unknown", a hand pump), HIS word for the machine (`implement`), else the server's fuller word (`machineKind`).
+// Round 3 (review M4): that word comes from the one shared rule (`saidMachineWord`).
+export const machineNameOf = (e: DailyLog['machinery'][number], language: string): string => unitsIn(language).machine[e.type] ?? saidMachineWord(e, language);
 
 const join = (...parts: Array<string | null | undefined>): string => parts.map(clean).filter(Boolean).join(' · ');
 const positive = (n: number | undefined): n is number => typeof n === 'number' && n > 0;
@@ -321,13 +326,9 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         addCost('inputs', i, e, what, rupees(e.cost, '', num));
     });
     (log.activityExpenses ?? []).forEach((e, i) => add('expense', i, e, join(inLang(e.reason), rupees(e.totalAmount, '', num))));
-    // Audit 29 Nov, lane L4a (finding D14): the app's name for a machine type it knows, as before; for a row whose type is missing
-    // or has no name here ("unknown", a hand pump), HIS word for the machine (`implement`), else the server's fuller word (`machineKind`).
-    // Round 3 (review M4): that word comes from the one shared rule (`saidMachineWord`).
-    const machineName = (e: DailyLog['machinery'][number]): string => u.machine[e.type] ?? saidMachineWord(e, lang);
     (log.machinery ?? []).forEach((e, i) => {
-        add('machinery', i, e, join(machineName(e), positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
-        addCost('machinery', i, e, machineName(e), join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
+        add('machinery', i, e, join(machineNameOf(e, lang), positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
+        addCost('machinery', i, e, machineNameOf(e, lang), join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
     });
     // A day total he typed on the form (no voice behind it): shown as typed, under its approved name.
     if (positive(log.manualTotalCost)) costs.push({ id: `${log.id}:manualTotal`, logId: log.id, part: 'expense', value: `${u.dayTotal} ${rupees(log.manualTotalCost, '', num)}`, verified: true });

@@ -20,6 +20,8 @@
  * change window behind it yet, and a label for a rule the app does not keep would be a P5 control.
  * Lane L6b: a spray / fertiliser entry of the day reads as the design's product box (`ProductBoxCard`), and the
  * typed marks follow his language ("लिहिलेलं" / "Typed").
+ * spec: plr-d10-s4p-5dec (D-205, A6): a page that shows one plot may pass `noteOf`, a mark beside a value that is not
+ * that plot's own (a record over several plots). The result screen passes none and is unchanged.
  */
 import React, { useState } from 'react';
 import { ChevronDown, HelpCircle, Keyboard, User } from 'lucide-react';
@@ -128,7 +130,8 @@ export const BlockerRow: React.FC<{ entry: BlockerEntry }> = ({ entry }) => {
  */
 export const DayEntries: React.FC<{
     part: PartKey; entries: readonly PartEntry[]; byLog: ReadonlyMap<string, RecordingView>; showWho: boolean; nowIds: ReadonlySet<string>;
-}> = ({ part, entries, byLog, showWho, nowIds }) => {
+    noteOf?: (logId: string) => React.ReactNode;
+}> = ({ part, entries, byLog, showWho, nowIds, noteOf }) => {
     const language = useOptionalLanguage()?.language;
     const m = partMeta(part);
     return (
@@ -142,6 +145,7 @@ export const DayEntries: React.FC<{
                             {rec && <TimePill label={rec.timeLabel} strong={isNew} />}
                             {rec && showWho && <WhoChip who={rec.who} />}
                             {rec?.typed && <TypedTag />}
+                            {noteOf?.(e.logId)}
                         </div>
                         {rec?.legacyPartial && <LegacyNote testId={`vr-day-legacy-${e.id}`} />}
                         {!e.verified && <UnsureFlag testId={`vr-day-unsure-${e.id}`} />}
@@ -162,8 +166,8 @@ export const DayEntries: React.FC<{
  * One glanceable line per part for the whole day; open when this recording touched it, else one tap away. Lane RF2:
  * `defaultOpen` — आढावा's plot-day view opens every part, so each value shows beside the time it was told.
  */
-export const DayRow: React.FC<{ part: PartKey; entries: readonly PartEntry[]; byLog: ReadonlyMap<string, RecordingView>; touched: boolean; showWho: boolean; nowIds: ReadonlySet<string>; defaultOpen?: boolean }> = ({
-    part, entries, byLog, touched, showWho, nowIds, defaultOpen = false,
+export const DayRow: React.FC<{ part: PartKey; entries: readonly PartEntry[]; byLog: ReadonlyMap<string, RecordingView>; touched: boolean; showWho: boolean; nowIds: ReadonlySet<string>; defaultOpen?: boolean; noteOf?: (logId: string) => React.ReactNode }> = ({
+    part, entries, byLog, touched, showWho, nowIds, defaultOpen = false, noteOf,
 }) => {
     const RS = useResultStr();
     const [open, setOpen] = useState(touched || defaultOpen);
@@ -181,13 +185,14 @@ export const DayRow: React.FC<{ part: PartKey; entries: readonly PartEntry[]; by
                     <span className="block truncate text-[16px] font-extrabold text-stone-900" data-testid={`vr-day-head-${part}`}>
                         {last ? (last.value ?? last.quote ?? '') : <span className="text-[13px] font-bold text-amber-800">{RS.unsure}</span>}
                     </span>
+                    {last && noteOf && <span className="flex empty:hidden">{noteOf(last.logId)}</span>}
                 </span>
                 {touched && <span className="rounded-full bg-emerald-700 px-1.5 py-0.5 text-[12px] font-extrabold text-white">{RS.newTag}</span>}
                 <ChevronDown size={18} className={`shrink-0 text-stone-500 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
             {open && (
                 <div className="space-y-1.5 border-t border-stone-100 p-2.5" data-testid={`vr-day-history-${part}`}>
-                    <DayEntries part={part} entries={entries} byLog={byLog} showWho={showWho} nowIds={nowIds} />
+                    <DayEntries part={part} entries={entries} byLog={byLog} showWho={showWho} nowIds={nowIds} noteOf={noteOf} />
                 </div>
             )}
         </section>

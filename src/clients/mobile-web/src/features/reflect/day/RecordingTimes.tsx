@@ -10,6 +10,7 @@
  *     one small line — who · पक्कं status · ऐका (only where `listenModel` allows it) · बदला (the speak-the-change screen);
  *   - no source-words panel and no quoted words: what was understood, never "“…”" (fix pass D4).
  * Nothing is summed across recordings (P4); a value is shown as recorded.
+ * spec: plr-d10-s4p-5dec (D-205, A6): the time of a record over several plots says so, and so does it when opened.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
@@ -28,6 +29,8 @@ import { AudienceLockChip } from '../../recordAudience/AudienceRow';
 import { CheckProductsButton } from './CheckProducts';
 import { getSessionUserId } from '../../../infrastructure/storage/AuthTokenStore';
 import { ApprovalTrailChip } from '../../approval/ApprovalTrailChip';
+import { sharedCountsOf } from '../shared/plotRecordContext';
+import { SharedLine, SharedTag } from '../shared/SharedRecordParts';
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -82,6 +85,7 @@ export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; t
             {/* lane IT5 (Task 2b) - "औषधं तपासा (N)": only for a person who holds the confirm-records authority; opens the review sheet on this record. */}
             <CheckProductsButton logs={rec.logs} testId={testId} />
             {view.legacyPartial && <LegacyNote testId={`${testId}-legacy`} />}
+            {sharedCountsOf(rec.logs).map(plots => <div key={plots} className="mt-2"><SharedLine plots={plots} testId={`${testId}-shared`} /></div>)}
             <div className="mt-2 space-y-1.5" data-testid={`${testId}-parts`}>
                 {nothing && <p className="m-0 text-[14px] font-semibold text-stone-600" data-testid={`${testId}-nothing`}>{copy.nothingUnderstood}</p>}
                 {others.map(e => <AddedRow key={`${e.logId}:${e.id}`} entry={e} />)}
@@ -123,6 +127,7 @@ export const RecordingTimes: React.FC<{
                             className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-2 px-3 text-[14.5px] font-extrabold ${on ? 'border-emerald-700 bg-emerald-700 text-white' : isNew ? 'border-emerald-600 bg-emerald-50 text-stone-900' : 'border-stone-200 bg-white text-stone-900'}`}>
                             <span className={`h-2 w-2 rounded-full ${on ? 'bg-white' : r.view.confirmed ? 'bg-emerald-500' : 'bg-stone-400'}`} aria-hidden="true" />
                             {r.view.timeLabel || (r.view.typed ? <TypedTag /> : '—')}
+                            {sharedCountsOf(r.logs).map(plots => <SharedTag key={plots} plots={plots} />)}
                         </button>
                     );
                 })}

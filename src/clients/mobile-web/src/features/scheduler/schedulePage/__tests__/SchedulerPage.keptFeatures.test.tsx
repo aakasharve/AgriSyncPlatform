@@ -32,7 +32,9 @@ import { addDays } from '../scheduleDates';
 import { REF, SERVER_TEMPLATE, SPRAY_TEMPLATE, SPRAY_TEMPLATE_ID, TEMPLATE_ID, crop, log, plot, water, work } from './scheduleFixtures';
 
 const k = (day: number) => addDays(REF, day);
-const WEATHER = { weatherStamp: { tempC: 31, conditionText: 'Partly cloudy', iconCode: '02d', humidity: 60, windKph: 8, cloudCoverPct: 40, precipMm: 0 } } as unknown as Partial<DailyLog>;
+// G8 (plr-d10-s4p-5dec): a reading says when it was observed, and only a record's own day's reading is drawn.
+const weatherOn = (observed: string, tempC: number) => ({ weatherStamp: { timestampProvider: `${observed}T06:00:00Z`, tempC, conditionText: 'Partly cloudy', iconCode: '02d', humidity: 60, windKph: 8, cloudCoverPct: 40, precipMm: 0 } } as unknown as Partial<DailyLog>);
+const WEATHER = weatherOn(k(4), 31);
 const LOGS = [log(k(0), work()), log(k(0), water()), log(k(4), water(), WEATHER), log(k(7), work('gap_recorded'))];
 
 const ENGLISH = ['Schedule Maker', 'Build your master plan', 'Select Plot', 'Make new schedule', 'Select Schedule', 'Land Preparation', 'Drag activities',
@@ -359,5 +361,11 @@ describe('the day grid (दिवसवार तक्ता)', () => {
         noEnglish();
         fireEvent.click(within(screen.getByTestId(`grid-${k(8)}`)).getAllByRole('button')[0]);
         expect(text('day-sheet-title')).toContain('दिवस ९');
+    });
+
+    it('G8: a reading taken on another day is not drawn on the day\'s row', () => {
+        mount([crop()], [log(k(4), water(), weatherOn(k(6), 44))]);
+        fireEvent.click(screen.getByTestId('open-grid'));
+        expect(text(`grid-${k(4)}`)).not.toContain('44');
     });
 });

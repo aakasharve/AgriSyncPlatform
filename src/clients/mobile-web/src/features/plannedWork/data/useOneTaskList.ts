@@ -82,13 +82,19 @@ export function useOneTaskList({ farmId, userId, isDemoMode, knownPlotIds, demo 
                 // A task the store holds is changed through `update`, never made twice.
                 if (items.some(i => i.id === task.id)) return;
                 const plot = task.plotId && knownPlotIds.has(task.plotId) ? task.plotId : null;
-                const scope = plot ? 'Plot' as const : task.plotId === FARM_GLOBAL ? 'Farm' as const : 'Unspecified' as const;
+                // plr-d10-s4p-5dec (G11): a task on several plots is made on exactly those; if one of them is not this farm's,
+                // no place is claimed (never the whole farm).
+                const several = task.plotIds && task.plotIds.length > 1 ? task.plotIds : null;
+                const onAll = several?.every(id => knownPlotIds.has(id)) ? several : null;
+                const scope = onAll ? 'MultiPlot' as const
+                    : several ? 'Unspecified' as const
+                        : plot ? 'Plot' as const : task.plotId === FARM_GLOBAL ? 'Farm' as const : 'Unspecified' as const;
                 await PlannedWorkCommands.create({
                     plannedWorkId: task.id,
                     farmId,
                     title: task.title.trim().slice(0, 200),
                     scope,
-                    plotIds: plot ? [plot] : [],
+                    plotIds: onAll ?? (!several && plot ? [plot] : []),
                     plannedDate: day(task.dueDate),
                     sourceKind: 'Typed',
                     recordedOn: getDateKey(),

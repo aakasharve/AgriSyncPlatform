@@ -88,6 +88,8 @@ import { buildInHand, buildSeasonTotals, buildSpend, farmWideDayMoney, plotDayMo
 import { buildDayNotes } from './overview/notesModel';
 import { NotesList } from './overview/NotesList';
 import { buildDayCardCore, buildPlotDayCard, placeDayLogs, withNextHint } from './overview/plotDayModel';
+import { plotDayLabelOf } from './shared/plotRecordContext';
+import { useSubscriptionTemplates } from './shared/useSubscriptionTemplates';
 import { usePlotUnderstanding } from './overview/usePlotUnderstanding';
 import { ownNameOf } from '../../shared/utils/ownName';
 import { PlotDayCards } from './overview/PlotDayCards';
@@ -97,6 +99,7 @@ import { isLogInScope, plotRefsInScope, selectAll, toViewScope, type PlotRef, ty
 import { buildTodoList, isHeldByList, mergeTasks, newTodoTask, tickableIds, toggledTask, type NewTodo, type TodoItem } from './overview/todoModel';
 import { spokenTaskId } from '../plannedWork/data/plannedWorkIds';
 import { reminderTasksOf } from '../../core/domain/helpers/plannedTaskTags';
+import { taskOnRecordPlots } from '../../domain/logs/sharedRecord';
 import { TodoCount, TodoSection } from './overview/TodoSection';
 import { Num, SANS, SectionBlock, Tap } from './overview/ui';
 import { useMoneyLedger } from './overview/useMoneyLedger';
@@ -211,9 +214,10 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     }, [ledger, crops, scope, calMode, date, calView, moneyVisible]);
 
     const refs = useMemo(() => plotRefsInScope(crops, scope), [crops, scope]);
+    const templateOf = useSubscriptionTemplates(history); // D-205: a shared record's verdict is shown only against the schedule of its day
     const cards = useMemo(
-        () => refs.map(ref => buildPlotDayCard(ref, history, scope, dateKey, date, plotDayMoney(ledger, ref.plotId, dateKey, moneyVisible), language, whoDeps)),
-        [refs, history, scope, dateKey, date, ledger, moneyVisible, language, whoDeps],
+        () => refs.map(ref => buildPlotDayCard(ref, history, scope, dateKey, date, plotDayMoney(ledger, ref.plotId, dateKey, moneyVisible), language, whoDeps, templateOf)),
+        [refs, history, scope, dateKey, date, ledger, moneyVisible, language, whoDeps, templateOf],
     );
     // lane IT5 (Task 2) - the server's one "tell more" line per plot (words only; never a number), for today's cards that have
     // something told. Asked again when the day's records change.
@@ -262,7 +266,8 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
         const fromLogs = history.filter(l => l.date === dateKey && isLogInScope(l, scope))
             // Audit 29 Nov, lane L4a: an item tagged "said as done" / "not in his words" has no reminder, so it is not listed from the log either.
             // In-app test 30 Nov (item 2): nor an item whose words the list holds as a reminder of the same log (re-keyed by a correction).
-            .flatMap(l => reminderTasksOf(l.plannedTasks).filter(t => !isHeldByList(store, l.id, t, spokenTaskId(l.id, t.id))));
+            .flatMap(l => reminderTasksOf(l.plannedTasks).filter(t => !isHeldByList(store, l.id, t, spokenTaskId(l.id, t.id)))
+                .map(t => taskOnRecordPlots(l, t))); // plr-d10-s4p-5dec (G11): an item of a record over several plots stays with those plots
         return buildTodoList({ tasks: mergeTasks(store, fromLogs), storeIds: tickableIds(store), crops, scope, wholeFarm, todayKey, language });
     }, [tasks, history, dateKey, scope, crops, wholeFarm, todayKey, language]);
     const openTasks = useMemo(() => [...todoList.late, ...todoList.today, ...todoList.later].map(i => i.task), [todoList]);
@@ -462,7 +467,8 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
             {dayPlace && (
                 <PlotDayView
                     title={'farm' in dayPlace ? copy.wholeFarm : [dayPlace.ref.plotName, cropNameIn(dayPlace.ref.cropName, language)].filter(Boolean).join(' · ')}
-                    subtitle={'farm' in dayPlace ? undefined : seasonDayOf(dayPlace.ref, date, copy.seasonDay)}
+                    subtitle={'farm' in dayPlace ? undefined : plotDayLabelOf(placeRecs.flatMap(r => r.logs), dayPlace.ref.plotId, seasonDayOf(dayPlace.ref, date, copy.seasonDay), language)}
+                    shared={'farm' in dayPlace ? undefined : cards.find(c => c.ref.key === dayPlace.ref.key)?.shared}
                     dayLabel={dayLabel}
                     dateKey={dateKey}
                     isToday={isToday}

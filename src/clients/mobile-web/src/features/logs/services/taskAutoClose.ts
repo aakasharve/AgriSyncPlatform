@@ -17,7 +17,9 @@
  *   1. task.status is open ('pending' | 'in_progress' | 'suggested').
  *   2. Same plot: task.plotId is one of the saved log's
  *      context.selection[].selectedPlotIds (exact string match). Never
- *      cross-plot.
+ *      cross-plot. A task on several plots (task.plotIds) needs EVERY one of
+ *      them in the log: a close finishes it on all of them
+ *      (spec: plr-d10-s4p-5dec, G11).
  *   3. Due window: task.dueDate is set AND due-or-overdue (<= today) AND not
  *      staler than TASK_CLOSE_STALE_DAYS days before today. A task with no
  *      dueDate is NOT a candidate — too ambiguous.
@@ -129,7 +131,8 @@ export function findConfirmableTaskCloses(
     for (const task of openTasks) {
         if (seenTaskIds.has(task.id)) continue;
         if (!OPEN_STATUSES.has(task.status)) continue;
-        if (!loggedPlotIds.has(task.plotId)) continue;
+        const places = task.plotIds?.length ? task.plotIds : [task.plotId];
+        if (!places.every(id => loggedPlotIds.has(id))) continue;
         if (!task.dueDate) continue;
 
         const dueDateKey = normalizeDateKey(task.dueDate);

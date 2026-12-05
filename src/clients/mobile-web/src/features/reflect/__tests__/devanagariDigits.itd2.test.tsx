@@ -76,7 +76,8 @@ const CROPS = [crop('grape', 'द्राक्ष', 'Grapes', 'bg-purple-500',
 const history = [
     log({
         id: 'g1-me', plotIds: ['g1'], cropActivities: [{ id: 'a', title: 'छाटणी' }],
-        weatherSnapshot: { fetchedAt: '2026-10-25T04:00:00.000Z', lat: 0, lon: 0, provider: 'test', current: { tempC: 28.5, humidity: 60, windKph: 5, precipMm: 0, conditionText: 'ऊन', iconCode: 'sun' } } as never,
+        // plr-d10-s4p-5dec (G8): the card reads the record's weather stamp of its own day, never `weatherSnapshot`.
+        weatherStamp: { timestampProvider: '2026-10-25T04:00:00.000Z', provider: 'tomorrow.io', tempC: 28.5, humidity: 60, windKph: 5, precipMm: 0, conditionText: 'ऊन', iconCode: 'sun' } as never,
         labour: [{ id: 'l', count: 4, maleCount: 3, femaleCount: 2, wagePerPerson: 400, totalCost: 1600 }] as never,
         irrigation: [{ id: 'i', durationHours: 2, waterVolumeLitres: 600 }] as never,
         meta: { createdAtISO: '2026-10-25T03:40:00.000Z', createdByOperatorId: 'me' },

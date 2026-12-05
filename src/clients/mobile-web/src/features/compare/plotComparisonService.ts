@@ -36,6 +36,7 @@ import {
 } from '../scheduler/planning/ClientPlanEngine';
 
 import { getDateKey } from '../../core/domain/services/DateKeyService';
+import { isOnePlotsOwn, plotCostOf, type HeldSplit } from './plotRecordCost';
 
 // ============================================
 // MAIN COMPARISON GENERATOR
@@ -44,7 +45,9 @@ import { getDateKey } from '../../core/domain/services/DateKeyService';
 export function generatePlotComparison(
     plot: Plot,
     crop: CropProfile,
-    logs: DailyLog[]
+    logs: DailyLog[],
+    /** Where the splits of expenses spoken for several plots stand; with none, such money is on no plot. */
+    money: readonly HeldSplit[] = []
 ): PlotComparisonSummary {
 
     // 1. Get schedule template and instance
@@ -87,10 +90,8 @@ export function generatePlotComparison(
         sum + s.buckets.reduce((bs, b) => bs + b.extraCount, 0), 0
     );
 
-    // 7. Calculate actual cost (Safeguard optional financialSummary)
-    const actualCostSpent = plotLogs.reduce((sum, log) =>
-        sum + (log.financialSummary?.grandTotal || 0), 0
-    );
+    // 7. Calculate actual cost. D-205: a record over several plots adds only this plot's share of a split that stands.
+    const cost = plotCostOf(plotLogs, plot.id, money);
 
     // 8. Determine overall health
     const totalMatched = stages.reduce((sum, s) =>
@@ -117,7 +118,8 @@ export function generatePlotComparison(
         totalExecuted,
         totalMissed,
         totalExtra,
-        actualCostSpent
+        actualCostSpent: cost.spent,
+        ...(cost.sharedRecordsSplitPending > 0 && { sharedRecordsSplitPending: cost.sharedRecordsSplitPending })
     };
 }
 
@@ -255,7 +257,7 @@ function buildSprayBucket(
                     executedDay: calculateDayNumber(referenceDate, log.date),
                     quantity: input.quantity || input.carrierCount,
                     unit: input.unit || input.carrierType,
-                    cost: input.cost,
+                    cost: isOnePlotsOwn(log) ? input.cost : undefined,
                     isMatchedToPlan: false,
                     isExtra: false
                 });
@@ -317,7 +319,7 @@ export function buildFertigationBucket(
                     executedDay: calculateDayNumber(referenceDate, log.date),
                     quantity: input.quantity,
                     unit: input.unit,
-                    cost: input.cost,
+                    cost: isOnePlotsOwn(log) ? input.cost : undefined,
                     isMatchedToPlan: false,
                     isExtra: false
                 });

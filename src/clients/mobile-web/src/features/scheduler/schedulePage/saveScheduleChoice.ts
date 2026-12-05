@@ -21,6 +21,10 @@
  *     `fromSubscriptionId` is the मुख्य row's id, the new row keeps its place, and the pending row stands in for it meanwhile;
  *   - `saveScheduleAbandon` ("हे सोडा") lets ONE followed schedule go, named by its subscription id.
  * The phone never counts places or limits: the server refuses a 4th outside schedule (ScheduleLimitReached) and a repeated one.
+ *
+ * spec: plr-d10-s4p-5dec (G49 review 5 Dec; P4, P10) - a choice that never left the phone is sent when he chooses again and it can
+ * go (it is not "unchanged"), as a switch from the server's row it stands in for, if any. A day HE TYPED for it goes up with it,
+ * box touched again or not; a day nobody typed does not.
  */
 import { AbandonScheduleCommand, AdoptScheduleCommand, MigrateScheduleCommand } from '../../../application/usecases/sync/ScheduleChoiceCommands';
 import { systemClock } from '../../../core/domain/services/Clock';
@@ -32,7 +36,7 @@ import type { ScheduleSubscriptionRow } from '../../../infrastructure/storage/sc
 import { backgroundSyncWorker } from '../../../infrastructure/sync/BackgroundSyncWorker';
 import type { CropCycleDto } from '../../../infrastructure/api/AgriSyncClient';
 import { cropCycleIdForPlot, findSendablePendingPlot } from '../../sync/plots/pendingPlots';
-import { currentCycleByPlot, followedRows, mainRow } from './scheduleSubscriptions';
+import { currentCycleByPlot, followedRows, isNeverSent, mainRow } from './scheduleSubscriptions';
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NIL_GUID = '00000000-0000-4000-8000-000000000000';
@@ -90,6 +94,22 @@ export async function cropCycleIdForSchedule(
 
 const dayKey = (v: string | null | undefined): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
+/** The day 0 he typed for a choice that never left the phone, else null. */
+const heldTypedDay = (row: ScheduleSubscriptionRow | undefined): string | null =>
+    (row && isNeverSent(row) && row.dayZeroEntered ? row.referenceDate : null);
+
+/** Behind a choice that never left the phone: the never-sent rows it stood in for, and the server's row behind them all, if any. */
+function behindNeverSent(rows: readonly ScheduleSubscriptionRow[], held: ScheduleSubscriptionRow) {
+    const forgotten: string[] = [];
+    let next = rows.find(r => r.id === held.replacesId);
+    while (next && isNeverSent(next) && !forgotten.includes(next.id)) {
+        forgotten.push(next.id);
+        const earlier: string | undefined = next.replacesId;
+        next = rows.find(r => r.id === earlier);
+    }
+    return { forgotten, server: next?.state === 'Active' ? next : undefined };
+}
+
 export async function saveScheduleChoice(targets: readonly ScheduleChoiceTarget[]): Promise<SaveScheduleChoiceResult> {
     const result: SaveScheduleChoiceResult = { queued: [], notSent: [], unchanged: [], clientRequestIds: [], subscriptionIds: {}, missing: [] };
     const db = getDatabase();
@@ -112,8 +132,14 @@ export async function saveScheduleChoice(targets: readonly ScheduleChoiceTarget[
             }
             // The plot's मुख्य schedule: the one a switch replaces (L8b-3). Never counted here: the server said which it is.
             const held = target.add === true ? undefined : named ?? mainRow(plotRows, currentCycle);
+            const where = GUID_RE.test(target.plotId) && GUID_RE.test(target.templateId)
+                ? await cropCycleIdForSchedule(db, target.plotId)
+                : null;
+            const sendable = where !== null && GUID_RE.test(where.farmId) && GUID_RE.test(where.cropCycleId);
+            // The held choice never left the phone and now can: whatever he chooses, it is to be SENT (G49).
+            const waiting = sendable && held && isNeverSent(held) ? held : undefined;
             // Already this exact choice (same schedule; the same day 0, or none named): nothing to say to the server.
-            if (held && held.templateId === target.templateId && (referenceDate === null || referenceDate === held.referenceDate)) {
+            if (!waiting && held && held.templateId === target.templateId && (referenceDate === null || referenceDate === held.referenceDate)) {
                 result.unchanged.push(target.plotId);
                 continue;
             }
@@ -123,14 +149,24 @@ export async function saveScheduleChoice(targets: readonly ScheduleChoiceTarget[
                 continue;
             }
 
-            const where = GUID_RE.test(target.plotId) && GUID_RE.test(target.templateId)
-                ? await cropCycleIdForSchedule(db, target.plotId)
-                : null;
-            const id = idGenerator.generate();
+            // A held choice being sent keeps its id (the server never heard of it); `from` is then the server's row behind it.
+            const behind = waiting ? behindNeverSent(plotRows, waiting) : undefined;
+            const from = behind ? behind.server : held;
+            const migrates = target.add !== true && !!from && !!where && from.cropCycleId === where.cropCycleId;
+            const id = waiting?.id ?? idGenerator.generate();
             // The day is the plot's, not the schedule's: a switch keeps the plot's day 0 when it names none (the server does the same), and an
             // addition starts from the same day 0 as the schedule the plot already follows (sent with it, so both phones agree).
-            const day0 = referenceDate ?? (target.add === true ? mainRow(plotRows, currentCycle) : held)?.referenceDate ?? null;
-            const sendable = where !== null && GUID_RE.test(where.farmId) && GUID_RE.test(where.cropCycleId);
+            const source = target.add === true ? mainRow(plotRows, currentCycle) : held;
+            const sourceDay = source && (!isNeverSent(source) || source.dayZeroEntered) ? source.referenceDate : null;
+            // The day this request names: the one he names now, else the one he typed for the choice that is still on the phone.
+            const named0 = referenceDate ?? heldTypedDay(held);
+            // The row's day: for a held choice now sent, exactly what the server will count from.
+            const day0 = target.add === true ? referenceDate ?? sourceDay
+                : waiting ? named0 ?? (migrates ? from?.referenceDate ?? null : null)
+                    : referenceDate ?? held?.referenceDate ?? null;
+            const typed = target.carryOver !== true && (referenceDate !== null || heldTypedDay(source) !== null);
+            const sentDay = target.add === true ? day0 : named0;
+            const replacesId = waiting ? from?.id : held?.id;
             const row: ScheduleSubscriptionRow = {
                 id,
                 farmId: where?.farmId ?? SessionStore.getCurrentFarmId() ?? '',
@@ -143,13 +179,14 @@ export async function saveScheduleChoice(targets: readonly ScheduleChoiceTarget[
                 pending: true,
                 // A switch stands in for the row it replaces (its place, its mark) while the server has not answered; an addition has none.
                 ...(held ? {
-                    replacesId: held.id,
+                    ...(replacesId ? { replacesId } : {}),
                     ...(typeof held.slot === 'number' ? { slot: held.slot } : {}),
                     ...(held.origin ? { origin: held.origin } : {}),
                     ...(held.isMain === true ? { isMain: true as const } : {}),
                 } : {}),
                 // SCH-OWN-b: HIS OWN schedule sits in his own place (0) and says so, whatever it replaces.
                 ...(target.own === true ? { origin: 'Own' as const, slot: 0 } : {}),
+                ...(where === null && typed && day0 ? { dayZeroEntered: true as const } : {}),
             };
 
             // The mutation first, the local row second: if the app stops in between, the choice is not shown as saved
@@ -160,11 +197,11 @@ export async function saveScheduleChoice(targets: readonly ScheduleChoiceTarget[
                     plotId: target.plotId,
                     cropCycleId: where.cropCycleId,
                     actorUserId,
-                    ...((target.add === true ? day0 : referenceDate) ? { referenceDate: (target.add === true ? day0 : referenceDate) as string } : {}),
+                    ...(sentDay ? { referenceDate: sentDay } : {}),
                     decidedAtUtc: nowIso,
                 };
-                if (target.add !== true && held && held.cropCycleId === where.cropCycleId) {
-                    result.clientRequestIds.push(await MigrateScheduleCommand.enqueue({ ...common, newScheduleTemplateId: target.templateId, reason: 'Other', newSubscriptionId: id, fromSubscriptionId: held.id }));
+                if (migrates && from) {
+                    result.clientRequestIds.push(await MigrateScheduleCommand.enqueue({ ...common, newScheduleTemplateId: target.templateId, reason: 'Other', newSubscriptionId: id, fromSubscriptionId: from.id }));
                 } else {
                     result.clientRequestIds.push(await AdoptScheduleCommand.enqueue({
                         ...common,
@@ -178,6 +215,7 @@ export async function saveScheduleChoice(targets: readonly ScheduleChoiceTarget[
             // B001: the row it would replace is NOT touched. The change lives on the pending row only (it ranks first while its request
             // waits); if the server refuses the switch, dropping the pending row is all it takes to show the server's choice again.
             await db.scheduleSubscriptions.put(row);
+            if (behind?.forgotten.length) await db.scheduleSubscriptions.bulkDelete(behind.forgotten);
             result.subscriptionIds[target.plotId] = id;
             (sendable ? result.queued : result.notSent).push(target.plotId);
         } catch (error) {

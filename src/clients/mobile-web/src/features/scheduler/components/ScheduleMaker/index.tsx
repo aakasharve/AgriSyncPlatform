@@ -33,6 +33,7 @@ import { DAY_ZERO_LABEL, OWNER_LABEL, SC } from '../../schedulePage/scheduleCopy
 import { scheduleNameMr } from '../../schedulePage/scheduleNames';
 import { daysBetween, shownScheduleDay, toDayKey } from '../../schedulePage/scheduleDates';
 import { resolvePlotSchedule, type EditorChoice } from '../../schedulePage/resolveSchedule';
+import { useEditorDayZero } from '../../schedulePage/editorDayZero';
 import type { ScheduleChoice } from '../../schedulePage/scheduleSubscriptions';
 import { shiftDaysUpTo } from '../../schedulePage/scheduleModel';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
@@ -76,13 +77,17 @@ const ScheduleMaker: React.FC<ScheduleMakerProps> = ({ crops, initialCropId, ini
     const current = useMemo(() => (crop && plot ? resolvePlotSchedule(crop, plot, todayKey, choices?.get(plot.id))?.template.id ?? null : null), [crop, plot, todayKey, choices]);
     const options = useMemo(() => (crop ? schedulesFor(crop, current) : []), [crop, current]);
     const [templateId, setTemplateId] = useState(() => startingPoint(crop, plotId, todayKey, options, choices?.get(plotId)).templateId);
-    const [startDate, setStartDate] = useState(() => startingPoint(crop, plotId, todayKey, options, choices?.get(plotId)).startDate);
+    // G49 (doctrine P4): the date box is PRE-FILLED, with the day the SERVER will count from ('' where the phone cannot know it); a plot of
+    // this phone only keeps its own stored day. Only a day he enters here (`enteredDate`) is his statement.
+    const serverDay = useEditorDayZero(plot?.id ?? '');
+    const [enteredDate, setEnteredDate] = useState<string | null>(null);
+    const prefill = serverDay ?? startingPoint(crop, plotId, todayKey, options, choices?.get(plotId)).startDate;
+    const startDate = enteredDate ?? prefill;
 
     // Another plot (or crop) picked: start from what THAT plot follows now.
     useEffect(() => {
-        const s = startingPoint(crop, plotId, todayKey, options, choices?.get(plotId));
-        setTemplateId(s.templateId);
-        setStartDate(s.startDate);
+        setTemplateId(startingPoint(crop, plotId, todayKey, options, choices?.get(plotId)).templateId);
+        setEnteredDate(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cropId, plotId]);
 
@@ -102,7 +107,8 @@ const ScheduleMaker: React.FC<ScheduleMakerProps> = ({ crops, initialCropId, ini
     const todayDay = dayKey ? daysBetween(dayKey, todayKey) - shiftDaysUpTo(plot?.scheduleShifts, todayKey) : null;
     // B013: the editor's pick is for THIS plot only; the line is shown only when the pick would change this plot.
     const onlyThisPlot = !!crop && crop.plots.length > 1 && !!templateId && templateId !== current;
-    const canSave = !!crop && !!plot && !!chosen && !!dayKey;
+    // An empty box he never touched is a day the phone does not know: he may still save (none is sent). A day he cleared waits for one.
+    const canSave = !!crop && !!plot && !!chosen && (!!dayKey || (enteredDate === null && prefill === ''));
 
     return (
         <div className="space-y-4" style={{ fontFamily: SANS }} data-testid="schedule-editor">
@@ -165,7 +171,7 @@ const ScheduleMaker: React.FC<ScheduleMakerProps> = ({ crops, initialCropId, ini
                     <SectionHead title={`${DAY_ZERO_LABEL[chosen.referenceType] ?? DAY_ZERO_LABEL.PLANTING} (${SC.edDayZero})`} />
                     <label className="mt-2 flex min-h-[52px] items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-stone-300">
                         <CalendarDays size={20} className="shrink-0 text-stone-500" aria-hidden="true" />
-                        <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} data-testid="editor-date"
+                        <input type="date" value={startDate} onChange={e => setEnteredDate(e.target.value)} data-testid="editor-date"
                             aria-label={DAY_ZERO_LABEL[chosen.referenceType] ?? DAY_ZERO_LABEL.PLANTING}
                             className="min-w-0 flex-1 bg-transparent text-[17px] font-bold text-stone-900 outline-none" />
                     </label>
@@ -177,7 +183,7 @@ const ScheduleMaker: React.FC<ScheduleMakerProps> = ({ crops, initialCropId, ini
                 </GlassCard>
             )}
 
-            <BigButton onClick={() => canSave && onSave({ cropId, plotId, templateId, startDate: dayKey! })} disabled={!canSave} testId="editor-save">{SC.edSave}</BigButton>
+            <BigButton onClick={() => canSave && onSave({ cropId, plotId, templateId, startDate: dayKey ?? '', ...(enteredDate !== null && dayKey ? { startDateEntered: true } : {}) })} disabled={!canSave} testId="editor-save">{SC.edSave}</BigButton>
         </div>
     );
 };

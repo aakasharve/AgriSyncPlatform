@@ -28,6 +28,9 @@ import { dayDateLabel, shownScheduleDay } from './scheduleDates';
 import { SC, mrNum } from './scheduleCopy';
 import { PART_LABEL, PARTS, extrasOn, partsDone, type ScheduleDay } from './scheduleModel';
 import { ItemLine, PartIcon, StatusChip } from './scheduleUi';
+// spec: plr-d10-s4p-5dec (D-205, A6) - a typed entry that is ONE record over several plots says so.
+import { sharedCountsOf } from '../../reflect/shared/plotRecordContext';
+import { SharedTag } from '../../reflect/shared/SharedRecordParts';
 
 /**
  * A local recording as the voice diary's player reads it, with the SAME cloud-save rule the voice diary uses
@@ -104,6 +107,7 @@ export const ScheduleDaySheet: React.FC<{ day: ScheduleDay; stageName: string | 
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <span className="text-[15px] font-extrabold text-stone-800">{formatFarmerTime(log.meta?.createdAtISO, '')}</span>
                                                 <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[13px] font-extrabold text-amber-900" data-testid="typed-tag">{SC.typed}</span>
+                                                {sharedCountsOf([log]).map(plots => <SharedTag key={plots} plots={plots} />)}
                                             </div>
                                             <div className="mt-1.5 flex flex-wrap gap-1.5">
                                                 {parts.length === 0

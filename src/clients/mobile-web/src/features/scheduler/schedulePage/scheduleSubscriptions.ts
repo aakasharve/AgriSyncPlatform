@@ -70,6 +70,9 @@ export function rowFromDto(dto: ScheduleSubscriptionDto | null | undefined): Sch
     };
 }
 
+/** A choice that never left this phone: it had no crop season to be sent against. */
+export const isNeverSent = (row: ScheduleSubscriptionRow): boolean => row.pending === true && row.cropCycleId === '';
+
 /** The row a plot follows: this phone's unanswered choice first (his newest intent), else the newest Active row. */
 export function bestActive(rows: readonly ScheduleSubscriptionRow[], currentCycleId?: string | null): ScheduleSubscriptionRow | undefined {
     return rows

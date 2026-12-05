@@ -17,8 +17,9 @@
 import type { CropProfile, DailyLog, PlannedTask } from '../../../types';
 import { getDateKey } from '../../../core/domain/services/DateKeyService';
 import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
+import { sharedPlotCountOf } from '../../../domain/logs/sharedRecord';
 import { offsetOf } from './reflectDates';
-import { isLogInScope, type ViewScope } from './reflectSelection';
+import { isLogInScope, isSelectionInScope, type ViewScope } from './reflectSelection';
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
 const OPEN_PLACE_COLOR = 'bg-amber-600';
@@ -90,7 +91,8 @@ export function buildCalendarDay({ date, history, crops, scope, dueTasks, today 
     const chips: CalendarChip[] = [];
     const cropIdsWorked = new Set<string>();
     for (const l of shown) {
-        const sel = l.context.selection[0];
+        // D-205: a record over two crops is drawn as the crop in view (its first one when both are).
+        const sel = l.context.selection.find(part => isSelectionInScope(part, scope)) ?? l.context.selection[0];
         const c = crops.find(x => x.id === sel?.cropId);
         if (!c) continue;
         if (isOpenPlaceLog(l)) {
@@ -106,14 +108,15 @@ export function buildCalendarDay({ date, history, crops, scope, dueTasks, today 
         }
         chips.push({
             logId: l.id,
-            plotCount: named.size,
+            // D-205 (A6): the server's count stands where this person was sent only some of the record's plots.
+            plotCount: Math.max(named.size, sharedPlotCountOf(l) ?? 0),
             color: c.color,
             // the plot's name as it is NOW (a renamed plot reads its new name); the name stored on the record otherwise
             plotLabel: plotIndex >= 0 ? c.plots[plotIndex].name : (sel.selectedPlotNames?.[0] || c.name),
             plotIndex: plotIndex >= 0 ? plotIndex : undefined,
             activity: activityNameOf(l),
         });
-        if (l.disturbance?.scope !== 'FULL_DAY') cropIdsWorked.add(c.id);
+        if (l.disturbance?.scope !== 'FULL_DAY') for (const part of l.context.selection) if (isSelectionInScope(part, scope)) cropIdsWorked.add(part.cropId);
     }
 
     const due = dueTasks.filter(t => t.dueDate?.slice(0, 10) === key).map(t => ({ id: t.id, title: t.title }));
