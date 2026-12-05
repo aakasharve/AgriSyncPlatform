@@ -16,6 +16,7 @@ import { getDatabase, type MutationQueueItem } from '../../infrastructure/storag
 import { readAccessScopes, scopeForFarm } from '../../infrastructure/storage/accessScopeStore';
 import { mutationQueue } from '../../infrastructure/sync/MutationQueue';
 import { SyncMutationName } from '../../infrastructure/sync/SyncMutationCatalog';
+import { outboxRowsOfTypes } from '../../infrastructure/sync/outboxLiveRead';
 import { idGenerator } from '../../core/domain/services/IdGenerator';
 import { backgroundSyncWorker } from '../../infrastructure/sync/BackgroundSyncWorker';
 import { WaitingLine } from '../profile/farmSetup/FarmSetupLines';
@@ -33,7 +34,7 @@ interface SwitchState { serverOn: boolean; waiting: MutationQueueItem | null }
 async function readSwitch(farmId: string): Promise<SwitchState> {
     const db = getDatabase();
     const serverOn = scopeForFarm(await readAccessScopes(db), farmId)?.reviewerMayApproveOwnBill === true;
-    const rows = (await db.mutationQueue.where('mutationType').equals(SyncMutationName.FarmOwnBillApprovalSet).toArray())
+    const rows = (await outboxRowsOfTypes(db, [SyncMutationName.FarmOwnBillApprovalSet]))
         .filter(r => OPEN.has(r.status) && (r.payload as { farmId?: unknown } | null)?.farmId === farmId)
         .sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
     return { serverOn, waiting: rows.pop() ?? null };

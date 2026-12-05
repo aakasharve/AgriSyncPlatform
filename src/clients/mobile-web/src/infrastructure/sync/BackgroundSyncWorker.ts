@@ -4,7 +4,8 @@ import { agriSyncClient, type SyncMutationType } from '../api/AgriSyncClient';
 import { getAuthSession } from '../storage/AuthTokenStore';
 import { reconcileSyncPull } from '../../features/sync/pull/SyncPullReconciler';
 import { runInputLibraryStep } from '../../features/sync/pull/reconcilers/inputLibraryDownload';
-import { isLogsRebuildDue, REFUSAL_RESTORES_SERVER_VERSION, requestLogsRebuild } from '../../features/sync/pull/logsRebuildMarker';
+import { recordIdsOf, REFUSAL_RESTORES_SERVER_VERSION, requestLogsRebuild } from '../../features/sync/pull/logsRebuildMarker';
+import { isReReadDue } from '../../features/sync/pull/internal/pendingMutations';
 import { getDatabase } from '../storage/DexieDatabase';
 import { readHeldFarmIds } from '../storage/accessScopeStore';
 import { AiJobWorker } from './AiJobWorker';
@@ -35,12 +36,20 @@ import { resetFailedUploadsToPending } from './UploadQueueRetry';
 import { takeMovedMoney } from '../../features/finance/movedMoney';
 import { clearMoneyNotFollowedFor, takeEditMoney } from '../../features/finance/editMoney';
 import { prepareRecordMoney } from './recordMoneyOrder';
+import { CHANGE_NOT_TAKEN_CODE, CHANGE_NOT_TAKEN_REASON, changeNotTaken } from './decisionRests';
 import type { QueueRowWithFacts } from './queueRowFacts';
 import { lineAmountNow } from '../../features/finance/recordMoneyNow';
 import { restoreRefusedAudienceChoice } from '../../features/recordAudience/refusedAudience';
 import { settleBillVersions } from '../../features/finance/billVersionsMarker';
 import { noteServerRepeatFlag } from '../../features/finance/questions/questionMarks';
 import { settleScheduleSubscriptions } from '../../features/scheduler/schedulePage/scheduleSubscriptionsMarker';
+
+/** Ask the server for the record of a refused or unsent change again (the pull of the same cycle brings it). */
+async function askServerVersionAgain(payload: unknown): Promise<void> {
+    await requestLogsRebuild(getDatabase(), recordIdsOf(payload)).catch((error: unknown) => {
+        console.error('BackgroundSyncWorker: could not ask for the server version again', error);
+    });
+}
 
 /** A record's first money that reached the server is in step only when it went at its line's current amount. */
 async function clearWhenInStep(moneySource: string, payload: unknown): Promise<void> {
@@ -155,7 +164,8 @@ export class BackgroundSyncWorker {
             .first();
 
         if (failedItem?.id && failedItem.status === 'FAILED') {
-            await db.mutationQueue.update(failedItem.id, {
+            const id = await mutationQueue.placeForSendingAgain(failedItem);
+            await db.mutationQueue.update(id, {
                 status: 'PENDING',
                 updatedAt: systemClock.nowISO(),
             });
@@ -163,7 +173,7 @@ export class BackgroundSyncWorker {
             // row is flipped to PENDING, `triggerNow()` runs, `getPending`
             // silently skips it for up to a minute, and the button reads as
             // broken.
-            await mutationQueue.clearBackoff(failedItem.id);
+            await mutationQueue.clearBackoff(id);
             await this.triggerNow();
         }
     }
@@ -356,7 +366,10 @@ export class BackgroundSyncWorker {
             // PENDING. REJECTED_USER_REVIEW and REJECTED_DROPPED are durable
             // and stay put across cycles per T-IGH-04-CONFLICT-STATUS-DURABILITY.
             await mutationQueue.markFailedAsPending();
-            await this.pushPendingMutations();
+            // register G60 (B005, B006) - one record's changes and confirmations go one at a time: the next goes as
+            // soon as the one before it is answered. Ends: every pass that asks for another took rows out of PENDING.
+            let more = true;
+            while (more) more = await this.pushPendingMutations();
             await this.pullLatestDeltas();
             await AiJobWorker.run();
             notifySync({ type: 'SYNC_DONE' });
@@ -369,22 +382,31 @@ export class BackgroundSyncWorker {
         }
     }
 
-    private async pushPendingMutations(): Promise<void> {
-        const pending = await mutationQueue.getPending(50);
+    /** One push. Answers whether another should follow now: rows were held only for an earlier one of their record. */
+    private async pushPendingMutations(): Promise<boolean> {
+        const pending = await mutationQueue.getPending(Number.MAX_SAFE_INTEGER); // the batch is cut below, after the waiting rows
         if (pending.length === 0) {
-            return;
+            return false;
         }
 
         // spec: plr-d10 (lane OF-M fix pass 1, call C) — a record's first money goes at its line's current amount (or is
         // set aside, with a trail, when the line was removed), and a queued edit waits while that money is on its way.
-        const pendingWithId = await prepareRecordMoney(pending.filter(item => item.id !== undefined));
+        const { rows: pendingWithId, heldInOrder } = await prepareRecordMoney(pending.filter(item => item.id !== undefined));
         if (pendingWithId.length === 0) {
-            return;
+            return false;
         }
 
         const supportedMutations: Array<{ id: number; clientRequestId: string; clientCommandId?: string; mutationType: SyncMutationType; payload: unknown; moneySource?: string }> = [];
         const selectedKeys = new Set(pendingWithId.map(item => item.clientRequestId));
         for (const mutation of pendingWithId) {
+            // register G60 (B005) - a confirmation made on a change the server did not take is not sent: kept here, said.
+            if (await changeNotTaken(mutation as QueueRowWithFacts)) {
+                await mutationQueue.markRejectedUserReview(mutation.id as number, CHANGE_NOT_TAKEN_REASON, CHANGE_NOT_TAKEN_CODE);
+                notifySync({ type: 'MUTATION_REJECTED', mutationId: mutation.clientRequestId, reason: CHANGE_NOT_TAKEN_REASON });
+                await askServerVersionAgain(mutation.payload);
+                continue;
+            }
+
             // spec: plr-d10 lane SCH-OWN-b fix round 1 (P003) - a `schedule.edit` queued behind its create / copy is never judged or charged before that parent's
             // fate is known. Parent parked for good (or stuck at the cap): the edit is parked now, with the PARENT'S code (the same words), and never sent.
             // Parent still on its way but NOT in this batch (backing off, failed below the cap): the edit waits, uncharged. Parent in this batch: sent with it.
@@ -439,7 +461,7 @@ export class BackgroundSyncWorker {
         }
 
         if (supportedMutations.length === 0) {
-            return;
+            return heldInOrder > 0;
         }
 
         for (const mutation of supportedMutations) {
@@ -634,9 +656,7 @@ export class BackgroundSyncWorker {
                     // ask for it again, so the pull at the end of this cycle puts the entry back (the refused row no
                     // longer holds it, `pendingMutations.ts`); the बदला screen says why (`refusedRevision.ts`).
                     if (REFUSAL_RESTORES_SERVER_VERSION.has(mutation.mutationType)) {
-                        await requestLogsRebuild(getDatabase()).catch((error: unknown) => {
-                            console.error('BackgroundSyncWorker: could not ask for the server version again', error);
-                        });
+                        await askServerVersionAgain(mutation.payload);
                     }
                     // lane PRV fix pass 3 (item 6) — a refused choice of who sees a record leaves the lock chip at once,
                     // even when another change of his to that record is still queued (the pull would not re-merge it).
@@ -687,13 +707,15 @@ export class BackgroundSyncWorker {
             for (const mutation of supportedMutations) {
                 await mutationQueue.markFailed(mutation.id as number, message, kind);
             }
+            return false;
         }
+        return heldInOrder > 0;
     }
 
     private async pullLatestDeltas(): Promise<void> {
         // Lane F1 (review N9): ONE full re-pull after this version is installed, so every log pulled before it is
         // rebuilt truthfully (logsRebuildMarker.ts). Until the marker is written, the pull starts from the beginning.
-        const rebuildLogs = await isLogsRebuildDue(getDatabase());
+        const rebuildLogs = await isReReadDue(getDatabase());
         const sinceCursor = rebuildLogs ? '0' : (await mutationQueue.getCursor() ?? '0');
         // lane MU-3 fix 1 (F9) — name the farms this phone holds, so the server answers each one explicitly.
         const payload = await agriSyncClient.pullSyncChanges(sinceCursor, await readHeldFarmIds(getDatabase()));

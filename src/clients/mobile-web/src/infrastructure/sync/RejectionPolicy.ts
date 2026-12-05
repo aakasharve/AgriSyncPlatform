@@ -207,6 +207,9 @@ const PERMANENT_REJECTION_CODES: readonly string[] = [
     // same bytes get the same answer: parked with their words (ConflictResolutionService.hintFor), never re-sent.
     'SplitAlreadyStands',
     'SplitPlotNotInRecord',
+    // register G60 (D-204) - a third: the plot of the entry's record is not answered yet. Parked with its words; after he
+    // has told the plot he splits again from the money screen (nothing is re-sent by itself).
+    'SplitPlotNotDecided',
     // The same lane, second review (finding 11) - an amount the server will not take, and an expense it does not hold.
     // "Not found" is final ONLY once the expense is not on its way from this phone: while it is, the correction / split /
     // approval waits for it, uncharged (MutationDependency.resolveExpenseDependency, asked first by the worker).

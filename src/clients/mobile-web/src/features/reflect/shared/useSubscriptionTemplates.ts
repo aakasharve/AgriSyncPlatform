@@ -12,7 +12,7 @@ import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { TemplateOfSubscription } from './plotRecordContext';
 
 export function useSubscriptionTemplates(history: readonly DailyLog[]): TemplateOfSubscription {
-    const wanted = history.some(log => log.plotEntries?.some(row => (row.scheduleChecks?.length ?? 0) > 0));
+    const wanted = history.some(log => log.plotEntries?.some(row => ((row.scheduleChecks ?? row.scheduleChecksWithheld)?.length ?? 0) > 0));
     const [byId, setById] = useState<ReadonlyMap<string, string>>(() => new Map());
 
     useEffect(() => {

@@ -12,7 +12,7 @@ import type { MoneyQuestions } from './MoneyQuestions';
 import { QuestionSheet } from './QuestionSheet';
 import { SplitSummary, contextLine } from './SplitSummary';
 import { QUESTION_WORDS, amountIn, plotNameIn } from './questionWords';
-import { confirmSplit, fillCustom, isRefusal, maySplit, proposeSplit, splitEqually, type SharedExpense } from './sharedExpense';
+import { canSplit, confirmSplit, fillCustom, isRefusal, proposeSplit, splitEqually, type SharedExpense } from './sharedExpense';
 
 type Mode = 'equal' | 'custom';
 
@@ -32,8 +32,9 @@ export const SplitSheet: React.FC<{ expense: SharedExpense; q: MoneyQuestions; o
     const equal = splitEqually(expense.amount, ids);
     const fill = fillCustom(expense.amount, ids, typed);
     const shares = mode === 'equal' ? equal : mode === 'custom' ? fill.shares : null;
-    const open = maySplit(expense.state);
-    const refusedNote = isRefusal(expense.refusalCode, 'SplitPlotNotInRecord') ? w.stateNote.refusedPlot : w.stateNote.refused;
+    const open = canSplit(expense);
+    const refusedNote = isRefusal(expense.refusalCode, 'SplitPlotNotDecided') ? w.stateNote.refusedUndecided
+        : isRefusal(expense.refusalCode, 'SplitPlotNotInRecord') ? w.stateNote.refusedPlot : w.stateNote.refused;
     const whole = amountIn(expense.amount, lang);
     const touched = Object.values(typed).some(v => v.trim() !== '');
 

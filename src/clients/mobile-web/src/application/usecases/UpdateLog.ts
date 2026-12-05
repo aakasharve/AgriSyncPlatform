@@ -17,7 +17,9 @@ import { ReviseLogContentCommand } from './sync/ReviseLogContentCommand';
 import { CorrectLabourAssignmentCommand, type CorrectLabourAssignmentPayload } from './sync/CorrectLabourAssignmentCommand';
 import { canQueueLabourCountOffline } from '../../features/logs/components/correction/correctionCapabilities';
 import { keepRecordOpen } from '../../domain/logs/openPlace';
-import { forgetFactsOfTheOldDayOrPlots } from './movedRecordFacts';
+import { forgetFactsOfTheOldDayOrPlots, forgetVerdictsOfChangedWork } from './movedRecordFacts';
+import { stableJson } from './stableJson';
+import { beforeEditOf } from './editSnapshot';
 // import { AuditLogRepository } from '../../infrastructure/storage/AuditLogRepository'; // Deprecated Fix-07
 
 interface UpdateLogRequest {
@@ -287,33 +289,6 @@ const UNSENT_CONTENT_KEYS = [
 const CORRECTABLE_LABOUR_FIELDS: ReadonlySet<string> =
     new Set(['count', 'maleCount', 'femaleCount', 'durationHours']);
 
-/**
- * JSON with object keys in a fixed order, so "did this change?" answers the
- * question a farmer would ask rather than the one the form's key order asks.
- *
- * `finalLog` is `{...existingLog, ...updatedData}` and `updatedData` comes from
- * a form that REBUILDS its objects, so a plain `JSON.stringify` comparison
- * reports a difference whenever the rebuild happened to enumerate keys in
- * another order. That would raise the caveat over an edit that changed nothing
- * there — true-but-useless words on the correction path (`P9`). Array order is
- * preserved untouched: for these lists the order IS part of the record.
- */
-function stableJson(value: unknown): string {
-    if (value === undefined) {
-        return 'null';
-    }
-    if (value === null || typeof value !== 'object') {
-        return JSON.stringify(value);
-    }
-    if (Array.isArray(value)) {
-        return `[${value.map(stableJson).join(',')}]`;
-    }
-    const entries = Object.entries(value as Record<string, unknown>)
-        .filter(([, entryValue]) => entryValue !== undefined)
-        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-    return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${stableJson(entryValue)}`).join(',')}}`;
-}
-
 /** An engagement with the four correctable fields removed. */
 function beyondCorrection(event: LabourEvent): string {
     return stableJson(Object.fromEntries(
@@ -492,7 +467,8 @@ async function queueContentRevision(
         amountsWithheld: existingLog.amountsWithheld === true,
         // lane MU-3 fix 2 (N4) — and whether it came without the record's words: their absence is not a deletion either.
         wordsWithheld: existingLog.wordsWithheldForMoney === true,
-    }, { changesMoney: changesPricedLine(existingLog, finalLog) });
+        // register G60 (F5) - kept on this phone beside the edit: what it changed, as it was, if he discards it.
+    }, { changesMoney: changesPricedLine(existingLog, finalLog), beforeEdit: beforeEditOf(existingLog, finalLog) });
     return true;
 }
 
@@ -595,6 +571,7 @@ export const updateLog = async (
         // D-204: a change of a record whose place is not decided leaves it not decided (`keepRecordOpen`; any other record as is).
         const finalLog: DailyLog = { ...existingLog, ...keepRecordOpen(existingLog, request.updatedData) };
         forgetFactsOfTheOldDayOrPlots(existingLog, finalLog); // plr-d10-s4p-5dec (G8, D-205)
+        forgetVerdictsOfChangedWork(existingLog, finalLog); // register G62
 
         // 3. Handle Verification Invariance
         if (existingLog.verification?.status === LogVerificationStatus.APPROVED ||

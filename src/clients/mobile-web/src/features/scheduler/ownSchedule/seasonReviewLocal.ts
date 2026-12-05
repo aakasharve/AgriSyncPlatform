@@ -11,6 +11,7 @@ import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
+import { outboxRowsOfTypes } from '../../../infrastructure/sync/outboxLiveRead';
 import type { LocalPlannedWork } from '../../plannedWork/data/plannedWorkStore';
 import { getLocalOwnSchedule } from './ownScheduleLocal';
 import { buildSeasonReview, originNameOf, previousSeasonWithWork, type CarryRow, type SeasonReviewModel } from './seasonReviewModel';
@@ -44,7 +45,7 @@ export async function readSeasonReview(
                 && (r as CarryRow).fromCropCycleId === from && (r as CarryRow).cropCycleId === currentCycleId);
         if (rows.length > 0) return { kind: 'answered', fromCropCycleId: from, rows };
 
-        const queued = (await db.mutationQueue.where('mutationType').equals(SyncMutationName.OwnscheduleCarryForward).toArray())
+        const queued = (await outboxRowsOfTypes(db, [SyncMutationName.OwnscheduleCarryForward]))
             .some(q => WAITING.has(q.status) && (q.payload as { fromCropCycleId?: unknown; toCropCycleId?: unknown } | null)?.fromCropCycleId === from
                 && (q.payload as { toCropCycleId?: unknown } | null)?.toCropCycleId === currentCycleId);
         if (queued) return { kind: 'queued', fromCropCycleId: from };

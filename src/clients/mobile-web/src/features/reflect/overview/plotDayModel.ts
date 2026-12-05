@@ -29,7 +29,7 @@
  */
 import type { CropPhase, DailyLog } from '../../../types';
 import { sharedPlotCountOf, plotEntryOf } from '../../../domain/logs/sharedRecord';
-import { NO_TEMPLATES, plotDayLabelOf, plotRowContext, type PlotRowContext, type TemplateOfSubscription } from '../shared/plotRecordContext';
+import { NO_EDIT_ON_ITS_WAY, NO_TEMPLATES, plotDayLabelOf, plotRowContext, type EditOnItsWay, type PlotRowContext, type TemplateOfSubscription } from '../shared/plotRecordContext';
 import { plotCardWeather, type CardWeather } from './weatherWords';
 import { entryText } from '../../logs/components/voiceResult/partNames';
 import { digitsFor } from '../../../shared/utils/marathiDigits';
@@ -76,6 +76,8 @@ export interface SharedBlock {
 export interface CardPlace {
     plotId?: string;
     templateOf: TemplateOfSubscription;
+    /** Which records' changes are still waiting to be sent (register G62, B007); absent = none. */
+    editOnItsWay?: EditOnItsWay;
 }
 
 /** What a card (a plot's, or the whole farm's) says for the day. */
@@ -208,7 +210,9 @@ export function dayChipsOf(logs: readonly DailyLog[], language?: string | null):
 }
 
 function sharedBlockOf(log: DailyLog, plots: number, place: CardPlace, language?: string | null): SharedBlock {
-    const context = place.plotId ? plotRowContext(plotEntryOf(log, place.plotId), place.templateOf, language, log) : undefined;
+    const context = place.plotId
+        ? plotRowContext(plotEntryOf(log, place.plotId), place.templateOf, language, log, place.editOnItsWay?.(log.id) === true)
+        : undefined;
     return {
         key: log.id,
         plots,
@@ -266,7 +270,7 @@ export function withNextHint(card: PlotDayCard, hint: string | null | undefined)
     return card.recordings > 0 && text ? { ...card, nextHint: text } : card;
 }
 
-export function buildPlotDayCard(ref: PlotRef, history: readonly DailyLog[], _scope: ViewScope, dateKey: string, date: Date, money?: MoneyFigure, language?: string | null, who?: WhoDeps, templateOf: TemplateOfSubscription = NO_TEMPLATES): PlotDayCard {
+export function buildPlotDayCard(ref: PlotRef, history: readonly DailyLog[], _scope: ViewScope, dateKey: string, date: Date, money?: MoneyFigure, language?: string | null, who?: WhoDeps, templateOf: TemplateOfSubscription = NO_TEMPLATES, editOnItsWay: EditOnItsWay = NO_EDIT_ON_ITS_WAY): PlotDayCard {
     const logs = plotDayLogs(history, ref, dateKey);
     const timelinePlot = ref.plot ?? ref.crop.plots?.[0];
     const timeline = getPhaseAndDay(timelinePlot, date);
@@ -274,7 +278,7 @@ export function buildPlotDayCard(ref: PlotRef, history: readonly DailyLog[], _sc
     const baseline = ref.plot?.baseline;
     return {
         ref,
-        ...buildDayCardCore(logs, money, language, { plotId: ref.plotId, templateOf }),
+        ...buildDayCardCore(logs, money, language, { plotId: ref.plotId, templateOf, editOnItsWay }),
         weather: plotCardWeather(logs, ref.plotId, language),
         area: baseline?.totalArea ? `${digitsFor(baseline.totalArea, language)} ${AREA_UNIT[baseline.unit] ?? baseline.unit}` : undefined,
         dayLabel: plotDayLabelOf(logs, ref.plotId, dayLabelOf(timeline.phase, timeline.day, !!timelinePlot, language), language),

@@ -84,6 +84,8 @@ export interface ScheduleDay {
 export interface StageView { id: string; name: string; from: number; to: number; index: number; filledPct: number; current: boolean; past: boolean }
 
 export interface ScheduleModel {
+    /** The plot this model is of. */
+    plotId: string;
     todayKey: string;
     /** Today's plan day: days since the schedule's day 0, less the recorded shifts (`lossDays`). */
     todayDay: number;
@@ -277,6 +279,7 @@ export function buildScheduleModel(input: ScheduleInput): ScheduleModel {
 
     const currentStage = stages.find(s => s.current) ?? null;
     return {
+        plotId,
         todayKey,
         todayDay,
         lossDays: shiftDaysUpTo(shifts, todayKey),

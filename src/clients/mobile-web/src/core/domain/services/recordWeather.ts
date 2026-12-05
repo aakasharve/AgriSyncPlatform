@@ -16,6 +16,21 @@ export function weatherOfRecordDay(stamp: WeatherStamp | undefined, dayKey: stri
     return getDateKey(stamp.timestampProvider) === dayKey ? stamp : undefined;
 }
 
+/**
+ * register G62 - the readings a screen may draw for these records: each record's own stamp, observed on its own day,
+ * and never a made-up (`mock`) one. The old `weatherSnapshot` field (the phone's reading of "now") is never one.
+ */
+export function farmReadingsOf(logs: readonly DailyLog[]): WeatherStamp[] {
+    return logs.flatMap(log => {
+        const stamp = weatherOfRecordDay(log.weatherStamp, log.date);
+        return stamp && stamp.provider !== 'mock' ? [stamp] : [];
+    });
+}
+
+/** The first of those a plot may be shown: never one recorded against another plot. */
+export const farmReadingForPlot = (logs: readonly DailyLog[], plotId: string | undefined): WeatherStamp | undefined =>
+    farmReadingsOf(logs).find(stamp => !stamp.plotId || stamp.plotId === plotId);
+
 /** Takes another day's weather off records about to be written. In place: the same objects go on to the queue. */
 export function dropWeatherOfAnotherDay(logs: readonly DailyLog[]): void {
     for (const log of logs) {

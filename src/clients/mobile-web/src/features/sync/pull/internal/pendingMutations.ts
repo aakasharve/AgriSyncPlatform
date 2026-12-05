@@ -10,7 +10,8 @@
  */
 
 import type { AgriLogDatabase } from '../../../../infrastructure/storage/DexieDatabase';
-import { REFUSAL_RESTORES_SERVER_VERSION } from '../logsRebuildMarker';
+import { isLogsRebuildDue, readOwedReReads, recordIdsOf, REFUSAL_RESTORES_SERVER_VERSION } from '../logsRebuildMarker';
+import { onItsWay } from '../../../../infrastructure/sync/recordSubjects';
 import { SyncMutationName } from '../../../../infrastructure/sync/SyncMutationCatalog';
 
 /**
@@ -90,6 +91,41 @@ export async function readPendingLogIds(db: AgriLogDatabase): Promise<Set<string
         throw new PendingLogIdsUnavailableError(error);
     }
     return pendingLogIds;
+}
+
+/**
+ * register G60, review fix round 2 (B008) — must the next pull start from the beginning? The one rebuild is due, or a
+ * record owed a re-read is no longer guarded and can now be merged. While it stays guarded, ordinary pulls go on.
+ */
+export async function isReReadDue(db: AgriLogDatabase): Promise<boolean> {
+    if (await isLogsRebuildDue(db)) return true;
+    const owed = await readOwedReReads(db);
+    if (owed.length === 0) return false;
+    try {
+        const guarded = await readPendingLogIds(db);
+        return owed.some(id => !guarded.has(id));
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * register G62, review fix round 2 (B007) — the records whose changed details are really on their way to the server: a
+ * content change still to be sent, and nothing of the record parked that would keep the server's answer from this phone
+ * until he deals with it. Safe inside `liveQuery` (an `anyOf` read, register G44).
+ */
+export async function readEditsOnTheirWay(db: AgriLogDatabase): Promise<Set<string>> {
+    const rows = await db.mutationQueue.where('status').anyOf([...UNRESOLVED_LOCAL_INTENT]).toArray();
+    const waiting = new Set<string>();
+    const parked = new Set<string>();
+    for (const row of rows) {
+        if (onItsWay(row)) {
+            if (row.mutationType === SyncMutationName.ReviseLogContent) recordIdsOf(row.payload).forEach(id => waiting.add(id));
+        } else if (holdsEntry(row) && row.mutationType !== SyncMutationName.AssertInputIdentity) {
+            recordIdsOf(row.payload).forEach(id => parked.add(id));
+        }
+    }
+    return new Set([...waiting].filter(id => !parked.has(id)));
 }
 
 /** spec: plr-d10 lane PRV fix pass 1 (M6) — the records a change of his still waits on, for the withdrawal reconciler. */

@@ -139,6 +139,8 @@ const mr: CorrectionWords = {
         recordClosed: 'श्रमसफलच्या नियमानुसार हा बदल या नोंदीवर लागू झाला नाही. तुमचा बदल या फोनवर ठेवला आहे.',
         // lane MU-4 — a write naming a plot outside his plots. PROPOSED (Marathi), in the rule's voice.
         plotClosed: 'श्रमसफलच्या नियमानुसार हे काम या प्लॉटवर नोंदवता आलं नाही. तुमचं काम या फोनवर ठेवलं आहे.',
+        // register G60 (F5) - an edit he removed could not be taken back off this record. PROPOSED (Marathi).
+        removedStillShown: 'तुम्ही काढून टाकलेला बदल या नोंदीत अजून दिसतो. आधीची माहिती परत ठेवता आली नाही, म्हणून या नोंदीची मंजुरी / शंका पाठवली जात नाही.',
         kindClosed: 'ही कामं तुम्हाला नोंदवता येत नाहीत. नोंद फोनवर राखून ठेवली आहे.', // PROPOSED (Marathi) - pilot lane PERM (contract §2.7)
         // Part 03 B5 — a change of his that reached the server after the talk's 24 hours (made offline at hour 23, sent at hour 25).
         windowClosed: 'हा बदल सर्व्हरपर्यंत पोहोचला तेव्हा २४ तास संपले होते, त्यामुळे उशीर झाला. नोंद होती तशीच राहिली.', // PROPOSED (Marathi)
@@ -251,6 +253,8 @@ const en: CorrectionWords = {
         recordClosed: "By ShramSafal's rules, this change could not be applied to this record. Your change is kept on this phone.",
         // lane MU-4. PROPOSED (English).
         plotClosed: "By ShramSafal's rules, this work could not be saved on this plot. Your work is kept on this phone.",
+        // register G60 (F5). PROPOSED (English).
+        removedStillShown: 'A change you removed still shows in this entry. The earlier version could not be put back, so approval or doubt of this entry is not sent.',
         kindClosed: 'You may not record these kinds of work. The record is kept on this phone.', // PROPOSED (English) - pilot lane PERM
         windowClosed: 'This change reached the server after the 24 hours were over, so it was too late. The record stays as it was.', // PROPOSED (English)
         other: '',

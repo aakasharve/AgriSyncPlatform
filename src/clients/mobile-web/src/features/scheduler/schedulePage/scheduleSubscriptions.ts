@@ -16,6 +16,7 @@ import type { ScheduleSubscriptionRow } from '../../../infrastructure/storage/sc
 import type { ScheduleSubscriptionDto } from '../../../infrastructure/api/dtos';
 import { mutationQueue } from '../../../infrastructure/sync/MutationQueue';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
+import { outboxRowOfRequest } from '../../../infrastructure/sync/outboxLiveRead';
 
 export type { ScheduleSubscriptionRow };
 
@@ -180,7 +181,7 @@ export async function readFollowedByPlot(db: AgriLogDatabase = getDatabase()): P
         for (const rows of byPlot.values()) {
             for (const row of rows.filter(r => r.pending === true)) {
                 for (const name of [SyncMutationName.AdoptSchedule, SyncMutationName.MigrateSchedule]) {
-                    const request = await db.mutationQueue.where('[deviceId+clientRequestId]').equals([deviceId, `${name}:${row.id}`]).first();
+                    const request = await outboxRowOfRequest(db, deviceId, `${name}:${row.id}`);
                     if (request && (request.status === 'REJECTED_USER_REVIEW' || request.status === 'REJECTED_DROPPED')) refused.add(row.id);
                 }
             }

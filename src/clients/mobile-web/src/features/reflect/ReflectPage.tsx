@@ -90,6 +90,7 @@ import { NotesList } from './overview/NotesList';
 import { buildDayCardCore, buildPlotDayCard, placeDayLogs, withNextHint } from './overview/plotDayModel';
 import { plotDayLabelOf } from './shared/plotRecordContext';
 import { useSubscriptionTemplates } from './shared/useSubscriptionTemplates';
+import { useEditsOnTheirWay } from './shared/useEditsOnTheirWay';
 import { usePlotUnderstanding } from './overview/usePlotUnderstanding';
 import { ownNameOf } from '../../shared/utils/ownName';
 import { PlotDayCards } from './overview/PlotDayCards';
@@ -215,9 +216,10 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
 
     const refs = useMemo(() => plotRefsInScope(crops, scope), [crops, scope]);
     const templateOf = useSubscriptionTemplates(history); // D-205: a shared record's verdict is shown only against the schedule of its day
+    const editOnItsWay = useEditsOnTheirWay(history); // G62: a held-back schedule line is promised only while his change waits
     const cards = useMemo(
-        () => refs.map(ref => buildPlotDayCard(ref, history, scope, dateKey, date, plotDayMoney(ledger, ref.plotId, dateKey, moneyVisible), language, whoDeps, templateOf)),
-        [refs, history, scope, dateKey, date, ledger, moneyVisible, language, whoDeps, templateOf],
+        () => refs.map(ref => buildPlotDayCard(ref, history, scope, dateKey, date, plotDayMoney(ledger, ref.plotId, dateKey, moneyVisible), language, whoDeps, templateOf, editOnItsWay)),
+        [refs, history, scope, dateKey, date, ledger, moneyVisible, language, whoDeps, templateOf, editOnItsWay],
     );
     // lane IT5 (Task 2) - the server's one "tell more" line per plot (words only; never a number), for today's cards that have
     // something told. Asked again when the day's records change.

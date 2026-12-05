@@ -9,7 +9,7 @@ import { PairChip, splitAction } from './LedgerMarks';
 import { MoneyQuestionsProvider, useMoneyQuestions } from './MoneyQuestions';
 import { RowButton } from './QuestionSheet';
 import { QUESTION_WORDS, amountIn, dayIn, fontFor } from './questionWords';
-import { maySplit } from './sharedExpense';
+import { canSplit } from './sharedExpense';
 import { contextLine } from './SplitSummary';
 
 const Waiting: React.FC = () => {
@@ -17,7 +17,7 @@ const Waiting: React.FC = () => {
     if (!q) return null;
     const lang = q.language;
     const w = QUESTION_WORDS[lang];
-    const splits = q.shared.filter(x => maySplit(x.state));
+    const splits = q.shared.filter(canSplit);
     if (splits.length === 0 && q.repeats.length === 0) return null;
 
     return (

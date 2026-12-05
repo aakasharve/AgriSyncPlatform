@@ -9,7 +9,7 @@
  */
 import type { DailyLog } from '../../../domain/types/log.types';
 import type { WeatherStamp } from '../../../domain/types/weather.types';
-import { weatherOfRecordDay } from '../../../core/domain/services/recordWeather';
+import { farmReadingForPlot } from '../../../core/domain/services/recordWeather';
 import { formatTemperature } from '../../../shared/utils/weatherFormatter';
 
 type Lang = string | null | undefined;
@@ -41,10 +41,6 @@ export interface CardWeather {
 
 /** The weather a plot's card may show for its records of the day; undefined when none of them holds one that is true of it. */
 export function plotCardWeather(logs: readonly DailyLog[], plotId: string | undefined, language: Lang): CardWeather | undefined {
-    for (const log of logs) {
-        const stamp = weatherOfRecordDay(log.weatherStamp, log.date);
-        if (!stamp || stamp.provider === 'mock' || (stamp.plotId && stamp.plotId !== plotId)) continue;
-        return { label: LABEL[language === 'en' ? 'en' : 'mr'], temp: formatTemperature(stamp.tempC), condition: conditionIn(stamp, language) };
-    }
-    return undefined;
+    const stamp = farmReadingForPlot(logs, plotId);
+    return stamp && { label: LABEL[language === 'en' ? 'en' : 'mr'], temp: formatTemperature(stamp.tempC), condition: conditionIn(stamp, language) };
 }

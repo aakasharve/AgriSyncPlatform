@@ -17,6 +17,22 @@ export interface QueueRowFacts {
     moneySource?: string;
     /** Review 7 — on a queued edit (`revise_log_content`): it changes a priced line, so आढावा counts it as a gap until applied. */
     changesMoney?: boolean;
+    /**
+     * register G60, review fix round 2 (B005) — on a confirm / doubt / bill approval: the request ids of the changes of
+     * that record or expense which the screen showed and the server did not have yet (`decisionRests.ts`). Round 3 (F3):
+     * every one queued by this build carries it, `[]` included; absent = queued by an older build.
+     */
+    restsOn?: string[];
+    /** Round 3 (F4) — the request id of the other row of the same tap (`gesturePair.ts`). */
+    pairedWith?: string;
+    /** Round 3 (F5) — on a queued edit: what the record said, in the fields this edit changed, before it (`editSnapshot.ts`). */
+    beforeEdit?: Record<string, unknown>;
+    /**
+     * Round 3 (F5) — on an edit he discarded: true = the record no longer shows it (put back, or a later edit states the
+     * record); false = nothing could be put back (the record carries `discardedEditStillShown`); absent = discarded by
+     * an older build.
+     */
+    takenBack?: boolean;
 }
 
 /** A queue row with its phone-only facts. */

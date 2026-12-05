@@ -42,7 +42,7 @@ const FILTER_LABELS: Record<Filter, string> = {
 
 const ComplianceSignalsPage: React.FC<ComplianceSignalsPageProps> = ({ onNavigate, onBack, plotId }) => {
     const { currentFarmId } = useFarmContext();
-    const { signals, isLoading, loadFailed, filter, setFilter, refresh } = useComplianceSignals(currentFarmId ?? null);
+    const { signals, isLoading, loadFailed, plotNames, filter, setFilter, refresh } = useComplianceSignals(currentFarmId ?? null);
     const [expandedBands, setExpandedBands] = React.useState<Record<Severity, boolean>>({
         Critical: true,
         NeedsAttention: true,
@@ -161,6 +161,7 @@ const ComplianceSignalsPage: React.FC<ComplianceSignalsPageProps> = ({ onNavigat
                                         <SignalCard
                                             key={signal.id}
                                             signal={signal}
+                                            plotName={plotNames[signal.plotId]}
                                             onNavigate={onNavigate}
                                             onMutated={refresh}
                                         />

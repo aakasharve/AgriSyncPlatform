@@ -170,7 +170,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
 
     const { dataSource, auditPort } = useDataSource();
     const verifierUserId = resolveVerifierUserId(farmerProfile.activeOperatorId, sessionUserId);
-    const trust = useConfirmRecording({ verifierUserId, repository: dataSource.logs, auditPort, profile: farmerProfile });
+    const trust = useConfirmRecording({ verifierUserId, repository: dataSource.logs, auditPort, profile: farmerProfile, logIds: current.map(l => l.id), language });
     const mayConfirmOwn = farmRole === 'PrimaryOwner';
 
     // Lane IT4 Task 2 (founder D-95): who may CHECK products (the confirm-records authority) and who may see money. The server
@@ -285,7 +285,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
         // H2 / P10: it closes itself only when nothing on it still needs him or says something is wrong. R1-g 1b: nor while the
         // first record's setup-hub line shows (ruling 3).
         const autoCloseOff = current.some(l => syncQueuedById.get(l.id) !== true) ? 'not_queued'
-            : sync === 'needsFix' ? 'needs_fix' : refused ? 'refused' : notSaved.length > 0 ? 'kinds_not_saved' : moneyNotFollowed.length > 0 ? 'money_not_followed'
+            : sync === 'needsFix' ? 'needs_fix' : trust.notSent.length > 0 ? 'confirm_not_sent' : refused ? 'refused' : notSaved.length > 0 ? 'kinds_not_saved' : moneyNotFollowed.length > 0 ? 'money_not_followed'
             : open.length > 0 ? 'place_not_decided' : firstRecordOffer ? 'first_record_offer' : null;
         return (
             <>
@@ -308,6 +308,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 sync={sync}
                 syncQueuedOf={id => syncQueuedById.get(id)}
                 confirmed={confirmed}
+                confirmNotSent={trust.notSent}
                 onEdit={onEditOne}
                 onAddAnother={leave(onAddAnother)}
                 onTellMore={onTellPart}
@@ -368,6 +369,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
             canConfirm={mayConfirmOwn && !!verifierUserId && confirmable.length > 0}
             confirmed={confirmed}
             confirmFailed={!!trust.failed}
+            confirmNotSent={trust.notSent}
             onConfirm={() => { void (async () => { for (const l of confirmable) await trust.confirm(l.id, basis, l.contentVersion); })(); }}
             onEdit={onEditOne}
             onBack={leave(detail ? closeDetail : onBack)}

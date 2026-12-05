@@ -13,7 +13,7 @@ import { countedElsewhere } from './moneySnapshot';
 import type { RepeatPair, RepeatState } from './possibleRepeat';
 import { RowButton } from './QuestionSheet';
 import { QUESTION_WORDS, fontFor, type QLang } from './questionWords';
-import { maySplit, type SharedExpense, type SplitState } from './sharedExpense';
+import { canSplit, type SharedExpense, type SplitState } from './sharedExpense';
 import { SplitSummary } from './SplitSummary';
 
 const SPLIT_TONE: Record<SplitState, Tone> = {
@@ -31,7 +31,7 @@ export const PairChip: React.FC<{ pair: RepeatPair; lang: QLang }> = ({ pair, la
 /** The words on the button that opens a split: do it, do it again, suggest it, or only look. */
 export function splitAction(expense: SharedExpense, mayConfirm: boolean, lang: QLang): string {
     const w = QUESTION_WORDS[lang];
-    if (!maySplit(expense.state)) return w.seeSplit;
+    if (!canSplit(expense)) return w.seeSplit;
     if (!mayConfirm) return w.suggestIt;
     return expense.state === 'outdated' ? w.splitAgain : w.splitIt;
 }

@@ -23,6 +23,11 @@ export type TemplateOfSubscription = (subscriptionId: string) => string | undefi
 
 export const NO_TEMPLATES: TemplateOfSubscription = () => undefined;
 
+/** Is a change of this record's details really waiting to be sent (`useEditsOnTheirWay`)? */
+export type EditOnItsWay = (logId: string) => boolean;
+
+export const NO_EDIT_ON_ITS_WAY: EditOnItsWay = () => false;
+
 /** How many plots the records over several plots among these cover, each count once; empty when there is none. */
 export const sharedCountsOf = (logs: readonly DailyLog[]): number[] =>
     [...new Set(logs.map(sharedPlotCountOf).filter((plots): plots is number => plots !== null))];
@@ -32,6 +37,8 @@ export interface PlotRowContext {
     plotLine?: string;
     /** `शेड्यूल: छाटणी २ दिवस उशिरा`, each verdict beside its work; absent when there is none against the schedule of that day. */
     scheduleLine?: string;
+    /** register G62 - said where the row had such a line, it is held back after an edit made on this phone, and that edit is still waiting to be sent (B007). */
+    scheduleNote?: string;
 }
 
 /** The row's day as printed (the start day is day 1); undefined when the row states none, or a day before the start. */
@@ -55,8 +62,8 @@ function verdictsOf(row: DailyLogPlotEntry, templateOf: TemplateOfSubscription, 
     return [...new Set(said)];
 }
 
-/** One plot's row of `record` in words; undefined when nothing of it can be shown. */
-export function plotRowContext(row: DailyLogPlotEntry | undefined, templateOf: TemplateOfSubscription, language: Lang, record: DailyLog): PlotRowContext | undefined {
+/** One plot's row of `record` in words; undefined when nothing of it can be shown. `editWaiting`: see {@link EditOnItsWay}. */
+export function plotRowContext(row: DailyLogPlotEntry | undefined, templateOf: TemplateOfSubscription, language: Lang, record: DailyLog, editWaiting = false): PlotRowContext | undefined {
     if (!row) return undefined;
     const w = contextWords(language);
     const day = rowDayOf(row);
@@ -66,10 +73,15 @@ export function plotRowContext(row: DailyLogPlotEntry | undefined, templateOf: T
         day === undefined ? '' : reflectCopy(language).seasonDay(day),
     ].filter(Boolean);
     const verdicts = verdictsOf(row, templateOf, language, record);
-    if (facts.length === 0 && verdicts.length === 0) return undefined;
+    // Only where the verdicts set aside would have made a line by the same rules: never on a row that showed none. And only
+    // while his change is still waiting: refused, out of its tries, discarded or never queued, nothing is promised.
+    const heldBack = editWaiting && !!row.scheduleChecksWithheld
+        && verdictsOf({ ...row, scheduleChecks: row.scheduleChecksWithheld }, templateOf, language, record).length > 0;
+    if (facts.length === 0 && verdicts.length === 0 && !heldBack) return undefined;
     return {
         ...(facts.length > 0 && { plotLine: `${w.thisPlot}: ${facts.join(' · ')}` }),
         ...(verdicts.length > 0 && { scheduleLine: `${w.schedule}: ${verdicts.join(' · ')}` }),
+        ...(heldBack && { scheduleNote: w.scheduleHeldBack }),
     };
 }
 

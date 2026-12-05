@@ -26,6 +26,7 @@ import type { AgriLogDatabase } from '../../infrastructure/storage/DexieDatabase
 import { getDatabase } from '../../infrastructure/storage/DexieDatabase';
 import { mutationQueue } from '../../infrastructure/sync/MutationQueue';
 import { SyncMutationName } from '../../infrastructure/sync/SyncMutationCatalog';
+import { onItsWay } from '../../infrastructure/sync/recordSubjects';
 import type { MoneyEvent } from './finance.types';
 import type { FarmAccessScopeDto } from '../../infrastructure/api/accessScopeDtos';
 
@@ -118,19 +119,20 @@ export interface ApproveCostEntryPayload {
     billVersion: number;
 }
 
-/** What this phone still holds for its approvals on one farm (P10: unsent intent, shown as such). */
+/**
+ * What this phone still holds for its approvals on one farm (P10: unsent intent, shown as such). register G60, round 3
+ * (F2): where a bill stands is told by its LATEST approval from this phone.
+ */
 export interface BillApprovalOutbox {
-    /** Bills whose मंजूर is waiting to go, going, or will be tried again. */
+    /** Bills whose latest मंजूर is waiting to go, going, or will be tried again. */
     pending: ReadonlySet<string>;
-    /** Bills whose मंजूर the server refused because the bill changed since: the version he saw, and the parked row. */
+    /** Bills with a मंजूर the server refused because the bill changed since (and none taken after it): the version he saw, and the parked row. */
     changed: ReadonlyMap<string, { rowId: number; seenVersion: number }>;
-    /** Bills whose मंजूर the server refused for another reason (its code). */
+    /** Bills whose latest मंजूर did not go for another reason (its code): refused, kept back, or out of its tries. */
     refused: ReadonlyMap<string, string>;
 }
 
 export const EMPTY_OUTBOX: BillApprovalOutbox = { pending: new Set(), changed: new Map(), refused: new Map() };
-
-const OPEN_STATUSES = new Set(['PENDING', 'SENDING', 'FAILED']);
 
 /**
  * The approvals the server has not taken — of one farm, or of every farm when `farmId` is null (a bill id is unique, so a
@@ -142,20 +144,23 @@ export async function readBillApprovalOutbox(
 ): Promise<BillApprovalOutbox> {
     try {
         const rows = await db.mutationQueue.where('mutationType').equals(SyncMutationName.ApproveCostEntry).toArray();
-        const pending = new Set<string>();
         const changed = new Map<string, { rowId: number; seenVersion: number }>();
-        const refused = new Map<string, string>();
-        for (const row of rows) {
+        const latest = new Map<string, (typeof rows)[number]>();
+        for (const row of rows.sort((a, b) => (a.id as number) - (b.id as number))) {
             const payload = row.payload as Partial<ApproveCostEntryPayload> | undefined;
             if (!payload?.costEntryId || (farmId !== null && payload.farmId !== farmId)) continue;
-            if (OPEN_STATUSES.has(row.status)) {
-                pending.add(payload.costEntryId);
-            } else if (row.status === 'REJECTED_USER_REVIEW') {
-                if (row.errorCode === BILL_VERSION_CONFLICT_CODE && typeof row.id === 'number') {
-                    changed.set(payload.costEntryId, { rowId: row.id, seenVersion: payload.billVersion ?? 0 });
-                } else {
-                    refused.set(payload.costEntryId, row.errorCode ?? '');
-                }
+            latest.set(payload.costEntryId, row);
+            if (row.status === 'APPLIED') changed.delete(payload.costEntryId);
+            if (row.status === 'REJECTED_USER_REVIEW' && row.errorCode === BILL_VERSION_CONFLICT_CODE) {
+                changed.set(payload.costEntryId, { rowId: row.id as number, seenVersion: payload.billVersion ?? 0 });
+            }
+        }
+        const pending = new Set<string>();
+        const refused = new Map<string, string>();
+        for (const [costEntryId, row] of latest) {
+            if (onItsWay(row)) pending.add(costEntryId);
+            else if (row.status === 'FAILED' || (row.status === 'REJECTED_USER_REVIEW' && row.errorCode !== BILL_VERSION_CONFLICT_CODE)) {
+                refused.set(costEntryId, row.errorCode ?? '');
             }
         }
         return { pending, changed, refused };

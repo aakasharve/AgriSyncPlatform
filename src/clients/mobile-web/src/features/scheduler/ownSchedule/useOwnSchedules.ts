@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useScheduleTemplates } from '../../../app/hooks/useReferenceData';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
+import { outboxRowsOfTypes } from '../../../infrastructure/sync/outboxLiveRead';
 import { isEntitlementHeldRejection } from '../../../infrastructure/sync/RejectionPolicy';
 import { MAX_AUTO_RETRY_COUNT } from '../../../infrastructure/sync/retryCap';
 import { findBlockingSaves } from './ownScheduleCommands';
@@ -94,7 +95,8 @@ export function usePendingOwnSchedules(): PendingOwnSchedule[] {
         let alive = true;
         let unsubscribe = () => {};
         try {
-            const sub = liveQuery(async () => (await getDatabase().mutationQueue.toArray())).subscribe({
+            // G44: read through `outboxRowsOfTypes` (a plain outbox read in a live watch breaks on a request queued twice).
+            const sub = liveQuery(() => outboxRowsOfTypes(getDatabase(), [...OWN_TYPES])).subscribe({
                 next: all => {
                     if (!alive) return;
                     const open = all

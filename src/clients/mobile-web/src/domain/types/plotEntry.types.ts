@@ -38,5 +38,10 @@ export interface DailyLogPlotEntry {
     dayOfSeason?: number;
     stageName?: string;
     scheduleChecks?: PlotScheduleCheck[];
+    /**
+     * THIS PHONE ONLY: the verdicts this row held before an edit made here changed the work, for the work the record still
+     * says. Never shown as verdicts, only that their line is held back; the server's next row carries none of this.
+     */
+    scheduleChecksWithheld?: PlotScheduleCheck[];
     derivedAtUtc: string;
 }

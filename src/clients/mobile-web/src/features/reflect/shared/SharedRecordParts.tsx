@@ -33,6 +33,7 @@ export const RowContext: React.FC<{ context?: PlotRowContext; testId?: string }>
         <span data-testid={testId} className="mt-1 block text-[13.5px] font-bold leading-snug text-stone-800">
             {context.plotLine && <span className="block">{context.plotLine}</span>}
             {context.scheduleLine && <span className="block">{context.scheduleLine}</span>}
+            {context.scheduleNote && <span className="block text-[12.5px] text-stone-600">{context.scheduleNote}</span>}
         </span>
     )
     : null);

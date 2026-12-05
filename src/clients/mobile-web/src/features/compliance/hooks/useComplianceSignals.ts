@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
+import { plotNamesFrom } from '../../tests/components/testView';
 import { getSignals, type ComplianceSignalDto } from '../data/complianceClient';
 
 type Filter = 'Open' | 'Acknowledged' | 'Resolved' | 'All';
@@ -17,6 +18,8 @@ interface UseComplianceSignalsResult {
      * sentence is TRUE, so this stays `false` there.
      */
     loadFailed: boolean;
+    /** G57 - this farm's plot names by id, from the phone; a plot this phone does not know is absent. */
+    plotNames: Record<string, string>;
     filter: Filter;
     setFilter: (f: Filter) => void;
     refresh: () => void;
@@ -38,6 +41,7 @@ export function useComplianceSignals(farmId: string | null): UseComplianceSignal
      */
     const [filter, setFilter] = useState<Filter>('All');
     const [tick, setTick] = useState(0);
+    const [plotNames, setPlotNames] = useState<Record<string, string>>({});
 
     const refresh = useCallback(() => setTick(t => t + 1), []);
 
@@ -83,7 +87,18 @@ export function useComplianceSignals(farmId: string | null): UseComplianceSignal
             }
         };
 
+        // Read beside the warnings, never in their way: unreadable names leave the cards without a name, nothing else.
+        const loadPlotNames = async () => {
+            try {
+                const rows = await getDatabase().plots.where('farmId').equals(farmId).toArray();
+                if (!cancelled) setPlotNames(plotNamesFrom(rows));
+            } catch {
+                if (!cancelled) setPlotNames({});
+            }
+        };
+
         loadCached().then(() => loadFromServer());
+        void loadPlotNames();
 
         return () => { cancelled = true; };
     }, [farmId, tick]);
@@ -95,5 +110,5 @@ export function useComplianceSignals(farmId: string | null): UseComplianceSignal
         return true;
     });
 
-    return { signals, isLoading, loadFailed, filter, setFilter, refresh };
+    return { signals, isLoading, loadFailed, plotNames, filter, setFilter, refresh };
 }

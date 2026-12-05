@@ -16,6 +16,7 @@
  */
 import type { CropProfile, DailyLog, PlannedTask } from '../../../types';
 import { getDateKey } from '../../../core/domain/services/DateKeyService';
+import { farmReadingsOf } from '../../../core/domain/services/recordWeather';
 import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
 import { sharedPlotCountOf } from '../../../domain/logs/sharedRecord';
 import { offsetOf } from './reflectDates';
@@ -132,7 +133,8 @@ export function buildCalendarDay({ date, history, crops, scope, dueTasks, today 
         chips,
         // A day told only with a place still open is not drawn as an empty day (it carries its own colour, no crop's).
         cropColors: [...crops.filter(c => cropIdsWorked.has(c.id)).map(c => c.color), ...(chips.some(x => x.placeOpen) ? [OPEN_PLACE_COLOR] : [])],
-        rainy: ofDay.some(l => l.weatherSnapshot?.current?.iconCode === 'rain' || l.weatherSnapshot?.current?.iconCode === 'storm'),
+        // register G62: the farm weather the day's records carry (the server's `storm` is thunder or heavy rain).
+        rainy: farmReadingsOf(ofDay).some(stamp => stamp.iconCode === 'rain' || stamp.iconCode === 'storm'),
         due,
         empty: !stop && !farmWide && chips.length === 0 && due.length === 0,
     };

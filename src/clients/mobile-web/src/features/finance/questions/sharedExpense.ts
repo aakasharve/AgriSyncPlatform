@@ -10,6 +10,9 @@
  * (`SplitAlreadyStands`; an identical repeat succeeds), a plot outside the record too (`SplitPlotNotInRecord`). A split
  * counts only while its lines add up to the current amount; one left behind by a correction pulls with no lines and may
  * be made again. The server keeps no proposal.
+ *
+ * register G60 (D-204) - while the record's "which plot" is not answered, its plots are only where it is kept: no split
+ * of any kind is taken (`SplitPlotNotDecided`), so none is offered or suggested, and no plot is told it has a share.
  */
 import { AllocateGlobalExpenseCommand } from '../../../application/usecases/sync/AllocateGlobalExpenseCommand';
 import { backgroundSyncWorker } from '../../../infrastructure/sync/BackgroundSyncWorker';
@@ -18,6 +21,7 @@ import type { MutationQueueItem } from '../../../infrastructure/storage/DexieDat
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
 import { systemClock } from '../../../core/domain/services/Clock';
 import type { DailyLog } from '../../../types';
+import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
 import { ConflictResolutionService } from '../../sync/conflict/ConflictResolutionService';
 import type { MoneyAdjustment, MoneyCategory } from '../finance.types';
 import { moneyEntryIdFor } from '../moneyEntryIdentity';
@@ -37,6 +41,14 @@ export type SplitState = 'pending' | 'waiting' | 'sent' | 'confirmed' | 'refused
 /** The states in which he may split (or split again), and a suggestion may be made. */
 export const maySplit = (state: SplitState): boolean => state === 'pending' || state === 'refused' || state === 'outdated';
 
+/** May THIS expense be split (or a split suggested) now? Never while its record's plot is not decided (G60). */
+export const canSplit = (expense: Pick<SharedExpense, 'state' | 'placeUndecided'>): boolean =>
+    !expense.placeUndecided && maySplit(expense.state);
+
+/** The expenses a screen has something to say about: an undecided record's expense only once a split of it exists. */
+export const splitsToShow = (expenses: readonly SharedExpense[]): SharedExpense[] =>
+    expenses.filter(x => !(x.placeUndecided && x.state === 'pending'));
+
 export interface SharedPlot { plotId: string; name: string; cropName?: string }
 
 export interface SharedExpense {
@@ -52,6 +64,8 @@ export interface SharedExpense {
     /** The corrections of the expense as this phone holds them now. */
     correctionIds: string[];
     plots: SharedPlot[];
+    /** G60 - the record's plot is not decided (D-204): `plots` is only where it is kept. */
+    placeUndecided?: true;
     state: SplitState;
     shares?: Share[];
     splitBy?: string;
@@ -156,7 +170,7 @@ export function partsOfExpense(expense: Pick<SharedExpense, 'amount' | 'plots'>,
 }
 
 /** Is this the server's refusal `name` (`ShramSafal.<name>`, or `ShramSafal.<name>.<kind>`)? */
-export const isRefusal = (code: string | undefined, name: 'SplitAlreadyStands' | 'SplitPlotNotInRecord'): boolean =>
+export const isRefusal = (code: string | undefined, name: 'SplitAlreadyStands' | 'SplitPlotNotInRecord' | 'SplitPlotNotDecided'): boolean =>
     !!code?.split('.').includes(name);
 
 const partsSent = (row: MutationQueueItem): Share[] => (row.payload as { allocations?: Share[] } | undefined)?.allocations ?? [];
@@ -207,12 +221,13 @@ function standingOf(
 
 /** Every expense on the phone that was spoken for two plots or more, newest day first. */
 export function sharedExpensesOf(snapshot: MoneySnapshot): SharedExpense[] {
-    const records = new Map<string, { logId: string; plots: SharedPlot[] }>();
+    const records = new Map<string, { logId: string; plots: SharedPlot[]; undecided: boolean }>();
     for (const log of snapshot.logs) {
         const plots = plotsOfRecord(log);
         if (plots.length < 2) continue;
+        const undecided = isOpenPlaceLog(log);
         for (const line of recordMoneyLineKeys(log)) {
-            records.set(moneyEntryIdFor(recordMoneySourceKey(log.id, line.kind, line.lineId)), { logId: log.id, plots });
+            records.set(moneyEntryIdFor(recordMoneySourceKey(log.id, line.kind, line.lineId)), { logId: log.id, plots, undecided });
         }
     }
     const splits = splitsFromDayLedgers(snapshot.ledgers);
@@ -225,6 +240,7 @@ export function sharedExpensesOf(snapshot: MoneySnapshot): SharedExpense[] {
         const base: SharedExpense = {
             costEntryId: event.id, farmId: event.farmId, logId: record.logId, dateKey: event.dateTime.slice(0, 10),
             amount: fact.effectiveAmount, category: event.category, note: event.notes ?? '', plots: record.plots,
+            ...(record.undecided ? { placeUndecided: true as const } : {}),
             correctionIds: fact.adjustments.map(a => a.id),
             state: 'pending', onServer: fact.onServer, ...(fact.queuedAt ? { queuedAt: fact.queuedAt } : {}),
         };
@@ -239,18 +255,22 @@ export function sharedExpensesOf(snapshot: MoneySnapshot): SharedExpense[] {
         found.push({
             ...base,
             ...standing,
-            // A proposal made for another amount is not offered.
-            ...(proposal && maySplit(standing.state) && partsOfExpense(base, proposal.shares) ? { proposal } : {}),
+            // A proposal made for another amount is not offered, nor one while the plot is not decided.
+            ...(proposal && canSplit({ ...base, ...standing }) && partsOfExpense(base, proposal.shares) ? { proposal } : {}),
         });
     }
     return found.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
 }
 
-/** The expenses naming one of these plots whose part is not on the plot (so its total leaves it out). */
+/**
+ * The expenses naming one of these plots whose part is not on the plot (so its total leaves it out). An entry whose plot
+ * is not decided names no plot yet (G60).
+ */
 export const unsplitForPlots = (expenses: readonly SharedExpense[], plotIds: readonly string[]): SharedExpense[] =>
-    expenses.filter(x => x.state !== 'confirmed' && x.plots.some(p => plotIds.includes(p.plotId)));
+    expenses.filter(x => x.state !== 'confirmed' && !x.placeUndecided && x.plots.some(p => plotIds.includes(p.plotId)));
 
 function assertParts(expense: SharedExpense, shares: readonly Share[]): void {
+    if (expense.placeUndecided) throw new Error('The plot of this entry is not decided; its money is not split.');
     if (!partsOfExpense(expense, shares)) throw new Error('The parts must be exactly the whole expense.');
 }
 
