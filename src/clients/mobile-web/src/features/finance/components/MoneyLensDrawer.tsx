@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { FinanceFilters, EffectiveMoneyEvent } from '../finance.types';
 import { financeSelectors } from '../financeSelectors';
 import { financeCommandService } from '../financeCommandService';
+import { financeService } from '../financeService';
+import { isCorrectionAmount } from '../ownCorrections';
+import { CORRECTION_AMOUNT_PROBLEM } from '../correctionWords';
+import { CorrectionMarkChip } from './CorrectionMarkChip';
 import { useMoneyCache } from '../useMoneyCache';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { SANS } from '../../../shared/components/ui/placeUi';
@@ -59,6 +63,11 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     const storedScopes = useStoredAccessScopes();
     if (!isOpen) return null;
     const breakdown = financeSelectors.peekBreakdown(filters);
+    // G-MONEY second review (findings 1, 2) - a line says when his own correction of it is on its way, or was not taken.
+    const marks = financeService.peekCorrectionMarks();
+    // A cleared box, ₹ 0 or less is never saved: `Number('')` is 0, and saving it would erase the amount (P4).
+    const nextAmount = amount.trim() === '' ? Number.NaN : Number(amount);
+    const amountOk = isCorrectionAmount(nextAmount);
     // fix round 1 (review L4) — and, for a chosen-plots seat, only bills on his plots (the server's write rule).
     // founder C3 = C (2026-11-23) — and never his own bill unless he is the owner: who he is, from the signed-in person.
     const myUserId = farmContext?.meContext?.me?.userId ?? auth?.session?.userId ?? null;
@@ -74,11 +83,7 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     };
 
     const handleApplyFix = () => {
-        if (!selected) return;
-        // A cleared box is not ₹ 0: `Number('')` is 0, and saving it would erase the amount (P4).
-        if (amount.trim() === '') return;
-        const nextAmount = Number(amount);
-        if (Number.isNaN(nextAmount)) return;
+        if (!selected || !amountOk) return;
         financeCommandService.applyAdjustment({
             adjustsMoneyEventId: selected.id,
             deltaAmount: nextAmount - selected.effectiveAmount,
@@ -136,9 +141,12 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                                 <p className="text-sm font-black text-slate-900">{rupees(line.effectiveAmount)}</p>
                             </div>
                             <div className="mt-2 flex items-center justify-between">
-                                <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${TRUST_TONE[line.trustStatus] || 'bg-slate-50 text-slate-700 border-slate-200'}`}>
-                                    {BUCKET_LABEL[entryState(line)]}
-                                </span>
+                                <div className="flex flex-wrap items-center gap-1">
+                                    <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${TRUST_TONE[line.trustStatus] || 'bg-slate-50 text-slate-700 border-slate-200'}`}>
+                                        {BUCKET_LABEL[entryState(line)]}
+                                    </span>
+                                    <CorrectionMarkChip mark={marks.get(line.id)} testId={`lens-correction-${line.id}`} />
+                                </div>
                                 {canAdjust && !line.sharedPart && (
                                     <button
                                         onClick={() => openFix(line)}
@@ -189,8 +197,13 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                                 placeholder="कारण / टीप"
                             />
                         </div>
+                        {!amountOk && (
+                            <p data-testid="lens-amount-problem" role="status" lang="mr" className="m-0 mt-2 text-xs font-bold text-red-600">
+                                {CORRECTION_AMOUNT_PROBLEM}
+                            </p>
+                        )}
                         <div className="mt-2 flex gap-2">
-                            <button onClick={handleApplyFix} disabled={amount.trim() === ''} className="rounded-lg bg-blue-700 px-3 py-1 text-xs font-bold text-white disabled:opacity-50">
+                            <button onClick={handleApplyFix} disabled={!amountOk} className="rounded-lg bg-blue-700 px-3 py-1 text-xs font-bold text-white disabled:opacity-50">
                                 दुरुस्ती जतन करा
                             </button>
                             {/* Review fix B001 — a double is removed only by naming the entry it repeats. */}

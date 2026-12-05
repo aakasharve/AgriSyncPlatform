@@ -15,6 +15,7 @@ import { AddCostEntryCommand } from '../../application/usecases/sync/AddCostEntr
 import { SetPriceConfigCommand } from '../../application/usecases/sync/SetPriceConfigCommand';
 import { CorrectCostEntryCommand } from '../../application/usecases/sync/CorrectCostEntryCommand';
 import { financeService } from './financeService';
+import { isCorrectionAmount } from './ownCorrections';
 import { moneyEntryIdFor } from './moneyEntryIdentity';
 import { resolveMoneyPlace } from './moneyPlace';
 import { moneyDayKey } from './moneyDay';
@@ -317,6 +318,13 @@ export const financeCommandService = {
     },
 
     applyAdjustment(adjustment: ApplyAdjustmentInput): MoneyAdjustment {
+        // spec: plr-d10 lane G-MONEY, second review (finding 1) - a plain correction states an amount above zero. An
+        // emptied box is not ₹0, and ₹0 is only ever a "same purchase" answer (`questions/possibleRepeat.keepOne`).
+        const stated = adjustment.correctedFields?.amount;
+        if (stated !== undefined && !isCorrectionAmount(stated)) {
+            throw new Error('A correction must state an amount above zero.');
+        }
+
         const next: MoneyAdjustment = {
             ...adjustment,
             // BARE UUID. This id travels as `financeCorrectionId`, which the sync
@@ -351,7 +359,11 @@ export const financeCommandService = {
                 correctedAmount,
                 currencyCode: 'INR',
                 reason: adjustment.reason,
-            }).catch(err => noteNeverReachedOutbox(next.id, 'correction', err));
+            }).catch(err => {
+                // Nothing will ever send it: it stops counting at once (finding 1).
+                financeService._dropAdjustment(next.id);
+                noteNeverReachedOutbox(next.id, 'correction', err);
+            });
         }
         triggerSyncBestEffort();
 

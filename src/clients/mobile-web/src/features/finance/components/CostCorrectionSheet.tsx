@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { X, CornerDownRight, AlertCircle } from 'lucide-react';
 import { financeCommandService } from '../financeCommandService';
 import { categoryLabel } from '../moneyLabels';
+import { isCorrectionAmount } from '../ownCorrections';
+import { CORRECTION_AMOUNT_PROBLEM } from '../correctionWords';
 import { SANS } from '../../../shared/components/ui/placeUi';
 
 interface Props {
@@ -22,11 +24,14 @@ interface Props {
  * with a strikethrough, and the new corrected amount is shown alongside.
  */
 const CostCorrectionSheet: React.FC<Props> = ({ costEntryId, originalAmount, category, onClose, onCorrected }) => {
-     const [correctedAmount, setCorrectedAmount] = useState<number>(originalAmount);
+     // What is in the box, as typed: an emptied box is empty, never ₹0 (G-MONEY second review, finding 1).
+     const [typed, setTyped] = useState(String(originalAmount));
      const [reason, setReason] = useState('');
      const [isSubmitting, setIsSubmitting] = useState(false);
 
-     const canSubmit = reason.trim().length > 0 && correctedAmount !== originalAmount;
+     const correctedAmount = typed.trim() === '' ? Number.NaN : Number(typed);
+     const amountOk = isCorrectionAmount(correctedAmount);
+     const canSubmit = amountOk && reason.trim().length > 0 && correctedAmount !== originalAmount;
 
      const handleSubmit = () => {
           if (!canSubmit) return;
@@ -78,13 +83,18 @@ const CostCorrectionSheet: React.FC<Props> = ({ costEntryId, originalAmount, cat
                                    <span className="text-xl font-black text-slate-600">₹</span>
                                    <input
                                         type="number"
-                                        value={correctedAmount}
-                                        onChange={(e) => setCorrectedAmount(Number(e.target.value) || 0)}
+                                        value={typed}
+                                        onChange={(e) => setTyped(e.target.value)}
                                         className="flex-1 text-xl font-black text-slate-800 outline-none bg-transparent"
                                         autoFocus
                                    />
                               </div>
-                              {correctedAmount !== originalAmount && (
+                              {!amountOk && (
+                                   <p data-testid="correction-amount-problem" role="status" lang="mr" className="mt-2 text-xs font-bold text-red-600">
+                                        {CORRECTION_AMOUNT_PROBLEM}
+                                   </p>
+                              )}
+                              {amountOk && correctedAmount !== originalAmount && (
                                    <div className="flex items-center gap-1 mt-2 text-xs font-bold">
                                         <CornerDownRight size={12} className="text-slate-400" />
                                         <span className={correctedAmount > originalAmount ? 'text-red-600' : 'text-emerald-600'}>

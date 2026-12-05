@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { BigButton, GlassCard } from '../../../shared/components/ui/placeUi';
 import { billOf } from './entryBills';
 import type { MoneyQuestions } from './MoneyQuestions';
-import { keepBoth, keepOne, type RepeatPair, type RepeatSide } from './possibleRepeat';
+import { keepBoth, keepOne, keptIsLeaving, type RepeatPair, type RepeatSide } from './possibleRepeat';
 import { QuestionSheet, RowButton } from './QuestionSheet';
 import { QUESTION_WORDS, amountIn, categoryIn, dayIn, listIn, noteIn, plotNameIn } from './questionWords';
 
@@ -42,6 +42,10 @@ export const RepeatSheet: React.FC<{ pair: RepeatPair; q: MoneyQuestions; choosi
     // The sheet stays: only the server's answer makes "same purchase" done (then the pair, and the sheet, are gone).
     const sameKeeping = (which: Which) => void answer(() => keepOne(pair, which), () => setChoosing(false));
 
+    const blocked = (which: Which, why: string | null) => (why
+        ? <p className="m-0 mt-2 text-[12.5px] font-bold leading-snug text-amber-900" data-testid={`repeat-blocked-${which}`}>{why}</p>
+        : null);
+
     const card = (side: RepeatSide, which: Which) => {
         const other = which === 'earlier' ? pair.newer : pair.earlier;
         const vendor = side.facts.map(f => f.event.vendorName?.trim()).find(Boolean);
@@ -60,13 +64,11 @@ export const RepeatSheet: React.FC<{ pair: RepeatPair; q: MoneyQuestions; choosi
                 <p className="m-0 mt-1 text-[12.5px] font-extrabold text-stone-500">{side.fromBill ? w.fromBill : w.noBill}</p>
                 {!choosing && pair.kept === which && <p className="m-0 mt-1 text-[12.5px] font-extrabold text-blue-800">{w.keeping}</p>}
                 {billEntry && <div className="mt-2"><RowButton testId={`repeat-bill-${which}`} onClick={() => q.open({ kind: 'bill', entryId: billEntry })}>{w.viewBill}</RowButton></div>}
-                {choosing && (other.plotStake > side.plotStake
-                    ? (
-                        <p className="m-0 mt-2 text-[12.5px] font-bold leading-snug text-amber-900" data-testid={`repeat-blocked-${which}`}>
-                            {other.plotStake === 3 ? w.keepOtherForSplit : w.keepOtherForPlots}
-                        </p>
-                    )
-                    : (
+                {choosing && (blocked(which, other.plotStake > side.plotStake
+                    ? (other.plotStake === 3 ? w.keepOtherForSplit : w.keepOtherForPlots)
+                    // An entry he already answered away cannot now be the one kept (second review, finding 8).
+                    : keptIsLeaving(q.snapshot.sameAsRows, pair, which) ? w.keepNotLeaving : null)
+                    ?? (
                         <div className="mt-2">
                             <BigButton testId={`repeat-keep-${which}`} disabled={saving} onClick={() => sameKeeping(which)}>{w.keepThis}</BigButton>
                         </div>

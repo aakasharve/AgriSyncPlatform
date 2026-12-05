@@ -207,6 +207,11 @@ const PERMANENT_REJECTION_CODES: readonly string[] = [
     // same bytes get the same answer: parked with their words (ConflictResolutionService.hintFor), never re-sent.
     'SplitAlreadyStands',
     'SplitPlotNotInRecord',
+    // The same lane, second review (finding 11) - an amount the server will not take, and an expense it does not hold.
+    // "Not found" is final ONLY once the expense is not on its way from this phone: while it is, the correction / split /
+    // approval waits for it, uncharged (MutationDependency.resolveExpenseDependency, asked first by the worker).
+    'InvalidAmount',
+    'CostEntryNotFound',
 ];
 
 const PERMANENT_SET = new Set(
@@ -339,6 +344,14 @@ export function isPlotDependencyRejection(input: RejectionInput): boolean {
 export function isScheduleParentRejection(input: RejectionInput): boolean {
     const code = input.errorCode ? normalizeCode(input.errorCode) : '';
     return code === 'SCHEDULETEMPLATENOTFOUND';
+}
+
+/**
+ * spec: plr-d10 lane G-MONEY, second review (finding 11) - refused because the expense it speaks of is missing. Whether
+ * that expense is still on its way from this phone is for `resolveExpenseDependency` to say. Code only.
+ */
+export function isExpenseNotFoundRejection(input: RejectionInput): boolean {
+    return !!input.errorCode && normalizeCode(input.errorCode) === 'COSTENTRYNOTFOUND';
 }
 
 /**

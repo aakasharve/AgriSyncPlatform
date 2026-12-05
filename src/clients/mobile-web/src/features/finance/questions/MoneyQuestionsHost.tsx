@@ -65,13 +65,14 @@ const AskOnce: React.FC<{ busy: boolean; run: React.MutableRefObject<Run> }> = (
 /**
  * Was any money entered on this phone, or flagged by the server, in the last day? This host is over every screen: until
  * the answer is yes there is nothing it could ask, and it reads no seat and no money table.
+ * The outbox is read with `anyOf`, NOT `equals`, on purpose (`financeService.ownCorrectionQuery` says why).
  */
 function useEnteredLately(): boolean {
     const [lately, setLately] = useState(false);
     useEffect(() => {
         let alive = true;
         const subscription = liveQuery(async () => {
-            const sent = await getDatabase().mutationQueue.where('mutationType').equals(SyncMutationName.AddCostEntry).toArray();
+            const sent = await getDatabase().mutationQueue.where('mutationType').anyOf([SyncMutationName.AddCostEntry]).toArray();
             if (sent.some(row => justNow(row.createdAt))) return true;
             return Object.values((await readQuestionMarks()).serverRepeat).some(justNow);
         }).subscribe({

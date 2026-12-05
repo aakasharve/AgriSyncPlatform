@@ -15,6 +15,7 @@ import {
     categorizeRejection,
     isDependencyPendingRejection,
     isEntitlementHeldRejection,
+    isExpenseNotFoundRejection,
     isMoneyDependencyRejection,
     isPlotDependencyRejection,
     isScheduleParentRejection,
@@ -566,7 +567,9 @@ export class BackgroundSyncWorker {
                                 resolveMoneyDependency(device, type, payload, missingMoneyIdsIn(result.errorMessage))
                             : isScheduleParentRejection(rejection) && mutation.mutationType === SyncMutationName.ScheduleEdit
                                 ? resolveScheduleDependency
-                                : null;
+                                // G-MONEY second review (finding 11) - "expense not found" waits only while it is still coming.
+                                : isExpenseNotFoundRejection(rejection) ? resolveExpenseDependency
+                                    : null;
                 if (resolveDependency) {
                     const verdict = await resolveDependency(
                         mutationQueue.getDeviceId(),

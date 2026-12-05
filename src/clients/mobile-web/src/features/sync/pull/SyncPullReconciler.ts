@@ -163,17 +163,18 @@ export async function reconcileSyncPull(payload: SyncPullResponse, options: Reco
         await reconcileAttentionBoard(db, payload);
         // lane MU-3 (plan step 4a) — keep only what the server lets this person read: after every other
         // reconciler, so what this pull just wrote is scanned too. An older server sends no scopes: no-op.
-        await reconcileAccessScopes(db, payload, {
+        // G-MONEY second review (finding 4) - money it takes for lost access must leave the open money pages too.
+        withdrawnMoney = (await reconcileAccessScopes(db, payload, {
             userId: getAuthSession()?.userId ?? null,
             pendingLogIds,
             receivedAtUtc,
-        });
+        })).removedMoneyRows;
         // lane L8c-1 (founder D-24c, D-26, D-79) - the tasks and reminders he may see; the server follows his rights, the phone
         // keeps exactly what it was sent. Before the withdrawn list, which then takes a task back from its old assignee.
         await reconcilePlannedWork(db, payload, { fullPull: options.fullPull === true, userId: getAuthSession()?.userId ?? null });
         // lane PRV (D-26) — records whose audience no longer includes this person leave his phone, with what hangs
         // from them; never a record with a change still queued (P10).
-        withdrawnMoney = (await reconcileWithdrawnRecords(db, payload, {
+        withdrawnMoney += (await reconcileWithdrawnRecords(db, payload, {
             userId: getAuthSession()?.userId ?? null,
             pendingLogIds: withdrawalHolds?.logIds,
             pendingMoneyIds: withdrawalHolds?.moneyIds,

@@ -6,8 +6,9 @@
  *
  * Amount and day establish nothing (D-18), and neither does the kind of cost alone. Without the server's own
  * `isPotentialDuplicate` answer a pair needs a bill on one side against an unbilled entry of the same kind (or both
- * plainly खत-औषध / इतर), or two bills from the same shop. Wages are never asked on this phone's own reading, nor two
- * lines of one record, one bill, or two different plots. A repeat missed is better than one invented (review fix B003).
+ * plainly खत-औषध / इतर), or two bills from the same shop. Wages are never asked at all, the server's flag or not (two
+ * workers each paid ₹400 are two payments); nor two lines of one record, one bill, or (without that flag) two different
+ * plots. A repeat missed is better than one invented (review fix B003).
  */
 import { v5 as uuidv5 } from 'uuid';
 import { CorrectCostEntryCommand } from '../../../application/usecases/sync/CorrectCostEntryCommand';
@@ -21,7 +22,7 @@ import { moneyEntryIdFor } from '../moneyEntryIdentity';
 import { recordMoneyLineKeys, recordMoneySourceKey } from '../recordMoneyLines';
 import { toPaise } from '../confirmedSplits';
 import { billPhotosOf } from './entryBills';
-import type { CorrectPayload, MoneyFact, MoneySnapshot } from './moneySnapshot';
+import { namedAsKept, refusedForGood, type CorrectPayload, type MoneyFact, type MoneySnapshot } from './moneySnapshot';
 import { markSeparate } from './questionMarks';
 import { sharedExpensesOf, type SharedExpense, type SplitState } from './sharedExpense';
 
@@ -86,6 +87,15 @@ const answerOf = (row: MutationQueueItem): Answer | null => {
 const openAnswers = (rows: readonly MutationQueueItem[]): Answer[] =>
     rows.filter(r => r.status !== 'APPLIED' && r.status !== 'REJECTED_DROPPED').map(answerOf).filter((a): a is Answer => !!a);
 
+/** The answers still on their way (not refused for good): their `repeat` entry is on its way to nothing. */
+const onTheirWay = (open: readonly Answer[]): Answer[] => open.filter(a => !refusedForGood(a.row));
+
+/** Every entry an answer names as kept (all the lines of a kept bill), from the words it was sent with. */
+function keptIdsOf(a: Answer): string[] {
+    const named = namedAsKept((a.row.payload as CorrectPayload).reason);
+    return named.includes(a.kept) ? named : [a.kept];
+}
+
 const createdAtOf = (f: MoneyFact): string => f.queuedAt ?? f.event.createdAt;
 
 const countedFacts = (snapshot: MoneySnapshot): MoneyFact[] => snapshot.facts.filter(f => f.event.type === 'Expense'
@@ -135,9 +145,10 @@ const shopOf = (side: Candidate): string => (side.facts.map(f => f.event.vendorN
 const sameKind = (a: Candidate, b: Candidate): boolean => a.categories.some(c => b.categories.includes(c))
     || [a, b].every(side => side.categories.every(c => UNSORTED.has(c)));
 
+const isWages = (side: RepeatSide): boolean => side.categories.includes('Labour');
+
 function detailsAgree(a: Candidate, b: Candidate): boolean {
     if (a.plotIds.length === 1 && b.plotIds.length === 1 && a.plotIds[0] !== b.plotIds[0]) return false;
-    if ([a, b].some(side => side.categories.includes('Labour'))) return false;
     if (a.fromBill && b.fromBill) return !!shopOf(a) && shopOf(a) === shopOf(b);
     return (a.fromBill || b.fromBill) && sameKind(a, b);
 }
@@ -206,6 +217,8 @@ export function possibleRepeatsOf(snapshot: MoneySnapshot): RepeatPair[] {
                 const a = sides[i];
                 const b = sides[j];
                 if (a.origin === b.origin) continue;
+                // Wages are never "one purchase", whoever says so (second review, finding 3).
+                if (isWages(a) || isWages(b)) continue;
                 if (a.entryIds.some(x => b.entryIds.some(y => covered.has(`${x}|${y}`)))) continue;
                 const flagged = serverSays(a, b, snapshot.marks.serverRepeat) || serverSays(b, a, snapshot.marks.serverRepeat);
                 if (!flagged && !detailsAgree(a, b)) continue;
@@ -218,16 +231,28 @@ export function possibleRepeatsOf(snapshot: MoneySnapshot): RepeatPair[] {
     }
 
     // An answer the server has not done stays in sight until it is, even where the reading above does not pair the two
-    // (he named the entry himself, or part of a bill is already done).
+    // (he named the entry himself, or part of a bill is already done). The kept side is rebuilt from every entry the
+    // answer names, so answering it again says the same thing (second review, finding 6).
     const unseen = open.filter(x => !pairs.some(p => isAbout(x, p.earlier, p.newer)));
-    for (const keptId of new Set(unseen.map(x => x.kept))) {
-        const kept = singles.find(s => s.entryIds[0] === keptId);
-        const repeated = unseen.filter(x => x.kept === keptId)
-            .flatMap(x => singles.find(s => s.entryIds[0] === x.repeat)?.facts ?? []);
-        if (!kept || repeated.length === 0) continue;
-        pairs.push(pairFrom(kept, sideOf(repeated, `answer:${keptId}`, snapshot, shared), false, open));
+    const factOf = new Map(singles.map(s => [s.entryIds[0], s.facts[0]]));
+    for (const group of new Set(unseen.map(x => keptIdsOf(x).join(',')))) {
+        const its = unseen.filter(x => keptIdsOf(x).join(',') === group);
+        const keptFacts = group.split(',').flatMap(id => factOf.get(id) ?? []);
+        const repeated = its.flatMap(x => factOf.get(x.repeat) ?? []);
+        if (its.some(x => !factOf.has(x.kept)) || repeated.length === 0) continue;
+        pairs.push(pairFrom(
+            sideOf(keptFacts, `kept:${group}`, snapshot, shared), sideOf(repeated, `answer:${group}`, snapshot, shared), false, open,
+        ));
     }
-    return pairs.sort((x, y) => y.newer.createdAt.localeCompare(x.newer.createdAt));
+
+    // Nothing new is asked about an entry he already answered away: on its way to nothing, or waiting to be answered
+    // again (second review, finding 8).
+    const away = new Set([
+        ...onTheirWay(open).map(x => x.repeat),
+        ...pairs.filter(p => p.state !== 'asking').flatMap(p => (p.kept === 'earlier' ? p.newer : p.earlier).entryIds),
+    ]);
+    return pairs.filter(p => p.state !== 'asking' || ![...p.earlier.entryIds, ...p.newer.entryIds].some(id => away.has(id)))
+        .sort((x, y) => y.newer.createdAt.localeCompare(x.newer.createdAt));
 }
 
 /** Two entries he named himself as one purchase, or `null` when either is no longer counted. */
@@ -250,7 +275,8 @@ const SAME_AS_OFFERED = 20;
 export function sameAsCandidates(snapshot: MoneySnapshot, entryId: string): MoneyFact[] {
     const asked = snapshot.byId.get(entryId);
     if (!asked) return [];
-    const leaving = new Set(openAnswers(snapshot.sameAsRows).map(x => x.repeat));
+    // An entry on its way to nothing cannot be the one kept; once the server has refused that, it stands again.
+    const leaving = new Set(onTheirWay(openAnswers(snapshot.sameAsRows)).map(x => x.repeat));
     const apart = (f: MoneyFact) => Math.abs(Date.parse(f.event.dateTime.slice(0, 10)) - Date.parse(asked.event.dateTime.slice(0, 10)));
     const differs = (f: MoneyFact) => (toPaise(f.effectiveAmount) === toPaise(asked.effectiveAmount) ? 0 : 1);
     return countedFacts(snapshot)
@@ -259,9 +285,23 @@ export function sameAsCandidates(snapshot: MoneySnapshot, entryId: string): Mone
         .slice(0, SAME_AS_OFFERED);
 }
 
+/**
+ * Would keeping this side keep an entry that is itself on its way to nothing (A repeats B, B repeats C, C repeats A
+ * would remove all three)? The answer the other way round does not count: it is taken back first, unless already going.
+ */
+export function keptIsLeaving(rows: readonly MutationQueueItem[], pair: RepeatPair, keep: 'earlier' | 'newer'): boolean {
+    const kept = pair[keep];
+    const other = keep === 'earlier' ? pair.newer : pair.earlier;
+    return onTheirWay(openAnswers(rows)).some(a => kept.entryIds.includes(a.repeat)
+        && !(other.entryIds.includes(a.kept) && a.row.status !== 'SENDING'));
+}
+
+const correctionSends = (): Promise<MutationQueueItem[]> =>
+    getDatabase().mutationQueue.where('mutationType').equals(SyncMutationName.CorrectCostEntry).toArray();
+
 /** Takes back the answers the server has not applied (never one being sent right now). */
 async function takeBack(which: (a: Answer) => boolean): Promise<void> {
-    const rows = await getDatabase().mutationQueue.where('mutationType').equals(SyncMutationName.CorrectCostEntry).toArray();
+    const rows = await correctionSends();
     for (const a of openAnswers(rows)) {
         if (a.row.status !== 'SENDING' && which(a)) await ConflictResolutionService.discard(a.row.clientRequestId);
     }
@@ -281,12 +321,19 @@ export async function keepOne(pair: RepeatPair, keep: 'earlier' | 'newer'): Prom
     const kept = pair[keep];
     const other = keep === 'earlier' ? pair.newer : pair.earlier;
     if (other.plotStake > kept.plotStake) throw new Error('The entry carrying the plots must be the one kept.');
+    if (keptIsLeaving(await correctionSends(), pair, keep)) throw new Error('The entry that is being removed cannot be the one kept.');
     // An earlier answer the other way round is taken back first: both entries are never asked down to nothing.
     await takeBack(a => answers(a, other, kept));
     for (const fact of other.facts) {
+        // One request for "this entry is counted in that one, as the entry now stands": a second tap or a retry is the
+        // same request (finding 6), and after a later correction it is a new one (finding 7).
+        const stands = fact.adjustments.map(a => a.id).sort().join(',');
+        const financeCorrectionId = uuidv5(`${fact.event.id}>${kept.entryIds[0]}|${stands}`, REPEAT_CORRECTION_NAMESPACE);
+        // One answer at a time for an entry: what he said of it differently before, and is not yet done, is taken back.
+        await takeBack(a => a.repeat === fact.event.id && (a.row.payload as CorrectPayload).financeCorrectionId !== financeCorrectionId);
         await CorrectCostEntryCommand.enqueueSameAs({
             costEntryId: fact.event.id,
-            financeCorrectionId: uuidv5(`${fact.event.id}>${kept.key}`, REPEAT_CORRECTION_NAMESPACE),
+            financeCorrectionId,
             correctedAmount: 0,
             currencyCode: 'INR',
             reason: `Duplicate of ${kept.entryIds.join(',')}`,

@@ -542,15 +542,17 @@ export async function resolveMoneyDependency(
 }
 
 /**
- * spec: plr-d10 lane G-MONEY review fix B006 — the expenses a split (`allocate_global_expense`) or a "same purchase"
- * answer (`correct_cost_entry` naming the entry it repeats) speaks of. Each must be on the server first.
+ * spec: plr-d10 lane G-MONEY review fix B006, second review (finding 11) — the expenses a split
+ * (`allocate_global_expense`), a correction (`correct_cost_entry`, also the entry it says it repeats) or a bill approval
+ * (`approve_cost_entry`) speaks of. Each must be on the server first.
  */
 function expensesSpokenOf(mutationType: string, payload: unknown): string[] {
     const own = readStringField(payload, 'costEntryId');
     if (!own) return [];
-    if (mutationType === SyncMutationName.AllocateGlobalExpense) return [own];
+    if (mutationType === SyncMutationName.AllocateGlobalExpense || mutationType === SyncMutationName.ApproveCostEntry) return [own];
+    if (mutationType !== SyncMutationName.CorrectCostEntry) return [];
     const repeated = readStringField(payload, 'duplicateOfCostEntryId');
-    return mutationType === SyncMutationName.CorrectCostEntry && repeated ? [own, repeated] : [];
+    return repeated ? [own, repeated] : [own];
 }
 
 /**

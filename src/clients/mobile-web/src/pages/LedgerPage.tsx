@@ -23,6 +23,8 @@ import React, { useMemo, useState } from 'react';
 import { CircleHelp, Pencil, TrendingDown, TrendingUp } from 'lucide-react';
 import { AppRoute } from '../types';
 import { financeSelectors } from '../features/finance/financeSelectors';
+import { financeService } from '../features/finance/financeService';
+import { CorrectionMarkChip } from '../features/finance/components/CorrectionMarkChip';
 import { useMoneyCache } from '../features/finance/useMoneyCache';
 import { MoneyChip } from '../features/finance/components/MoneyChip';
 import { MoneyLensDrawer } from '../features/finance/components/MoneyLensDrawer';
@@ -83,6 +85,8 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBac
     // store (closing the drawer or the correction sheet may have added a correction).
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const events = useMemo(() => financeSelectors.peekEffectiveMoneyEvents(), [currentRoute, drawerFilter, refreshKey, moneyVersion]);
+    // G-MONEY second review (findings 1, 2) - a row says when his own correction of it is on its way, or was not taken.
+    const marks = financeService.peekCorrectionMarks();
 
     const totalIncome = events.filter(e => e.type === 'Income').reduce((sum, e) => sum + e.effectiveAmount, 0);
     const totalExpense = events.filter(e => e.type === 'Expense').reduce((sum, e) => sum + e.effectiveAmount, 0);
@@ -173,6 +177,7 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBac
                                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                         <Chip tone={STATE_TONE[state]}>{BUCKET_LABEL[state]}</Chip>
                                         <MoneyStateChip claim={evidence ? entryClaim(evidence, item.id) : null} testId={`ledger-state-${item.id}`} />
+                                        <CorrectionMarkChip mark={marks.get(item.id)} testId={`ledger-correction-${item.id}`} />
                                         <AudienceLockChip audience={audiences.get(item.id)?.audience} madeBySomeoneElse={item.createdByUserId !== selfUserId} testId={`ledger-audience-${item.id}`} />
                                         {item.type === 'Unknown' && <Chip tone="stone">जमा की खर्च — नोंद नाही</Chip>}
                                         {!item.plotId && item.type === 'Expense' && <EntryPlotChip entryId={item.id} fallback={<Chip tone="blue">प्लॉटवर वाटलेला नाही</Chip>} />}

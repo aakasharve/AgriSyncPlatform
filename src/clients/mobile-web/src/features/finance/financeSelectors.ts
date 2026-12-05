@@ -48,7 +48,8 @@ function enrichWithCorrections(events: MoneyEvent[], corrections: MoneyAdjustmen
 /**
  * spec: plr-d10 lane G-MONEY (founder D-39) - a PLOT's money includes its part of an expense split over several plots,
  * once the server holds that split (`confirmedSplits.countedShares`). The expense itself names no plot, so it fails the
- * plot filter and only this part passes: never counted twice. Reads with no plot filter are unchanged.
+ * plot filter and only this part passes: never counted twice. Reads with no plot filter are unchanged. A part keeps the
+ * entry's own crop: the filter's crop is never stamped on it (second review, finding 5).
  */
 function withPlotParts(events: EffectiveMoneyEvent[], filters: FinanceFilters): EffectiveMoneyEvent[] {
     const plotId = filters.plotId;
@@ -58,10 +59,7 @@ function withPlotParts(events: EffectiveMoneyEvent[], filters: FinanceFilters): 
     const parts = events.flatMap(event => {
         const part = countedShares(event, splits)?.find(s => s.plotId === plotId);
         return part
-            ? [{
-                ...event, plotId, cropId: filters.cropId ?? event.cropId, amount: part.amount, effectiveAmount: part.amount,
-                sharedPart: { wholeAmount: event.effectiveAmount },
-            }]
+            ? [{ ...event, plotId, amount: part.amount, effectiveAmount: part.amount, sharedPart: { wholeAmount: event.effectiveAmount } }]
             : [];
     });
     return [...events, ...parts];
@@ -72,7 +70,9 @@ function applyFilters(events: EffectiveMoneyEvent[], filters?: FinanceFilters): 
     return withPlotParts(events, filters).filter(event => {
         if (!inDateRange(event.dateTime, filters.fromDate, filters.toDate)) return false;
         if (filters.plotId && event.plotId !== filters.plotId) return false;
-        if (filters.cropId && event.cropId !== filters.cropId) return false;
+        // A plot names its own crop, and an entry from the server carries the crop CYCLE's id, never the filter's: with a
+        // plot asked for, the plot decides - otherwise the plot's total would leave its direct money out (finding 5).
+        if (filters.cropId && !filters.plotId && event.cropId !== filters.cropId) return false;
         if (filters.sourceType && event.sourceType !== filters.sourceType) return false;
         if (filters.sourceId && event.sourceId !== filters.sourceId) return false;
         if (filters.reviewStatus && event.reviewStatus !== filters.reviewStatus) return false;

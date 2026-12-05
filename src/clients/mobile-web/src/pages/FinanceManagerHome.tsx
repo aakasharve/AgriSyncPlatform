@@ -21,6 +21,7 @@ import { BarChart3, BookOpen, CheckCircle2, ClipboardCheck, RefreshCw, Tags, Tri
 import { AppRoute, type DailyLog } from '../types';
 import { MachineEstimateCard } from '../features/finance/machineRates/MachineEstimateCard';
 import { financeSelectors } from '../features/finance/financeSelectors';
+import { useCorrectionsVersion } from '../features/finance/useCorrectionsVersion';
 import type { FinancePipelineBucket } from '../features/finance/finance.types';
 import { MoneyPage } from '../features/finance/components/MoneyPage';
 import { MonthlyCostPdfButton } from '../features/finance/components/MonthlyCostPdfButton';
@@ -48,11 +49,13 @@ const BUCKET_LOOK: Record<FinancePipelineBucket['key'], { tone: Tone; icon: Reac
 };
 
 const FinanceManagerHome: React.FC<FinanceManagerHomeProps> = ({ currentRoute, onNavigate, onBack, farmId, logs, nameOf }) => {
-    // `currentRoute` is a re-read trigger: the selectors read a mutable store.
+    // `currentRoute` and `corrections` (his own corrections changed: one refused, one sent - G-MONEY second review) are
+    // re-read triggers: the selectors read a mutable store.
+    const corrections = useCorrectionsVersion();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const buckets = useMemo(() => financeSelectors.getPipelineBuckets(), [currentRoute]);
+    const buckets = useMemo(() => financeSelectors.getPipelineBuckets(), [currentRoute, corrections]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const totalSpent = useMemo(() => financeSelectors.getTotalCost(), [currentRoute]);
+    const totalSpent = useMemo(() => financeSelectors.getTotalCost(), [currentRoute, corrections]);
     // Same farm the English "Report" button used: the latest entry's. With no entry there is no report to make.
     const reportFarmId = useMemo(() => financeSelectors.getEffectiveMoneyEvents()[0]?.farmId, []);
 

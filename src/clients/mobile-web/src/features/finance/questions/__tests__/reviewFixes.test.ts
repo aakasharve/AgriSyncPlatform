@@ -140,6 +140,9 @@ describe('B002 - a correction the server has not taken changes no figure', () =>
         await seedQueueRow(SyncMutationName.CorrectCostEntry, {
             costEntryId: WAGES, financeCorrectionId: '90000000-0000-4000-8000-000000000001', correctedAmount: 600, currencyCode: 'INR', reason: 'Owner correction',
         }, status);
+        // The server's refusal is charged. (Second review, finding 2: a FAILED row with nothing charged only waited for
+        // signal, and counts as waiting - `reviewRound2.test.ts`.)
+        await getDatabase().mutationQueue.toCollection().modify({ retryCount: 1 });
         expect(await amountOf(WAGES)).toBe(1000);
         expect((await shared())[0]).toMatchObject({ amount: 1000, state: 'pending' });
     });

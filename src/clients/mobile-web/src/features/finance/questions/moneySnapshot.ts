@@ -11,6 +11,7 @@ import { MAX_AUTO_RETRY_COUNT } from '../../../infrastructure/sync/retryCap';
 import type { DayLedgerDto } from '../../../infrastructure/api/dtos';
 import type { DailyLog } from '../../../types';
 import { mapCorrection, mapCostEntryToMoneyEvent } from '../financeService';
+import { ownCountingCorrections, type CorrectPayload } from '../ownCorrections';
 import type { MoneyAdjustment, MoneyEvent } from '../finance.types';
 import { toPaise } from '../confirmedSplits';
 import { readQuestionMarks, type QuestionMarks } from './questionMarks';
@@ -47,21 +48,11 @@ interface AddPayload {
     entryDate?: string; direction?: 'Expense' | 'Income'; vendorName?: string; attachments?: string[];
 }
 
-export interface CorrectPayload {
-    costEntryId?: string; financeCorrectionId?: string; correctedAmount?: number; reason?: string; duplicateOfCostEntryId?: string;
-}
+export type { CorrectPayload } from '../ownCorrections';
 
 /** A send that will not move again by itself: refused for good, or its tries are spent. */
 export const refusedForGood = (row: Pick<MutationQueueItem, 'status' | 'retryCount'>): boolean =>
     row.status === 'REJECTED_USER_REVIEW' || (row.status === 'FAILED' && row.retryCount >= MAX_AUTO_RETRY_COUNT);
-
-/**
- * Review fix B001 / B002 - does a queued correction change a figure yet? One the server applied: yes. His own correction
- * still waiting, never refused: yes (as the finance pages count it). One the server has refused, or that failed: no. A
- * "same purchase" answer: only once the server has applied it - until then both entries stand.
- */
-const correctionCounts = (row: MutationQueueItem, p: CorrectPayload): boolean => row.status === 'APPLIED'
-    || (!p.duplicateOfCostEntryId && row.retryCount === 0 && (row.status === 'PENDING' || row.status === 'SENDING'));
 
 export async function readMoneySnapshot(): Promise<MoneySnapshot> {
     const db = getDatabase();
@@ -113,15 +104,8 @@ export async function readMoneySnapshot(): Promise<MoneySnapshot> {
         corrections.set(correction.id, correction);
     }
     const correctionSends = queueRows.filter(r => r.mutationType === SyncMutationName.CorrectCostEntry);
-    for (const row of correctionSends) {
-        const p = (row.payload ?? {}) as CorrectPayload;
-        if (!p.costEntryId || !p.financeCorrectionId || corrections.has(p.financeCorrectionId) || !correctionCounts(row, p)) continue;
-        corrections.set(p.financeCorrectionId, {
-            id: p.financeCorrectionId, adjustsMoneyEventId: p.costEntryId,
-            ...(p.correctedAmount !== undefined ? { correctedFields: { amount: p.correctedAmount } } : {}),
-            reason: p.reason ?? '', correctedByUserId: '', correctedAt: row.createdAt,
-        });
-    }
+    // His own corrections, by the same rule the money pages use (`ownCorrections`): the two can never disagree.
+    for (const own of ownCountingCorrections(correctionSends, new Set(corrections.keys()))) corrections.set(own.id, own);
 
     const byEntry = new Map<string, MoneyAdjustment[]>();
     for (const correction of corrections.values()) {
@@ -148,10 +132,15 @@ export async function readMoneySnapshot(): Promise<MoneySnapshot> {
 
 const DUPLICATE_OF = /^Duplicate of ([0-9a-f-]{36}(?:,[0-9a-f-]{36})*)$/i;
 
+/** The entries a "same purchase" answer names as kept, from the words it was sent with. */
+export function namedAsKept(reason: string | undefined): string[] {
+    const named = reason ? DUPLICATE_OF.exec(reason) : null;
+    return named ? named[1].split(',') : [];
+}
+
 /** D-18 - the entries an expense was counted in, when he said it is the same purchase (it now stands at nothing). */
 export function countedElsewhere(fact: MoneyFact): string[] | null {
     if (toPaise(fact.effectiveAmount) !== 0) return null;
-    const latest = fact.adjustments[fact.adjustments.length - 1];
-    const named = latest ? DUPLICATE_OF.exec(latest.reason) : null;
-    return named ? named[1].split(',') : null;
+    const named = namedAsKept(fact.adjustments[fact.adjustments.length - 1]?.reason);
+    return named.length > 0 ? named : null;
 }

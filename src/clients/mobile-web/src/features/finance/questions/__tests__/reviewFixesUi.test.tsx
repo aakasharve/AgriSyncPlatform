@@ -239,7 +239,7 @@ describe('B008 - the date a split was made', () => {
     it('is the farm\'s own date, not the server clock\'s', () => {
         const expense = {
             costEntryId: WAGES, farmId: FARM, logId: LOG_1, dateKey: '2026-10-27', amount: 1000, category: 'Labour', note: '',
-            plots: [], state: 'confirmed', shares: [], splitAt: '2026-10-27T20:00:00Z', onServer: true,
+            correctionIds: [], plots: [], state: 'confirmed', shares: [], splitAt: '2026-10-27T20:00:00Z', onServer: true,
         } as SharedExpense;
         render(<SplitSummary expense={expense} q={{ language: 'mr', nameOf: () => undefined }} />);
         expect(screen.getByTestId(`split-summary-${WAGES}`)).toHaveTextContent('२८ ऑक्टोबर');

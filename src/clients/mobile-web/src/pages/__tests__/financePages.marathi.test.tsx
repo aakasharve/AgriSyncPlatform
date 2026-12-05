@@ -43,6 +43,8 @@ vi.mock('../../features/finance/financeService', () => ({
     financeService: {
         getPriceBook: () => h.rates,
         refreshFromPhone: async () => undefined,
+        // lane G-MONEY second review - the वही asks which rows carry an unsent or refused correction: none here.
+        peekCorrectionMarks: () => new Map(),
     },
 }));
 vi.mock('../../features/finance/financeCommandService', () => ({

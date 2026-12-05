@@ -4,7 +4,9 @@
  *   - which questions were already put to him once (so नंतर ठरवू is not asked again on its own);
  *   - a split someone proposed who may not confirm it (the server has no place for a proposal yet);
  *   - "these are two separate purchases" answers (the server has no place for that answer yet);
- *   - the server's own "may be a repeat" answers to our pushes (the server does not keep or send that flag again).
+ *   - the server's own "may be a repeat" answers to our pushes (the server does not keep or send that flag again);
+ *   - which corrections of an expense were already here when a split of it was sent: a later one that moved the amount
+ *     is how this phone knows the server has since undone that split.
  */
 import { systemClock } from '../../../core/domain/services/Clock';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
@@ -20,6 +22,8 @@ export interface QuestionMarks {
     separate: string[];
     /** Entry id → when the server answered `isPotentialDuplicate` for it. */
     serverRepeat: Record<string, string>;
+    /** A split send's request id → the corrections of its expense this phone held when it was queued. */
+    splitSeen: Record<string, string[]>;
     /** When a question last opened by itself: only money newer than this may open the next one (review fix B007). */
     askedOnItsOwnAt?: string;
 }
@@ -31,6 +35,7 @@ const marksFrom = (value: unknown): QuestionMarks => {
         proposals: v.proposals ?? {},
         separate: Array.isArray(v.separate) ? v.separate : [],
         serverRepeat: v.serverRepeat ?? {},
+        splitSeen: v.splitSeen ?? {},
         ...(typeof v.askedOnItsOwnAt === 'string' ? { askedOnItsOwnAt: v.askedOnItsOwnAt } : {}),
     };
 };
@@ -59,6 +64,9 @@ export const markSeparate = (pairKey: string): Promise<void> => changeMarks(m =>
 
 export const saveProposal = (costEntryId: string, proposal: SplitProposal): Promise<void> =>
     changeMarks(m => ({ ...m, proposals: { ...m.proposals, [costEntryId]: proposal } }));
+
+export const noteSplitSeen = (clientRequestId: string, correctionIds: string[]): Promise<void> =>
+    changeMarks(m => ({ ...m, splitSeen: { ...m.splitSeen, [clientRequestId]: correctionIds } }));
 
 export const dropProposal = (costEntryId: string): Promise<void> => changeMarks(m => {
     const proposals = { ...m.proposals };

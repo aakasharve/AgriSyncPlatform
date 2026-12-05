@@ -13,15 +13,18 @@
  */
 import { AllocateGlobalExpenseCommand } from '../../../application/usecases/sync/AllocateGlobalExpenseCommand';
 import { backgroundSyncWorker } from '../../../infrastructure/sync/BackgroundSyncWorker';
+import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { MutationQueueItem } from '../../../infrastructure/storage/DexieDatabase.types';
+import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
 import { systemClock } from '../../../core/domain/services/Clock';
 import type { DailyLog } from '../../../types';
-import type { MoneyCategory } from '../finance.types';
+import { ConflictResolutionService } from '../../sync/conflict/ConflictResolutionService';
+import type { MoneyAdjustment, MoneyCategory } from '../finance.types';
 import { moneyEntryIdFor } from '../moneyEntryIdentity';
 import { recordMoneyLineKeys, recordMoneySourceKey } from '../recordMoneyLines';
 import { sharesFitWhole, splitsFromDayLedgers, toPaise, type ConfirmedSplit, type Share } from '../confirmedSplits';
 import { refusedForGood, type MoneySnapshot } from './moneySnapshot';
-import { dropProposal, saveProposal, type SplitProposal } from './questionMarks';
+import { dropProposal, noteSplitSeen, saveProposal, type SplitProposal } from './questionMarks';
 
 /**
  * `pending` = वाटणी बाकी · `waiting` = confirmed on this phone, not on the server yet · `sent` = the server took it, its
@@ -46,6 +49,8 @@ export interface SharedExpense {
     category: MoneyCategory;
     /** What the entry says it was for (may be empty). */
     note: string;
+    /** The corrections of the expense as this phone holds them now. */
+    correctionIds: string[];
     plots: SharedPlot[];
     state: SplitState;
     shares?: Share[];
@@ -150,9 +155,9 @@ export function partsOfExpense(expense: Pick<SharedExpense, 'amount' | 'plots'>,
         && expense.plots.every(p => shares.some(s => s.plotId === p.plotId));
 }
 
-/** Is this the server's refusal `name` (`ShramSafal.<name>`)? */
+/** Is this the server's refusal `name` (`ShramSafal.<name>`, or `ShramSafal.<name>.<kind>`)? */
 export const isRefusal = (code: string | undefined, name: 'SplitAlreadyStands' | 'SplitPlotNotInRecord'): boolean =>
-    code?.split('.').pop() === name;
+    !!code?.split('.').includes(name);
 
 const partsSent = (row: MutationQueueItem): Share[] => (row.payload as { allocations?: Share[] } | undefined)?.allocations ?? [];
 
@@ -161,16 +166,35 @@ const sameParts = (a: readonly Share[], b: readonly Share[]): boolean => a.lengt
 
 type Standing = Pick<SharedExpense, 'state' | 'shares' | 'splitBy' | 'splitAt' | 'refusalCode' | 'ownNotTaken'>;
 
+/**
+ * A split the server took and has since undone: a correction this phone first saw after queueing it moved the amount off
+ * its parts. Moving the amount back does not bring the split back, so such a send says nothing any more (finding 9).
+ */
+function leftBehind(row: MutationQueueItem, corrections: readonly MoneyAdjustment[], seen: readonly string[] | undefined): boolean {
+    if (row.status !== 'APPLIED' || !seen) return false;
+    const whole = partsSent(row).reduce((sum, part) => sum + toPaise(part.amount), 0);
+    return corrections.some(c => !seen.includes(c.id)
+        && c.correctedFields?.amount !== undefined && toPaise(c.correctedFields.amount) !== whole);
+}
+
 /** Where the split of one expense stands: from the server's ledger, if one came, and from what this phone sent. */
-function standingOf(amount: number, onServer: boolean, split: ConfirmedSplit | undefined, rows: readonly MutationQueueItem[]): Standing {
+function standingOf(
+    amount: number, onServer: boolean, split: ConfirmedSplit | undefined, rows: readonly MutationQueueItem[],
+    undone: (row: MutationQueueItem) => boolean,
+): Standing {
     const server = split ? { shares: split.shares, splitBy: split.splitByUserId, splitAt: split.splitAtUtc } : null;
     if (split && sharesFitWhole(amount, split.shares)) {
         const ownNotTaken = rows.some(r => refusedForGood(r) && isRefusal(r.errorCode, 'SplitAlreadyStands') && !sameParts(partsSent(r), split.shares));
         return { state: 'confirmed', ...server, ...(ownNotTaken ? { ownNotTaken } : {}) };
     }
     // A ledger that no longer fits is a split left behind: only a send made for the amount as it is now says anything.
-    const sent = split ? rows.find(r => sharesFitWhole(amount, partsSent(r))) : rows[0];
-    if (!sent) return server ? { state: 'outdated', ...server } : { state: 'pending' };
+    const live = rows.filter(r => !undone(r));
+    const sent = split ? live.find(r => sharesFitWhole(amount, partsSent(r))) : live[0];
+    if (!sent) {
+        if (server) return { state: 'outdated', ...server };
+        const behind = rows.find(undone);
+        return behind ? { state: 'outdated', shares: partsSent(behind) } : { state: 'pending' };
+    }
     if (refusedForGood(sent)) {
         if (isRefusal(sent.errorCode, 'SplitAlreadyStands')) return { state: 'standing' };
         // The split of an expense the server does not hold yet was never judged: the expense is simply not split.
@@ -201,12 +225,16 @@ export function sharedExpensesOf(snapshot: MoneySnapshot): SharedExpense[] {
         const base: SharedExpense = {
             costEntryId: event.id, farmId: event.farmId, logId: record.logId, dateKey: event.dateTime.slice(0, 10),
             amount: fact.effectiveAmount, category: event.category, note: event.notes ?? '', plots: record.plots,
+            correctionIds: fact.adjustments.map(a => a.id),
             state: 'pending', onServer: fact.onServer, ...(fact.queuedAt ? { queuedAt: fact.queuedAt } : {}),
         };
         const rows = snapshot.allocationRows
             .filter(r => (r.payload as { costEntryId?: string } | undefined)?.costEntryId === event.id && r.status !== 'REJECTED_DROPPED')
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        const standing = standingOf(fact.effectiveAmount, fact.onServer, splits.find(s => s.costEntryId === event.id), rows);
+        const standing = standingOf(
+            fact.effectiveAmount, fact.onServer, splits.find(s => s.costEntryId === event.id), rows,
+            row => leftBehind(row, fact.adjustments, snapshot.marks.splitSeen[row.clientRequestId]),
+        );
         const proposal = snapshot.marks.proposals[event.id];
         found.push({
             ...base,
@@ -226,14 +254,26 @@ function assertParts(expense: SharedExpense, shares: readonly Share[]): void {
     if (!partsOfExpense(expense, shares)) throw new Error('The parts must be exactly the whole expense.');
 }
 
+/** A different split of this expense that has not gone (waiting, failed or refused) is taken back before a new one. */
+async function takeBackOtherSplits(costEntryId: string, shares: readonly Share[]): Promise<void> {
+    const rows = await getDatabase().mutationQueue.where('mutationType').equals(SyncMutationName.AllocateGlobalExpense).toArray();
+    for (const row of rows) {
+        if ((row.payload as { costEntryId?: string } | undefined)?.costEntryId !== costEntryId) continue;
+        if (row.status === 'APPLIED' || row.status === 'SENDING' || row.status === 'REJECTED_DROPPED') continue;
+        if (!sameParts(partsSent(row), shares)) await ConflictResolutionService.discard(row.clientRequestId);
+    }
+}
+
 /** The split confirmed by someone who may: queued for the server, which records who and when. */
 export async function confirmSplit(expense: SharedExpense, shares: Share[]): Promise<void> {
     if (!maySplit(expense.state)) throw new Error('This expense is already split.');
     assertParts(expense, shares);
-    await AllocateGlobalExpenseCommand.enqueue(
+    await takeBackOtherSplits(expense.costEntryId, shares);
+    const requestId = await AllocateGlobalExpenseCommand.enqueue(
         { costEntryId: expense.costEntryId, allocationBasis: 'custom', allocations: shares },
         { again: expense.state === 'outdated' },
     );
+    await noteSplitSeen(requestId, expense.correctionIds);
     await dropProposal(expense.costEntryId);
     void backgroundSyncWorker.triggerNow();
 }

@@ -88,12 +88,13 @@ describe('amount and time alone establish nothing', () => {
 
 describe('the server\'s own flag', () => {
     it('is kept when a push answers isPotentialDuplicate, and pairs the entry with the one it repeats', async () => {
-        await seedRecord(LOG_1, [PLOT_A], { labour: [{ id: 'l1', amount: 400 }] });
-        await seedRecord(LOG_2, [PLOT_A], { labour: [{ id: 'l1', amount: 400 }] });
-        const first = recordMoneyId(LOG_1, 'labour', 'l1');
-        const second = recordMoneyId(LOG_2, 'labour', 'l1');
-        await seedServerMoney({ id: first, amount: 400, plotId: PLOT_A, createdAt: '2026-10-27T08:00:00Z' });
-        await seedServerMoney({ id: second, amount: 400, plotId: PLOT_A, createdAt: '2026-10-27T08:30:00Z' });
+        // Inputs, not wages: wages are never asked, flagged or not (second review, finding 3 - `reviewRound2.test.ts`).
+        await seedRecord(LOG_1, [PLOT_A], { inputs: [{ id: 'i1', amount: 400 }] });
+        await seedRecord(LOG_2, [PLOT_A], { inputs: [{ id: 'i1', amount: 400 }] });
+        const first = recordMoneyId(LOG_1, 'input', 'i1');
+        const second = recordMoneyId(LOG_2, 'input', 'i1');
+        await seedServerMoney({ id: first, amount: 400, category: 'fertilizer', plotId: PLOT_A, createdAt: '2026-10-27T08:00:00Z' });
+        await seedServerMoney({ id: second, amount: 400, category: 'fertilizer', plotId: PLOT_A, createdAt: '2026-10-27T08:30:00Z' });
 
         await noteServerRepeatFlag({ costEntryId: first }, { entry: {}, isPotentialDuplicate: false });
         await noteServerRepeatFlag({ costEntryId: second }, { entry: {}, isPotentialDuplicate: true });
