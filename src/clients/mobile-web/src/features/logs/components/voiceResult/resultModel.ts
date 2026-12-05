@@ -27,13 +27,10 @@ import { LogVerificationStatus, type DailyLog, type IrrigationEvent, type Observ
 import { t } from '../../../../i18n/translations';
 import { formatFarmerLogTime } from '../../../../core/navigation/helpers';
 import { isCompletedIrrigationEvent } from '../../services/irrigationCompletion';
-// The ring's pure parts by file, not its barrel: this model is read by the activity feed on every app load, and the
-// barrel also evaluates the canvas engines (only the result screen, loaded on demand, needs those).
-import { buildNodes, CATEGORY_META, type CategoryId, type RingNodeData } from '../shramsathi/understandingRing/categories';
-import { FEATURE_FLAGS } from '../../../../app/featureFlags';
-import { dayCategoryStates, type CoverageExtras } from '../shramsathi/understandingRing/dayCategoryCoverage';
 import type { IconName } from '../shramsathi/understandingRing/icons';
 import { EACH, inputNamesOf, productBoxesOf, type ProductBox } from './productModel';
+import { verifiedParts, verifiedPhrase, type Sourced } from './phraseModel';
+import { toldParts } from './dayRingModel';
 import { workTypeNameIn } from '../../../../shared/names/namesIn';
 import { ruleWithheldCopy } from '../../../../i18n/ruleWithheldTranslations';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
@@ -101,72 +98,9 @@ export interface PartEntry {
  */
 export interface BlockerEntry { id: string; logId: string; value: string | null; quote?: string; verified: boolean }
 
-interface Sourced { sourceText?: string; provenanceVerified?: boolean }
-
-/** Spacing and punctuation his words and an item's phrase may differ by — never a letter or a digit. */
-const SKIP = /[\s.,!?;:।॥"'“”‘’()[\]{}\-–—…]/;
-
-/**
- * Where an item's phrase sits in his words, comparing letters only: case, spacing and punctuation aside (lane L6b
- * fix — the parser's `sourceText` can drop a comma or a full stop, or start a sentence in lower case).
- */
-export function findPhrase(transcript: string, phrase: string): { start: number; end: number } | null {
-    const at: number[] = [];
-    let flat = '';
-    for (let i = 0; i < transcript.length; i += 1) {
-        if (SKIP.test(transcript[i])) continue;
-        flat += transcript[i].toLowerCase();
-        at.push(i);
-    }
-    const needle = [...phrase].filter(ch => !SKIP.test(ch)).join('').toLowerCase();
-    const hit = needle ? flat.indexOf(needle) : -1;
-    return hit < 0 ? null : { start: at[hit], end: at[hit + needle.length - 1] + 1 };
-}
-
-/** A gap the parser left inside a phrase ("कराटे 250 ml ... फवारलं"): two or more dots, or the ellipsis character. */
-const GAP = /\.{2,}|…/;
-
-/**
- * Where an item's phrase sits in his words when the parser wrote it WITH a gap: the words on either side of the dots are his, the words
- * between were left out. Each fragment must be found in his words (letters only, like `findPhrase`) IN ORDER; one that is missing or out
- * of order means the phrase is not verified and nothing is marked (P4). A phrase with no gap is one span, as before.
- */
-export function phraseSpans(transcript: string, phrase: string): Array<{ start: number; end: number }> | null {
-    const at: number[] = [];
-    let flat = '';
-    for (let i = 0; i < transcript.length; i += 1) {
-        if (SKIP.test(transcript[i])) continue;
-        flat += transcript[i].toLowerCase();
-        at.push(i);
-    }
-    const needles = phrase.split(GAP).map(f => [...f].filter(ch => !SKIP.test(ch)).join('').toLowerCase()).filter(Boolean);
-    if (needles.length === 0) return null;
-    const spans: Array<{ start: number; end: number }> = [];
-    let from = 0;
-    for (const needle of needles) {
-        const hit = flat.indexOf(needle, from);
-        if (hit < 0) return null;
-        spans.push({ start: at[hit], end: at[hit + needle.length - 1] + 1 });
-        from = hit + needle.length;
-    }
-    return spans;
-}
-
-/** The item's phrase as HIS words, one string per fragment (one when it has no gap): ONLY when it is verified and found in his transcript. */
-export function verifiedParts(item: Sourced, transcript: string | undefined): string[] | undefined {
-    const phrase = item.sourceText?.trim();
-    if (!phrase || item.provenanceVerified === false || !transcript) return undefined;
-    const spans = phraseSpans(transcript, phrase);
-    return spans ? spans.map(s => transcript.slice(s.start, s.end)) : undefined;
-}
-
-/**
- * The item's phrase, ONLY when it is verified and found in his transcript — returned as HIS words (the transcript's
- * own stretch), so the mark lands exactly on what he said. A phrase with a gap reads "A … B".
- */
-export function verifiedPhrase(item: Sourced, transcript: string | undefined): string | undefined {
-    return verifiedParts(item, transcript)?.join(' … ');
-}
+// Finding a phrase in his words lives in `./phraseModel`, the ring's reading of a day in `./dayRingModel` (800-line cap).
+export { findPhrase, phraseSpans, verifiedParts, verifiedPhrase } from './phraseModel';
+export { PART_OF_NODE, RING_V2_ORDER, ringNodesForDay, ringNodesV2, toldParts } from './dayRingModel';
 
 const LATIN = /[A-Za-z]/;
 const DEVANAGARI = /[ऀ-ॿ]/;
@@ -663,17 +597,6 @@ export interface DayView {
     speakers: Speaker[];
 }
 
-/** The app's own rule for water that was given (the ring's default guess is only for callers without one). */
-const COVERAGE: CoverageExtras = { isCompletedIrrigation: isCompletedIrrigationEvent };
-
-/** The parts the day TELLS, by the ring's own coverage rules: one rule for the ring's orbs and the eight parts. */
-export function toldParts(logs: readonly DailyLog[], date: string | undefined): Set<PartKey> {
-    const states = dayCategoryStates(logs, date, COVERAGE);
-    const told = new Set<PartKey>();
-    for (const [id, part] of Object.entries(PART_OF_NODE)) if (part && states[id as CategoryId] === 'told') told.add(part);
-    return told;
-}
-
 export function buildDayView(current: readonly DailyLog[], history: readonly DailyLog[], deps: WhoDeps): DayView {
     const currentIds = new Set(current.map(l => l.id));
     const earlierLogs = sameDayLogs(current, history)
@@ -771,39 +694,3 @@ export function phrasesByPart(runs: readonly WordRun[]): Array<{ part: PartKey; 
     }
     return out;
 }
-
-/**
- * The ring's orbs for the plot's day, by the ring's own coverage rules. Founder 2026-10-25: nothing on the
- * ring stays grey — a part that was not told shows as the red X (an invitation, never a 0).
- */
-export function ringNodesForDay(logs: readonly DailyLog[], date: string | undefined): RingNodeData[] {
-    if (FEATURE_FLAGS.voiceFlowV2) return ringNodesV2(dayCategoryStates(logs, date, COVERAGE));
-    return buildNodes(dayCategoryStates(logs, date, COVERAGE)).map(n => (n.state === 'neutral' ? { ...n, state: 'missed' as const } : n));
-}
-
-/**
- * spec voice-flow-v2-2026-11-23 — founder 2026-11-23: "there is no field called पीक and it would always remain blank, so remove
- * that, and instead add Disturbance - अडथळा". With the v2 flag: no "पीक निरीक्षण / विशेष बाब" orb (what he says about the crop is
- * still read into "निरीक्षण आणि टीप"); "अडथळा" is always on the ring — lit when he told one, and when he did not it stays
- * grey, never the red X: a day without a disturbance is a normal day, and a red invitation would ask him to invent one.
- */
-export function ringNodesV2(states: Partial<Record<CategoryId, RingNodeData['state']>>): RingNodeData[] {
-    return RING_V2_ORDER.filter(id => id === 'blockers' || states[id] !== undefined).map(id => {
-        if (id === 'blockers') {
-            return { ...CATEGORY_META.blockers, label: RING_V2_BLOCKER_LABEL, state: states.blockers === 'told' ? 'told' as const : 'neutral' as const };
-        }
-        const state = states[id] === 'neutral' ? 'missed' as const : states[id] as RingNodeData['state'];
-        return { ...CATEGORY_META[id], state };
-    });
-}
-
-/** The v2 ring, clockwise from the top: the old order without 'cropNote'; 'blockers' always present. (Also the recording ring's 9 icons, plr-d10 A3.) */
-export const RING_V2_ORDER: readonly CategoryId[] =['work', 'labour', 'inputs', 'water', 'machinery', 'blockers', 'expenses', 'observations', 'reminders'];
-/** The founder's word for the orb (2026-11-23). PROPOSED (Marathi) until his string review. */
-const RING_V2_BLOCKER_LABEL = 'अडथळा';
-
-/** Which part a ring orb belongs to, so tapping a red orb opens the mic to tell it. */
-export const PART_OF_NODE: Partial<Record<CategoryId, PartKey>> = {
-    work: 'crop', labour: 'labour', inputs: 'inputs', water: 'irrigation', machinery: 'machinery',
-    cropNote: 'observation', expenses: 'expense', observations: 'observation', reminders: 'planned',
-};
