@@ -27,6 +27,10 @@
  * sent, or still on this phone (`pendingDecisionIds`) — and comes back once a list read AFTER that send still carries
  * it (a "this record changed" after a conflict, a record re-opened by a correction after a शंका). It used to stay
  * hidden for the whole app session, so the changed record and its new version never showed in the same sheet.
+ *
+ * register G60, review fix round 3 (F2): a decision that did not go (kept back, refused, out of its tries - read live from
+ * its queue row) hides nothing and claims nothing: no success toast, the card carries the reason, and an earlier "this
+ * record changed" notice stays.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Check, MessageSquare, Undo2, Square, CheckSquare } from 'lucide-react';
@@ -45,6 +49,8 @@ import { SYNC_HONESTY_I18N_KEYS } from '../../sync/status/syncHonestyState';
 import { approvalWords, workDateIn, type ApprovalWords } from '../../approval/approvalWords';
 import { approvalReadTicket, rememberSeen, seenFactsOf, forgetSeen, type ApprovalConflict } from '../../approval/approvalQueue';
 import { enqueueVerificationSteps, sendVerification, triggerSyncBestEffort } from './reviewSend';
+import { readUnsentDecisions, useUnsentDecisions } from '../../sync/conflict/unsentDecisions';
+import { removedStillShownWords } from '../../sync/conflict/decisionWords';
 import { BulkConfirmPanel, ChangedNotice, ConfirmOverlay, DisputeReasonPanel, ReviewFacts, reviewPersonIn, type ConfirmKind } from './ReviewCardParts';
 // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT5, Task 2b) - the card's "औषधं" block; checking is optional and never gates मंजूर.
 import ReviewProducts from './ReviewProducts';
@@ -164,11 +170,14 @@ const ReviewSheet: React.FC<Props> = ({
     const batchSeqRef = useRef(0);
     const mountedRef = useRef(true);
 
+    // F2 — records whose latest decision from this phone did not go, and why.
+    const unsent = useUnsentDecisions(data.review.map((i) => i.id), language);
+
     /** The whole server list, minus the cards whose own decision is still pending; a focused record first. */
     const hiddenForSend = (id: string): boolean =>
         !!inFlight[id]
-        || pendingDecisionIds.includes(id)
-        || (sentMark[id] !== undefined && (listTicket ?? 0) <= sentMark[id]);
+        || (!unsent.has(id) && (pendingDecisionIds.includes(id)
+            || (sentMark[id] !== undefined && (listTicket ?? 0) <= sentMark[id])));
     const visible = data.review.filter((i) => !hiddenForSend(i.id));
     const sendingCount = data.review.length - visible.length;
     const items = focusLogId
@@ -225,10 +234,14 @@ const ReviewSheet: React.FC<Props> = ({
             }
         }
 
+        // F2 — queued is not sent: a decision kept back at once, or refused by the push just made, did not happen.
+        const notSent = await readUnsentDecisions(batch.items.filter((it) => !failedIds.has(it.id)).map((it) => it.id), language);
+        const went = (id: string) => !failedIds.has(id) && !notSent.has(id);
+
         // He acted on the NEW version of a changed record: its old, refused confirmation is settled (D-46 §3).
         batch.items.forEach((it) => {
-            if (!failedIds.has(it.id) && it.conflictRowId !== undefined) onConflictSettled?.(it.conflictRowId);
-            if (!failedIds.has(it.id) && batch.finalStatus === 'disputed') forgetSeen(it.id, farmId);
+            if (went(it.id) && it.conflictRowId !== undefined) onConflictSettled?.(it.conflictRowId);
+            if (went(it.id) && batch.finalStatus === 'disputed') forgetSeen(it.id, farmId);
         });
 
         if (!mountedRef.current) return;
@@ -237,7 +250,7 @@ const ReviewSheet: React.FC<Props> = ({
         const mark = approvalReadTicket();
         setSentMark((m) => {
             const next = { ...m };
-            batch.items.forEach((it) => { if (!failedIds.has(it.id)) next[it.id] = mark; });
+            batch.items.forEach((it) => { if (went(it.id)) next[it.id] = mark; });
             return next;
         });
         setInFlight((g) => {
@@ -245,7 +258,8 @@ const ReviewSheet: React.FC<Props> = ({
             batch.items.forEach((it) => { delete next[it.id]; });
             return next;
         });
-        onToast(toastFor(batch.kind, failedIds.size, words, onPhone));
+        // F2 — never a success toast over one that did not go: its card says why. A failure to queue is still said.
+        if (notSent.size === 0 || failedIds.size > 0) onToast(toastFor(batch.kind, failedIds.size, words, onPhone));
         if (failedIds.size < batch.items.length) onApproved?.();
     };
 
@@ -418,6 +432,11 @@ const ReviewSheet: React.FC<Props> = ({
                         const kind = confirming[it.id];
                         const conflict = conflictOf(it.id);
                         const changed = isChangedCard(it, conflict);
+                        // F2 — why his last decision did not go; the "record changed" notice already says it for its own row.
+                        const kept = unsent.get(it.id);
+                        const notSentLines = kept && !(changed && conflict?.rowId === kept.rowId) ? kept.lines : [];
+                        // F5 — a change he removed still shows in this record: no मंजूर / शंका of it is sent.
+                        const removedEdit = notSentLines.length === 0 && history?.find((l) => l.id === it.id)?.discardedEditStillShown === true;
                         const canSelect = offerBulk && !kind && isBulkEligible(it, changed);
                         const isSelected = selected.has(it.id);
                         // `shrink-0` is load-bearing: inside a flex column with overflow, a shrinking card clipped its
@@ -447,6 +466,14 @@ const ReviewSheet: React.FC<Props> = ({
                                     {mayApprove && it.hasRecording && farmId && <OriginalVoiceButton dailyLogId={it.id} farmId={farmId} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))} />}
                                     {/* lane IT5 (Task 2b) - the products of this record, only when the server sent them to this reader. */}
                                     <ReviewProducts item={reviewPersonIn(it, words)} words={words} language={language} history={history} farmId={farmId} canCheck={mayApprove} ownName={ownName} />
+                                    {removedEdit && (
+                                        <p data-testid={`review-removed-edit-${it.id}`} className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[15px] font-bold leading-snug text-amber-950">{removedStillShownWords(language)}</p>
+                                    )}
+                                    {notSentLines.length > 0 && !kind && (
+                                        <div data-testid={`review-not-sent-${it.id}`} role="status" className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[15px] font-bold leading-snug text-amber-950">
+                                            {notSentLines.map((line) => <p key={line}>{line}</p>)}
+                                        </div>
+                                    )}
                                     {disputeFor !== it.id && (
                                         <div className="mt-3 flex gap-3">
                                             {mayApprove && <button type="button" data-testid={`review-approve-${it.id}`} disabled={!!kind} onClick={() => approve(it.id)} className="flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 py-3.5 text-[19px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"><Check size={24} strokeWidth={2.6} /> {words.approve}</button>}

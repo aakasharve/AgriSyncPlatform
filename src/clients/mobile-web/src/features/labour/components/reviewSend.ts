@@ -11,11 +11,12 @@
  *  - शंका (needs his reason, D-40 §3), or a मंजूर with no evidence (no session) → `verify_log`: Draft→Confirmed first
  *    when needed (`VerificationStateMachine` has no one-hop Draft→Verified/Disputed), then the target.
  *
- * `BackgroundSyncWorker.pushPendingMutations` sends every pending row in insertion order in one `/sync/push`, and the
- * server applies them one transaction each, so the Confirmed step is durable before the next is judged.
+ * `BackgroundSyncWorker` sends one record's changes and decisions one at a time, in the order they were queued
+ * (`recordChangeOrder.ts`), in the same sync; the two steps of one tap go in the same push (`gesturePair.ts`).
  */
 import { VerifyLogCommand, type OwnerConfirmEvidence } from '../../../application/usecases/sync/VerifyLogCommand';
 import { backgroundSyncWorker } from '../../../infrastructure/sync/BackgroundSyncWorker';
+import { asOneGesture } from '../../../infrastructure/sync/gesturePair';
 import type { ReviewVerificationStatus } from '../labour.types';
 
 export async function triggerSyncBestEffort(): Promise<void> {
@@ -39,10 +40,16 @@ export async function enqueueVerificationSteps(
         return;
     }
     const canGoDirectly = currentStatus === 'Confirmed' || currentStatus === 'Verified';
-    if (!canGoDirectly) {
-        await VerifyLogCommand.enqueue({ dailyLogId, verificationStatus: 'confirmed' });
+    if (canGoDirectly) {
+        await VerifyLogCommand.enqueue({ dailyLogId, verificationStatus: finalStatus, reason });
+        return;
     }
-    await VerifyLogCommand.enqueue({ dailyLogId, verificationStatus: finalStatus, reason });
+    // register G60, round 3 (F4) — one tap, two rows: they are written, sent, kept back and discarded together, so the
+    // server is never left holding "Confirmed" for a record he doubted because the second did not leave.
+    await asOneGesture(async () => [
+        await VerifyLogCommand.enqueue({ dailyLogId, verificationStatus: 'confirmed' }),
+        await VerifyLogCommand.enqueue({ dailyLogId, verificationStatus: finalStatus, reason }),
+    ]);
 }
 
 /** Enqueue, then ONE best-effort push. Callers always pass through the sheet's confirm + undo window first. */

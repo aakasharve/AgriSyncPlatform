@@ -20,7 +20,7 @@ import DayCard, { type BlockStatus, type DayCardProps, type DayCardWords } from 
 import { addDays, dayDateLabel, shownScheduleDay } from '../schedulePage/scheduleDates';
 import { SC, mrNum } from '../schedulePage/scheduleCopy';
 import { PART_LABEL, type CellStatus, type DayCell, type ScheduleDay, type ScheduleModel } from '../schedulePage/scheduleModel';
-import { weatherOfRecordDay } from '../../../core/domain/services/recordWeather';
+import { farmReadingForPlot } from '../../../core/domain/services/recordWeather';
 
 interface SchedulerTimelineProps {
     model: ScheduleModel;
@@ -44,15 +44,10 @@ const PREP_VIEW_UNTIL_DAY = 10;
 const note = (cell: DayCell): string | undefined =>
     cell.items.length > 0 ? cell.items.map(i => i.detail ?? i.title).join(', ') : cell.status === 'extra' ? SC.extraWord : undefined;
 
-function weatherOf(day: ScheduleDay): DayCardProps['weatherContext'] {
-    // G8 (plr-d10-s4p-5dec): only a reading observed on the record's own day is that day's weather.
-    const stamp = day.logs.map(l => weatherOfRecordDay(l.weatherStamp, l.date)).find(Boolean);
-    if (stamp) {
-        return { tempC: stamp.tempC, conditionText: stamp.conditionText, iconCode: stamp.iconCode, humidity: stamp.humidity, windKph: stamp.windKph, cloudCover: stamp.cloudCoverPct, isSevere: stamp.precipMm > 15 || stamp.windKph > 40 };
-    }
-    const ws = day.logs.find(l => l.weatherSnapshot?.current)?.weatherSnapshot?.current;
-    if (!ws) return undefined;
-    return { tempC: ws.tempC, conditionText: ws.conditionText, iconCode: ws.iconCode, humidity: ws.humidity, windKph: ws.windKph, cloudCover: 0, isSevere: ws.precipMm > 15 || ws.windKph > 40 };
+function weatherOf(day: ScheduleDay, plotId: string): DayCardProps['weatherContext'] {
+    // G8, G62: the farm weather a record of THAT day carries, and nothing else. A row with none shows none.
+    const stamp = farmReadingForPlot(day.logs, plotId);
+    return stamp && { tempC: stamp.tempC, conditionText: stamp.conditionText, iconCode: stamp.iconCode, humidity: stamp.humidity, windKph: stamp.windKph, cloudCover: stamp.cloudCoverPct, isSevere: stamp.precipMm > 15 || stamp.windKph > 40 };
 }
 
 const SchedulerTimeline: React.FC<SchedulerTimelineProps> = ({ model, onOpenDay }) => {
@@ -110,7 +105,7 @@ const SchedulerTimeline: React.FC<SchedulerTimelineProps> = ({ model, onOpenDay 
                                     status={{ irrigation: BLOCK[day.cells.irrigation.status], nutrition: BLOCK[day.cells.nutrition.status], spray: BLOCK[day.cells.spray.status], activity: BLOCK[day.cells.work.status] }}
                                     notes={{ irrigation: note(day.cells.irrigation), nutrition: note(day.cells.nutrition), spray: note(day.cells.spray), activity: note(day.cells.work) }}
                                     onTapBlock={() => onOpenDay(day.key)}
-                                    weatherContext={weatherOf(day)}
+                                    weatherContext={weatherOf(day, model.plotId)}
                                     words={GRID_WORDS}
                                 />
                             </div>

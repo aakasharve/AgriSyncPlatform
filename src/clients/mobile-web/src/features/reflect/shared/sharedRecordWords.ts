@@ -13,8 +13,14 @@ type Lang = string | null | undefined;
 const isEn = (language: Lang): boolean => language === 'en';
 
 const WORDS = {
-    mr: { thisPlot: 'या प्लॉटवर', schedule: 'शेड्यूल', onTime: 'वेळेवर', early: 'लवकर', late: 'उशिरा' },
-    en: { thisPlot: 'This plot', schedule: 'Schedule', onTime: 'on time', early: 'early', late: 'late' },
+    mr: {
+        thisPlot: 'या प्लॉटवर', schedule: 'शेड्यूल', onTime: 'वेळेवर', early: 'लवकर', late: 'उशिरा',
+        scheduleHeldBack: 'शेड्यूल: बदल सर्व्हरवर पोहोचल्यावर पुन्हा दिसेल.',
+    },
+    en: {
+        thisPlot: 'This plot', schedule: 'Schedule', onTime: 'on time', early: 'early', late: 'late',
+        scheduleHeldBack: 'Schedule: shows again after your change reaches the server.',
+    },
 } as const;
 
 export const contextWords = (language: Lang) => WORDS[isEn(language) ? 'en' : 'mr'];

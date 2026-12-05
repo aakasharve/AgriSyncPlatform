@@ -81,7 +81,8 @@ describe('buildCalendarDay', () => {
     it('a whole-day stop, rain and whole-farm work are each marked', () => {
         const history = [
             log({ id: 'a', plotIds: ['g1'], disturbance: { scope: 'FULL_DAY', group: 'WEATHER', reason: 'पाऊस', blockedSegments: [] } }),
-            log({ id: 'w', cropId: 'cane', plotIds: ['c1'], weatherSnapshot: { current: { iconCode: 'rain' } } as never }),
+            // register G62: the rain mark reads the farm weather a record of that day carries.
+            log({ id: 'w', cropId: 'cane', plotIds: ['c1'], weatherStamp: { timestampProvider: '2026-10-25T04:00:00.000Z', provider: 'tomorrow.io', iconCode: 'rain' } as never }),
             farmLog({ id: 'f', cropActivities: [{ id: 'x', title: 'पाइपलाइन' }] }),
         ];
         const day = buildCalendarDay({ date: TODAY, history, crops: CROPS, scope: toViewScope(CROPS, pickCrop(CROPS, 'grape')), dueTasks: [], today: TODAY });

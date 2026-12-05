@@ -37,6 +37,7 @@ import { fetchLabourData } from '../labour/data/labourClient';
 import type { LabourData, ReviewItem } from '../labour/labour.types';
 import { mutationQueue, queuedRowFarmId } from '../../infrastructure/sync/MutationQueue';
 import { SyncMutationName } from '../../infrastructure/sync/SyncMutationCatalog';
+import { onItsWay } from '../../infrastructure/sync/recordSubjects';
 import { ApprovalSeenStore } from '../../infrastructure/storage/ApprovalSeenStore';
 import { getDatabase } from '../../infrastructure/storage/DexieDatabase';
 import { getSessionUserId } from '../../infrastructure/storage/AuthTokenStore';
@@ -76,7 +77,7 @@ export interface ApprovalQueueState {
 export const VERSION_CONFLICT_CODE = 'ShramSafal.LogVersion.Conflict';
 const VERIFY_V2 = SyncMutationName.VerifyLogV2;
 const DECISION_MUTATIONS: ReadonlySet<string> = new Set([SyncMutationName.VerifyLog, SyncMutationName.VerifyLogV2]);
-/** A decision still on this phone: waiting to go, going, or failed and to be tried again. */
+/** The statuses a decision still on its way can be in; one failed and out of its tries is not (register G60, F2). */
 const OPEN_DECISION_STATUSES = ['PENDING', 'SENDING', 'FAILED'] as const;
 const STALE_AFTER_MS = 30_000;
 
@@ -167,7 +168,7 @@ async function readOpenDecisions(farmId: string): Promise<string[]> {
     try {
         const rows = await getDatabase().mutationQueue.where('status').anyOf([...OPEN_DECISION_STATUSES]).toArray();
         const ids = rows
-            .filter((r) => DECISION_MUTATIONS.has(r.mutationType) && queuedRowFarmId(r) === farmId)
+            .filter((r) => DECISION_MUTATIONS.has(r.mutationType) && onItsWay(r) && queuedRowFarmId(r) === farmId)
             .map((r) => {
                 const payload = (r.payload ?? {}) as { logId?: unknown; dailyLogId?: unknown };
                 if (typeof payload.logId === 'string') return payload.logId;

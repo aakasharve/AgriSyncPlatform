@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import type { ScheduleTaskContent } from '../../../../../../../sync-contract/schemas/schedule-task.zod';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
+import { outboxRowsOfTypes } from '../../../infrastructure/sync/outboxLiveRead';
 import { ownItemIdFor } from './ownWorkPlan';
 
 /** The doses a work states, each once and in the order the work gives them: its own dose line, then its products' doses. */
@@ -74,9 +75,10 @@ export function useTakeState(cropCycleId: string, taskKey: string): TakeState | 
         const itemId = ownItemIdFor(cropCycleId, taskKey);
         const sub = liveQuery(async () => {
             const row = await db.ownScheduleItems.get(itemId);
-            const queued = await db.mutationQueue.where('mutationType').equals(SyncMutationName.ScheduleTakeTask).toArray();
+            // G44: outbox reads inside a live watch go through `outboxRowsOfTypes`.
+            const queued = await outboxRowsOfTypes(db, [SyncMutationName.ScheduleTakeTask]);
             // A removal waiting for the server (taken back on this phone) reads as not taken until the server answers.
-            const removing = (await db.mutationQueue.where('mutationType').equals(SyncMutationName.OwnscheduleItemRemove).toArray())
+            const removing = (await outboxRowsOfTypes(db, [SyncMutationName.OwnscheduleItemRemove]))
                 .some(q => (q.status === 'PENDING' || q.status === 'SENDING' || q.status === 'FAILED')
                     && (q.payload as { cropCycleId?: unknown; taskKey?: unknown } | null)?.cropCycleId === cropCycleId
                     && (q.payload as { taskKey?: unknown } | null)?.taskKey === taskKey);

@@ -29,6 +29,12 @@ import { farmSetupWords } from '../../profile/farmSetup/farmSetupWords';
 import { refusalKindOf } from '../../profile/farmSetup/refusalKind';
 import { refusalHintForRow, refusalReasonOf } from '../../logs/components/correction/refusedRevision';
 import { applyPendingWithdrawals } from '../pull/reconcilers/withdrawnRecordsReconciler';
+import { recordIdsOf, requestLogsRebuild } from '../pull/logsRebuildMarker';
+import { CHANGE_NOT_TAKEN_CODE, wouldBeKeptBackAgain } from '../../../infrastructure/sync/decisionRests';
+import { partnerOf } from '../../../infrastructure/sync/gesturePair';
+import type { QueueRowWithFacts } from '../../../infrastructure/sync/queueRowFacts';
+import { keptBackWords } from './decisionWords';
+import { takeBackDiscardedEdit } from './takeBackDiscardedEdit';
 import { getAuthSession } from '../../../infrastructure/storage/AuthTokenStore';
 import {
     DEPENDENCY_PARENT_UNRESOLVED_CODE,
@@ -66,6 +72,12 @@ export const SCHEDULE_CHOICE_NEEDED_CODE = 'ShramSafal.ScheduleChoiceNeeded';
 export const SCHEDULE_MECHANISM_OFF_CODE = 'ShramSafal.ScheduleMechanismOff';
 /** spec: schedule mechanism slice 3 - an own-schedule change the server cannot apply as sent. PERMANENT. */
 export const OWN_SCHEDULE_INVALID_CODE = 'ShramSafal.OwnScheduleInvalid';
+
+/** register G60 (B007) - changes of a record the phone shows at once: discarding one asks for the record again. */
+const RECORD_CHANGES: ReadonlySet<string> = new Set([
+    SyncMutationName.ReviseLogContent, SyncMutationName.MoveDailyLog, SyncMutationName.CorrectLabourAssignment,
+    SyncMutationName.AddLogTask,
+]);
 
 /** spec: repair D-9 - the farm-setup changes: refused ones say why in the farm-setup words. */
 const FARM_SETUP_TYPES: ReadonlySet<string> = new Set([
@@ -119,6 +131,11 @@ export class ConflictResolutionService {
         const rows = [...rejected, ...capExhausted].sort((left, right) => (left.id ?? 0) - (right.id ?? 0));
         // Lane OF-S fix pass 3 (R2-3) — a refused move's reason is read as it really stands on this phone (its money).
         const hints = await Promise.all(rows.map(r => refusalHintForRow(r, language)));
+        // register G60, round 3 (F1) - a confirmation kept back says what to do first, as things stand now, and offers
+        // "send again" only while that would not just keep it back again.
+        const keptBack = await Promise.all(rows.map(async (r: QueueRowWithFacts) => (r.errorCode === CHANGE_NOT_TAKEN_CODE
+            ? { words: await keptBackWords(r, language), onlyDiscard: await wouldBeKeptBackAgain(r) }
+            : undefined)));
         return rows
             .map((r, index) => {
                 const payloadJson = (() => {
@@ -135,9 +152,10 @@ export class ConflictResolutionService {
                     reason: r.lastError ?? 'UNKNOWN',
                     // Lane OF-S fix 1 (B011): a refused move / worker count / future-day create says why in plain
                     // words, in his language; every other row keeps the hints below.
-                    hint: hints[index] ?? this.hintFor(r.lastError, r.status === 'FAILED', r.errorCode, r.mutationType, language),
+                    hint: keptBack[index]?.words ?? hints[index] ?? this.hintFor(r.lastError, r.status === 'FAILED', r.errorCode, r.mutationType, language),
                     payloadPreview: payloadJson.slice(0, MAX_PAYLOAD_PREVIEW),
-                    closedByRule: refusalReasonOf(r.errorCode) === 'recordClosed' || refusalReasonOf(r.errorCode) === 'plotClosed',
+                    closedByRule: keptBack[index]?.onlyDiscard === true
+                        || refusalReasonOf(r.errorCode) === 'recordClosed' || refusalReasonOf(r.errorCode) === 'plotClosed',
                 };
             });
     }
@@ -150,17 +168,22 @@ export class ConflictResolutionService {
             .equals([mutationQueue.getDeviceId(), mutationId])
             .first();
 
-        if (row?.id !== undefined && row.status === 'REJECTED_USER_REVIEW') {
+        // register G60, round 3 (F4) - the two rows of one tap are sent again together.
+        const partner = row ? await partnerOf(row) : undefined;
+        if (row && partner && partner.status !== 'APPLIED') {
+            await this.sendAgainTogether([row, partner]);
+        } else if (row?.id !== undefined && row.status === 'REJECTED_USER_REVIEW') {
             // Flip back to PENDING so the next worker cycle picks it up.
             // markFailedAsPending only handles FAILED, so we do this
             // transition directly.
-            await db.mutationQueue.update(row.id, {
+            const id = await mutationQueue.placeForSendingAgain(row);
+            await db.mutationQueue.update(id, {
                 status: 'PENDING',
                 updatedAt: systemClock.nowISO(),
             });
             // §P0.7 box 2c — a tap means now; clear any earned backoff so
             // `triggerNow()` can actually pick this row up.
-            await mutationQueue.clearBackoff(row.id);
+            await mutationQueue.clearBackoff(id);
             await backgroundSyncWorker.triggerNow();
         } else {
             // Fall back to the legacy path (for older FAILED rows that
@@ -173,6 +196,19 @@ export class ConflictResolutionService {
         } catch {
             // Actor not mounted — ignore.
         }
+    }
+
+    /** Both rows back to PENDING in one write, so neither can leave without the other, then one push. */
+    private static async sendAgainTogether(rows: ReadonlyArray<{ id?: number; status: string }>): Promise<void> {
+        const db = getDatabase();
+        await db.transaction('rw', db.mutationQueue, async () => {
+            for (const row of rows) {
+                if (row.status !== 'REJECTED_USER_REVIEW' && row.status !== 'FAILED') continue;
+                await db.mutationQueue.update(row.id as number, { status: 'PENDING', updatedAt: systemClock.nowISO() });
+                await mutationQueue.clearBackoff(row.id as number);
+            }
+        });
+        await backgroundSyncWorker.triggerNow();
     }
 
     /**
@@ -216,6 +252,23 @@ export class ConflictResolutionService {
             // Soft-delete: keep the row for audit + E2E assertion.
             // Never returned by list() or getPending().
             await mutationQueue.markRejectedDropped(row.id);
+            // register G60, round 3 (F4) - the other row of the same tap goes with it.
+            const partner = await partnerOf(row);
+            if (partner?.id !== undefined && partner.status !== 'APPLIED') await mutationQueue.markRejectedDropped(partner.id);
+            // register G60, round 3 (F5) - a discarded edit is taken back off this phone's record: the server's copy may
+            // state no details to put in its place.
+            if (row.mutationType === SyncMutationName.ReviseLogContent) {
+                await takeBackDiscardedEdit(db, row, getAuthSession()?.userId ?? 'unknown').catch((error: unknown) => {
+                    console.error('ConflictResolutionService.discard: the discarded edit could not be taken back off the record', error);
+                });
+            }
+            // register G60 (B007) - a discarded change of a record: the phone may still show it, and holds no verdict for
+            // it, so the record is read from the server again.
+            if (RECORD_CHANGES.has(row.mutationType)) {
+                await requestLogsRebuild(db, recordIdsOf(row.payload)).catch((error: unknown) => {
+                    console.warn('ConflictResolutionService.discard: the server version could not be asked for again', error);
+                });
+            }
             // lane L8b-2 fix round 1 (B001) - a discarded schedule choice gives the plot back to the server's choice: the
             // phone's own unanswered row for it goes (the server's row was never touched).
             if (row.mutationType === SyncMutationName.AdoptSchedule || row.mutationType === SyncMutationName.MigrateSchedule) {
@@ -271,6 +324,12 @@ export class ConflictResolutionService {
             return lang === 'en'
                 ? 'The split named a plot that is not in this record, so the server did not take it.'
                 : 'वाटणीत या नोंदीत नसलेला प्लॉट होता, म्हणून सर्व्हरने ती घेतली नाही.';
+        }
+        // register G60 (D-204) - money of an entry whose plot is not answered yet is not split. PROPOSED (Marathi / English)
+        if (mutationType === SyncMutationName.AllocateGlobalExpense && errorCode && /(^|\.)SplitPlotNotDecided(\.|$)/.test(errorCode)) {
+            return lang === 'en'
+                ? 'The plot of this entry was not decided, so the server did not take the split. First say which plot, then split it.'
+                : 'या नोंदीचा प्लॉट ठरलेला नव्हता, म्हणून सर्व्हरने वाटणी घेतली नाही. आधी कोणता प्लॉट ते सांगा, मग खर्च वाटा.';
         }
         // The same lane: a split, or a correction naming a second entry, whose expense never reached the server. PROPOSED (Marathi / English)
         if ((mutationType === SyncMutationName.AllocateGlobalExpense || mutationType === SyncMutationName.CorrectCostEntry)

@@ -46,7 +46,7 @@ import { reconcileWithdrawnRecords } from './reconcilers/withdrawnRecordsReconci
 import { getAuthSession } from '../../../infrastructure/storage/AuthTokenStore';
 import { finalizeReconciliation } from './reconcilers/finalizeReconciliation';
 import { dispatchPostReconcileEvents } from './reconcilers/postReconcileEvents';
-import { markLogsRebuilt } from './logsRebuildMarker';
+import { keepOwedReReads, markLogsRebuilt } from './logsRebuildMarker';
 import { INPUT_LIBRARY_POLL_MS, runInputLibraryStep } from './reconcilers/inputLibraryDownload';
 import { syncSchedulePictures } from '../../scheduler/pictures/schedulePictureDownload';
 
@@ -133,6 +133,8 @@ export async function reconcileSyncPull(payload: SyncPullResponse, options: Reco
             importedLogs = await reconcileLogs(
                 db, payload, plotLookup, pendingLogIds, receivedAtUtc, options.rebuildLogs === true);
             if (options.rebuildLogs) {
+                // register G60 (B008) - a record a change of his still guards was not merged: its re-read stays owed.
+                await keepOwedReReads(db, pendingLogIds, receivedAtUtc);
                 await markLogsRebuilt(db, receivedAtUtc);
             }
         }

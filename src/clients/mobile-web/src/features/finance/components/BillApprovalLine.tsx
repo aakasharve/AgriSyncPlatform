@@ -9,8 +9,17 @@
  *  - what this phone still holds: an approval waiting to go; one the server refused because the bill CHANGED (the new
  *    version is shown, and approved again only once it has reached this phone); one refused for another reason.
  * Everyone else sees the stamp where he sees the bill, and never the action. Words: one language at a time (PROPOSED).
+ *
+ * register G60, review fix round 3 (F1, F2): one kept back for an earlier change of the expense says that, and what to do
+ * (`decisionWords`), beside an earlier "bill changed" notice; and the outbox is watched, so one that ends in the background
+ * corrects an open line.
  */
+import { liveQuery } from 'dexie';
 import React, { useCallback, useEffect, useState } from 'react';
+import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
+import { CHANGE_NOT_TAKEN_CODE } from '../../../infrastructure/sync/decisionRests';
+import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
+import { useUnsentDecisions } from '../../sync/conflict/unsentDecisions';
 import type { EffectiveMoneyEvent } from '../finance.types';
 import { approvalIsDue, approveBill, billStamp, readBillApprovalOutbox, EMPTY_OUTBOX, type BillApprovalOutbox } from '../billApproval';
 import { billWord, ownerChangeLine, refusalLine, stampLine, type BillLang } from '../billApprovalWords';
@@ -42,6 +51,14 @@ export function useBillApprovalOutbox(enabled = true): [BillApprovalOutbox, () =
         return () => window.removeEventListener('agrisync:finance-cache-updated', refresh);
     }, [refresh, enabled]);
 
+    // F2 — an approval that ends in the background changes only the outbox.
+    useEffect(() => {
+        if (!enabled || typeof indexedDB === 'undefined') return undefined;
+        const watch = liveQuery(() => getDatabase().mutationQueue.where('mutationType').anyOf([SyncMutationName.ApproveCostEntry]).toArray())
+            .subscribe({ next: refresh, error: refresh });
+        return () => watch.unsubscribe();
+    }, [refresh, enabled]);
+
     return [outbox, refresh];
 }
 
@@ -66,6 +83,12 @@ export const BillApprovalLine: React.FC<BillApprovalLineProps> = ({ bill, mayApp
     // nothing left to ask: the stamp shows, and the box goes.
     const changed = stamp === 'approved' ? undefined : outbox.changed.get(bill.id);
     const refused = outbox.refused.get(bill.id);
+    // F1 — kept back for an earlier change: the words are read as things stand now. Once the bill is stamped, nothing to ask.
+    const keptBack = refused === CHANGE_NOT_TAKEN_CODE && stamp !== 'approved';
+    const keptBackLines = useUnsentDecisions(keptBack ? [bill.id] : [], language).get(bill.id)?.lines;
+    const refusedText = refused === undefined || pending ? undefined
+        : refused === CHANGE_NOT_TAKEN_CODE ? (keptBack ? keptBackLines?.join(' ') : undefined)
+            : refusalLine(refused, language);
     // A refusal because the bill changed: the NEW version must be on this phone before it can be approved.
     const newVersionHere = !!changed && bill.billVersion !== undefined && bill.billVersion > changed.seenVersion;
     const canApprove = mayApprove && approvalIsDue(bill) && !pending && (!changed || newVersionHere) && !sending;
@@ -121,9 +144,9 @@ export const BillApprovalLine: React.FC<BillApprovalLineProps> = ({ bill, mayApp
                     )}
                 </div>
             )}
-            {refused !== undefined && !changed && !pending && (
+            {refusedText && (
                 <p data-testid={`bill-refused-${bill.id}`} className="m-0 text-[13px] font-bold text-rose-800">
-                    {refusalLine(refused, language)}
+                    {refusedText}
                 </p>
             )}
             {ownBill && !mayApprove && approvalIsDue(bill) && !pending && (

@@ -6,6 +6,8 @@ import type { AppRoute } from '../../../domain/types/farm.types';
 
 interface SignalCardProps {
     signal: ComplianceSignalDto;
+    /** G57 - the warning's plot, as he named it; absent when this phone does not know the plot. */
+    plotName?: string;
     onNavigate?: (route: AppRoute) => void;
     onMutated: () => void;
 }
@@ -18,7 +20,7 @@ const formatRelative = (iso: string): string => {
     return `${days}d ago`;
 };
 
-const SignalCard: React.FC<SignalCardProps> = ({ signal, onNavigate, onMutated }) => {
+const SignalCard: React.FC<SignalCardProps> = ({ signal, plotName, onNavigate, onMutated }) => {
     const [resolveNote, setResolveNote] = useState('');
     const [showResolve, setShowResolve] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -64,8 +66,13 @@ const SignalCard: React.FC<SignalCardProps> = ({ signal, onNavigate, onMutated }
                 </span>
             </div>
 
-            {/* Title */}
+            {/* Title, under the plot it is about (a record shared by several plots warns once per plot, in the same words) */}
             <div>
+                {plotName && (
+                    <p style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }} className="text-sm font-bold text-stone-900 leading-snug break-words" data-testid="signal-plot-name">
+                        {plotName}
+                    </p>
+                )}
                 <p style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }} className="text-sm font-semibold text-stone-800 leading-snug">
                     {signal.titleMr}
                 </p>

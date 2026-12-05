@@ -31,15 +31,17 @@ export interface ReviseLogContentPayload {
 export class ReviseLogContentCommand {
      /**
       * `changesMoney` (lane OF-M fix pass 1, review 7): this edit changes a priced line — kept on the queue row only (never
-      * sent), so आढावा counts the record's money as a gap until the edit is applied.
+      * sent), so आढावा counts the record's money as a gap until the edit is applied. `beforeEdit` (register G60, F5): the
+      * fields this edit changed, as they were — phone only too.
       */
-     static async enqueue(payload: ReviseLogContentPayload, options: { changesMoney?: boolean } = {}): Promise<string> {
+     static async enqueue(payload: ReviseLogContentPayload, options: { changesMoney?: boolean; beforeEdit?: Record<string, unknown> } = {}): Promise<string> {
           // One id per edit: every edit is its own mutation, deduplicated on replay by this key.
           const clientRequestId = `${SyncMutationName.ReviseLogContent}:${payload.dailyLogId}:${idGenerator.generate()}`;
           return mutationQueue.enqueue(SyncMutationName.ReviseLogContent, payload, {
                clientRequestId,
                clientCommandId: clientRequestId,
                ...(options.changesMoney ? { changesMoney: true } : {}),
+               ...(options.beforeEdit ? { beforeEdit: options.beforeEdit } : {}),
           });
      }
 }

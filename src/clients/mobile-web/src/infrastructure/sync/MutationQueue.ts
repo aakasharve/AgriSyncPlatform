@@ -3,15 +3,22 @@ import type { QueueRowWithFacts } from './queueRowFacts';
 import { idGenerator } from '../../core/domain/services/IdGenerator';
 import { systemClock } from '../../core/domain/services/Clock';
 import type { SyncMutationType } from '../api/AgriSyncClient';
-import { isSyncMutationType } from './SyncMutationCatalog';
+import { isSyncMutationType, SyncMutationName } from './SyncMutationCatalog';
 import { validatePayload } from './PayloadValidator';
 import type { MutationFailureKind } from './RejectionPolicy';
 import { readDeviceId, writeDeviceId } from '../storage/DeviceIdStore';
 import { MAX_AUTO_RETRY_COUNT } from './retryCap';
 import { SessionStore } from '../storage/SessionStore';
+import { CHANGE_NOT_TAKEN_CODE, CHANGE_NOT_TAKEN_REASON, changesShownTo } from './decisionRests';
 
 const SYNC_SCOPE = 'shramsafal';
 const LAST_PULL_META_KEY = 'shramsafal_last_pull_payload';
+
+/** Made again by him after a refusal, these take a new place in the outbox, behind every change since (`recordChangeOrder.ts`). */
+const TAKES_A_NEW_PLACE_WHEN_MADE_AGAIN: ReadonlySet<string> = new Set([
+    SyncMutationName.MoveDailyLog, SyncMutationName.CorrectLabourAssignment, SyncMutationName.AllocateGlobalExpense,
+    SyncMutationName.CorrectCostEntry,
+]);
 
 /**
  * How many SERVER-ANSWERED refusals a row may collect before the worker stops
@@ -126,8 +133,11 @@ export class MutationQueue {
      * one too — and queues nothing: the phone would show the change while nothing is on its way (P10). So a row that is
      * finished without reaching the server — refused (`REJECTED_USER_REVIEW` / `REJECTED_DROPPED`) or given up
      * (`FAILED` past the retry cap) — is RE-ARMED: the new payload, `PENDING`, tries and backoff cleared, the old refusal
-     * cleared, and it goes to the back of the queue (a fresh `createdAt`). A row still waiting or already applied is left
-     * as it is. The server stores only applied requests, so re-sending a refused id is answered on its merits again.
+     * cleared, and it goes to the back of the queue (a fresh `createdAt`; a move, a worker count, a split and a correction
+     * also a new row id, since the outbox is sent in id order and must not overtake what he changed since:
+     * `recordChangeOrder.ts`).
+     * A row still waiting or already applied is left as it is. The server stores only applied requests, so re-sending a
+     * refused id is answered on its merits again.
      */
     async enqueueRepeatable(
         mutationType: SyncMutationType,
@@ -156,23 +166,46 @@ export class MutationQueue {
             );
         }
         const now = systemClock.nowISO();
-        await db.mutationQueue.update(existing.id, {
+        const armed = {
             payload,
-            status: 'PENDING',
+            status: 'PENDING' as const,
             retryCount: 0,
             lastError: undefined,
             errorCode: undefined,
             ...CLEAR_BACKOFF,
             createdAt: now,
             updatedAt: now,
-        });
+        };
+        if (TAKES_A_NEW_PLACE_WHEN_MADE_AGAIN.has(mutationType)) await this.putAtBack({ ...existing, ...armed });
+        else await db.mutationQueue.update(existing.id, armed);
         return options.clientRequestId;
+    }
+
+    /** The same row under a new id, so it is sent after everything now in the outbox. Answers that id. */
+    private async putAtBack(row: MutationQueueItem): Promise<number> {
+        const db = getDatabase();
+        const { id, ...kept } = row;
+        return db.transaction('rw', db.mutationQueue, async () => {
+            await db.mutationQueue.delete(id as number);
+            return await db.mutationQueue.add(kept) as number;
+        });
+    }
+
+    /**
+     * register G60, review fix round 1 (B003) - before a TAP sends a row again. A split that had ended (refused, or out of
+     * tries) takes a new place at the back: what he has told its record since must reach the server first. Every other row
+     * keeps its place. Answers the id the row has now.
+     */
+    async placeForSendingAgain(row: MutationQueueItem): Promise<number> {
+        const ended = row.status === 'REJECTED_USER_REVIEW' || (row.status === 'FAILED' && row.retryCount >= MAX_AUTO_RETRY_COUNT);
+        if (row.mutationType !== SyncMutationName.AllocateGlobalExpense || !ended) return row.id as number;
+        return this.putAtBack(row);
     }
 
     async enqueue(
         mutationType: SyncMutationType,
         payload: unknown,
-        options?: { clientRequestId?: string; clientCommandId?: string; deviceId?: string; moneySource?: string; changesMoney?: boolean }
+        options?: { clientRequestId?: string; clientCommandId?: string; deviceId?: string; moneySource?: string; changesMoney?: boolean; beforeEdit?: Record<string, unknown> }
     ): Promise<string> {
         if (!mutationType || mutationType.trim().length === 0) {
             throw new Error('mutationType is required');
@@ -204,6 +237,9 @@ export class MutationQueue {
         // spec R-11 (c) — the farm this record was made on (the payload's own farmId, else the
         // farm open now), so a "held" notice speaks only on that farm.
         const farmId = queuedRowFarmId({ payload }) ?? SessionStore.getCurrentFarmId() ?? undefined;
+        // register G60 (B005) — a confirmation keeps the unsent changes the screen showed him. Round 3 (F1): made on
+        // a change that has already ended without reaching the server, it is kept back at once, with or without signal.
+        const shown = await changesShownTo({ deviceId, mutationType: normalizedMutationType, payload });
 
         const record: QueueRowWithFacts = {
             deviceId,
@@ -211,14 +247,17 @@ export class MutationQueue {
             clientCommandId,
             mutationType: normalizedMutationType,
             payload,
-            status: 'PENDING',
+            status: shown?.lost ? 'REJECTED_USER_REVIEW' : 'PENDING',
             createdAt: now,
             updatedAt: now,
             retryCount: 0,
+            ...(shown?.lost ? { errorCode: CHANGE_NOT_TAKEN_CODE, lastError: CHANGE_NOT_TAKEN_REASON } : {}),
             ...(farmId ? { farmId } : {}),
             // lane OF-M fix pass 1 — phone-only facts about the row, never on the wire.
             ...(options?.moneySource ? { moneySource: options.moneySource } : {}),
             ...(options?.changesMoney ? { changesMoney: true } : {}),
+            ...(options?.beforeEdit ? { beforeEdit: options.beforeEdit } : {}),
+            ...(shown ? { restsOn: shown.restsOn } : {}),
         };
 
         try {
@@ -276,6 +315,8 @@ export class MutationQueue {
             lastError: undefined,
             // spec R-11 (c) — a record that was HELD and has now gone stops being reported as held.
             errorCode: undefined,
+            // register G60 (F5) — an edit the server took cannot be discarded: what stood before it is not kept.
+            ...{ beforeEdit: undefined },
             ...CLEAR_BACKOFF,
         });
     }
@@ -534,7 +575,9 @@ export class MutationQueue {
             if (!item.id) continue;
             if (item.retryCount >= maxRetryCount) continue;
 
-            await db.mutationQueue.update(item.id, {
+            // `clearBackoff` = his tap.
+            const id = options.clearBackoff ? await this.placeForSendingAgain(item) : item.id;
+            await db.mutationQueue.update(id, {
                 status: 'PENDING',
                 updatedAt: systemClock.nowISO(),
                 ...(options.clearBackoff ? CLEAR_BACKOFF : {}),

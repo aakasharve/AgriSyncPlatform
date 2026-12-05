@@ -97,6 +97,8 @@ export interface SavedScreenProps {
     sync: LogSyncState;
     syncQueuedOf: (logId: string) => boolean | null | undefined;
     confirmed: boolean;
+    /** register G60 (F2) - why a confirm of this talk did not go; empty or absent = none to say. */
+    confirmNotSent?: readonly string[];
     onEdit: (logId: string) => void;
     onAddAnother: () => void;
     onTellMore: (part: PartKey) => void;
@@ -267,6 +269,11 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                         ? <Bd tone="dark" testId="vr2-confirmed-badge">{RS.confirmedBadge}</Bd>
                         : <Bd testId="vr2-not-confirmed-badge">{RS.notConfirmed}</Bd>}
                 </div>
+                {!!p.confirmNotSent?.length && (
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14px] font-bold leading-snug text-amber-950" data-testid="vr2-confirm-not-sent" role="status">
+                        {p.confirmNotSent.map(line => <p key={line} className="m-0">{line}</p>)}
+                    </div>
+                )}
                 {severalNote && <div className="empty:hidden">{severalNote}</div>}
                 <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={p.unclear}
                     clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}

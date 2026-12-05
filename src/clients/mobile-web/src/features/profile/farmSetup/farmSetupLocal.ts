@@ -13,6 +13,7 @@
 import type { AgriLogDatabase, MutationQueueItem, MutationQueueStatus } from '../../../infrastructure/storage/DexieDatabase';
 import { DexieFarmSetupRepository } from '../../../infrastructure/storage/DexieFarmSetupRepository';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
+import { outboxRowsOfTypes } from '../../../infrastructure/sync/outboxLiveRead';
 import { refusalKindOf, type FarmSetupRefusalKind } from './refusalKind';
 import type {
     FarmSetupMachine, FarmSetupMotor, FarmSetupPowerTimes, FarmSetupTimetable, FarmSetupWaterSource, PlotWaterSetup,
@@ -116,7 +117,8 @@ export async function getLocalFarmSetup(db: AgriLogDatabase, farmId: string): Pr
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || (a.id ?? 0) - (b.id ?? 0));
 
     const farmPlotIds = new Set<string>((await db.plots.where('farmId').equals(farmId).toArray()).map(p => p.id));
-    for (const row of await db.mutationQueue.where('mutationType').equals(SyncMutationName.CreatePlot).toArray()) {
+    // G44: this is read inside a live watch (`useFarmSetup`).
+    for (const row of await outboxRowsOfTypes(db, [SyncMutationName.CreatePlot])) {
         const p = (row.payload ?? {}) as P;
         if (p.farmId === farmId && typeof p.plotId === 'string' && row.status !== 'REJECTED_DROPPED') farmPlotIds.add(p.plotId);
     }

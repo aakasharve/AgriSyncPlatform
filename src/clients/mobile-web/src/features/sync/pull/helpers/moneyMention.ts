@@ -17,10 +17,14 @@ export const MONEY_KEYS: ReadonlySet<string> = new Set([
     'cost', 'rentalCost', 'fuelCost', 'totalAmount', 'unitPrice', 'total', 'totalCost', 'wagePerPerson',
 ]);
 
-/** His words inside a record (the server's `LogContentDocument.WordKeys`). */
+/** His words inside a record (the server's `LogContentDocument.WordKeys`, key for key - a test reads both). */
 export const WORD_KEYS: ReadonlySet<string> = new Set([
     'fullTranscript', 'sourceText', 'spokenText', 'notes', 'note', 'impact', 'dueHint', 'rawText', 'description',
-    'systemInterpretation', 'placeWords', 'assigneeWords',
+    'systemInterpretation',
+    // G53: the phrase a per-person wage came from, a value the AI edge kept beside the key that won, the machine word
+    // as first written.
+    'wageSourceText', 'alsoSaid', 'typeSaid',
+    'placeWords', 'assigneeWords',
 ]);
 
 /** The parts of a log that carry what was said and stated (buckets, crews, the disturbance, the transcript). */

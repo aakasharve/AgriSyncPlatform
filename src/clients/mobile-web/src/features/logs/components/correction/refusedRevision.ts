@@ -7,13 +7,15 @@
  * rule as `useLogSyncState`): parked for review, dropped, or failed past the retry cap. The "बदला" screen then says so
  * honestly, in plain words — this is THE surface for a refused queued change of one entry; there is no second one.
  *
- *   - a content change (`revise_log_content`): it stays on this phone only, and is said to;
+ *   - a content change (`revise_log_content`): it stays on this phone only, and is said to; one he DISCARDED is gone
+ *     from the record (register G60, F5) and nothing is said of it, unless nothing could be put back - then that is said;
  *   - a move of its plot / day (`move_daily_log`) or a worker-count change (`correct_labour_assignment`), lane OF-S: the
  *     entry is put back to the server's version (the refusal no longer holds it from the pull, `pendingMutations.ts`,
  *     and the worker asks for the server's records again, `logsRebuildMarker.ts`), and the plain reason is said.
  */
 import { useEffect, useState } from 'react';
 import { getDatabase } from '../../../../infrastructure/storage/DexieDatabase';
+import type { QueueRowWithFacts } from '../../../../infrastructure/sync/queueRowFacts';
 import { MAX_AUTO_RETRY_COUNT } from '../../../../infrastructure/sync/retryCap';
 import { missingMoneyIdsIn, namedMoneyRowsOfRecord } from '../../../../infrastructure/sync/MutationDependency';
 import { readHeldMoney } from '../../../finance/heldMoney';
@@ -43,7 +45,9 @@ export type RefusedReason =
     // pilot lane PERM — it holds a kind of work he may not record on that farm (a limit this phone had not heard of yet).
     | 'kindClosed'
     // Part 03 B5 — his change of his own talk reached the server after its 24 hours (made offline at hour 23, sent at hour 25).
-    | 'windowClosed';
+    | 'windowClosed'
+    // register G60 (F5) — an edit he removed could not be taken back off the record: it still shows there.
+    | 'removedStillShown';
 
 /** `at` — when the refused change was made (its queue row's time), so the most recent of several can be shown. */
 export interface RefusedChange { kind: RefusedKind; reason: RefusedReason; at?: string }
@@ -105,6 +109,7 @@ export function refusalReasonOf(errorCode: string | undefined, message?: string)
  */
 export function refusalLines(refused: RefusedChange, language: string | null | undefined): string[] {
     const words = correctionWords(language);
+    if (refused.reason === 'removedStillShown') return [words.refusedReason.removedStillShown];
     // A content change keeps its screen words; a price change refused (lane OF-M fix pass 3) also says who may.
     // Part 03 B5 — too late: say so plainly, and that the record stays as the server has it (a move and a count were put back;
     // a content change was never applied there, and his copy of it is only on this phone).
@@ -198,9 +203,13 @@ export async function refusalHintForRow(row: RefusedRow, language: string | null
 export async function readRefusedChange(logId: string): Promise<RefusedChange | null> {
     try {
         const rows = await getDatabase().mutationQueue.where('mutationType').anyOf(Object.keys(KIND_OF)).toArray();
-        const mine = rows
+        const ofThisEntry = (rows as QueueRowWithFacts[])
             .filter(r => String((r.payload as { dailyLogId?: unknown } | null)?.dailyLogId ?? '') === logId)
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        // register G60 (F5) — an edit he discarded and the record no longer shows is not a change "only on this phone".
+        const stillShown = ofThisEntry.some(r => r.takenBack === false)
+            && (await getDatabase().logs.get(logId))?.log.discardedEditStillShown === true;
+        const mine = ofThisEntry.filter(r => r.takenBack === undefined || (r.takenBack === false && stillShown));
         const latestByKind = new Map<string, (typeof mine)[number]>();
         for (const row of mine) latestByKind.set(row.mutationType, row);
         const refused = [...latestByKind.values()]
@@ -208,9 +217,9 @@ export async function readRefusedChange(logId: string): Promise<RefusedChange | 
                 || (r.status === 'FAILED' && r.retryCount >= MAX_AUTO_RETRY_COUNT))
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
             .at(-1);
-        return refused
-            ? { kind: KIND_OF[refused.mutationType], reason: await refusalReasonForRow(refused), at: refused.createdAt }
-            : null;
+        if (!refused) return null;
+        const reason = refused.takenBack === false ? 'removedStillShown' : await refusalReasonForRow(refused);
+        return { kind: KIND_OF[refused.mutationType], reason, at: refused.createdAt };
     } catch (error) {
         // No evidence either way: no claim — but never silently (the queue could not be read).
         console.warn('refusedRevision: the sync queue could not be read', error);

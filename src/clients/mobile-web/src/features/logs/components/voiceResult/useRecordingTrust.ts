@@ -17,8 +17,10 @@
  *    with `reviewBasis` 'heard' when he played his clip and 'read' otherwise (D-44: "noted as read-not-heard").
  *    The record counts whether or not anyone ever confirms it (founder 2026-09-02).
  *    "तुम्ही पक्कं केलं" states HIS act (queued on this phone), never that the server has accepted it.
+ *    register G60, round 3 (F2): and never a confirm that did not go. One kept back, refused or out of its tries (read
+ *    from its queue row, live) is not confirmed: the reason is given and the button stays.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import { getRootStore } from '../../../../app/state/RootStore';
 import { getDatabase } from '../../../../infrastructure/storage/DexieDatabase';
@@ -28,6 +30,7 @@ import { verifyLog } from '../../../../application/usecases/VerifyLog';
 import type { AuditPort } from '../../../../application/ports/AuditPort';
 import type { LogsRepository } from '../../../../application/ports';
 import type { FarmerProfile } from '../../../../types';
+import { readUnsentDecisions, useUnsentDecisions } from '../../../sync/conflict/unsentDecisions';
 
 export type LogSyncState = 'onPhone' | 'onServer' | 'needsFix';
 
@@ -79,15 +82,23 @@ export interface ConfirmDeps {
     repository: LogsRepository;
     auditPort: AuditPort;
     profile: FarmerProfile;
+    /** The records the screen shows: a confirm of one that did not go is said, whenever it was queued. */
+    logIds?: readonly string[];
+    language?: string | null;
 }
 
-export function useConfirmRecording({ verifierUserId, repository, auditPort, profile }: ConfirmDeps) {
-    const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => new Set());
+const NO_IDS: readonly string[] = [];
+
+export function useConfirmRecording({ verifierUserId, repository, auditPort, profile, logIds = NO_IDS, language }: ConfirmDeps) {
+    const [queued, setQueued] = useState<ReadonlySet<string>>(() => new Set());
+    const unsent = useUnsentDecisions(logIds, language);
     const [failed, setFailed] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     // Logs whose verify is queued or on its way, read synchronously: a second tap in the same moment (before
     // React re-renders) must not queue a second verify for the same log.
     const sent = useRef(new Set<string>());
+    // F2 — a confirm that did not go may be tapped again.
+    useEffect(() => { unsent.forEach((_, logId) => sent.current.delete(logId)); }, [unsent]);
 
     // lane F1 (founder D-46) — `logVersion` is the record version this screen SHOWED (`DailyLog.contentVersion`,
     // from the pull); the server refuses a confirm of a version that has since changed. Absent = not yet known.
@@ -98,13 +109,26 @@ export function useConfirmRecording({ verifierUserId, repository, auditPort, pro
         setFailed(null);
         try {
             const result = await verifyLog({ logId, verifierId: verifierUserId, action: 'approve', reviewBasis, ...(typeof logVersion === 'number' && { logVersion }) }, repository, auditPort, profile);
-            if (result.success) setConfirmed(s => new Set(s).add(logId));
-            else { sent.current.delete(logId); setFailed(logId); }
-            return result.success;
+            if (!result.success) {
+                sent.current.delete(logId);
+                setFailed(logId);
+                return false;
+            }
+            // F2 — queued is not sent: kept back at once, or refused by the push just made, it is not his confirm.
+            if ((await readUnsentDecisions([logId], language)).has(logId)) {
+                sent.current.delete(logId);
+                return false;
+            }
+            setQueued(s => new Set(s).add(logId));
+            return true;
         } finally {
             setBusy(false);
         }
-    }, [verifierUserId, repository, auditPort, profile]);
+    }, [verifierUserId, repository, auditPort, profile, language]);
 
-    return { confirmed, failed, busy, confirm };
+    const confirmed: ReadonlySet<string> = useMemo(() => new Set([...queued].filter(logId => !unsent.has(logId))), [queued, unsent]);
+    /** Why a confirm of these records did not go, each reason once; empty when all went or are on their way. */
+    const notSent = [...new Set(logIds.flatMap(logId => unsent.get(logId)?.lines ?? []))];
+
+    return { confirmed, notSent, failed, busy, confirm };
 }

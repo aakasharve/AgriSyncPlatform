@@ -122,6 +122,13 @@ export async function queueSavedEntryMove(log: DailyLog, move: SavedEntryMove, d
     }
     // D-204 — the plots it already sits on, chosen for an entry whose place is not decided, IS the answer.
     if (move.scope && !scope && isOpenPlaceLog(current)) current = await answerPlace(current, deps);
+    // D-204 (G57) — so is moving it BACK onto the plots its open lines were saved on, after it was placed elsewhere. That
+    // answer goes BEFORE the move: the server judges the record when the move arrives, and unanswered there it reads
+    // "not decided" again. It is not sent with the first move away (the server takes an edit even when it refused the
+    // move before it, and the entry would then read decided on a plot he did not choose; away, it reads decided anyway).
+    if (context && isOpenPlaceLog({ ...current, context })) {
+        current = await writeThrough(log.id, placeAnsweredUpdates({ ...current, context }), deps, PLACE_ANSWER_REASON);
+    }
     if (!dateKey && !context) return current;
 
     const baseVersion = current.contentVersion ?? 1;
@@ -135,15 +142,13 @@ export async function queueSavedEntryMove(log: DailyLog, move: SavedEntryMove, d
         revisedAtUtc: new Date().toISOString(),
     });
 
-    const saved = await writeThrough(log.id, {
+    // Its money is NOT moved here (fix pass 2, N1): only once the server has moved it, and then exactly the entries the
+    // server names (`BackgroundSyncWorker` → `movedMoney.ts`). A refused move therefore leaves the money book untouched.
+    return writeThrough(log.id, {
         ...(context && { context }),
         ...(dateKey && { date: dateKey }),
         contentVersion: baseVersion + 1,
     }, deps);
-    // Its money is NOT moved here (fix pass 2, N1): only once the server has moved it, and then exactly the entries the
-    // server names (`BackgroundSyncWorker` → `movedMoney.ts`). A refused move therefore leaves the money book untouched.
-    // D-204 — chosen back onto the plots its open lines were saved on (after being placed elsewhere): an answer too.
-    return context && isOpenPlaceLog(saved) ? answerPlace(saved, deps) : saved;
 }
 
 /** One write through the edit path, put on the screen's history; throws when the phone did not write it. */

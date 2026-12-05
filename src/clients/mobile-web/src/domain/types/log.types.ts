@@ -627,6 +627,12 @@ export interface DailyLog extends DailyLogServerState {
     voiceClipId?: string;
     /** PLR-D10 L6b — he TYPED it to Sathi: no recording behind it ("लिहिलेलं"). Phone-only, never on the wire; a pull keeps it. */
     typedEntry?: boolean;
+    /**
+     * register G60, review fix round 3 (F5) — this copy still shows a change he removed: neither the server's version nor
+     * the earlier one could be put back. Phone-only, said on the record, and no confirm of it is sent; the server's own
+     * copy of the record clears it.
+     */
+    discardedEditStillShown?: boolean;
 
     /**
      * Understanding Meter score — stamped at save time (W1.P3.T1, task 1c).

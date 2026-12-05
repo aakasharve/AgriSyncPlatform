@@ -90,6 +90,8 @@ export interface VoiceResultScreenProps {
     /** He confirmed this recording (in this session, or the log already says so). */
     confirmed: boolean;
     confirmFailed: boolean;
+    /** register G60 (F2) - why a confirm of this recording did not go; empty or absent = none to say. */
+    confirmNotSent?: readonly string[];
     onConfirm: () => void;
     /** Opens the existing edit form for that log of this recording. */
     onEdit: (logId: string) => void;
@@ -309,6 +311,12 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                         {p.confirmFailed && <p className="m-0 mt-1 text-[13px] font-bold text-red-700" data-testid="vr-confirm-failed">{RS.confirmFailed}</p>}
                     </div>
                 ))}
+
+                {!!p.confirmNotSent?.length && (
+                    <div className="mt-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14px] font-bold leading-snug text-amber-950" data-testid="vr-confirm-not-sent" role="status">
+                        {p.confirmNotSent.map(line => <p key={line} className="m-0">{line}</p>)}
+                    </div>
+                )}
 
                 {severalPlots ? (
                     // He named several plots: one log each. Each can be fixed, and each says if it will not reach the server.

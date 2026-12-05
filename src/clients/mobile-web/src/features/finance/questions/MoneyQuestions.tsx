@@ -14,7 +14,7 @@ import { markAsked } from './questionMarks';
 import { questionLang, type QLang } from './questionWords';
 import { RepeatSheet } from './RepeatSheet';
 import { SameAsSheet } from './SameAsSheet';
-import { plotsOfRecord, sharedExpensesOf, type SharedExpense, type SharedPlot } from './sharedExpense';
+import { plotsOfRecord, sharedExpensesOf, splitsToShow, type SharedExpense, type SharedPlot } from './sharedExpense';
 import { SplitSheet } from './SplitSheet';
 import { useMoneySeat, type MoneySeat } from './useMoneySeat';
 
@@ -85,7 +85,7 @@ export const MoneyQuestionsProvider: React.FC<{
     const farmId = seat.maySee ? seat.farmId : null;
     const found = useMemo(() => (farmId && snapshot ? {
         snapshot,
-        shared: sharedExpensesOf(snapshot).filter(x => x.farmId === farmId),
+        shared: splitsToShow(sharedExpensesOf(snapshot)).filter(x => x.farmId === farmId),
         repeats: possibleRepeatsOf(snapshot).filter(p => p.farmId === farmId),
         plots: new Map(snapshot.logs.flatMap(plotsOfRecord).map(p => [p.plotId, p])),
     } : null), [farmId, snapshot]);

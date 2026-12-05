@@ -37,7 +37,7 @@ export interface UnifiedClip {
     id: string;
     recordedAtUtc: string;
     durationMs?: number;
-    /** Only set for local clips; mirrors VoiceClipCacheRecord.status. */
+    /** Only set when this phone holds the clip; mirrors VoiceClipCacheRecord.status. Absent = not known here. */
     status?: VoiceClipStatus;
     /** Only set for local clips; surfaced as the inline error chip. */
     lastError?: string;
@@ -104,16 +104,10 @@ const getStatusPresentation = (
     locale: VoiceDiaryLocale,
     status?: VoiceClipStatus,
 ): StatusPresentation | null => {
-    if (!status) {
-        // Cloud clips don't carry processing status (already parsed by the time
-        // they reached the retained tier).
-        return {
-            label: tVoiceDiary(locale, 'clipBadge.processed'),
-            icon: CheckCircle2,
-            className: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-        };
-    }
-    switch (status) {
+    // G47: the server's list of kept recordings carries no processing state, and a recording in which nothing was heard
+    // is kept there too. With no state from this phone only "recorded" is claimed - what the phone that heard nothing in
+    // it says (`markClipNotHeard`) - never "processed".
+    switch (status ?? 'recorded') {
         case 'parsed':
             return {
                 label: tVoiceDiary(locale, 'clipBadge.processed'),

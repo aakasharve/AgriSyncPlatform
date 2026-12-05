@@ -219,7 +219,10 @@ export async function reconcileAccessScopes(
             // mentions money stay only with see WAGES (a named worker's pay can be in them).
             // lane MU-1 (founder D-70 option 2, F124): day wages need see wages AND not chosen plots - a seat on chosen plots
             // keeps the rest of his plots' money, but no wage per person, no crew total and no words that can state a wage.
-            const wordsForMoney = !seesDayWages(scope) && logMentionsMoney(log) && !alreadyWithoutWords(log);
+            // G53: a copy already marked as trimmed is trimmed again while any of his words is still on it (an earlier
+            // build's list was shorter), whether or not what is left still mentions money.
+            const wordsForMoney = !seesDayWages(scope)
+                && (log.wordsWithheldForMoney === true ? holdsWords(log) : logMentionsMoney(log));
             const stripped = !scope.seeMoney ? withoutMoney(log)
                 : !scope.seeWages ? withoutWages(log)
                     : !seesDayWages(scope) ? withoutDayWages(log)
@@ -333,9 +336,11 @@ export function withoutMoney(log: DailyLog): DailyLog {
     return changed ? (next as unknown as DailyLog) : log;
 }
 
-/** Already trimmed of its words by an earlier pass (nothing left to take): not written again. */
-function alreadyWithoutWords(log: DailyLog): boolean {
-    return log.wordsWithheldForMoney === true && log.fullTranscript === undefined;
+/** Does this copy still carry any of his words? A trimmed copy that carries none is not written again. */
+function holdsWords(log: DailyLog): boolean {
+    const parts = log as unknown as Record<string, unknown>;
+    return parts.fullTranscript !== undefined || parts.transcriptSnapshot !== undefined
+        || [...WORD_BUCKETS, 'disturbance'].some(part => stripKeys(parts[part], WORD_KEYS) !== parts[part]);
 }
 
 /**

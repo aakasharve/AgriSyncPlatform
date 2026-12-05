@@ -18,6 +18,7 @@ import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { DailyLog } from '../../../types';
 import { isOpenPlaceLog } from '../../../domain/logs/openPlace';
 import { openPlaceWords } from '../../logs/components/openPlace/openPlaceWords';
+import { removedStillShownWords } from '../../sync/conflict/decisionWords';
 import { AddedRow, BlockerRow, LegacyNote, TypedTag, WhoChip } from '../../logs/components/voiceResult/DayParts';
 import { ProductBoxCard } from '../../logs/components/voiceResult/ProductRows';
 import { withoutQuotes } from '../../logs/components/voiceResult/partNames';
@@ -85,6 +86,12 @@ export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; t
             {/* lane IT5 (Task 2b) - "औषधं तपासा (N)": only for a person who holds the confirm-records authority; opens the review sheet on this record. */}
             <CheckProductsButton logs={rec.logs} testId={testId} />
             {view.legacyPartial && <LegacyNote testId={`${testId}-legacy`} />}
+            {/* register G60 (F5) - a change he removed could not be taken back off this record: it says so, and why no confirm goes. */}
+            {rec.logs.some(l => l.discardedEditStillShown) && (
+                <p className="m-0 mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[13.5px] font-bold text-amber-900" data-testid={`${testId}-removed-edit`}>
+                    {removedStillShownWords(language)}
+                </p>
+            )}
             {sharedCountsOf(rec.logs).map(plots => <div key={plots} className="mt-2"><SharedLine plots={plots} testId={`${testId}-shared`} /></div>)}
             <div className="mt-2 space-y-1.5" data-testid={`${testId}-parts`}>
                 {nothing && <p className="m-0 text-[14px] font-semibold text-stone-600" data-testid={`${testId}-nothing`}>{copy.nothingUnderstood}</p>}
