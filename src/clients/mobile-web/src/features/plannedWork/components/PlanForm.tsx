@@ -161,7 +161,12 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         setVoice('working');
         const result = await (understand ?? ((a: AudioData) => understandPlanSpeech(a, { crops, profile: farmerProfile })))(audio);
         if (!alive.current) return;
-        if (!result.ok) { setVoice(result.reason); return; }
+        if (!result.ok) {
+            setVoice(result.reason);
+            // Nothing was heard in THIS recording: an earlier one's quote must not stand beside that line (what it filled stays).
+            if (result.reason === 'nothingHeard') setSpoken(s => s && { ...s, said: '' });
+            return;
+        }
         setVoice('idle');
         // `words` is only what was heard as words (empty = none); `transcript` can fall back to the task's title, which is not a quote.
         const said = result.speech.words ?? result.speech.transcript;
@@ -182,6 +187,8 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         }
         setSpoken({ said, day });
     }, [understand, crops, farmerProfile, today]);
+    // The phone itself judged a recording silent: its card stands alone - no line or quote of an earlier one (what that filled stays).
+    const heardNothing = useCallback(() => { setVoice('idle'); setSpoken(s => s && { ...s, said: '' }); }, []);
 
     const submit = async () => {
         if (!ready || when === null || assignee === null) return;
@@ -224,7 +231,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
 
             <div>
                 <PlanQuestion>{words.q1}</PlanQuestion>
-                <PlanMic onAudio={audio => { void hear(audio); }} onProcessingStart={() => setVoice('working')} disabled={voice === 'working'} />
+                <PlanMic onAudio={audio => { void hear(audio); }} onProcessingStart={() => setVoice('working')} onNothingHeard={heardNothing} disabled={voice === 'working'} />
                 {voice === 'working' && <p className="m-0 mt-1 text-[13px] font-bold text-stone-700" role="status" data-testid="plan-voice-working">{words.understanding}</p>}
                 {voice === 'offline' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="plan-voice-offline">{words.voiceOffline}</p>}
                 {voice === 'failed' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="plan-voice-failed">{words.voiceFailed}</p>}

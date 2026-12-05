@@ -87,7 +87,41 @@ describe.each(['mr', 'en'] as const)('what the planning mics say (%s)', language
         expect((screen.getByTestId('plan-work-input') as HTMLInputElement).value).toBe('');
     });
 
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — an earlier recording's "heard: ..." quote must not remain beside
+    // "nothing heard": it would read as what was heard this time. What the earlier recording filled stays.
+    const heardThenNothing = () => vi.fn()
+        .mockResolvedValueOnce({ ok: true, speech: { transcript: 'उद्या फवारणी करायची', words: 'उद्या फवारणी करायची', title: 'फवारणी', dueHint: null } })
+        .mockResolvedValueOnce({ ok: false, reason: 'nothingHeard' });
+
+    it('the plan form: a second recording with nothing in it takes the earlier quote away; the work box keeps its words', async () => {
+        render(<PlanForm farmId={FARM} userId="u" language={language} crops={CROPS} farmerProfile={PROFILE} mayAssign={false} assignees={[]}
+            today={new Date(2026, 11, 4)} onSaved={vi.fn()} understand={heardThenNothing()} />);
+
+        fireEvent.click(screen.getByTestId('plan-mic'));
+        await waitFor(() => expect(screen.getByTestId('plan-heard')).toHaveTextContent('उद्या फवारणी करायची'));
+        fireEvent.click(screen.getByTestId('plan-mic'));
+
+        await waitFor(() => expect(screen.getByTestId('plan-voice-nothing-heard')).toHaveTextContent(words.title));
+        expect(screen.queryByTestId('plan-heard')).toBeNull();
+        expect((screen.getByTestId('plan-work-input') as HTMLInputElement).value).toBe('फवारणी');
+    });
+
     it('the own-schedule maker\'s mic: the same', async () => {
+        const understand = heardThenNothing();
+        const onTitle = vi.fn();
+        const Probe: React.FC = () => <>{useMakerVoice({ language, crops: CROPS, farmerProfile: PROFILE, understand }).block(onTitle)}</>;
+        render(<Probe />);
+
+        fireEvent.click(screen.getByTestId('plan-mic'));
+        await waitFor(() => expect(screen.getByTestId('own-heard')).toHaveTextContent('उद्या फवारणी करायची'));
+        fireEvent.click(screen.getByTestId('plan-mic'));
+
+        await waitFor(() => expect(screen.getByTestId('own-voice-nothing-heard')).toHaveTextContent(words.title));
+        expect(screen.queryByTestId('own-heard')).toBeNull();
+        expect(onTitle).toHaveBeenCalledTimes(1);
+    });
+
+    it('the own-schedule maker\'s mic: with nothing heard at the first try, the same', async () => {
         const onTitle = vi.fn();
         const Probe: React.FC = () => <>{useMakerVoice({ language, crops: CROPS, farmerProfile: PROFILE, understand: nothingHeard }).block(onTitle)}</>;
         render(<Probe />);

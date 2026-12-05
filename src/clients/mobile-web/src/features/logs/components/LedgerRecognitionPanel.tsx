@@ -198,14 +198,17 @@ export function LedgerRecognitionPanel({
     // Slice 12 - the stage question is read from the TASK the plot follows or owns (the phone's copy of the schedule and of its own works, so it works with no
     // internet). The question card waits for that one read; a plot with no task format (or no plot) waits for nothing and uses the embedded schedule as before.
     const wantsTaskStage = questionsEnabled && !!plotId;
-    const [taskStage, setTaskStage] = useState<TaskStageState | null | 'loading'>(wantsTaskStage ? 'loading' : null);
+    // Review B005: the read is held WITH its plot. When the record moves to another plot, the old plot's tasks are never
+    // offered for the new one: until the new read arrives the card is 'loading' again, and the question is chosen afresh.
+    const [taskRead, setTaskRead] = useState<{ plotId: string; state: TaskStageState | null } | null>(null);
+    const taskStage: TaskStageState | null | 'loading' = !wantsTaskStage ? null : taskRead?.plotId === plotId ? taskRead.state : 'loading';
     useEffect(() => {
-        if (!wantsTaskStage || !plotId) { setTaskStage(null); return; }
+        if (!wantsTaskStage || !plotId) { setTaskRead(null); return; }
         let cancelled = false;
         const plotStart = crops.flatMap(c => c.plots).find(p => p.id === plotId)?.startDate ?? null;
         void loadTaskStageState({ plotId, plotStartDate: plotStart, todayKey: getDateKey(), language })
-            .then(state => { if (!cancelled) setTaskStage(state); })
-            .catch(() => { if (!cancelled) setTaskStage(null); });
+            .then(state => { if (!cancelled) setTaskRead({ plotId, state }); })
+            .catch(() => { if (!cancelled) setTaskRead({ plotId, state: null }); });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [wantsTaskStage, plotId, language, savedLog?.id]);

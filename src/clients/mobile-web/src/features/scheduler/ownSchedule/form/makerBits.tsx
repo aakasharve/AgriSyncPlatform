@@ -55,14 +55,21 @@ export function useMakerVoice(opts: {
         setVoice('working');
         const result = await (understand ?? ((a: AudioData) => understandPlanSpeech(a, { crops, profile: farmerProfile })))(audio);
         if (!alive.current) return;
-        if (!result.ok) { setVoice(result.reason); return; }
+        if (!result.ok) {
+            setVoice(result.reason);
+            // Nothing was heard in THIS recording: an earlier one's quote must not stand beside that line.
+            if (result.reason === 'nothingHeard') setHeard(null);
+            return;
+        }
         setVoice('idle');
         setHeard(result.speech.transcript);
         onTitle?.(result.speech.title, result.speech);
     }, [understand, crops, farmerProfile]);
     const block = (onTitle: ((title: string, speech: PlanSpeech) => void) | null) => (
         <>
-            <PlanMic onAudio={audio => { void hear(audio, onTitle); }} onProcessingStart={() => setVoice('working')} disabled={voice === 'working'} />
+            <PlanMic onAudio={audio => { void hear(audio, onTitle); }} onProcessingStart={() => setVoice('working')} disabled={voice === 'working'}
+                // The phone itself judged it silent: its card stands alone - no line or quote of an earlier recording.
+                onNothingHeard={() => { setVoice('idle'); setHeard(null); }} />
             {voice === 'working' && <p className="m-0 mt-1 text-[13px] font-bold text-stone-700" role="status" data-testid="own-voice-working">{planned.understanding}</p>}
             {voice === 'offline' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="own-voice-offline">{planned.voiceOffline}</p>}
             {voice === 'failed' && <p className="m-0 mt-1 text-[13px] font-bold text-amber-900" role="status" data-testid="own-voice-failed">{planned.voiceFailed}</p>}

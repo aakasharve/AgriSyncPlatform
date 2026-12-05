@@ -71,10 +71,10 @@ beforeEach(async () => { await Dexie.delete(NAME); });
 afterEach(async () => { await Dexie.delete(NAME); });
 
 describe('Dexie v34 - the stores of शेतीतील प्रयोग', () => {
-    it('DATABASE_VERSION is 34', () => {
-        expect(DATABASE_VERSION).toBe(34);
+    it('DATABASE_VERSION is at least 34', () => {
+        expect(DATABASE_VERSION).toBeGreaterThanOrEqual(34); // v35 (plr-d10 D-205, an index) follows; its own test pins the number
         const db = new AgriLogDatabase(NAME);
-        expect(db.verno).toBe(34);
+        expect(db.verno).toBe(DATABASE_VERSION);
         db.close();
     });
 
@@ -98,7 +98,8 @@ describe('Dexie v34 - the stores of शेतीतील प्रयोग', (
         await db.open();
         expect(db.tables.map(t => t.name).sort()).toEqual([...Object.keys(v33Schemas), ...NEW_NAMES].sort());
         for (const t of db.tables.filter(t => !NEW_NAMES.includes(t.name))) {
-            expect([t.schema.primKey.src, ...t.schema.indexes.map(i => i.src).sort()]).toEqual(v33Schemas[t.name]);
+            // v35 (plr-d10 D-205) later gave voiceClips one index, `*plotIds`; its own test pins it
+            expect([t.schema.primKey.src, ...t.schema.indexes.map(i => i.src).filter(src => src !== '*plotIds').sort()]).toEqual(v33Schemas[t.name]);
         }
         db.close();
     });

@@ -40,7 +40,7 @@ import { CATALOG_VERSION } from '../../../../domain/inputs/inputCatalog';
 import type { MixRule } from '../../../../domain/inputs/mixVerdict';
 import type { ProductAnswerKit } from './ProductCard';
 import { usePlotScheduleChoices } from '../../../scheduler/schedulePage/usePlotScheduleChoices';
-import { useContextFor } from './inputUseContext';
+import { plotUsesFor, useContextFor } from './inputUseContext';
 import { buildDayView, isConfirmed, ringNodesForDay, sameDayLogs, type PartKey, type WhoDeps } from './resultModel';
 import { useResultStr } from './resultStrings';
 import { clipSeconds, useClipPlayback, useLogClips, type AudioFactory } from './useClipPlayback';
@@ -201,6 +201,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
             nameOfUser: userId => (userId && (operatorNameById.get(userId) || (userId === sessionUserId ? ownName : undefined))) || RS.unknownPerson,
             cropNamesOf: logId => (logById.get(logId)?.context?.selection ?? []).map(s => s.cropName).filter((n): n is string => !!n),
             useContextOf: logId => useContextFor({ log: logById.get(logId), crops: crops ?? [], choices: scheduleChoices }),
+            plotUsesOf: logId => plotUsesFor({ log: logById.get(logId), crops: crops ?? [], choices: scheduleChoices }),
             onAnswer: ({ logId, item, verdict, catalogProductId }) => enqueue(logId, item, { verdict, ...(catalogProductId ? { catalogProductId } : {}) }),
             // The photo goes with the SAME record as its parent ("DailyLog"), through the existing attachment flow; the answer
             // then points at it (the photo may not have reached the server yet - the server takes a pointer).

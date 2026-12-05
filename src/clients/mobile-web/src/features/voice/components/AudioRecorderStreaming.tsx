@@ -32,6 +32,7 @@ import { useMicLevel } from '../hooks/useMicLevel';
 import RecorderFace from './recorder/RecorderFace';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { AUTO_STOP_SEC, LIVE_ENCODE_AFTER_SEC, REC_WORDS, keptNoteOf, readableError } from './recorder/recorderWords';
+import { retireKeptInput, useKeptInput } from '../keptInput';
 import { watchCapture, type CaptureState, type CaptureWatch } from './recorder/captureWatch';
 import { holdScreenAwake } from './recorder/wakeLock';
 import { forgetRecordingEnding, noteRecordingCut, noteRecordingLimitEnded } from './recorder/recordingEndings';
@@ -69,6 +70,8 @@ interface AudioRecorderStreamingProps {
   onProcessingStart?: () => void;
   /** Told when the mic starts / stops listening (the entry flow hides its choices meanwhile). */
   onRecordingChange?: (recording: boolean) => void;
+  /** Told when the PHONE itself judges a recording silent: nothing is sent, and the card stands here. */
+  onNothingHeard?: () => void;
   /** spec voice-flow-v2-2026-11-23 — handed to RecorderFace as is. */
   flowV2?: RecorderFlowV2;
   /**
@@ -126,6 +129,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
   onRequestContextSelection,
   onProcessingStart,
   onRecordingChange,
+  onNothingHeard,
   flowV2,
   liveWordsFarmId,
 }) => {
@@ -162,11 +166,12 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
 
   // An English message from the parse service is shown as plain Marathi (no English on this screen).
   const language = useOptionalLanguage()?.language;
-  // P4: his words were kept after a server failure: a calm line (the v2 flow's own words in v2), not the red error box.
-  const keptNote = keptNoteOf(externalError, language, flowV2 !== undefined);
+  // P4: his words were kept (a server failure; in v2 also offline, once written): a calm line, not the red error box.
+  const kept = useKeptInput(externalError);
+  const keptNote = keptNoteOf(externalError, language, flowV2 !== undefined, kept);
   const answeredSilent = externalError === NOTHING_HEARD_ANSWER; // S7: the server heard nothing in it: its own card, no red box
   const parseError = answeredSilent ? null : externalError;
-  const displayError = keptNote ? null : parseError ? readableError(parseError, language) : internalError;
+  const displayError = keptNote ? null : parseError ? readableError(parseError, language, kept?.typed) : internalError;
 
   const recordingChangeRef = useRef(onRecordingChange);
   recordingChangeRef.current = onRecordingChange;
@@ -186,6 +191,8 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
   capturedRef.current = onAudioCaptured;
   const processingRef = useRef(onProcessingStart);
   processingRef.current = onProcessingStart;
+  const nothingHeardRef = useRef(onNothingHeard);
+  nothingHeardRef.current = onNothingHeard;
 
   const ensurePreprocessor = (): VoicePreprocessor => {
     if (!preprocessorRef.current) {
@@ -200,6 +207,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
     sessionRef.current = session;
     protect(); // from the first moment: nothing may leave under an opening microphone
     const openingHold = window.setTimeout(() => { if (sessionRef.current === session && !session.open) unprotect(); }, MIC_OPENING_HOLD_MS);
+    retireKeptInput(); // he starts something else: the earlier input's kept line and mark go (review B001)
     setInternalError(null);
     setInternalErrorCode(null);
     setMicRefused(false);
@@ -345,6 +353,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
       if (nothingWasHeard(recording, liveBlob !== null)) {
         const cut = watched?.cut ? 'certain' : watched?.maybeCut ? 'possible' : null;
         setUnheard(await keepUnheard(await asRecorded(), liveWordsFarmId ?? currentFarmId ?? 'unknown-farm', cut));
+        nothingHeardRef.current?.();
         return;
       }
 
@@ -506,6 +515,7 @@ const AudioRecorderStreaming: React.FC<AudioRecorderStreamingProps> = ({
         // While "nothing was heard" stands, nothing said about an EARLIER recording stands beside it.
         error={notHeard ? null : displayError}
         keptNote={notHeard ? null : keptNote}
+        keptSaved={flowV2 !== undefined && kept?.saved === true}
         errorCode={parseError ? null : internalErrorCode}
         transcript={notHeard ? undefined : transcript}
         lastInputTyped={lastInputTyped}

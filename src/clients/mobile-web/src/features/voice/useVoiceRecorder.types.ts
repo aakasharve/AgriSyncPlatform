@@ -111,3 +111,42 @@ export type PreprocessedAudioResult = {
 
 // Lane V-1 — re-exported for the hook (its file may not grow; see scripts/check-file-sizes.mjs QUARANTINE).
 export { liveEncodedUpload } from './liveEncodedUpload';
+export { watchKeptInput } from './keptInput';
+
+/** One input of the hook's `processInput`: a recording, or words (typed, or a spoken note sent again as text). */
+export interface ParseInput {
+    type: 'audio' | 'text';
+    data: string;
+    mimeType?: string;
+    inputSpeechDurationMs?: number;
+    inputRawDurationMs?: number;
+    segmentMetadataJson?: string;
+    idempotencyKey?: string;
+    requestPayloadHash?: string;
+    // SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-21 founder fix — only
+    // applies to the audio branch; text inputs don't have a
+    // recording moment (the farmer typed). When present, threaded
+    // into VoiceInput so BackendAiClient can stamp the multipart
+    // form field.
+    recordedAtUtc?: string;
+    /** These words were SPOKEN (a recording sent again as text): the screen never calls them typed. */
+    spoken?: boolean;
+}
+
+/** The words a server question is waiting beside, until his answer is joined to them. */
+export interface PendingWords {
+    words: string;
+    spoken: boolean;
+    /** The ORIGINAL recording's length, when the words were spoken and the phone knew it. */
+    rawDurationMs?: number;
+}
+
+export const pendingWords = (words: string, from: Pick<ParseInput, 'type' | 'spoken' | 'inputRawDurationMs'>): PendingWords =>
+    ({ words, spoken: from.type === 'audio' || from.spoken === true, rawDurationMs: from.inputRawDurationMs });
+
+/**
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — his words joined with his answer, sent as text. A spoken note keeps
+ * its recording's length in the existing `inputRawDurationMs` field, so the server does not record it as typed.
+ */
+export const joinAnswer = (pending: PendingWords, answer: string) =>
+    ({ type: 'text' as const, data: `${pending.words} ${answer}`, spoken: pending.spoken, inputRawDurationMs: pending.rawDurationMs });

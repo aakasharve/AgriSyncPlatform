@@ -17,6 +17,7 @@ import type { AppStatus, LogScope } from '../../types';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import { LogEntryFlow } from '../../features/logs/components/entry/LogEntryFlow';
 import { abandonPendingQuestionAnswer } from '../../features/logs/services/pendingQuestionAnswer';
+import { retireKeptInput } from '../../features/voice/keptInput';
 import { readRefusedChange, type RefusedChange } from '../../features/logs/components/correction/refusedRevision';
 import { readMoneyNotFollowed } from '../../features/finance/editMoney';
 import { renderLogRecorder, renderProcessingScreen } from '../navigation/logRecorder';
@@ -99,6 +100,7 @@ export const SpeakHost: React.FC<{
             c.setMainView('log');
             return;
         }
+        retireKeptInput(); // a newly opened mic page starts clean, even for the same plot (review B002)
         const scope = scopeForRequest(request);
         // A request that replaced one not yet spoken keeps the plots the log tab held before the first.
         const prevScope = session.current ? session.current.prevScope : scope ? c.logScope : null;

@@ -184,6 +184,21 @@ const OFFLINE_WORDS: Record<string, { mr: string; en: string }> = {
     },
 };
 
+/**
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — the two "kept" outcomes when he TYPED: never "your voice" about
+ * words he wrote. Typed offline words wait in the same place: आवाज नोंदी lists every waiting parse job, typed ones too.
+ */
+const TYPED_KEPT_WORDS: Record<string, { mr: string; en: string }> = {
+    [OFFLINE_SAVED_MESSAGE]: {
+        mr: 'तुम्ही लिहिलेलं फोनमध्ये सुरक्षित आहे. अजून समजलेलं नाही — चांगलं इंटरनेट मिळाल्यावर साथी समजून घेईल. सेट-अप केंद्र › आवाज नोंदी इथे दिसेल.', // PROPOSED (Marathi)
+        en: 'What you typed is safe on this phone. It is not understood yet — Sathi will understand it once the internet is good. It waits in Setup › Voice notes.', // PROPOSED (English)
+    },
+    [ONLINE_KEPT_MESSAGE]: {
+        mr: 'तुम्ही लिहिलेलं जतन आहे — साथी थोड्या वेळात समजून घेईल', // PROPOSED (Marathi)
+        en: 'What you typed is kept — Sathi will understand it shortly', // PROPOSED (English)
+    },
+};
+
 const DEVANAGARI = /[ऀ-ॿ]/;
 // PROPOSED (English) — the English twin of REC_WORDS.genericError (spec I18: no Marathi line in English mode).
 const GENERIC_ERROR_EN = 'Something went wrong. Speak again or type it.';
@@ -192,9 +207,9 @@ const GENERIC_ERROR_EN = 'Something went wrong. Speak again or type it.';
  * mode): the offline outcomes; a known error CODE as its plain sentence (`shared/names/errorWords`); a Marathi
  * message as it is in Marathi mode; anything else the plain line for the recorder.
  */
-export const readableError = (message: string, language?: string | null): string => {
+export const readableError = (message: string, language?: string | null, typed = false): string => {
     if (message === NOTHING_HEARD_ANSWER) return nothingHeardWords(language).title; // S7: never the code, never "something went wrong"
-    const offline = OFFLINE_WORDS[message];
+    const offline = (typed ? TYPED_KEPT_WORDS[message] : undefined) ?? OFFLINE_WORDS[message];
     const en = language === 'en';
     if (offline) return en ? offline.en : offline.mr;
     const kind = errorKindOf(message);
@@ -216,8 +231,16 @@ export const formatClock = (s: number): string => `${String(Math.floor(s / 60)).
  * voice-instant-phase-a (P4) — the calm note when the parse says "kept, will be understood shortly": the line to show
  * (the v2 flow's own words in the v2 flow, `readableError`'s in the old screen), or null for anything else (an error
  * stays an error). The face draws it as a status, never in the red error box.
+ *
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — `kept` is what the voice hook knows about this input (`keptInput`).
+ * In the v2 flow, "kept offline" becomes the calm note too, but only once it is really written on this phone; without
+ * that it stays as before. Words he typed are never called his voice.
  */
-export const keptNoteOf = (message: string | null | undefined, language?: string | null, flowV2 = false): string | null => {
-    if (!message || !isKeptMessage(message)) return null;
-    return flowV2 ? voiceFlowWords(language).keptForLater : readableError(message, language);
+export const keptNoteOf = (
+    message: string | null | undefined, language?: string | null, flowV2 = false,
+    kept: { typed: boolean; saved: boolean } | null = null,
+): string | null => {
+    if (!message) return null;
+    if (!isKeptMessage(message) && !(flowV2 && kept?.saved && message === OFFLINE_SAVED_MESSAGE)) return null;
+    return flowV2 && isKeptMessage(message) && !kept?.typed ? voiceFlowWords(language).keptForLater : readableError(message, language, kept?.typed);
 };

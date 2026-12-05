@@ -54,6 +54,7 @@ import { applyV31 } from './dexie/versions/v31';
 import { applyV32 } from './dexie/versions/v32';
 import { applyV33 } from './dexie/versions/v33';
 import { applyV34 } from './dexie/versions/v34';
+import { applyV35 } from './dexie/versions/v35';
 import type {
     ExperimentAnswerRow, ExperimentLogLinkRow, ExperimentObservationRow, ExperimentReadingRow, ExperimentReviewRow, ExperimentRow, ExperimentVersionRow,
     FisDraftRow, FisPendingAiRow,
@@ -128,7 +129,7 @@ export interface PendingInterpretationDexieRow {
 // =============================================================================
 
 /** Current Dexie schema version — bump this when adding version(N).stores(). */
-export const DATABASE_VERSION = 34; // spec: farmer-experiments-fis-2026-11-30 (Task P1) — adds the nine stores of शेतीतील प्रयोग (seven server-cache stores: experiments, experimentVersions, experimentAnswers, experimentObservations, experimentReadings, experimentReviews, experimentLogLinks; two phone-owned: fisPendingAi, fisDrafts); see versions/v34.ts. v33: repair D-9 — adds the farmWaterSources, farmMachines, farmPowerTimes and plotWater stores (the farm's setup as the server holds it: server cache); see versions/v33.ts. v32: schedule mechanism slice 8 — adds the scheduleDayCards store (the day-card detail of a schedule version: a disposable server cache); see versions/v32.ts. v31: schedule mechanism slice 5 — adds the plannedWork.ownItemId index (plans made from an own work); see versions/v31.ts. v30: schedule mechanism slice 3 — adds the ownScheduleItems and ownScheduleItemRevisions stores (a plot-season's own schedule while it is built: server cache); see versions/v30.ts. v29: lane SCH-ID-P — adds the schedulePictures store (the pictures of schedule makers); see versions/v29.ts. v28: lane L8c-1 — adds the plannedWork store (the farm's tasks and reminders; v27 is L8b-2's scheduleSubscriptions); see versions/v27.ts. v26 (lane IT1c Task 4) added the inputLibrary store (the offline copy of the server's published product library); see versions/v26.ts. v25 added attendanceMarks (Labour V2 R1 Task 3.5c). 23 is RESERVED for feat/dfes-companion — see versions/v24.ts.
+export const DATABASE_VERSION = 35; // spec: plr-d10 D-205 — v35 adds the multi-entry voiceClips.plotIds index (index only); see versions/v35.ts. v34: spec farmer-experiments-fis-2026-11-30 (Task P1) — adds the nine stores of शेतीतील प्रयोग (seven server-cache stores: experiments, experimentVersions, experimentAnswers, experimentObservations, experimentReadings, experimentReviews, experimentLogLinks; two phone-owned: fisPendingAi, fisDrafts); see versions/v34.ts. v33: repair D-9 — adds the farmWaterSources, farmMachines, farmPowerTimes and plotWater stores (the farm's setup as the server holds it: server cache); see versions/v33.ts. v32: schedule mechanism slice 8 — adds the scheduleDayCards store (the day-card detail of a schedule version: a disposable server cache); see versions/v32.ts. v31: schedule mechanism slice 5 — adds the plannedWork.ownItemId index (plans made from an own work); see versions/v31.ts. v30: schedule mechanism slice 3 — adds the ownScheduleItems and ownScheduleItemRevisions stores (a plot-season's own schedule while it is built: server cache); see versions/v30.ts. v29: lane SCH-ID-P — adds the schedulePictures store (the pictures of schedule makers); see versions/v29.ts. v28: lane L8c-1 — adds the plannedWork store (the farm's tasks and reminders; v27 is L8b-2's scheduleSubscriptions); see versions/v27.ts. v26 (lane IT1c Task 4) added the inputLibrary store (the offline copy of the server's published product library); see versions/v26.ts. v25 added attendanceMarks (Labour V2 R1 Task 3.5c). 23 is RESERVED for feat/dfes-companion — see versions/v24.ts.
 /**
  * CEI Phase 1 schema version (now active — applied by Task 5.1.1).
  *
@@ -346,6 +347,7 @@ export class AgriLogDatabase extends Dexie {
         applyV32(this);
         applyV33(this);
         applyV34(this);
+        applyV35(this);
     }
 }
 

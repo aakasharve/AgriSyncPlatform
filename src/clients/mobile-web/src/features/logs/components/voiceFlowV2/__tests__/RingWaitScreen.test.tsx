@@ -134,15 +134,18 @@ describe('A4 — the screen after stop', () => {
         expect(screen.getByTestId('ring-wait-saved')).toHaveTextContent(/^जतन झालं ✓$/);
     });
 
-    it('typed words: their "kept" comes before anything is written, so no pop, no mark, no buzz', () => {
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — typed words' 'kept' is sent only after they are written on the phone.
+    it('typed words: no mark until their "kept" (sent after the write), then the same pop, mark, one buzz', () => {
         render(<RingWaitScreen />);
-        act(() => { noteVoiceJourney({ kind: 'kept', input: 'text' }); });
-        expect(screen.queryByTestId('saved-pop')).not.toBeInTheDocument();
-        advance(SAVED_POP_MS + 10);
-        expect(screen.queryByTestId('ring-wait-saved')).not.toBeInTheDocument();
+        advance(30_000);
         expect(document.body.textContent).not.toContain('जतन झालं');
         expect(success).not.toHaveBeenCalled();
-        expect(sound.play).not.toHaveBeenCalled();
+        act(() => { noteVoiceJourney({ kind: 'kept', input: 'text' }); });
+        expect(screen.getByTestId('saved-pop')).toHaveTextContent('जतन झालं ✓');
+        expect(success).toHaveBeenCalledTimes(1);
+        expect(sound.play).toHaveBeenCalledTimes(1);
+        advance(SAVED_POP_MS + 10);
+        expect(screen.getByTestId('ring-wait-saved')).toHaveTextContent(/^जतन झालं ✓$/);
     });
 
     it('in the voice layer the mark sits in the layer\'s top row, beside the place, where no other chip is', () => {

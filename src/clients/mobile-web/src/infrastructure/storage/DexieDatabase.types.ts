@@ -322,7 +322,7 @@ export interface PendingAiJobResult {
 }
 
 // =============================================================================
-// VOICE CLIPS (30-day processing journal, no indefinite retention)
+// VOICE CLIPS (the phone's voice journal; kept for good - founder D9 switched the 30-day sweep off)
 // =============================================================================
 
 export type VoiceClipRetentionPolicy = 'processing_30d';
@@ -331,7 +331,7 @@ export type VoiceClipStatus = 'recorded' | 'queued' | 'parsing' | 'parsed' | 'fa
 export interface VoiceClipCacheRecord {
     id: string;
     farmId: string;
-    plotId?: string;
+    plotId?: string; plotIds?: string[]; // plr-d10 D-205: every picked plot when more than one (`plotId` the first); multi-entry index (v35)
     cropCycleId?: string;
     pendingAiJobId?: number;
     recordedAtUtc: string;

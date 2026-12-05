@@ -90,7 +90,8 @@ describe('Dexie v33 - the farm setup as the server holds it', () => {
         await db.open();
         expect(db.tables.map(t => t.name).sort()).toEqual([...before, ...NEW_STORES, ...FIS_V34_STORES].sort()); // v34 (FIS) adds nine more on the real chain
         for (const t of db.tables.filter(t => !NEW_STORES.includes(t.name) && !FIS_V34_STORES.includes(t.name))) {
-            expect([t.schema.primKey.src, ...t.schema.indexes.map(i => i.src).sort()]).toEqual(v32Schemas[t.name]);
+            // v35 (plr-d10 D-205) later gave voiceClips one index, `*plotIds`; its own test pins it
+            expect([t.schema.primKey.src, ...t.schema.indexes.map(i => i.src).filter(src => src !== '*plotIds').sort()]).toEqual(v32Schemas[t.name]);
         }
         expect((await db.table('farmerProfile').get('self')).profile.waterResources).toEqual([{ id: 'w_1' }]);
         expect((await db.table('scheduleDayCards').get('t1')).contentHash).toBe('h');

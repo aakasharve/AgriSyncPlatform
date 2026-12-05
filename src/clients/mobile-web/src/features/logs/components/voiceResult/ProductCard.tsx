@@ -16,6 +16,9 @@
  *     "हो, हेच" answer, naming that product; nothing is chosen for him, and the card then says he chose it. A photo reads "फोटो ठेवला" (D-93, P5).
  *   - Money: a matched purchase bill shows its amount only to a member who may see money (MU-3).
  *   - The card only reads the record. An answer is queued as an overlay and never edits the record (P7).
+ *   - spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder D-205: one record is on each plot he picked): on several plots
+ *     there is no ONE day or stage. Each plot's own is listed under its name, and what to know at this stage is said per plot
+ *     when it differs; a plot this phone has no schedule for gets no line. PROPOSED layout (not drawn).
  */
 import React, { useState } from 'react';
 import { Camera, CircleHelp, ShieldCheck, Sprout, TriangleAlert, X } from 'lucide-react';
@@ -40,6 +43,8 @@ import {
 } from './inputIdentityModel';
 import type { DailyLog, InputIdentityAnswer } from '../../../../domain/types/log.types';
 import { resultCopy } from './resultCopy';
+import type { PlotUse } from './inputUseContext';
+import { everyPartNamesAPlot } from '../../services/questionPlace';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const LATIN = /[A-Za-z]/;
@@ -62,6 +67,8 @@ export interface ProductAnswerKit {
     billOf?: (logId: string, item: ProductItem) => { date: string; amount?: number } | undefined;
     /** Lane FACTS-1 - the day of the season and the stage of this use, from the plot's own schedule (absent or null = not known; the lines are left out). */
     useContextOf?: (logId: string) => UseContext | null;
+    /** D-205 - the same for each picked plot of the record; used when it is on more than one. */
+    plotUsesOf?: (logId: string) => readonly PlotUse[] | null;
 }
 
 const isLatinOnly = (s: string): boolean => LATIN.test(s) && !/[ऀ-ॿ]/.test(s);
@@ -170,9 +177,28 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
     const near = identity.state === 'notFound' && answerable && !photoKept ? nearProducts(nameForMatching(item)) : [];
     // Lane FACTS-1: what each ingredient does and what to know at this stage - only sourced, ticked lines (P4, D-96); the day and stage from the plot's schedule.
     const lang: FactsLanguage = language === 'en' ? 'en' : 'mr';
-    const useContext = found ? kit.useContextOf?.(logId) ?? null : null;
+    // D-205: on several picked plots, each plot's own day and stage under its name - never one of them for all.
+    const uses = found ? kit.plotUsesOf?.(logId) ?? [] : [];
+    const plots = uses.length > 1 ? uses : null;
+    const useContext = found && !plots ? kit.useContextOf?.(logId) ?? null : null;
+    const dayOf = (u: UseContext | null): string | null =>
+        u && u.day !== null && u.refType ? copy.dayAfter(u.refType, digitsFor(shownScheduleDay(u.day), language)) : null;
+    const stageOf = (u: UseContext | null): string | null => (language === 'en' ? null : u?.stageName ?? null);
+    const when = dayOf(useContext);
+    const plotLines = (plots ?? []).flatMap(p => {
+        const known = [dayOf(p.use), stageOf(p.use)].filter(Boolean);
+        return known.length > 0 ? [{ plotId: p.plotId, text: [p.plotName, ...known].filter(Boolean).join(' · ') }] : [];
+    });
     const ingredientFacts = found ? ingredientFactsFor(identity.product, lang) : [];
-    const stageLines = found ? stageLinesFor(ingredientKeysOf(identity.product), useContext, lang, undefined, n => digitsFor(shownScheduleDay(n), language)) : [];
+    const linesAt = (u: UseContext | null) =>
+        found ? stageLinesFor(ingredientKeysOf(identity.product), u, lang, undefined, n => digitsFor(shownScheduleDay(n), language)) : [];
+    const perPlot = (plots ?? []).map(p => ({ plot: p as PlotUse | null, lines: linesAt(p.use) }));
+    // The same for every picked plot is said once; otherwise (or when a part of the record names no plot) under each plot that
+    // has something to know.
+    const alike = everyPartNamesAPlot(log?.context?.selection ?? []) && perPlot.every(g => JSON.stringify(g.lines) === JSON.stringify(perPlot[0].lines));
+    const stageGroups = (!plots ? [{ plot: null, lines: linesAt(useContext) }] : alike ? [{ plot: null, lines: perPlot[0].lines }] : perPlot)
+        .filter(g => g.lines.length > 0);
+    const warns = stageGroups.some(g => g.lines.some(l => l.warn));
 
     const run = async (kind: 'answer' | 'photo', go: () => Promise<void>) => {
         if (busy) return;
@@ -234,10 +260,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
                             </Fact>
                         )}
                         {companyLine(identity, language) && <Fact label={copy.factCompany} testId="vr-fact-company">{companyLine(identity, language)}</Fact>}
-                        {useContext && useContext.day !== null && useContext.refType && (
-                            <Fact label={copy.factWhen} testId="vr-fact-when">{copy.dayAfter(useContext.refType, digitsFor(shownScheduleDay(useContext.day), language))}</Fact>
+                        {when && <Fact label={copy.factWhen} testId="vr-fact-when">{when}</Fact>}
+                        {stageOf(useContext) && <Fact label={copy.factStage} testId="vr-fact-stage">{stageOf(useContext)}</Fact>}
+                        {plotLines.length > 0 && (
+                            <Fact label={copy.factWhen} testId="vr-fact-when">
+                                {plotLines.map(l => <span key={l.plotId} className="block" data-testid={`vr-when-plot-${l.plotId}`}>{l.text}</span>)}
+                            </Fact>
                         )}
-                        {useContext && useContext.stageName && language !== 'en' && <Fact label={copy.factStage} testId="vr-fact-stage">{useContext.stageName}</Fact>}
                         {amount
                             ? <Fact label={copy.factDose} testId="vr-fact-dose">{amount}</Fact>
                             : <Fact label={copy.factDose} testId="vr-fact-dose-none"><span className="font-semibold text-stone-600">{copy.doseNotSaid}</span></Fact>}
@@ -316,12 +345,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
                         ))}
                     </div>
                 )}
-                {stageLines.length > 0 && (
-                    <div className={`mt-2 rounded-2xl px-3 py-2 ring-1 ${stageLines.some(l => l.warn) ? 'bg-amber-50 ring-amber-300' : 'bg-lime-50 ring-lime-300'}`} data-testid="vr-card-stage-lines">
+                {stageGroups.length > 0 && (
+                    <div className={`mt-2 rounded-2xl px-3 py-2 ring-1 ${warns ? 'bg-amber-50 ring-amber-300' : 'bg-lime-50 ring-lime-300'}`} data-testid="vr-card-stage-lines">
                         <div className="flex items-center gap-1.5 text-[14.5px] font-extrabold text-stone-900"><Sprout size={17} className="text-lime-800" aria-hidden="true" />{copy.atThisStage}</div>
-                        {stageLines.map(l => (
-                            <div key={l.id} className="mt-1 text-[14.5px] font-bold leading-snug text-stone-900" data-testid={`vr-stage-${l.id}`}>
-                                {l.text}{l.compare ? <> {l.compare}</> : null}<SourceMarks keys={l.sources} lang={lang} ticked={l.ticked} />
+                        {stageGroups.map(g => (
+                            <div key={g.plot?.plotId ?? 'all'} data-testid={g.plot ? `vr-stage-plot-${g.plot.plotId}` : undefined}>
+                                {g.plot && <div className="mt-1.5 text-[13.5px] font-extrabold text-stone-600">{g.plot.plotName}</div>}
+                                {g.lines.map(l => (
+                                    <div key={l.id} className="mt-1 text-[14.5px] font-bold leading-snug text-stone-900" data-testid={`vr-stage-${l.id}`}>
+                                        {l.text}{l.compare ? <> {l.compare}</> : null}<SourceMarks keys={l.sources} lang={lang} ticked={l.ticked} />
+                                    </div>
+                                ))}
                             </div>
                         ))}
                     </div>

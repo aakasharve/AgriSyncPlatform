@@ -49,6 +49,7 @@ import {
 import { LedgerRecognitionPanel } from '../../features/logs/components/LedgerRecognitionPanel';
 import {
     stashPendingQuestionAnswer, } from '../../features/logs/services/pendingQuestionAnswer';
+import { questionPlaceOf } from '../../features/logs/services/questionPlace';
 import DailyLoopClarity from '../../features/logs/components/shramsathi/DailyLoopClarity';
 import SathiSaidCard from '../../features/logs/components/shramsathi/SathiSaidCard';
 import SavedScreenBack from '../../features/logs/components/shramsathi/SavedScreenBack';
@@ -245,6 +246,8 @@ export const renderSavedView = (ctx: AppRouterContext): React.ReactNode => {
                             // object the WeatherWidget above already renders — so the panel
                             // can wake the P1/P2 forward-looking safety/weather questions.
                             const selection = savedLog?.context?.selection?.[0];
+                            // D-205 — a plot (and a crop) only when ALL that was just saved is on that one: never the first of several.
+                            const questionPlace = questionPlaceOf((lastSavedLogIds ?? []).flatMap(id => history.filter(l => l.id === id)));
                             // The panel hosts BOTH the marigold "साथीला अजून हवं आहे"
                             // question and the emerald streak strip. It owns the single
                             // shared useFarmerEngagement fetch, so it must stay ONE
@@ -259,8 +262,8 @@ export const renderSavedView = (ctx: AppRouterContext): React.ReactNode => {
                                     // made useDayUnderstanding skip its fetch entirely and pinned
                                     // the understanding bar to its pending state permanently.
                                     farmId={ctx.activeFarmId ?? selection?.farmId ?? null}
-                                    plotId={selection?.selectedPlotIds?.[0] ?? null}
-                                    crop={selection?.cropName ?? ''}
+                                    plotId={questionPlace.plotId}
+                                    crop={questionPlace.crop}
                                     todayLocalDate={savedLog?.date}
                                     crops={crops}
                                     savedLog={savedLog}

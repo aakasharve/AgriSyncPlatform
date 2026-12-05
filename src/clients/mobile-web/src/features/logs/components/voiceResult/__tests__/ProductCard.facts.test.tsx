@@ -135,6 +135,76 @@ describe('product card: what to know at this stage', () => {
     });
 });
 
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — D-205: one record is on each plot he picked. The card never shows one
+// plot's day or stage as if it were all of them: each plot's is listed under its own name. PROPOSED layout (not drawn).
+describe('product card: one record on several picked plots', () => {
+    const several = (): DailyLog => ({ ...logWith('Karate'), context: { selection: [{ cropId: 'c1', cropName: 'Grapes', selectedPlotIds: ['p1', 'p2', 'p3'], selectedPlotNames: ['प्लॉट १', 'प्लॉट २', 'प्लॉट ३'] }] } }) as DailyLog;
+    const use = (plotId: string, plotName: string, over: Partial<UseContext>) => ({ plotId, plotName, use: ctxOf(over) });
+    const NOTHING: Partial<UseContext> = { day: null, stageName: null, refType: null };
+    const kitOfSeveral = (log: DailyLog, uses: ReturnType<typeof use>[]): ProductAnswerKit => ({ ...kitFor(log, ctxOf(NOTHING)), plotUsesOf: () => uses });
+
+    it('each plot with a known day is under its own name; a plot with no schedule gets no line; no unnamed single day', () => {
+        const log = several();
+        show(log, kitOfSeveral(log, [use('p1', 'प्लॉट १', {}), use('p2', 'प्लॉट २', { day: 2, stageName: 'छाटणी' }), use('p3', 'प्लॉट ३', NOTHING)]));
+        expect(screen.getByTestId('vr-when-plot-p1').textContent).toBe('प्लॉट १ · छाटणीनंतर दिवस ३४ · शेंडा वाढ');
+        expect(screen.getByTestId('vr-when-plot-p2').textContent).toBe('प्लॉट २ · छाटणीनंतर दिवस ३ · छाटणी');
+        expect(screen.getByTestId('vr-fact-when').contains(screen.getByTestId('vr-when-plot-p2'))).toBe(true);
+        expect(screen.queryByTestId('vr-when-plot-p3')).toBeNull();
+        expect(screen.queryByTestId('vr-fact-stage')).toBeNull();
+    });
+
+    it('no plot has a known day: the day line is left out', () => {
+        const log = several();
+        show(log, kitOfSeveral(log, [use('p1', 'प्लॉट १', NOTHING), use('p2', 'प्लॉट २', NOTHING)]));
+        expect(screen.queryByTestId('vr-fact-when')).toBeNull();
+        expect(screen.queryByTestId('vr-fact-stage')).toBeNull();
+    });
+
+    it('English: the day under the plot\'s name, and no Marathi stage name', () => {
+        setLang('en');
+        const log = several();
+        show(log, kitOfSeveral(log, [use('p1', 'A', {}), use('p2', 'B', { day: 2 })]));
+        expect(screen.getByTestId('vr-when-plot-p1').textContent).toBe('A · Day 34 after pruning');
+        expect(screen.getByTestId('vr-when-plot-p2').textContent).toBe('B · Day 3 after pruning');
+    });
+
+    it('what to know at this stage differs by plot: said under each plot\'s name', () => {
+        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
+        setStoredLibrary(withHcProduct());
+        const log = { ...several(), inputs: logWith('testbreak').inputs } as DailyLog;
+        show(log, kitOfSeveral(log, [use('p1', 'प्लॉट १', { day: 2, stageName: 'छाटणी' }), use('p2', 'प्लॉट २', { day: 33 }), use('p3', 'प्लॉट ३', NOTHING)]));
+        const first = screen.getByTestId('vr-stage-plot-p1');
+        const second = screen.getByTestId('vr-stage-plot-p2');
+        expect(first.textContent).toContain('प्लॉट १');
+        expect(first.textContent).toContain('दिवस ३');
+        expect(second.textContent).toContain('प्लॉट २');
+        expect(second.textContent).toContain('दिवस ३४');
+        expect(screen.queryByTestId('vr-stage-plot-p3')).toBeNull();
+    });
+
+    it('the same for every picked plot: said once, as for one plot', () => {
+        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
+        setStoredLibrary(withHcProduct());
+        const log = { ...several(), inputs: logWith('testbreak').inputs } as DailyLog;
+        const same = { day: 2, stageName: 'छाटणी' };
+        show(log, kitOfSeveral(log, [use('p1', 'प्लॉट १', same), use('p2', 'प्लॉट २', same)]));
+        expect(screen.getAllByTestId('vr-stage-hc-bud-48h')).toHaveLength(1);
+        expect(screen.queryByTestId('vr-stage-plot-p1')).toBeNull();
+    });
+
+    it('the same for every picked plot, but a part of the record names no plot: still under each plot\'s name (review B006)', () => {
+        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
+        setStoredLibrary(withHcProduct());
+        const base = several();
+        const log = { ...base, context: { selection: [...base.context.selection, { cropId: 'FARM_GLOBAL', cropName: '', selectedPlotIds: [], selectedPlotNames: [] }] }, inputs: logWith('testbreak').inputs } as DailyLog;
+        const same = { day: 2, stageName: 'छाटणी' };
+        show(log, kitOfSeveral(log, [use('p1', 'प्लॉट १', same), use('p2', 'प्लॉट २', same)]));
+        expect(screen.getByTestId('vr-stage-plot-p1').textContent).toContain('प्लॉट १');
+        expect(screen.getByTestId('vr-stage-plot-p2').textContent).toContain('प्लॉट २');
+        expect(screen.getAllByTestId('vr-stage-hc-bud-48h')).toHaveLength(2);
+    });
+});
+
 describe('product card: a product the library does not hold', () => {
     it('Unknown_GetsNoFactsAndNoDayLine_OnlyThePhotoOption', () => {
         vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');

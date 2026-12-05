@@ -11,6 +11,9 @@
  *   factory (`LogFactory.createFromVoiceResult`) and stamped as the auto-save stamps them → added to the preview's
  *   in-memory history → (0.6 s) the result state → written → (a moment: where the real save queues for sync) → 'success'.
  *
+ * Typed words get no 'kept' (spec plr-d10-schedule-mechanism-pilot-2026-11-22): the real path sends it only once they
+ * are written on the phone, and nothing is written here, so the preview shows no "जतन झालं" for them.
+ *
  * The delays exist ONLY here: this file is imported by the preview alone, which `App.tsx` loads lazily behind
  * `import.meta.env.DEV`, so a production build drops it. Production ticks only on real events (P4).
  *
@@ -79,7 +82,7 @@ export async function runPreviewVoiceJourney(run: PreviewVoiceJourneyInput): Pro
     const draft = run.draft ?? PREVIEW_V2_DRAFT;
 
     run.setStatus('processing');
-    noteVoiceJourney({ kind: 'kept', input: run.input, ...(run.durationMs && run.durationMs > 0 && { durationMs: run.durationMs }) }, now());
+    if (run.input === 'audio') noteVoiceJourney({ kind: 'kept', input: 'audio', ...(run.durationMs && run.durationMs > 0 && { durationMs: run.durationMs }) }, now());
     await wait(PREVIEW_JOURNEY_DELAYS_MS.understood);
     noteVoiceJourney({ kind: 'understood', draft }, now());
     await wait(PREVIEW_JOURNEY_DELAYS_MS.placeChecked);
