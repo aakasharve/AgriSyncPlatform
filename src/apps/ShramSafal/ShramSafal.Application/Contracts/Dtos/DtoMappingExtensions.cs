@@ -70,7 +70,9 @@ internal static class DtoMappingExtensions
             verificationEvent.Status.ToSyncVerificationStatus(),
             verificationEvent.Reason,
             verificationEvent.VerifiedByUserId,
-            verificationEvent.OccurredAtUtc);
+            verificationEvent.OccurredAtUtc,
+            verificationEvent.ConfirmedLogVersion,
+            verificationEvent.ReviewBasis);
 
     /// <param name="labour">
     /// LABOUR_PHASE2 Phase 3. <c>null</c> (the default) means THIS CALLER MAKES NO

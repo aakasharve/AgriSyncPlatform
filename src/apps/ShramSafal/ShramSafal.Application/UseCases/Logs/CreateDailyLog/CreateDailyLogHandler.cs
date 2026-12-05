@@ -70,7 +70,9 @@ public sealed class CreateDailyLogHandler(
     ShramSafal.Application.Services.IInputUseDerivation? inputUseDerivation = null,
     // spec: plr-d10 (register S4 slice 2; founder D-205) - writes each plot's own context of a record over several plots, isolated
     // after the record is saved. Optional so the direct-construction unit tests keep compiling; without it no row is written.
-    ShramSafal.Application.Services.IPlotEntryDerivation? plotEntries = null)
+    ShramSafal.Application.Services.IPlotEntryDerivation? plotEntries = null,
+    // spec: plr-d10 (register G31; B007) - whether "text" may be WRITTEN (Provenance:WriteTypedTextSource). Absent or off: not.
+    Microsoft.Extensions.Options.IOptions<ProvenanceWriteOptions>? provenanceWrites = null)
     : IHandler<CreateDailyLogCommand, DailyLogDto>
 {
     private static readonly JsonSerializerOptions DraftReadOptions = new(JsonSerializerDefaults.Web);
@@ -276,59 +278,17 @@ public sealed class CreateDailyLogHandler(
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(command.IdempotencyKey))
+        if (!string.IsNullOrWhiteSpace(command.IdempotencyKey)
+            && await repository.GetDailyLogByIdempotencyKeyAsync(command.IdempotencyKey, ct) is { } existing)
         {
-            var existing = await repository.GetDailyLogByIdempotencyKeyAsync(command.IdempotencyKey, ct);
-            if (existing is not null
-                && (!await Services.RecordAudienceGate.MaySeeLogAsync(repository, existing, command.OperatorUserId, DateTime.UtcNow, ct)
-                    // lane PRV fix pass 3 (item 5) — nor to a seat that reads only its own records (MU-3): the pull would
-                    // never send him someone else's record, so its replay does not either.
-                    || (existing.OperatorUserId.Value != command.OperatorUserId
-                        && (await Services.FarmReadGate.ScopeAsync(repository, (Guid)existing.FarmId, command.OperatorUserId, DateTime.UtcNow, ct))
-                            ?.MayReadRecordOf(command.OperatorUserId, existing.OperatorUserId.Value) != true)))
-            {
-                // spec: plr-d10 lane PRV fix pass 1 (H2) — a replay never hands back a record kept from the sender.
-                return Result.Failure<DailyLogDto>(ShramSafalErrors.RecordAudienceClosed);
-            }
+            return await AnswerResendAsync(existing, command, ct);
+        }
 
-            if (existing is not null)
-            {
-                // FIX (dfes-companion-2026-07-11, "the derivation is never
-                // invoked" bug): this branch fires on ANY resend of an
-                // already-committed log (same device+clientRequestId) — a
-                // routine, expected occurrence on the offline-first SYNC path
-                // (at-least-once delivery: the client retries until it sees a
-                // clean ack). Before this fix it returned immediately, which
-                // meant that if the ORIGINAL attempt's non-blocking side-car
-                // (PersistSideCarAsync) never reached the richness recompute —
-                // e.g. a mid-request disconnect/cancellation between the two
-                // phases, or any other structural reason — NO later resend
-                // ever gave it a second chance. The gap was invisible because
-                // nothing here ever threw: it was a silent, non-exceptional
-                // skip, not a caught failure, so PersistSideCarAsync's
-                // "rolled back to savepoint" warning never fired either.
-                //
-                // The catch-up call re-runs ONLY the richness recompute (the
-                // log row + typed ledger already exist from the original
-                // attempt, so there is nothing else to redo). Safe to repeat
-                // any number of times: DailyRichnessDerivationService.
-                // RecomputeAsync rebuilds the WHOLE day's aggregate from
-                // scratch from every persisted log on that (farm, date), so a
-                // second/third run overwrites in place — it can never double-
-                // count or corrupt the aggregate.
-                logger.LogInformation(
-                    "CreateDailyLog idempotent resend for {LogId} (farm {FarmId}, date {LogDate}); " +
-                    "re-running the richness side-car in case the original attempt's Phase 2 never ran.",
-                    existing.Id, existing.FarmId.Value, existing.LogDate);
-                await PersistRichnessRecomputeSideCarAsync(existing.FarmId.Value, existing.LogDate, ct);
-                // spec: plr-d10 (register S4 slice 2) - and the per-plot context of a record over several plots, if the original
-                // attempt never wrote it. Rows already saying it are left alone.
-                await WritePlotEntriesAsync(existing, ct);
-                // lane PRV fix pass 3 (item 5) — the stored record goes back as the pull would send it to the sender: whole
-                // to its maker, projected (money, wages, words that name them; D-66/D-67/D-69) to anyone else.
-                return Result.Success(await Services.ReadScopeProjection.RecordForAsync(
-                    repository, existing.ToDto(), command.OperatorUserId, DateTime.UtcNow, ct));
-            }
+        // spec: plr-d10 (register S9) — the done-record of a task sent again under a NEW device id, so the key above misses: it was
+        // accepted through the task, so it is answered as saved and its kinds are not asked again (the task is normally done by now).
+        if (await Services.AssignedTaskWork.AcceptedBeforeAsync(repository, command, ct) is { } accepted)
+        {
+            return await AnswerResendAsync(accepted, command, ct);
         }
 
         // ── spec: plr-d10 (lane OF-S; review of lane OF, H1; fix pass 1, B009) — no record of done work on a day that
@@ -398,8 +358,8 @@ public sealed class CreateDailyLogHandler(
 
         // DATA_PRINCIPLE_SPINE sub-phase 01.4 — voice-from-Confirm vs. true-manual.
         // If the client passed SourceAiJobId (the AiJob id from the original voice
-        // parse), lift Voice provenance from that job and stamp the client app
-        // version onto it. Otherwise stamp a Manual provenance with the same
+        // parse), lift that job's lineage (voice, or text when the words were typed)
+        // and stamp the client app version onto it. Otherwise stamp a Manual provenance with the same
         // client app version. The job's lookup goes through IAiJobRepository
         // (existing read port) — no Domain -> Infrastructure leak.
         var stampedAppVersion = string.IsNullOrWhiteSpace(command.ClientAppVersion)
@@ -439,8 +399,15 @@ public sealed class CreateDailyLogHandler(
             }
             else
             {
+                // spec: plr-d10 (test app register G31; doctrine P8) — a record sorted from words he TYPED says so
+                // (Source.Text): the server noted the parse arrived as text, no recording's length came with it and the
+                // record names no recording. Anything else, a spoken note sent again as text included, stays voice.
+                // Written only where Provenance:WriteTypedTextSource is on (a server one version back cannot read it).
+                var typedWordsOnly = provenanceWrites?.Value.WriteTypedTextSource == true
+                    && sourceJob.WasTypedWordsOnly()
+                    && command.VoiceClipId is null;
                 provenance = new Provenance(
-                    source: Source.Voice,
+                    source: typedWordsOnly ? Source.Text : Source.Voice,
                     modelVersion: sourceJob.Provenance.ModelVersion,
                     promptVersion: sourceJob.Provenance.PromptVersion,
                     promptContentHash: sourceJob.Provenance.PromptContentHash,
@@ -464,6 +431,9 @@ public sealed class CreateDailyLogHandler(
         // still answered as saved, and after the parse's ownership is proven. Work captured offline before the owner narrowed his kinds is accepted
         // inside the late window and flagged for the owner (below). Every seat without a limit is answered at once (no read beyond his standing).
         var kindsDecision = Services.WorkKindDecision.Allowed;
+        // spec: plr-d10 (test app register S9) — what the task this record is the done-record of opened for it, when the limit would
+        // otherwise refuse it; null for every record the limit does not touch.
+        Services.AssignedTaskOpening? taskOpening = null;
         if (await Services.WorkKindGate.LimitedAccessAsync(repository, command.FarmId, command.OperatorUserId, ct) is { } limited)
         {
             DateTime? capturedAtUtc = null;
@@ -482,15 +452,24 @@ public sealed class CreateDailyLogHandler(
                 }
             }
 
+            var recordKinds = Services.WorkKindGate.KindsOfCreate(command, sourceJobForEvidence?.NormalizedResultJson);
             kindsDecision = await Services.WorkKindGate.DecideForAsync(
                 repository,
                 command.FarmId,
                 command.OperatorUserId,
                 limited,
-                Services.WorkKindGate.KindsOfCreate(command, sourceJobForEvidence?.NormalizedResultJson),
+                recordKinds,
                 clock.UtcNow,
                 capturedAtUtc,
                 ct);
+            // spec: plr-d10 (register S9) — the work ANOTHER person handed him and he now reports done may be of a kind he is
+            // otherwise limited from. Asked only now, after a refusal; every check failing keeps that refusal.
+            if (kindsDecision.Refusal is not null)
+            {
+                (kindsDecision, taskOpening) = await Services.AssignedTaskWork.ForCreateAsync(
+                    repository, command, limited, recordKinds, kindsDecision, clock.UtcNow, capturedAtUtc, ct);
+            }
+
             if (kindsDecision.Refusal is { } kindClosed)
             {
                 logger.LogInformation(
@@ -999,6 +978,17 @@ public sealed class CreateDailyLogHandler(
             repository, kindsDecision, "DailyLog", log.Id, command.FarmId, command.OperatorUserId, command.ActorRole, clock.UtcNow,
             command.ClientRequestId, stampedAppVersion, command.AuditDeviceId, command.AuditIpHash, ct);
 
+        // spec: plr-d10 (register S9; P1, P8) — which task opened which kinds on this record, in the SAME save as the record: its
+        // line money, a later edit, a move and a repair of its typed rows read it from here.
+        if (taskOpening is not null)
+        {
+            await repository.AddAuditEventAsync(
+                Services.AssignedTaskWork.Opened(
+                    log.Id, command.FarmId, taskOpening, command.OperatorUserId, command.ActorRole,
+                    command.ClientRequestId, stampedAppVersion, command.AuditDeviceId, command.AuditIpHash, command.ContentJson),
+                ct);
+        }
+
         // ── Fix F1: TWO-PHASE persistence ────────────────────────────────────
         // PHASE 1 — commit the farmer's DailyLog + its audit row on their OWN
         // SaveChanges, so the log is durable INDEPENDENTLY of the non-blocking
@@ -1251,6 +1241,60 @@ public sealed class CreateDailyLogHandler(
             logger.LogWarning(ex, "create_daily_log content is not JSON; refused before anything was staged.");
             return false;
         }
+    }
+
+    /// <summary>
+    /// The answer to a resend of a record the server already holds (the same idempotency key; or the done-record of a task sent
+    /// again under a new device id, register S9): nothing is written again.
+    /// </summary>
+    private async Task<Result<DailyLogDto>> AnswerResendAsync(Domain.Logs.DailyLog existing, CreateDailyLogCommand command, CancellationToken ct)
+    {
+        if (!await Services.RecordAudienceGate.MaySeeLogAsync(repository, existing, command.OperatorUserId, DateTime.UtcNow, ct)
+            // lane PRV fix pass 3 (item 5) — nor to a seat that reads only its own records (MU-3): the pull would
+            // never send him someone else's record, so its replay does not either.
+            || (existing.OperatorUserId.Value != command.OperatorUserId
+                && (await Services.FarmReadGate.ScopeAsync(repository, (Guid)existing.FarmId, command.OperatorUserId, DateTime.UtcNow, ct))
+                    ?.MayReadRecordOf(command.OperatorUserId, existing.OperatorUserId.Value) != true))
+        {
+            // spec: plr-d10 lane PRV fix pass 1 (H2) — a replay never hands back a record kept from the sender.
+            return Result.Failure<DailyLogDto>(ShramSafalErrors.RecordAudienceClosed);
+        }
+
+        // FIX (dfes-companion-2026-07-11, "the derivation is never
+        // invoked" bug): this runs on ANY resend of an
+        // already-committed log (same device+clientRequestId) — a
+        // routine, expected occurrence on the offline-first SYNC path
+        // (at-least-once delivery: the client retries until it sees a
+        // clean ack). Before this fix it returned immediately, which
+        // meant that if the ORIGINAL attempt's non-blocking side-car
+        // (PersistSideCarAsync) never reached the richness recompute —
+        // e.g. a mid-request disconnect/cancellation between the two
+        // phases, or any other structural reason — NO later resend
+        // ever gave it a second chance. The gap was invisible because
+        // nothing here ever threw: it was a silent, non-exceptional
+        // skip, not a caught failure, so PersistSideCarAsync's
+        // "rolled back to savepoint" warning never fired either.
+        //
+        // The catch-up call re-runs ONLY the richness recompute (the
+        // log row + typed ledger already exist from the original
+        // attempt, so there is nothing else to redo). Safe to repeat
+        // any number of times: DailyRichnessDerivationService.
+        // RecomputeAsync rebuilds the WHOLE day's aggregate from
+        // scratch from every persisted log on that (farm, date), so a
+        // second/third run overwrites in place — it can never double-
+        // count or corrupt the aggregate.
+        logger.LogInformation(
+            "CreateDailyLog idempotent resend for {LogId} (farm {FarmId}, date {LogDate}); " +
+            "re-running the richness side-car in case the original attempt's Phase 2 never ran.",
+            existing.Id, existing.FarmId.Value, existing.LogDate);
+        await PersistRichnessRecomputeSideCarAsync(existing.FarmId.Value, existing.LogDate, ct);
+        // spec: plr-d10 (register S4 slice 2) - and the per-plot context of a record over several plots, if the original
+        // attempt never wrote it. Rows already saying it are left alone.
+        await WritePlotEntriesAsync(existing, ct);
+        // lane PRV fix pass 3 (item 5) — the stored record goes back as the pull would send it to the sender: whole
+        // to its maker, projected (money, wages, words that name them; D-66/D-67/D-69) to anyone else.
+        return Result.Success(await Services.ReadScopeProjection.RecordForAsync(
+            repository, existing.ToDto(), command.OperatorUserId, DateTime.UtcNow, ct));
     }
 
     // ── FIX (dfes-companion-2026-07-11): idempotent-resend richness catch-up ──

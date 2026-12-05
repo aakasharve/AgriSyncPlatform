@@ -17,9 +17,9 @@ internal static class LogCreatedTrigger
     /// <summary>His own parse job shows a recording: speech-to-text ran on it, or the recording's length came with it.</summary>
     public const string Voice = "voice";
 
-    /// <summary>His own parse job carries the server's note that the input was typed words, and no recording is named.
-    /// Known gap: a spoken note the phone sends again as text after a clarification question reads so too when it names
-    /// no clip, because nothing in that request tells it from typing.</summary>
+    /// <summary>His own parse job carries the server's note that the input was typed words, no recording's length came with
+    /// it and no recording is named. A spoken note the phone sends again as text carries its recording's length (register
+    /// G34 / G39) and reads <see cref="Voice"/>; one sent by a phone that says no length cannot be told from typing.</summary>
     public const string Text = "text";
 
     /// <summary>No parse and no recording is claimed, and the record carries the day he entered by hand.</summary>
@@ -37,18 +37,23 @@ internal static class LogCreatedTrigger
                 return Unknown;
             }
 
-            var recordingLengthCame = job.InputRawDurationMs > 0 || job.InputSpeechDurationMs > 0;
             if (job.WasTypedInput())
             {
-                // The server's own note is read first: a transcript can be stamped on a typed job later. Typed words that
-                // also name a recording, or its length, contradict each other.
-                return recordingLengthCame || command.VoiceClipId is not null ? Unknown : Text;
+                // The server's own note is read first: a transcript can be stamped on a typed job later. Text that came with
+                // a recording's length is his spoken note sent again as words (G39): a voice record. Text with no length
+                // that still names a recording contradicts itself.
+                if (job.CameWithRecordingLength())
+                {
+                    return Voice;
+                }
+
+                return command.VoiceClipId is not null ? Unknown : Text;
             }
 
             var heardBySpeechToText = job.TranscriptProvider is { } by
                 && !string.Equals(by, BackfillTranscriptStamp, StringComparison.OrdinalIgnoreCase);
 
-            return heardBySpeechToText || recordingLengthCame ? Voice : Unknown;
+            return heardBySpeechToText || job.CameWithRecordingLength() ? Voice : Unknown;
         }
 
         if (command.VoiceClipId is not null || command.AutoSavedFromVoice)

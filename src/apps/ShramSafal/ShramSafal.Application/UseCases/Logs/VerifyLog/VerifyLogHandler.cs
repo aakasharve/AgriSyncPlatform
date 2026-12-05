@@ -60,6 +60,16 @@ public sealed class VerifyLogHandler(
         // pipeline. Direct callers must enforce the same invariants
         // themselves.
 
+        // spec: plr-d10 (register G27; fix round 1 after the independent review) — the reasons the server writes on its own
+        // rows are reserved: those rows are never shown as a person's decision (DailyLog.DeliberateDecisions), so a person's
+        // request carrying one would hide that he decided. No phone sends them. Compared trimmed, as the event stores it.
+        if (command.Reason?.Trim() is DailyLog.EnRouteConfirmReason
+            or DailyLog.SelfAttestationReason
+            or DailyLog.BackfilledAttestationReason)
+        {
+            return Result.Failure<DailyLogDto>(ShramSafalErrors.ReservedVerificationReason);
+        }
+
         // lane L4b (L6 review S7; founder D-40 / D-46 §3) — the record is HELD for this decision (row lock, re-read
         // after the hold), so the version compared below is one a correction cannot move underneath it: a correction
         // that committed first is seen (the stale confirmation is refused), one arriving later waits and then re-opens

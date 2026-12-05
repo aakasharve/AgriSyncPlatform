@@ -153,6 +153,42 @@ public sealed class PlannedWork : Entity<Guid>
     public bool IsReminder => AssigneeUserId is null || AssigneeUserId == CreatedByUserId;
 
     /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register S9) — open work that stands on
+    /// <paramref name="userId"/>. This says only who holds it NOW. Whether holding it opens any kind of work he is otherwise
+    /// limited from depends on WHO put it in his hands, read from the task's history (<c>AssignedTaskWork</c>): a task he made
+    /// or took himself opens nothing (D-24), one he made that another person later gave back to him does.
+    /// </summary>
+    public bool IsOpenAssignmentTo(Guid userId) => userId != Guid.Empty && !IsClosed && AssigneeUserId == userId;
+
+    /// <summary>
+    /// spec: plr-d10 (register S9) — is a record of this scope on these plots INSIDE the task's place? A task of one or several
+    /// plots: every plot of the record is one of its live plots (the whole farm is not). A whole-farm task: any record of the
+    /// farm (the record's own plots are checked against the farm by its door). A task whose place was not said holds nothing to
+    /// check against, so it covers nothing (P4).
+    /// </summary>
+    public bool CoversRecordPlace(Logs.DailyLogScope recordScope, IReadOnlyCollection<Guid> recordPlotIds)
+    {
+        ArgumentNullException.ThrowIfNull(recordPlotIds);
+        return Scope switch
+        {
+            PlannedWorkScope.Plot or PlannedWorkScope.MultiPlot => recordScope != Logs.DailyLogScope.Farm
+                && recordPlotIds.Count > 0
+                && recordPlotIds.All(plot => LivePlots.Any(row => row.PlotId == plot)),
+            PlannedWorkScope.Farm => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// spec: plr-d10 (register S9) — <see cref="CoversRecordPlace"/>, and every plot the record names is still waiting for the
+    /// work: a plot already done takes no further done-record. A whole-farm task has no plot rows.
+    /// </summary>
+    public bool CoversOpenPlace(Logs.DailyLogScope recordScope, IReadOnlyCollection<Guid> recordPlotIds) =>
+        CoversRecordPlace(recordScope, recordPlotIds)
+        && (Scope == PlannedWorkScope.Farm
+            || recordPlotIds.All(plot => LivePlots.Any(row => row.PlotId == plot && row.Status == PlannedWorkPlotStatus.Pending)));
+
+    /// <summary>
     /// Late = open work with a DATE before <paramref name="today"/> (the farm-local day). Undated and loose work is never late
     /// (D-24c), nor is closed work.
     /// </summary>
@@ -366,6 +402,38 @@ public sealed class PlannedWork : Entity<Guid>
         }
 
         return PlannedWorkStep.Applied;
+    }
+
+    /// <summary>
+    /// spec: plr-d10 (register S9) — the task's words, people and place as they stand, by wire name, so the history of a change
+    /// can say WHICH of them it changed (<see cref="FieldsChanged"/>). Names go into history; the values never do.
+    /// </summary>
+    public IReadOnlyList<(string Field, string Value)> StatedFields() =>
+    [
+        ("title", Title),
+        ("scope", Scope.ToString()),
+        ("plotIds", string.Join(',', LivePlots.Select(p => p.PlotId).OrderBy(id => id))),
+        ("assigneeUserId", AssigneeUserId?.ToString() ?? string.Empty),
+        ("plannedDate", PlannedDate?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty),
+        ("looseWhen", LooseWhen?.ToString() ?? string.Empty),
+        ("plannedTime", PlannedTime?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty),
+        ("crewText", CrewText ?? string.Empty),
+        ("expectedHeadcount", ExpectedHeadcount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty),
+        ("quantityText", QuantityText ?? string.Empty),
+        ("payMode", PayMode?.ToString() ?? string.Empty),
+        ("note", Note ?? string.Empty),
+    ];
+
+    /// <summary>The names of the fields that differ between two <see cref="StatedFields"/> of one task.</summary>
+    public static IReadOnlyList<string> FieldsChanged(
+        IReadOnlyList<(string Field, string Value)> before, IReadOnlyList<(string Field, string Value)> after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        return before.Zip(after)
+            .Where(pair => !string.Equals(pair.First.Value, pair.Second.Value, StringComparison.Ordinal))
+            .Select(pair => pair.First.Field)
+            .ToList();
     }
 
     /// <summary>The assignee has seen it. Stamped once; a task already accepted stays accepted.</summary>

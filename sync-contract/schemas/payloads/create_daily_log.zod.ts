@@ -248,6 +248,14 @@ export const CreateDailyLogPayload = z.object({
     // the हजेरी door (B002): the farmer confirmed only labour there.
     // RELEASE GATE: an older server refuses the key (allow-list), so the server ships first.
     content: LogContentSchema.optional(),
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register S9) — "this record is the done-record of this
+    // planned task". Before it lets a seat with limited kinds of work record outside them, the server checks the task itself
+    // (open, assigned to this person, same farm, the record's plots inside the task, the kind of work matching). A pointer,
+    // never permission.
+    //
+    // OPTIONAL, absent = today's path exactly. RELEASE GATE: an older server refuses the key (allow-list), so the server
+    // ships first.
+    completesPlannedTaskId: ZGuid.optional(),
 });
 
 export type CreateDailyLogPayloadType = z.infer<typeof CreateDailyLogPayload>;

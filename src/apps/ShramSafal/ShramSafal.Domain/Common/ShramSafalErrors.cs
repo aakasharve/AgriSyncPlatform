@@ -302,6 +302,8 @@ public static class ShramSafalErrors
     // --- Validation (bad caller input) -----------------------------------------------------
     public static readonly Error InvalidAmount = Error.Validation("ShramSafal.InvalidAmount", "Amount must be greater than zero.");
     public static readonly Error InvalidVerificationReason = Error.Validation("ShramSafal.InvalidVerificationReason", "Reason is required for disputed verification.");
+    /// <summary>spec: plr-d10 (register G27) - a person's reason may not be one of the texts the server marks its own rows with. The tail keeps a phone from re-sending it.</summary>
+    public static readonly Error ReservedVerificationReason = Error.Validation("ShramSafal.ReservedVerificationReason.InvalidCommand", "This reason text is reserved by the server. Say the reason in other words.");
     public static readonly Error MissingVoiceTranscript = Error.Validation("ShramSafal.MissingVoiceTranscript", "Text transcript is required for AI parsing.");
     public static readonly Error InvalidCommand = Error.Validation("ShramSafal.InvalidCommand", "Request is invalid.");
 
@@ -623,6 +625,12 @@ public static class ShramSafalErrors
     public static readonly Error WorkKindForbidden = Error.Forbidden(
         "ShramSafal.WorkKind.Forbidden",
         "By ShramSafal's rules this kind of work could not be saved for this person. The work is kept on the phone.");
+
+    // spec: plr-d10 (register S9) — money sent under the id of a priced line a task let in, which no longer says what the record says now (the line, its
+    // amount, the record's day or plot). A phone keeps a refused entry and re-sends it unchanged; the tail keeps it parked.
+    public static readonly Error TaskLineMoneyOutOfDate = Error.Validation(
+        "ShramSafal.TaskLineMoneyOutOfDate.InvalidCommand",
+        "The record has changed since this amount was entered, so the money was not saved. Enter it again from the record as it is now.");
 
     /// <summary>
     /// spec: plr-d10 lane F99 fix pass 1, item 11 (founder D-71) — cancelling an erasure request. Another person's request

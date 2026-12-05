@@ -152,6 +152,7 @@ public sealed class EditPlannedWorkHandler(IShramSafalRepository repository, ICl
             return Result.Failure<PlannedWorkDto>(ShramSafalErrors.PlannedWorkStateChanged);
         }
 
+        var stated = work.StatedFields();
         try
         {
             work.Edit(command.Details, now);
@@ -161,7 +162,9 @@ public sealed class EditPlannedWorkHandler(IShramSafalRepository repository, ICl
             return Result.Failure<PlannedWorkDto>(ShramSafalErrors.PlannedWorkInvalid);
         }
 
-        await PlannedWorkDoor.AuditAsync(repository, work, assigneeChanged ? "Reassigned" : "Edited", command.Caller, ct);
+        await PlannedWorkDoor.AuditAsync(
+            repository, work, assigneeChanged ? "Reassigned" : "Edited", command.Caller, ct,
+            changedFields: Domain.Planning.PlannedWork.FieldsChanged(stated, work.StatedFields()));
         return await PlannedWorkDoor.SaveAsync(repository, work, seat, ct);
     }
 }

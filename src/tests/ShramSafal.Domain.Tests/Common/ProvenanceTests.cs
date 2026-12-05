@@ -109,17 +109,19 @@ public class ProvenanceTests
     }
 
     [Fact]
-    public void Source_All_contains_exactly_six_canonical_values()
+    public void Source_All_contains_exactly_seven_canonical_values()
     {
+        // spec: plr-d10 (test app register G31) - "text": AI-parsed from words he typed, never "voice" and never "manual".
         Source.All.Should().BeEquivalentTo(new[]
         {
             Source.Voice,
+            Source.Text,
             Source.Manual,
             Source.ReceiptOcr,
             Source.PattiOcr,
             Source.Import,
             Source.PreSpine,
         });
-        Source.All.Should().HaveCount(6);
+        Source.All.Should().HaveCount(7);
     }
 }

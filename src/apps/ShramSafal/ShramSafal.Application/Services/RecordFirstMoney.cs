@@ -21,7 +21,8 @@ public sealed record RecordLineKey(string Kind, string LineId);
 /// <item><see cref="Stated"/> — the record's FIRST money: the ids that MUST be found, because the line stated an amount when
 /// the record was created — a crew's stated total, or a priced line of the create-time document (read by the phone's own
 /// rule, <see cref="RecordMoneyLines"/>). Only first money can have been made by a phone; a line priced by an edit has
-/// money only if that edit made it.</item>
+/// money only if that edit made it. The move and the edit set aside, from what is not found, the priced lines a task let
+/// in, which never have money (<see cref="AssignedTaskWork.LinesLeftWithoutMoneyAsync"/>).</item>
 /// <item><see cref="HeldFromCreate"/> — a readable create-time document (origin create or manual draft) exists. Without
 /// one the server cannot tell which lines made money.</item>
 /// <item><see cref="Crews"/> — what each crew states now: its stated total (NO-MULTIPLY: never a count × a rate), held on

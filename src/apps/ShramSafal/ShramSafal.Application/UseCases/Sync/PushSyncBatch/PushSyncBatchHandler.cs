@@ -1538,7 +1538,8 @@ public sealed class PushSyncBatchHandler(
         // PLR-D10 I13 adds "autoSavedFromVoice" (saved from a voice parse, never reviewed).
         // PLR-D10 I27 adds "voiceClipId" (the recording this log was saved from).
         // PLR-D10 lane F1 adds "content" (what Sathi understood, stored with the log).
-        if (!PayloadHasOnly(payload, "dailyLogId", "farmId", "scope", "plotIds", "plotId", "cropCycleId", "operatorUserId", "logDate", "location", "weatherStamp", "sourceAiJobId", "labour", "manualDraft", "captureScope", "autoSavedFromVoice", "voiceClipId", "content"))
+        // PLR-D10 S9 adds "completesPlannedTaskId" (the task this record is the done-record of).
+        if (!PayloadHasOnly(payload, "dailyLogId", "farmId", "scope", "plotIds", "plotId", "cropCycleId", "operatorUserId", "logDate", "location", "weatherStamp", "sourceAiJobId", "labour", "manualDraft", "captureScope", "autoSavedFromVoice", "voiceClipId", "content", "completesPlannedTaskId"))
         {
             return MutationExecutionOutcome.Failure(
                 "ShramSafal.SyncInvalidPayload",
@@ -1722,7 +1723,9 @@ public sealed class PushSyncBatchHandler(
                 AutoSavedFromVoice: request.AutoSavedFromVoice == true,
                 VoiceClipId: request.VoiceClipId is { } clip && clip != Guid.Empty ? clip : null,
                 // lane F1 — checked above; null on every older phone (P11).
-                ContentJson: contentJson),
+                ContentJson: contentJson,
+                // S9 — only the NAME of a task; every check on it is the server's own (AssignedTaskWork).
+                CompletesPlannedTaskId: request.CompletesPlannedTaskId is { } doneTask && doneTask != Guid.Empty ? doneTask : null),
             ct);
 
         return ToOutcome(result);

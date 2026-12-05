@@ -391,6 +391,7 @@ public sealed class OwnerMessageDecideHandler(
         string? titleBefore = null;
         string? quantityBefore = null;
         var jobChanged = false;
+        IReadOnlyList<string> jobChangedFields = [];
         if (existed)
         {
             var plans = await feed.GetPlansOfItemsAsync([work!.Id], ct);
@@ -399,7 +400,9 @@ public sealed class OwnerMessageDecideHandler(
                 titleBefore = job.Title;
                 quantityBefore = job.QuantityText;
                 var quantity = QuantityWordsOf(content);
+                var stated = job.StatedFields();
                 jobChanged = job.ChangeFromOwnerMessage(work.Name, quantity, changeQuantity: quantity is not null, now);
+                jobChangedFields = Domain.Planning.PlannedWork.FieldsChanged(stated, job.StatedFields());
                 jobId = job.Id;
             }
         }
@@ -409,7 +412,7 @@ public sealed class OwnerMessageDecideHandler(
         state.RecordMoved(work!.Id, revisionBefore, work.Revision, created, jobId, titleBefore, quantityBefore);
         return await FinishAsync(
             command, season, message, state,
-            new OwnerMessageDecisionResult(message.Id, "accepted", false, work.Id, work.Revision, created, jobId, jobChanged), ct);
+            new OwnerMessageDecisionResult(message.Id, "accepted", false, work.Id, work.Revision, created, jobId, jobChanged), ct, jobChangedFields);
     }
 
     // ---- take back: the revision before and the job again, both restored; history kept ------------------------------------------------------------------
@@ -422,6 +425,7 @@ public sealed class OwnerMessageDecideHandler(
         var owner = new UserId(season.OwnerUserId);
         int? revisionNow = null;
         var jobChanged = false;
+        IReadOnlyList<string> jobChangedFields = [];
 
         if (accepted.ItemId is { } itemId && await ownStore.GetAsync(itemId, ct) is { } work)
         {
@@ -459,7 +463,9 @@ public sealed class OwnerMessageDecideHandler(
                 var plans = await feed.GetPlansOfItemsAsync([work.Id], ct);
                 if (plans.FirstOrDefault(p => p.Id == jobId) is { IsClosed: false } job && accepted.JobTitleBefore is { Length: > 0 } title)
                 {
+                    var stated = job.StatedFields();
                     jobChanged = job.ChangeFromOwnerMessage(title, accepted.JobQuantityBefore, changeQuantity: true, now);
+                    jobChangedFields = Domain.Planning.PlannedWork.FieldsChanged(stated, job.StatedFields());
                 }
             }
         }
@@ -469,11 +475,13 @@ public sealed class OwnerMessageDecideHandler(
         state.RecordRestored(accepted.ItemId, revisionNow, accepted.JobId);
         return await FinishAsync(
             command, season, message, state,
-            new OwnerMessageDecisionResult(message.Id, "taken_back", false, accepted.ItemId, revisionNow, accepted.ItemCreated, accepted.JobId, jobChanged), ct);
+            new OwnerMessageDecisionResult(message.Id, "taken_back", false, accepted.ItemId, revisionNow, accepted.ItemCreated, accepted.JobId, jobChanged), ct, jobChangedFields);
     }
 
     private async Task<Result<OwnerMessageDecisionResult>> FinishAsync(
-        OwnerMessageDecideCommand command, OwnScheduleSeason season, ScheduleOwnerMessage message, ScheduleOwnerMessageState state, OwnerMessageDecisionResult result, CancellationToken ct)
+        OwnerMessageDecideCommand command, OwnScheduleSeason season, ScheduleOwnerMessage message, ScheduleOwnerMessageState state, OwnerMessageDecisionResult result, CancellationToken ct,
+        // spec: plr-d10 (register S9) - the NAMES of the job's fields this decision changed (none = the job says what it said).
+        IReadOnlyList<string>? jobChangedFields = null)
     {
         store.Stage(state);
         await repository.AddAuditEventAsync(
@@ -494,6 +502,7 @@ public sealed class OwnerMessageDecideHandler(
                     itemRevision = result.ItemRevision,
                     itemCreated = result.ItemCreated,
                     jobId = result.JobId,
+                    jobChangedFields = jobChangedFields ?? [],
                 },
                 farmId: season.FarmId,
                 clientCommandId: command.Caller.ClientCommandId,

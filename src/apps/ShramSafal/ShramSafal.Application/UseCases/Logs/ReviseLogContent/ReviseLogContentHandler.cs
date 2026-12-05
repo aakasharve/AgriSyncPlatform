@@ -168,9 +168,18 @@ public sealed class ReviseLogContentHandler(
         // spec: plr-d10 pilot lane PERM (founder 27 Nov "kinds of work he may record") — an item the stored version does not hold is NEW work, and the
         // editor may add only the kinds the farm's registrant left him. Editing or removing an item an old record already holds stays allowed (old
         // records keep what they hold). Asked before anything is staged; every editor without a limit is answered at once.
-        if (await Services.WorkKindGate.LimitedAccessAsync(repository, farmId, command.ActorUserId, ct) is { } limited
+        // spec: plr-d10 (register S9) - the person a task opened this record's work for is asked a stricter question instead, once the
+        // document that would be stored is known (AssignedTaskWork.ForRevisionAsync below): each new OR changed line of a kind he
+        // does not hold. Every other editor is asked the question above, as on any record.
+        var limitedEditor = await Services.WorkKindGate.LimitedAccessAsync(repository, farmId, command.ActorUserId, ct);
+        var recordEvents = limitedEditor is null
+            ? []
+            : await repository.GetAuditEventsForEntityAsync(log.Id, "DailyLog", ct);
+        var standsOnTask = limitedEditor is not null && Services.AssignedTaskWork.OpenedFor(recordEvents, farmId, command.ActorUserId);
+        if (limitedEditor is not null
+            && !standsOnTask
             && (await Services.WorkKindGate.DecideForAsync(
-                repository, farmId, command.ActorUserId, limited,
+                repository, farmId, command.ActorUserId, limitedEditor,
                 Services.WorkKindGate.NewItemKinds(current?.DocumentJson, command.ContentJson), now, happenedAtUtc: null, ct)).Refusal is { } kindClosed)
         {
             return Result.Failure<ReviseLogContentResultDto>(kindClosed);
@@ -245,6 +254,20 @@ public sealed class ReviseLogContentHandler(
             }
         }
 
+        // spec: plr-d10 (register G58; founder D-204) - a document that says nothing about where the labour was keeps the
+        // record's mark: a phone that does not know the key drops it, and that is not his answer (P3, P4).
+        if (current is not null)
+        {
+            var beforeLabourPlace = documentJson;
+            documentJson = LogContentDocument.CarryLabourPlaceForward(current.DocumentJson, documentJson);
+            if (!ReferenceEquals(documentJson, beforeLabourPlace) && Problem(documentJson) is { } carriedPlace)
+            {
+                // Only the size cap can refuse here: the record's mark plus this edit no longer fit.
+                logger.LogWarning("revise_log_content for {LogId} refused after carrying the labour place forward: {Problem}", log.Id, carriedPlace);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+            }
+        }
+
         // lane OF-M — its prices (fix passes 3 and 5), asked FIRST, so a refusal stages nothing: a seat that may not change
         // them is refused only for a real change of a price; an edit made on an older version takes the current prices.
         var editMoney = new EditMoney(repository, idGenerator, entitlementPolicy, logger);
@@ -260,6 +283,24 @@ public sealed class ReviseLogContentHandler(
             // Only the size cap can refuse here: the record's prices plus this edit no longer fit.
             logger.LogWarning("revise_log_content for {LogId} refused after carrying the prices forward: {Problem}", log.Id, carriedPrices);
             return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+        }
+
+        // spec: plr-d10 (register S9) - on the document that would be stored (everything kept from him carried back, so only HIS
+        // changes differ), and before anything is staged.
+        Services.AssignedTaskOpening? taskOpening = null;
+        if (limitedEditor is not null && standsOnTask)
+        {
+            var asked = await Services.AssignedTaskWork.ForRevisionAsync(
+                repository, log, recordEvents, limitedEditor, command.ActorUserId, current?.DocumentJson, documentJson, now, ct);
+            if (asked.Refusal is { } notTheTasks)
+            {
+                logger.LogInformation(
+                    "revise_log_content for {LogId} refused: it changes a kind of work the sender may not record into something its task does not cover.",
+                    log.Id);
+                return Result.Failure<ReviseLogContentResultDto>(notTheTasks);
+            }
+
+            taskOpening = asked.Opening;
         }
 
         if (current is not null)
@@ -434,6 +475,16 @@ public sealed class ReviseLogContentHandler(
                     deviceId: command.AuditDeviceId,
                     ipHash: command.AuditIpHash,
                     sourceAiJobId: null),
+                ct);
+        }
+
+        // spec: plr-d10 (register S9) - what the task opened for this version, saved with it: its line money follows from it.
+        if (taskOpening is not null)
+        {
+            await repository.AddAuditEventAsync(
+                Services.AssignedTaskWork.Opened(
+                    log.Id, farmId, taskOpening, command.ActorUserId, command.ActorRole,
+                    command.ClientRequestId, appVersion, command.AuditDeviceId, command.AuditIpHash),
                 ct);
         }
 

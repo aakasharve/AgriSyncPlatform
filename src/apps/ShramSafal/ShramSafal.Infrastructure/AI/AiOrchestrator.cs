@@ -246,6 +246,7 @@ internal sealed class AiOrchestrator(
                 systemPrompt,
                 config,
                 requestPayloadHash,
+                requestWasWords: isTranscriptInput,
                 ct);
 
             if (primaryExecution.IsSuccess)
@@ -296,6 +297,7 @@ internal sealed class AiOrchestrator(
             systemPrompt,
             config,
             requestPayloadHash,
+            requestWasWords: isTranscriptInput,
             ct);
 
         if (fallbackExecution.IsSuccess)
@@ -761,6 +763,7 @@ internal sealed class AiOrchestrator(
             systemPrompt,
             config,
             requestPayloadHash,
+            requestWasWords: false, // the words came out of this request's own recording
             ct);
 
         // 28 Nov 2026 — if the first sorter timed out, answered 5xx or still gave an unusable answer after its own retry,
@@ -792,6 +795,7 @@ internal sealed class AiOrchestrator(
                 systemPrompt,
                 config,
                 requestPayloadHash,
+                requestWasWords: false,
                 ct);
             structurerFallbackUsed = true;
         }
@@ -1484,6 +1488,7 @@ internal sealed class AiOrchestrator(
         string systemPrompt,
         AiProviderConfig config,
         string? requestPayloadHash,
+        bool requestWasWords,
         CancellationToken ct)
     {
         var maxAttempts = ResolveMaxAttemptsPerProvider(config.MaxRetries);
@@ -1502,6 +1507,7 @@ internal sealed class AiOrchestrator(
                 systemPrompt,
                 config,
                 requestPayloadHash,
+                requestWasWords,
                 ct);
 
             if (execution.IsSuccess)
@@ -1609,6 +1615,7 @@ internal sealed class AiOrchestrator(
         string systemPrompt,
         AiProviderConfig config,
         string? requestPayloadHash,
+        bool requestWasWords,
         CancellationToken ct)
     {
         if (provider is null)
@@ -1621,12 +1628,16 @@ internal sealed class AiOrchestrator(
 
         var attempt = job.AddAttempt(provider.ProviderType, requestPayloadHash);
         var breaker = GetBreaker(provider.ProviderType, config);
+        // spec: plr-d10 (test app register G39) — a REQUEST that arrived as words (typed, or a spoken note sent again as
+        // text) hears nothing: a recording's length that came with it is kept on the job, but it is not what the call is
+        // priced by. Sorting the transcript of this request's own recording is still priced as part of hearing it, so the
+        // request's origin decides, not the form this one call is sent in.
         var estimatedCost = attemptCostEstimator.EstimateUnits(
             provider.ProviderType,
             AiOperationType.VoiceToStructuredLog,
             payload.Length,
-            job.InputSpeechDurationMs,
-            job.InputRawDurationMs);
+            requestWasWords ? null : job.InputSpeechDurationMs,
+            requestWasWords ? null : job.InputRawDurationMs);
 
         if (!breaker.AllowRequest())
         {
