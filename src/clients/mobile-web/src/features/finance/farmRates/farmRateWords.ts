@@ -7,6 +7,7 @@
  * ShramSafal rule ("श्रमसफलच्या नियमानुसार …"), never "not shown to you", and a withheld amount is "—", never ₹ 0 (P4).
  */
 import type { FarmRateBasis, FarmRateKind } from './farmRateSchema';
+import type { FarmRatePurpose } from './farmRatePurpose';
 
 export interface FarmRateWords {
     title: string;
@@ -61,6 +62,11 @@ export interface FarmRateWords {
     draftTitle: string;
     draftTake: string;
     all: string;
+    /** S5 lane R — "हा दर कशाचा?" and its chips; the card's note on an untyped wage / input line. */
+    purposeLabel: string;
+    purpose: Record<FarmRatePurpose, string>;
+    purposeOther: string;
+    untypedNote: string;
 }
 
 /** The farm's own price list — Marathi. */
@@ -127,6 +133,15 @@ const mr: FarmRateWords = {
     draftTitle: 'या फोनवर आधी लिहिलेला दर — तुमच्या यादीत घ्यायचा?', // PROPOSED
     draftTake: 'तपासून घ्या', // PROPOSED
     all: 'सर्व', // existing (the old दरपत्रक chips)
+    purposeLabel: 'हा दर कशाचा?', // PROPOSED (S5 lane R)
+    purpose: {
+        labour_day_any: 'मजुरी — सगळ्यांसाठी (दिवसाला)', // PROPOSED (S5 lane R)
+        labour_day_men: 'मजुरी — पुरुष (दिवसाला)', // PROPOSED (S5 lane R)
+        labour_day_women: 'मजुरी — महिला (दिवसाला)', // PROPOSED (S5 lane R)
+        diesel_litre: 'डिझेल (लिटरला)', // PROPOSED (S5 lane R)
+    },
+    purposeOther: 'दुसरं काही', // PROPOSED (S5 lane R)
+    untypedNote: 'प्रकार निवडलेला नाही — अंदाजासाठी वापरला जात नाही', // PROPOSED (S5 lane R)
 };
 
 /** The farm's own price list — English twin. */
@@ -193,6 +208,15 @@ const en: FarmRateWords = {
     draftTitle: 'A rate written on this phone earlier — add it to your list?', // PROPOSED
     draftTake: 'Check and add', // PROPOSED
     all: 'All', // PROPOSED
+    purposeLabel: 'What is this rate for?', // PROPOSED (S5 lane R)
+    purpose: {
+        labour_day_any: 'Wages — everyone (per day)', // PROPOSED (S5 lane R)
+        labour_day_men: 'Wages — men (per day)', // PROPOSED (S5 lane R)
+        labour_day_women: 'Wages — women (per day)', // PROPOSED (S5 lane R)
+        diesel_litre: 'Diesel (per litre)', // PROPOSED (S5 lane R)
+    },
+    purposeOther: 'Something else', // PROPOSED (S5 lane R)
+    untypedNote: 'No type chosen — not used for estimates', // PROPOSED (S5 lane R)
 };
 
 /** English only for 'en'; every other language reads Marathi (the app's default). */

@@ -11,6 +11,7 @@ import { BigButton, ChoiceChips, GlassCard, SectionHead, Tap, TextField } from '
 import { getDateKey } from '../../../core/domain/services/DateKeyService';
 import { carriesItsValues, type SetFarmRateInput } from '../../../application/usecases/sync/SetFarmRateCommand';
 import { FARM_RATE_KINDS, WORK_BASES, type FarmRateBasis, type FarmRateKind } from './farmRateSchema';
+import { purposesFor, purposeToSend, type FarmRatePurpose } from './farmRatePurpose';
 import type { FarmRateWords } from './farmRateWords';
 
 /** What the form starts from: nothing (a new rate), a rate to change, a suggestion or a draft. */
@@ -26,6 +27,8 @@ export interface FarmRateFormStart {
     season?: string;
     endsOn?: string;
     suggestionId?: string;
+    /** S5 lane R — the type the line has now, when this phone knows it (`purposeOf`); absent = untyped. */
+    purpose?: FarmRatePurpose;
 }
 
 interface FarmRateFormProps {
@@ -33,12 +36,14 @@ interface FarmRateFormProps {
     words: FarmRateWords;
     start: FarmRateFormStart;
     changing: boolean;
+    /** fix round 1 (B002) — this line is a machine's (its id is the machine id): no "हा दर कशाचा?" chips, no purpose sent. */
+    isMachine?: boolean;
     newLineId: () => string;
     onSave: (input: SetFarmRateInput) => void;
     onCancel: () => void;
 }
 
-export const FarmRateForm: React.FC<FarmRateFormProps> = ({ farmId, words, start, changing, newLineId, onSave, onCancel }) => {
+export const FarmRateForm: React.FC<FarmRateFormProps> = ({ farmId, words, start, changing, isMachine = false, newLineId, onSave, onCancel }) => {
     const [kind, setKind] = useState<FarmRateKind>(start.kind ?? 'Input');
     const [itemName, setItemName] = useState(start.itemName ?? '');
     const [unit, setUnit] = useState(start.unit ?? '');
@@ -48,6 +53,11 @@ export const FarmRateForm: React.FC<FarmRateFormProps> = ({ farmId, words, start
     const [effectiveFrom, setEffectiveFrom] = useState(changing ? getDateKey() : (start.effectiveFrom ?? getDateKey()));
     const [season, setSeason] = useState(start.season ?? '');
     const [endsOn, setEndsOn] = useState(start.endsOn ?? '');
+    // S5 lane R — "हा दर कशाचा?": 'none' on screen = दुसरं काही (untyped).
+    const [purpose, setPurpose] = useState<FarmRatePurpose | 'none'>(start.purpose ?? 'none');
+    const lineBasis: FarmRateBasis = kind === 'Input' ? 'PerUnit' : basis;
+    const purposeChoices = purposesFor(kind, lineBasis, isMachine);
+    const sendPurpose = purposeToSend(purpose === 'none' ? undefined : purpose, start.purpose, kind, lineBasis, isMachine);
 
     const parsed = Number(amount);
     const input: SetFarmRateInput = {
@@ -63,11 +73,13 @@ export const FarmRateForm: React.FC<FarmRateFormProps> = ({ farmId, words, start
         ...(season.trim() ? { season: season.trim() } : {}),
         ...(endsOn ? { endsOn } : {}),
         ...(start.suggestionId ? { suggestionId: start.suggestionId } : {}),
+        ...(sendPurpose ? { purpose: sendPurpose } : {}),
     };
     const canSave = carriesItsValues(input) && (!endsOn || endsOn >= effectiveFrom);
 
     const kindChips = FARM_RATE_KINDS.map(k => [k, words.kind[k]] as const);
     const basisChips = WORK_BASES.map(b => [b, words.basis[b]] as const);
+    const purposeChips = [...purposeChoices.map(p => [p, words.purpose[p]] as const), ['none', words.purposeOther] as const];
     const dateField = (label: string, value: string, set: (v: string) => void, testId: string) => (
         <label className="block">
             <span className="text-[13.5px] font-extrabold text-stone-700">{label}</span>
@@ -92,6 +104,13 @@ export const FarmRateForm: React.FC<FarmRateFormProps> = ({ farmId, words, start
                                 <TextField label={words.category} value={workerCategory} onChange={setWorkerCategory} placeholder={words.categoryHint} testId="rate-category" />
                             </>
                         )}
+                    {purposeChoices.length > 0 && (
+                        <>
+                            <p className="m-0 text-[13.5px] font-extrabold text-stone-700">{words.purposeLabel}</p>
+                            <ChoiceChips items={purposeChips} value={purposeChoices.includes(purpose as FarmRatePurpose) ? purpose : 'none'}
+                                onPick={setPurpose} testId="rate-purpose" />
+                        </>
+                    )}
                     <TextField label={words.amount} type="number" value={amount} onChange={setAmount} testId="rate-amount" />
                     {dateField(words.from, effectiveFrom, setEffectiveFrom, 'rate-from')}
                     <TextField label={words.season} value={season} onChange={setSeason} testId="rate-season" />

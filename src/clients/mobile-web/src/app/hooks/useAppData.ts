@@ -17,6 +17,7 @@ import { useLegacyTodoUpload } from '../../features/plannedWork/data/useLegacyTo
 import { NO_PLOT_FARMS, readPlotFarmIndex, type PlotFarmIndex } from '../../features/sync/plots/plotFarmIndex';
 import { cropsOnFarm, logsOnFarm, openFarmOf, peopleOnFarm } from '../helpers/openFarmView';
 import { mergeFarmSave } from '../helpers/farmCropsMerge';
+import { FIRST_LEDGER_DEFAULTS } from './ledgerDefaults';
 
 export interface UseAppDataResult {
     // State
@@ -197,11 +198,8 @@ export const useAppData = (_props?: UseAppDataProps): UseAppDataResult => {
     const [plotFarms, setPlotFarms] = useState<PlotFarmIndex>(NO_PLOT_FARMS);
 
     // --- AUXILIARY STATE ---
-    const [ledgerDefaults, setLedgerDefaults] = useState<LedgerDefaults>({
-        irrigation: { method: 'Drip', source: 'Well', defaultDuration: 60 },
-        labour: { defaultHours: 8, shifts: [] },
-        machinery: { defaultRentalCost: 1000, defaultFuelCost: 100 }
-    });
+    // S5 lane R (B13) — no invented machine money: `FIRST_LEDGER_DEFAULTS` carries none (P4).
+    const [ledgerDefaults, setLedgerDefaults] = useState<LedgerDefaults>(FIRST_LEDGER_DEFAULTS);
     const [userResources, setUserResources] = useState<ResourceItem[]>([]);
 
     // --- TODO: Move these to DataSource/Repositories ---

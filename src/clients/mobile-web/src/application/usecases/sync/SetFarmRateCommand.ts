@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { mutationQueue } from '../../../infrastructure/sync/MutationQueue';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
 import type { FarmRateBasis, FarmRateKind } from '../../../features/finance/farmRates/farmRateSchema';
+import { purposeFits, type FarmRatePurposeWire } from '../../../features/finance/farmRates/farmRatePurpose';
 
 /**
  * spec: plr-d10 lane RATE-1 part A (founder D-72 "Own farm prices" = D-17 / D-43) — one change to one rate of the farm's
@@ -24,6 +25,11 @@ export interface SetFarmRateInput {
     season?: string;
     endsOn?: string;
     suggestionId?: string;
+    /**
+     * S5 lane R — what the line is for (`purposeToSend` decides): a type, `none` = he cleared the type the line had, absent =
+     * keep what the server holds (a new untyped line; an unchanged line). Never sent on a 'retire' (the server copies it).
+     */
+    purpose?: FarmRatePurposeWire;
 }
 
 export type SetFarmRatePayload = SetFarmRateInput & { farmRateId: string; currencyCode?: string; changedAtUtc: string };
@@ -33,6 +39,8 @@ export function carriesItsValues(p: SetFarmRateInput): boolean {
     if (p.change === 'retire') return true;
     const whole = !!p.kind && !!p.itemName?.trim() && !!p.basis && typeof p.amount === 'number' && p.amount > 0 && !!p.effectiveFrom;
     if (!whole) return false;
+    // The contract's `setFarmRateCarriesItsValues`: a day wage only on Work + PerDay, diesel only on Input + PerUnit.
+    if (p.purpose !== undefined && !purposeFits(p.purpose, p.kind, p.basis)) return false;
     return p.kind === 'Input'
         ? p.basis === 'PerUnit' && !!p.unit?.trim() && !p.workerCategory
         : p.basis !== 'PerUnit' && !p.unit;
@@ -63,6 +71,7 @@ export function buildSetFarmRatePayload(input: SetFarmRateInput, farmRateId: str
             season: text(input.season),
             endsOn: text(input.endsOn),
             suggestionId: text(input.suggestionId),
+            purpose: input.purpose,
         };
         for (const [key, value] of Object.entries(optional)) {
             if (value !== undefined) (payload as unknown as Record<string, unknown>)[key] = value;

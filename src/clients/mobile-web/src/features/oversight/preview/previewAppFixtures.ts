@@ -36,6 +36,7 @@ import type {
 } from '../../../types';
 import { LogVerificationStatus, OperatorCapability, VerificationStatus } from '../../../types';
 import type { MyFarmDto } from '../../onboarding/qr/inviteApi';
+import { FIRST_LEDGER_DEFAULTS } from '../../../app/hooks/ledgerDefaults';
 
 function makePlot(id: string, name: string, cropName: string, plantedDaysAgo: number): Plot {
     const referenceDate = getDateKeyDaysAgo(plantedDaysAgo);
@@ -139,13 +140,9 @@ export const PREVIEW_FARMS_MULTI: MyFarmDto[] = [
     { farmId: 'farm-preview-3', name: 'Kadam Mala', role: 'SecondaryOwner', farmCode: 'PRVW03', subscription: null },
 ];
 
-/** Same literal defaults `useAppData.ts` ships for a brand-new farmer —
- * reused, not reinvented. */
-export const PREVIEW_LEDGER_DEFAULTS: LedgerDefaults = {
-    irrigation: { method: 'Drip', source: 'Well', defaultDuration: 60 },
-    labour: { defaultHours: 8, shifts: [] },
-    machinery: { defaultRentalCost: 1000, defaultFuelCost: 100 },
-};
+/** Same defaults `useAppData.ts` ships for a brand-new farmer —
+ * reused, not reinvented (S5 lane R, B13: no invented machine money). */
+export const PREVIEW_LEDGER_DEFAULTS: LedgerDefaults = FIRST_LEDGER_DEFAULTS;
 
 export const PREVIEW_PLANNED_TASKS: PlannedTask[] = [];
 

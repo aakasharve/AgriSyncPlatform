@@ -12,14 +12,16 @@ import { SANS } from '../../../shared/components/ui/placeUi';
 import { BUCKET_LABEL, SOURCE_LABEL, categoryLabel, entryState, formatMoneyDate, rupees } from '../moneyLabels';
 import { BillApprovalLine, useBillApprovalOutbox } from './BillApprovalLine';
 import { billApprovalSeat } from '../billApproval';
-import { useStoredAccessScopes } from '../../../core/session/storedFarmScope';
-import { scopeForFarm } from '../../../infrastructure/storage/accessScopeStore';
+import { seeMoneyDoor, useStoredAccessScopes } from '../../../core/session/storedFarmScope';
+import { isReadableScope, scopeForFarm } from '../../../infrastructure/storage/accessScopeStore';
+import { AUTHORITY, holdsAuthority } from '../../../core/session/farmAuthorities';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import { useOptionalAuth } from '../../../app/providers/AuthProvider';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { MarkDoubleButton } from '../questions/MarkDoubleButton';
 import { PlotSplitNotice } from '../questions/PlotSplitNotice';
 import { QUESTION_WORDS, amountIn, fontFor } from '../questions/questionWords';
+import { MoneyHistoryLines, useMoneyHistories } from './MoneyHistoryLines';
 
 // spec: plr-d10-redesign-real-integration-2026-10-25 (I8) — the money drawer behind a tapped amount, in
 // Marathi with the पैसे व हिशोब words (`moneyLabels.ts`). Same reads and the same two writes as before.
@@ -27,6 +29,7 @@ import { QUESTION_WORDS, amountIn, fontFor } from '../questions/questionWords';
 // "मंजूर करा" for a reviewer (the server's rule) on a bill no stamp covers at its version.
 // Lane G-MONEY (founder D-39) — a plot's drawer says when an expense naming the plot is not split yet; a line that is the
 // plot's part of a confirmed split says so with the whole, and carries no correction or approval (those act on the whole).
+// S5 lane R (D-206) — each whole entry lists its changes ("या खर्चातले बदल": a confirmed rate-list estimate, later corrections).
 
 interface MoneyLensDrawerProps {
     isOpen: boolean;
@@ -34,6 +37,8 @@ interface MoneyLensDrawerProps {
     filters?: FinanceFilters;
     canAdjust?: boolean;
     currentUserId?: string;
+    /** S5 lane R — a known name for a person in the changes list; absent = only "you" is named (never an id, never a guess). */
+    nameOf?: (userId: string) => string | undefined;
 }
 
 const TRUST_TONE: Record<string, string> = {
@@ -47,7 +52,8 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     onClose,
     filters,
     canAdjust = true,
-    currentUserId = 'owner'
+    currentUserId = 'owner',
+    nameOf,
 }) => {
     const [selected, setSelected] = useState<EffectiveMoneyEvent | null>(null);
     const [amount, setAmount] = useState<string>('');
@@ -61,8 +67,11 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     const language = useOptionalLanguage()?.language === 'en' ? 'en' : 'mr';
     const [outbox, refreshOutbox] = useBillApprovalOutbox(isOpen);
     const storedScopes = useStoredAccessScopes();
-    if (!isOpen) return null;
-    const breakdown = financeSelectors.peekBreakdown(filters);
+    // One read of the breakdown per render (fix round 1, B005), taken before the early return so the hook order holds.
+    const shown = isOpen ? financeSelectors.peekBreakdown(filters) : null;
+    const histories = useMoneyHistories(shown ? shown.lines.map(l => l.id) : [], isOpen);
+    if (!isOpen || !shown) return null;
+    const breakdown = shown;
     // G-MONEY second review (findings 1, 2) - a line says when his own correction of it is on its way, or was not taken.
     const marks = financeService.peekCorrectionMarks();
     // A cleared box, ₹ 0 or less is never saved: `Number('')` is 0, and saving it would erase the amount (P4).
@@ -71,6 +80,17 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     // fix round 1 (review L4) — and, for a chosen-plots seat, only bills on his plots (the server's write rule).
     // founder C3 = C (2026-11-23) — and never his own bill unless he is the owner: who he is, from the signed-in person.
     const myUserId = farmContext?.meContext?.me?.userId ?? auth?.session?.userId ?? null;
+    const meName = farmContext?.meContext?.me?.displayName?.trim();
+    const historyNameOf = (userId: string) => (userId === myUserId && meName ? meName : nameOf?.(userId));
+    // S5 lane R fix 2 (m1) — may this seat read PAY rates on the farm (a confirmed wage's rate version and estimate)? The stored
+    // answer when there is one (see wages, and never an own-records-only seat: the server's FarmRateGate); else /me/context's
+    // see-wages authority; refused by default.
+    const meFarmOf = (farmId: string) => farmContext?.farms?.find(f => f.farmId === farmId);
+    const seesPayRates = (farmId: string): boolean => {
+        const scope = scopeForFarm(storedScopes, farmId);
+        if (scope) return isReadableScope(scope) && scope.seeWages && !scope.ownRecordsOnly;
+        return holdsAuthority(meFarmOf(farmId), AUTHORITY.seeWages);
+    };
     const seatOn = (bill: EffectiveMoneyEvent) =>
         !!farmContext && farmContext.currentFarmId === bill.farmId
             ? billApprovalSeat(farmContext.currentFarm, scopeForFarm(storedScopes, bill.farmId), bill, myUserId)
@@ -168,6 +188,16 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                                     outbox={outbox}
                                     language={language}
                                     onQueued={refreshOutbox}
+                                />
+                            )}
+                            {!line.sharedPart && (
+                                <MoneyHistoryLines
+                                    history={histories.get(line.id.toLowerCase())}
+                                    language={language}
+                                    nameOf={historyNameOf}
+                                    maySeeMoney={seeMoneyDoor(storedScopes, line.farmId, meFarmOf(line.farmId)) === true}
+                                    seesWages={seesPayRates(line.farmId)}
+                                    testId={`lens-history-${line.id}`}
                                 />
                             )}
                         </div>

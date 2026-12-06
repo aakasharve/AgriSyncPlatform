@@ -404,9 +404,13 @@ export interface LedgerDefaults {
         defaultHours: number;
         shifts: LabourShift[];
     };
-    machinery: {
-        defaultRentalCost: number;
-        defaultFuelCost: number;
+    /**
+     * S5 lane R (B13, P4): no default machine money. The phone used to seed ₹1000 rent / ₹100 fuel that nobody stated; the
+     * seed is gone and both amounts are optional: absent = "no amount", never a number to fill in. Nothing reads them today.
+     */
+    machinery?: {
+        defaultRentalCost?: number;
+        defaultFuelCost?: number;
     };
 }
 
