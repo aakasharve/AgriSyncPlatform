@@ -18,6 +18,8 @@ import PendingJoinRequests from '../../onboarding/components/PendingJoinRequests
 import type { FarmDetailsDto, MyFarmDto } from '../../onboarding/qr/inviteApi';
 import { GlassCard, RowLink } from '../../../shared/components/ui/placeUi';
 import { isOwnerTierRole } from '../helpers/teamRoster';
+import { isPrimaryAccountHolderRole } from '../../../core/session/farmAuthorities';
+import { PacketPhotoAskSwitch } from '../../packetPhoto/PacketPhotoAskSwitch';
 import { hubWords } from '../hubWords';
 import { LandShells } from './LandShells';
 import { farmPageWords, type FarmPageWords } from './landShellWords';
@@ -137,6 +139,9 @@ export const FarmIdentityPage: React.FC<FarmIdentityPageProps> = props => {
             {myFarm && <BoundaryBlock w={w} {...props} />}
 
             <LandShells role={myFarm?.role ?? null} language={language} />
+
+            {/* register G15 - "प्रत्येक वेळी पाकिटाचा फोटो विचारा": the farm's own switch, drawn for the primary account holder only. */}
+            {myFarm && isPrimaryAccountHolderRole(myFarm.role) && <PacketPhotoAskSwitch farmId={myFarm.farmId} isPrimaryOwner />}
 
             {/* Phase 5 entitlement banner — only for owners with subscription trouble or a trial (behind the billing switch). */}
             {myFarm && <EntitlementBanner subscription={myFarm.subscription} role={myFarm.role} />}

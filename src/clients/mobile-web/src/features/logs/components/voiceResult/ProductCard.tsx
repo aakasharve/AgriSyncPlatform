@@ -43,6 +43,7 @@ import {
 } from './inputIdentityModel';
 import type { DailyLog, InputIdentityAnswer } from '../../../../domain/types/log.types';
 import { resultCopy } from './resultCopy';
+import { packetPhotoWords } from '../../../packetPhoto/packetPhotoWords';
 import type { PlotUse } from './inputUseContext';
 import { everyPartNamesAPlot } from '../../services/questionPlace';
 
@@ -63,6 +64,12 @@ export interface ProductAnswerKit {
     cropNamesOf: (logId: string) => readonly string[];
     onAnswer: (a: { logId: string; item: ProductItem; verdict: 'confirmed' | 'rejected'; catalogProductId?: string }) => Promise<void>;
     onPhoto: (a: { logId: string; item: ProductItem }) => Promise<void>;
+    /**
+     * spec: plr-d10 test app register G15 - this record's farm has "प्रत्येक वेळी पाकिटाचा फोटो विचारा" ON (the server's pull, absent = off).
+     * The photo is then ASKED for on every product that can be answered about and has none yet - never required: nothing here stops a save
+     * or a close. Absent = not asked (the card is exactly what it was).
+     */
+    asksPacketPhoto?: (logId: string) => boolean;
     /** A purchase bill matched to this product, when one is (lane IT6; none today). */
     billOf?: (logId: string, item: ProductItem) => { date: string; amount?: number } | undefined;
     /** Lane FACTS-1 - the day of the season and the stage of this use, from the plot's own schedule (absent or null = not known; the lines are left out). */
@@ -173,6 +180,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
     const bill = kit.billOf?.(logId, item);
     const benefit = found ? benefitFor(identity.product, kit.cropNamesOf(logId), answers) : undefined;
     const photoKept = answers.speaker?.verdict === 'photo' || answers.check?.verdict === 'photo';
+    // register G15: the farm asks for the packet photo every time - the card keeps the ONE camera button it already has (the unknown product's
+    // "पॅकेटचा फोटो काढा", the known product's "फोटो") and gains the line that the photo is never compulsory. Skipping it (the close button, or just
+    // leaving) saves the record exactly as before.
+    const asksPhoto = !!kit.asksPacketPhoto?.(logId) && answerable && !photoKept;
+    const neverCompulsory = packetPhotoWords(language).neverCompulsory;
     // Lane FACTS-2: a word the library does not know exactly gets the library names that SOUND like it, to tap. Never chosen for him.
     const near = identity.state === 'notFound' && answerable && !photoKept ? nearProducts(nameForMatching(item)) : [];
     // Lane FACTS-1: what each ingredient does and what to know at this stage - only sourced, ticked lines (P4, D-96); the day and stage from the plot's schedule.
@@ -323,6 +335,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
                                 <Camera size={20} aria-hidden="true" />{copy.takePhoto}
                             </button>
                         )}
+                        {asksPhoto && <p className="m-0 mt-1.5 text-[13px] font-semibold leading-snug text-stone-600" data-testid="vr-card-photo-never">{neverCompulsory}</p>}
                     </div>
                 )}
 
@@ -387,6 +400,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
                                 onClick={() => void run('photo', () => kit.onPhoto({ logId, item }))}
                                 className="min-h-[48px] flex-1 rounded-full border-2 border-emerald-600 bg-white text-[16px] font-extrabold text-emerald-800 disabled:opacity-60">{copy.answerPhoto}</button>
                         </div>
+                        {/* register G15: the farm asks for the photo - the card's own "फोटो" button IS that ask (one camera button, not two); this only says it is never compulsory. */}
+                        {asksPhoto && <p className="m-0 mt-1.5 text-[13px] font-semibold leading-snug text-stone-600" data-testid="vr-card-photo-never">{neverCompulsory}</p>}
                     </>
                 )}
                 {failed && (

@@ -5,6 +5,7 @@
  *   POST /test-protocols                           → create protocol
  *   POST /test-instances/schedule-from-plan        → schedule due dates
  *   POST /test-instances/{id}/collect              → mark collected
+ *   POST /test-instances/{id}/send                 → mark the sample sent to the lab (G21)
  *   POST /test-instances/{id}/report               → record results + recs
  *   POST /test-instances/{id}/waive                → waive with reason
  *   GET  /test-instances?cropCycleId=...           → queue for cycle
@@ -77,6 +78,12 @@ interface ApiTestInstance {
     attachmentCount: number;
     resultCount: number;
     modifiedAtUtc: string;
+    /**
+     * spec: plr-d10 (test app register G21; founder D-20) - "sample sent". The server leaves BOTH keys off the wire
+     * (`WhenWritingNull`) where nobody recorded the step, so absent = not sent. The status stays "Collected".
+     */
+    sentByUserId?: string | null;
+    sentAtUtc?: string | null;
 }
 
 export interface MissingTestSummary {
@@ -179,6 +186,8 @@ export function mapApiInstanceToDexie(dto: ApiTestInstance): DexieTestInstance {
         collectedAtUtc: dto.collectedAtUtc ?? undefined,
         reportedByUserId: dto.reportedByUserId ?? undefined,
         reportedAtUtc: dto.reportedAtUtc ?? undefined,
+        sentByUserId: dto.sentByUserId ?? undefined,
+        sentAtUtc: dto.sentAtUtc ?? undefined,
         // results/attachments are summary counts on the list DTO; detail endpoint
         // doesn't return the full arrays either. Store empty placeholders so the
         // card can show "N params" based on protocol.parameterCodes.length.
@@ -238,6 +247,26 @@ export const markCollected = async (testInstanceId: string): Promise<DexieTestIn
     if (!response.ok) throw await failure('markCollected', response);
     const dto = (await response.json()) as ApiTestInstance;
     return mapApiInstanceToDexie(dto);
+};
+
+/**
+ * spec: plr-d10 (test app register G21; founder D-20) - "sample sent": `POST /test-instances/{id}/send`, no body (the
+ * server stamps who and when). Online only, exactly like `markCollected`: nothing is queued, so nothing can be shown as
+ * sent before the server has said so. A second send (another phone got there first) comes back as a 400
+ * `ShramSafal.TestInvalidState`, which `failureWords` already says as "already moved on".
+ *
+ * A 200 whose answer carries no `sentAtUtc` is NOT taken as sent: the date on the card must be the server's, never a
+ * time made up on the phone, so such an answer is treated as a failure (the card stays as it was).
+ */
+export const NO_SENT_TIME_CODE = 'client.NoSentTimeInAnswer';
+export const markSampleSent = async (testInstanceId: string): Promise<DexieTestInstance> => {
+    const url = `${resolveBaseUrl()}/shramsafal/test-instances/${encodeURIComponent(testInstanceId)}/send`;
+    const response = await fetch(url, { method: 'POST', headers: authHeaders() });
+    if (!response.ok) throw await failure('markSampleSent', response);
+    const dto = (await response.json()) as ApiTestInstance;
+    const updated = mapApiInstanceToDexie(dto);
+    if (!updated.sentAtUtc) throw new TestsApiError('markSampleSent', response.status, NO_SENT_TIME_CODE);
+    return updated;
 };
 
 export const recordResult = async (

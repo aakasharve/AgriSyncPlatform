@@ -215,3 +215,36 @@ describe('one test — योजनेत घाला follows "कामाच�
         expect(await screen.findByTestId('test-rec-add-rec-1')).toHaveTextContent('योजनेत घाला');
     });
 });
+
+describe('one test - "sample sent" (register G21)', () => {
+    const COLLECTED: Row = {
+        ...REPORTED, id: 't-rep', status: 1, reportedAtUtc: undefined, results: [], collectedAtUtc: '2026-10-21T05:00:00Z',
+    };
+
+    it('a collected test the server holds as sent says the server\'s day and that the lab report is awaited', async () => {
+        const sent = { ...COLLECTED, sentByUserId: 'user-2', sentAtUtc: '2026-10-22T05:00:00Z' };
+        store.row = { ...COLLECTED };
+        client.getTestInstanceById.mockResolvedValue(sent); // the refresh brings the server's day
+        await openPage();
+        expect(await screen.findByTestId('test-detail-sent')).toHaveTextContent('नमुना पाठवला · 22 ऑक्टो');
+        expect(screen.getByTestId('test-detail-sent-state')).toHaveTextContent('लॅबचा निकाल यायचा आहे');
+        expect(latinLeftovers()).toEqual([]);
+    });
+
+    it('a collected test not recorded as sent says neither', async () => {
+        store.row = { ...COLLECTED };
+        client.getTestInstanceById.mockResolvedValue({ ...COLLECTED });
+        await openPage();
+        await screen.findByTestId('test-detail-head');
+        expect(screen.queryByTestId('test-detail-sent')).toBeNull();
+        expect(screen.queryByTestId('test-detail-sent-state')).toBeNull();
+    });
+
+    it('a reported test does not carry the sent lines (the result is in)', async () => {
+        store.row = { ...REPORTED, sentAtUtc: '2026-10-22T05:00:00Z' };
+        client.getTestInstanceById.mockResolvedValue({ ...REPORTED, sentAtUtc: '2026-10-22T05:00:00Z' });
+        await openPage();
+        await screen.findByTestId('test-detail-head');
+        expect(screen.queryByTestId('test-detail-sent')).toBeNull();
+    });
+});

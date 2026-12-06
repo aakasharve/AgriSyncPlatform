@@ -33,6 +33,7 @@ import { clipScanFloor } from '../../../../infrastructure/voice/clipLogLink';
 import { useOptionalFarmContext } from '../../../../core/session/FarmContext';
 import { AUTHORITY, holdsAuthority } from '../../../../core/session/farmAuthorities';
 import { seeMoneyDoor, useStoredAccessScopes } from '../../../../core/session/storedFarmScope';
+import { askPacketPhotoOn } from '../../../packetPhoto/askPacketPhotoOn';
 import { mayShowFarmMoney } from '../../../labour/homeAttendanceDoor';
 import { AssertInputIdentityCommand } from '../../../../application/usecases/sync/AssertInputIdentityCommand';
 import { captureAttachment } from '../../../../application/use-cases/CaptureAttachment';
@@ -202,6 +203,9 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
             cropNamesOf: logId => (logById.get(logId)?.context?.selection ?? []).map(s => s.cropName).filter((n): n is string => !!n),
             useContextOf: logId => useContextFor({ log: logById.get(logId), crops: crops ?? [], choices: scheduleChoices }),
             plotUsesOf: logId => plotUsesFor({ log: logById.get(logId), crops: crops ?? [], choices: scheduleChoices }),
+            // register G15: the record's farm asks for the packet photo every time (the server's last pull; absent = off). Only ever an
+            // offer on the product rows and card - nothing about saving or confirming reads it.
+            asksPacketPhoto: logId => askPacketPhotoOn(storedScopes, farmOf(logId)),
             onAnswer: ({ logId, item, verdict, catalogProductId }) => enqueue(logId, item, { verdict, ...(catalogProductId ? { catalogProductId } : {}) }),
             // The photo goes with the SAME record as its parent ("DailyLog"), through the existing attachment flow; the answer
             // then points at it (the photo may not have reached the server yet - the server takes a pointer).
@@ -212,7 +216,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 await enqueue(logId, item, { verdict: 'photo', attachmentId: photo.id });
             },
         };
-    }, [dayLogs, current, farmId, canCheck, canSeeMoney, operatorNameById, sessionUserId, ownName, RS, crops, scheduleChoices]);
+    }, [dayLogs, current, farmId, canCheck, canSeeMoney, operatorNameById, sessionUserId, ownName, RS, crops, scheduleChoices, storedScopes]);
 
     if (current.length === 0) return null;
     // Only a log KNOWN to be on its way to the server can be verified there. `null` (the write held but the

@@ -7,8 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DexieTestInstance } from '../../../../infrastructure/storage/DexieDatabase';
 import {
-    addDaysToKey, daysBetweenKeys, failureWords, formatDayKey, formatInstantDay, groupTests, kindLine, plotNamesFrom, rangeVerdict,
-    resultLine, stateOf, testName, whenLine,
+    SAMPLE_SENT_WORDS, STATE_VIEW, addDaysToKey, canMarkSampleSent, daysBetweenKeys, failureWords, formatDayKey, formatInstantDay,
+    groupTests, isSampleSent, kindLine, plotNamesFrom, rangeVerdict, resultLine, sentLine, stateOf, testName, whenLine,
 } from '../testView';
 
 const TODAY = '2026-10-25';
@@ -142,5 +142,50 @@ describe('results', () => {
         expect(plotNamesFrom([
             { id: 'a', payload: { name: ' विहिरीजवळचा ' } }, { id: 'b', payload: { name: '' } }, { id: 'c', payload: null },
         ])).toEqual({ a: 'विहिरीजवळचा' });
+    });
+});
+
+describe('G21 - "sample sent" (words register P25)', () => {
+    it('the proposed words, in both languages, are exactly these', () => {
+        expect(SAMPLE_SENT_WORDS.mr).toEqual({
+            action: 'नमुना पाठवला', ask: 'लॅबला नमुना पाठवला का?', confirm: 'हो, पाठवला', waiting: 'लॅबचा निकाल यायचा आहे', sent: 'नमुना पाठवला',
+        });
+        expect(SAMPLE_SENT_WORDS.en).toEqual({
+            action: 'Sample sent', ask: 'Has the sample been sent to the lab?', confirm: 'Yes, sent', waiting: 'Waiting for the lab report', sent: 'Sample sent',
+        });
+        // the collected GROUP says nothing about the lab: it also holds cards whose sample has not been sent, so the waiting
+        // sentence is only ever the state line of a card the server records as sent
+        expect(STATE_VIEW.collected.hint).toBeUndefined();
+    });
+
+    it('the step is offered on a collected test with no recorded send - and on nothing else', () => {
+        expect(canMarkSampleSent(row('a', 1))).toBe(true);
+        expect(canMarkSampleSent(row('a', 1, { sentAtUtc: '2026-10-22T05:00:00Z' }))).toBe(false);
+        for (const status of [0, 2, 3, 4]) expect(canMarkSampleSent(row('a', status))).toBe(false);
+    });
+
+    it('"sent" is only what the server recorded, and only while the test is collected', () => {
+        expect(isSampleSent(row('a', 1))).toBe(false);
+        expect(isSampleSent(row('a', 1, { sentAtUtc: '2026-10-22T05:00:00Z' }))).toBe(true);
+        expect(isSampleSent(row('a', 2, { sentAtUtc: '2026-10-22T05:00:00Z' }))).toBe(false); // the result is in
+    });
+
+    it("the line carries the day the server stamped (the farm's calendar day), in Marathi", () => {
+        expect(sentLine(row('a', 1, { sentAtUtc: '2026-10-22T05:00:00Z' }), TODAY)).toBe('नमुना पाठवला · 22 ऑक्टो');
+        // 20:00 UTC is 01:30 the NEXT morning in IST: the farm's day, not the UTC date
+        expect(sentLine(row('a', 1, { sentAtUtc: '2026-10-22T20:00:00Z' }), TODAY)).toBe('नमुना पाठवला · 23 ऑक्टो');
+        // another year is said
+        expect(sentLine(row('a', 1, { sentAtUtc: '2025-12-30T05:00:00Z' }), TODAY)).toBe('नमुना पाठवला · 30 डिसें 2025');
+    });
+
+    it('no line when nothing is recorded; a time that cannot be read says "sent" and leaves the day out, never a made-up one', () => {
+        expect(sentLine(row('a', 1), TODAY)).toBe('');
+        expect(sentLine(row('a', 0, { sentAtUtc: '2026-10-22T05:00:00Z' }), TODAY)).toBe('');
+        expect(sentLine(row('a', 1, { sentAtUtc: 'not a time' }), TODAY)).toBe('नमुना पाठवला');
+    });
+
+    it('the "when" line still says only what it said (the sent day has its own line)', () => {
+        expect(whenLine(row('a', 1, { collectedAtUtc: '2026-10-21T05:00:00Z', sentAtUtc: '2026-10-22T05:00:00Z' }), TODAY))
+            .toBe('ठरलेली तारीख 20 ऑक्टो · नमुना घेतला 21 ऑक्टो');
     });
 });

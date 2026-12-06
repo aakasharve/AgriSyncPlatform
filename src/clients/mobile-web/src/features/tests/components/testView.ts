@@ -7,8 +7,9 @@
  *   - Overdue   → "वेळ उलटून गेली" — its own group, on top, red: a real state worth seeing first;
  *   - Due       → "करायची आहे";
  *   - Collected → "नमुना घेतला". The preview says "नमुना पाठवला" (sent), but the app records that the sample
- *                 was TAKEN (`collectedAtUtc`), never that it was sent anywhere, and the button that moves a
- *                 test here has always said "नमुना घेतला". One word to swap if the founder prefers पाठवला;
+ *                 was TAKEN (`collectedAtUtc`), and the button that moves a test here has always said "नमुना घेतला".
+ *                 Since G21 a collected test also has its own "नमुना पाठवला" step (`SAMPLE_SENT_WORDS`, the server's
+ *                 `sentAtUtc`): the state stays "नमुना घेतला" and the card says, beside it, that the sample was sent;
  *   - Reported  → "निकाल आला";
  *   - Waived    → "सूट दिली" (the queue never lists these; the label is for completeness).
  * A date is shown only when it was recorded; a day count only when both days are real. Every Marathi string
@@ -40,10 +41,39 @@ export function stateOf(status: number): TestState | null {
     }
 }
 
+/**
+ * spec: plr-d10 (test app register G21; founder D-20; words register P25, all PROPOSED) - the "sample sent" step of a
+ * collected test. The चाचण्या screens are Marathi only today (they do not read the app language), so the English twins
+ * sit beside the Marathi ones, as `PETIOLE_TEST_EN` and `KIND_LABEL_EN` do, ready for the day the screens read it.
+ *   - `action`  the card's button;
+ *   - `ask`     the confirm sheet's question;
+ *   - `confirm` the sheet's yes button (the twin of "हो, घेतला");
+ *   - `waiting` the state line of ONE card, only once the server has recorded that card as sent (never a group's hint:
+ *               a collected group also holds cards not sent yet, and the line would be untrue over them);
+ *   - `sent`    the line that carries the day: "नमुना पाठवला · 22 ऑक्टो".
+ * No lab name anywhere: the app does not know which lab.
+ */
+export const SAMPLE_SENT_WORDS = {
+    mr: {
+        action: 'नमुना पाठवला',
+        ask: 'लॅबला नमुना पाठवला का?',
+        confirm: 'हो, पाठवला',
+        waiting: 'लॅबचा निकाल यायचा आहे',
+        sent: 'नमुना पाठवला',
+    },
+    en: {
+        action: 'Sample sent',
+        ask: 'Has the sample been sent to the lab?',
+        confirm: 'Yes, sent',
+        waiting: 'Waiting for the lab report',
+        sent: 'Sample sent',
+    },
+} as const;
+
 export const STATE_VIEW: Record<TestState, { label: string; tone: Tone; hint?: string }> = {
     overdue: { label: 'वेळ उलटून गेली', tone: 'rose', hint: 'ठरलेली तारीख गेली — नमुना अजून घ्यायचा आहे' },
     due: { label: 'करायची आहे', tone: 'amber', hint: 'नमुना घ्यायचा आहे' },
-    collected: { label: 'नमुना घेतला', tone: 'blue', hint: 'लॅबचा निकाल यायचा आहे' },
+    collected: { label: 'नमुना घेतला', tone: 'blue' },
     reported: { label: 'निकाल आला', tone: 'green' },
     waived: { label: 'सूट दिली', tone: 'stone' },
 };
@@ -182,6 +212,28 @@ export function whenLine(instance: DexieTestInstance, todayKey: string = getDate
         if (d) parts.push(`निकाल आला ${d}`);
     }
     return parts.join(' · ');
+}
+
+/**
+ * Has the server recorded "sample sent" for this test? True only on a collected test that carries the server's
+ * `sentAtUtc` - the phone never decides it, and a test that moved on (reported, waived) no longer offers the step.
+ */
+export const isSampleSent = (instance: DexieTestInstance): boolean =>
+    stateOf(instance.status) === 'collected' && !!instance.sentAtUtc;
+
+/** The sent step is offered only on a collected test whose sample the server has not yet recorded as sent. */
+export const canMarkSampleSent = (instance: DexieTestInstance): boolean =>
+    stateOf(instance.status) === 'collected' && !instance.sentAtUtc;
+
+/**
+ * "नमुना पाठवला · 22 ऑक्टो" - the day the SERVER recorded (`sentAtUtc`, as the farm's calendar day). '' when the test
+ * is not recorded as sent. If the server sent a time this phone cannot read, the line says it was sent and leaves the
+ * day out - never a made-up date.
+ */
+export function sentLine(instance: DexieTestInstance, todayKey: string = getDateKey()): string {
+    if (!isSampleSent(instance)) return '';
+    const day = formatInstantDay(instance.sentAtUtc, todayKey);
+    return day ? `${SAMPLE_SENT_WORDS.mr.sent} · ${day}` : SAMPLE_SENT_WORDS.mr.sent;
 }
 
 /** The protocol's parameter codes (server data), four at most, with how many there are. '' when none. */

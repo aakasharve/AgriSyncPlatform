@@ -55,6 +55,11 @@ export interface FarmAccessScopeDto {
      */
     moneyPrivate?: boolean | null;
     /**
+     * spec: plr-d10 test app register G15 (founder 19 Nov) - the farm's "ask for the product packet photo every time" switch: written by the server
+     * ONLY while it is on (`true`); absent or null = off (and an older server never sends it). Never "unknown": absent is read as off.
+     */
+    askPacketPhoto?: boolean | null;
+    /**
      * pilot lane PERM - the kinds of work THIS person may record on this farm (`sync-contract/schemas/work-kinds.json` names). Written ONLY when his
      * seat is limited: absent = every kind (every seat until the owner limits it, and every older server). The server decides again on every write.
      */
