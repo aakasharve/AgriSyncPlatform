@@ -33,11 +33,36 @@ public static class ReadScopeProjection
     /// confirmation reason that itself names money — each withheld WHOLE, never cut. The work itself stays, and
     /// <see cref="DailyLogDto.WordsWithheldForMoney"/> says why the words are missing. His own records, records
     /// without money and a reader who sees money are untouched.</para>
+    /// <para><b>Places (register G66).</b> A seat on chosen plots - its maker too - receives the content's place marks and plot ids
+    /// only as far as its own plots go (<see cref="PlaceMarkProjection"/>). <paramref name="plotNames"/>: the farm's plots by id, to
+    /// tell which place name is one it receives; without them every plot name is withheld.</para>
     /// </summary>
-    public static DailyLogDto Record(DailyLogDto dto, FarmReadScope? scope, Guid readerUserId)
+    public static DailyLogDto Record(
+        DailyLogDto dto, FarmReadScope? scope, Guid readerUserId, IReadOnlyDictionary<Guid, string>? plotNames = null)
     {
         ArgumentNullException.ThrowIfNull(dto);
-        if (readerUserId != Guid.Empty && dto.OperatorUserId == readerUserId)
+        var isMaker = readerUserId != Guid.Empty && dto.OperatorUserId == readerUserId;
+        var projected = AmountsAndWords(dto, scope, isMaker, readerUserId);
+        if (scope?.PlotIds is not { } his || projected.Content is not { } content)
+        {
+            return projected;
+        }
+
+        // Judged against the record's STORED plots (dto), after amounts and words were decided on the record as stored.
+        var stored = content.Document.GetRawText();
+        var placed = PlaceMarkProjection.Document(stored, new PlaceMarkProjection.Seat(dto.PlotIds, his, isMaker, plotNames));
+        if (ReferenceEquals(placed, stored))
+        {
+            return projected;
+        }
+
+        using var document = JsonDocument.Parse(placed);
+        return projected with { Content = content with { Document = document.RootElement.Clone() } };
+    }
+
+    private static DailyLogDto AmountsAndWords(DailyLogDto dto, FarmReadScope? scope, bool isMaker, Guid readerUserId)
+    {
+        if (isMaker)
         {
             return dto;
         }

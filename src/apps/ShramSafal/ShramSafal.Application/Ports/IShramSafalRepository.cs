@@ -501,6 +501,16 @@ public interface IShramSafalRepository
         => Task.FromResult<IReadOnlyList<AuditEvent>>([]);
 
     /// <summary>
+    /// spec: plr-d10 register G37 — the farm's "same purchase" marks: the audit rows of money corrections that named another entry
+    /// (<c>CostEntry</c> / <c>Corrected</c> with <c>duplicateOfCostEntryId</c>). The server's own record, never sent to a phone.
+    /// Default body: the farm's <c>Corrected</c> rows narrowed in memory (a test double); production narrows in SQL.
+    /// </summary>
+    async Task<IReadOnlyList<AuditEvent>> GetSamePurchaseMarkRowsAsync(Guid farmId, CancellationToken ct = default)
+        => (await GetAuditEventsForFarmByActionsAsync(farmId, ["Corrected"], ct))
+            .Where(a => a.EntityType == "CostEntry" && a.Payload.Contains("duplicateOfCostEntryId", StringComparison.Ordinal))
+            .ToList();
+
+    /// <summary>
     /// spec: plr-d10 lane MU-1 (PRV REVIEW-4 N-4) — the same read, BOUNDED: only rows from <paramref name="sinceUtc"/> on,
     /// newest first, at most <paramref name="limit"/>. A screen's state is never derived from an unbounded read of an
     /// append-only table. Default body: the unbounded read narrowed in memory (a test double); production overrides in SQL.

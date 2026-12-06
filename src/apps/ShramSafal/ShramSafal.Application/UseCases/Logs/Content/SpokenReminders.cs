@@ -39,6 +39,8 @@ namespace ShramSafal.Application.UseCases.Logs.Content;
 /// log's farm and that the speaker covers; anything else falls back to <c>Unspecified</c>.</item>
 /// <item><b>A record over several plots (D-205; D-30).</b> It has no one plot to be the source, so the task carries the place:
 /// the plot the item names, else all the record's plots as ONE task (shown on each, counted once). The same E4 check.</item>
+/// <item><b>Made while "which plot" was open (D-204).</b> No place at all until he answers; then it takes the place it would have
+/// had (<c>PlaceWaitingAsync</c>, register G59).</item>
 /// <item><b>Words (D-31).</b> Only a short title; never the transcript, the audio, the source text or the interpretation.</item>
 /// <item><b>Audit.</b> One <c>PlannedWorkCreatedFromVoice</c> row per task, by the speaker, with the four fields and no words.</item>
 /// <item><b>Who sees it</b> is <see cref="PlannedWorkVisibility"/>, including the log's own audience: a log the owner hid
@@ -133,6 +135,96 @@ public static class SpokenReminders
         }
     }
 
+    /// <summary>The audit step of a reminder given its record's place (the action is <c>PlannedWorkPlacedFromRecord</c>).</summary>
+    public const string PlacedFromRecordStep = "PlacedFromRecord";
+
+    /// <summary>
+    /// spec: plr-d10 register G59 (founder D-204; D-30, E4, P3) - "which plot" has just been answered: each reminder made from
+    /// this record that still waits for its place (<see cref="Domain.Planning.PlannedWork.WaitsForItsPlace"/>) takes the place it
+    /// would have if it were made from the record now. A reminder whose item the record no longer holds is left as it was.
+    /// <paramref name="placesLeft"/>: the plots the record was only kept on and no longer names (a move answered): an item naming
+    /// one of them says where it was kept, not a place he said. Staged, never saved.
+    /// </summary>
+    internal static async Task<IReadOnlyList<Domain.Planning.PlannedWork>> PlaceWaitingAsync(
+        IShramSafalRepository repository,
+        DailyLog log,
+        JsonElement content,
+        IReadOnlyCollection<Guid> placesLeft,
+        DateTime nowUtc,
+        ContentAuditStamp audit,
+        CancellationToken ct)
+    {
+        var farmId = (Guid)log.FarmId;
+        var waiting = (await repository.GetPlannedWorkBySourceLogAsync(farmId, log.Id, ct))
+            .Where(t => t.WaitsForItsPlace)
+            .OrderBy(t => t.CreatedAtUtc)
+            .ThenBy(t => t.Id)
+            .ToList();
+        var placed = new List<Domain.Planning.PlannedWork>();
+        if (waiting.Count == 0)
+        {
+            return placed;
+        }
+
+        var items = PlannedWorkProjection.Project(log.Id, log.LogDate, content);
+        var ownPlaces = OwnPlaces(log);
+        var sharedPlots = SharedPlots(log);
+        var caller = Caller(audit);
+        foreach (var task in waiting)
+        {
+            (PlannedWorkScope Scope, IReadOnlyList<Guid> PlotIds) place;
+            if (task.Source == PlannedWorkSource.LogLeftover)
+            {
+                place = LogLeftovers.PlaceOf(log);
+            }
+            else
+            {
+                var item = ItemOf(task, items);
+                if (item is null)
+                {
+                    continue;
+                }
+
+                if (item.NamedPlotId is { } named && placesLeft.Contains(named) && !ownPlaces.Contains(named))
+                {
+                    item = item with { NamedPlotId = null };
+                }
+
+                place = await PlaceAsync(repository, farmId, item, ownPlaces, sharedPlots, audit.ActorUserId, nowUtc, ct);
+            }
+
+            if (task.TakeRecordPlace(place.Scope, place.PlotIds, log.PlotId, nowUtc))
+            {
+                await PlannedWorkDoor.AuditAsync(repository, task, PlacedFromRecordStep, caller, ct);
+                placed.Add(task);
+            }
+        }
+
+        return placed;
+    }
+
+    /// <summary>Does a reminder of this record wait for its place that <paramref name="content"/> can still give one
+    /// (<see cref="PlaceWaitingAsync"/>)?</summary>
+    internal static async Task<bool> AnyToPlaceAsync(
+        IShramSafalRepository repository, DailyLog log, JsonElement content, CancellationToken ct)
+    {
+        var items = PlannedWorkProjection.Project(log.Id, log.LogDate, content);
+        return (await repository.GetPlannedWorkBySourceLogAsync((Guid)log.FarmId, log.Id, ct))
+            .Any(task => task.WaitsForItsPlace && (task.Source == PlannedWorkSource.LogLeftover || ItemOf(task, items) is not null));
+    }
+
+    /// <summary>The item of this version a task was made from: by its id, else by its words.</summary>
+    private static SpokenReminder? ItemOf(Domain.Planning.PlannedWork task, IReadOnlyList<SpokenReminder> items) =>
+        items.FirstOrDefault(i => i.TaskId == task.Id) ?? items.FirstOrDefault(i => Words(i.Title) == Words(task.Title));
+
+    private static HashSet<Guid> OwnPlaces(DailyLog log) =>
+        log.PlotIds.Append(log.PlotId ?? Guid.Empty).Where(p => p != Guid.Empty).ToHashSet();
+
+    private static IReadOnlyList<Guid> SharedPlots(DailyLog log) => log.SharedPlotCount() is null ? [] : log.PlotIds.ToList();
+
+    private static PlannedWorkCaller Caller(ContentAuditStamp audit) => new(
+        audit.ActorUserId, audit.ActorRole ?? "unknown", audit.ClientCommandId, audit.AppVersion, audit.DeviceId, audit.IpHash);
+
     private static async Task StageAsync(
         IShramSafalRepository repository,
         DailyLog log,
@@ -146,8 +238,8 @@ public static class SpokenReminders
         CancellationToken ct)
     {
         var farmId = (Guid)log.FarmId;
-        var ownPlaces = log.PlotIds.Append(log.PlotId ?? Guid.Empty).Where(p => p != Guid.Empty).ToHashSet();
-        IReadOnlyList<Guid> sharedPlots = log.SharedPlotCount() is null ? [] : log.PlotIds.ToList();
+        var ownPlaces = OwnPlaces(log);
+        var sharedPlots = SharedPlots(log);
 
         // The tasks this log already made: the correction flow's fresh ids for the same words are not new items.
         List<Domain.Planning.PlannedWork> made = [];
@@ -167,8 +259,7 @@ public static class SpokenReminders
         var itemIds = found.Select(r => r.TaskId).ToHashSet();
         var claimed = made.Where(t => itemIds.Contains(t.Id)).Select(t => t.Id).ToHashSet();
 
-        var caller = new PlannedWorkCaller(
-            audit.ActorUserId, audit.ActorRole ?? "unknown", audit.ClientCommandId, audit.AppVersion, audit.DeviceId, audit.IpHash);
+        var caller = Caller(audit);
 
         foreach (var reminder in found)
         {

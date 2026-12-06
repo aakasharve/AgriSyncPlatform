@@ -1724,6 +1724,14 @@ internal sealed partial class ShramSafalRepository(
                 .Where(a => a.FarmId == farmId && actions.Contains(a.Action))
                 .ToListAsync(ct);
 
+    // spec: plr-d10 register G37 — narrowed in SQL: only this farm's money corrections that named another entry.
+    public async Task<IReadOnlyList<AuditEvent>> GetSamePurchaseMarkRowsAsync(Guid farmId, CancellationToken ct = default) =>
+        await db.AuditEvents
+            .AsNoTracking()
+            .Where(a => a.FarmId == farmId && a.EntityType == "CostEntry" && a.Action == "Corrected"
+                && a.Payload.Contains("duplicateOfCostEntryId"))
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<AuditEvent>> GetAuditEventsForFarmByActionsAsync(
         Guid farmId, IReadOnlyCollection<string> actions, DateTime sinceUtc, int limit, CancellationToken ct = default) =>
         actions.Count == 0 || limit <= 0

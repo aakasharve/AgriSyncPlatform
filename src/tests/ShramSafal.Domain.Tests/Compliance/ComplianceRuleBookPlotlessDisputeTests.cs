@@ -22,7 +22,8 @@ namespace ShramSafal.Domain.Tests.Compliance;
 /// <para>A record over several plots names them, and since founder D-205 it is
 /// shown on each: its warning is raised on each of its plots, once, saying it is
 /// one record (test app register G10). A record whose plot is not decided
-/// (G25, D-204) raises none until he answers.</para>
+/// (G25, D-204) raises none on any plot until he answers; its old dispute is
+/// said once for the farm, on no plot (G60).</para>
 /// </summary>
 public sealed class ComplianceRuleBookPlotlessDisputeTests
 {
@@ -73,8 +74,9 @@ public sealed class ComplianceRuleBookPlotlessDisputeTests
         var input = new ComplianceEvaluationInput(
             TestFarmId, AsOf, [], [], [plotLog], [], [], UndecidedPlaceLogIds: new HashSet<Guid> { plotLog.Id });
 
+        // G60: said once for the farm; never on the plot the record is only kept on.
         ComplianceRuleBook.Rules.Single(r => r.RuleCode == ComplianceRuleCode.UnresolvedDisputeAgeHigh)
-            .Evaluate(input).Should().BeEmpty();
+            .Evaluate(input).Should().ContainSingle().Which.PlotId.Should().Be(Guid.Empty);
         ComplianceRuleBook.UnresolvedDisputesWithNoRepresentableSignal(input)
             .Should().BeEmpty("it is waiting for his answer, not impossible to represent");
     }

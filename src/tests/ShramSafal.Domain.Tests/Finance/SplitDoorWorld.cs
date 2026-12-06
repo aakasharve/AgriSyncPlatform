@@ -297,6 +297,29 @@ internal sealed class SplitDoorWorld
             return Task.CompletedTask;
         }
 
+        // register G37 - the trail read back, and what the add-a-bill door asks of the farm.
+        public override Task<List<AuditEvent>> GetAuditEventsForEntityAsync(Guid entityId, string entityType, CancellationToken ct = default) =>
+            Task.FromResult(Audit.Where(a => a.EntityId == entityId && a.EntityType == entityType).ToList());
+
+        Task<IReadOnlyList<AuditEvent>> IShramSafalRepository.GetAuditEventsForFarmByActionsAsync(
+            Guid farmId, IReadOnlyCollection<string> actions, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<AuditEvent>>(Audit.Where(a => a.FarmId == farmId && actions.Contains(a.Action)).ToList());
+
+        public Domain.Farms.Farm? FarmRow { get; set; }
+
+        public override Task<Domain.Farms.Farm?> GetFarmByIdAsync(Guid farmId, CancellationToken ct = default) => Task.FromResult(FarmRow);
+
+        public override Task<List<CostEntry>> GetCostEntriesForDuplicateCheck(
+            FarmId farmId, Guid? plotId, string category, DateTime since, CancellationToken ct = default) =>
+            Task.FromResult(Entries.Where(e => e.FarmId == farmId && e.PlotId == plotId && e.CreatedAtUtc >= since)
+                .OrderByDescending(e => e.CreatedAtUtc).ToList());
+
+        public override Task AddCostEntryAsync(CostEntry costEntry, CancellationToken ct = default)
+        {
+            Entries.Add(costEntry);
+            return Task.CompletedTask;
+        }
+
         public override Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 }

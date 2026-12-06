@@ -26,7 +26,9 @@ namespace ShramSafal.Domain.Compliance;
 ///
 /// <para><b>पाहिलं does not re-open.</b> Each alert has a fingerprint, <c>logId:contentVersion:ruleId:productIds</c>
 /// (<see cref="Fingerprint(string,int,string,IEnumerable{string})"/>). A fingerprint the farm already acknowledged is not
-/// emitted again; a different record, a different version of the record, or a different pair is a new alert. A record that
+/// emitted again; a different record, a different version of the record, or a different pair is a new alert. A move writes no
+/// new content version, so what was acknowledged on a plot stays acknowledged there when the record moves from one plot to
+/// several (<see cref="FingerprintsAnsweredBy"/>). A record that
 /// is revised so the mix is gone simply produces no evidence, and the pipeline auto-resolves the open signal.</para>
 ///
 /// <para><b>A record over several plots</b> (founder D-205; register G10) raises it on each of its plots, once each
@@ -64,8 +66,9 @@ public static class InputMixRule
             var shared = RecordWarningPlaces.IsShared(red.Log);
             foreach (var (plotId, cropCycleId) in RecordWarningPlaces.Of(input, red.Log))
             {
-                var fingerprint = shared ? OnPlot(red.Fingerprint, plotId.ToString()) : red.Fingerprint;
-                if (acknowledged is not null && acknowledged.Contains(fingerprint))
+                var onThisPlot = OnPlot(red.Fingerprint, plotId.ToString());
+                if (acknowledged is not null
+                    && (acknowledged.Contains(shared ? onThisPlot : red.Fingerprint) || acknowledged.Contains(onThisPlot)))
                 {
                     continue;
                 }
@@ -117,6 +120,16 @@ public static class InputMixRule
     /// <summary><c>logId:contentVersion:ruleId:productIds</c>, the products sorted and joined with commas.</summary>
     public static string Fingerprint(string logId, int contentVersion, string ruleId, IEnumerable<string> productIds) =>
         $"{logId}:{contentVersion}:{ruleId}:{string.Join(",", productIds.OrderBy(id => id, StringComparer.Ordinal))}";
+
+    /// <summary>
+    /// spec: plr-d10 register G60 - what one acknowledged alert has answered: its own fingerprint and, for the alert of a
+    /// one-plot record, the same mix of the same record version ON THE PLOT it stood on. Moving that record onto several
+    /// plots (or a shared one onto that plot alone) does not ask about that plot again; a plot never acknowledged is asked.
+    /// </summary>
+    public static IReadOnlyList<string> FingerprintsAnsweredBy(string? payloadJson, Guid signalPlotId) =>
+        FingerprintOfPayload(payloadJson) is not { } own ? []
+        : own.Contains('@') ? [own]
+        : [own, OnPlot(own, signalPlotId.ToString())];
 
     /// <summary>The fingerprint of an alert's stored evidence, or <c>null</c> when the payload is not one of ours.</summary>
     public static string? FingerprintOfPayload(string? payloadJson)

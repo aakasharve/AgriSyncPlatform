@@ -142,6 +142,7 @@ public static class ComplianceRuleBook
                     return RecordWarningPlaces.Of(input, d)
                         .Select(place => new ComplianceEvidence(d.FarmId, place.PlotId, place.CropCycleId, payload, en, mr));
                 })
+                .Concat(DisputesAwaitingAPlot(input))
                 .ToArray()),
 
         new ComplianceRule(
@@ -169,6 +170,31 @@ public static class ComplianceRuleBook
             "हे मिश्रण चुकीचं आहे",
             input => InputMixRule.Evaluate(input))
     };
+
+    /// <summary>
+    /// spec: plr-d10 register G60 (founder D-204; doctrine P4) - an old dispute on a record whose "which plot" is not answered
+    /// stands on no plot, and is still a dispute: it is said for the FARM (no plot, the way
+    /// <see cref="ComplianceRuleCode.RepeatedSkipsPerActivity"/> reports) until he answers. The farm has one open warning of
+    /// this kind; it names one waiting record, a record the whole team may see before a narrowed one, then the oldest dispute.
+    /// A seat limited to chosen plots covers no farm-level warning, so it is told nothing.
+    /// </summary>
+    private static IEnumerable<ComplianceEvidence> DisputesAwaitingAPlot(ComplianceEvaluationInput input) =>
+        UnresolvedDisputes(input)
+            .Where(d => input.UndecidedPlaceLogIds?.Contains(d.Id) == true)
+            .OrderBy(d => d.Audience != RecordAudience.Team)
+            .ThenBy(DisputedSince)
+            .ThenBy(d => d.Id)
+            .Select(d =>
+            {
+                var since = DisputedSince(d);
+                return new ComplianceEvidence(
+                    d.FarmId,
+                    PlotId: Guid.Empty,
+                    CropCycleId: null,
+                    PayloadJson: JsonSerializer.Serialize(new { dailyLogId = d.Id, disputedSince = since }),
+                    DescriptionEn: $"A record has been disputed since {since:yyyy-MM-dd}. Its plot is not decided yet.",
+                    DescriptionMr: $"एक नोंद {since:yyyy-MM-dd} पासून वादात आहे. तिचा प्लॉट अजून ठरलेला नाही.");
+            });
 
     /// <summary>
     /// Every daily log that is Disputed and has stayed disputed past the 3-day

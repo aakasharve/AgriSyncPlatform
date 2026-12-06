@@ -405,6 +405,44 @@ public sealed class PlannedWork : Entity<Guid>
     }
 
     /// <summary>
+    /// spec: plr-d10 register G59 (founder D-204) - made from a record, still open, handed to nobody and with NO place at all:
+    /// what a reminder made while its record's "which plot" was not answered looks like.
+    /// </summary>
+    public bool WaitsForItsPlace =>
+        SourceDailyLogId is not null && Status == PlannedWorkStatus.Open && AssigneeUserId is null
+        && Scope == PlannedWorkScope.Unspecified && SourcePlotId is null && !LivePlots.Any();
+
+    /// <summary>
+    /// spec: plr-d10 register G59 - its record's place is answered: a waiting reminder (<see cref="WaitsForItsPlace"/>) takes
+    /// the place stated here - the record's one plot as its source, and/or the plots it names. Its words, day and people stay.
+    /// False (nothing changes) when it does not wait, or when there is no place to take.
+    /// </summary>
+    public bool TakeRecordPlace(PlannedWorkScope scope, IReadOnlyList<Guid> plotIds, Guid? sourcePlotId, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(plotIds);
+        if (!WaitsForItsPlace || (plotIds.Count == 0 && sourcePlotId is null))
+        {
+            return false;
+        }
+
+        if (plotIds.Count > 0)
+        {
+            Edit(
+                new PlannedWorkDetails(
+                    Title, scope, plotIds, PlannedDate, LooseWhen, PlannedTime, AssigneeUserId, CrewText, ExpectedHeadcount,
+                    QuantityText, PayMode, Note),
+                nowUtc);
+        }
+        else
+        {
+            Touch(nowUtc);
+        }
+
+        SourcePlotId = sourcePlotId;
+        return true;
+    }
+
+    /// <summary>
     /// spec: plr-d10 (register S9) — the task's words, people and place as they stand, by wire name, so the history of a change
     /// can say WHICH of them it changed (<see cref="FieldsChanged"/>). Names go into history; the values never do.
     /// </summary>

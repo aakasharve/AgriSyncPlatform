@@ -47,6 +47,9 @@ namespace ShramSafal.Application.UseCases.Logs.ReviseLogContent;
 /// (<see cref="EditMoneyNotFollowed.MoneyBook"/>). Told apart by the correction's own audit row, written by the server in
 /// the same save as the correction (<see cref="MadeByAnEditAsync"/>); never by its reason, which a person types. The
 /// same idea as D-12: a reviewed amount is changed by a reviewer, in the money book.</item>
+/// <item><b>The same purchase</b> (register G37) — of two entries marked one spend, while the line of the one still
+/// counting is gone, an edit that makes no new money leaves it alone, and says so (<see cref="WithSurvivorKeptAsync"/>).
+/// Nothing else about such money differs.</item>
 /// <item><b>Only when ALL its first money is found</b> (fix pass 1, call B; the move's rule, <see cref="RecordFirstMoney"/>)
 /// — a record with no create-time details, or with first money not found under its derived ids, changes no money at all,
 /// and it is said: a re-said line can never leave two live entries. Not counted among it: a priced line a task let in at
@@ -230,6 +233,8 @@ internal sealed class EditMoney(
         steps = steps.Select(s => s.Action == EditMoneyAction.Create && TooLong(s.Line!)
             ? s with { Action = EditMoneyAction.NotFollowed, Reason = EditMoneyNotFollowed.TooLong }
             : s).ToList();
+        // Last: only now is it known whether this edit makes new money.
+        steps = await WithSurvivorKeptAsync(log, steps, found, ct);
 
         var by = new UserId(stamp.ActorUserId);
         var corrected = new List<(CostEntry, FinanceCorrection)>();
@@ -310,6 +315,31 @@ internal sealed class EditMoney(
                 ? s with { Action = EditMoneyAction.NotFollowed, Reason = EditMoneyNotFollowed.NotFound }
                 : s)
             .ToList();
+    }
+
+    /// <summary>
+    /// spec: plr-d10 register G37 (P3, P4) - of two entries marked the same purchase (<see cref="SamePurchase"/>) one was set to
+    /// nothing; the other, the survivor, is where the spend is counted. While the survivor's line is gone, EVERY edit that makes
+    /// no new priced money anywhere on the record - no entry made and none raised - leaves the survivor alone, and the line is
+    /// answered <see cref="EditMoneyNotFollowed.OldMoneyKept"/>. An edit that makes new money is the plan's alone. Only money
+    /// this edit would set to nothing is asked about (tied money is left as it is already, and money already at nothing stays
+    /// so), under the row holds taken for it (marking a repeat holds the entry kept too).
+    /// </summary>
+    private async Task<List<EditMoneyStep>> WithSurvivorKeptAsync(
+        DailyLog log, List<EditMoneyStep> steps, IReadOnlyDictionary<Guid, FoundMoney> found, CancellationToken ct)
+    {
+        var gone = steps.Where(s => s.Action == EditMoneyAction.Correct && s.Line is null).Select(s => s.MoneyId).ToList();
+        var addsMoney = steps.Any(s => s.Action == EditMoneyAction.Create
+            || (s.Action == EditMoneyAction.Correct && s.Amount > found[s.MoneyId].Effective));
+        if (gone.Count == 0 || addsMoney)
+        {
+            return steps;
+        }
+
+        var survivors = await SamePurchase.LeanedOnAsync(repository, (Guid)log.FarmId, gone, logger, ct);
+        return steps.Select(s => survivors.Contains(s.MoneyId)
+            ? s with { Action = EditMoneyAction.NotFollowed, Reason = EditMoneyNotFollowed.OldMoneyKept }
+            : s).ToList();
     }
 
     /// <summary>

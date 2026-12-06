@@ -61,6 +61,49 @@ public sealed class SharedRecordWarningRealPostgresTests(ITestOutputHelper outpu
         rows.Should().BeEquivalentTo(new[] { (first.Plot, (Guid?)first.Cycle), (second.Plot, (Guid?)second.Cycle) });
     }
 
+    // Register G60 (D-204): the same old dispute on a record whose plot is NOT decided is one warning for the farm, on no
+    // plot, written and refreshed as agrisync_app without any schema change.
+    [Fact]
+    public async Task AnOldDisputeOnARecordWaitingForItsPlot_IsOneWarningForTheFarm()
+    {
+        await AssertAppRoleIsNotVacuousAsync();
+        var first = await SeedSeasonStartingAsync("Grapes", TodayIst().AddDays(-30));
+        var second = await SeedSeasonStartingAsync("Grapes", TodayIst().AddDays(-30));
+        var log = Guid.NewGuid();
+        await PushAppliedAsync(Owner, "create_daily_log", "waiting-warning-1", new Dictionary<string, object?>
+        {
+            ["dailyLogId"] = log,
+            ["farmId"] = FarmA,
+            ["scope"] = "MultiPlot",
+            ["plotIds"] = new[] { first.Plot, second.Plot },
+            ["operatorUserId"] = Owner,
+            ["logDate"] = TodayIst().AddDays(-5).ToString("yyyy-MM-dd"),
+            ["content"] = new Dictionary<string, object?>
+            {
+                ["schema"] = 1,
+                ["capturedAtUtc"] = DateTime.UtcNow.ToString("o"),
+                ["cropActivities"] = new object[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["id"] = "a1", ["title"] = "फवारणी", ["placeKind"] = "unclear",
+                        ["placeAnchor"] = new[] { first.Plot, second.Plot },
+                    },
+                },
+            },
+        });
+        await ExecOnSuperuserAsync("""
+            DELETE FROM ssf.verification_events WHERE daily_log_id = @log;
+            INSERT INTO ssf.verification_events ("Id", daily_log_id, status, reason, verified_by_user_id, occurred_at_utc)
+            VALUES (gen_random_uuid(), @log, 'Disputed', 'waiting-warning probe', @by, NOW() - INTERVAL '4 days');
+            """, ("log", log), ("by", Owner));
+
+        await EvaluateAsync();
+        await EvaluateAsync();
+
+        (await DisputeSignalsAsync(log)).Should().BeEquivalentTo(new[] { (Guid.Empty, (Guid?)null) });
+    }
+
     private async Task EvaluateAsync()
     {
         using var response = await SendAsync(HttpMethod.Post, $"/shramsafal/compliance/evaluate/{FarmA}", Owner);

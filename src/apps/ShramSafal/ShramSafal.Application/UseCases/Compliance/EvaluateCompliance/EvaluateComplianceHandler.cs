@@ -99,10 +99,8 @@ public sealed class EvaluateComplianceHandler(
                 farmId, ComplianceRuleCode.InputMixNeverTogether, now.AddDays(-InputMixRule.AcknowledgedWindowDays), ct);
             foreach (var acknowledged in acknowledgedMixes)
             {
-                if (InputMixRule.FingerprintOfPayload(acknowledged.PayloadJson) is { } fingerprint)
-                {
-                    acknowledgedMixFingerprints.Add(fingerprint);
-                }
+                acknowledgedMixFingerprints.UnionWith(
+                    InputMixRule.FingerprintsAnsweredBy(acknowledged.PayloadJson, acknowledged.PlotId));
             }
         }
 
@@ -238,7 +236,11 @@ public sealed class EvaluateComplianceHandler(
                 // describe it (the rule's why / next-time and the titles of its sources; the newer mix may break another
                 // rule). Acknowledging it then remembers THAT mix (the fingerprint is read from this evidence), and any other
                 // wrong mix opens afresh after it. The signal's title is the rule's own and does not change.
-                if (rule.RuleCode == ComplianceRuleCode.InputMixNeverTogether
+                // spec: plr-d10 register G60 - the farm's one warning for disputed records still waiting for a plot follows
+                // the same way: once the record it names has its plot, it names one that still waits, with that one's day.
+                var evidenceFollows = rule.RuleCode == ComplianceRuleCode.InputMixNeverTogether
+                    || (rule.RuleCode == ComplianceRuleCode.UnresolvedDisputeAgeHigh && evidence.PlotId == Guid.Empty);
+                if (evidenceFollows
                     && !string.Equals(existing.PayloadJson, evidence.PayloadJson, StringComparison.Ordinal))
                 {
                     existing.UpdateEvidence(evidence.PayloadJson, evidence.DescriptionEn, evidence.DescriptionMr);
@@ -438,7 +440,7 @@ public sealed class EvaluateComplianceHandler(
         if (undecided.Count > 0)
         {
             logger.LogInformation(
-                "EvaluateCompliance: farm {FarmId} has {UndecidedPlaceCount} record(s) whose plot is not decided; they raise no warning on any plot until he answers. Daily log ids: {UndecidedPlaceLogIds}.",
+                "EvaluateCompliance: farm {FarmId} has {UndecidedPlaceCount} record(s) whose plot is not decided; they raise no warning on any plot until he answers (an old dispute among them is said for the farm, on no plot). Daily log ids: {UndecidedPlaceLogIds}.",
                 farmId,
                 undecided.Count,
                 string.Join(",", undecided));

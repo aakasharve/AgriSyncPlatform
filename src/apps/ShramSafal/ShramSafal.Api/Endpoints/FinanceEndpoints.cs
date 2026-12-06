@@ -5,6 +5,7 @@ using AgriSync.BuildingBlocks.Audit;
 using AgriSync.BuildingBlocks.Results;
 using AgriSync.SharedKernel.Contracts.Ids;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases.Finance.AddCostEntry;
@@ -388,6 +389,7 @@ public static class FinanceEndpoints
             IShramSafalRepository repository,
             IClock clock,
             ICallerFarmTenantScope farmScope,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (!EndpointActorContext.TryGetUserId(user, out var actorUserId))
@@ -466,16 +468,14 @@ public static class FinanceEndpoints
                 .Where(entry => !ShramSafal.Application.Services.DayWageMoney.HiddenFrom(readScope, entry, actorUserId))
                 .ToList();
 
-            var isDuplicate = DuplicateDetector.IsPotentialDuplicate(existing, candidate, windowMinutes);
-            // DATA_PRINCIPLE_SPINE sub-phase 02.5 — codes are exact, so the
-            // matched-entry lookup matches the DuplicateDetector body (plain ==).
-            var matchedEntryId = existing.FirstOrDefault(entry =>
-                entry.CategoryId == candidate.CategoryId &&
-                entry.PlotId == candidate.PlotId &&
-                decimal.Round(entry.Amount, 2, MidpointRounding.AwayFromZero) == decimal.Round(candidate.Amount, 2, MidpointRounding.AwayFromZero) &&
-                Math.Abs((entry.CreatedAtUtc - candidate.CreatedAtUtc).TotalMinutes) <= windowMinutes)?.Id;
+            // register G37 - a marked repeat standing at nothing is never offered, asked only of the entries left after the
+            // filters above; the answer and the entry it names are one match.
+            var match = DuplicateDetector.Match(
+                existing, candidate, windowMinutes,
+                await ShramSafal.Application.Services.SamePurchase.StandingRepeatsAsync(
+                    repository, request.FarmId, existing, loggerFactory.CreateLogger("ShramSafal.DuplicateCheck"), ct));
 
-            return Results.Ok(new DuplicateCheckResponse(isDuplicate, matchedEntryId));
+            return Results.Ok(new DuplicateCheckResponse(match is not null, match?.Id));
         })
         .WithName("CheckDuplicateCostEntry");
 

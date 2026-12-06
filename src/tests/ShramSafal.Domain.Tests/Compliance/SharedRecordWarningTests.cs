@@ -116,7 +116,7 @@ public sealed class SharedRecordWarningTests
     }
 
     [Fact]
-    public async Task A_record_whose_plot_is_not_decided_raises_nothing_until_he_answers()
+    public async Task A_record_whose_plot_is_not_decided_raises_nothing_on_a_plot_until_he_answers()
     {
         var farm = new World();
         var open = "{\"schema\":1,\"inputs\":[{\"id\":\"e1\",\"method\":\"Drip\",\"placeKind\":\"otherPlace\",\"placeAnchor\":[\"" + A
@@ -124,24 +124,102 @@ public sealed class SharedRecordWarningTests
         var log = farm.OnePlot(A, farm.Season(A, Today.AddDays(-20)).Id, Today.AddDays(-5), open);
         Dispute(log);
 
-        (await farm.EvaluateAsync()).Opened.Should().Be(0, "the plot picked on screen is only where the record is kept");
+        // Register G60: the old dispute is still said, for the farm; the plot picked on screen is only where the record is kept.
+        (await farm.EvaluateAsync()).Opened.Should().Be(1);
+        var waiting = farm.Signals.All.Single();
+        waiting.RuleCode.Should().Be(ComplianceRuleCode.UnresolvedDisputeAgeHigh);
+        waiting.PlotId.Should().Be(Guid.Empty);
+        waiting.CropCycleId.Should().BeNull();
 
         farm.Revise(log, open.Replace("\"placeAnchor\"", "\"placeAnswered\":true,\"placeAnchor\""));
-        (await farm.EvaluateAsync()).Opened.Should().Be(2, "the wrong mix and the old dispute, on the plot he confirmed");
-        farm.Signals.All.Should().OnlyContain(s => s.PlotId == A);
+        var answered = await farm.EvaluateAsync();
+
+        answered.Opened.Should().Be(2, "the wrong mix and the old dispute, on the plot he confirmed");
+        answered.AutoResolved.Should().Be(1, "nothing waits for a plot any more");
+        waiting.IsOpen.Should().BeFalse();
+        farm.Signals.All.Where(s => s.IsOpen).Should().HaveCount(2).And.OnlyContain(s => s.PlotId == A);
     }
 
     [Fact]
-    public async Task A_disputed_record_whose_plots_are_not_decided_is_on_no_plot()
+    public async Task A_disputed_record_whose_plots_are_not_decided_is_one_warning_for_the_farm_naming_no_plot()
     {
         var farm = new World();
-        var log = farm.Shared(
-            Today.AddDays(-5),
-            "{\"schema\":1,\"cropActivities\":[{\"id\":\"a1\",\"placeKind\":\"unclear\",\"placeAnchor\":[\"" + A + "\",\"" + B + "\"]}]}");
+        var log = farm.Shared(Today.AddDays(-5), OpenOverBoth);
         Dispute(log);
 
-        (await farm.EvaluateAsync()).Opened.Should().Be(0);
+        var first = await farm.EvaluateAsync();
+        var again = await farm.EvaluateAsync();
+
+        first.Opened.Should().Be(1);
+        again.Opened.Should().Be(0, "evaluating again never raises it a second time");
+        again.Refreshed.Should().Be(1);
+        var signal = farm.Signals.All.Single();
+        signal.PlotId.Should().Be(Guid.Empty);
+        signal.CropCycleId.Should().BeNull();
+        signal.PayloadJson.Should().Contain(log.Id.ToString())
+            .And.NotContain(A.ToString()).And.NotContain(B.ToString());
+        signal.DescriptionEn.Should().Contain("has been disputed since 2026-11-04").And.Contain("plot is not decided yet")
+            .And.NotContain("several plots");
+        signal.DescriptionMr.Should().Contain("2026-11-04 पासून वादात आहे").And.Contain("प्लॉट अजून ठरलेला नाही");
     }
+
+    [Fact]
+    public async Task The_farm_warning_always_names_a_record_that_is_still_waiting_for_its_plot()
+    {
+        var farm = new World();
+        var one = farm.Shared(Today.AddDays(-6), OpenOverBoth);
+        var two = farm.Shared(Today.AddDays(-5), OpenOverBoth);
+        Dispute(one);
+        Dispute(two);
+        await farm.EvaluateAsync();
+        var waiting = farm.Signals.All.Single(s => s.PlotId == Guid.Empty);
+        var named = waiting.PayloadJson.Contains(one.Id.ToString()) ? one : two;
+        var other = named == one ? two : one;
+
+        farm.Revise(named, OpenOverBoth.Replace("\"placeAnchor\"", "\"placeAnswered\":true,\"placeAnchor\""));
+        await farm.EvaluateAsync();
+
+        waiting.IsOpen.Should().BeTrue("the other record still waits");
+        waiting.PayloadJson.Should().Contain(other.Id.ToString()).And.NotContain(named.Id.ToString());
+        farm.Signals.All.Where(s => s.IsOpen && s.PlotId != Guid.Empty).Select(s => s.PlotId).Should().BeEquivalentTo([A, B]);
+    }
+
+    [Fact]
+    public async Task Pahila_on_a_one_plot_record_stands_on_that_plot_when_the_record_moves_onto_two()
+    {
+        var farm = new World();
+        var seasonA = farm.Season(A, Today.AddDays(-20));
+        var log = farm.OnePlot(A, seasonA.Id, Today, WrongMix);
+        await farm.EvaluateAsync();
+        var onA = farm.Signals.All.Single();
+        onA.Acknowledge(Owner, Now.AddMinutes(5));
+
+        log.MoveTo(DailyLogScope.MultiPlot, [A, B], null, null, Today, Now.AddMinutes(10));
+        var moved = await farm.EvaluateAsync();
+
+        moved.Opened.Should().Be(1, "plot B was never acknowledged");
+        farm.Signals.All.Should().HaveCount(2);
+        farm.Signals.All.Single(s => s.IsOpen).PlotId.Should().Be(B);
+    }
+
+    [Fact]
+    public async Task Pahila_on_a_plot_of_a_shared_record_stands_when_the_record_moves_onto_that_plot_alone()
+    {
+        var farm = new World();
+        var seasonA = farm.Season(A, Today.AddDays(-20));
+        var log = farm.Shared(Today, WrongMix);
+        await farm.EvaluateAsync();
+        farm.Signals.All.Single(s => s.PlotId == A).Acknowledge(Owner, Now.AddMinutes(5));
+
+        log.MoveTo(DailyLogScope.Plot, [A], A, seasonA.Id, Today, Now.AddMinutes(10));
+        var moved = await farm.EvaluateAsync();
+
+        moved.Opened.Should().Be(0);
+        farm.Signals.All.Where(s => s.IsOpen).Should().BeEmpty("A was acknowledged and B is no longer on the record");
+    }
+
+    private static string OpenOverBoth =>
+        "{\"schema\":1,\"cropActivities\":[{\"id\":\"a1\",\"placeKind\":\"unclear\",\"placeAnchor\":[\"" + A + "\",\"" + B + "\"]}]}";
 
     private static void Dispute(DailyLog log)
     {
