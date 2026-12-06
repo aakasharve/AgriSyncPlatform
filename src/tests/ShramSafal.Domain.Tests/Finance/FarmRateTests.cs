@@ -91,6 +91,125 @@ public sealed class FarmRateTests
         Assert.Equal(0, onTheSecond.CreatedAtUtc.Ticks % 10);
     }
 
+    // ── spec: plr-d10 register S5 (D-206) — what a line is FOR (purpose) ───────────────────────────────────
+
+    private static AgriSync.BuildingBlocks.Results.Result<FarmRate> Typed(
+        string? purpose, FarmRateKind kind, FarmRateBasis basis, string? unit = null) =>
+        FarmRate.Create(Guid.NewGuid(), Farm, Line, 1, kind, "मजुरी", unit, basis, null, 350m, "INR",
+            new DateOnly(2026, 11, 1), null, null, retired: false, suggestionId: null, Owner, Now, "req-1", "1.0.18", purpose);
+
+    [Theory]
+    [InlineData(FarmRatePurposes.LabourDayAny)]
+    [InlineData(FarmRatePurposes.LabourDayMen)]
+    [InlineData(FarmRatePurposes.LabourDayWomen)]
+    public void A_day_wage_purpose_sits_only_on_a_per_day_work_line(string purpose)
+    {
+        var ok = Typed(purpose, FarmRateKind.Work, FarmRateBasis.PerDay);
+        Assert.True(ok.IsSuccess);
+        Assert.Equal(purpose, ok.Value.Purpose);
+
+        foreach (var basis in new[] { FarmRateBasis.PerHour, FarmRateBasis.PerAcre, FarmRateBasis.PerTrip, FarmRateBasis.PerTask })
+        {
+            var refused = Typed(purpose, FarmRateKind.Work, basis);
+            Assert.False(refused.IsSuccess);
+            Assert.Equal(FarmRateErrors.Invalid.Code, refused.Error.Code);
+        }
+
+        var onInput = Typed(purpose, FarmRateKind.Input, FarmRateBasis.PerUnit, unit: "लिटर");
+        Assert.False(onInput.IsSuccess);
+        Assert.Equal(FarmRateErrors.Invalid.Code, onInput.Error.Code);
+    }
+
+    [Fact]
+    public void Diesel_sits_only_on_a_per_unit_input_line()
+    {
+        var ok = Typed(FarmRatePurposes.DieselLitre, FarmRateKind.Input, FarmRateBasis.PerUnit, unit: "लिटर");
+        Assert.True(ok.IsSuccess);
+        Assert.Equal("diesel_litre", ok.Value.Purpose);
+
+        var onWork = Typed(FarmRatePurposes.DieselLitre, FarmRateKind.Work, FarmRateBasis.PerDay);
+        Assert.False(onWork.IsSuccess);
+        Assert.Equal(FarmRateErrors.Invalid.Code, onWork.Error.Code);
+    }
+
+    [Theory]
+    [InlineData("none")] // the wire's "clear it" is never stored
+    [InlineData("wages")]
+    [InlineData("LABOUR_DAY_ANY")]
+    [InlineData("")]
+    public void An_unknown_purpose_or_the_clear_word_is_never_stored(string purpose)
+    {
+        var refused = Typed(purpose, FarmRateKind.Work, FarmRateBasis.PerDay);
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(FarmRateErrors.Invalid.Code, refused.Error.Code);
+    }
+
+    [Fact]
+    public void An_untyped_line_stays_untyped_and_a_stop_keeps_the_purpose()
+    {
+        Assert.Null(Make().Value!.Purpose);
+        var wage = Typed(FarmRatePurposes.LabourDayMen, FarmRateKind.Work, FarmRateBasis.PerDay).Value!;
+        var stopped = wage.RetiredVersion(Guid.NewGuid(), Owner, Now.AddDays(1), "req-2", "1.0.18").Value!;
+        Assert.Equal(FarmRatePurposes.LabourDayMen, stopped.Purpose);
+        Assert.True(stopped.Retired);
+    }
+
+    [Fact]
+    public void A_change_of_purpose_alone_is_a_new_statement()
+    {
+        var untyped = Typed(null, FarmRateKind.Work, FarmRateBasis.PerDay).Value!;
+        var typed = Typed(FarmRatePurposes.LabourDayAny, FarmRateKind.Work, FarmRateBasis.PerDay).Value!;
+        Assert.False(typed.StatesTheSameAs(untyped));
+        Assert.True(Typed(FarmRatePurposes.LabourDayAny, FarmRateKind.Work, FarmRateBasis.PerDay).Value!.StatesTheSameAs(typed));
+    }
+
+    [Fact]
+    public void The_handler_keeps_the_previous_purpose_when_none_is_sent_clears_it_on_none_and_refuses_an_unknown_word()
+    {
+        var wage = Typed(FarmRatePurposes.LabourDayWomen, FarmRateKind.Work, FarmRateBasis.PerDay).Value;
+        static (bool Ok, string? Purpose) Resolve(string? sent, FarmRate? current, FarmRateKind kind, FarmRateBasis basis) =>
+            (ShramSafal.Application.UseCases.Finance.SetFarmRate.SetFarmRateHandler.TryResolvePurpose(sent, current, kind, basis, out var p), p);
+
+        // An older phone sends no purpose: the line is never silently untyped (P11).
+        Assert.Equal((true, FarmRatePurposes.LabourDayWomen), Resolve(null, wage, FarmRateKind.Work, FarmRateBasis.PerDay));
+        // "none" clears it.
+        Assert.Equal((true, (string?)null), Resolve("none", wage, FarmRateKind.Work, FarmRateBasis.PerDay));
+        // A new purpose replaces it.
+        Assert.Equal((true, FarmRatePurposes.LabourDayAny), Resolve("labour_day_any", wage, FarmRateKind.Work, FarmRateBasis.PerDay));
+        // An unknown word is refused.
+        Assert.False(Resolve("wages", wage, FarmRateKind.Work, FarmRateBasis.PerDay).Ok);
+        // A new line with no purpose stays untyped.
+        Assert.Equal((true, (string?)null), Resolve(null, null, FarmRateKind.Work, FarmRateBasis.PerDay));
+        // An older phone moved the line off per-day: the day-wage meaning no longer fits and falls away (saving is never blocked).
+        Assert.Equal((true, (string?)null), Resolve(null, wage, FarmRateKind.Work, FarmRateBasis.PerHour));
+    }
+
+    [Fact]
+    public void An_old_phones_copied_purpose_is_kept_when_it_fits_and_cleared_when_not_but_a_stated_misfit_is_refused()
+    {
+        // lane R review (P11 old phone): a `set` with NO purpose copies the previous version's.
+        var men = Typed(FarmRatePurposes.LabourDayMen, FarmRateKind.Work, FarmRateBasis.PerDay).Value;
+        static (bool Ok, string? Purpose) Resolve(string? sent, FarmRate? current, FarmRateKind kind, FarmRateBasis basis) =>
+            (ShramSafal.Application.UseCases.Finance.SetFarmRate.SetFarmRateHandler.TryResolvePurpose(sent, current, kind, basis, out var p), p);
+
+        // Copy-and-keep: still per day, the copied purpose fits, and the new version states it.
+        var kept = Resolve(null, men, FarmRateKind.Work, FarmRateBasis.PerDay);
+        Assert.Equal((true, FarmRatePurposes.LabourDayMen), kept);
+        Assert.True(Typed(kept.Purpose, FarmRateKind.Work, FarmRateBasis.PerDay).IsSuccess);
+
+        // Copy-then-clear: moved to per hour, the copied purpose no longer fits: cleared to untyped, the version is NOT refused.
+        var cleared = Resolve(null, men, FarmRateKind.Work, FarmRateBasis.PerHour);
+        Assert.Equal((true, (string?)null), cleared);
+        var version = Typed(cleared.Purpose, FarmRateKind.Work, FarmRateBasis.PerHour);
+        Assert.True(version.IsSuccess);
+        Assert.Null(version.Value!.Purpose);
+
+        // Stated explicitly where it does not fit: the resolver passes it through and the domain refuses the version (unchanged).
+        var stated = Resolve(FarmRatePurposes.LabourDayMen, men, FarmRateKind.Work, FarmRateBasis.PerHour);
+        Assert.Equal((true, FarmRatePurposes.LabourDayMen), stated);
+        Assert.False(Typed(stated.Purpose, FarmRateKind.Work, FarmRateBasis.PerHour).IsSuccess);
+    }
+
     // ── FarmRateGate.MayReadRate — the pull's and REST's one read rule ──────────────────────────────────
 
     private static FarmReadScope Scope(FarmAccess access) => FarmReadScope.Of(Farm.Value, access, Now)!;

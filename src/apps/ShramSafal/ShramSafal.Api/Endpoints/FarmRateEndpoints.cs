@@ -89,7 +89,8 @@ public static class FarmRateEndpoints
                     ClientRequestId: null,
                     ClientAppVersion: string.IsNullOrWhiteSpace(header) ? "unknown" : header.Trim(),
                     AuditDeviceId: auditDeviceId,
-                    AuditIpHash: auditIpHash),
+                    AuditIpHash: auditIpHash,
+                    Purpose: request.Purpose),
                 ct);
             return result.IsSuccess ? Results.Ok(result.Value) : ToErrorResult(result.Error);
         })
@@ -154,4 +155,6 @@ public sealed record SetFarmRateRequest(
     DateOnly? EffectiveFrom,
     string? Season,
     DateOnly? EndsOn,
-    Guid? SuggestionId);
+    Guid? SuggestionId,
+    // S5 (D-206): what the line is for; absent keeps the previous version's, "none" clears it.
+    string? Purpose = null);

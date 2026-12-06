@@ -5258,7 +5258,7 @@ public sealed class PushSyncBatchHandler(
     {
         // Set equality with set_farm_rate.zod.ts is enforced by sync-contract/tests/allowlist-parity.test.ts, which parses
         // THIS line — so it must stay on one line.
-        if (!PayloadHasOnly(payload, "farmRateId", "rateLineId", "farmId", "change", "kind", "itemName", "unit", "basis", "workerCategory", "amount", "currencyCode", "effectiveFrom", "season", "endsOn", "suggestionId", "changedAtUtc"))
+        if (!PayloadHasOnly(payload, "farmRateId", "rateLineId", "farmId", "change", "kind", "itemName", "unit", "basis", "workerCategory", "amount", "currencyCode", "effectiveFrom", "season", "endsOn", "suggestionId", "purpose", "changedAtUtc"))
         {
             return MutationExecutionOutcome.Failure(
                 "ShramSafal.SyncInvalidPayload",
@@ -5298,7 +5298,8 @@ public sealed class PushSyncBatchHandler(
                 actorRole,
                 clientRequestId,
                 ClientAppVersion: string.IsNullOrWhiteSpace(appVersion) ? "unknown" : appVersion,
-                AuditDeviceId: deviceId),
+                AuditDeviceId: deviceId,
+                Purpose: request.Purpose),
             ct);
 
         return ToOutcome(result);

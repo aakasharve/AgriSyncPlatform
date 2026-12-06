@@ -29,5 +29,7 @@ public sealed record SetFarmRatePayload(
     DateOnly? EffectiveFrom = null,
     string? Season = null,
     DateOnly? EndsOn = null,
-    Guid? SuggestionId = null
+    Guid? SuggestionId = null,
+    /// <summary>Allowed values: "labour_day_any", "labour_day_men", "labour_day_women", "diesel_litre", "none".</summary>
+    string? Purpose = null
 );

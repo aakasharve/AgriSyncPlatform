@@ -26,7 +26,10 @@ public sealed record FarmRateDto(
     bool Retired,
     Guid? SuggestionId,
     Guid CreatedByUserId,
-    DateTime CreatedAtUtc)
+    DateTime CreatedAtUtc,
+    // S5 (D-206): what the line is for (labour_day_any | labour_day_men | labour_day_women | diesel_litre), null = untyped.
+    // Additive and last: an older phone ignores it (P11).
+    string? Purpose = null)
 {
     public static FarmRateDto From(FarmRate rate) =>
         new(
@@ -47,7 +50,8 @@ public sealed record FarmRateDto(
             rate.Retired,
             rate.SuggestionId,
             rate.CreatedByUserId.Value,
-            rate.CreatedAtUtc);
+            rate.CreatedAtUtc,
+            rate.Purpose);
 }
 
 /// <summary>

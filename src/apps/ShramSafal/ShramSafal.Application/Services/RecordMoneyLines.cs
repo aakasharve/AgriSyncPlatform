@@ -84,7 +84,8 @@ public static class RecordMoneyLines
     [
         ("inputs", MoneyEntryIdentity.Input, ["cost"]),
         ("machinery", MoneyEntryIdentity.Machinery, ["rentalCost", "fuelCost"]),
-        ("activityExpenses", MoneyEntryIdentity.ActivityExpense, ["totalAmount"]),
+        // spec: plr-d10 register S5 (D-206) — a line's rate-list confirmation mark travels with its price: a locked editor keeps it.
+        ("activityExpenses", MoneyEntryIdentity.ActivityExpense, ["totalAmount", "rateConfirmed"]),
     ];
 
     private static readonly JsonSerializerOptions WriteOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

@@ -27,8 +27,8 @@ namespace ShramSafal.Application.UseCases.Finance.SetFarmRate;
 /// The version is the line's previous highest + 1 — the server's number, never the phone's.</item>
 /// </list>
 /// A change that states exactly what is current writes nothing (a second tap, a replay from another phone). A new version
-/// writes ONE row and ONE audit row. Nothing else moves: no bill, cost, wage or job card reads a rate, and no wage is
-/// computed from one (D-17).
+/// writes ONE row and ONE audit row. Nothing else moves: no bill, cost, wage or job card reads a rate. An estimate may be
+/// shown from a rate, but nothing counts until a person with owner authority confirms it (D-206, S5).
 /// </summary>
 public sealed class SetFarmRateHandler(
     IShramSafalRepository repository,
@@ -162,6 +162,11 @@ public sealed class SetFarmRateHandler(
             return Result.Failure<FarmRate>(FarmRateErrors.KindChangeNotAllowed);
         }
 
+        if (!TryResolvePurpose(command.Purpose, current, kind, basis, out var purpose))
+        {
+            return Result.Failure<FarmRate>(FarmRateErrors.Invalid);
+        }
+
         return FarmRate.Create(
             command.FarmRateId,
             new FarmId(command.FarmId),
@@ -182,7 +187,39 @@ public sealed class SetFarmRateHandler(
             by,
             now,
             command.ClientRequestId,
-            command.ClientAppVersion);
+            command.ClientAppVersion,
+            purpose);
+    }
+
+    /// <summary>
+    /// S5 (D-206) — the purpose the new version carries. Sent <c>none</c> = cleared. Sent a known purpose = that one (the
+    /// domain refuses it when it does not fit the kind and basis). Sent anything else = refused. NOT sent (an older phone,
+    /// P11) = the previous version's, so a line is never silently untyped; if the change moved the line to a basis the
+    /// old purpose does not fit (an older phone cannot send <c>none</c>), the purpose falls away rather than blocking the
+    /// save (saving is never blocked, D-206) — a line that no longer is a day wage must not be estimated as one.
+    /// </summary>
+    internal static bool TryResolvePurpose(
+        string? sent, FarmRate? current, FarmRateKind kind, FarmRateBasis basis, out string? purpose)
+    {
+        purpose = null;
+        if (sent is null)
+        {
+            purpose = current?.Purpose is { } kept && FarmRatePurposes.Fits(kept, kind, basis) ? kept : null;
+            return true;
+        }
+
+        if (sent == FarmRatePurposes.None)
+        {
+            return true;
+        }
+
+        if (!FarmRatePurposes.IsKnown(sent))
+        {
+            return false;
+        }
+
+        purpose = sent;
+        return true;
     }
 
     /// <summary>
@@ -216,6 +253,8 @@ public sealed class SetFarmRateHandler(
                 previousVersion = before?.Version,
                 previousAmount = before?.Amount,
                 suggestionId = version.SuggestionId,
+                purpose = version.Purpose,
+                previousPurpose = before?.Purpose,
             },
             farmId: command.FarmId,
             clientCommandId: command.ClientRequestId,

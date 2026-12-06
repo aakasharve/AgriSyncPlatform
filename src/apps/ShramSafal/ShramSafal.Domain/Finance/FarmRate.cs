@@ -39,7 +39,12 @@ public enum FarmRateBasis
 /// Nothing here has a setter a handler can reach, and the database grants the app role SELECT and INSERT only.</para>
 ///
 /// <para><b>It rewrites nothing.</b> A rate is the farm's own statement of a price. No bill, cost entry, wage or job card
-/// reads it, and nothing computes a wage from it (D-17).</para>
+/// reads it. An ESTIMATE may be shown from it (rate x what he said), but an estimate is never stored and never counts:
+/// money exists only after a person with owner authority confirms it (D-206, spec plr-d10 S5).</para>
+///
+/// <para><b>What a line is FOR</b> (<see cref="Purpose"/>, S5): a small typed vocabulary (<see cref="FarmRatePurposes"/>)
+/// so an estimate never matches free text (P4). Day-wage purposes sit only on a Work + PerDay line, diesel only on an
+/// Input + PerUnit line. Null = untyped: not used for estimates.</para>
 ///
 /// <para><b>Who set it</b> is a user id only (<see cref="CreatedByUserId"/>), never name text (erasure: KEEP, see
 /// <c>ErasureWorker</c>). <see cref="SuggestionId"/> names the ShramSafal suggested rate it was confirmed from, if any
@@ -81,6 +86,9 @@ public sealed class FarmRate : Entity<Guid>
     public string? ClientRequestId { get; private set; }
     public string? AppVersion { get; private set; }
 
+    /// <summary>S5 (D-206): what this line is for (<see cref="FarmRatePurposes"/>), or null = untyped.</summary>
+    public string? Purpose { get; private set; }
+
     /// <summary>
     /// A version of a rate, or the refusal that names what is wrong with it. <paramref name="version"/> is the server's
     /// (the line's previous highest + 1). <paramref name="createdAtUtc"/> is kept to the microsecond Postgres stores and
@@ -106,7 +114,8 @@ public sealed class FarmRate : Entity<Guid>
         UserId createdByUserId,
         DateTime createdAtUtc,
         string? clientRequestId,
-        string? appVersion)
+        string? appVersion,
+        string? purpose = null)
     {
         var name = Clean(itemName);
         var unitText = Clean(unit);
@@ -138,6 +147,12 @@ public sealed class FarmRate : Entity<Guid>
             return Result.Failure<FarmRate>(FarmRateErrors.Invalid);
         }
 
+        // S5 (D-206): a typed meaning must fit its line. "none" is the wire's word for "clear it", never stored.
+        if (purpose is not null && !FarmRatePurposes.Fits(purpose, kind, basis))
+        {
+            return Result.Failure<FarmRate>(FarmRateErrors.Invalid);
+        }
+
         return Result.Success(new FarmRate(id)
         {
             FarmId = farmId,
@@ -159,21 +174,22 @@ public sealed class FarmRate : Entity<Guid>
             CreatedAtUtc = Stamp(createdAtUtc),
             ClientRequestId = Clip(clientRequestId, MaxClientRequestId),
             AppVersion = Clip(appVersion, MaxAppVersion),
+            Purpose = purpose,
         });
     }
 
-    /// <summary>The next version of this line: the same rate, stopped (who and when are the new row's).</summary>
+    /// <summary>The next version of this line: the same rate (its purpose too), stopped (who and when are the new row's).</summary>
     public Result<FarmRate> RetiredVersion(
         Guid id, UserId by, DateTime atUtc, string? clientRequestId, string? appVersion) =>
         Create(id, FarmId, RateLineId, Version + 1, Kind, ItemName, Unit, Basis, WorkerCategory, Amount, CurrencyCode,
-            EffectiveFrom, Season, EndsOn, retired: true, SuggestionId, by, atUtc, clientRequestId, appVersion);
+            EffectiveFrom, Season, EndsOn, retired: true, SuggestionId, by, atUtc, clientRequestId, appVersion, Purpose);
 
     /// <summary>Does <paramref name="other"/> state exactly what this version states (a repeat changes nothing)?</summary>
     public bool StatesTheSameAs(FarmRate other) =>
         Kind == other.Kind && ItemName == other.ItemName && Unit == other.Unit && Basis == other.Basis
         && WorkerCategory == other.WorkerCategory && Amount == other.Amount && CurrencyCode == other.CurrencyCode
         && EffectiveFrom == other.EffectiveFrom && Season == other.Season && EndsOn == other.EndsOn
-        && Retired == other.Retired && SuggestionId == other.SuggestionId;
+        && Retired == other.Retired && SuggestionId == other.SuggestionId && Purpose == other.Purpose;
 
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
@@ -191,6 +207,39 @@ public sealed class FarmRate : Entity<Guid>
 
         return new DateTime(ticks, DateTimeKind.Utc);
     }
+}
+
+/// <summary>
+/// spec: plr-d10 S5 (D-206) — what a rate line is FOR, so an estimate never matches free text (P4). The wire values are
+/// stable (<c>FarmRatePurposeEnum</c> in the sync contract). <see cref="None"/> is the wire's "clear it": never stored.
+/// </summary>
+public static class FarmRatePurposes
+{
+    public const string LabourDayAny = "labour_day_any";
+    public const string LabourDayMen = "labour_day_men";
+    public const string LabourDayWomen = "labour_day_women";
+    public const string DieselLitre = "diesel_litre";
+
+    /// <summary>The wire word that clears a line's purpose.</summary>
+    public const string None = "none";
+
+    /// <summary>The longest stored value (the column is varchar(32)).</summary>
+    public const int MaxLength = 32;
+
+    /// <summary>Is <paramref name="purpose"/> a storable purpose (not <see cref="None"/>, not unknown)?</summary>
+    public static bool IsKnown(string? purpose) =>
+        purpose is LabourDayAny or LabourDayMen or LabourDayWomen or DieselLitre;
+
+    /// <summary>
+    /// Does <paramref name="purpose"/> fit a line of this kind and basis? Day wages: Work + PerDay only. Diesel: Input +
+    /// PerUnit only. An unknown value fits nothing.
+    /// </summary>
+    public static bool Fits(string purpose, FarmRateKind kind, FarmRateBasis basis) => purpose switch
+    {
+        LabourDayAny or LabourDayMen or LabourDayWomen => kind == FarmRateKind.Work && basis == FarmRateBasis.PerDay,
+        DieselLitre => kind == FarmRateKind.Input && basis == FarmRateBasis.PerUnit,
+        _ => false,
+    };
 }
 
 /// <summary>lane RATE-1 — the refusals of the farm's own rate list. Each code is stable on the wire.</summary>

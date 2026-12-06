@@ -106,6 +106,11 @@ internal sealed class FarmRateConfiguration : IEntityTypeConfiguration<FarmRate>
             .HasColumnName("app_version")
             .HasMaxLength(FarmRate.MaxAppVersion);
 
+        // S5 (D-206): what the line is for; null = untyped (every row before AddFarmRatePurpose).
+        builder.Property(x => x.Purpose)
+            .HasColumnName("purpose")
+            .HasMaxLength(FarmRatePurposes.MaxLength);
+
         builder.HasOne<Farm>()
             .WithMany()
             .HasForeignKey(x => x.FarmId)
