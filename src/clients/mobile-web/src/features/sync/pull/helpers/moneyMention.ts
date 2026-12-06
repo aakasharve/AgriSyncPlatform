@@ -49,9 +49,20 @@ function valueMentionsMoney(value: unknown): boolean {
         (MONEY_KEYS.has(key) && child !== null && child !== undefined && child !== '') || valueMentionsMoney(child));
 }
 
+/**
+ * Register S6 (D7) — a labour row that states a RATE states money (the server's `MoneyMention.InRecord`: `l.Rate is not null`),
+ * even when no money word is in his phrase ("पन्नास वेलीला").
+ */
+function labourStatesRate(labour: unknown): boolean {
+    return Array.isArray(labour) && labour.some(row => {
+        const rate = row && typeof row === 'object' ? (row as { rate?: unknown }).rate : undefined;
+        return rate !== null && rate !== undefined && rate !== '';
+    });
+}
+
 /** Does this record (as this phone holds it, BEFORE any amount is removed) mention money? */
 export function logMentionsMoney(log: DailyLog): boolean {
     if (typeof log.manualTotalCost === 'number' || log.financialSummary !== undefined) return true;
     const parts = log as unknown as Record<string, unknown>;
-    return SAID_PARTS.some(part => valueMentionsMoney(parts[part]));
+    return labourStatesRate(parts.labour) || SAID_PARTS.some(part => valueMentionsMoney(parts[part]));
 }

@@ -92,7 +92,7 @@ export const TalkBody: React.FC<TalkBodyProps> = (p) => {
 export interface TalkViewProps extends Omit<TalkBodyProps, 'wordsTitle' | 'idPrefix' | 'onTellMore' | 'unclear'> {
     /** The talk he just made (its closing line says so). */
     now: boolean;
-    /** The lines Sathi could not place — only for the talk he just made (the screen's own `unclear`). */
+    /** The lines Sathi could not place: the talk he just made (the screen's own `unclear`), or what an earlier talk's record kept (register S6, D12). */
     unclear?: readonly string[];
     onClose: () => void;
 }

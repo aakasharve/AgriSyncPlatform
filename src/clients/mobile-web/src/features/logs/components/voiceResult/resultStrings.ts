@@ -85,6 +85,12 @@ export const RESULT_STR = {
     unsurePart: 'स्पष्ट समजू शकले नाही',
     // spec: voice-flow-v2-2026-11-23 (F1) — a product Sathi understood without its amount: name the missing detail.
     giveHowMuch: 'किती दिलं ते सांगा',
+    // PROPOSED (Marathi) — register S6 (D7): what a stated RATE is per, after its amount ("₹50 प्रति वेल"). Never a wage word.
+    ratePerPersonDay: 'प्रति व्यक्ती दिवस',
+    ratePerVine: 'प्रति वेल',
+    ratePerRow: 'प्रति ओळ',
+    ratePerAcre: 'प्रति एकर',
+    rateLumpSum: 'एकरकमी',
 } as const;
 
 /** The same lines, widened (a function stays a function). */
@@ -139,6 +145,12 @@ export const RESULT_STR_EN: ResultStr = {
     dayNotMoved: 'Could not change the day just now — press again.', // PROPOSED (English) — lane OF-S
     unsurePart: 'Could not understand clearly', // PROPOSED (English) — the twin of the founder's MR23
     giveHowMuch: 'Tell how much was given', // PROPOSED (English) — F1
+    // PROPOSED (English) — register S6 (D7), the twins of the rate basis words.
+    ratePerPersonDay: 'per person per day',
+    ratePerVine: 'per vine',
+    ratePerRow: 'per row',
+    ratePerAcre: 'per acre',
+    rateLumpSum: 'lump sum',
 };
 
 /**

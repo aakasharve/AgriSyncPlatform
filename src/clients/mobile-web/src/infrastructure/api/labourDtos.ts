@@ -117,6 +117,20 @@ export interface LabourEngagementDto {
      * Written by the server ONLY when set (an older server never sends it; a line without one has no such key).
      */
     engagedThroughFieldOperatorId?: string | null;
+    /**
+     * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S6, audit 29 Nov D6 + D7) — what the row STATED, each written by
+     * the server ONLY when set (absent = not stated; an older server never sends them):
+     *   - `sourceText` his own phrase. MAY BE WITHHELD (absent) from a reader who may not see money when it names money: normal, not an error.
+     *   - `provenanceVerified` the server's check mark (`false` = his phrase is not in what he said).
+     *   - `gender` `"male"` / `"female"` / `"mixed"` / `"unknown"`.
+     *   - `rate` + `rateBasis` a rate and what it is per (`per_person_day` / `per_vine` / `per_row` / `per_acre` / `lump_sum`, or
+     *     `"other"`). NEVER a wage on this phone: the server alone decides whether a rate is also the day wage.
+     */
+    sourceText?: string | null;
+    provenanceVerified?: boolean | null;
+    gender?: string | null;
+    rate?: number | null;
+    rateBasis?: string | null;
 }
 
 

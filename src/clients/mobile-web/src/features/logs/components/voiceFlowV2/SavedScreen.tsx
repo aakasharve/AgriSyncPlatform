@@ -34,6 +34,7 @@ import { openOverlayCount } from '../../../../core/navigation/backStack';
 import { NotQueuedForServerBadge } from '../../../../core/navigation/mainViewComponents';
 import { SHIPPABLE_RULES, type MixRule } from '../../../../domain/inputs/mixVerdict';
 import { isOpenPlaceLog } from '../../../../domain/logs/openPlace';
+import { unclearWordsOf } from '../../../../domain/logs/unclearSegments';
 import { openPlaceWords } from '../openPlace/openPlaceWords';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import type { VoiceClipCacheRecord } from '../../../../infrastructure/storage/DexieDatabase';
@@ -185,6 +186,10 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const verdictsOf = (logs: readonly DailyLog[]): TankVerdict[] => { const ids = new Set(logs.map(l => l.id)); return verdicts.filter(v => ids.has(v.logId)); };
     const nowLogs = logsOfTalk(day.current, logById);
     const nowTalk = talkDayOf(day.current, nowLogs, day.missing);
+    // Register S6 (D12): what Sathi did not understand, as the record keeps it (so after a reload, a pull or on another phone
+    // too), in the place that always listed it; the just-made talk's own list while it has one. Never with words withheld.
+    const keptUnclear = (recs: readonly RecordingView[], logs: readonly DailyLog[]): string[] => (recs.some(r => r.wordsWithheld) ? [] : unclearWordsOf(logs));
+    const nowUnclear = p.unclear.length > 0 ? p.unclear : keptUnclear(day.current, nowLogs);
     // Part 03 B5: the SERVER's window, for this viewer only — the line while it is open for the talk's own speaker; once it
     // passed, HIS edit doors on this talk close (the server would refuse them). Nobody else's doors, and never an answer or a check.
     const nowWindow = talkWindowFor(nowLogs, p.viewerUserId);
@@ -275,7 +280,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                     </div>
                 )}
                 {severalNote && <div className="empty:hidden">{severalNote}</div>}
-                <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={p.unclear}
+                <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={nowUnclear}
                     clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}
                     onTogglePlay={() => p.onTogglePlay(primary.id)} heard={heardYes.has(primary.id)} kit={kit} verdicts={verdictsOf(nowLogs)}
                     onOpenProduct={openProduct} onTellMore={p.onTellMore} idPrefix="vr2" />
@@ -314,7 +319,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
             <div aria-hidden="true" data-testid="vr2-end-room" style={{ height: inLayer ? 8 : BOTTOM_BAR_CLEARANCE }} />
             {opened && (
                 <TalkView recs={opened.recs} primary={opened.rec} now={opened.now} talk={opened.now ? nowTalk : talkDayOf(opened.recs, openedLogs)}
-                    editable={talkWindowFor(openedLogs, p.viewerUserId) === 'open'} unclear={opened.now ? p.unclear : []} clip={p.clips.get(opened.rec.id)}
+                    editable={talkWindowFor(openedLogs, p.viewerUserId) === 'open'} unclear={opened.now ? nowUnclear : keptUnclear(opened.recs, openedLogs)} clip={p.clips.get(opened.rec.id)}
                     durationSec={p.lengthOf(opened.rec.id)} playing={p.playingId === opened.rec.id} onTogglePlay={() => p.onTogglePlay(opened.rec.id)}
                     heard={heardYes.has(opened.rec.id)} kit={kit} verdicts={verdictsOf(openedLogs)} onOpenProduct={openProduct}
                     onClose={() => setOpenTalk(null)} />
