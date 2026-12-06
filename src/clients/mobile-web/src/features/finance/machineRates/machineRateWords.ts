@@ -13,9 +13,6 @@ export interface MachineRateWords {
     noRate: string;
     writeRate: string;
     stopped: string;
-    estimateTitle: string;
-    estimateHint: string;
-    estimateApart: string;
     hours: (n: number) => string;
     estimated: (amount: string) => string;
     noQuantity: (amount: string, per: string) => string;
@@ -31,9 +28,6 @@ const mr: MachineRateWords = {
     noRate: 'दर लिहिलेला नाही', // PROPOSED
     writeRate: 'दर लिहा', // PROPOSED
     stopped: 'दर बंद केला आहे', // PROPOSED
-    estimateTitle: 'यंत्राचा अंदाजे खर्च', // PROPOSED
-    estimateHint: 'ज्या नोंदीत यंत्राचा खर्च सांगितलेला नाही, त्यांचा दरपत्रकातील दराने अंदाज.', // PROPOSED
-    estimateApart: 'हा अंदाज आहे, पक्का खर्च नाही. तो एकूण खर्चात धरलेला नाही. नोंदीत खरा खर्च सांगितला की हा अंदाज जातो.', // PROPOSED
     hours: n => `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} तास`, // PROPOSED ("तास" as on the work-done lines)
     estimated: amount => `अंदाजे ${amount}`, // PROPOSED
     noQuantity: (amount, per) => `दर ${amount} ${per} — नोंदीत किती ते सांगितलेलं नाही, म्हणून अंदाज नाही.`, // PROPOSED
@@ -49,9 +43,6 @@ const en: MachineRateWords = {
     noRate: 'No rate written', // PROPOSED
     writeRate: 'Write the rate', // PROPOSED
     stopped: 'The rate is stopped', // PROPOSED
-    estimateTitle: 'Estimated machine cost', // PROPOSED
-    estimateHint: 'For records that state no machine cost: an estimate from the rate list.', // PROPOSED
-    estimateApart: 'This is an estimate, not a confirmed cost. It is not in the total spent. Once the real cost is told on the record, the estimate goes away.', // PROPOSED
     hours: n => `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} hr`, // PROPOSED
     estimated: amount => `about ${amount}`, // PROPOSED
     noQuantity: (amount, per) => `Rate ${amount} ${per} — the record does not say how much, so no estimate.`, // PROPOSED

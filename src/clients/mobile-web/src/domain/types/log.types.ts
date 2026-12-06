@@ -397,6 +397,31 @@ export interface ActivityExpenseEvent {
     // ANTI-FABRICATION GUARDRAIL (spec: dfes-companion-2026-07-11) — see
     // CropActivityEvent.provenanceVerified for the contract. Missing = verified.
     provenanceVerified?: boolean;
+
+    /**
+     * S5 (D-206) - set ONLY on a line a person with owner authority added by confirming a rate-list estimate. A money key (the server
+     * strips it for a seat without money). The line's `totalAmount` is what he confirmed; `estimate` is what was shown, so a changed amount
+     * stays visible. Absent on every other line (P11).
+     */
+    rateConfirmed?: RateConfirmedMark;
+}
+
+/** S5 (D-206) - where a confirmed line's amount came from: the estimate that was shown, and the rate version behind it. */
+export interface RateConfirmedMark {
+    /** The record bucket of the line the estimate was for (stage 1: machines only). */
+    forBucket: 'machinery';
+    /** The id of that line (his row, never changed by the confirm). */
+    forLineId: string;
+    rateLineId: string;
+    rateVersion: number;
+    basis: 'PerHour' | 'PerAcre';
+    quantity: number;
+    quantityFrom: 'saidHours' | 'plotArea';
+    rateAmount: number;
+    /** The amount shown as "अंदाजे" when he confirmed. */
+    estimate: number;
+    /** His optional reason (never required). */
+    reason?: string;
 }
 
 export interface ResourceItem {

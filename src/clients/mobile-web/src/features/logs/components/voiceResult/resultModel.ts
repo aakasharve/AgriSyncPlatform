@@ -23,7 +23,7 @@
  *   - The screen is the plot's WHOLE DAY: the recording just made, and the day's earlier ones newest first.
  *     One recording that named several plots became several logs; it is still ONE recording here.
  */
-import { LogVerificationStatus, type DailyLog, type IrrigationEvent, type ObservationNote, type PlannedTask } from '../../../../types';
+import { LogVerificationStatus, type ActivityExpenseEvent, type DailyLog, type IrrigationEvent, type ObservationNote, type PlannedTask } from '../../../../types';
 import { t } from '../../../../i18n/translations';
 import { formatFarmerLogTime } from '../../../../core/navigation/helpers';
 import { isCompletedIrrigationEvent } from '../../services/irrigationCompletion';
@@ -37,6 +37,7 @@ import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
 import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
 import { saidMachineWord } from '../../../../shared/names/machineWord';
 import { rateBasisWords, rateIsPerPersonDay } from './rateBasisWords';
+import { estimateWords } from '../../../finance/estimates/estimateWords';
 
 export type PartKey = 'crop' | 'labour' | 'irrigation' | 'inputs' | 'expense' | 'machinery' | 'observation' | 'planned';
 
@@ -235,6 +236,31 @@ const isGivenWater = (e: IrrigationEvent): boolean => e.role !== 'spray-carrier'
 const isWaterStoppage = (e: IrrigationEvent): boolean => e.role !== 'spray-carrier' && !isCompletedIrrigationEvent(e);
 
 /**
+ * S5 (D-206; lane E review B001) - where a confirmed rate-list line stands, as the CALLER knows it from the sync queue
+ * (`finance/estimates/confirmState.ts`): `sent` = the server holds it; `held` = still waiting to go; `refused` = the server did not take it.
+ * Keyed by the expense line's id.
+ */
+export type ConfirmedLineState = 'held' | 'refused' | 'sent';
+export type ConfirmedLineStates = ReadonlyMap<string, ConfirmedLineState>;
+
+/**
+ * An expense line confirmed from a rate-list estimate, named by the app's rule for HIS machine row it was for (the part's own name when
+ * that row has no name here). "पक्का" only where the caller KNOWS the server holds it (`sent`); while held it reads the held words, while
+ * refused the refused words; a caller with no queue facts gets the NEUTRAL label "<machine> — दरपत्रकातून" (never done before it is, P10).
+ */
+const confirmedLineLabel = (log: DailyLog, line: ActivityExpenseEvent, language: string, confirms?: ConfirmedLineStates): string => {
+    const row = (log.machinery ?? []).find(m => m.id === line.rateConfirmed?.forLineId);
+    const machine = (row && machineNameOf(row, language)) || partLabelIn('machinery', language);
+    const w = estimateWords(language);
+    switch (confirms?.get(line.id ?? '')) {
+        case 'sent': return w.confirmedLine(machine);
+        case 'held': return w.heldLine(machine);
+        case 'refused': return w.refusedLine(machine);
+        default: return w.neutralLine(machine);
+    }
+};
+
+/**
  * In-app test 30 Nov (item 7): an "issue" note is a STOPPAGE ("अडथळा") only in a log that holds one - a day-level disturbance, or water
  * he could not give. In any other log it is something he saw ("पानांवर भुरीचे डाग दिसले"): it stays a note, among the observations.
  */
@@ -285,7 +311,7 @@ export function plannedOnce(log: DailyLog): { observations: ObservationNote[]; t
  * Everything understood from ONE log, part by part, in the parts' order — its words in `language` (spec I18: Marathi
  * mode Marathi only, English mode English only; his own quoted words stay as he said them).
  */
-export function partEntriesOf(log: DailyLog, language: string | null | undefined = 'mr', nativeDigits = false): PartEntry[] {
+export function partEntriesOf(log: DailyLog, language: string | null | undefined = 'mr', nativeDigits = false, confirms?: ConfirmedLineStates): PartEntry[] {
     const lang = language === 'en' ? 'en' : 'mr';
     // IT-D2 (founder D-123b): only the result screen asks for Devanagari digits; every other reader of this model keeps what it had.
     const num: Numeral = nativeDigits && lang === 'mr' ? devanagariNumeral : asRecorded;
@@ -336,7 +362,7 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         add('inputs', i, e, what, boxes[i]);
         addCost('inputs', i, e, what, rupees(e.cost, '', num));
     });
-    (log.activityExpenses ?? []).forEach((e, i) => add('expense', i, e, join(inLang(e.reason), rupees(e.totalAmount, '', num))));
+    (log.activityExpenses ?? []).forEach((e, i) => add('expense', i, e, join(e.rateConfirmed ? confirmedLineLabel(log, e, lang, confirms) : inLang(e.reason), rupees(e.totalAmount, '', num))));
     (log.machinery ?? []).forEach((e, i) => {
         add('machinery', i, e, join(machineNameOf(e, lang), positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
         addCost('machinery', i, e, machineNameOf(e, lang), join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
@@ -424,6 +450,8 @@ export interface WhoDeps {
      * screen sets it; आढावा, the activity feed and the check / correction screens read the same model and are left as they were.
      */
     nativeDigits?: boolean;
+    /** S5 (review B001): where each confirmed rate-list line stands, when the caller read the sync queue; absent = the neutral label. */
+    confirms?: ConfirmedLineStates;
 }
 
 /**
@@ -516,7 +544,7 @@ export const recordingOf = (all: readonly DailyLog[], deps: WhoDeps): RecordingV
         wordsWithheld: all.some(l => l.wordsWithheldForMoney === true),
         byForm: all.every(l => l.meta?.provenance?.source === 'manual'),
         transcript: clean(log.fullTranscript),
-        entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits)),
+        entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits, deps.confirms)),
         blockers: all.flatMap(l => blockersOf(l, deps.language)),
     };
 };

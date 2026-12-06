@@ -27,7 +27,8 @@ type Line = { id?: string } & Record<string, unknown>;
 const PRICE_FIELDS: Readonly<Record<PricedBucket, readonly string[]>> = {
     inputs: ['cost'],
     machinery: ['rentalCost', 'fuelCost'],
-    activityExpenses: ['totalAmount'],
+    // S5 (D-206): the mark of a confirmed rate-list line rides with its amount (a money key: kept as saved, like the amount).
+    activityExpenses: ['totalAmount', 'rateConfirmed'],
 };
 
 const isPricedBucket = (bucket: string): bucket is PricedBucket => (PRICED_BUCKETS as readonly string[]).includes(bucket);
@@ -113,4 +114,25 @@ export function isPricedPart(saved: DailyLog, bucket: string, id: string): boole
 /** Does the saved entry state any price? */
 export function hasPricedLine(saved: DailyLog): boolean {
     return PRICED_BUCKETS.some(bucket => linesOf(saved, bucket).some(l => priceOf(bucket, l) > 0));
+}
+
+/**
+ * S5 (D-206; lane S's gate) - a line confirmed from the rate list (`rateConfirmed`) is changed or removed only by someone who checks money
+ * entries (the server refuses anyone else's change of it, whole). For anyone else the बदला screen keeps every such line exactly as saved:
+ * in its place when still there, put back when his words or taps left it out.
+ */
+export function keepConfirmedLines(saved: DailyLog, working: DailyLog): DailyLog {
+    const confirmed = (saved.activityExpenses ?? []).filter(e => !!e.rateConfirmed);
+    if (confirmed.length === 0) return working;
+    const now = working.activityExpenses ?? [];
+    const byId = new Map(confirmed.map(e => [e.id, e] as const));
+    const kept = now.map(e => byId.get(e.id) ?? e);
+    const missing = confirmed.filter(e => !now.some(n => n.id === e.id));
+    const next = [...kept, ...missing];
+    return next.length === now.length && next.every((e, i) => e === now[i]) ? working : { ...working, activityExpenses: next };
+}
+
+/** Is this part of the saved entry a line confirmed from the rate list? */
+export function isConfirmedPart(saved: DailyLog, bucket: string, id: string): boolean {
+    return bucket === 'activityExpenses' && (saved.activityExpenses ?? []).some(e => e.id === id && !!e.rateConfirmed);
 }

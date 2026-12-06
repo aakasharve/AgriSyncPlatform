@@ -1,133 +1,108 @@
 /**
- * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — pilot lane RATE (founder 27 Nov, answer 7: "the machine cost reads the rate card").
- * The "अंदाजे" machine cost of a record line, kept apart from confirmed money. It exists ONLY when every piece of it is his:
- *   - the record line states no machine money at all (a stated rupee, even 0, is the truth and is never estimated over);
- *   - the line can mean exactly ONE machine of his farm (same kind, ownership not contradicted); two possible machines = no estimate;
- *   - that machine has a rate he typed, in effect on the record's day (no rate = no estimate, never a default);
- *   - the rate is per hour and the line states the hours he said: estimate = rate x hours, to the paisa;
- *   - any other basis, or hours not said: the rate is shown with "the record does not say how much", and no amount (P4).
- * It never changes the record (P7): the function reads, it writes nothing.
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — pilot lane RATE; S5 stage 1 (audit B12). The machine rules of the "अंदाजे" cost:
+ *   - which farm machine a record line means: the same kind, the server's `machineKind` FIRST (a rotavator is normalised to
+ *     `type: tractor, machineKind: rotavator` and must match the farm's rotavator, never its tractor); ownership never contradicted;
+ *     several possible machines are never a pick;
+ *   - a stated rent or fuel (even 0) is the truth;
+ *   - the hours HE said (not unknown, not filled in by the system).
+ * The estimate itself (rate x quantity, refusals, the double-count guard) is tested in `estimates/__tests__/recordEstimate.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import type { DailyLog, MachineryEvent } from '../../../../types';
-import { LogVerificationStatus } from '../../../../domain/types/log.types';
-import type { FarmRateRow } from '../../farmRates/farmRateSchema';
-import { estimatedTotal, machineEstimates, type EstimateMachine } from '../machineEstimate';
+import type { MachineryEvent } from '../../../../types';
+import { estimateMachinesOf, machineOwnershipLookup, matchFarmMachine, ownershipAgrees, statedHours, statesMachineMoney, type EstimateMachine } from '../machineEstimate';
 
-const FARM = '00000000-0000-4000-8000-0000000000f1';
-const OWNER = '00000000-0000-4000-8000-0000000000a1';
-const TRACTOR = '00000000-0000-4000-8000-00000000a001';
-const TRACTOR_2 = '00000000-0000-4000-8000-00000000a002';
-const BLOWER = '00000000-0000-4000-8000-00000000a003';
-
-const tractor: EstimateMachine = { id: TRACTOR, name: 'जॉन डियर', machineType: 'tractor', ownership: 'owned' };
-const blower: EstimateMachine = { id: BLOWER, name: 'मित्रा ब्लोअर', machineType: 'blower', ownership: 'owned' };
-
-const rate = (over: Partial<FarmRateRow> = {}): FarmRateRow => ({
-    id: `v-${over.rateLineId ?? TRACTOR}-${over.version ?? 1}`, rateLineId: TRACTOR, farmId: FARM, version: 1, kind: 'Work', itemName: 'जॉन डियर',
-    unit: null, basis: 'PerHour', workerCategory: null, amount: 800, currencyCode: 'INR', effectiveFrom: '2026-11-01', season: null, endsOn: null,
-    retired: false, suggestionId: null, createdByUserId: OWNER, createdAtUtc: '2026-11-01T05:00:00.000Z', ...over,
-});
+const tractor: EstimateMachine = { id: 't', name: 'जॉन डियर', machineType: 'tractor', ownership: 'owned' };
+const tractor2: EstimateMachine = { id: 't2', name: 'महिंद्रा', machineType: 'tractor', ownership: 'owned' };
+const rotavator: EstimateMachine = { id: 'r', name: 'रोटाव्हेटर', machineType: 'rotavator', ownership: 'owned' };
+const blower: EstimateMachine = { id: 'b', name: 'मित्रा ब्लोअर', machineType: 'blower', ownership: 'owned' };
+const sprayer: EstimateMachine = { id: 's', name: 'पंप', machineType: 'sprayer', ownership: 'owned' };
 
 const line = (over: Partial<MachineryEvent> = {}): MachineryEvent => ({ id: 'm1', type: 'tractor', ownership: 'owned', hoursUsed: 3, ...over });
+const FARM = [tractor, rotavator, blower, sprayer];
 
-const log = (machinery: MachineryEvent[], over: Partial<DailyLog> = {}): DailyLog => ({
-    id: 'log-1', date: '2026-11-25', context: { selection: [] }, dayOutcome: null, cropActivities: [], irrigation: [], labour: [], inputs: [],
-    machinery, ...over,
-} as unknown as DailyLog);
-
-describe('the अंदाजे machine cost of a record line', () => {
-    it('rate he typed x hours he said, kept to the paisa', () => {
-        const lines = machineEstimates([log([line({ hoursUsed: 2.5 })])], [tractor], [rate({ amount: 812.5 })]);
-        expect(lines).toHaveLength(1);
-        expect(lines[0]).toMatchObject({ logId: 'log-1', machineLineId: 'm1', dateKey: '2026-11-25', machine: tractor });
-        expect(lines[0].estimate).toMatchObject({ kind: 'estimate', hours: 2.5, amount: 2031.25 });
-        expect(estimatedTotal(lines)).toBe(2031.25);
+describe('which farm machine a record line means', () => {
+    it('B12: a rotavator line matches the farm rotavator, and a tractor line the farm tractor', () => {
+        expect(matchFarmMachine(line({ machineKind: 'rotavator', implement: 'rotavator' }), FARM)).toEqual({ kind: 'one', machine: rotavator });
+        expect(matchFarmMachine(line({ machineKind: 'tractor' }), FARM)).toEqual({ kind: 'one', machine: tractor });
+        expect(matchFarmMachine(line(), FARM), 'an older row with no machineKind reads type as before').toEqual({ kind: 'one', machine: tractor });
     });
 
-    it('no rate on the machine: no estimate and nothing to show (never a default)', () => {
-        expect(machineEstimates([log([line()])], [tractor], [])).toEqual([]);
-        expect(machineEstimates([log([line()])], [tractor], [rate({ rateLineId: TRACTOR_2 })])).toEqual([]);
-        expect(estimatedTotal([])).toBeNull();
+    it('a rotavator line on a farm with no rotavator matches nothing (never the tractor that pulled it)', () => {
+        expect(matchFarmMachine(line({ machineKind: 'rotavator' }), [tractor])).toEqual({ kind: 'none' });
     });
 
-    it('a stated rupee is the truth: rent, fuel, even a stated 0, and the line is not estimated', () => {
-        for (const stated of [{ rentalCost: 1200 }, { fuelCost: 300 }, { rentalCost: 0 }]) {
-            expect(machineEstimates([log([line(stated)])], [tractor], [rate()])).toEqual([]);
+    it('he named a tractor AND a blower: either may be meant, so several (no pick)', () => {
+        expect(matchFarmMachine(line({ type: 'tractor', implement: 'blower', machineKind: 'blower' }), FARM))
+            .toEqual({ kind: 'several', machines: [tractor, blower] });
+        expect(matchFarmMachine(line({ type: 'sprayer', implement: 'blower', machineKind: 'blower' }), FARM), 'a blower alone is the blower')
+            .toEqual({ kind: 'one', machine: blower });
+    });
+
+    it('two tractors on the farm: several', () => {
+        expect(matchFarmMachine(line(), [tractor, tractor2])).toEqual({ kind: 'several', machines: [tractor, tractor2] });
+    });
+
+    it('a sprayer line is the blower only when it names one; a kind with no farm machine type is never guessed', () => {
+        expect(matchFarmMachine(line({ type: 'sprayer', implement: 'ब्लोअर' }), FARM)).toEqual({ kind: 'one', machine: blower });
+        expect(matchFarmMachine(line({ type: 'sprayer' }), FARM)).toEqual({ kind: 'one', machine: sprayer });
+        for (const over of [{ type: 'tiller' as const }, { type: 'drone' as const }, { type: 'unknown' as const }, { machineKind: 'drone' }, { machineKind: 'other' }]) {
+            expect(matchFarmMachine(line(over), FARM)).toEqual({ kind: 'none' });
         }
-    });
-
-    it('hours not said, unknown, or not his: the rate is shown with no amount', () => {
-        const cases: Partial<MachineryEvent>[] = [
-            { hoursUsed: undefined },
-            { hoursUsed: 0 },
-            { numbers: { hoursUsed: { certainty: 'unknown' } } },
-            { provenance: 'assumed' },
-            { provenance: 'derived' },
-            { provenanceVerified: false },
-        ];
-        for (const over of cases) {
-            const [only] = machineEstimates([log([line(over)])], [tractor], [rate()]);
-            expect(only.estimate).toEqual({ kind: 'noQuantity', rate: rate() });
-        }
-    });
-
-    it('he said the hours roughly ("अंदाजे ३ तास"): still his number, still an estimate', () => {
-        const [only] = machineEstimates([log([line({ numbers: { hoursUsed: { certainty: 'approximate', quantity: 3 } } })])], [tractor], [rate()]);
-        expect(only.estimate).toMatchObject({ kind: 'estimate', amount: 2400 });
-    });
-
-    it('a rate per day, acre, trip or task: the record does not say how much, so no amount', () => {
-        for (const basis of ['PerDay', 'PerAcre', 'PerTrip', 'PerTask'] as const) {
-            const [only] = machineEstimates([log([line()])], [tractor], [rate({ basis })]);
-            expect(only.estimate.kind).toBe('noQuantity');
-        }
-    });
-
-    it('two tractors on the farm: the line could be either, so no estimate', () => {
-        const second: EstimateMachine = { id: TRACTOR_2, name: 'महिंद्रा', machineType: 'tractor', ownership: 'owned' };
-        expect(machineEstimates([log([line()])], [tractor, second], [rate()])).toEqual([]);
     });
 
     it('ownership never contradicted: his own tractor is not the one he rented', () => {
-        expect(machineEstimates([log([line({ ownership: 'rented' })])], [tractor], [rate()])).toEqual([]);
-        expect(machineEstimates([log([line({ ownership: 'unknown' })])], [tractor], [rate()])).toHaveLength(1);
-        const rented: EstimateMachine = { ...tractor, ownership: 'rented' };
-        expect(machineEstimates([log([line({ ownership: 'owned' })])], [rented], [rate()])).toEqual([]);
+        expect(matchFarmMachine(line({ ownership: 'rented' }), [tractor])).toEqual({ kind: 'none' });
+        expect(matchFarmMachine(line({ ownership: 'unknown' }), [tractor])).toEqual({ kind: 'one', machine: tractor });
+    });
+});
+
+describe('what the line states', () => {
+    it('a stated rent or fuel, even 0, is machine money', () => {
+        expect(statesMachineMoney(line({ rentalCost: 1200 }))).toBe(true);
+        expect(statesMachineMoney(line({ fuelCost: 300 }))).toBe(true);
+        expect(statesMachineMoney(line({ rentalCost: 0 }))).toBe(true);
+        expect(statesMachineMoney(line())).toBe(false);
     });
 
-    it('a sprayer line is the blower only when it names a blower; a kind with no farm machine type is never guessed', () => {
-        const blowerRate = rate({ rateLineId: BLOWER, itemName: 'मित्रा ब्लोअर', amount: 500 });
-        expect(machineEstimates([log([line({ type: 'sprayer', implement: 'blower' })])], [blower], [blowerRate])[0].estimate)
-            .toMatchObject({ kind: 'estimate', amount: 1500 });
-        expect(machineEstimates([log([line({ type: 'sprayer' })])], [blower], [blowerRate])).toEqual([]);
-        for (const type of ['tiller', 'drone', 'unknown'] as const) {
-            expect(machineEstimates([log([line({ type })])], [tractor], [rate()])).toEqual([]);
-        }
+    it('the hours he said; not said, unknown or not his = none', () => {
+        expect(statedHours(line({ hoursUsed: 2.5 }))).toBe(2.5);
+        expect(statedHours(line({ numbers: { hoursUsed: { certainty: 'approximate', quantity: 3 } } }))).toBe(3);
+        const cases: Partial<MachineryEvent>[] = [
+            { hoursUsed: undefined }, { hoursUsed: 0 }, { numbers: { hoursUsed: { certainty: 'unknown' } } },
+            { provenance: 'assumed' }, { provenance: 'derived' }, { provenanceVerified: false },
+        ];
+        for (const over of cases) expect(statedHours(line(over))).toBeUndefined();
+    });
+});
+
+describe('ownershipAgrees (lane E fix round 4)', () => {
+    it('unknown or not said fits any; two stated ownerships must be the same', () => {
+        expect(ownershipAgrees(undefined, 'owned')).toBe(true);
+        expect(ownershipAgrees('rented', undefined)).toBe(true);
+        expect(ownershipAgrees('unknown', 'rented')).toBe(true);
+        expect(ownershipAgrees('owned', 'owned')).toBe(true);
+        expect(ownershipAgrees('rented', 'owned')).toBe(false);
+    });
+});
+
+describe('machineOwnershipLookup (lane E fix round 5)', () => {
+    const setup = (received: boolean) => ({
+        received,
+        machines: [
+            { item: { id: 'tr-own', name: 'महिंद्रा 575', machineType: 'tractor', ownership: 'owned' } },
+            { item: { id: 'tr-hire', name: 'भाड्याचा', machineType: 'tractor', ownership: 'rented' } },
+        ],
+    }) as never;
+
+    it('the machine id of the confirm (the rateLineId of the mark) answers its ownership; an unknown id answers nothing', () => {
+        const of = machineOwnershipLookup(estimateMachinesOf(setup(true)));
+        expect(of('tr-own')).toBe('owned');
+        expect(of('tr-hire')).toBe('rented');
+        expect(of('no-such-machine')).toBeUndefined();
     });
 
-    it('the rate in effect on the record day; a record before the rate starts gets none', () => {
-        const rows = [rate({ version: 1, amount: 700 }), rate({ version: 2, amount: 800, effectiveFrom: '2026-11-20' })];
-        const lines = machineEstimates([log([line()], { id: 'a', date: '2026-11-10' }), log([line()], { id: 'b', date: '2026-11-21' })], [tractor], rows);
-        expect(lines.map(l => [l.logId, l.estimate.kind === 'estimate' ? l.estimate.amount : null])).toEqual([['b', 2400], ['a', 2100]]);
-        expect(machineEstimates([log([line()], { date: '2026-10-31' })], [tractor], rows)).toEqual([]);
-    });
-
-    it('a deleted or disputed record is left out; the record is never changed (P7)', () => {
-        const deleted = log([line()], { deletion: { deletedAtISO: 'x', deletedByOperatorId: 'y', reason: 'z' } });
-        const disputed = log([line()], { verification: { status: LogVerificationStatus.DISPUTED, required: true } });
-        expect(machineEstimates([deleted, disputed], [tractor], [rate()])).toEqual([]);
-        const kept = log([line()]);
-        const before = JSON.stringify(kept);
-        machineEstimates([kept], [tractor], [rate()]);
-        expect(JSON.stringify(kept)).toBe(before);
-    });
-
-    it('the total adds only the amounts; a line with no amount adds nothing', () => {
-        const rows = [rate(), rate({ rateLineId: BLOWER, basis: 'PerAcre', amount: 900 })];
-        const lines = machineEstimates([log([line(), line({ id: 'm2', type: 'sprayer', implement: 'ब्लोअर' })])], [tractor, blower], rows);
-        expect(lines).toHaveLength(2);
-        expect(estimatedTotal(lines)).toBe(2400);
-        expect(estimatedTotal(lines.filter(l => l.estimate.kind === 'noQuantity'))).toBeNull();
+    it('the set not received yet (or none at all): every id answers nothing', () => {
+        expect(machineOwnershipLookup(estimateMachinesOf(setup(false)))('tr-own')).toBeUndefined();
+        expect(machineOwnershipLookup(estimateMachinesOf(null))('tr-own')).toBeUndefined();
     });
 });

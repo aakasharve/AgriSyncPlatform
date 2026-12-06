@@ -21,7 +21,7 @@
 import type { DailyLog } from '../../features/logs/logs.types';
 import type { CropProfile } from '../../types';
 import type { FeedEntry } from '../../features/logs/components/TodayActivityFeed';
-import { PART_LABEL_EN, blockersOf, partEntriesOf, partMeta, type PartEntry } from '../../features/logs/components/voiceResult/resultModel';
+import { PART_LABEL_EN, blockersOf, partEntriesOf, partMeta, type ConfirmedLineStates, type PartEntry } from '../../features/logs/components/voiceResult/resultModel';
 import { resultStr } from '../../features/logs/components/voiceResult/resultStrings';
 import { formatFarmerLogTime, getVerificationPresentation, isCheckedByAnotherPerson } from './helpers';
 import { cropNameIn } from '../../shared/names/namesIn';
@@ -41,6 +41,8 @@ export interface FeedDeps {
     ownName?: string;
     /** spec I18 — the language of the card's words (default Marathi). */
     language?: string;
+    /** S5 review B001: where each confirmed rate-list line stands (the sync queue); absent = the neutral label, never "पक्का". */
+    confirms?: ConfirmedLineStates;
 }
 
 /**
@@ -48,8 +50,8 @@ export interface FeedDeps {
  * Only what the server could VERIFY in his words may headline a card: an item it could not find there is shown
  * flagged inside the glance, never as the card's fact.
  */
-export function workDoneOf(log: DailyLog, language: string | null | undefined = 'mr'): string {
-    return headlineOf(partEntriesOf(log, language), blockersOf(log, language).length > 0, language);
+export function workDoneOf(log: DailyLog, language: string | null | undefined = 'mr', confirms?: ConfirmedLineStates): string {
+    return headlineOf(partEntriesOf(log, language, false, confirms), blockersOf(log, language).length > 0, language);
 }
 
 /**
@@ -83,7 +85,7 @@ export function buildFeedEntries(logs: readonly DailyLog[], deps: FeedDeps): Fee
             logId: log.id,
             log,
             byYou,
-            workDone: workDoneOf(log, deps.language),
+            workDone: workDoneOf(log, deps.language, deps.confirms),
             plotName: contextDetails.plotName,
             cropName: cropNameIn(contextDetails.cropName, deps.language),
             cropColor,

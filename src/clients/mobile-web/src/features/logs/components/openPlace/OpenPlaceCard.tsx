@@ -9,7 +9,7 @@
  * record is already saved. Without a way to answer (no handler) it states that the plot is not decided and asks nothing.
  * Built in the app's amber note style, as an addition above the result screens; it changes none of them.
  */
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import type { CropProfile, DailyLog, LogScope } from '../../../../types';
 import { openPlaceQuestionOf } from '../../../../domain/logs/openPlace';
@@ -17,6 +17,7 @@ import { PlacePickerSheet } from '../../../context/components/PlacePickerSheet';
 import { checkSaveWords } from '../checkSave/checkSaveWords';
 import { entryText, partNameIn, withoutQuotes } from '../voiceResult/partNames';
 import { partEntriesOf } from '../voiceResult/resultModel';
+import { useConfirmedLineStates } from '../../../finance/estimates/confirmState';
 import { openPlaceWords } from './openPlaceWords';
 
 const SANS_MR = "'Noto Sans Devanagari', sans-serif";
@@ -41,7 +42,10 @@ export const OpenPlaceCard: React.FC<OpenPlaceCardProps> = ({ log, crops, langua
     const W = openPlaceWords(language);
     const sans = en ? SANS_EN : SANS_MR;
     const question = openPlaceQuestionOf(log);
-    const lines = withoutQuotes(partEntriesOf(log, language, true))
+    // S5 review B001: a confirmed rate-list line reads "पक्का" only once the server holds it.
+    const oneLog = useMemo(() => [log], [log]);
+    const confirms = useConfirmedLineStates(oneLog);
+    const lines = withoutQuotes(partEntriesOf(log, language, true, confirms))
         .map(e => ({ id: e.id, part: partNameIn(e.part, language), text: entryText(e, language, true) }));
     const suggestedIds = question.suggestedPlotName
         ? crops.flatMap(c => c.plots).filter(p => same(p.name) === same(question.suggestedPlotName as string)).map(p => p.id)

@@ -27,6 +27,7 @@ import { PartIcon } from '../voiceResult/HisWords';
 import { partNameIn } from '../voiceResult/partNames';
 import { partMeta, type BlockerEntry } from '../voiceResult/resultModel';
 import { correctionWords } from './correctionWords';
+import { estimateWords } from '../../../finance/estimates/estimateWords';
 import type { TapRow } from './tapEdit';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -40,7 +41,7 @@ export interface CorrectionScreenProps {
     dayLabel: string;
     confirmed: boolean;
     /** What he said (or typed) for it, once he has; with what it changed. */
-    spoken?: { transcript: string; typed: boolean; nothing: boolean; labourNotChanged?: boolean };
+    spoken?: { transcript: string; typed: boolean; nothing: boolean; labourNotChanged?: boolean; confirmKept?: boolean };
     /** Every part as it would be saved, against the entry as it is (tapEdit.tapRows). */
     rows: readonly TapRow[];
     /** Stoppages his words changed. */
@@ -195,6 +196,7 @@ export const CorrectionScreen: React.FC<CorrectionScreenProps> = (p) => {
                                         {p.spoken.typed && <TypedTag testId="corr-said-typed" />}
                                         {p.spoken.transcript && <span>“{p.spoken.transcript}”</span>}
                                     </div>
+                                    {p.spoken.confirmKept && <p className="m-0 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[15px] font-bold text-amber-900" data-testid="corr-confirm-kept">{estimateWords(language).confirmKeptInCorrection}</p>}
                                     {p.spoken.labourNotChanged && <p className="m-0 rounded-2xl border border-stone-300 bg-white p-3 text-[15px] font-bold text-stone-800" data-testid="corr-labour-hajeri">{words.labourInHajeri}</p>}
                                     {p.spoken.nothing && !p.spoken.labourNotChanged && <p className="m-0 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[15px] font-bold text-amber-900" data-testid="corr-nothing">{words.nothingChanged}</p>}
                                 </>

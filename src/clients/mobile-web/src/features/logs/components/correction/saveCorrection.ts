@@ -39,10 +39,13 @@ const followRemindersInStore = (saved: DailyLog): void => {
 /** What the save did: saved, or not — and when not, whether the labour numbers were part of it (they need the internet). */
 export type SaveOutcome = { ok: true } | { ok: false; reason: 'labour' | 'other' };
 
-export async function saveSpokenCorrection(deps: SaveCorrectionDeps, log: DailyLog, updates: Partial<DailyLog>): Promise<SaveOutcome> {
+/** `reason` - what the new version is recorded as (S5: a rate-list estimate confirmed); default: a spoken correction. */
+export async function saveSpokenCorrection(
+    deps: SaveCorrectionDeps, log: DailyLog, updates: Partial<DailyLog>, reason: string = SPOKEN_CORRECTION_REASON,
+): Promise<SaveOutcome> {
     // The labour route posts first and needs the network; a throw anywhere means nothing was written on this phone.
     const failed: SaveOutcome = { ok: false, reason: updates.labour ? 'labour' : 'other' };
-    const result = await deps.updateLog(log.id, updates, deps.profile, SPOKEN_CORRECTION_REASON).catch(() => null);
+    const result = await deps.updateLog(log.id, updates, deps.profile, reason).catch(() => null);
     if (!result || !result.success || !result.log) return failed;
     const saved = result.log;
     deps.setHistory(prev => [saved, ...prev.filter(l => l.id !== log.id)]);

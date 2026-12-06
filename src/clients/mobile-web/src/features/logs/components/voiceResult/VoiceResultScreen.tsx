@@ -56,6 +56,7 @@ import { resultDayStr, useResultStr, type ResultStr } from './resultStrings';
 import { scrollBelowHeader } from './scrollBelowHeader';
 import type { LogSyncState } from './useRecordingTrust';
 import MoneyWordsWithheldCard from '../originalVoice/MoneyWordsWithheldCard';
+import RateEstimateBlock from './RateEstimateBlock';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 
@@ -293,6 +294,9 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                         </div>
                     )}
                 </div>
+
+                {/* S5 (D-206): the rate-list estimate of this recording's machine lines, under its parts (खर्च among them); apart from every total. */}
+                <div className="mt-3 empty:hidden"><RateEstimateBlock farmId={p.farmId} logs={day.current.map(r => r.log)} /></div>
 
                 {p.questionPanel && <div className="mt-3">{p.questionPanel}</div>}
 
