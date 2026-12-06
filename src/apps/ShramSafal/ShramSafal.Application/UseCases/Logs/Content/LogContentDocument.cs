@@ -67,7 +67,11 @@ public static class LogContentDocument
     /// <item><c>wageSourceText</c>, <c>alsoSaid</c>, <c>typeSaid</c> — his phrase for a per-person wage, a value the AI edge
     /// kept beside the key that won, and the machine word as first written (audit 29 Nov, lane L1);</item>
     /// <item><c>placeWords</c>, <c>assigneeWords</c> — the words he said for where a planned work is
-    /// and who is to do it (a person's name).</item>
+    /// and who is to do it (a person's name);</item>
+    /// <item><c>placeSaid</c> — the crop, plot or "all" words he said for where a line happened
+    /// (<c>PlaceSaidClassifier</c>). The server's READING beside it (<c>placeKind</c>, <c>targetPlotName</c>,
+    /// <c>placeAnchor</c>, <c>placeAnswered</c>) is not his words and stays: a record without the words still
+    /// reads "not decided" exactly as before (<c>OpenPlace</c>).</item>
     /// </list>
     /// <para><b>Values, not words, and kept:</b> titles, product names, units, amounts, reasons
     /// (the disturbance and issue reason follow D-FREETEXT-PRESERVE-2026-06-29), vendor and
@@ -98,6 +102,9 @@ public static class LogContentDocument
         // spoken ID-number mask cover them like every other key here.
         "placeWords",
         "assigneeWords",
+        // register G72 - the words he said for WHERE a line happened. The reading of them (placeKind, targetPlotName,
+        // placeAnchor, placeAnswered) is a value and is not listed.
+        "placeSaid",
     };
 
     /// <summary>

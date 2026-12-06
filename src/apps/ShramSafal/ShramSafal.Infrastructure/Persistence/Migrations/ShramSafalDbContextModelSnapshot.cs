@@ -1127,6 +1127,9 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EntityType", "EntityId");
 
+                    b.HasIndex("FarmId", "Action")
+                        .HasDatabaseName("ix_audit_events_farm_id_action");
+
                     b.HasIndex("FarmId", "OccurredAtUtc");
 
                     b.ToTable("audit_events", "ssf");
@@ -2757,6 +2760,12 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AskPacketPhotoEveryTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("ask_packet_photo_every_time");
 
                     b.Property<double?>("CanonicalCentreLat")
                         .HasPrecision(10, 7)
@@ -9239,6 +9248,14 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ReportedByUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("reported_by_user_id");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at_utc");
+
+                    b.Property<Guid?>("SentByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sent_by_user_id");
 
                     b.Property<string>("StageName")
                         .IsRequired()

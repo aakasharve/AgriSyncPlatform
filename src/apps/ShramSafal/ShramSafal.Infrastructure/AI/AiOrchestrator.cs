@@ -29,7 +29,9 @@ internal sealed class AiOrchestrator(
     // 28 Nov 2026 (founder's sorting-model decision) — who sorts the transcript and who sorts it if that one fails
     // (Ai:Structurer). Optional and last, so a caller that does not name it (every test written before this) keeps the
     // old behaviour: the database row decides and there is no text-only backup.
-    IOptions<VoiceStructurerOptions>? structurerOptions = null) : IAiOrchestrator
+    IOptions<VoiceStructurerOptions>? structurerOptions = null,
+    // spec: plr-d10 (register G31 / G67) — whether "text" may be WRITTEN (Provenance:WriteTypedTextSource). Absent or off: not.
+    IOptions<ProvenanceWriteOptions>? provenanceWrites = null) : IAiOrchestrator
 {
     private const int MinProviderAttempts = 1;
     private const int MaxProviderAttempts = 5;
@@ -157,8 +159,16 @@ internal sealed class AiOrchestrator(
         // already the primary forensic identifier per DATA_PRINCIPLE_SPINE
         // Phase 01.  The AiPromptTemplateRegistry.CurrentVoicePromptContentHash
         // value is available here as promptContentHash.
+        //
+        // spec: plr-d10 (test app register G31 / G67; doctrine P8) — a parse of words he TYPED says so on the job itself (and
+        // on its attempts, which copy it): it came as text and no recording's length came with it. A spoken note the phone
+        // sends again as text carries its length and stays voice. Written only where Provenance:WriteTypedTextSource is on
+        // (a server one version back cannot read it); off, exactly as before. Only speech or words reach this path.
+        var typedWordsOnly = provenanceWrites?.Value.WriteTypedTextSource == true
+            && mimeType.StartsWith("text/", StringComparison.OrdinalIgnoreCase)
+            && !(inputSpeechDurationMs > 0 || inputRawDurationMs > 0);
         var voiceProvenance = new Provenance(
-            source: Source.Voice,
+            source: typedWordsOnly ? Source.Text : Source.Voice,
             modelVersion: "unknown",
             promptVersion: "v1", // Y.md §7 Option C — stable label; hash lives in PromptContentHash.
             promptContentHash: promptContentHash,

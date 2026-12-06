@@ -222,6 +222,8 @@ public sealed class PushSyncBatchHandler(
     ShramSafal.Application.UseCases.Farms.SetOwnBillApproval.SetOwnBillApprovalHandler setOwnBillApprovalHandler,
     // spec: plr-d10 pilot lane PERM (founder 27 Nov follow-up 2) - the farm's money-private switch, the registrant's alone (farm.money_private.set).
     ShramSafal.Application.UseCases.Farms.SetMoneyPrivate.SetMoneyPrivateHandler setMoneyPrivateHandler,
+    // spec: plr-d10 test app register G15 (founder 19 Nov) - the farm's "ask for the product packet photo every time" switch, the owner's alone (farm.packet_photo_ask.set).
+    ShramSafal.Application.UseCases.Farms.SetAskPacketPhoto.SetAskPacketPhotoHandler setAskPacketPhotoHandler,
     // spec: farmer-experiments-fis-2026-11-30 (Task S4) - शेतीतील प्रयोग: the nine experiment.* doors, and the store that finds an experiment's farm.
     FisCases.CreateExperimentHandler createExperimentHandler,
     FisCases.SaveExperimentAnswerHandler saveExperimentAnswerHandler,
@@ -1345,6 +1347,9 @@ public sealed class PushSyncBatchHandler(
             // spec: plr-d10 pilot lane PERM (founder 27 Nov follow-up 2) - the farm's money-private switch.
             case "farm.money_private.set":
                 return await HandleFarmMoneyPrivateSetAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            // spec: plr-d10 test app register G15 - the farm's packet-photo ask.
+            case "farm.packet_photo_ask.set":
+                return await HandleFarmPacketPhotoAskSetAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
             // spec: farmer-experiments-fis-2026-11-30 (Task S4) - शेतीतील प्रयोग. NEW names for EVERY farm; each change carries its own id (FIS_REQUEST_ID_KEY).
             case "experiment.create":
                 return await HandleExperimentCreateAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
@@ -4026,6 +4031,38 @@ public sealed class PushSyncBatchHandler(
         var result = await setMoneyPrivateHandler.HandleAsync(
             new ShramSafal.Application.UseCases.Farms.SetMoneyPrivate.SetMoneyPrivateCommand(
                 request.FarmId, request.IsPrivate, FarmSetupCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
+            ct);
+        return ToOutcome(result);
+    }
+
+    // ── spec: plr-d10 test app register G15 (founder 19 Nov) — the farm's "ask for the product packet photo every time" switch. A NEW name.
+    // Only the farm's primary account holder may turn it (the handler's rule); a farm the sender is no Active member of is refused here with no farm GUC
+    // ever set. One line: allowlist-parity.test.ts parses it.
+    private async Task<MutationExecutionOutcome> HandleFarmPacketPhotoAskSetAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "farmId", "ask"))
+        {
+            return MutationExecutionOutcome.Failure("ShramSafal.SyncInvalidPayload", "farm.packet_photo_ask.set payload contains unsupported fields.");
+        }
+
+        // `ask` must be a real true or false: a missing or null value is never read as "off".
+        if (!PayloadHasAll(payload, "farmId", "ask")
+            || PayloadValue(payload, "ask") is not { ValueKind: JsonValueKind.True or JsonValueKind.False }
+            || !TryDeserializeSchedulePayload<FarmPacketPhotoAskSetPayload>(payload, out var request) || request is null || request.FarmId == Guid.Empty)
+        {
+            return MutationExecutionOutcome.Failure("ShramSafal.SyncInvalidPayload", "Invalid payload for farm.packet_photo_ask.set.");
+        }
+
+        var (isMember, _) = await EstablishFarmScopeForDerivationAsync(request.FarmId, actorUserId, ct);
+        if (!isMember)
+        {
+            return MutationExecutionOutcome.Failure(Domain.Common.ShramSafalErrors.Forbidden.Code, "User is not a member of the target farm.");
+        }
+
+        var result = await setAskPacketPhotoHandler.HandleAsync(
+            new ShramSafal.Application.UseCases.Farms.SetAskPacketPhoto.SetAskPacketPhotoCommand(
+                request.FarmId, request.Ask, FarmSetupCallerOf(deviceId, clientRequestId, actorUserId, appVersion)),
             ct);
         return ToOutcome(result);
     }

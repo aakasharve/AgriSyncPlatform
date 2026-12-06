@@ -28,7 +28,12 @@ public sealed class ExperimentMigrationRealPostgresTests(ITestOutputHelper outpu
     // SELECT/INSERT/DELETE for the app role) and three nullable columns on ssf.schedule_subscriptions (adoption_decided_at_utc, state_decided_at_utc,
     // day_zero_is_statement), no back-fill; nothing of the experiments. Down() refuses while any row of the new table exists, and while any followed schedule keeps a
     // decision time or has day_zero_is_statement false (this proof makes neither); otherwise it drops the three columns and the table.
-    private static readonly string[] ReviewedLaterMigrations = ["20261204225411_AddDailyLogPlotEntries"];
+    // 20261206005239_AddAuditEventsFarmActionIndex (plr-d10 register G69): one index on ssf.audit_events (farm_id, action); no row, policy or grant. Down() drops it.
+    // 20261206010521_AddTestSampleSent (plr-d10 register G21): two nullable columns on ssf.test_instances (sent_by_user_id, sent_at_utc), no back-fill; nothing of
+    // the experiments. Down() refuses while any test keeps a recorded "sample sent" (this proof makes none) and otherwise drops the two columns.
+    // 20261206011602_AddFarmPacketPhotoAskSwitch (plr-d10 register G15): one boolean column on ssf.farms (default false); nothing of the experiments. Down()
+    // refuses while any farm has it on (this proof turns none on) and otherwise drops the column.
+    private static readonly string[] ReviewedLaterMigrations = ["20261204225411_AddDailyLogPlotEntries", "20261206005239_AddAuditEventsFarmActionIndex", "20261206010521_AddTestSampleSent", "20261206011602_AddFarmPacketPhotoAskSwitch"];
     private const string AppRole = TestRoleCredentials.AppRoleUser;
 
     private static readonly string[] AppendOnly =

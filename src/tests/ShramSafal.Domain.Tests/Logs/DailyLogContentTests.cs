@@ -47,6 +47,8 @@ public sealed class DailyLogContentTests
         // a spoken plan: the words he said for WHERE and for WHO (a person's name).
         "placeWords",
         "assigneeWords",
+        // register G72: the words he said for WHERE a line happened.
+        "placeSaid",
     ];
 
     private static DailyLog FarmLog() => DailyLog.CreateForFarm(
@@ -210,6 +212,8 @@ public sealed class DailyLogContentTests
             {"schema":1,"fullTranscript":"आज फवारणी केली","capturedAtUtc":"2026-10-30T05:00:00Z",
              "inputs":[{"id":"p1","productName":"इथरेल","quantity":250,"unit":"मिली","sourceText":"इथरेल अडीचशे मिली","notes":"माझी टीप",
                         "systemInterpretation":"इथरेल फवारणी","provenanceVerified":true,
+                        "placeSaid":"वरच्या रानात","placeKind":"otherPlace","targetPlotName":"वरची बाग",
+                        "placeAnchor":["f1f10000-0000-4000-8000-0000000000a1"],
                         "numbers":{"dose":{"certainty":"approximate","quantity":250,"spokenText":"अंदाजे अडीचशे"}},
                         "mix":[{"id":"m1","productName":"इथरेल","numbers":{"dose":{"certainty":"reported","spokenText":"अडीचशे"}}}],
                         "issue":{"issueType":"PEST","reason":"अळी","note":"खालच्या पानांवर","severity":"HIGH","sourceText":"अळी दिसली"}}],
@@ -248,6 +252,10 @@ public sealed class DailyLogContentTests
         input.GetProperty("numbers").GetProperty("dose").GetProperty("quantity").GetInt32().Should().Be(250);
         input.GetProperty("issue").GetProperty("reason").GetString().Should().Be("अळी", "the issue's reason is its value");
         input.GetProperty("issue").GetProperty("severity").GetString().Should().Be("HIGH");
+        // register G72: the READING of a place is a value and stays; only the words he said for it go.
+        input.GetProperty("placeKind").GetString().Should().Be("otherPlace");
+        input.GetProperty("targetPlotName").GetString().Should().Be("वरची बाग");
+        input.GetProperty("placeAnchor")[0].GetString().Should().Be("f1f10000-0000-4000-8000-0000000000a1");
         doc.RootElement.GetProperty("observations")[0].GetProperty("textRaw").GetString().Should().Be("पानावर डाग",
             "observation text follows the existing D-FREETEXT-PRESERVE disposition");
         doc.RootElement.GetProperty("plannedTasks")[0].GetProperty("dueDate").GetString().Should().Be("2026-10-31");

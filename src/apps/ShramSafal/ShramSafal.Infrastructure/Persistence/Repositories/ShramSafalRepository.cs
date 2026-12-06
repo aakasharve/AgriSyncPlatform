@@ -1724,6 +1724,18 @@ internal sealed partial class ShramSafalRepository(
                 .Where(a => a.FarmId == farmId && actions.Contains(a.Action))
                 .ToListAsync(ct);
 
+    // spec: plr-d10 register G69 — narrowed in SQL: only this farm's rows of this action that name the id leave the database
+    // (the farm and the action are found by ix_audit_events_farm_id_action).
+    public async Task<IReadOnlyList<AuditEvent>> GetAuditEventsForFarmByActionNamingAsync(
+        Guid farmId, string action, Guid mentioned, CancellationToken ct = default)
+    {
+        var named = mentioned.ToString("D");
+        return await db.AuditEvents
+            .AsNoTracking()
+            .Where(a => a.FarmId == farmId && a.Action == action && a.Payload.Contains(named))
+            .ToListAsync(ct);
+    }
+
     // spec: plr-d10 register G37 — narrowed in SQL: only this farm's money corrections that named another entry.
     public async Task<IReadOnlyList<AuditEvent>> GetSamePurchaseMarkRowsAsync(Guid farmId, CancellationToken ct = default) =>
         await db.AuditEvents
@@ -4666,6 +4678,24 @@ internal sealed partial class ShramSafalRepository(
         var on = await db.Farms
             .AsNoTracking()
             .Where(f => typedIds.Contains(f.Id) && f.MoneyPrivateToHolder)
+            .Select(f => f.Id)
+            .ToListAsync(ct);
+        return on.Select(f => (Guid)f).ToHashSet();
+    }
+
+    // spec: plr-d10 (test app register G15) — see the port: one bounded read of the farms' switch, under the caller's scope.
+    public async Task<IReadOnlySet<Guid>> GetFarmsAskingPacketPhotoAsync(IReadOnlyCollection<Guid> farmIds, CancellationToken ct = default)
+    {
+        var ids = NormalizeFarmIds(farmIds);
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var typedIds = ids.Select(id => new FarmId(id)).ToList();
+        var on = await db.Farms
+            .AsNoTracking()
+            .Where(f => typedIds.Contains(f.Id) && f.AskPacketPhotoEveryTime)
             .Select(f => f.Id)
             .ToListAsync(ct);
         return on.Select(f => (Guid)f).ToHashSet();

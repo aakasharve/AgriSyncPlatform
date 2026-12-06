@@ -123,6 +123,27 @@ public sealed class Farm : Entity<FarmId>
         return true;
     }
 
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register G15; founder 19 Nov 2026: the product packet photo is not compulsory,
+    /// and the OWNER chooses whether it is asked for every time) - while on, the phone asks for the packet photo each time. It is only an ask: no
+    /// record is refused, held or changed for want of a photo, and no server rule reads it. <c>false</c> for every farm, old and new, until the
+    /// farm's primary account holder turns it on.
+    /// </summary>
+    public bool AskPacketPhotoEveryTime { get; private set; }
+
+    /// <summary>register G15 - sets the farm's packet-photo switch. Returns false, and changes nothing, when it already holds this value.</summary>
+    public bool SetAskPacketPhotoEveryTime(bool ask, DateTime utcNow)
+    {
+        if (AskPacketPhotoEveryTime == ask)
+        {
+            return false;
+        }
+
+        AskPacketPhotoEveryTime = ask;
+        ModifiedAtUtc = utcNow;
+        return true;
+    }
+
     public static Farm Create(FarmId id, string name, UserId ownerUserId, DateTime createdAtUtc)
     {
         if (string.IsNullOrWhiteSpace(name))

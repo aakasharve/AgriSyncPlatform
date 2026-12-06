@@ -83,6 +83,8 @@ internal sealed class AuditEventConfiguration : IEntityTypeConfiguration<AuditEv
         builder.HasIndex(x => x.ActorUserId);
         builder.HasIndex(x => x.OccurredAtUtc);
         builder.HasIndex(x => new { x.FarmId, x.OccurredAtUtc });
+        // spec: plr-d10 (register G69) — "this farm's rows of this action", asked at every money entry and at several screens.
+        builder.HasIndex(x => new { x.FarmId, x.Action }).HasDatabaseName("ix_audit_events_farm_id_action");
         builder.HasIndex(x => x.AppVersion).HasDatabaseName("ix_audit_events_app_version");
         builder.HasIndex(x => x.SourceAiJobId).HasDatabaseName("ix_audit_events_source_ai_job_id");
 

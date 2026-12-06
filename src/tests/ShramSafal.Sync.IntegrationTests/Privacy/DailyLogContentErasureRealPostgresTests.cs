@@ -72,12 +72,14 @@ public sealed class DailyLogContentErasureRealPostgresTests(Xunit.Abstractions.I
         // a spoken plan: the words he said for WHERE and for WHO (a person's name).
         "placeWords",
         "assigneeWords",
+        // register G72: the words he said for WHERE a line happened.
+        "placeSaid",
     ];
 
     private const string HisDocument = """
         {"schema":1,"fullTranscript":"आज इथरेल अडीचशे मिली फवारली, पानावर डाग दिसले, दुपारी पाऊस आला",
          "inputs":[{"id":"p1","productName":"इथरेल","quantity":250,"unit":"मिली","sourceText":"इथरेल अडीचशे मिली","notes":"माझी टीप",
-                    "systemInterpretation":"इथरेल फवारणी","provenanceVerified":true,
+                    "systemInterpretation":"इथरेल फवारणी","provenanceVerified":true,"placeSaid":"वरच्या रानात",
                     "numbers":{"dose":{"certainty":"reported","quantity":250,"spokenText":"अडीचशे मिली"}},
                     "issue":{"issueType":"PEST","reason":"अळी","note":"खालच्या पानांवर","severity":"HIGH"}}],
          "observations":[{"id":"o1","textRaw":"पानावर डाग","noteType":"issue","sourceText":"पानावर डाग दिसले",
@@ -241,6 +243,72 @@ public sealed class DailyLogContentErasureRealPostgresTests(Xunit.Abstractions.I
         notes.CommandText = "SELECT COUNT(*) FROM ssf.log_tasks WHERE daily_log_id = @id AND notes IS NOT NULL";
         notes.Parameters.AddWithValue("id", HisTaskOnlyLog);
         ((long)(await notes.ExecuteScalarAsync())!).Should().Be(0);
+    }
+
+    /// <summary>
+    /// register G72 - the COMPLETE erasure (the real worker, every step): his place words leave every version of a record whose
+    /// place is still waiting for an answer, the server's reading of it stays, and the record goes on reading "not decided".
+    /// Another speaker's place words stay.
+    /// </summary>
+    [Fact]
+    public async Task A_complete_erasure_takes_his_place_words_and_the_waiting_record_still_asks_which_plot()
+    {
+        var waiting = Guid.Parse("f1e00000-0000-4000-8000-000000000020");
+        var others = Guid.Parse("f1e00000-0000-4000-8000-000000000021");
+        var secondPlot = Guid.Parse("f1e00000-0000-4000-8000-000000000006");
+        var document = """
+            {"schema":1,"fullTranscript":"वरच्या रानात फवारणी केली",
+             "cropActivities":[{"id":"c1","title":"फवारणी","placeSaid":"वरच्या रानात","placeKind":"otherPlace",
+                                "targetPlotName":"वरची बाग","placeAnchor":["f1e00000-0000-4000-8000-000000000004","f1e00000-0000-4000-8000-000000000006"]}],
+             "labourPlace":{"placeKind":"unclear","placeAnchor":["f1e00000-0000-4000-8000-000000000004","f1e00000-0000-4000-8000-000000000006"]}}
+            """;
+        await using (var seed = new NpgsqlConnection(_superuserConn))
+        {
+            await seed.OpenAsync();
+            await ExecAsync(seed, """
+                INSERT INTO ssf.plots ("Id", farm_id, name, area_in_acres, created_at_utc, modified_at_utc)
+                VALUES (@second, @farm, 'Q', 1.0, NOW(), NOW());
+                INSERT INTO ssf.daily_logs ("Id", farm_id, plot_id, crop_cycle_id, plot_ids, scope, operator_user_id, log_date, created_at_utc, modified_at_utc, source, model_version, prompt_version, content_version)
+                VALUES (@waiting, @farm, NULL, NULL, ARRAY[@plot, @second], 'MultiPlot', @erased, CURRENT_DATE, @longAgo, @longAgo, 'Voice', 'unknown', 'unknown', 2),
+                       (@others, @farm, NULL, NULL, ARRAY[@plot, @second], 'MultiPlot', @other, CURRENT_DATE, @longAgo, @longAgo, 'Voice', 'unknown', 'unknown', 1);
+                INSERT INTO ssf.daily_log_contents ("Id", daily_log_id, farm_id, content_version, schema_version, document, origin, base_version, written_by_user_id, written_at_utc)
+                VALUES (gen_random_uuid(), @waiting, @farm, 1, 1, @doc::jsonb, 'create', NULL, @erased, NOW()),
+                       (gen_random_uuid(), @waiting, @farm, 2, 1, @doc::jsonb, 'revision', 1, @erased, NOW()),
+                       (gen_random_uuid(), @others, @farm, 1, 1, @doc::jsonb, 'create', NULL, @other, NOW());
+                """,
+                ("second", secondPlot), ("farm", FarmId), ("plot", PlotId), ("erased", ErasedUser), ("other", OtherUser),
+                ("waiting", waiting), ("others", others), ("longAgo", LongAgo), ("doc", document));
+        }
+
+        var startedAt = DateTime.UtcNow.AddSeconds(-5);
+        await RunOneErasurePassAsync();
+
+        await using var db = new NpgsqlConnection(_superuserConn);
+        await db.OpenAsync();
+        var record = ShramSafal.Domain.Logs.DailyLog.CreateForMultiPlot(
+            waiting, new AgriSync.SharedKernel.Contracts.Ids.FarmId(FarmId), [PlotId, secondPlot],
+            new AgriSync.SharedKernel.Contracts.Ids.UserId(OtherUser), new DateOnly(2026, 12, 6), null, null, LongAgo);
+        foreach (var version in new[] { 1, 2 })
+        {
+            var (stored, erasedAt, _) = await ReadRowAsync(db, waiting, version);
+            output.WriteLine($"[EVIDENCE] the waiting record v{version} after the complete erasure: {stored}");
+            stored.Should().NotContain("\"placeSaid\"").And.NotContain("वरच्या रानात");
+            using var doc = JsonDocument.Parse(stored);
+            var line = doc.RootElement.GetProperty("cropActivities")[0];
+            line.GetProperty("title").GetString().Should().Be("फवारणी");
+            line.GetProperty("placeKind").GetString().Should().Be("otherPlace");
+            line.GetProperty("targetPlotName").GetString().Should().Be("वरची बाग");
+            line.GetProperty("placeAnchor").GetArrayLength().Should().Be(2);
+            doc.RootElement.GetProperty("labourPlace").GetProperty("placeKind").GetString().Should().Be("unclear");
+            ShramSafal.Domain.Logs.OpenPlace.IsOpen(record, stored).Should().BeTrue("erasing his words answers nothing");
+            erasedAt.Should().NotBeNull();
+        }
+
+        var (theirs, theirsErasedAt, _) = await ReadRowAsync(db, others, 1);
+        theirs.Should().Contain("वरच्या रानात", "another speaker's words are not his");
+        theirsErasedAt.Should().BeNull();
+        (await ModifiedAtAsync(db, waiting)).Should().BeOnOrAfter(startedAt, "every phone must re-pull it and drop the words");
+        (await ModifiedAtAsync(db, others)).Should().Be(LongAgo);
     }
 
     [Fact]

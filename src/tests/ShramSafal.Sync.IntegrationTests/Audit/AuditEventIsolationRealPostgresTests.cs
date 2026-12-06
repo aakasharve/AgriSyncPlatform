@@ -1511,6 +1511,18 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         // while any row of the new table exists, and while any followed schedule keeps a decision time or is marked as holding a copied day 0
         // (day_zero_is_statement false). Otherwise it drops the three columns and the table. Safe mid-proof: this proof makes neither.
         "20261204225411_AddDailyLogPlotEntries",
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register G69) - Up() and Down() read in full (by their author): Up() creates ONE index,
+        // ix_audit_events_farm_id_action on ssf.audit_events (farm_id, action). It writes no row and changes no policy, grant, owner, column or trigger.
+        // Down() drops that index only. Safe mid-proof.
+        "20261206005239_AddAuditEventsFarmActionIndex",
+        // spec: plr-d10 (register G21; founder D-20) - Up() and Down() read in full (by their author): Up() adds two nullable columns to
+        // ssf.test_instances (sent_by_user_id, sent_at_utc), no back-fill; it touches no audit object. Down() refuses while any test keeps a recorded
+        // "sample sent" (this proof makes none) and otherwise drops the two columns. Safe mid-proof.
+        "20261206010521_AddTestSampleSent",
+        // spec: plr-d10 (register G15) - Up() and Down() read in full (by their author): Up() adds ONE boolean column (default false) to ssf.farms,
+        // ask_packet_photo_every_time; it touches no audit object. Down() refuses while any farm has it on (this proof turns none on) and otherwise
+        // drops that column. Safe mid-proof.
+        "20261206011602_AddFarmPacketPhotoAskSwitch",
     ];
 
     /// <summary>

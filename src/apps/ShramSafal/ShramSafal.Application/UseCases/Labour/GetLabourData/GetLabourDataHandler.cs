@@ -425,7 +425,11 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
             var paid = paidByWorkerAllTime.GetValueOrDefault(workerId);
             const decimal advance = 0m; // Stage 4 (LabourAdvance) — not yet built.
 
-            var displayName = displayNameByUserId.GetValueOrDefault(workerId, $"Worker {personId[..8]}");
+            // spec: plr-d10 (test app register G67; P4) - a person with no name held is sent with NO name: the server puts
+            // neither an English stand-in nor a piece of his id where a name goes. The phone says so in his language.
+            var displayName = displayNameByUserId.GetValueOrDefault(workerId) is { } held && !string.IsNullOrWhiteSpace(held)
+                ? held
+                : string.Empty;
             var role = membership.Role == AppRole.Mukadam ? "mukadam" : "worker";
             // Task 9 — both ends read in the FARMER's timezone. Mixing a UTC
             // day-boundary into a figure a farmer reads as "days on my farm" is

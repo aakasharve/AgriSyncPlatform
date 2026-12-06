@@ -24,7 +24,7 @@ export const WORD_KEYS: ReadonlySet<string> = new Set([
     // G53: the phrase a per-person wage came from, a value the AI edge kept beside the key that won, the machine word
     // as first written.
     'wageSourceText', 'alsoSaid', 'typeSaid',
-    'placeWords', 'assigneeWords',
+    'placeSaid', 'placeWords', 'assigneeWords',
 ]);
 
 /** The parts of a log that carry what was said and stated (buckets, crews, the disturbance, the transcript). */

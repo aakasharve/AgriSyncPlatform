@@ -100,6 +100,8 @@ export { FarmsetupPlotWaterSetPayload } from './farmsetup_plot_water_set.zod';
 export { FarmOwnBillApprovalSetPayload } from './farm_own_bill_approval_set.zod';
 // pilot lane PERM (27 Nov): the farm's money-private switch, the registrant's alone, off by default.
 export { FarmMoneyPrivateSetPayload } from './farm_money_private_set.zod';
+// test app register G15 (6 Dec): the farm's "ask for the product packet photo every time" switch, the owner's alone, off by default.
+export { FarmPacketPhotoAskSetPayload } from './farm_packet_photo_ask_set.zod';
 // spec: farmer-experiments-fis-2026-11-30 (Task 0a): शेतीतील प्रयोग - the nine experiment.* mutations, each with its own request id (_fis.zod.ts).
 export { ExperimentCreatePayload } from './experiment_create.zod';
 export { ExperimentAnswerSavePayload } from './experiment_answer_save.zod';

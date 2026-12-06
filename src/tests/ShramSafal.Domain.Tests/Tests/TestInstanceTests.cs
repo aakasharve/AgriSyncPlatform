@@ -60,6 +60,136 @@ public sealed class TestInstanceTests
         instance.DomainEvents.OfType<TestInstanceCollectedEvent>().Should().HaveCount(1);
     }
 
+    // spec: plr-d10 (test app register G21; founder D-20) - "sample sent".
+
+    private static readonly DateTime TakenAt = new(2026, 5, 2, 7, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime SentAt = new(2026, 5, 3, 9, 30, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void TestInstance_MarkSampleSent_AfterTaken_KeepsWhoAndWhen_AndLeavesTheEarlierStep()
+    {
+        var instance = NewDueInstance();
+        var collector = UserId.New();
+        instance.MarkCollected(collector, AppRole.Worker, TakenAt);
+        var sender = UserId.New();
+
+        instance.MarkSampleSent(sender, SentAt);
+
+        instance.Status.Should().Be(TestInstanceStatus.Collected, "the step is inside Collected: an older phone still reads 'sample taken'");
+        instance.SentByUserId.Should().Be(sender);
+        instance.SentAtUtc.Should().Be(SentAt);
+        instance.ModifiedAtUtc.Should().Be(SentAt, "other phones pick the step up by this cursor");
+        instance.CollectedByUserId.Should().Be(collector);
+        instance.CollectedAtUtc.Should().Be(TakenAt);
+        instance.ReportedAtUtc.Should().BeNull();
+        var sent = instance.DomainEvents.OfType<TestInstanceSampleSentEvent>().Single();
+        sent.SentByUserId.Should().Be(sender);
+        sent.TestInstanceId.Should().Be(instance.Id);
+    }
+
+    [Fact]
+    public void TestInstance_MarkSampleSent_Twice_Throws_AndTheFirstWhoAndWhenStay()
+    {
+        var instance = NewDueInstance();
+        instance.MarkCollected(UserId.New(), AppRole.Worker, TakenAt);
+        var first = UserId.New();
+        instance.MarkSampleSent(first, SentAt);
+
+        FluentActions.Invoking(() => instance.MarkSampleSent(UserId.New(), SentAt.AddDays(1)))
+            .Should().Throw<InvalidOperationException>().WithMessage("*already has its sample recorded as sent*");
+
+        instance.SentByUserId.Should().Be(first);
+        instance.SentAtUtc.Should().Be(SentAt);
+        instance.ModifiedAtUtc.Should().Be(SentAt);
+    }
+
+    [Theory]
+    [InlineData(TestInstanceStatus.Due)]
+    [InlineData(TestInstanceStatus.Overdue)]
+    [InlineData(TestInstanceStatus.Reported)]
+    [InlineData(TestInstanceStatus.Waived)]
+    public void TestInstance_MarkSampleSent_OutsideCollected_Throws_AndRecordsNothing(TestInstanceStatus state)
+    {
+        var instance = InState(state);
+        var before = instance.ModifiedAtUtc;
+
+        FluentActions.Invoking(() => instance.MarkSampleSent(UserId.New(), SentAt))
+            .Should().Throw<InvalidOperationException>().WithMessage($"*must be Collected before its sample can be marked sent (was {state})*");
+
+        instance.Status.Should().Be(state);
+        instance.SentByUserId.Should().BeNull();
+        instance.SentAtUtc.Should().BeNull();
+        instance.ModifiedAtUtc.Should().Be(before);
+    }
+
+    [Fact]
+    public void TestInstance_RecordResult_WithoutTheSentStep_IsAccepted_AndNoSentStepIsMadeUp()
+    {
+        var instance = NewDueInstance();
+        instance.MarkCollected(UserId.New(), AppRole.Worker, TakenAt);
+
+        instance.RecordResult(UserId.New(), AppRole.PrimaryOwner, [new TestResult("pH", "6.5", "pH", null, null)], [Guid.NewGuid()], SentAt);
+
+        instance.Status.Should().Be(TestInstanceStatus.Reported);
+        instance.SentByUserId.Should().BeNull();
+        instance.SentAtUtc.Should().BeNull();
+    }
+
+    [Fact]
+    public void TestInstance_MarkCollected_FromOverdue_IsAccepted_AndThePlannedDayStays()
+    {
+        // The nightly sweep turns a late test Overdue and the phone offers "sample taken" on it.
+        var instance = NewDueInstance();
+        instance.MarkOverdue(TakenAt.AddDays(-1));
+        var collector = UserId.New();
+
+        instance.MarkCollected(collector, AppRole.Worker, TakenAt);
+
+        instance.Status.Should().Be(TestInstanceStatus.Collected);
+        instance.CollectedByUserId.Should().Be(collector);
+        instance.CollectedAtUtc.Should().Be(TakenAt);
+        instance.PlannedDueDate.Should().Be(new DateOnly(2026, 5, 1));
+    }
+
+    [Theory]
+    [InlineData(TestInstanceStatus.Collected)]
+    [InlineData(TestInstanceStatus.Reported)]
+    [InlineData(TestInstanceStatus.Waived)]
+    public void TestInstance_MarkCollected_FromALaterOrClosedState_StillThrows(TestInstanceStatus state)
+    {
+        var instance = InState(state);
+        var takenBy = instance.CollectedByUserId;
+
+        FluentActions.Invoking(() => instance.MarkCollected(UserId.New(), AppRole.Worker, SentAt))
+            .Should().Throw<InvalidOperationException>().WithMessage($"*must be in Due or Overdue to be collected (was {state})*");
+
+        instance.Status.Should().Be(state);
+        instance.CollectedByUserId.Should().Be(takenBy);
+    }
+
+    private static TestInstance InState(TestInstanceStatus state)
+    {
+        var instance = NewDueInstance();
+        switch (state)
+        {
+            case TestInstanceStatus.Overdue:
+                instance.MarkOverdue(TakenAt);
+                break;
+            case TestInstanceStatus.Collected:
+                instance.MarkCollected(UserId.New(), AppRole.Worker, TakenAt);
+                break;
+            case TestInstanceStatus.Reported:
+                instance.MarkCollected(UserId.New(), AppRole.Worker, TakenAt);
+                instance.RecordResult(UserId.New(), AppRole.Worker, [new TestResult("pH", "6.5", "pH", null, null)], [Guid.NewGuid()], TakenAt);
+                break;
+            case TestInstanceStatus.Waived:
+                instance.Waive(UserId.New(), AppRole.PrimaryOwner, "skip", TakenAt);
+                break;
+        }
+
+        return instance;
+    }
+
     [Fact]
     public void TestInstance_RecordResult_WithZeroAttachments_Throws_CEI_I5()
     {
