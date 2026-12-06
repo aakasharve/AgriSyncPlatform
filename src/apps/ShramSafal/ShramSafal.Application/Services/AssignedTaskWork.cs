@@ -253,8 +253,9 @@ public static class AssignedTaskWork
             return null;
         }
 
-        // The record is found by the id itself, from the opening rows: the entry may name a day the record has left.
-        var opening = (await repository.GetAuditEventsForFarmByActionsAsync(farmId, [OpenedAction], ct))
+        // The record is found by the id itself, from the opening rows: the entry may name a day the record has left. Asked of
+        // every money entry, so only the rows that name this id are read (register G69), never all the farm has ever opened.
+        var opening = (await repository.GetAuditEventsForFarmByActionNamingAsync(farmId, OpenedAction, moneyId, ct))
             .FirstOrDefault(a => a.FarmId == farmId && UnpaidLineMoneyIn(a.Payload).Contains(moneyId));
         if (opening is null)
         {

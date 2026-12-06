@@ -44,7 +44,9 @@ public sealed class AddCostEntryHandler(
     IEntitlementPolicy entitlementPolicy,
     IAnalyticsWriter analytics,
     IAiJobRepository aiJobRepository,
-    ILogger<AddCostEntryHandler>? logger = null)
+    ILogger<AddCostEntryHandler>? logger = null,
+    // spec: plr-d10 (register G31 / G67) - whether "text" may be WRITTEN (Provenance:WriteTypedTextSource). Absent or off: not.
+    Microsoft.Extensions.Options.IOptions<ProvenanceWriteOptions>? provenanceWrites = null)
     : IHandler<AddCostEntryCommand, AddCostEntryResultDto>
 {
     private const int DuplicateWindowMinutes = 120;
@@ -178,8 +180,17 @@ public sealed class AddCostEntryHandler(
                 return Result.Failure<AddCostEntryResultDto>(ShramSafalErrors.AiParsingFailed);
             }
 
+            // spec: plr-d10 (test app register G31 / G67; doctrine P8) - money read out of words he TYPED says so, by the same
+            // rule as the record made from that parse: the job is this farm's, it came as text with no recording's length, and
+            // no record made from it names a recording. Anything else stays voice, and so does everything while
+            // Provenance:WriteTypedTextSource is off (a server one version back cannot read "text").
+            var typedWordsOnly = provenanceWrites?.Value.WriteTypedTextSource == true
+                && sourceJob.FarmId == command.FarmId
+                && sourceJob.WasTypedWordsOnly()
+                && (await repository.GetDailyLogsBySourceAiJobAsync(farmId, sourceJobId, ct)).All(log => log.VoiceClipId is null);
+
             provenance = new Provenance(
-                source: Source.Voice,
+                source: typedWordsOnly ? Source.Text : Source.Voice,
                 modelVersion: sourceJob.Provenance.ModelVersion,
                 promptVersion: sourceJob.Provenance.PromptVersion,
                 promptContentHash: sourceJob.Provenance.PromptContentHash,

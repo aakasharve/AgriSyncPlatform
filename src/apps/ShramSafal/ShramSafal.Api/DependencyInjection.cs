@@ -76,6 +76,7 @@ using ShramSafal.Application.UseCases.Tests.GetTestQueueForCycle;
 using ShramSafal.Application.UseCases.Tests.MarkOverdueInstances;
 using ShramSafal.Application.UseCases.Tests.RecordTestCollected;
 using ShramSafal.Application.UseCases.Tests.RecordTestResult;
+using ShramSafal.Application.UseCases.Tests.RecordTestSampleSent;
 using ShramSafal.Application.UseCases.Tests.ScheduleTestDueDates;
 using ShramSafal.Application.UseCases.Tests.WaiveTestInstance;
 using ShramSafal.Application.UseCases.Compliance.EvaluateCompliance;
@@ -361,6 +362,8 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Farms.SetOwnBillApproval.SetOwnBillApprovalHandler>();
         // spec: plr-d10 pilot lane PERM (founder 27 Nov follow-up 2) - the farm's money-private switch (farm.money_private.set), the registrant's alone.
         services.AddScoped<ShramSafal.Application.UseCases.Farms.SetMoneyPrivate.SetMoneyPrivateHandler>();
+        // spec: plr-d10 (test app register G15) - the farm's "ask for the product packet photo every time" switch.
+        services.AddScoped<ShramSafal.Application.UseCases.Farms.SetAskPacketPhoto.SetAskPacketPhotoHandler>();
         // spec: farmer-experiments-fis-2026-11-30 (Task S3) - शेतीतील प्रयोग: the nine experiment.* doors (the store and the reading guard come from
         // Infrastructure/Experiments/FisRegistrations; until the guard is registered a reading keeps no measurement: fail closed).
         services.AddScoped<ShramSafal.Application.UseCases.Experiments.CreateExperimentHandler>();
@@ -951,6 +954,8 @@ public static class DependencyInjection
         services.AddScoped<CreateTestProtocolHandler>();
         services.AddScoped<ScheduleTestDueDatesHandler>();
         services.AddScoped<RecordTestCollectedHandler>();
+        // spec: plr-d10 (test app register G21; founder D-20) - "sample sent".
+        services.AddScoped<RecordTestSampleSentHandler>();
         services.AddScoped<RecordTestResultHandler>();
         services.AddScoped<WaiveTestInstanceHandler>();
         services.AddScoped<GetTestQueueForCycleHandler>();

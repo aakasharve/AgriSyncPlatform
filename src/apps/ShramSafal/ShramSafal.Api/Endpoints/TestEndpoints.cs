@@ -10,6 +10,7 @@ using ShramSafal.Application.UseCases.Tests.GetMissingTestsForFarm;
 using ShramSafal.Application.UseCases.Tests.GetTestQueueForCycle;
 using ShramSafal.Application.UseCases.Tests.RecordTestCollected;
 using ShramSafal.Application.UseCases.Tests.RecordTestResult;
+using ShramSafal.Application.UseCases.Tests.RecordTestSampleSent;
 using ShramSafal.Application.UseCases.Tests.ScheduleTestDueDates;
 using ShramSafal.Application.UseCases.Tests.WaiveTestInstance;
 using ShramSafal.Domain.Tests;
@@ -207,6 +208,44 @@ public static class TestEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : ToErrorResult(result.Error);
         })
         .WithName("RecordTestCollected");
+
+        // --------------------------------------------------------- Instances: sample sent
+        // spec: plr-d10 (test app register G21; founder D-20) - no body: nothing about the day is taken from the caller.
+        group.MapPost("/test-instances/{id:guid}/send", async (
+            Guid id,
+            HttpContext httpContext,
+            ClaimsPrincipal user,
+            RecordTestSampleSentHandler handler,
+            ITestInstanceRepository instanceRepository,
+            ICallerUserTenantScope userScope,
+            ICallerFarmTenantScope farmScope,
+            CancellationToken ct) =>
+        {
+            if (!EndpointActorContext.TryGetUserId(user, out var actorUserId))
+            {
+                return Results.Unauthorized();
+            }
+
+            if (await OpenTestFarmAsync(id, actorUserId, instanceRepository, userScope, farmScope, ct) is { } refused)
+            {
+                return ToErrorResult(refused);
+            }
+
+            var (auditDeviceId, auditIpHash) = httpContext.AuditClaims();
+            var clientAppVersion = ResolveClientAppVersion(httpContext);
+
+            var command = new RecordTestSampleSentCommand(
+                TestInstanceId: id,
+                CallerUserId: new UserId(actorUserId),
+                CallerRole: EndpointActorContext.GetActorRoleEnum(user),
+                ClientAppVersion: clientAppVersion,
+                AuditDeviceId: auditDeviceId,
+                AuditIpHash: auditIpHash);
+
+            var result = await handler.HandleAsync(command, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : ToErrorResult(result.Error);
+        })
+        .WithName("RecordTestSampleSent");
 
         // ---------------------------------------------------------- Instances: report
         group.MapPost("/test-instances/{id:guid}/report", async (

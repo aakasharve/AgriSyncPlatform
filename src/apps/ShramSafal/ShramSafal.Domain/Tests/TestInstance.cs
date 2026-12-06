@@ -8,16 +8,16 @@ namespace ShramSafal.Domain.Tests;
 /// A scheduled occurrence of a <see cref="TestProtocol"/> on a specific
 /// crop cycle / plot / stage. See CEI §4.5.
 /// <para>
-/// State machine:
+/// State machine (who may do each is the caller's seat on the test's farm, checked by the application):
 /// <list type="bullet">
-/// <item><c>Due</c> → <c>Collected</c> via <see cref="MarkCollected"/>
-///   (LabOperator | SecondaryOwner | Mukadam).</item>
-/// <item><c>Collected</c> → <c>Reported</c> via <see cref="RecordResult"/>
-///   (LabOperator; requires ≥1 attachment — CEI-I5).</item>
-/// <item><c>Due</c> → <c>Overdue</c> via <see cref="MarkOverdue"/>
-///   (background job, no human actor).</item>
-/// <item><c>Due</c> → <c>Waived</c> via <see cref="Waive"/>
-///   (PrimaryOwner | Agronomist; reason required).</item>
+/// <item><c>Due</c> or <c>Overdue</c> → <c>Collected</c> via <see cref="MarkCollected"/> (a late sample can still be taken).</item>
+/// <item><c>Collected</c>, once: "sample sent" is recorded by <see cref="MarkSampleSent"/> (founder D-20). It is a step
+///   inside <c>Collected</c>, not a status of its own: a phone that does not know the step still reads "sample taken",
+///   which stays true.</item>
+/// <item><c>Collected</c> → <c>Reported</c> via <see cref="RecordResult"/> (requires ≥1 attachment — CEI-I5). The
+///   "sample sent" step is not required: a report that arrived without it recorded is still a report.</item>
+/// <item><c>Due</c> → <c>Overdue</c> via <see cref="MarkOverdue"/> (background job, no human actor).</item>
+/// <item><c>Due</c> or <c>Overdue</c> → <c>Waived</c> via <see cref="Waive"/> (reason required).</item>
 /// </list>
 /// </para>
 /// </summary>
@@ -89,6 +89,15 @@ public sealed class TestInstance : Entity<Guid>
 
     public UserId? CollectedByUserId { get; private set; }
     public DateTime? CollectedAtUtc { get; private set; }
+
+    /// <summary>
+    /// spec: plr-d10 (test app register G21; founder D-20) - who recorded "sample sent", and when he recorded it.
+    /// Empty on a test where nobody recorded the step, including every test older than the step and every test that
+    /// went from "taken" straight to its report. Never filled from another step's time.
+    /// </summary>
+    public UserId? SentByUserId { get; private set; }
+    public DateTime? SentAtUtc { get; private set; }
+
     public UserId? ReportedByUserId { get; private set; }
     public DateTime? ReportedAtUtc { get; private set; }
     public string? WaivedReason { get; private set; }
@@ -157,10 +166,12 @@ public sealed class TestInstance : Entity<Guid>
 
     public void MarkCollected(UserId collectorUserId, AppRole callerRole, DateTime occurredAtUtc)
     {
-        if (Status != TestInstanceStatus.Due)
+        // spec: plr-d10 (G21; D-20) - the nightly sweep turns a late test Overdue, and the phone offers "sample
+        // taken" on it. Refusing here left a late test with no way forward except being waived.
+        if (Status != TestInstanceStatus.Due && Status != TestInstanceStatus.Overdue)
         {
             throw new InvalidOperationException(
-                $"TestInstance {Id} must be in Due to be collected (was {Status}).");
+                $"TestInstance {Id} must be in Due or Overdue to be collected (was {Status}).");
         }
 
         Status = TestInstanceStatus.Collected;
@@ -173,6 +184,36 @@ public sealed class TestInstance : Entity<Guid>
             occurredAtUtc,
             Id,
             collectorUserId));
+    }
+
+    /// <summary>
+    /// spec: plr-d10 (G21; founder D-20) - "sample sent". Only after "sample taken" was recorded, only before the
+    /// report, and only once: the first who and when are kept. The time is when it is recorded here; no earlier day
+    /// is supplied or worked out.
+    /// </summary>
+    public void MarkSampleSent(UserId senderUserId, DateTime occurredAtUtc)
+    {
+        if (Status != TestInstanceStatus.Collected)
+        {
+            throw new InvalidOperationException(
+                $"TestInstance {Id} must be Collected before its sample can be marked sent (was {Status}).");
+        }
+
+        if (SentAtUtc is not null)
+        {
+            throw new InvalidOperationException(
+                $"TestInstance {Id} already has its sample recorded as sent.");
+        }
+
+        SentByUserId = senderUserId;
+        SentAtUtc = occurredAtUtc;
+        ModifiedAtUtc = occurredAtUtc;
+
+        Raise(new TestInstanceSampleSentEvent(
+            Guid.NewGuid(),
+            occurredAtUtc,
+            Id,
+            senderUserId));
     }
 
     public void RecordResult(

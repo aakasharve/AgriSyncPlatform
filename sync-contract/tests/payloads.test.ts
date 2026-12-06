@@ -1495,3 +1495,24 @@ describe('pilot lane PERM - FarmMoneyPrivateSetPayload', () => {
         }
     });
 });
+
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register G15) - farm.packet_photo_ask.set: the owner's "ask for the product packet
+// photo every time" switch. A real true / false, never null read as off.
+describe('test app register G15 - FarmPacketPhotoAskSetPayload', () => {
+    const base = { farmId: VALID_GUID_A, ask: true };
+
+    it('accepts on and off', () => {
+        expect(payloads.FarmPacketPhotoAskSetPayload.safeParse(base).success).toBe(true);
+        expect(payloads.FarmPacketPhotoAskSetPayload.safeParse({ ...base, ask: false }).success).toBe(true);
+    });
+
+    it('refuses a missing key, an extra key, a bad farm id and ask null or a stand-in', () => {
+        expect(payloads.FarmPacketPhotoAskSetPayload.safeParse({ farmId: VALID_GUID_A }).success).toBe(false);
+        expect(payloads.FarmPacketPhotoAskSetPayload.safeParse({ ask: true }).success).toBe(false);
+        expect(payloads.FarmPacketPhotoAskSetPayload.safeParse({ ...base, required: true }).success).toBe(false);
+        expect(payloads.FarmPacketPhotoAskSetPayload.safeParse({ ...base, farmId: 'not-a-guid' }).success).toBe(false);
+        for (const ask of [null, 'true', 1, 0, undefined]) {
+            expect(payloads.FarmPacketPhotoAskSetPayload.safeParse({ ...base, ask }).success, String(ask)).toBe(false);
+        }
+    });
+});

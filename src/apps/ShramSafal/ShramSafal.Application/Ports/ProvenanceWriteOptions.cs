@@ -7,11 +7,11 @@ namespace ShramSafal.Application.Ports;
 /// settings file. The source value <c>"text"</c> (<see cref="Domain.Common.Source.Text"/>) is new: a server one version
 /// back cannot READ a row that carries it, so writing it would close the way back. Reading it is always accepted.</para>
 /// <list type="bullet">
-/// <item>Off: a record sorted from typed words, the rows read out of it and its observations are written exactly as before
-/// (<c>"voice"</c>).</item>
-/// <item>On: such a record, the rows read out of it and its observations say they came from typed words.</item>
+/// <item>Off: the parse job of typed words and its attempts, a record sorted from them, the rows read out of it, its
+/// observations and money added from that parse are written exactly as before (<c>"voice"</c>).</item>
+/// <item>On: they say they came from typed words.</item>
 /// </list>
-/// <para>What the server notes about the parse job itself does not depend on this setting.</para>
+/// <para>The server's own note on the parse job that its input arrived as text does not depend on this setting.</para>
 /// </summary>
 public sealed class ProvenanceWriteOptions
 {

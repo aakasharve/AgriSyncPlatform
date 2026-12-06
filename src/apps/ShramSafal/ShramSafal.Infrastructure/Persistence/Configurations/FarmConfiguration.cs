@@ -105,6 +105,13 @@ internal sealed class FarmConfiguration : IEntityTypeConfiguration<Farm>
             .HasDefaultValue(false)
             .IsRequired();
 
+        // spec: plr-d10 (test app register G15; founder 19 Nov) - the farm's packet-photo switch: while on, the phone asks for the product packet
+        // photo every time. false for every farm, old and new, unless its primary account holder turned it on. Migration AddFarmPacketPhotoAskSwitch.
+        builder.Property(x => x.AskPacketPhotoEveryTime)
+            .HasColumnName("ask_packet_photo_every_time")
+            .HasDefaultValue(false)
+            .IsRequired();
+
         builder.HasIndex(x => x.ModifiedAtUtc);
         builder.HasIndex(x => x.OwnerAccountId)
             .HasDatabaseName("ix_farms_owner_account_id");

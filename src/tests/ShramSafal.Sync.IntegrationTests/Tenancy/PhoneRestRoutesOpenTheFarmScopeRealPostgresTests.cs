@@ -60,7 +60,7 @@ public sealed class PhoneRestRoutesOpenTheFarmScopeRealPostgresTests(ITestOutput
         await AssertAppRoleIsNotVacuousAsync();
         await SeedFarmBTestAsync();
 
-        foreach (var route in new[] { "collect", "report", "waive" })
+        foreach (var route in new[] { "collect", "send", "report", "waive" })
         {
             object body = route switch
             {

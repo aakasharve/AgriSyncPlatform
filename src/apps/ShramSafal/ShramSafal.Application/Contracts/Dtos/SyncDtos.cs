@@ -421,7 +421,12 @@ public sealed record FarmAccessScopeDto(
     // registrant (implied) and this reader would see a work record he makes, who sees हजेरी and who sees money, as seat labels only (no name, no id,
     // no count). Written ONLY for a phone that asks (seenBy=1): every other pull is byte-for-byte as before (P11). A not-readable entry carries none.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    SeenByDto? SeenBy = null)
+    SeenByDto? SeenBy = null,
+    // spec: plr-d10 (test app register G15; founder 19 Nov) - the FARM's "ask for the product packet photo every time": true while its owner has it
+    // on. Written ONLY when on: off (every farm's default) is no key at all, so an old phone's bytes are unchanged (P11). A not-readable entry carries
+    // none. It only makes the phone ask; no photo is ever required.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? AskPacketPhoto = null)
 {
     public const string Active = "Active";
     public const string Paused = "Paused";

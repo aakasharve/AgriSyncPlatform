@@ -82,6 +82,7 @@ public static class SyncMutationCatalog
     public const string FarmsetupPlotWaterSet = "farmsetup.plot_water.set";
     public const string FarmOwnBillApprovalSet = "farm.own_bill_approval.set";
     public const string FarmMoneyPrivateSet = "farm.money_private.set";
+    public const string FarmPacketPhotoAskSet = "farm.packet_photo_ask.set";
     public const string ExperimentCreate = "experiment.create";
     public const string ExperimentAnswerSave = "experiment.answer.save";
     public const string ExperimentConfirm = "experiment.confirm";
@@ -160,6 +161,7 @@ public static class SyncMutationCatalog
         new SyncMutationDescriptor(Name: "farmsetup.plot_water.set", OwnerAggregate: "PlotWaterSetup", SinceVersion: "1.0.18", PayloadSchema: "FarmsetupPlotWaterSet"),
         new SyncMutationDescriptor(Name: "farm.own_bill_approval.set", OwnerAggregate: "Farm", SinceVersion: "1.0.18", PayloadSchema: "FarmOwnBillApprovalSet"),
         new SyncMutationDescriptor(Name: "farm.money_private.set", OwnerAggregate: "Farm", SinceVersion: "1.0.18", PayloadSchema: "FarmMoneyPrivateSet"),
+        new SyncMutationDescriptor(Name: "farm.packet_photo_ask.set", OwnerAggregate: "Farm", SinceVersion: "1.0.18", PayloadSchema: "FarmPacketPhotoAskSet"),
         new SyncMutationDescriptor(Name: "experiment.create", OwnerAggregate: "Experiment", SinceVersion: "1.0.18", PayloadSchema: "ExperimentCreate"),
         new SyncMutationDescriptor(Name: "experiment.answer.save", OwnerAggregate: "Experiment", SinceVersion: "1.0.18", PayloadSchema: "ExperimentAnswerSave"),
         new SyncMutationDescriptor(Name: "experiment.confirm", OwnerAggregate: "Experiment", SinceVersion: "1.0.18", PayloadSchema: "ExperimentConfirm"),

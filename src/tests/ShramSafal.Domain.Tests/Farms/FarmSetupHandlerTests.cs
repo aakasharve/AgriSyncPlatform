@@ -10,6 +10,7 @@ using AgriSync.SharedKernel.Contracts.Roles;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Services;
 using ShramSafal.Application.UseCases.Farms.FarmSetup;
+using ShramSafal.Application.UseCases.Farms.SetAskPacketPhoto;
 using ShramSafal.Application.UseCases.Farms.SetOwnBillApproval;
 using ShramSafal.Domain.Audit;
 using ShramSafal.Domain.Common;
@@ -622,5 +623,61 @@ public sealed class FarmSetupHandlerTests
 
         var noFarm = await handler.HandleAsync(new SetOwnBillApprovalCommand(OtherFarmGuid, true, Caller()));
         Assert.Equal(ShramSafalErrors.FarmNotFound.Code, noFarm.Error.Code);
+    }
+
+    // ── register G15 (founder 19 Nov): ask for the product packet photo every time ────────────────────────
+
+    [Fact]
+    public async Task Only_the_primary_owner_turns_the_packet_photo_ask_with_who_and_when_and_the_same_value_again_writes_nothing()
+    {
+        var repo = new Repo();
+        var handler = new SetAskPacketPhotoHandler(repo, new Clock(Now));
+        Assert.False(repo.TheFarm!.AskPacketPhotoEveryTime);
+
+        repo.Access[DelegateId] = new FarmAccess(
+            AppRole.SecondaryOwner, MembershipStatus.Active, IsRegistrant: false, FarmPermissionDefaults.All);
+        foreach (var person in new[] { DelegateId, WorkerId, StrangerId })
+        {
+            var refused = await handler.HandleAsync(new SetAskPacketPhotoCommand(FarmGuid, true, Caller(person)));
+            Assert.Equal("ShramSafal.Forbidden", refused.Error.Code);
+            Assert.Equal(ForbiddenWords, refused.Error.Description);
+        }
+
+        Assert.False(repo.TheFarm.AskPacketPhotoEveryTime);
+        Assert.Equal(0, repo.Saves);
+
+        var off = await handler.HandleAsync(new SetAskPacketPhotoCommand(FarmGuid, false, Caller()));
+        Assert.True(off.IsSuccess);
+        Assert.Equal(0, repo.Saves);
+        Assert.Empty(repo.Audit);
+
+        var on = await handler.HandleAsync(new SetAskPacketPhotoCommand(FarmGuid, true, Caller()));
+        Assert.Equal(new AskPacketPhotoResult(FarmGuid, true), on.Value);
+        Assert.True(repo.TheFarm.AskPacketPhotoEveryTime);
+        Assert.Equal(Now, repo.TheFarm.ModifiedAtUtc);
+        Assert.Equal(1, repo.Saves);
+        var audit = Assert.Single(repo.Audit);
+        Assert.Equal("Farm", audit.EntityType);
+        Assert.Equal("AskPacketPhotoSwitchSet", audit.Action);
+        Assert.Equal(new UserId(OwnerId), audit.ActorUserId);
+        Assert.False(Payload(audit).GetProperty("old").GetBoolean());
+        Assert.True(Payload(audit).GetProperty("new").GetBoolean());
+
+        await handler.HandleAsync(new SetAskPacketPhotoCommand(FarmGuid, true, Caller()));
+        Assert.Equal(1, repo.Saves);
+        Assert.Single(repo.Audit);
+
+        var noFarm = await handler.HandleAsync(new SetAskPacketPhotoCommand(OtherFarmGuid, true, Caller()));
+        Assert.Equal(ShramSafalErrors.FarmNotFound.Code, noFarm.Error.Code);
+    }
+
+    [Fact]
+    public void The_pull_scope_says_nothing_of_the_packet_photo_ask_unless_it_is_on()
+    {
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var scope = new ShramSafal.Application.Contracts.Dtos.FarmAccessScopeDto(FarmGuid, false, true, true, true, true, true, true);
+
+        Assert.DoesNotContain("askPacketPhoto", JsonSerializer.Serialize(scope, web));
+        Assert.Contains("\"askPacketPhoto\":true", JsonSerializer.Serialize(scope with { AskPacketPhoto = true }, web));
     }
 }

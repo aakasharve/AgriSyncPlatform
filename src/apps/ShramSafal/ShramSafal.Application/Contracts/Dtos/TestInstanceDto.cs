@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ShramSafal.Domain.Tests;
 
 namespace ShramSafal.Application.Contracts.Dtos;
@@ -24,7 +25,13 @@ public sealed record TestInstanceDto(
     DateTime? ReportedAtUtc,
     int AttachmentCount,
     int ResultCount,
-    DateTime ModifiedAtUtc)
+    DateTime ModifiedAtUtc,
+    // spec: plr-d10 (test app register G21; founder D-20) - "sample sent". Both absent from the wire where nobody
+    // recorded the step, so such a test reads exactly as before. Status stays "Collected" after the step.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    Guid? SentByUserId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    DateTime? SentAtUtc = null)
 {
     public static TestInstanceDto FromDomain(TestInstance instance, string? protocolName = null) =>
         new(
@@ -44,5 +51,7 @@ public sealed record TestInstanceDto(
             ReportedAtUtc: instance.ReportedAtUtc,
             AttachmentCount: instance.AttachmentIds.Count,
             ResultCount: instance.Results.Count,
-            ModifiedAtUtc: instance.ModifiedAtUtc);
+            ModifiedAtUtc: instance.ModifiedAtUtc,
+            SentByUserId: instance.SentByUserId?.Value,
+            SentAtUtc: instance.SentAtUtc);
 }

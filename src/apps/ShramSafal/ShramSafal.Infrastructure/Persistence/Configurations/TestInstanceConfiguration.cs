@@ -93,6 +93,16 @@ internal sealed class TestInstanceConfiguration : IEntityTypeConfiguration<TestI
         builder.Property(x => x.CollectedAtUtc)
             .HasColumnName("collected_at_utc");
 
+        // spec: plr-d10 (test app register G21; founder D-20) - "sample sent": who and when, empty where not recorded.
+        builder.Property(x => x.SentByUserId)
+            .HasColumnName("sent_by_user_id")
+            .HasConversion(
+                v => v.HasValue ? (Guid?)v.Value.Value : null,
+                v => v.HasValue ? (UserId?)new UserId(v.Value) : null);
+
+        builder.Property(x => x.SentAtUtc)
+            .HasColumnName("sent_at_utc");
+
         builder.Property(x => x.ReportedByUserId)
             .HasColumnName("reported_by_user_id")
             .HasConversion(

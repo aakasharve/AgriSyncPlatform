@@ -70,6 +70,7 @@
     { "name": "farmsetup.plot_water.set",      "ownerAggregate": "PlotWaterSetup",  "sinceVersion": "1.0.18", "payloadSchema": "FarmsetupPlotWaterSet" },
     { "name": "farm.own_bill_approval.set",    "ownerAggregate": "Farm",            "sinceVersion": "1.0.18", "payloadSchema": "FarmOwnBillApprovalSet" },
     { "name": "farm.money_private.set",        "ownerAggregate": "Farm",            "sinceVersion": "1.0.18", "payloadSchema": "FarmMoneyPrivateSet" },
+    { "name": "farm.packet_photo_ask.set",     "ownerAggregate": "Farm",            "sinceVersion": "1.0.18", "payloadSchema": "FarmPacketPhotoAskSet" },
     { "name": "experiment.create",                "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentCreate" },
     { "name": "experiment.answer.save",           "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentAnswerSave" },
     { "name": "experiment.confirm",               "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentConfirm" },

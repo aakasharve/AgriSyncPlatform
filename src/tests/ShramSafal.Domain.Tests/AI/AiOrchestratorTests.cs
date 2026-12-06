@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ShramSafal.Application.Contracts.Dtos;
+using ShramSafal.Application.Ports;
 using ShramSafal.Application.Ports.External;
 using ShramSafal.Application.Storage;
 using ShramSafal.Domain.AI;
@@ -350,7 +351,8 @@ public sealed class AiOrchestratorTests
         return config;
     }
 
-    private static OrchestratorTestHarness CreateHarness(AiProviderConfig config, VoiceStructurerOptions? structurer = null)
+    private static OrchestratorTestHarness CreateHarness(
+        AiProviderConfig config, VoiceStructurerOptions? structurer = null, ProvenanceWriteOptions? provenance = null)
     {
         var repository = new InMemoryAiJobRepository(config);
         var sarvam = new FakeAiProvider(AiProviderType.Sarvam);
@@ -375,7 +377,8 @@ public sealed class AiOrchestratorTests
             blobStore,
             ssfRepository,
             NullLogger<AiOrchestrator>.Instance,
-            structurer is null ? null : Options.Create(structurer));
+            structurer is null ? null : Options.Create(structurer),
+            provenance is null ? null : Options.Create(provenance));
 
         return new OrchestratorTestHarness(
             orchestrator,
@@ -430,6 +433,40 @@ public sealed class AiOrchestratorTests
             inputSpeechDurationMs: null,
             inputRawDurationMs: pricedByLength ? 60_000 : null);
         Assert.Equal(expected, Assert.Single(job.Attempts).EstimatedCostUnits);
+    }
+
+    // spec: plr-d10 (test app register G31 / G67; doctrine P8) - the job of words he typed, and its attempts, say "text" only
+    // where Provenance:WriteTypedTextSource is on. A spoken note sent again as text (it carries its length) and a recording
+    // stay "voice"; off or absent is exactly as before.
+    [Theory]
+    [InlineData(true, "text/plain", null, "text")]
+    [InlineData(true, "text/plain", 60_000, "voice")]
+    [InlineData(true, "audio/webm", null, "voice")]
+    [InlineData(false, "text/plain", null, "voice")]
+    [InlineData(null, "text/plain", null, "voice")]
+    public async Task The_job_of_typed_words_says_typed_only_where_the_setting_is_on(
+        bool? setting, string mimeType, int? recordingMs, string expected)
+    {
+        var harness = CreateHarness(
+            CreateConfig(),
+            provenance: setting is { } on ? new ProvenanceWriteOptions { WriteTypedTextSource = on } : null);
+        harness.Gemini.EnqueueVoiceResult(SuccessVoiceResult(0.91m));
+        await using var payload = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("आज द्राक्षाला पाणी दिलं"));
+
+        var execution = await harness.Orchestrator.ParseVoiceWithFallbackAsync(
+            harness.UserId,
+            harness.FarmId,
+            payload,
+            mimeType,
+            "system-prompt",
+            $"orchestrator-source-{setting}-{recordingMs}-{mimeType}",
+            inputRawDurationMs: recordingMs,
+            ct: CancellationToken.None);
+
+        Assert.True(execution.Result.Success);
+        var job = (await harness.Repository.GetByIdAsync(execution.JobId))!;
+        Assert.Equal(expected, job.Provenance.Source);
+        Assert.Equal(expected, Assert.Single(job.Attempts).Provenance.Source);
     }
 
     /// <summary>

@@ -949,6 +949,9 @@ public sealed class PullSyncChangesHandler(
         // spec: plr-d10 pilot lane PERM - the farms of this pull whose registrant made their money private (FULL every pull, like the own-bill switch).
         var moneyPrivateFarms = await repository.GetFarmsWithMoneyPrivateAsync(window.FarmIds, ct);
 
+        // spec: plr-d10 register G15 - the farms of this pull whose owner asks for the product packet photo every time (FULL every pull, the same way).
+        var packetPhotoFarms = await repository.GetFarmsAskingPacketPhotoAsync(window.FarmIds, ct);
+
         // spec: plr-d10 register G66 - for a seat on chosen plots, the farm's plot names: a place name a record states reaches him only
         // when it is the name of a plot he receives. Read only for farms where a record he is sent says anything about a place.
         var seatPlotNames = new Dictionary<Guid, IReadOnlyDictionary<Guid, string>>();
@@ -1052,6 +1055,8 @@ public sealed class PullSyncChangesHandler(
                             : null,
                     // pilot lane PERM (S3) — who sees this, only for a phone that asked (seenBy=1).
                     SeenBy = seenBy?.GetValueOrDefault(id),
+                    // register G15 — the farm's packet-photo ask, written only when its owner turned it on (off is no key at all).
+                    AskPacketPhoto = packetPhotoFarms.Contains(id) ? true : null,
                 })
                 .Concat(notReadable)
                 .ToList(),

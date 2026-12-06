@@ -501,6 +501,17 @@ public interface IShramSafalRepository
         => Task.FromResult<IReadOnlyList<AuditEvent>>([]);
 
     /// <summary>
+    /// spec: plr-d10 (register G69) — the farm's rows of one action whose note names <paramref name="mentioned"/> (an id as the
+    /// server writes it), for a lookup asked at a busy door: only those rows leave the database. The caller still reads the
+    /// note itself. Default body: the farm's rows of the action narrowed in memory (a test double); production narrows in SQL.
+    /// </summary>
+    async Task<IReadOnlyList<AuditEvent>> GetAuditEventsForFarmByActionNamingAsync(
+        Guid farmId, string action, Guid mentioned, CancellationToken ct = default)
+        => (await GetAuditEventsForFarmByActionsAsync(farmId, [action], ct))
+            .Where(a => a.Payload.Contains(mentioned.ToString("D"), StringComparison.Ordinal))
+            .ToList();
+
+    /// <summary>
     /// spec: plr-d10 register G37 — the farm's "same purchase" marks: the audit rows of money corrections that named another entry
     /// (<c>CostEntry</c> / <c>Corrected</c> with <c>duplicateOfCostEntryId</c>). The server's own record, never sent to a phone.
     /// Default body: the farm's <c>Corrected</c> rows narrowed in memory (a test double); production narrows in SQL.
@@ -2313,6 +2324,14 @@ public interface IShramSafalRepository
     /// test double has every farm off), doctrine F7.
     /// </summary>
     Task<IReadOnlySet<Guid>> GetFarmsWithMoneyPrivateAsync(IReadOnlyCollection<Guid> farmIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+
+    /// <summary>
+    /// spec: plr-d10 (test app register G15) — of <paramref name="farmIds"/>, the farms whose owner turned "ask for the product packet photo every
+    /// time" on (<c>Farm.AskPacketPhotoEveryTime</c>), read FULL on every pull (a flip moves no cursor a reader holds). Default body: none (a test
+    /// double has every farm off), doctrine F7.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> GetFarmsAskingPacketPhotoAsync(IReadOnlyCollection<Guid> farmIds, CancellationToken ct = default)
         => Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
 
     /// <summary>
