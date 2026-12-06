@@ -54,6 +54,7 @@ import { moneyQuestionsMustWait } from '../../features/finance/questions/questio
 import { TaskDoneHost } from '../../features/plannedWork/components/TaskDoneSheet';
 import { taskReferenceHolds, type CompletingTask } from '../../features/plannedWork/doneFlow/completingTask';
 import { setTaskBeingDoneProvider } from '../../features/plannedWork/doneFlow/taskBeingDone';
+import { setRateConfirmSaver } from '../../features/finance/estimates/rateConfirmSaver';
 
 // Sub-plan 04 Task 8 — Routes-as-data decomposition.
 // AppRouter is a thin orchestrator that wires hooks, builds an
@@ -241,6 +242,17 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         // In-app test 30 Nov (item 2): demo data never reaches the reminder store (as `rememberLogTasks`).
         ...(isDemoMode && { followReminders: () => undefined }),
     };
+    // S5 (D-206) — a rate-list estimate is confirmed through this same edit path (one new expense line, a new content version).
+    const latestCorrectionSave = React.useRef(correctionSave);
+    latestCorrectionSave.current = correctionSave;
+    React.useEffect(() => {
+        setRateConfirmSaver({
+            updateLog: (...args) => latestCorrectionSave.current.updateLog(...args),
+            setHistory: update => latestCorrectionSave.current.setHistory(update),
+            get profile() { return latestCorrectionSave.current.profile; },
+        });
+        return () => setRateConfirmSaver(null);
+    }, []);
     // Lane OF-S — the result screen's day chip moves the recording's entries through the SAME queued move as "दिवस बदला".
     const moveSavedDay = async (logs: readonly DailyLog[], dateKey: string): Promise<void> => {
         for (const log of logs) {
@@ -403,7 +415,8 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         logHomePending: navigation.logHomePending,
         consumeLogHome: navigation.consumeLogHome,
         farmRole,
-        mayReviewMoney: mayChangeRecordedMoney(currentFarm),
+        // S5 review minor 3: not known (no server permissions yet) stays `undefined` - a confirmed line is locked until it is known.
+        mayReviewMoney: currentFarm && Array.isArray(currentFarm.permissions) ? mayChangeRecordedMoney(currentFarm) : undefined,
         // lane MU-3 — the money doors follow the server's see-money answer, never the label: the pull's stored answer
         // (fix 1, F11), `/me/context` only before it.
         maySeeMoney: seeMoneyDoor(storedAccessScopes, currentFarmId, currentFarm),

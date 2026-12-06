@@ -28,7 +28,7 @@ import {
 import { saveSpokenCorrection, type SaveCorrectionDeps, type SaveOutcome } from '../../features/logs/components/correction/saveCorrection';
 import { refusalLines, useRefusedChange, type RefusedChange } from '../../features/logs/components/correction/refusedRevision';
 import { moneyNotFollowedLines, useMoneyNotFollowedOf } from '../../features/logs/components/correction/moneyNotFollowed';
-import { hasPricedLine, isPricedPart, keepSavedPrices } from '../../features/logs/components/correction/pricesKept';
+import { hasPricedLine, isConfirmedPart, isPricedPart, keepConfirmedLines, keepSavedPrices } from '../../features/logs/components/correction/pricesKept';
 import { useCreatedOnThisPhone } from '../../features/logs/components/correction/madeOnThisPhone';
 import {
     afterOf, canRemove, newItem, partnersOf, tapRows, tapUpdates, withItem, withNew, withRestored, withoutItem, type AddKind, type TapBucket, type TapRow,
@@ -48,6 +48,8 @@ import { idGenerator } from '../domain/services/IdGenerator';
 import { formatFarmerLogTime } from '../navigation/helpers';
 import type { AppRouterContext } from '../navigation/routeContext';
 import { useBackDismiss } from '../navigation/useBackDismiss';
+import { useFarmSetup } from '../../features/profile/farmSetup/useFarmSetup';
+import { estimateMachinesOf, machineOwnershipLookup } from '../../features/finance/machineRates/machineEstimate';
 import { FARM_GLOBAL } from './speakFlow';
 import { closeCorrection, requestSpeak, setCorrectionWorking, type CorrectionSession, type SpeakLanding, type SpeakPlace, setCorrectionProposal } from './speakStore';
 
@@ -90,6 +92,10 @@ export const CorrectionHost: React.FC<{
 }> = ({ ctx, correction, speaking, save, readRefused, readMoneyNotFollowed }) => {
     const language = useOptionalLanguage()?.language;
     const log = ctx.history.find(l => l.id === correction.logId);
+    // S5 lane E round 5 — the farm's machines as the estimator reads them (the same local read), so a voice correction can tell his confirmed
+    // machine (owned / rented) from another one he names (`mergeCorrection`'s ownership lookup). The record's own farm, else the open farm.
+    const farmSetup = useFarmSetup(log?.meta?.farmId ?? ctx.activeFarmId);
+    const machineOwnershipOf = useMemo(() => machineOwnershipLookup(estimateMachinesOf(farmSetup)), [farmSetup]);
     const [saving, setSaving] = useState(false);
     const [failed, setFailed] = useState<'labour' | 'other' | null>(null);
     const [offline, setOffline] = useState(false);
@@ -98,7 +104,7 @@ export const CorrectionHost: React.FC<{
     const [sheet, setSheet] = useState<Sheet>(null);
     const [keepOne, setKeepOne] = useState(false);
     const [move, setMove] = useState<SavedEntryMove>({});
-    const [spoken, setSpoken] = useState<{ transcript: string; typed: boolean; nothing: boolean; labourNotChanged?: boolean } | undefined>(undefined);
+    const [spoken, setSpoken] = useState<{ transcript: string; typed: boolean; nothing: boolean; labourNotChanged?: boolean; confirmKept?: boolean } | undefined>(undefined);
     const applied = useRef<CorrectionSession['proposal']>(null);
     const serverRefused = useRefusedChange(log?.id, readRefused);
     // Lane OF-M — the money of his saved changes that could not follow them, and why; read again when a sync lands (fix
@@ -130,10 +136,18 @@ export const CorrectionHost: React.FC<{
     // refuses anyone else's price change whole). Not known (no farm context yet) = not held back here; the server decides.
     // TODO(D-12): when money can be approved, approved money will be changed only by someone who checks money.
     const pricesLocked = !!log && !isMaker && ctx.mayReviewMoney === false;
+    // S5 (D-206) — a line confirmed from the rate list: only someone who checks money changes or removes it, its maker included. Not known
+    // yet = locked (review minor 3: fail closed).
+    const confirmedLocked = !!log && ctx.mayReviewMoney !== true;
+    const keepLocked = (saved: DailyLog, copy: DailyLog): DailyLog => {
+        const prices = pricesLocked ? keepSavedPrices(saved, copy) : copy;
+        return confirmedLocked ? keepConfirmedLines(saved, prices) : prices;
+    };
     const base = useMemo(() => {
         const copy = working ?? log;
-        return copy && log && pricesLocked ? keepSavedPrices(log, copy) : copy;
-    }, [working, log, pricesLocked]);
+        return copy && log ? keepLocked(log, copy) : copy;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [working, log, pricesLocked, confirmedLocked]);
 
     // What he said (or typed) is merged into the working copy once (a part he spoke of replaces that part).
     const proposal = correction.proposal;
@@ -142,25 +156,28 @@ export const CorrectionHost: React.FC<{
         applied.current = proposal;
         const fresh = spokenAsLog(proposal.draft, log, { crops: ctx.crops, profile: ctx.farmerProfile, typed: proposal.typed });
         // Review round 2 (M2): a planned item whose reminder is already finished is not said again under its old id.
-        const merged = fresh ? mergeCorrection(base, proposal.draft, fresh, undefined, { finished: finishedPlannedIds(log, ctx.plannedTasks ?? []) }) : null;
+        const merged = fresh ? mergeCorrection(base, proposal.draft, fresh, undefined, { finished: finishedPlannedIds(log, ctx.plannedTasks ?? []) }, machineOwnershipOf) : null;
         const before = JSON.stringify(afterOf(base, removed));
         const next = merged?.after ?? base;
-        const shown = pricesLocked ? keepSavedPrices(log, next) : next; // a price he said is not taken (call 1)
+        const shown = keepLocked(log, next); // a price he said is not taken (call 1); nor a change of a confirmed line (S5)
         setSpoken({
             transcript: (proposal.draft.fullTranscript ?? '').trim(),
             typed: proposal.typed,
             nothing: !saysAnything(proposal.draft) || JSON.stringify(afterOf(shown, removed)) === before,
             labourNotChanged: merged?.labourNotChanged,
+            confirmKept: merged?.confirmKept,
         });
         setWorking(next);
-    }, [log, proposal, base, removed, ctx.crops, ctx.farmerProfile, ctx.plannedTasks, pricesLocked]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [log, proposal, base, removed, ctx.crops, ctx.farmerProfile, ctx.plannedTasks, pricesLocked, confirmedLocked, machineOwnershipOf]);
 
     const rows = useMemo(() => {
         if (!log || !base) return [];
         const all = tapRows(log, base, removed, language);
         // A priced part is not removed by someone who may not change its price (call 1).
-        return pricesLocked ? all.map(r => (isPricedPart(log, r.bucket, r.id) ? { ...r, removable: false } : r)) : all;
-    }, [log, base, removed, language, pricesLocked]);
+        return all.map(r => ((pricesLocked && isPricedPart(log, r.bucket, r.id)) || (confirmedLocked && isConfirmedPart(log, r.bucket, r.id))
+            ? { ...r, removable: false } : r));
+    }, [log, base, removed, language, pricesLocked, confirmedLocked]);
     const after = useMemo(() => (base ? afterOf(base, removed) : undefined), [base, removed]);
     // Lane OF fix 1 (L7): what he says next is understood against what he sees (his taps applied), not the saved version.
     const logId = log?.id;
@@ -287,14 +304,15 @@ export const CorrectionHost: React.FC<{
                 serverRefusedLines={refusedLines(serverRefused, language)}
                 // Money is not talked about to someone who may not see it (the screen's own rule).
                 moneyNotFollowedLines={hideMoney ? [] : moneyNotFollowedLines(moneyNotFollowed, language)}
-                pricesLockedLine={pricesLocked && hasPricedLine(log) ? words.pricesLocked : undefined}
+                pricesLockedLine={[pricesLocked && hasPricedLine(log) ? words.pricesLocked : '',
+                    confirmedLocked && (log.activityExpenses ?? []).some(e => !!e.rateConfirmed) ? words.confirmedLocked : ''].filter(Boolean).join(' ') || undefined}
                 canMove={canMove}
                 onSpeak={() => speak()}
                 onType={() => { if (isOffline()) { setOffline(true); return; } setSheet({ kind: 'type' }); }}
                 onSave={doSave}
                 // Back: nothing is saved.
                 onBack={() => { if (!saving) closeCorrection(); }}
-                onEditRow={row => setSheet({ kind: 'edit', bucket: row.bucket, id: row.id })}
+                onEditRow={row => { if (!(confirmedLocked && isConfirmedPart(log, row.bucket, row.id))) setSheet({ kind: 'edit', bucket: row.bucket, id: row.id }); }}
                 onToggleRow={toggle}
                 onAdd={() => setSheet({ kind: 'add' })}
                 onChangePlot={canMove ? () => setSheet({ kind: 'plot' }) : undefined}

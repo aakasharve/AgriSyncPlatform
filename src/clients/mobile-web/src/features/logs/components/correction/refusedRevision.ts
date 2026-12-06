@@ -47,7 +47,13 @@ export type RefusedReason =
     // Part 03 B5 — his change of his own talk reached the server after its 24 hours (made offline at hour 23, sent at hour 25).
     | 'windowClosed'
     // register G60 (F5) — an edit he removed could not be taken back off the record: it still shows there.
-    | 'removedStillShown';
+    | 'removedStillShown'
+    // S5 (D-206) — a confirm of a rate-list estimate from someone without the right to check money entries (lane S's gate).
+    | 'rateConfirmNotYours'
+    // S5 (D-206) — the server could not take the confirm's mark (a rate version it does not hold, another basis or amount).
+    | 'rateConfirmMarkInvalid'
+    // S5 (lane S round 3) — a new confirm refused while the record keeps an earlier confirmed cost whose line is gone from it.
+    | 'rateConfirmOrphan';
 
 /** `at` — when the refused change was made (its queue row's time), so the most recent of several can be shown. */
 export interface RefusedChange { kind: RefusedKind; reason: RefusedReason; at?: string }
@@ -89,6 +95,12 @@ export function refusalReasonOf(errorCode: string | undefined, message?: string)
             return 'detailsNotHeld';
         case 'ShramSafal.LogContentPrices.Conflict':
             return 'pricesNotYours';
+        case 'ShramSafal.RateConfirm.Conflict':
+            return 'rateConfirmNotYours';
+        case 'ShramSafal.RateConfirmMark.InvalidCommand':
+            return 'rateConfirmMarkInvalid';
+        case 'ShramSafal.RateConfirmOrphan.Conflict':
+            return 'rateConfirmOrphan';
         case 'ShramSafal.Forbidden':
             return 'notAllowed';
         case 'ShramSafal.RecordAudience.Forbidden':
@@ -119,7 +131,9 @@ export function refusalLines(refused: RefusedChange, language: string | null | u
             : [refused.kind === 'move' ? words.refusedMove : words.refusedWorkers, words.refusedReason.windowClosed];
     }
     if (refused.kind === 'revision') {
-        return refused.reason === 'pricesNotYours' || refused.reason === 'recordClosed' || refused.reason === 'plotClosed' || refused.reason === 'kindClosed'
+        return refused.reason === 'pricesNotYours' || refused.reason === 'rateConfirmNotYours' || refused.reason === 'rateConfirmMarkInvalid'
+            || refused.reason === 'rateConfirmOrphan' || refused.reason === 'recordClosed'
+            || refused.reason === 'plotClosed' || refused.reason === 'kindClosed'
             ? [words.serverRefused, words.refusedReason[refused.reason]]
             : [words.serverRefused];
     }
@@ -145,7 +159,7 @@ export function refusalHint(mutationType: string, errorCode: string | undefined,
     const kind = KIND_OF[mutationType];
     if (kind && reason === 'windowClosed') return refusalLines({ kind, reason }, language).join(' ');
     if (kind === 'move' || kind === 'workers') return refusalLines({ kind, reason }, language).join(' ');
-    if (kind === 'revision' && reason === 'pricesNotYours') return correctionWords(language).refusedReason.pricesNotYours;
+    if (kind === 'revision' && (reason === 'pricesNotYours' || reason === 'rateConfirmNotYours' || reason === 'rateConfirmMarkInvalid' || reason === 'rateConfirmOrphan')) return correctionWords(language).refusedReason[reason];
     if (mutationType === SyncMutationName.CreateDailyLog && reason === 'futureDay') {
         return correctionWords(language).refusedReason.futureDay;
     }

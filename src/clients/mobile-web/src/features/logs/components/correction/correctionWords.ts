@@ -43,6 +43,8 @@ export interface CorrectionWords {
     moneyNotFollowed: Readonly<Record<MoneyNotFollowedReason, string>>;
     /** Lane OF-M fix pass 3 (call 1): he did not make this entry and does not check money — its prices stay as saved. */
     pricesLocked: string;
+    /** S5 (D-206): a line confirmed from the rate list is changed only by someone who checks money entries. */
+    confirmedLocked: string;
     versionNote: string;
     reconfirm: string;
     labourDoor: string;
@@ -135,6 +137,10 @@ const mr: CorrectionWords = {
         notAllowed: 'हे तुम्हाला बदलता येत नाही — मालकाला सांगा.',
         // Lane OF-M fix pass 3 (call 1). PROPOSED (Marathi).
         pricesNotYours: 'किंमती फक्त ही नोंद करणारे किंवा पैशांच्या नोंदी तपासणारे बदलू शकतात.',
+        // S5 (D-206) — a refused confirm of a rate-list estimate. PROPOSED (Marathi).
+        rateConfirmNotYours: 'हा खर्च पक्का झाला नाही — पैशांच्या नोंदी तपासणारी व्यक्ती हा खर्च पक्का करेल.', // PROPOSED (Marathi) — S5: only ShramSafal.RateConfirm.Conflict now (the orphan case has its own code)
+        rateConfirmOrphan: 'या नोंदीतला आधी पक्का केलेला खर्च आता कोणत्याही ओळीशी जुळत नाही. आधी तो काढा.', // PROPOSED (Marathi) — S5 lane S round 3
+        rateConfirmMarkInvalid: 'हा खर्च पक्का करता आला नाही. नवा अंदाज पाहून पुन्हा पक्का करा.', // PROPOSED (Marathi) — S5
         // lane PRV (D-26). PROPOSED (Marathi), in the rule's voice (never "not shown to you", never the owner).
         recordClosed: 'श्रमसफलच्या नियमानुसार हा बदल या नोंदीवर लागू झाला नाही. तुमचा बदल या फोनवर ठेवला आहे.',
         // lane MU-4 — a write naming a plot outside his plots. PROPOSED (Marathi), in the rule's voice.
@@ -165,6 +171,7 @@ const mr: CorrectionWords = {
         approvedPriceLocked: 'या कामाचे पैसे मंजूर बिल आहेत आणि मंजूर बिलाची किंमत फक्त मुख्य मालक बदलू शकतात, त्यामुळे त्यांची रक्कम बदलली नाही.',
     },
     pricesLocked: 'किंमती आहेत तशाच राहतील: त्या फक्त ही नोंद करणारे किंवा पैशांच्या नोंदी तपासणारे बदलू शकतात.', // PROPOSED (Marathi) — lane OF-M fix pass 3
+    confirmedLocked: 'दरपत्रकातून पक्का केलेला खर्च — फक्त पैशांच्या नोंदी तपासणारी व्यक्ती बदलू शकते.', // PROPOSED (Marathi) — S5
     nothingChanged: 'यातून बदलायचं काही समजलं नाही. पुन्हा सांगा.', // PROPOSED (Marathi)
     versionNote: 'जतन केल्यावर नवीन आवृत्ती ठेवली जाते — आधीचं पण सर्व्हरवर राहतं.', // PROPOSED (Marathi) — screen 3's note
     reconfirm: 'हे आधी पक्कं केलं होतं. जतन केल्यावर नवीन आवृत्ती "पक्कं नाही" राहील, पुन्हा पक्कं होईपर्यंत.', // PROPOSED (Marathi)
@@ -249,6 +256,10 @@ const en: CorrectionWords = {
         notAllowed: 'You cannot change this — tell the owner.',
         // Lane OF-M fix pass 3 (call 1). PROPOSED (English).
         pricesNotYours: 'Only the person who made this entry, or someone who checks money entries, can change its prices.',
+        // S5 (D-206). PROPOSED (English).
+        rateConfirmNotYours: 'Not confirmed — someone who checks money entries confirms this cost.', // PROPOSED (English) — S5: only ShramSafal.RateConfirm.Conflict
+        rateConfirmOrphan: 'A cost confirmed earlier on this record no longer matches any line. Remove it first.', // PROPOSED (English) — S5 lane S round 3
+        rateConfirmMarkInvalid: 'This cost could not be confirmed. Look at the new estimate and confirm again.', // PROPOSED (English) — S5
         // lane PRV (D-26). PROPOSED (English).
         recordClosed: "By ShramSafal's rules, this change could not be applied to this record. Your change is kept on this phone.",
         // lane MU-4. PROPOSED (English).
@@ -277,6 +288,7 @@ const en: CorrectionWords = {
         approvedPriceLocked: 'This work\'s money is an approved bill, and only the main owner can change an approved bill\'s price, so its amount was not changed.',
     },
     pricesLocked: 'Prices stay as they are: only the person who made this entry, or someone who checks money entries, can change them.', // PROPOSED (English) — lane OF-M fix pass 3
+    confirmedLocked: 'A cost confirmed from the rate list — only someone who checks money entries can change it.', // PROPOSED (English) — S5
     nothingChanged: 'Nothing to change was understood from this. Say it again.', // PROPOSED (English)
     versionNote: 'Saving keeps a new version — the earlier one stays on the server too.', // PROPOSED (English)
     reconfirm: 'This was confirmed. After saving, the new version stays "Not confirmed" until it is confirmed again.', // PROPOSED (English)

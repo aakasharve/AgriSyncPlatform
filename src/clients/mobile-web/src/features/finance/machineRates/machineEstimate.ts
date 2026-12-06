@@ -1,23 +1,17 @@
 /**
- * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — pilot lane RATE (founder 27 Nov, answer 7: "the machine cost reads the rate card").
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — pilot lane RATE (founder 27 Nov, answer 7: "the machine cost reads the rate card");
+ * S5 stage 1 (D-206, 29 Nov; audit B12).
  *
- * The "अंदाजे" (estimated) machine cost of a saved record's machine line. It is Phase 2 (P1): derived, never stored, never money, and it never
- * changes the record (P7: this reads, it writes nothing). It exists ONLY when every piece of it is his (P4):
- *   1. the line states NO machine money: a stated rent or fuel amount (even 0) is the truth and is never estimated over — and then no money
- *      entry exists for the line, so the estimate is never counted twice;
- *   2. the line can mean exactly ONE machine of his farm: the same kind (`FARM_TYPES_OF`), and the ownership not contradicted (a line that says
- *      "rented" is never his own tractor). Two possible machines, or none = no estimate;
- *   3. that machine has a rate HE typed (its rate card line: `machineRateModel`), in effect on the record's day. No rate = no estimate;
- *   4. the rate is per hour and the line states the hours HE said: estimate = rate x hours, to the paisa.
- * A rate on any other basis (day, acre, trip, task), or hours not said, gives the rate with "the record does not say how much" and NO amount: a
- * record line holds no days, acres or trips, and one is never assumed (a record's day is not "one day of hire", a plot's area is not the area
- * worked). Pure: no React, no storage, no clock.
+ * The machine rules of the "अंदाजे" (estimated) cost of a record's machine line (the estimate itself: `estimates/recordEstimate.ts`):
+ *   - which farm machine a line means (`matchFarmMachine`): the same kind (the server's `machineKind` first), the ownership not
+ *     contradicted. Exactly one, or none, or several - several is never a pick between them (P4);
+ *   - the line states machine money (`statesMachineMoney`): a stated rent or fuel amount (even 0) is the truth, never estimated over;
+ *   - the hours HE said (`statedHours`).
+ * Pure: no React, no storage, no clock.
  */
-import type { DailyLog, MachineryEvent } from '../../../types';
-import { LogVerificationStatus } from '../../../domain/types/log.types';
+import type { MachineryEvent } from '../../../types';
 import type { FarmMachineOwnership, FarmMachineType } from '../../../domain/types/farmSetup.types';
-import type { FarmRateRow } from '../farmRates/farmRateSchema';
-import { machineRateLine, rateInEffect } from './machineRateModel';
+import type { LocalFarmSetup } from '../../profile/farmSetup/farmSetupLocal';
 
 /** One machine of the farm as the estimate needs it (from the farm's set, `farmsetup.machine.*`). */
 export interface EstimateMachine {
@@ -27,26 +21,29 @@ export interface EstimateMachine {
     ownership: FarmMachineOwnership;
 }
 
-export type MachineEstimate =
-    /** rate x hours: `amount` in rupees, to the paisa. */
-    | { kind: 'estimate'; amount: number; hours: number; rate: FarmRateRow }
-    /** He has a rate for the machine, but the record does not say how much (hours for a per-hour rate; anything for the other bases). */
-    | { kind: 'noQuantity'; rate: FarmRateRow };
-
-export interface MachineEstimateLine {
-    key: string;
-    logId: string;
-    machineLineId: string;
-    dateKey: string;
-    machine: EstimateMachine;
-    estimate: MachineEstimate;
-}
-
 /** A blower is parsed as a sprayer that names its implement (`AgriLogResponseSchema` machinery.implement). */
 const NAMES_A_BLOWER = /blower|ब्लोअर|ब्लोवर|ब्लोव्हर/i;
 
-/** The farm machine kinds a record line's kind can mean. A kind with no farm machine type (tiller, drone, unknown) is never guessed. */
+/**
+ * S5 stage 1 (audit B12) - the server's fuller word for the machine (`machineKind`: tractor | blower | sprayer | drone | rotavator | tiller |
+ * harvester | other) is read FIRST: a rotavator is normalised to `type: tractor, implement: rotavator, machineKind: rotavator`, and reading
+ * `type` alone matched the farm's tractor, never its rotavator.
+ *   - rotavator: the farm's rotavator only (`type: tractor` is the server's carrier default for a rotavator, not a second machine he named);
+ *   - blower with `type: tractor`: he named BOTH (a blower alone is normalised to `type: sprayer`): either machine may be meant;
+ *   - drone, tiller, other: no farm machine type, never guessed.
+ * A row with no `machineKind` (every row before 29 Nov, P11) reads `type` as before.
+ */
 function farmTypesOf(line: MachineryEvent): readonly FarmMachineType[] {
+    const kind = typeof line.machineKind === 'string' ? line.machineKind.trim().toLowerCase() : '';
+    switch (kind) {
+        case 'rotavator': return ['rotavator'];
+        case 'blower': return line.type === 'tractor' ? ['blower', 'tractor'] : ['blower'];
+        case 'tractor': return ['tractor'];
+        case 'sprayer': return ['sprayer'];
+        case 'harvester': return ['harvester'];
+        case 'drone': case 'tiller': case 'other': return [];
+        default: break;
+    }
     switch (line.type) {
         case 'tractor': return ['tractor'];
         case 'harvester': return ['harvester'];
@@ -55,13 +52,23 @@ function farmTypesOf(line: MachineryEvent): readonly FarmMachineType[] {
     }
 }
 
-const ownershipFits = (line: MachineryEvent, machine: EstimateMachine): boolean =>
-    line.ownership === 'unknown' || line.ownership === machine.ownership;
+/**
+ * The ONE ownership rule (also used by a voice correction to tell a restated machine from another one, `correctionModel.restatementsOf`):
+ * a side that says 'unknown', or says nothing (`undefined`), fits any; otherwise both must be the same. A farm machine is always owned or rented,
+ * so for the estimator's typed rows this is exactly its old rule (the line's 'unknown' fits, else the same ownership).
+ */
+export const ownershipAgrees = (said: string | undefined, other: string | undefined): boolean => {
+    const a = said ?? 'unknown';
+    const b = other ?? 'unknown';
+    return a === 'unknown' || b === 'unknown' || a === b;
+};
+
+const ownershipFits = (line: MachineryEvent, machine: EstimateMachine): boolean => ownershipAgrees(line.ownership, machine.ownership);
 
 const stated = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
 
 /** The line states machine money (rent or fuel, even 0): that is the truth, never estimated over. */
-const statesMoney = (line: MachineryEvent): boolean => stated(line.rentalCost) || stated(line.fuelCost);
+export const statesMachineMoney = (line: MachineryEvent): boolean => stated(line.rentalCost) || stated(line.fuelCost);
 
 /** The hours HE said on the line, or undefined (not said, "आठवत नाही", or a value the system filled in). */
 export function statedHours(line: MachineryEvent): number | undefined {
@@ -72,50 +79,32 @@ export function statedHours(line: MachineryEvent): number | undefined {
     return hours;
 }
 
-const LEFT_OUT: ReadonlySet<string> = new Set([LogVerificationStatus.DISPUTED, LogVerificationStatus.CORRECTION_PENDING]);
+/** Which farm machine a record line means: exactly one, none, or several (then no estimate: never a pick between them, P4). */
+export type MachineMatch =
+    | { kind: 'one'; machine: EstimateMachine }
+    | { kind: 'none' }
+    | { kind: 'several'; machines: EstimateMachine[] };
 
-const dateKeyOf = (log: DailyLog): string | undefined => (/^\d{4}-\d{2}-\d{2}/.test(log.date ?? '') ? log.date.slice(0, 10) : undefined);
-
-/** rate x hours in rupees, to the paisa (no float drift such as 2031.2500000001). */
-const times = (amount: number, hours: number): number => Math.round(amount * hours * 100) / 100;
-
-/** Every record line with a machine rate behind it, newest day first. A line with no rate behind it is not listed at all. */
-export function machineEstimates(
-    logs: readonly DailyLog[],
-    machines: readonly EstimateMachine[],
-    rows: readonly FarmRateRow[],
-): MachineEstimateLine[] {
-    const out: MachineEstimateLine[] = [];
-    for (const log of logs) {
-        const dateKey = dateKeyOf(log);
-        if (!dateKey || log.deletion || (log.verification && LEFT_OUT.has(log.verification.status))) continue;
-        (log.machinery ?? []).forEach((line, index) => {
-            if (statesMoney(line)) return;
-            const types = farmTypesOf(line);
-            const candidates = machines.filter(m => types.includes(m.machineType) && ownershipFits(line, m));
-            if (candidates.length !== 1) return;
-            const machine = candidates[0];
-            const rate = rateInEffect(machineRateLine(rows, machine.id), dateKey);
-            if (!rate) return;
-            const hours = statedHours(line);
-            const machineLineId = line.id || String(index);
-            out.push({
-                key: `${log.id}:${machineLineId}`,
-                logId: log.id,
-                machineLineId,
-                dateKey,
-                machine,
-                estimate: rate.basis === 'PerHour' && hours !== undefined
-                    ? { kind: 'estimate', amount: times(rate.amount, hours), hours, rate }
-                    : { kind: 'noQuantity', rate },
-            });
-        });
-    }
-    return out.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+export function matchFarmMachine(line: MachineryEvent, machines: readonly EstimateMachine[]): MachineMatch {
+    const types = farmTypesOf(line);
+    const candidates = machines.filter(m => types.includes(m.machineType) && ownershipFits(line, m));
+    if (candidates.length === 0) return { kind: 'none' };
+    return candidates.length === 1 ? { kind: 'one', machine: candidates[0] } : { kind: 'several', machines: candidates };
 }
 
-/** The estimated amounts added up; null when no line has an amount (never ₹ 0). */
-export function estimatedTotal(lines: readonly MachineEstimateLine[]): number | null {
-    const amounts = lines.flatMap(l => (l.estimate.kind === 'estimate' ? [l.estimate.amount] : []));
-    return amounts.length > 0 ? Math.round(amounts.reduce((a, b) => a + b, 0) * 100) / 100 : null;
+/** The farm's machines as the estimator sees them: the farm's set once the server has sent it, else none (never the phone-only setup). */
+export function estimateMachinesOf(setup: Pick<LocalFarmSetup, 'received' | 'machines'> | null | undefined): EstimateMachine[] {
+    return setup?.received
+        ? setup.machines.map(({ item }) => ({ id: item.id, name: item.name, machineType: item.machineType, ownership: item.ownership }))
+        : [];
+}
+
+/**
+ * Lane E fix round 5 - owned / rented of the farm machine a confirm was made against, for a voice correction (`mergeCorrection`'s
+ * `machineOwnershipOf`). A mark's `rateLineId` IS the machine's id (a machine's rate line is keyed by it, `machineRateLine`), so no rates are
+ * read. A machine not in the list (or no list yet: the set not received) answers `undefined`.
+ */
+export function machineOwnershipLookup(machines: readonly EstimateMachine[]): (rateLineId: string) => FarmMachineOwnership | undefined {
+    const byId = new Map(machines.map(m => [m.id, m.ownership]));
+    return rateLineId => byId.get(rateLineId);
 }

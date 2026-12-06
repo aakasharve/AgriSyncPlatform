@@ -70,6 +70,7 @@ import '../analysis/components/DailyWorkSummary.css';
 
 import type { ReflectPageProps } from './ReflectPageProps';
 import DwcReminderChip from './components/DwcReminderChip';
+import { useConfirmedLineStates } from '../finance/estimates/confirmState';
 import { anyLog, dayRecordings, farmLogFilter, openLogFilter, plotLogFilter, recordingOfLog, withMoneyShown, type DayRecording } from './day/dayRecordings';
 import { openPlaceWords } from '../logs/components/openPlace/openPlaceWords';
 import { DayFeedSheet, PlotDayView, type FeedBlock } from './day/DaySheets';
@@ -191,12 +192,15 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     // "He said it" is the SIGNED-IN user only (review B001) — never the profile's active operator.
     const viewer = useMemo<Viewer>(() => ({ sessionUserId, farmRole, farmId: currentFarmId ?? null }), [sessionUserId, farmRole, currentFarmId]);
     const operatorNameById = useMemo(() => Object.fromEntries(operators.map(o => [o.id, o.name])), [operators]);
+    // S5 review B001: a confirmed rate-list line in a headline reads "पक्का" only once the server holds it.
+    const confirms = useConfirmedLineStates(history);
     const whoDeps = useMemo(() => ({
         // lane IT5 (founder 2026-11-06): "who told it" is a real name - the phone holder's own name from his profile too, never
         // "तुम्ही"; nobody known reads the unknown word.
         youIds: new Set(sessionUserId ? [sessionUserId] : []), nameOf: (id: string) => operatorNameById[id], ownName: ownNameOf(ownName), unknownLabel: copy.unknownPerson,
         language: language ?? undefined, // spec I18 — what was understood, in his language
-    }), [sessionUserId, operatorNameById, ownName, copy, language]);
+        confirms,
+    }), [sessionUserId, operatorNameById, ownName, copy, language, confirms]);
     const shown = useCallback((r: DayRecording) => withMoneyShown(r, moneyVisible, language), [moneyVisible, language]);
     // The chosen day's recordings, farm-wide (the notes' links, the one player).
     const dayRecs = useMemo(() => dayRecordings(history, dateKey, anyLog, whoDeps, crops).map(shown), [history, dateKey, whoDeps, crops, shown]);

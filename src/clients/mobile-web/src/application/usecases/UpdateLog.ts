@@ -20,6 +20,7 @@ import { changesLabourPlace, keepRecordOpen } from '../../domain/logs/openPlace'
 import { changesDayPlotsOrPeople, forgetFactsOfTheOldDayOrPlots, forgetVerdictsOfChangedWork } from './movedRecordFacts';
 import { stableJson } from './stableJson';
 import { beforeEditOf } from './editSnapshot';
+import { isConfirmOnlyChange } from '../../domain/logs/rateConfirmOnly';
 // import { AuditLogRepository } from '../../infrastructure/storage/AuditLogRepository'; // Deprecated Fix-07
 
 interface UpdateLogRequest {
@@ -579,13 +580,16 @@ export const updateLog = async (
 
         // 3. Handle Verification Invariance
         const stood = existingLog.verification?.status;
+        // S5 review B005 (CTO ruling): a confirm of a rate-list estimate adds one marked line and changes nothing he said - it never
+        // undoes a verification, a confirmation or an approval (`isConfirmOnlyChange`: the confirm path's flag AND the change is that alone).
+        const confirmOnly = isConfirmOnlyChange(existingLog, request.updatedData, request.reason);
         // register G71 (A1) - a confirmation holds for the version it was given: the server re-opens a record that stands confirmed OR
         // verified (`GetNextStatusForEdit`) for a changed day, plot, person or detail, so the changed copy is not shown as either
         // while that waits here.
-        const outdatesAConfirmation = (stood === LogVerificationStatus.VERIFIED || stood === LogVerificationStatus.CONFIRMED)
+        const outdatesAConfirmation = !confirmOnly && (stood === LogVerificationStatus.VERIFIED || stood === LogVerificationStatus.CONFIRMED)
             && finalLog.verification?.status === stood
             && (changesLogContent(existingLog, finalLog) || changesDayPlotsOrPeople(existingLog, finalLog));
-        if (outdatesAConfirmation || stood === LogVerificationStatus.APPROVED || stood === LogVerificationStatus.AUTO_APPROVED) {
+        if (outdatesAConfirmation || (!confirmOnly && (stood === LogVerificationStatus.APPROVED || stood === LogVerificationStatus.AUTO_APPROVED))) {
 
             // Create SNAPSHOT (Patch)
             const patch: PatchEvent = {

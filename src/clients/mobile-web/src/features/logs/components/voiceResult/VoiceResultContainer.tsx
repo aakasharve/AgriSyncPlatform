@@ -61,6 +61,7 @@ import { FirstRecordOffer } from '../voiceFlowV2/FirstRecordOffer';
 import { useFirstRecordOffer } from '../voiceFlowV2/useFirstRecordOffer';
 import { holdDetailBack } from '../voiceFlowV2/detailBack';
 import { talkWindowFor } from '../voiceFlowV2/editWindow';
+import { useConfirmedLineStates } from '../../../finance/estimates/confirmState';
 
 /** The holder's own name from the session profile; the app's placeholder for "no name yet" is not a name. */
 const ownNameOf = (name: string | undefined): string | undefined => {
@@ -143,6 +144,10 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
         return placed.length > 0 ? placed : current;
     }, [current, open]);
     const shownHistory = useMemo(() => history.filter(l => shown.includes(l) || !isOpenPlaceLog(l)), [history, shown]);
+    const dayLogs = useMemo(() => sameDayLogs(shown, shownHistory), [shown, shownHistory]);
+    // S5 review B001: a confirmed rate-list line reads "पक्का" only once the server holds it (held / refused words before that).
+    const confirmLogs = useMemo(() => [...shown, ...dayLogs], [shown, dayLogs]);
+    const confirms = useConfirmedLineStates(confirmLogs);
     const deps: WhoDeps = useMemo(() => ({
         youIds: new Set([farmerProfile.activeOperatorId, sessionUserId].filter((x): x is string => !!x)),
         nameOf: id => operatorNameById.get(id),
@@ -153,9 +158,9 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
         language,
         // Lane IT-D2 (founder D-123b): in Marathi mode this screen writes its numbers and times in Devanagari digits.
         nativeDigits: true,
-    }), [farmerProfile.activeOperatorId, farmerProfile.name, sessionUserId, operatorNameById, RS, language]);
+        confirms,
+    }), [farmerProfile.activeOperatorId, farmerProfile.name, sessionUserId, operatorNameById, RS, language, confirms]);
     const day = useMemo(() => buildDayView(shown, shownHistory, deps), [shown, shownHistory, deps]);
-    const dayLogs = useMemo(() => sameDayLogs(shown, shownHistory), [shown, shownHistory]);
     const nodes = useMemo(() => ringNodesForDay(dayLogs, shown[0]?.date), [dayLogs, shown]);
     const clipFloor = useMemo(() => clipScanFloor([...current, ...dayLogs]), [current, dayLogs]);
 

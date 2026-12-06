@@ -26,7 +26,7 @@
  *
  * Before → after is shown the result screen's way (`partEntriesOf`): a part is "changed" when what it says differs.
  */
-import { LogVerificationStatus, type AgriLogResponse, type CropProfile, type DailyLog, type FarmerProfile, type LabourEvent, type LogScope, type ObservationNote, type PlannedTask } from '../../../../types';
+import { LogVerificationStatus, type AgriLogResponse, type CropProfile, type DailyLog, type FarmerProfile, type LabourEvent, type LogScope, type MachineryEvent, type ObservationNote, type PlannedTask } from '../../../../types';
 import { resolveDueDate } from '../../../../core/domain/dueDateResolver';
 import { isCompletedIrrigationEvent } from '../../services/irrigationCompletion';
 import { LogFactory } from '../../../../core/domain/LogFactory';
@@ -38,7 +38,8 @@ import { asTypedNotes } from '../../../../core/domain/helpers/typedNotes';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
 import { spokenTaskId } from '../../../plannedWork/data/plannedWorkIds';
 import { entryText } from '../voiceResult/partNames';
-import { PARTS, blockersOf, isConfirmed, partEntriesOf, type BlockerEntry, type PartEntry, type PartKey } from '../voiceResult/resultModel';
+import { ownershipAgrees } from '../../../finance/machineRates/machineEstimate';
+import { PARTS, blockersOf, isConfirmed, partEntriesOf, type BlockerEntry, type ConfirmedLineStates, type PartEntry, type PartKey } from '../voiceResult/resultModel';
 
 /** The buckets a spoken change can replace — the ones the content document and the labour route carry. */
 export const CORRECTABLE_BUCKETS = ['cropActivities', 'irrigation', 'labour', 'inputs', 'machinery', 'activityExpenses', 'observations', 'plannedTasks'] as const;
@@ -94,6 +95,8 @@ export interface CorrectionMerge {
     after: DailyLog;
     /** He spoke about workers, but not as a change this screen can make (see `correctLabour`): labour stays as it was. */
     labourNotChanged: boolean;
+    /** S5 (review minor 2): his words touched expenses or machines, and a confirmed rate-list cost and its machine were kept as they were. */
+    confirmKept?: boolean;
 }
 
 // Audit 29 Nov, lane L4a round 3 (review H5): a planned item the server tagged "said as done" / "not in his words" is not planned
@@ -189,6 +192,8 @@ export function correctLabour(old: readonly LabourEvent[], spoken: readonly Labo
 
 export function mergeCorrection(
     log: DailyLog, draft: AgriLogResponse, fresh: DailyLog, idGen: IdGenerator = idGenerator, planned: Partial<PlannedKeepRules> = {},
+    /** Lane E fix round 4: owned / rented of a confirm's farm machine, where the caller holds the farm's machine list (optional). */
+    machineOwnershipOf?: MachineOwnershipOf,
 ): CorrectionMerge {
     const updates: Partial<DailyLog> = {};
     const replaced: CorrectableBucket[] = [];
@@ -225,7 +230,76 @@ export function mergeCorrection(
         replaced.push('observations');
     }
     if (draft.disturbance) updates.disturbance = fresh.disturbance ?? draft.disturbance;
-    return { updates, replaced, after: { ...log, ...updates }, labourNotChanged };
+    const confirmKept = keepConfirms(log, updates, machineOwnershipOf);
+    return { updates, replaced, after: { ...log, ...updates }, labourNotChanged, ...(confirmKept && { confirmKept }) };
+}
+
+const machineIdentity = (m: MachineryEvent): string => (m.machineKind || m.type || '').toLowerCase();
+
+/** The same numbers said: hours and quantity alike, and rent / fuel alike when either side states one. */
+const sameStatedNumbers = (a: MachineryEvent, b: MachineryEvent): boolean =>
+    a.hoursUsed === b.hoursUsed && a.fuelQuantity === b.fuelQuantity
+    && ((a.rentalCost === undefined && b.rentalCost === undefined) || a.rentalCost === b.rentalCost)
+    && ((a.fuelCost === undefined && b.fuelCost === undefined) || a.fuelCost === b.fuelCost);
+
+/**
+ * Lane E fix round 4 - where the farm's own machine list is in hand, the owned / rented of the machine a confirm was made against (its mark's
+ * `rateLineId` is that machine's id). Optional: a caller without that list passes nothing.
+ */
+export type MachineOwnershipOf = (rateLineId: string) => 'owned' | 'rented' | undefined;
+
+const statedOwnership = (o: string | undefined): 'owned' | 'rented' | undefined => (o === 'owned' || o === 'rented' ? o : undefined);
+
+/**
+ * Lane E fix rounds 2-4 (CTO rulings: never lose what he said, never count twice) - the newly said machine rows that RESTATE a confirmed
+ * machine row. Per confirmed row, its EFFECTIVE ownership: the row's own when it says owned or rented; else the confirm's machine's, through
+ * `machineOwnershipOf(mark.rateLineId)` when the caller has it; else not known. A said row is a candidate when it is the same kind AND:
+ *   - the effective ownership is known: its own ownership agrees with it (`ownershipAgrees`; a said row with none fits);
+ *   - the effective ownership is NOT known: it says no ownership itself (fail safe: a said owned or rented row is always kept).
+ * Among the candidates, one with the same stated numbers first, else the first in the order said. At most one per confirmed row is taken;
+ * every other row he said is kept.
+ */
+function restatementsOf(
+    fresh: readonly MachineryEvent[], confirmedRows: ReadonlyArray<{ row: MachineryEvent; rateLineId: string | undefined }>, machineOwnershipOf?: MachineOwnershipOf,
+): Set<MachineryEvent> {
+    const taken = new Set<MachineryEvent>();
+    for (const { row, rateLineId } of confirmedRows) {
+        const effective = statedOwnership(row.ownership) ?? (rateLineId ? machineOwnershipOf?.(rateLineId) : undefined);
+        const fits = (m: MachineryEvent): boolean => (effective ? ownershipAgrees(m.ownership, effective) : !statedOwnership(m.ownership));
+        const candidates = fresh.filter(m => !taken.has(m) && machineIdentity(m) === machineIdentity(row) && fits(m));
+        const pick = candidates.find(m => sameStatedNumbers(m, row)) ?? candidates[0];
+        if (pick) taken.add(pick);
+    }
+    return taken;
+}
+
+/**
+ * S5 (lane E review minor 2; lane S re-review) - a spoken correction never deletes or orphans a confirm, for ANY seat: a deliberate removal is
+ * the tap edit / delete only. When his words replace the expenses, every confirmed (`rateConfirmed`) line stays as saved; when they replace
+ * the machines, every machine row a confirm points at (`forLineId`) stays with its SAME id. A said row that restates a confirmed machine
+ * (`restatementsOf`: same kind, ownership not contradicting the confirm's machine, at most one per confirmed row) is not added a second time
+ * (it would be estimated again beside the confirmed cost); the kept row stands, and the screen says so (`confirmKept`). Every other row he
+ * said (a hired tractor beside his own) is kept as a new machine row. Changes `updates` in place; answers whether anything was kept back.
+ */
+function keepConfirms(log: DailyLog, updates: Partial<DailyLog>, machineOwnershipOf?: MachineOwnershipOf): boolean {
+    const confirmed = (log.activityExpenses ?? []).filter(e => !!e.rateConfirmed);
+    if (confirmed.length === 0) return false;
+    let kept = false;
+    if (updates.activityExpenses) {
+        const confirmedIds = new Set(confirmed.map(c => c.id));
+        updates.activityExpenses = [...updates.activityExpenses.filter(e => !e.rateConfirmed && !confirmedIds.has(e.id)), ...confirmed];
+        kept = true;
+    }
+    if (updates.machinery) {
+        const pointed = new Set(confirmed.map(c => c.rateConfirmed?.forLineId));
+        const keptRows = (log.machinery ?? []).filter(m => pointed.has(m.id));
+        const fresh = updates.machinery.filter(m => !pointed.has(m.id));
+        const pairs = keptRows.map(row => ({ row, rateLineId: confirmed.find(c => c.rateConfirmed?.forLineId === row.id)?.rateConfirmed?.rateLineId }));
+        const restated = restatementsOf(fresh, pairs, machineOwnershipOf);
+        updates.machinery = [...fresh.filter(m => !restated.has(m)), ...keptRows];
+        kept = kept || keptRows.length > 0;
+    }
+    return kept;
 }
 
 /**
@@ -257,9 +331,10 @@ const masked = (entries: PartEntry[], hideMoney: boolean): PartEntry[] =>
     (hideMoney ? entries.map(e => (e.part === 'expense' ? { ...e, value: HIDDEN_MONEY, quote: undefined } : e)) : entries);
 
 /** The entry part by part, before and after, in the result screen's order; only parts that say something. */
-export function correctionRows(before: DailyLog, after: DailyLog, opts: { hideMoney?: boolean; language?: string | null } = {}): CorrectionRow[] {
-    const b = masked(partEntriesOf(before, opts.language), !!opts.hideMoney);
-    const a = masked(partEntriesOf(after, opts.language), !!opts.hideMoney);
+export function correctionRows(before: DailyLog, after: DailyLog, opts: { hideMoney?: boolean; language?: string | null; confirms?: ConfirmedLineStates } = {}): CorrectionRow[] {
+    // S5 review B001: a confirmed rate-list line reads "पक्का" only with the queue's facts (`confirms`); else the neutral label.
+    const b = masked(partEntriesOf(before, opts.language, false, opts.confirms), !!opts.hideMoney);
+    const a = masked(partEntriesOf(after, opts.language, false, opts.confirms), !!opts.hideMoney);
     return PARTS.map(m => {
         const was = b.filter(e => e.part === m.key);
         const now = a.filter(e => e.part === m.key);
