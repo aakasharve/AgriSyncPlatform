@@ -28,8 +28,11 @@ public sealed record SetFarmRateCommand(
     string? ClientRequestId = null,
     string ClientAppVersion = "unknown",
     string AuditDeviceId = "unknown",
-    string AuditIpHash = "sha256:unknown")
+    string AuditIpHash = "sha256:unknown",
+    string? Purpose = null)
 {
+    // S5 (D-206): Purpose absent on a 'set' of an existing line = keep the previous version's (an older phone never
+    // untypes a line, P11); "none" = clear it; anything else must be a known purpose that fits the kind and basis.
     public const string SetChange = "set";
     public const string RetireChange = "retire";
 }

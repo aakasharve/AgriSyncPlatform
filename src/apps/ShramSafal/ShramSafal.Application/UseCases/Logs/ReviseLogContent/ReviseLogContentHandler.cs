@@ -23,7 +23,11 @@ namespace ShramSafal.Application.UseCases.Logs.ReviseLogContent;
 /// <item><b>Who may.</b> The person who recorded the log, or anyone the ONE labour permission
 /// system allows (<see cref="LabourManagementGate"/>: owner tier by role, जबाबदारी grant holders).
 /// No second permission system. Anyone else: Forbidden, nothing written. The person who recorded a TALK
-/// changes it only within its 24 hours (Part 03 B5, <see cref="LogEditGate"/>); everyone else stays open.</item>
+/// changes it only within its 24 hours (Part 03 B5, <see cref="LogEditGate"/>); everyone else stays open.
+/// spec: plr-d10 register S5 (D-206) — one exception, nothing wider: a CONFIRM-ONLY revision (it only adds expense lines carrying a
+/// rate-list confirmation mark, <see cref="RateConfirmRevision"/>) from a person who holds ReviewMoney is not stopped by the window
+/// nor by the maker / labour-permission rule, and is stored as the current version plus those lines. A mark added or changed by
+/// anyone else is refused whole (<c>ShramSafal.RateConfirm.Conflict</c>).</item>
 /// <item><b>Never at the हजेरी door (review N12).</b> A record saved there holds labour only
 /// (B002): its details are refused with a three-segment <c>.InvalidCommand</c>, so the phone parks
 /// the queued edit where the farmer sees it instead of dropping it.</item>
@@ -142,8 +146,27 @@ public sealed class ReviseLogContentHandler(
         var now = clock.UtcNow;
         var isCreator = command.ActorUserId == log.OperatorUserId.Value;
 
+        // spec: plr-d10 register S5 (D-206) — read before the gate (reads only): does this revision add or change a rate-list
+        // confirmation mark, and is it CONFIRM-ONLY (its only change is new marked expense lines; RateConfirmRevision)?
+        var current = await repository.GetCurrentDailyLogContentAsync(log.Id, ct);
+        var rateConfirm = RateConfirmRevision.Read(current?.DocumentJson, command.ContentJson);
+
         // Who may: the ONE rule for changing a saved record, shared with move_daily_log (lane OF-S).
-        if (await LogEditGate.CheckAsync(repository, entitlementPolicy, log, command.ActorUserId, now, ct) is { } refusal)
+        // S5: a confirm-only revision that this rule refuses ONLY for its rule 3 (maker or the labour permission system) or its
+        // talk window is held, not refused yet: it is let through if the sender holds ReviewMoney (CheckMarksAsync below) and the
+        // revision stays confirm-only on the document that would be stored. Nothing wider; every other refusal stands as before.
+        var gateRefusal = await LogEditGate.CheckAsync(repository, entitlementPolicy, log, command.ActorUserId, now, ct);
+        Error? heldForConfirm = null;
+        if (gateRefusal is not null
+            && rateConfirm.MayBeExempt
+            && current is not null
+            && await LogEditGate.CheckAsync(repository, entitlementPolicy, log, command.ActorUserId, now, ct, rateConfirmOnly: true) is null)
+        {
+            heldForConfirm = gateRefusal;
+            gateRefusal = null;
+        }
+
+        if (gateRefusal is { } refusal)
         {
             if (refusal.Code == ShramSafalErrors.LabourDoorLogContent.Code)
             {
@@ -161,9 +184,31 @@ public sealed class ReviseLogContentHandler(
             return Result.Failure<ReviseLogContentResultDto>(refusal);
         }
 
+        // spec: plr-d10 register S5 (D-206) — a mark the revision sends new or altered is asked for at once (refused WHOLE, before
+        // anything is read for the edit): only a person who may change marks (RateConfirmRevision.MayChangeMarksAsync). The full
+        // check (marks touched or removed, the mark against the record and the rate list) runs on the document that would be
+        // stored, below.
+        // Review round 2 (item 1, D-206): a mark on a line the stored version already holds WITH a mark is not asked here: for a sender
+        // who may not change marks it is settled below on the stored line (kept, or refused only for a deliberate change of a confirm).
+        var storedMarkedLines = RateConfirmRevision.MarkedLineIds(current?.DocumentJson);
+        var mayChangeMarks = (rateConfirm.IntroducesMarks || heldForConfirm is not null || storedMarkedLines.Count > 0)
+            && await RateConfirmRevision.MayChangeMarksAsync(repository, log, command.ActorUserId, now, ct);
+        if (!mayChangeMarks && rateConfirm.Introduced.Any(m => !storedMarkedLines.Contains(m.LineId)))
+        {
+            logger.LogWarning(
+                "revise_log_content for {LogId} refused: it adds or changes a rate-list confirmation mark, and the sender may not ({Code}).",
+                log.Id, ShramSafalErrors.RateConfirmNotAllowed.Code);
+            return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.RateConfirmNotAllowed);
+        }
+
+        // S5 — the exemption is a mark changer's alone (a repeat of a landed confirm introduces no mark, so it is asked here too).
+        if (heldForConfirm is not null && !mayChangeMarks)
+        {
+            return Result.Failure<ReviseLogContentResultDto>(heldForConfirm);
+        }
+
         // Authority and the words rule read the role from the DATABASE, never from command.ActorRole.
         var actorRole = await repository.GetUserRoleForFarmAsync(farmId, command.ActorUserId, ct);
-        var current = await repository.GetCurrentDailyLogContentAsync(log.Id, ct);
 
         // spec: plr-d10 pilot lane PERM (founder 27 Nov "kinds of work he may record") — an item the stored version does not hold is NEW work, and the
         // editor may add only the kinds the farm's registrant left him. Editing or removing an item an old record already holds stays allowed (old
@@ -191,15 +236,18 @@ public sealed class ReviseLogContentHandler(
         // farm's money NOW (a copy trimmed by an older phone's purge that did not say so, an edit from 1.0.17, an
         // explicit "false" the phone could not know better). Either way their absence from his edit is not a
         // deletion: they are carried (both are safe — a seat that cannot see money cannot have meant to change it).
-        // His OWN record was never trimmed. No per-person wage lives in the content document (labour is its own path,
-        // and no labour correction writes a wage), so see money is the whole question here.
+        // His OWN record was never trimmed of these. No per-person wage lives in the content document (labour is its own
+        // path, and no labour correction writes a wage), so see money is the whole question here — EXCEPT the rate-list
+        // confirmations (S5, review M2): a rateConfirmed mark names a Work rate, and a labour confirm's amount is a day wage;
+        // they reach only a seat that may receive them, the maker included (ReadScopeProjection.SeesRateMarks /
+        // SeesConfirmedLabourAmounts), and are carried back onto his edit below (RateConfirmRevision.CarryHiddenForward).
         var editorScope = current is null || isCreator
             ? null
             : await FarmReadGate.ScopeAsync(repository, farmId, command.ActorUserId, now, ct);
         // spec: plr-d10 lane MU-4 fix pass 2 (N5) — a record that also stands on plots outside his chosen plots reached him
         // narrowed to his plots and WITHOUT its money (ReadScopeProjection.Record): the server's own rule, never only the
         // phone's flag, so his edit carries the record's amounts and money words, exactly as for money kept from him.
-        if (editorScope?.PlotIds is { } hisPlots && log.PlotIds.Count > 0 && !log.PlotIds.All(hisPlots.Contains))
+        if (editorScope?.PlotIds is not null && !ReadScopeProjection.CoversRecord(editorScope, log.PlotIds))
         {
             editorScope = RecordMoneyAccess.WithoutMoney(editorScope);
         }
@@ -238,6 +286,18 @@ public sealed class ReviseLogContentHandler(
 
         var wordsCarried = !ReferenceEquals(documentJson, command.ContentJson);
 
+        // spec: plr-d10 register S5 (D-206) — a confirm-only revision let through past the window / rule 3 stores the current version
+        // exactly, plus its new marked expense lines: nothing else he sent is taken, so nothing else of the record changes this way.
+        if (heldForConfirm is not null && current is not null)
+        {
+            documentJson = RateConfirmRevision.CurrentPlusNewLines(current.DocumentJson, command.ContentJson);
+            if (Problem(documentJson) is { } confirmed)
+            {
+                logger.LogWarning("revise_log_content for {LogId} refused after keeping only the confirmed lines: {Problem}", log.Id, confirmed);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+            }
+        }
+
         // lane MU-3 (founder D-22 / D-26; fix 1 F8) — the editor's copy was sent WITHOUT its amounts (his
         // phone says so: AmountsWithheld), so their absence from his edit is not a deletion: they are carried
         // onto the new version, as his words are. Decided by what his phone was SENT, never by the authority he
@@ -250,6 +310,56 @@ public sealed class ReviseLogContentHandler(
             {
                 // Only the size cap can refuse here: the record's amounts plus this edit no longer fit.
                 logger.LogWarning("revise_log_content for {LogId} refused after carrying the amounts forward: {Problem}", log.Id, carriedMoney);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+            }
+        }
+
+        // spec: plr-d10 register S5 (review M1, M2) — the rate-list confirmations his copy came without are not his removal: a mark
+        // (and a labour confirm's amount) kept from his seat, the maker's too, is put back from the stored line; a marked line added
+        // after the version he edited, that his copy never held, is kept. What he really changed or removed is judged below.
+        if (current is not null && RateConfirmRevision.HoldsMarks(current.DocumentJson))
+        {
+            var beforeConfirmCarry = documentJson;
+            var markScope = await FarmReadGate.ScopeAsync(repository, farmId, command.ActorUserId, now, ct);
+            documentJson = RateConfirmRevision.CarryHiddenForward(
+                current.DocumentJson,
+                documentJson,
+                marksHidden: !ReadScopeProjection.SeesRateMarks(markScope),
+                labourAmountsHidden: !ReadScopeProjection.SeesConfirmedLabourAmounts(markScope));
+            // The version he edited: the current one, or an older one read from the stored versions (null when not held).
+            var baseDocument = command.BaseVersion < log.ContentVersion
+                ? (await repository.GetDailyLogContentVersionsAsync(log.Id, ct))
+                    .FirstOrDefault(v => v.ContentVersion == command.BaseVersion)?.DocumentJson
+                : current.DocumentJson;
+            if (mayChangeMarks)
+            {
+                // A seat that may change marks: his removal of a marked line is his decision; only a line he never saw is kept.
+                if (command.BaseVersion < log.ContentVersion)
+                {
+                    documentJson = RateConfirmRevision.CarryUnseenMarkedLines(current.DocumentJson, baseDocument, documentJson);
+                }
+            }
+            else
+            {
+                // Review round 2, item 1 (D-206: saving is never blocked) — a sender who may NOT change marks: a confirmed line missing
+                // from his edit (the phone replaced the expense list) is kept as stored; an older form of it is replaced by the stored
+                // one; only a deliberate change of a confirm his own version held exactly as stored is refused, whole.
+                var kept = RateConfirmRevision.KeepStoredMarkedLines(current.DocumentJson, baseDocument, documentJson);
+                if (kept.AltersAConfirm)
+                {
+                    logger.LogWarning(
+                        "revise_log_content for {LogId} refused: it changes a rate-list confirmed line, and the sender may not ({Code}).",
+                        log.Id, ShramSafalErrors.RateConfirmNotAllowed.Code);
+                    return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.RateConfirmNotAllowed);
+                }
+
+                documentJson = kept.DocumentJson;
+            }
+
+            if (!ReferenceEquals(documentJson, beforeConfirmCarry) && Problem(documentJson) is { } carriedConfirms)
+            {
+                // Only the size cap can refuse here: the record's confirmations plus this edit no longer fit.
+                logger.LogWarning("revise_log_content for {LogId} refused after carrying the confirmations forward: {Problem}", log.Id, carriedConfirms);
                 return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
             }
         }
@@ -342,6 +452,34 @@ public sealed class ReviseLogContentHandler(
                 "revise_log_content for {LogId} refused: it would change whether which plot is open, from a seat that does not cover all the record's plots.",
                 log.Id);
             return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.PlotScopeForbidden);
+        }
+
+        // spec: plr-d10 register S5 — the held refusal stands unless the document that would be stored is still confirm-only.
+        if (heldForConfirm is not null
+            && (current is null || !RateConfirmRevision.StaysExempt(current.DocumentJson, documentJson)))
+        {
+            logger.LogWarning(
+                "revise_log_content for {LogId} refused ({Code}): it was let past the edit rule only as a rate-list confirmation, and it changes more.",
+                log.Id, heldForConfirm.Code);
+            return Result.Failure<ReviseLogContentResultDto>(heldForConfirm);
+        }
+
+        if (heldForConfirm is not null)
+        {
+            logger.LogInformation(
+                "revise_log_content for {LogId}: a confirm-only revision by a money reviewer, past {Code} (D-206).", log.Id, heldForConfirm.Code);
+        }
+
+        // spec: plr-d10 register S5 (D-206; review M1, M3, m6, m7) — on the document that would be stored, before any price rule and
+        // before anything is staged: a mark new, altered or removed, or a marked line changed or removed, only by a person who may
+        // change marks (ShramSafal.RateConfirm.Conflict, the maker too); each new mark against the record and the farm's rate list
+        // (ShramSafal.RateConfirmMark.InvalidCommand). Refused WHOLE.
+        if (await RateConfirmRevision.CheckMarksAsync(repository, log, command.ActorUserId, current?.DocumentJson, documentJson, now, ct) is { } markRefusal)
+        {
+            logger.LogWarning(
+                "revise_log_content for {LogId} refused: a rate-list confirmation it adds, changes or removes is refused ({Code}).",
+                log.Id, markRefusal.Code);
+            return Result.Failure<ReviseLogContentResultDto>(markRefusal);
         }
 
         // lane OF-M — its prices (fix passes 3 and 5), asked FIRST, so a refusal stages nothing: a seat that may not change
@@ -491,8 +629,14 @@ public sealed class ReviseLogContentHandler(
         }
 
         // ── lane L6 — a material change re-opens a confirmed day (shared with move_daily_log) ─
+        // spec: plr-d10 register S5 (lane E review B005) — a confirm-only version (its only change: new rate-list confirmed expense
+        // lines, every mark already checked above) adds cost information only: it is NOT a material change, so it never takes a
+        // Verified / Confirmed day back to Draft and the job-card hook below does not fire for it. A confirm mixed with any other change
+        // is judged as an ordinary change (reopens as before).
         var (priorStatus, reOpen, reAttested, reAttestedRole) =
-            MaterialChangeReopen.Apply(log, command.ActorUserId, actorRole, isCreator, now, idGenerator);
+            RateConfirmRevision.LeavesVerificationStanding(current?.DocumentJson, documentJson)
+                ? new MaterialChangeReopen.Outcome(log.CurrentVerificationStatus, null, false, null)
+                : MaterialChangeReopen.Apply(log, command.ActorUserId, actorRole, isCreator, now, idGenerator);
         if (reOpen is not null)
         {
             // Fix round 1 (L003): the day went back to Draft (or was re-attested) - resend the tasks done with it.

@@ -1229,6 +1229,25 @@ describe('lane RATE-1 — SetFarmRatePayload', () => {
         expect(whole({ ...input, amount: undefined } as never)).toBe(false);
         expect(whole({ change: 'retire' } as never)).toBe(true);
     });
+
+    // spec: plr-d10 S5 (D-206) - what a line is FOR, so an estimate never reads free text.
+    it('a line may say what it is for: day wages on a per-day work rate, diesel on a per-unit input; nothing else', async () => {
+        const { setFarmRateCarriesItsValues: whole } = await import('../schemas/payloads/set_farm_rate.zod');
+        for (const purpose of ['labour_day_any', 'labour_day_men', 'labour_day_women']) {
+            expect(payloads.SetFarmRatePayload.safeParse({ ...work, purpose }).success).toBe(true);
+            expect(whole({ ...work, purpose } as never)).toBe(true);
+            expect(whole({ ...work, basis: 'PerHour', purpose } as never)).toBe(false);
+            expect(whole({ ...input, purpose } as never)).toBe(false);
+        }
+        expect(payloads.SetFarmRatePayload.safeParse({ ...input, purpose: 'diesel_litre' }).success).toBe(true);
+        expect(whole({ ...input, itemName: 'डिझेल', unit: 'लिटर', purpose: 'diesel_litre' } as never)).toBe(true);
+        expect(whole({ ...work, purpose: 'diesel_litre' } as never)).toBe(false);
+        expect(whole({ ...input, purpose: 'none' } as never)).toBe(true);
+        expect(whole({ ...work, purpose: 'none' } as never)).toBe(true);
+        expect(payloads.SetFarmRatePayload.safeParse({ ...work, purpose: 'wages' }).success).toBe(false);
+        // Absent stays valid: an older phone sends no purpose and never untypes a line.
+        expect(payloads.SetFarmRatePayload.safeParse(work).success).toBe(true);
+    });
 });
 
 // spec: plr-d10 lane BILL-1 (founder D-12) — approve_cost_entry: a reviewer's मंजूर stamp on one bill, naming the version he saw.

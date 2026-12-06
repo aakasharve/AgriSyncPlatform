@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.UseCases.Logs.Content;
+using ShramSafal.Application.UseCases.Logs.ReviseLogContent;
 
 namespace ShramSafal.Application.Services;
 
@@ -42,7 +43,8 @@ public static class ReadScopeProjection
     {
         ArgumentNullException.ThrowIfNull(dto);
         var isMaker = readerUserId != Guid.Empty && dto.OperatorUserId == readerUserId;
-        var projected = AmountsAndWords(dto, scope, isMaker, readerUserId);
+        // spec: plr-d10 register S5 (D-206; review M2) - the rate-list confirmations, judged on the reader's scope as given, maker included.
+        var projected = RateConfirmations(AmountsAndWords(dto, scope, isMaker, readerUserId), scope);
         if (scope?.PlotIds is not { } his || projected.Content is not { } content)
         {
             return projected;
@@ -82,7 +84,7 @@ public static class ReadScopeProjection
         // spec: plr-d10 lane MU-4 (§11.6) — a record that spans plots reaches a chosen-plots seat with its plot list
         // narrowed to HIS plots, and without the money it states: its amounts are the whole record's, across plots that are
         // not his (my call, the D-69 projection — the same as a record whose own money is kept from him).
-        if (scope?.PlotIds is { } his && dto.PlotIds.Count > 0 && !dto.PlotIds.All(his.Contains))
+        if (scope?.PlotIds is { } his && !CoversRecord(scope, dto.PlotIds))
         {
             var kept = dto.PlotIds.Where(his.Contains).ToList();
             dto = dto with
@@ -192,6 +194,55 @@ public static class ReadScopeProjection
     }
 
     /// <summary>
+    /// lane MU-4 (§11.6) — do this seat's plots cover the record's plots? Every record for a seat that covers all plots; a record on
+    /// no plot for any seat. A record that also stands on plots outside a chosen-plots seat reaches it narrowed and without its
+    /// money (above). The ONE rule: the rate-list confirmation asks it too (RateConfirmRevision.MayChangeMarksAsync).
+    /// </summary>
+    public static bool CoversRecord(FarmReadScope? scope, IEnumerable<Guid> recordPlotIds)
+    {
+        ArgumentNullException.ThrowIfNull(recordPlotIds);
+        return scope?.PlotIds is not { } his || recordPlotIds.All(his.Contains);
+    }
+
+    /// <summary>
+    /// spec: plr-d10 register S5 (D-206; review M2) — does this reader receive a record's <c>rateConfirmed</c> marks? A mark names
+    /// a Work rate's amount and version (a wage for labour): only a seat that reads Work rates (<see cref="FarmRateGate.MayReadRate"/>)
+    /// and whose day wages are not ruled out (<see cref="FarmReadScope.DayWagesRuledOut"/>). The record's maker is asked the same:
+    /// the mark is the reviewer's statement, never his. No scope reads nothing.
+    /// </summary>
+    public static bool SeesRateMarks(FarmReadScope? scope) =>
+        scope is not null && FarmRateGate.MayReadRate(scope, Domain.Finance.FarmRateKind.Work) && !scope.DayWagesRuledOut;
+
+    /// <summary>
+    /// spec: plr-d10 register S5 (review M2) — does this reader receive a LABOUR confirm's amount (the line whose mark says
+    /// <c>forBucket: "labour"</c>)? It is a crew's day wage total, so the crew-total rule above (<c>TotalCost</c>): see money, and
+    /// day wages not ruled out (founder D-70). The record's maker is asked the same: the amount is the reviewer's, never his.
+    /// </summary>
+    public static bool SeesConfirmedLabourAmounts(FarmReadScope? scope) =>
+        scope is { SeeMoney: true, DayWagesRuledOut: false };
+
+    /// <summary>The record's content without the confirmation parts this scope may not receive (<see cref="SeesRateMarks"/>,
+    /// <see cref="SeesConfirmedLabourAmounts"/>). The same instance when nothing goes.</summary>
+    public static DailyLogDto RateConfirmations(DailyLogDto dto, FarmReadScope? scope)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        if (dto.Content is not { } content)
+        {
+            return dto;
+        }
+
+        var raw = content.Document.GetRawText();
+        var kept = RateConfirmRevision.WithoutHiddenConfirmParts(raw, !SeesRateMarks(scope), !SeesConfirmedLabourAmounts(scope));
+        if (ReferenceEquals(kept, raw))
+        {
+            return dto;
+        }
+
+        using var document = JsonDocument.Parse(kept);
+        return dto with { Content = content with { Document = document.RootElement.Clone() } };
+    }
+
+    /// <summary>
     /// spec: D-205 (register S4 slice 2; CTO ruling 5 Dec) — what a schedule says about each plot of a shared record (day 0, the day
     /// count, the stage, the verdicts) reaches only a reader of that plot's schedules: a seat that sees the farm's overview. A seat on
     /// chosen plots gets nothing of any other plot, not even on a record he made himself. What he may read stays as it was judged: a
@@ -232,7 +283,10 @@ public static class ReadScopeProjection
         ArgumentNullException.ThrowIfNull(dto);
         if (readerUserId != Guid.Empty && dto.OperatorUserId == readerUserId)
         {
-            return dto;
+            // spec: plr-d10 register S5 (review M2) - except the rate-list confirmations, which are never his own statement.
+            return dto.Content is null || !RateConfirmRevision.HoldsMarks(dto.Content.Document.GetRawText())
+                ? dto
+                : RateConfirmations(dto, await FarmReadGate.ScopeAsync(repository, dto.FarmId, readerUserId, atUtc, ct));
         }
 
         // lane PRV fix pass 2 (D-69) — a record whose own money is kept from him: as for a seat without see money. Fix pass

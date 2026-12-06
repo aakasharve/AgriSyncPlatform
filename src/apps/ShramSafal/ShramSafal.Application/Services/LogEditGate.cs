@@ -38,14 +38,23 @@ public static class LogEditGate
         return log.IsEditWindowClosedFor(actorUserId, nowUtc) ? ShramSafalErrors.LogEditWindowClosed : null;
     }
 
-    /// <summary>The refusal, or <c>null</c> when <paramref name="actorUserId"/> may change <paramref name="log"/>.</summary>
+    /// <summary>
+    /// The refusal, or <c>null</c> when <paramref name="actorUserId"/> may change <paramref name="log"/>.
+    /// <para>spec: plr-d10 register S5 (D-206) — <paramref name="rateConfirmOnly"/>: the revision is a confirm-only revision
+    /// (<c>RateConfirmRevision</c>: it only ADDS expense lines carrying a rate-list confirmation mark) and the caller has
+    /// checked, or will check before anything is staged, that the sender may change marks (<c>RateConfirmRevision.MayChangeMarksAsync</c>:
+    /// ReviewMoney, covers the record's plots, receives marks). Rule 3 (maker or the
+    /// labour permission system) and rule 5 (the talk's 24-hour window) are then not asked; rules 1, 2 and 4 always are.
+    /// Nothing wider.</para>
+    /// </summary>
     public static async Task<Error?> CheckAsync(
         IShramSafalRepository repository,
         IEntitlementPolicy entitlementPolicy,
         DailyLog log,
         Guid actorUserId,
         DateTime nowUtc,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool rateConfirmOnly = false)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(log);
@@ -64,7 +73,8 @@ public static class LogEditGate
         }
 
         var isCreator = actorUserId == log.OperatorUserId.Value;
-        if (!isCreator && !await LabourManagementGate.IsAllowedAsync(repository, farmId, actorUserId, nowUtc, ct))
+        if (!rateConfirmOnly
+            && !isCreator && !await LabourManagementGate.IsAllowedAsync(repository, farmId, actorUserId, nowUtc, ct))
         {
             return ShramSafalErrors.Forbidden;
         }
@@ -74,6 +84,6 @@ public static class LogEditGate
             return ShramSafalErrors.LabourDoorLogContent;
         }
 
-        return EditWindowRefusal(log, actorUserId, nowUtc);
+        return rateConfirmOnly ? null : EditWindowRefusal(log, actorUserId, nowUtc);
     }
 }

@@ -31,6 +31,9 @@ const ZDateKey = z
 export const FarmRateChangeEnum = z.enum(['set', 'retire']);
 export const FarmRateKindEnum = z.enum(['Input', 'Work']);
 export const FarmRateBasisEnum = z.enum(['PerUnit', 'PerDay', 'PerHour', 'PerAcre', 'PerTrip', 'PerTask']);
+// S5 (D-206): what a line is FOR, so an estimate never matches free text. Absent on a 'set' of an existing line = keep the
+// previous version's (an older phone never untypes a line, P11); 'none' = clear it.
+export const FarmRatePurposeEnum = z.enum(['labour_day_any', 'labour_day_men', 'labour_day_women', 'diesel_litre', 'none']);
 
 export const SetFarmRatePayload = z.object({
     farmRateId: ZGuid,
@@ -48,6 +51,7 @@ export const SetFarmRatePayload = z.object({
     season: z.string().min(1).max(60).optional(),
     endsOn: ZDateKey.optional(),
     suggestionId: ZGuid.optional(),
+    purpose: FarmRatePurposeEnum.optional(),
     changedAtUtc: ZIsoDate,
 });
 
@@ -59,6 +63,8 @@ export function setFarmRateCarriesItsValues(payload: SetFarmRatePayloadType): bo
     const whole = !!payload.kind && !!payload.itemName && !!payload.basis && payload.amount !== undefined
         && !!payload.currencyCode && !!payload.effectiveFrom;
     if (!whole) return false;
+    if (payload.purpose?.startsWith('labour_day_') && !(payload.kind === 'Work' && payload.basis === 'PerDay')) return false;
+    if (payload.purpose === 'diesel_litre' && !(payload.kind === 'Input' && payload.basis === 'PerUnit')) return false;
     return payload.kind === 'Input'
         ? payload.basis === 'PerUnit' && !!payload.unit && payload.workerCategory === undefined
         : payload.basis !== 'PerUnit' && payload.unit === undefined;

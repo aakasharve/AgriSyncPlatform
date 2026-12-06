@@ -126,6 +126,9 @@ public static class LogContentDocument
         "unitPrice",
         "total",
         "totalCost",
+        // spec: plr-d10 register S5 (D-206) — the owner's confirmation of a rate-list estimate on an expense line: it states a rate,
+        // a quantity and an estimate, so it is money. Stripped (whole) for a seat without money; carried forward on his edit.
+        "rateConfirmed",
     };
 
     /// <summary>

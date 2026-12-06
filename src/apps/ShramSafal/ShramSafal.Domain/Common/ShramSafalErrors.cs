@@ -197,6 +197,32 @@ public static class ShramSafalErrors
         "ShramSafal.LogContentPrices.Conflict",
         "Only the person who made this entry, or someone who checks money entries, can change its prices. Nothing was saved.");
 
+    // spec: plr-d10 register S5 (founder D-206: an estimate is only shown; money counts only after a person with owner authority
+    // confirms it). A revision that adds or changes a rate-list confirmation mark (rateConfirmed on an expense line) from a seat
+    // that does not review money (FarmAuthority.ReviewMoney), or that may not read the rate it names (FarmRateGate). Refused
+    // WHOLE, nothing saved. THREE SEGMENTS, tail CONFLICT: the phone parks it where he sees it, never retries it (P10, P11).
+    public static readonly Error RateConfirmNotAllowed = Error.Conflict(
+        "ShramSafal.RateConfirm.Conflict",
+        "Only someone who checks money entries can confirm a cost from the rate list. Nothing was saved.");
+
+    // spec: plr-d10 register S5 — the confirmation mark itself is not what the app sends: a field missing or out of bounds, a
+    // rate line that is not on THIS farm's list (E4), a version the list does not hold, a stopped version, or a basis / rate
+    // amount the version does not state. Refused WHOLE, nothing saved. THREE SEGMENTS, tail INVALIDCOMMAND: parked, never
+    // retried (P10, P11).
+    public static readonly Error RateConfirmInvalid = Error.Validation(
+        "ShramSafal.RateConfirmMark.InvalidCommand",
+        "This cost confirmation does not match a rate on this farm's list. Nothing was saved.");
+
+    /// <summary>
+    /// spec: plr-d10 register S5 (fix round 3, defect 2) — its OWN code, distinct from <see cref="RateConfirmNotAllowed"/>: an earlier
+    /// confirmed cost of this record no longer matches a line (its machine or labour row was replaced), so a new confirm in that bucket
+    /// could count the same work twice. Remove the earlier one, or point it at the current line, first. THREE SEGMENTS, tail CONFLICT:
+    /// the phone parks it where he sees it, never retries it (P10, P11).
+    /// </summary>
+    public static readonly Error RateConfirmOrphanBlocks = Error.Conflict(
+        "ShramSafal.RateConfirmOrphan.Conflict",
+        "An earlier confirmed cost on this record no longer matches a line. Remove it, or point it at the current line, first. Nothing was saved.");
+
     // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03 B5; founder 28 Nov: "If there is any change, you can do it
     // within 24 hours") — the speaker's own change of what he said in a TALK, made after its 24 hours (Domain.Logs.TalkEditWindow,
     // server clock). Refused WHOLE, before anything is staged; nobody else's change is ever refused by it. THREE SEGMENTS, tail

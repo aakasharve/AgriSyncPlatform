@@ -749,7 +749,7 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // spec: plr-d10 (register G15) - Up() and Down() read in full (by their author): Up() adds ONE boolean column (default false) to ssf.farms,
         // ask_packet_photo_every_time. It creates and alters no policy, seat or join request. Down() refuses while any farm has it on (this proof turns
         // none on) and otherwise drops that column.
-        "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields",
+        "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields", "20261206091706_AddFarmRatePurpose",
     ];
 
     /// <summary>
