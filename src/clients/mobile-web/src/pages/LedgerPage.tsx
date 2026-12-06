@@ -222,6 +222,7 @@ const LedgerPage: React.FC<LedgerPageProps> = ({ currentRoute, onNavigate, onBac
                 onClose={() => setDrawerFilter(null)}
                 filters={drawerFilter || {}}
                 canAdjust={true}
+                nameOf={nameOf}
             />
 
             {correctionTarget && (

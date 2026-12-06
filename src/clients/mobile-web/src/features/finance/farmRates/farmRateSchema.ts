@@ -38,6 +38,9 @@ export const FarmRateRowSchema = z.object({
     endsOn: DateKey.nullish(),
     retired: z.boolean(),
     suggestionId: z.string().nullish(),
+    // S5 lane R — what the line is for, read as plain text so a value this phone does not know never drops the row (P11);
+    // `purposeOf` (farmRatePurpose.ts) reads it: an unknown word, `none` or absent = untyped.
+    purpose: z.string().nullish(),
     createdByUserId: z.string().min(1),
     createdAtUtc: z.string().min(1),
 });

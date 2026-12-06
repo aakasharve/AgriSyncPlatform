@@ -36,6 +36,7 @@ import { FarmRateForm, type FarmRateFormStart } from '../features/finance/farmRa
 import { RateOffers } from '../features/finance/farmRates/RateOffers';
 import { perWhat, rateRupees } from '../features/finance/farmRates/farmRateFormat';
 import type { FarmRateKind } from '../features/finance/farmRates/farmRateSchema';
+import { purposeOf } from '../features/finance/farmRates/farmRatePurpose';
 
 interface PriceBookPageProps {
     currentRoute: AppRoute;
@@ -90,6 +91,8 @@ const PriceBookPage: React.FC<PriceBookPageProps> = ({
                 rateLineId: line.rateLineId, kind: r.kind, itemName: r.itemName, unit: r.unit ?? undefined, basis: r.basis,
                 workerCategory: r.workerCategory ?? undefined, amount: r.amount, season: r.season ?? undefined,
                 endsOn: r.endsOn ?? undefined,
+                // S5 lane R — the type it has now: leaving it as it is never untypes the line.
+                ...(purposeOf(r) ? { purpose: purposeOf(r) } : {}),
             },
         });
     };
@@ -143,6 +146,7 @@ const PriceBookPage: React.FC<PriceBookPageProps> = ({
 
             {shown.map(line => (
                 <FarmRateCard key={line.rateLineId} line={line} words={words} language={language} mayWrite={view.mayWrite}
+                    isMachine={view.machineLineIds?.includes(line.rateLineId) ?? false}
                     nameOf={nameOf} onChange={startChange} onRetire={retire} />
             ))}
             {!view.loading && view.seeInputPrices !== false && shown.length === 0 && (
@@ -164,7 +168,9 @@ const PriceBookPage: React.FC<PriceBookPageProps> = ({
             )}
             {view.mayWrite && farm && form && (
                 <FarmRateForm key={form.start.rateLineId ?? form.start.suggestionId ?? 'new'} farmId={farm} words={words}
-                    start={form.start} changing={form.changing} newLineId={uuidv4} onSave={queue} onCancel={() => setForm(null)} />
+                    start={form.start} changing={form.changing}
+                    isMachine={!!form.start.rateLineId && (view.machineLineIds?.includes(form.start.rateLineId) ?? false)}
+                    newLineId={uuidv4} onSave={queue} onCancel={() => setForm(null)} />
             )}
             {failed && (
                 <p className="m-0 text-center text-[14px] font-extrabold text-rose-800" role="alert" data-testid="rate-failed">{words.refusedOther}</p>

@@ -49,6 +49,8 @@ export interface FarmRatesView {
     failed?: boolean;
     /** fix round 1 (F5) — rows this phone received and could not read: the page says some rates are missing. */
     unreadable?: number;
+    /** S5 lane R — the farm's machines this phone holds: a machine's rate line id IS its id, and it needs no type. */
+    machineLineIds?: string[];
 }
 
 const EMPTY: FarmRatesView = { loading: true, rows: [], mayWrite: false, queued: [], drafts: [], suggestions: [], fromServer: false };
@@ -60,6 +62,15 @@ async function remembered(db: AgriLogDatabase, farmId: string): Promise<Remember
         ? { mayWrite: value.mayWrite, seeWorkRates: value.seeWorkRates,
             ...(typeof value.seeInputPrices === 'boolean' ? { seeInputPrices: value.seeInputPrices } : {}) }
         : undefined;
+}
+
+/** S5 lane R — the ids of the farm's machines on this phone; none when they cannot be read (a line then shows as any other). */
+async function readMachineIds(db: AgriLogDatabase, farmId: string): Promise<string[]> {
+    try {
+        return (await db.farmMachines.where('farmId').equals(farmId).toArray()).map(m => m.id);
+    } catch {
+        return [];
+    }
 }
 
 /**
@@ -111,6 +122,7 @@ export async function loadFarmRatesView(
         suggestions,
         fromServer: !!server,
         ...(unreadable > 0 ? { unreadable } : {}),
+        machineLineIds: await readMachineIds(db, farmId),
     };
 }
 
