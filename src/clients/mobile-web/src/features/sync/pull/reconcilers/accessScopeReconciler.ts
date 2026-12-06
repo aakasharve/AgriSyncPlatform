@@ -59,8 +59,13 @@ export interface AccessScopeOutcome {
     removedMoneyRows: number;
 }
 
-/** A named worker's own pay (fix 1, F4): the crew's total is MONEY and stays with see money. */
-const WAGE_KEYS = new Set(['wagePerPerson']);
+/**
+ * A named worker's own pay (fix 1, F4): the crew's total is MONEY and stays with see money. Register S6 (D7): a stated RATE is a
+ * wage of the same kind (the server's `ReadScopeProjection`: `Rate` / `RateBasis` follow see wages), and its basis goes with it.
+ */
+const WAGE_KEYS: ReadonlySet<string> = new Set(['wagePerPerson', 'rate', 'rateBasis']);
+/** A crew's money without see money: every amount the record states, and its wage keys (the rate and its basis included). */
+const LABOUR_MONEY_KEYS: ReadonlySet<string> = new Set([...MONEY_KEYS, ...WAGE_KEYS]);
 const MONEY_BUCKETS = ['cropActivities', 'irrigation', 'inputs', 'machinery', 'activityExpenses', 'labour'] as const;
 const WORD_BUCKETS = ['cropActivities', 'irrigation', 'inputs', 'observations', 'machinery', 'activityExpenses', 'plannedTasks', 'labour'] as const;
 /** Bill and receipt photos are money (fix 1, F2): `Bill` from this build, `Farm` from every earlier bill flow. */
@@ -340,7 +345,7 @@ export function withoutMoney(log: DailyLog): DailyLog {
 function holdsWords(log: DailyLog): boolean {
     const parts = log as unknown as Record<string, unknown>;
     return parts.fullTranscript !== undefined || parts.transcriptSnapshot !== undefined
-        || [...WORD_BUCKETS, 'disturbance'].some(part => stripKeys(parts[part], WORD_KEYS) !== parts[part]);
+        || [...WORD_BUCKETS, 'disturbance', 'unclearSegments'].some(part => stripKeys(parts[part], WORD_KEYS) !== parts[part]);
 }
 
 /**
@@ -357,6 +362,9 @@ export function withoutWords(log: DailyLog): DailyLog {
     }
     const disturbance = (log as unknown as Record<string, unknown>).disturbance;
     if (disturbance && typeof disturbance === 'object') next.disturbance = stripKeys(disturbance, WORD_KEYS);
+    // Register S6 (D12) — the parts not understood are HIS words too (`rawText`): they go; the id and the reason code stay.
+    const unclear = (log as unknown as Record<string, unknown>).unclearSegments;
+    if (Array.isArray(unclear)) next.unclearSegments = stripKeys(unclear, WORD_KEYS);
     return next as unknown as DailyLog;
 }
 
@@ -403,11 +411,12 @@ function markLabourWithheld<T>(item: T, money: boolean): T {
     if (!item || typeof item !== 'object') return item;
     const crew = item as Record<string, unknown>;
     const stated = (key: string) => crew[key] !== undefined && crew[key] !== null;
-    const stripped = stripKeys(item, money ? MONEY_KEYS : WAGE_KEYS) as Record<string, unknown>;
+    const stripped = stripKeys(item, money ? LABOUR_MONEY_KEYS : WAGE_KEYS) as Record<string, unknown>;
     if ((stripped as unknown) === item) return item;
     return {
         ...stripped,
-        ...(stated('wagePerPerson') && { wageWithheld: true }),
+        // Register S6 (D7) — as the server says it: a wage held back when a per-person wage OR a rate was stated.
+        ...((stated('wagePerPerson') || stated('rate')) && { wageWithheld: true }),
         ...(money && stated('totalCost') && { totalCostWithheld: true }),
     } as T;
 }

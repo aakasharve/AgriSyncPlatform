@@ -14,6 +14,7 @@ import { WeatherPort } from '../ports/WeatherPort';
 import { idGenerator, type IdGenerator } from '../../core/domain/services/IdGenerator';
 import { ensureLabourAssignmentIds, stampCreationFarmId } from '../../core/domain/helpers/log-factory-helpers';
 import { isOpenPlaceLog } from '../../domain/logs/openPlace';
+import { withUnclearSegments } from '../../domain/logs/unclearSegments';
 import { systemClock } from '../../core/domain/services/Clock';
 import { getWeatherForLocation } from '../usecases/AttachWeatherSnapshot';
 import { financeCommandService } from '../../features/finance/financeCommandService';
@@ -143,6 +144,9 @@ export class LogCommandServiceImpl implements LogCommandService {
             idGen,
             resolveDue
         );
+        // Register S6 (D12) — what Sathi could not understand stays WITH the record that carries his words (sent as
+        // `content.unclearSegments`), so it is still there after a reload and on another phone. Never a work line.
+        withUnclearSegments(logs, response.unclearSegments);
 
         // 2. Enrichment (Weather)
         await this.enrichWithWeather(logs, crops, profile);

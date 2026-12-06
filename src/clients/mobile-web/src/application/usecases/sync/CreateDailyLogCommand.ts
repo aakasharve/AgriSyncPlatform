@@ -61,6 +61,14 @@ export interface LabourItemPayload {
      // farmer chose it on a new entry (create_daily_log.zod.ts:92 `engagedThroughFieldOperatorId`, kept by the server
      // on a new log: CreateDailyLogHandler.cs:654-661, :718). Absent = nobody said; never guessed.
      engagedThroughFieldOperatorId?: string;
+     // Register S6 (audit 29 Nov D6 + D7) — what the row STATED, each only when held (`labourPayloads.ts`): his phrase
+     // (clamped to LABOUR_SOURCE_TEXT_MAX), the server's check mark, the gender word, and a rate with what it is per.
+     // The rate is NEVER folded into `wagePerPerson`. RELEASE GATE: server first (an older server refuses the keys).
+     sourceText?: string;
+     provenanceVerified?: boolean;
+     gender?: string;
+     rate?: number;
+     rateBasis?: string;
 }
 
 /**

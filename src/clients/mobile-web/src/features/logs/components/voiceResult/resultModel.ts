@@ -36,6 +36,7 @@ import { ruleWithheldCopy } from '../../../../i18n/ruleWithheldTranslations';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
 import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
 import { saidMachineWord } from '../../../../shared/names/machineWord';
+import { rateBasisWords, rateIsPerPersonDay } from './rateBasisWords';
 
 export type PartKey = 'crop' | 'labour' | 'irrigation' | 'inputs' | 'expense' | 'machinery' | 'observation' | 'planned';
 
@@ -209,14 +210,24 @@ const labourValue = (e: { count?: number; maleCount?: number; femaleCount?: numb
  * held back by rule reads "नियमानुसार दिसत नाही" (W3) where the ₹ would be — never silence that reads "not stated".
  */
 const labourMoney = (
-    e: { totalCost?: number; wagePerPerson?: number; rate?: number; totalCostWithheld?: true; wageWithheld?: true },
+    e: { totalCost?: number; wagePerPerson?: number; rate?: number; rateBasis?: string; totalCostWithheld?: true; wageWithheld?: true },
     language = 'mr',
     num: Numeral = asRecorded,
 ): string =>
     join(
         e.totalCostWithheld || e.wageWithheld ? ruleWithheldCopy(language).amount : '',
-        rupees(e.totalCost, '', num), rupees(e.wagePerPerson, unitsIn(language).each, num), e.rate !== e.wagePerPerson ? rupees(e.rate, unitsIn(language).rate, num) : '',
+        rupees(e.totalCost, '', num), rupees(e.wagePerPerson, unitsIn(language).each, num), labourRate(e, language, num),
     );
+
+/**
+ * Register S6 (D7) — a stated rate, AS A RATE: "₹50 प्रति वेल" (its basis words, `rateBasisWords`), or "₹30 दर" when no basis
+ * or an unknown one (`other`) was said. Never "प्रत्येकी", never summed. Left out only beside an EQUAL stated wage when it is per
+ * person per day (it would say the same thing twice).
+ */
+const labourRate = (e: { wagePerPerson?: number; rate?: number; rateBasis?: string }, language: string, num: Numeral): string => {
+    if (rateIsPerPersonDay(e.rateBasis) && e.rate === e.wagePerPerson) return '';
+    return rupees(e.rate, rateBasisWords(e.rateBasis, language) || unitsIn(language).rate, num);
+};
 
 /** Water actually given, by the app's own rule; a spray tank's water belongs to the spray, not to पाणी. */
 const isGivenWater = (e: IrrigationEvent): boolean => e.role !== 'spray-carrier' && isCompletedIrrigationEvent(e);

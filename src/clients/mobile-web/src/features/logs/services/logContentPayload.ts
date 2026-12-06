@@ -20,11 +20,14 @@
  */
 import {
     LOG_CONTENT_BUCKETS,
+    LOG_CONTENT_MAX_BYTES,
     LOG_CONTENT_SCHEMA_VERSION,
     LogContentSchema,
+    logContentByteLength,
     type LogContentPayloadType,
 } from '../../../../../../../sync-contract/schemas/payloads/_log_content.zod';
 import { labourPlaceOf } from '../../../domain/logs/openPlace';
+import { unclearSegmentsFrom } from '../../../domain/logs/unclearSegments';
 import { type DailyLog } from '../../../types';
 
 export type LogContentPayload = LogContentPayloadType;
@@ -94,6 +97,17 @@ export function logContentFor(log: DailyLog, options: BuildLogContentOptions = {
     const labourPlace = labourPlaceOf(log);
     if (labourPlace) {
         content.labourPlace = labourPlace;
+    }
+    // register S6 (D12) — the parts not understood, beside the buckets (never a bucket, never a task line), by the one keeping rule
+    // (`unclearSegmentsFrom`: at most 50, clamped to the contract). Absent when there are none. RELEASE GATE: server first.
+    // They never cost the record its details: when they alone push the document over the size cap, the LAST parts are left off
+    // the wire until it fits, instead of the whole document being withheld. Those parts are LOST once the server answers: its
+    // stored (shorter) list then replaces this phone's copy (`preserveLocalOnlyFields`). Far beyond any 60 s recording.
+    const unclearSegments = unclearSegmentsFrom(log.unclearSegments);
+    if (unclearSegments) {
+        content.unclearSegments = unclearSegments;
+        while (unclearSegments.length > 0 && logContentByteLength(content) > LOG_CONTENT_MAX_BYTES) unclearSegments.pop();
+        if (unclearSegments.length === 0) delete content.unclearSegments;
     }
     const carriesSomething = Object.keys(content).some(key => key !== 'schema' && key !== 'capturedAtUtc');
     if (!carriesSomething && !options.evenIfEmpty) {

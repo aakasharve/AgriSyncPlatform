@@ -140,6 +140,33 @@ function toTimeBasis(timeBasis: string): LabourEvent['timeBasis'] | undefined {
 }
 
 /**
+ * Register S6 (D6) — the gender word the crew was named by. Only the four words this phone can hold; any other word is
+ * dropped (not stated), never mapped to a guessed one. Never a count (P7).
+ */
+function toGender(gender: string | null | undefined): LabourEvent['gender'] | undefined {
+    switch (gender?.trim().toLowerCase()) {
+        case 'male': return 'male';
+        case 'female': return 'female';
+        case 'mixed': return 'mixed';
+        case 'unknown': return 'unknown';
+        default: return undefined;
+    }
+}
+
+const RATE_BASES: ReadonlySet<string> = new Set(['per_person_day', 'per_vine', 'per_row', 'per_acre', 'lump_sum']);
+
+/**
+ * Register S6 (D7) — what a rate is per. The five known words, else `'other'` (the server's own word for a basis he stated
+ * that it does not know; a newer word this phone does not know reads the same way): the amount is then shown with no unit
+ * and never as a wage. Absent when nothing was said.
+ */
+function toRateBasis(basis: string | null | undefined): LabourEvent['rateBasis'] | undefined {
+    const word = basis?.trim().toLowerCase();
+    if (!word) return undefined;
+    return RATE_BASES.has(word) ? word as LabourEvent['rateBasis'] : 'other';
+}
+
+/**
  * Attribution, in the order the server sent it (oldest attachment first —
  * `ToDto` orders by `CreatedAtUtc`). Order is part of the statement and is
  * never re-sorted here.
@@ -193,6 +220,14 @@ function toLabourEvent(engagement: LabourEngagementDto): LabourEvent {
     const wagePerPerson = statedNumber(engagement.wagePerPerson);
     const contractQuantity = statedNumber(engagement.contractQuantity);
     const totalCost = statedNumber(engagement.totalCost);
+    // Register S6 (D6 + D7) — what the row stated, copied when sent, ABSENT otherwise. A withheld phrase is simply absent
+    // (the server's rule for a reader who may not see money), never an error and never filled from anywhere else. The rate
+    // stays a rate: it is never copied into `wagePerPerson`, whatever its basis.
+    const sourceText = statedText(engagement.sourceText);
+    const provenanceVerified = typeof engagement.provenanceVerified === 'boolean' ? engagement.provenanceVerified : undefined;
+    const gender = toGender(engagement.gender);
+    const rate = statedNumber(engagement.rate);
+    const rateBasis = toRateBasis(engagement.rateBasis);
 
     return {
         id: engagement.labourAssignmentId,
@@ -227,6 +262,11 @@ function toLabourEvent(engagement: LabourEngagementDto): LabourEvent {
         ...(notes !== undefined && { notes }),
         ...(linkedActivityId !== undefined && { linkedActivityId }),
         ...(engagedThrough !== undefined && { engagedThroughFieldOperatorId: engagedThrough }),
+        ...(sourceText !== undefined && { sourceText }),
+        ...(provenanceVerified !== undefined && { provenanceVerified }),
+        ...(gender !== undefined && { gender }),
+        ...(rate !== undefined && { rate }),
+        ...(rateBasis !== undefined && { rateBasis }),
         // Never null on the wire; empty is a complete record, not a gap, and it
         // is stored as the empty array so "the server said nobody" and "the
         // server said nothing" stay different states locally too.

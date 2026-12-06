@@ -67,8 +67,10 @@ export interface LabourEvent {
     // legacy fields above retained; NO totalCost auto-derivation from rate×count).
     gender?: 'male' | 'female' | 'mixed' | 'unknown';                                  // §3.2d
     engagementType?: 'hired_daily' | 'contract_piece' | 'self' | 'exchange';          // §3.2d
+    // A RATE IS NOT A WAGE (register S6, audit 29 Nov D7): `rate` is read beside its basis, never as `wagePerPerson`, never
+    // into a cost or total. `'other'` = the server's word for a basis he stated that it does not know (no unit is guessed).
     rate?: number;                                                                     // §3.2d (per the rateBasis)
-    rateBasis?: 'per_person_day' | 'per_vine' | 'per_row' | 'per_acre' | 'lump_sum';   // §3.2d
+    rateBasis?: 'per_person_day' | 'per_vine' | 'per_row' | 'per_acre' | 'lump_sum' | 'other'; // §3.2d
 
     // Labour V1 Task 7 — the first REAL producer of duration. Deliberately named
     // `durationHours`, NOT `hoursWorked`: `hoursWorked` on LabourSummary is the

@@ -321,6 +321,7 @@ function preserveLocalOnlyFields(
             plannedTasks: existing.plannedTasks ?? details.plannedTasks,
             disturbance: existing.disturbance ?? details.disturbance,
             fullTranscript: existing.fullTranscript ?? details.fullTranscript,
+            unclearSegments: existing.unclearSegments ?? details.unclearSegments, // register S6 (D12): task lines cannot carry them
         }),
         contentVersion: incoming.contentVersion ?? existing.contentVersion,
         // lane RF2 fix pass (review B002) — "saved at the हजेरी door" survives the pull: the server's statement when it
