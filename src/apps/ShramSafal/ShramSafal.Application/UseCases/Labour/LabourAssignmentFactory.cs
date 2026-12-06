@@ -53,6 +53,14 @@ public static class LabourAssignmentFactory
     public const int MaxWorkerNameLength = 200;
 
     /// <summary>
+    /// register S6 (audit 29 Nov D6) — the most characters of his own phrase one labour row may carry on the wire (<c>labour[].sourceText</c>), in
+    /// UTF-16 code units (what zod <c>.max()</c> and C# <c>string.Length</c> both count). A phrase behind one row is a clause, far below this; the
+    /// bound only refuses an abusive or broken payload, loudly and whole — his words are never silently cut. Equal to the zod bound
+    /// (<c>LABOUR_SOURCE_TEXT_MAX</c>), pinned by the contract's parity test.
+    /// </summary>
+    public const int MaxSourceTextLength = 2000;
+
+    /// <summary>
     /// Builds a <see cref="LabourAssignment"/> from already-mapped values,
     /// resolving the canonical headcount through
     /// <see cref="LabourHeadcount.Resolve"/> on the WRITE path.
@@ -104,7 +112,12 @@ public static class LabourAssignmentFactory
         // call site compiles and keeps writing NULL = "nobody said through whom".
         // Pure pass-through: the farm guard lives in CreateDailyLogHandler, and no
         // worker row is ever minted from this link (the remainder stays arithmetic).
-        Guid? engagedThroughFieldOperatorId = null)
+        Guid? engagedThroughFieldOperatorId = null,
+        // register S6 (audit 29 Nov D6, D7) - the five facts a labour row kept only on the phone: his phrase, the server's provenance mark, the
+        // gender word, and the rate beside what it is charged per. Trailing and OPTIONAL like the ones above: NULL = "not stated".
+        // rateBasis is the RAW word as stated; the factory decides (LabourRateBasis.WageFrom) whether the rate is also the wage.
+        string? sourceText = null, bool? provenanceVerified = null, string? gender = null,
+        decimal? rate = null, string? rateBasis = null)
         => LabourAssignment.Create(
             id: id,
             dailyLogId: dailyLogId,
@@ -118,7 +131,10 @@ public static class LabourAssignmentFactory
             // outer null-check anymore; see LabourAssignment.CorrectHeadcount for the
             // same simplification and why (the check was equivalent, just duplicated).
             workerCount: LabourHeadcount.Resolve(workerCount, maleCount, femaleCount),
-            wagePerPerson: wagePerPerson,
+            // register S6 (audit 29 Nov D7) - the ONE place a stated rate may also become the per-person wage, so the voice path and the push path
+            // (both build the row here) can never read it two ways: a stated wage wins; a rate counts as the wage only when it was said per
+            // person per day or with no basis at all; per vine / row / acre, a lump sum, and a basis said but not understood ("other") never do.
+            wagePerPerson: LabourRateBasis.WageFrom(wagePerPerson, rate, rateBasis),
             contractUnit: contractUnit,
             contractQuantity: contractQuantity,
             totalCost: totalCost,
@@ -131,7 +147,12 @@ public static class LabourAssignmentFactory
             notes: notes,
             costCertainty: costCertainty,
             costSpokenText: costSpokenText,
-            engagedThroughFieldOperatorId: engagedThroughFieldOperatorId);
+            engagedThroughFieldOperatorId: engagedThroughFieldOperatorId,
+            sourceText: sourceText,
+            provenanceVerified: provenanceVerified,
+            gender: gender,
+            rate: rate,
+            rateBasis: rateBasis);
 
     // ── tolerant string → enum maps (safe default; never throw) ────────────────
     // Moved verbatim from LedgerDerivationService so the manual path can map wire

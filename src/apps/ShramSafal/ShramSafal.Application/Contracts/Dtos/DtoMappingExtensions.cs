@@ -304,7 +304,14 @@ internal static class DtoMappingExtensions
                 .Select(ToDto)
                 .ToList(),
             // repair D-9 paper, part 8b (a): through whom the crew came, read back as stored (written on the wire only when set).
-            EngagedThroughFieldOperatorId: assignment.EngagedThroughFieldOperatorId);
+            EngagedThroughFieldOperatorId: assignment.EngagedThroughFieldOperatorId,
+            // register S6 (audit 29 Nov D6, D7): the five facts a row states beside its counts, read back exactly as stored (each written on the wire
+            // only when set). The rate is its own member beside its basis; it is never folded into WagePerPerson and never multiplied.
+            SourceText: assignment.SourceText,
+            ProvenanceVerified: assignment.ProvenanceVerified,
+            Gender: assignment.Gender,
+            Rate: assignment.Rate,
+            RateBasis: assignment.RateBasis);
 
     public static AttributedOperatorDto ToDto(this FieldOperatorWorkRow row) =>
         new(row.FieldOperatorId, row.DisplayNameAtAttach);

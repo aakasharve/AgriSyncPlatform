@@ -258,7 +258,8 @@ internal sealed class GeminiAiProvider : IAiProvider
                 promptVersion: promptVersion,
                 serverTranscript: rawTranscript,
                 requireDayOutcome: isSortingPrompt);
-            var confidence = TryExtractConfidence(normalized) ?? 0.75m;
+            // Register S6 (audit 29 Nov, finding D10; doctrine P4) - no confidence stated is "no number", never 0.75.
+            var confidence = TryExtractConfidence(normalized);
 
             // DATA_PRINCIPLE_SPINE 05.6 — append one row per successful outbound Gemini call. The payload is the
             // transcript text; there is no audio path any more.
@@ -277,7 +278,8 @@ internal sealed class GeminiAiProvider : IAiProvider
                 PromptVersion = promptVersion,
                 NormalizedJson = normalized,
                 RawTranscript = rawTranscript,
-                OverallConfidence = confidence,
+                OverallConfidence = confidence ?? 0m,
+                ConfidenceStated = confidence is not null,
                 StructuredParts = structured.Segments,
             };
         }

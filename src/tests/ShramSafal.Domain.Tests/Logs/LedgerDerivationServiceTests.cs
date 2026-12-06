@@ -6,6 +6,7 @@ using ShramSafal.Domain.AI;
 using ShramSafal.Domain.Common;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Domain.Logs;
+using ShramSafal.Domain.Tests.Labour;
 using Xunit;
 
 namespace ShramSafal.Domain.Tests.Logs;
@@ -313,6 +314,95 @@ public sealed class LedgerDerivationServiceTests
         repo.CapturedMachinery.Should().ContainSingle();
         repo.CapturedObservations.Should().ContainSingle();
         repo.CapturedDisturbances.Should().ContainSingle();
+    }
+
+    // ── register S6 (audit 29 Nov, findings D6 and D7): what a voice labour row states beside its counts ──
+
+    private static async Task<LabourAssignment> DeriveOneLabourRow(string labourRowJson)
+    {
+        var repo = new InMemoryShramSafalRepository();
+        var job = MakeVoiceJob($$"""{"summary":"s","labour":[{{labourRowJson}}]}""");
+        await new LedgerDerivationService(repo).DeriveAsync(
+            MakeVoiceLog(job), job, new SequentialIdGenerator(), new FixedClock(FixedNow));
+        return repo.CapturedLabour.Single();
+    }
+
+    [Fact]
+    public async Task a_rate_stated_per_vine_stays_a_rate_beside_its_basis_and_is_never_the_per_person_wage()
+    {
+        var repo = new InMemoryShramSafalRepository();
+        var job = MakeVoiceJob(SampleNormalizedJson);
+
+        await new LedgerDerivationService(repo).DeriveAsync(
+            MakeVoiceLog(job), job, new SequentialIdGenerator(), new FixedClock(FixedNow));
+
+        var labour = repo.CapturedLabour.Single();
+        labour.Rate.Should().Be(5m);
+        labour.RateBasis.Should().Be("per_vine");
+        labour.WagePerPerson.Should().BeNull("five rupees per vine is not five rupees per person per day");
+        labour.TotalCost.Should().BeNull("rate x count is never a total");
+        labour.SourceText.Should().Be("12 मजूर, प्रति वेल दराने", "his phrase for the row is kept with it");
+    }
+
+    [Theory]
+    [InlineData("""{"count":3,"rate":400,"rateBasis":"per_person_day"}""", 400, 400, "per_person_day")]
+    [InlineData("""{"count":3,"rate":400,"rateBasis":"Per Person Day"}""", 400, 400, "per_person_day")]
+    [InlineData("""{"count":3,"rate":400}""", 400, 400, null)] // no basis said: the reading every phone and the manual form still rely on
+    [InlineData("""{"count":3,"rate":1500,"rateBasis":"per_acre"}""", null, 1500, "per_acre")]
+    [InlineData("""{"count":3,"rate":9000,"rateBasis":"lump_sum"}""", null, 9000, "lump_sum")]
+    [InlineData("""{"count":3,"rate":40,"rateBasis":"per_row"}""", null, 40, "per_row")]
+    [InlineData("""{"count":3,"rate":400,"rateBasis":"daily"}""", null, 400, "other")] // a basis word the server cannot read is not read as a wage, and is kept as "other"
+    [InlineData("""{"count":3,"wagePerPerson":350,"rate":1500,"rateBasis":"per_acre"}""", 350, 1500, "per_acre")] // a stated wage wins; the acre rate stays its own
+    [InlineData("""{"count":3,"wagePerPerson":350}""", 350, null, null)]
+    public async Task a_rate_is_the_per_person_wage_only_when_it_was_said_per_person_per_day_or_with_no_basis(
+        string row, int? expectedWage, int? expectedRate, string? expectedBasis)
+    {
+        var labour = await DeriveOneLabourRow(row);
+
+        labour.WagePerPerson.Should().Be(expectedWage);
+        labour.Rate.Should().Be(expectedRate);
+        labour.RateBasis.Should().Be(expectedBasis);
+    }
+
+    // Fix round 1 (finding 3): the SAME table the rule, the factory and the push path (LabourRateRuleOnBothWritersTests) run - two writers, one rule.
+    [Theory]
+    [MemberData(nameof(LabourStatedFactsTests.RateRuleTable), MemberType = typeof(LabourStatedFactsTests))]
+    public async Task the_voice_path_stores_the_same_wage_and_basis_the_one_rule_gives(
+        decimal? wage, decimal? rate, string? basis, decimal? expectedWage, string? expectedBasis)
+    {
+        var parts = new List<string> { "\"count\":3" };
+        if (wage is { } w) { parts.Add($"\"wagePerPerson\":{w.ToString(System.Globalization.CultureInfo.InvariantCulture)}"); }
+        if (rate is { } r) { parts.Add($"\"rate\":{r.ToString(System.Globalization.CultureInfo.InvariantCulture)}"); }
+        if (basis is not null) { parts.Add($"\"rateBasis\":\"{basis}\""); }
+
+        var labour = await DeriveOneLabourRow("{" + string.Join(",", parts) + "}");
+
+        labour.WagePerPerson.Should().Be(expectedWage);
+        labour.RateBasis.Should().Be(expectedBasis);
+        labour.TotalCost.Should().BeNull("a rate is never multiplied into a total");
+    }
+
+    [Fact]
+    public async Task the_gender_word_the_phrase_and_the_failed_check_mark_of_a_voice_row_are_kept_as_stated()
+    {
+        var labour = await DeriveOneLabourRow(
+            """{"count":4,"gender":"Female","sourceText":"चार बायका","provenanceVerified":false}""");
+
+        labour.Gender.Should().Be("female");
+        labour.SourceText.Should().Be("चार बायका");
+        labour.ProvenanceVerified.Should().BeFalse("the server's own check said the quote is not in his words, and the row says so");
+    }
+
+    [Fact]
+    public async Task a_voice_row_that_states_none_of_the_five_keeps_all_five_null()
+    {
+        var labour = await DeriveOneLabourRow("""{"count":4}""");
+
+        labour.SourceText.Should().BeNull();
+        labour.ProvenanceVerified.Should().BeNull();
+        labour.Gender.Should().BeNull();
+        labour.Rate.Should().BeNull();
+        labour.RateBasis.Should().BeNull();
     }
 
     // ── FIX A (multi-plot DerivedEventKey collision) ──────────────────────────

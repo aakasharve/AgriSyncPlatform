@@ -33,7 +33,7 @@ public sealed class ExperimentMigrationRealPostgresTests(ITestOutputHelper outpu
     // the experiments. Down() refuses while any test keeps a recorded "sample sent" (this proof makes none) and otherwise drops the two columns.
     // 20261206011602_AddFarmPacketPhotoAskSwitch (plr-d10 register G15): one boolean column on ssf.farms (default false); nothing of the experiments. Down()
     // refuses while any farm has it on (this proof turns none on) and otherwise drops the column.
-    private static readonly string[] ReviewedLaterMigrations = ["20261204225411_AddDailyLogPlotEntries", "20261206005239_AddAuditEventsFarmActionIndex", "20261206010521_AddTestSampleSent", "20261206011602_AddFarmPacketPhotoAskSwitch"];
+    private static readonly string[] ReviewedLaterMigrations = ["20261204225411_AddDailyLogPlotEntries", "20261206005239_AddAuditEventsFarmActionIndex", "20261206010521_AddTestSampleSent", "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields"];
     private const string AppRole = TestRoleCredentials.AppRoleUser;
 
     private static readonly string[] AppendOnly =

@@ -87,7 +87,8 @@ public sealed class DailyLogContentErasureRealPostgresTests(Xunit.Abstractions.I
          "plannedTasks":[{"id":"t1","title":"फवारणी","description":"उद्या फवारू","dueHint":"उद्या","dueDate":"2026-10-31",
                           "placeWords":"विहिरीजवळ","assigneeWords":"रमेश","headcount":4}],
          "disturbance":{"scope":"PARTIAL","group":"weather","reason":"पाऊस","note":"दुपारी थांबलो","impact":"अर्धा दिवस गेला",
-                        "blockedSegments":["irrigation"]}}
+                        "blockedSegments":["irrigation"]},
+         "unclearSegments":[{"id":"u1","rawText":"त्या गोळ्या","reason":"unknown_vocabulary"}]}
         """;
 
     private const string OtherDocument = """
@@ -212,6 +213,12 @@ public sealed class DailyLogContentErasureRealPostgresTests(Xunit.Abstractions.I
             doc.RootElement.GetProperty("plannedTasks")[0].GetProperty("dueDate").GetString().Should().Be("2026-10-31");
             doc.RootElement.GetProperty("disturbance").GetProperty("reason").GetString().Should().Be("पाऊस",
                 "the disturbance reason follows D-FREETEXT-PRESERVE");
+            // register S6 (audit 29 Nov D12): the part Sathi could not understand carries HIS words (rawText) - erased with the rest - and
+            // keeps its id and its reason code, so the record still says that something was not understood, without what he said.
+            var unclear = doc.RootElement.GetProperty("unclearSegments")[0];
+            unclear.TryGetProperty("rawText", out _).Should().BeFalse($"his words inside an unclear part are erased too (v{version})");
+            unclear.GetProperty("id").GetString().Should().Be("u1");
+            unclear.GetProperty("reason").GetString().Should().Be("unknown_vocabulary");
             erasedAt.Should().NotBeNull();
             if (version == 1)
             {

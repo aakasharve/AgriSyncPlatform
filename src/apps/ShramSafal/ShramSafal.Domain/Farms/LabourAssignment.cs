@@ -33,7 +33,8 @@ public sealed class LabourAssignment : Entity<Guid>
         Guid? linkedActivityId, DateTime createdAtUtc, LabourTime time,
         LabourShift? shift, string? task, string workerNamesJson, string? notes,
         NumericCertainty? costCertainty, string? costSpokenText,
-        Guid? engagedThroughFieldOperatorId)
+        Guid? engagedThroughFieldOperatorId,
+        string? sourceText, bool? provenanceVerified, string? gender, decimal? rate, string? rateBasis)
         : base(id)
     {
         DailyLogId = dailyLogId;
@@ -56,6 +57,11 @@ public sealed class LabourAssignment : Entity<Guid>
         CostCertainty = costCertainty;
         CostSpokenText = costSpokenText;
         EngagedThroughFieldOperatorId = engagedThroughFieldOperatorId;
+        SourceText = sourceText;
+        ProvenanceVerified = provenanceVerified;
+        Gender = gender;
+        Rate = rate;
+        RateBasis = rateBasis;
     }
 
     public Guid DailyLogId { get; private set; }
@@ -148,6 +154,36 @@ public sealed class LabourAssignment : Entity<Guid>
     /// </summary>
     public Guid? EngagedThroughFieldOperatorId { get; private set; }
 
+    // ── register S6 (audit 29 Nov, findings D6 and D7) — five optional facts a labour row used to LOSE on its first sync ──
+    // All five are NULL on every row written before this change and on every row whose sentence did not state them: NULL is "not stated", never a
+    // default (P4). None of them is a quantity or a total: they qualify a row, they never replace one (P7).
+
+    /// <summary>
+    /// His own phrase this labour row came from, verbatim (trimmed at the edges only). HIS WORDS: personal data, removed by account erasure
+    /// (<c>ErasureWorker</c>) and sent only to a reader who may hear his words (the same rule as the content's <c>sourceText</c>). NULL = no phrase was
+    /// kept, never an empty string. The length bound is the transport's (<c>LabourAssignmentFactory.MaxSourceTextLength</c>); nothing here shortens it.
+    /// </summary>
+    public string? SourceText { get; private set; }
+
+    /// <summary>
+    /// The mark the server's own check put on this row: <c>true</c> = its phrase is in what he said, <c>false</c> = it is NOT ("unverified": shown with
+    /// a mark, never silently trusted), NULL = no check was made (a typed row). It is a mark on a row, never a reason to refuse one (P9).
+    /// </summary>
+    public bool? ProvenanceVerified { get; private set; }
+
+    /// <summary>The word the crew was named by (<see cref="LabourGender"/>), or NULL. Never derived from the counts and never changes them (P7).</summary>
+    public string? Gender { get; private set; }
+
+    /// <summary>
+    /// The rate as stated, beside what it is charged per (<see cref="RateBasis"/>). A rate per acre stays a rate per acre: it is NOT
+    /// <see cref="WagePerPerson"/>, and it is never multiplied into <see cref="TotalCost"/> (NO-MULTIPLY). Only a positive rate is a rate: a zero or a
+    /// negative one is "not stated" (P9: it can never refuse a record).
+    /// </summary>
+    public decimal? Rate { get; private set; }
+
+    /// <summary>What <see cref="Rate"/> is charged per (<see cref="LabourRateBasis"/>), or NULL when the sentence did not say.</summary>
+    public string? RateBasis { get; private set; }
+
     public static LabourAssignment Create(
         Guid id, Guid dailyLogId, LabourEngagementType engagementType,
         int? maleCount, int? femaleCount, int? workerCount, decimal? wagePerPerson,
@@ -161,7 +197,10 @@ public sealed class LabourAssignment : Entity<Guid>
         // Task 3.6 (spec: 2026-08-28-labour-v2-release-1) — the crew link, trailing
         // and OPTIONAL for the same reason: every pre-existing call site keeps
         // compiling and keeps writing NULL = "nobody said through whom".
-        Guid? engagedThroughFieldOperatorId = null)
+        Guid? engagedThroughFieldOperatorId = null,
+        // register S6 (audit 29 Nov D6, D7) - trailing and OPTIONAL like the ones above: every existing call site keeps writing NULL = "not stated".
+        string? sourceText = null, bool? provenanceVerified = null, string? gender = null,
+        decimal? rate = null, string? rateBasis = null)
     {
         // Closes default(LabourTime): a readonly record struct always has an implicit
         // public parameterless constructor, so the zero value is reachable no matter how
@@ -201,7 +240,14 @@ public sealed class LabourAssignment : Entity<Guid>
                // "   " is not a note (see the Notes remarks). Trim the edges and
                // keep the farmer's words; blank becomes the honest null.
                string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
-               costCertainty, costSpokenText, engagedThroughFieldOperatorId);
+               costCertainty, costSpokenText, engagedThroughFieldOperatorId,
+               // His phrase: the edges are shed and nothing else is changed; blank is the honest null (like the note above).
+               string.IsNullOrWhiteSpace(sourceText) ? null : sourceText.Trim(),
+               provenanceVerified,
+               LabourGender.Normalize(gender),
+               // Only a positive rate is a rate (a 0 or a negative is "not stated", never a refusal: P9).
+               rate is > 0m ? rate : null,
+               LabourRateBasis.Normalize(rateBasis));
     }
 
     // ─────────────────────────────────────────────────────────────────────────

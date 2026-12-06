@@ -84,7 +84,10 @@ internal static class PersistedDayRootBuilder
             Put(row, "count", l.WorkerCount);
             Put(row, "maleCount", l.MaleCount);
             Put(row, "femaleCount", l.FemaleCount);
-            Put(row, "rate", l.WagePerPerson);
+            // register S6 (audit 29 Nov D7): a rate stated per vine, per row, per acre or as a lump sum is no longer stored as the
+            // per-person wage, but it is still a rate the farmer stated, and COST credits a stated rate: so it is emitted under the same
+            // key (this root is read by the scorer only, never sent to a phone, and carries no basis to misread).
+            Put(row, "rate", l.WagePerPerson ?? l.Rate);
             Put(row, "totalCost", l.TotalCost);
             return row;
         }).ToList();

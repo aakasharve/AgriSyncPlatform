@@ -31,6 +31,17 @@ public sealed record VoiceParseCanonicalResult
     public decimal OverallConfidence { get; init; }
 
     /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S6, audit 29 Nov finding D10; doctrine P4) — did the model STATE
+    /// the confidence in <see cref="OverallConfidence"/>? When it did not, that number is a placeholder (0) and means "no number":
+    /// it is never compared with a threshold, never shown, and never decides what the phone is suggested to do. Before this, an
+    /// answer with no confidence was given 0.75 on both voice providers and in the cached-answer path, and 0.75 sat above the
+    /// 0.60 fallback threshold and below the 0.85 "confirm at once" line, so a missing number silently chose the route.
+    /// Defaults to <c>true</c> so every result built without this member (failures, a provider's own answer, the "nothing heard"
+    /// answer) reads exactly as it did.
+    /// </summary>
+    public bool ConfidenceStated { get; init; } = true;
+
+    /// <summary>
     /// PLR lane V-1 fix pass 3 — how many separately structured parts this answer was merged from (1 = one call).
     /// A long recording's transcript is structured in parts; such a complete answer is never thrown away for a
     /// fallback that cannot take a long input, low confidence or not (the orchestrator keeps it with its marks).

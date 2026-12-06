@@ -69,6 +69,24 @@ const ZLabourPlace = z.object({
     placeAnswered: z.boolean().optional(),
 }).strict();
 
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register S6; audit 29 Nov finding D12) - the parts of what he said that Sathi
+// could NOT understand, kept WITH the record so they are still there tomorrow and on the owner's phone instead of being dropped at save.
+// A list BESIDE the buckets, like `labourPlace`: it is never a work row and never a task line. Same numbers and the same rule as the
+// server (`LogContentDocument.MaxUnclearSegments / MaxUnclearRawTextLength / MaxUnclearReasonLength`), pinned by
+// tests/unclearSegments.parity.test.ts which measures THIS schema's accepted boundary rather than trusting these names. `rawText` is
+// HIS words (already a words key: erased and gated with the rest); `reason` is a short code, kept whatever it says (only its length
+// is policed). The phone maps what the AI returned to exactly {id, rawText, reason}: `confidence` / `userMessage` are NOT kept here.
+// RELEASE GATE: server first.
+export const LOG_CONTENT_UNCLEAR_MAX = 50;
+export const LOG_CONTENT_UNCLEAR_RAW_TEXT_MAX = 1000;
+export const LOG_CONTENT_UNCLEAR_REASON_MAX = 40;
+
+const ZUnclearSegment = z.object({
+    id: z.string().min(1).max(LOG_CONTENT_ITEM_ID_MAX),
+    rawText: z.string().max(LOG_CONTENT_UNCLEAR_RAW_TEXT_MAX).optional(),
+    reason: z.string().max(LOG_CONTENT_UNCLEAR_REASON_MAX).optional(),
+}).strict();
+
 const LogContentObject = z.object({
     schema: z.literal(LOG_CONTENT_SCHEMA_VERSION),
     /** When the phone captured it (`meta.createdAtISO`), the time its task lines carry. */
@@ -86,6 +104,8 @@ const LogContentObject = z.object({
     disturbance: z.object({}).passthrough().optional(),
     /** The record's labour was said at another place and that is not answered yet (`ZLabourPlace`). RELEASE GATE: server first. */
     labourPlace: ZLabourPlace.optional(),
+    /** The parts of what he said that were not understood (`ZUnclearSegment`). Not a bucket. RELEASE GATE: server first. */
+    unclearSegments: z.array(ZUnclearSegment).max(LOG_CONTENT_UNCLEAR_MAX).optional(),
 }).strict();
 
 /** UTF-8 bytes of the document as it goes on the wire (`JSON.stringify`, no spaces). */
@@ -115,6 +135,19 @@ export const LogContentSchema = LogContentObject.superRefine((content, ctx) => {
             }
             seen.add(item.id);
         }
+    }
+    // The same rule for the unclear parts: the id is how a later version names the SAME part.
+    const seenUnclear = new Set<string>();
+    for (const part of content.unclearSegments ?? []) {
+        if (seenUnclear.has(part.id)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['unclearSegments'],
+                message: 'content unclearSegments holds two items with the same id',
+            });
+            break;
+        }
+        seenUnclear.add(part.id);
     }
 });
 

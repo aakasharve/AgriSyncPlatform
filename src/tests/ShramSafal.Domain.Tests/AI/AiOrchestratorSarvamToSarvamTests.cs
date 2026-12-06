@@ -384,4 +384,54 @@ public sealed class AiOrchestratorSarvamToSarvamTests
         Assert.Equal(AiProviderType.Gemini, providerUsed);
         Assert.True(rig.Gemini.VoiceCalls >= 1);
     }
+
+    // ---- register S6 (audit 29 Nov, finding D10; doctrine P4): no confidence stated is no number, never 0.75 and never "unsure" ----
+
+    /// <summary>The good answer with its "confidence" key removed (the model stated none): the answer itself, not just the flag, carries no number.</summary>
+    private static VoiceParseCanonicalResult AnswerWithNoConfidence()
+    {
+        var good = VsProvider.GoodAnswer();
+        return good with
+        {
+            OverallConfidence = 0m,
+            ConfidenceStated = false,
+            NormalizedJson = good.NormalizedJson!.Replace("\"confidence\":0.9,", string.Empty),
+        };
+    }
+
+    [Fact]
+    public async Task An_answer_that_states_no_confidence_is_not_unsure_so_it_is_never_handed_to_another_provider_for_a_second_opinion()
+    {
+        Assert.DoesNotContain("\"confidence\"", AnswerWithNoConfidence().NormalizedJson!);
+        var sarvam = new VsProvider(
+            AiProviderType.Sarvam,
+            answer: (_, _) => Task.FromResult(AnswerWithNoConfidence()));
+        var rig = VsRig.Create(geminiTakesVoice: true, sarvam: sarvam);
+
+        var (result, _, providerUsed, fallbackUsed) = await rig.RunAsync("s6-noconf-not-unsure");
+
+        Assert.True(result.Success, result.Error);
+        Assert.False(result.ConfidenceStated); // the missing number travels as missing
+        Assert.False(fallbackUsed, "a number nobody gave is not a reason to bill a second provider");
+        Assert.Equal(AiProviderType.Sarvam, providerUsed);
+        Assert.Equal(0, rig.Gemini.VoiceCalls);
+    }
+
+    [Fact]
+    public async Task A_stored_answer_with_no_confidence_is_answered_again_with_none_not_with_0_75()
+    {
+        var sarvam = new VsProvider(
+            AiProviderType.Sarvam,
+            answer: (_, _) => Task.FromResult(AnswerWithNoConfidence()));
+        var rig = VsRig.Create(sarvam: sarvam);
+
+        var first = await rig.RunAsync("s6-noconf-cached");
+        var again = await rig.RunAsync("s6-noconf-cached");
+
+        Assert.True(first.Result.Success, first.Result.Error);
+        Assert.True(again.Result.Success, again.Result.Error);
+        Assert.Equal(first.JobId, again.JobId);
+        Assert.False(again.Result.ConfidenceStated);
+        Assert.Equal(0m, again.Result.OverallConfidence);
+    }
 }

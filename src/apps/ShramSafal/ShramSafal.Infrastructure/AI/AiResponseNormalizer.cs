@@ -121,8 +121,17 @@ internal sealed class AiResponseNormalizer
             root["fieldConfidences"] = new JsonObject();
         }
 
-        var confidence = NormalizeConfidence(root["confidence"]);
-        root["confidence"] = confidence;
+        // Register S6 (audit 29 Nov, finding D10; doctrine P4) - a confidence the model did not state is NOT 0.75. The number used
+        // to be invented here and then decided what the phone was told to do with the recording; now an answer that gives none
+        // carries none, and the readers (provider, orchestrator, handler) treat "no number" as "no number".
+        if (NormalizeConfidence(root["confidence"]) is { } confidence)
+        {
+            root["confidence"] = confidence;
+        }
+        else
+        {
+            root.Remove("confidence");
+        }
 
         // Audit 29 Nov (lane L1.2) - one row contract on every provider: a machine, an expense and a wage arrive under the key names
         // every reader uses (type / hoursUsed, reason / totalAmount, wagePerPerson), whatever the model called them this time.
@@ -164,7 +173,10 @@ internal sealed class AiResponseNormalizer
         // Audit 29 Nov round 9 - what he saw is kept with his own doubt in it ("... असं वाटतंय" is not "... आहे").
         ObservationHedgeGuard.Apply(root);
 
-        var dayOutcome = NormalizeDayOutcome(root["dayOutcome"]?.GetValue<string>());
+        // Register S6 (finding D10; doctrine P4) - a day outcome the model did not state, or stated as a word that is not one of the
+        // four, stays ABSENT. It used to be filled with "WORK_RECORDED", which says work was done on a day nobody said that of.
+        // Only evidence moves it: a disturbance with no work (below) or work quoted in his own words under an "irrelevant" call.
+        string? dayOutcome = NormalizeDayOutcome(ReadNullableString(root["dayOutcome"]));
         if (!HasAnyWork(root) && root["disturbance"] is JsonObject)
         {
             dayOutcome = "DISTURBANCE_RECORDED";
@@ -176,6 +188,9 @@ internal sealed class AiResponseNormalizer
             // says something he never said. A disturbance stands only when the answer carries the disturbance itself, or his
             // own words say WORK did not happen or PEOPLE did not come ("पाणी देता आले नाही", "कोणी आलं नाही"); a "not" on what he
             // saw ("रोग दिसला नाही") does not count (round 10). Otherwise the neutral label, and the rows speak for the day.
+            // Register S6 (finding D10) leaves THIS replacement of a STATED, unsupported call alone: it is the AI lane's rule, pinned
+            // by the round 9, 10 and 11 tests, and it is listed as an open question in the S6 report (a "drop it" would change 18 of
+            // their tests). What S6 stops is the filling-in of a day outcome nobody stated (above and below).
             dayOutcome = "WORK_RECORDED";
         }
         else if (dayOutcome == "IRRELEVANT_INPUT" && HasWorkInHisOwnWords(root))
@@ -187,7 +202,14 @@ internal sealed class AiResponseNormalizer
             dayOutcome = "WORK_RECORDED";
         }
 
-        root["dayOutcome"] = dayOutcome;
+        if (dayOutcome is null)
+        {
+            root.Remove("dayOutcome");
+        }
+        else
+        {
+            root["dayOutcome"] = dayOutcome;
+        }
 
         // Audit 29 Nov round 4 (live R12) - "ॲपमध्ये खर्च कसा टाकायचा?" came back as IRRELEVANT_INPUT carrying a planned task
         // ("... याबद्दल मार्गदर्शन"), which would have become a reminder. The prompt says an irrelevant answer keeps every
@@ -599,22 +621,28 @@ internal sealed class AiResponseNormalizer
         return collapsedWhitespace.ToLowerInvariant();
     }
 
-    private static string NormalizeDayOutcome(string? dayOutcome)
+    /// <summary>The stated day outcome in canonical form, or <c>null</c> when none was stated or the word is not one of the four (never a default).</summary>
+    private static string? NormalizeDayOutcome(string? dayOutcome)
     {
         if (string.IsNullOrWhiteSpace(dayOutcome))
         {
-            return "WORK_RECORDED";
+            return null;
         }
 
         var normalized = dayOutcome.Trim().ToUpperInvariant();
         return AllowedDayOutcomes.Contains(normalized)
             ? normalized
-            : "WORK_RECORDED";
+            : null;
     }
 
-    private static decimal NormalizeConfidence(JsonNode? value)
+    /// <summary>The stated confidence as a 0..1 number, or <c>null</c> when the model gave none (never a default).</summary>
+    private static decimal? NormalizeConfidence(JsonNode? value)
     {
-        var numeric = ReadDecimal(value) ?? 0.75m;
+        if (ReadDecimal(value) is not { } numeric)
+        {
+            return null;
+        }
+
         if (numeric > 1m)
         {
             numeric /= 100m;

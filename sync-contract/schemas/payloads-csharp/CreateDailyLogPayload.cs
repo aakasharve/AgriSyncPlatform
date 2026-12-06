@@ -55,7 +55,12 @@ public sealed record LabourItem(
     string? Notes = null,
     decimal? DurationHours = null,
     Guid? EngagedThroughFieldOperatorId = null,
-    IReadOnlyList<string>? WorkerNames = null
+    IReadOnlyList<string>? WorkerNames = null,
+    string? SourceText = null,
+    bool? ProvenanceVerified = null,
+    string? Gender = null,
+    decimal? Rate = null,
+    string? RateBasis = null
 );
 
 public sealed record DisturbanceItem(

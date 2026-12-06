@@ -1571,6 +1571,15 @@ public sealed class PushSyncBatchHandler(
             return namesFailure;
         }
 
+        // spec: plr-d10 register S6 (audit 29 Nov D6, D7) - the five optional facts a labour row states beside its counts (his phrase, the provenance
+        // mark, the gender word, the rate and what it is per). Same boundary, same posture as the names above: a value of the wrong KIND is refused
+        // whole and loud, an unknown WORD is kept as "not stated", ABSENT = skipped (every phone before this sent none of them). They are read raw
+        // (LabourStatedFields) so the server ships before the contract's generated record names them.
+        if (LabourStatedFields.Problem(payload) is { } statedFailure)
+        {
+            return MutationExecutionOutcome.Failure("ShramSafal.SyncInvalidPayload", statedFailure);
+        }
+
         // PLR-D10 I13 — a plain JSON boolean, or nothing. Checked BEFORE deserialisation
         // so a string/number stand-in ("true", 1) is refused as an invalid payload, loudly
         // and permanently, instead of surfacing as an unhandled fault the phone retries.
@@ -1730,7 +1739,9 @@ public sealed class PushSyncBatchHandler(
                 // lane F1 — checked above; null on every older phone (P11).
                 ContentJson: contentJson,
                 // S9 — only the NAME of a task; every check on it is the server's own (AssignedTaskWork).
-                CompletesPlannedTaskId: request.CompletesPlannedTaskId is { } doneTask && doneTask != Guid.Empty ? doneTask : null),
+                CompletesPlannedTaskId: request.CompletesPlannedTaskId is { } doneTask && doneTask != Guid.Empty ? doneTask : null,
+                // register S6 - what each labour row states beside its counts (checked above); empty for every older phone (P11).
+                LabourStated: LabourStatedFields.ReadAll(payload) is { Count: > 0 } labourStated ? labourStated : null),
             ct);
 
         return ToOutcome(result);

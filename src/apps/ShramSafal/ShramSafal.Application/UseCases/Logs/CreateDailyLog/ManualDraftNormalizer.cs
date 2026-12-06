@@ -92,6 +92,11 @@ internal static class ManualDraftNormalizer
     [
         "engagementType", "type", "maleCount", "femaleCount", "count",
         "rate", "wagePerPerson", "contractUnit", "contractQuantity",
+        // register S6 (audit 29 Nov D6, D7) - the word a typed rate is charged PER and the gender the crew was named by. Without
+        // "rateBasis" here a typed rate per vine would reach LedgerDerivationService with no basis and be read as a per-person wage
+        // (the very defect D7 closes). "sourceText" and "provenanceVerified" are deliberately NOT here, for the reason given at
+        // InputFields: a hand-typed row has no spoken words and no check mark to carry (P8).
+        "rateBasis", "gender",
         // NO-MULTIPLY (P4): copied ONLY when the farmer stated it outright. There is
         // no branch anywhere in this file that derives it from rate x count.
         "totalCost",

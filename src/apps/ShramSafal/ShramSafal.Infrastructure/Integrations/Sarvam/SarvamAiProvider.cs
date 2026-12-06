@@ -170,7 +170,8 @@ internal sealed class SarvamAiProvider(
                 promptVersion: promptVersion,
                 serverTranscript: transcript,
                 requireDayOutcome: isSortingPrompt);
-            var confidence = TryExtractConfidence(normalized) ?? 0.75m;
+            // Register S6 (audit 29 Nov, finding D10; doctrine P4) - no confidence stated is "no number", never 0.75.
+            var confidence = TryExtractConfidence(normalized);
 
             return new VoiceParseCanonicalResult
             {
@@ -179,7 +180,8 @@ internal sealed class SarvamAiProvider(
                 PromptVersion = promptVersion,
                 RawTranscript = transcript,
                 NormalizedJson = normalized,
-                OverallConfidence = confidence,
+                OverallConfidence = confidence ?? 0m,
+                ConfidenceStated = confidence is not null,
                 StructuredParts = structured.Segments,
             };
         }

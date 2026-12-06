@@ -119,7 +119,8 @@
 //     operational fact. The rest of the row (engagement_type, gendered worker counts,
 //     wage/rate, shift, task, and the nullable never-fabricated total_cost) is still
 //     de-identified and still KEEPs, exactly as before. worker_names_json is now
-//     ANONYMIZE'd (see AnonymizeLabourAssignmentWorkerNamesAsync below): scrubbed to
+//     ANONYMIZE'd (see AnonymizeLabourAssignmentWorkerNamesAsync below, which since
+//     register S6 also nulls source_text — his own phrase behind the row): scrubbed to
 //     '[]'::jsonb whenever the parent daily_log's operator_user_id matches the erased
 //     user — same scope as every other daily_logs-child in this file. A knowingly
 //     false statement in a compliance artifact is worse than a tracked gap; do not
@@ -1774,7 +1775,11 @@ UPDATE ssf.workers AS w
     /// rest of that row, this is embedded PII, not a de-identified
     /// operational fact (see the corrected manifest comment above). Scrubbed
     /// to <c>'[]'::jsonb</c> whenever the parent daily_log's operator_user_id
-    /// matches the erased user. MUST run before
+    /// matches the erased user. Register S6 (audit 29 Nov D6): the same step also
+    /// empties <c>source_text</c> (his own phrase behind the labour row, verbatim
+    /// words — personal data like the names beside it) to NULL; the row, its counts,
+    /// its provenance mark, its gender word and its rate stay (anonymize the person,
+    /// never the work). MUST run before
     /// <see cref="AnonymizeDailyLogsAsync"/> for the same reason as
     /// <see cref="NullLogTaskNotesAsync"/> — the join needs the original
     /// operator_user_id.
@@ -1784,11 +1789,12 @@ UPDATE ssf.workers AS w
     {
         const string sql = @"
 UPDATE ssf.labour_assignments AS la
-   SET worker_names_json = '[]'::jsonb
+   SET worker_names_json = '[]'::jsonb,
+       source_text = NULL
   FROM ssf.daily_logs AS dl
  WHERE la.daily_log_id = dl.""Id""
    AND dl.operator_user_id = {0}
-   AND la.worker_names_json <> '[]'::jsonb;";
+   AND (la.worker_names_json <> '[]'::jsonb OR la.source_text IS NOT NULL);";
         return await db.Database.ExecuteSqlRawAsync(sql, new object[] { userId }, ct)
             .ConfigureAwait(false);
     }
@@ -2050,7 +2056,8 @@ UPDATE ssf.labour_corrections
         // 2026-07-19 additions (founder Decision 5) — see the ssf.workers /
         // ssf.labour_assignments manifest comments above.
         "workers" => new[] { "name_raw", "name_normalized" },
-        "labour_assignments" => new[] { "worker_names_json" },
+        // register S6 (audit 29 Nov D6): source_text is his own phrase behind the row, verbatim, scrubbed in the same step as the names.
+        "labour_assignments" => new[] { "worker_names_json", "source_text" },
         // plr-d10 lane CMP-D3 - his WORDS on the reasons he kept ("का केलं"); the kind, the item, the record and his opaque id stay.
         "log_practice_reasons" => new[] { "words", "said_by_voice" },
         // Labour V1 Task 10.5b — WORKER-subject erasure only
