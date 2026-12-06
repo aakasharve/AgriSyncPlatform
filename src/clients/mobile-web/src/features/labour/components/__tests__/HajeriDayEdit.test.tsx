@@ -111,6 +111,22 @@ describe.each(['mr', 'en'] as const)('हजेरी वही — one day (%s)
     });
 });
 
+describe('register G65 (B3, fix round 2) - a person nobody named reads as the unknown word, in both languages', () => {
+    const row = (id: string, name: string) => ({ personId: `op:${id}`, fieldOperatorId: id, name, initial: '?', tone: 'emerald', cells: [null, null, cell('full'), null] });
+    const data = { ledger: { weekLabel: '', crewRows: [], days: DATA.ledger.days, rows: [row('u1', ''), row('u2', 'Worker'), row('u3', 'Worker 1a2b3c4d'), row('u4', 'रमेश')] } } as unknown as LabourData;
+
+    it.each([['mr', 'अज्ञात'], ['en', 'Unknown']] as const)('%s: a blank or stand-in name says %s, never a blank or "Worker 1a2b3c4d"; a real name stays', (language, unknown) => {
+        lang.value = language;
+        draw({ data });
+        for (const id of ['u1', 'u2', 'u3']) expect(screen.getByTestId(`hajeri-day-name-${id}`)).toHaveTextContent(unknown);
+        expect(screen.getByTestId('hajeri-day-name-u4')).toHaveTextContent('रमेश');
+        expect(screen.getByTestId('hajeri-day-grid').textContent).not.toMatch(/Worker/);
+        // Still a person he can mark.
+        fireEvent.click(screen.getByTestId('hajeri-day-cell-u1'));
+        expect(screen.getByTestId('hajeri-day-cell-u1')).toHaveAttribute('data-mark', 'Half');
+    });
+});
+
 describe('lane OF fix 1 (M7, P10) — a mark only on this phone is drawn weaker, as the हजेरी वही draws it', () => {
     it('a queued (unsynced) mark: dashed amber with the small clock, and the legend says it is on the phone', () => {
         const queued = { ...cell('full'), unsynced: true } as LedgerCell;

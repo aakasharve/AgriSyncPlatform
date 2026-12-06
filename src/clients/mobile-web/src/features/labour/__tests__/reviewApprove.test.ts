@@ -215,7 +215,8 @@ describe('ReviewSheet — confirm animation + 3s undo-before-send (Task 3.2)', (
         expect(mockEnqueue).toHaveBeenCalledTimes(2);
         expect(mockEnqueue.mock.calls[0][0]).toEqual({ dailyLogId: 'r2', verificationStatus: 'confirmed' });
         expect(mockEnqueue.mock.calls[1][0]).toEqual({ dailyLogId: 'r2', verificationStatus: 'verified', reason: undefined });
-        expect(onToast).toHaveBeenCalledWith('मंजूर केलं — लक्षात ठेवलं ✓');
+        // The queue here is mocked: the server has taken nothing, so the toast says it is only kept on the phone (G71 fix round 1).
+        expect(onToast).toHaveBeenCalledWith('मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही');
         expect(screen.queryByTestId('review-undo-bar')).toBeNull();
     });
 
@@ -284,7 +285,8 @@ describe('ReviewSheet — confirm animation + 3s undo-before-send (Task 3.2)', (
         expect(mockEnqueue).toHaveBeenCalledTimes(1);
         expect(mockEnqueue).toHaveBeenCalledWith({ dailyLogId: 'r6', verificationStatus: 'verified', reason: undefined });
         // The component is still mounted (just visually closed) — toast IS expected.
-        expect(onToast).toHaveBeenCalledWith('मंजूर केलं — लक्षात ठेवलं ✓');
+        // The queue here is mocked: the server has taken nothing, so the toast says it is only kept on the phone (G71 fix round 1).
+        expect(onToast).toHaveBeenCalledWith('मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही');
     });
 });
 
@@ -381,7 +383,7 @@ describe('ReviewSheet — screen honesty (Decision 4b)', () => {
 
         expect(mockEnqueue).toHaveBeenCalledTimes(3); // one per item (each Confirmed -> one-hop)
         expect(mockTriggerNow).toHaveBeenCalledTimes(1); // NOT 3 — the actual fix
-        expect(onToast).toHaveBeenCalledWith('निवडलेल्या नोंदी मंजूर केल्या — लक्षात ठेवलं ✓');
+        expect(onToast).toHaveBeenCalledWith('निवडलेल्या नोंदींची मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही');
     });
 
     it('calls onApproved after a successful single approve, so the caller can refresh the stale "तपासा N" badge', async () => {

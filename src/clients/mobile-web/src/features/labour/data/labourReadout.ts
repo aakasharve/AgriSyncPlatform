@@ -27,6 +27,7 @@ export function toOfflineReadout(data: LabourData): LabourData {
         people[id] = {
             id: p.id,
             name: p.name,
+            ...(p.nameMr !== undefined ? { nameMr: p.nameMr } : {}),
             initial: p.initial,
             tone: p.tone,
             role: p.role,

@@ -95,6 +95,46 @@ describe('overlayLocalAttendance — queue intent reaches the register, weaker',
         expect(without.ledger.rows.find((r) => r.fieldOperatorId === SHANKAR)!.name).toBe('');
     });
 
+    describe('a name that is no name (register G65, B3, fix round 2) - blank or the old stand-in is missing, so the snapshot is asked', () => {
+        const withServerName = (name: string): LabourData => ({
+            ...serverData(),
+            people: { [SHANKAR]: { id: SHANKAR, name, initial: '?', tone: 'or', role: 'worker', verified: false, temporary: false, balance: { recorded: null, paid: null, advance: null } } } as LabourData['people'],
+        });
+        const nameOf = (data: LabourData, hints?: Map<string, string>) =>
+            overlayLocalAttendance(data, [queueMark({ fieldOperatorId: SHANKAR })], hints).ledger.rows.find((r) => r.fieldOperatorId === SHANKAR)!;
+        const hints = new Map([[SHANKAR, 'शंकर मुकादम']]);
+
+        it('a "" from the server that could not name him: the name taken when he was attached', () => {
+            expect(nameOf(withServerName(''), hints).name).toBe('शंकर मुकादम');
+            expect(nameOf(withServerName('  '), hints).name).toBe('शंकर मुकादम');
+        });
+
+        it('the stand-in of the older server ("Worker", "Worker 1a2b3c4d") is no name either', () => {
+            expect(nameOf(withServerName('Worker'), hints).name).toBe('शंकर मुकादम');
+            expect(nameOf(withServerName('Worker 1a2b3c4d'), hints).name).toBe('शंकर मुकादम');
+        });
+
+        it('with no snapshot, or a snapshot that is itself blank or a stand-in: blank, never the stand-in (the screens say अज्ञात / Unknown)', () => {
+            for (const server of ['', 'Worker 1a2b3c4d']) {
+                expect(nameOf(withServerName(server)).name).toBe('');
+                expect(nameOf(withServerName(server), new Map([[SHANKAR, '']])).name).toBe('');
+                expect(nameOf(withServerName(server), new Map([[SHANKAR, 'Worker 1a2b3c4d']])).name).toBe('');
+            }
+            expect(nameOf(withServerName('Worker 1a2b3c4d')).initial).toBe('');
+        });
+
+        it('a real name from the server still beats the snapshot (it is the newer fact); a real name that merely begins with "Worker" is kept', () => {
+            expect(nameOf(withServerName('शंकर'), hints).name).toBe('शंकर');
+            expect(nameOf(withServerName('Worker Singh'), hints).name).toBe('Worker Singh');
+        });
+
+        it('the offline register names him the same way', () => {
+            const out = buildOfflineRegister([queueMark({ fieldOperatorId: SHANKAR })], hints);
+            expect(out!.ledger.rows[0].name).toBe('शंकर मुकादम');
+            expect(buildOfflineRegister([queueMark({ fieldOperatorId: SHANKAR })])!.ledger.rows[0].name).toBe('');
+        });
+    });
+
     it('a date the wire did not draw gains a sorted column, every row and crew row realigned', () => {
         const out = overlayLocalAttendance(serverData(), [queueMark({ workDate: '2026-08-30' })]);
         expect(out.ledger.days).toEqual(['2026-08-30', '2026-09-01', '2026-09-02']);

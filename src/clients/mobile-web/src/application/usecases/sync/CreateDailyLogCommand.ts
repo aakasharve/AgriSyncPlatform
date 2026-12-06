@@ -202,8 +202,8 @@ export interface CreateDailyLogPayload {
      // no add_log_task. Same RELEASE GATE as autoSavedFromVoice (server first).
      content?: LogContentPayload;
      // Test app register S9 — the assigned task this record is the work of: the server then lets that
-     // task's own work through a kinds-of-work limit. Type only here (CreateDailyLogPayload.scope.test.ts
-     // makes this twin carry every contract field); a later phone lane sends it. Same RELEASE GATE as
+     // task's own work through a kinds-of-work limit. Set only on a record that is nothing but closed
+     // task work (`features/plannedWork/doneFlow/taskRecord.ts`). Same RELEASE GATE as
      // autoSavedFromVoice (server first).
      completesPlannedTaskId?: string;
 }

@@ -7,8 +7,8 @@ import { startSyncAfterEnqueue } from './startSyncAfterEnqueue';
 import { resolveKnownFarmId } from '../../../infrastructure/sync/SyncContext';
 import { cropCycleIdForPlot, findSendablePendingPlot } from '../../sync/plots/pendingPlots';
 import { type DailyLog } from '../../../types';
-import { buildTaskPayloads, engagedThroughForWire, ensureUuid, normalizeName } from './logTaskPayloads';
-import { logContentFor } from './logContentPayload';
+import { buildTaskPayloads, engagedThroughForWire, ensureUuid, normalizeName, taskPointerFor } from './logTaskPayloads';
+import { contentForCreate } from './logContentPayload';
 import { buildWeatherStampPayload } from './weatherStampPayload';
 import {
     WORKER_NAME_MAX_LENGTH,
@@ -691,7 +691,7 @@ export async function enqueueLogsForSync(
         // when it does not fit the contract (then the old task lines below carry the log, P9, and the
         // farmer is told the details stay on this phone — review S5).
         // OF-S fix 4 (R3-2): sent even when empty, so the server holds every record's create-time details.
-        const contentOutcome = logContentFor(log, { evenIfEmpty: true });
+        const contentOutcome = contentForCreate(log);
         const content = contentOutcome.kind === 'content' ? contentOutcome.content : undefined;
         if (contentOutcome.kind === 'withheld') {
             detailsKeptOnPhoneLogIds.push(log.id);
@@ -757,7 +757,7 @@ export async function enqueueLogsForSync(
             ...(log.voiceClipId && { voiceClipId: log.voiceClipId }),
             // B2.8 / B1d — the weather captured at confirm-time; the rules live with the builder.
             weatherStamp: buildWeatherStampPayload(log.weatherStamp, log.date),
-            ...(content && { content }),
+            ...(content && { content, ...taskPointerFor(log) }),
             // Labour V1 Task 8.1 — structured labour rides on the SAME payload as
             // the log so the server can stage it in Phase 1. Omitted (not `[]`)
             // when there is no labour, so the server's `Count: > 0` guard reads a

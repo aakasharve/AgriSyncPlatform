@@ -375,6 +375,7 @@ export const useLogCommands = ({
         } catch (e) {
             logger.error("Auto-save error", e, { correlationId }); const refused = buildOutOfScopeToast(e, language); if (refused) setToast(refused); // MU-3: says why
             if (!written) {
+                options.onNotWritten?.(e);
                 // Not kept: drop confirmAndSave's optimistic copy, so the review form is its only home (no ghost).
                 const ghostIds = new Set(attempted.map(l => l.id));
                 if (ghostIds.size > 0) setHistory(prev => prev.filter(l => !ghostIds.has(l.id)));

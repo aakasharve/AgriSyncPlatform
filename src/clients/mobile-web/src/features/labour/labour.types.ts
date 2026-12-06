@@ -110,6 +110,8 @@ export interface LabourBalance {
 export interface LabourPerson {
     id: string;
     name: string;
+    /** register G27 - the Marathi name the person saved himself; absent when none is held (never transliterated). */
+    nameMr?: string;
     initial: string;
     tone: AvatarTone;
     role: LabourRole;
@@ -211,6 +213,24 @@ export interface ReviewItem {
     products?: ReviewProduct[];
     /** lane IT5 - how many of `products` no checker has checked yet; absent where `products` is. */
     uncheckedProductCount?: number;
+    /** register G27 - the recorder's saved Marathi name; absent when none is held or on an older server. */
+    whoMr?: string;
+    /** register G27 (D-149 part 5) - what PEOPLE did on this record, oldest first; absent when none, or on an older server. */
+    decisions?: ReviewDecision[];
+}
+
+/** One act of a person on a record: he confirmed it, approved it or doubted it (register G27). */
+export interface ReviewDecision {
+    status: 'Confirmed' | 'Verified' | 'Disputed';
+    byUserId: string;
+    /** The person who recorded it acted on his own record: NOT another person's approval, and never shown as one. */
+    byRecorder: boolean;
+    atUtc: string;
+    /** Absent when the server cannot, or may not, name him to this reader. */
+    byName?: string;
+    byNameMr?: string;
+    /** The record version an owner's confirmation covered; only that act carries one. */
+    logVersion?: number;
 }
 
 /** One answer about a product, as the approval list carries it. */

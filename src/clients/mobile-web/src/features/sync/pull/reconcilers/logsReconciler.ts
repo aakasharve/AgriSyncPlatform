@@ -23,7 +23,7 @@ import type {
 import type { AgriLogDatabase } from '../../../../infrastructure/storage/DexieDatabase';
 import { normalizeMojibakeText } from '../../../../shared/utils/textEncoding';
 import { systemClock } from '../../../../core/domain/services/Clock';
-import { keepPlaceMarks } from '../../../../domain/logs/openPlace';
+import { keepPlaceMarks, withLabourPlace } from '../../../../domain/logs/openPlace';
 import { mapLabourEngagements } from '../helpers/mapLabourEngagements';
 import { sharedRecordFields } from '../helpers/mapSharedRecord';
 import { mapVerificationStatus } from '../helpers/mapVerificationStatus';
@@ -695,7 +695,8 @@ function toDailyLog(
         // log this device has never seen. `DailyLog.labour` is non-optional and
         // is dereferenced directly, so the empty array is the shape, never
         // `undefined`.
-        labour: source.labour ? mapLabourEngagements(source.labour) : [],
+        // register G58 — the engagement rows hold no place words; the record's own mark comes beside the buckets.
+        labour: withLabourPlace(source.labour ? mapLabourEngagements(source.labour) : [], statedDetails ? source.content.document.labourPlace : undefined),
         meta: {
             createdAtISO: source.createdAtUtc,
             createdByOperatorId: source.operatorUserId,

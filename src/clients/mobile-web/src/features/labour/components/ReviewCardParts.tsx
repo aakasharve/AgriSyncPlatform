@@ -31,7 +31,8 @@ export const ConfirmOverlay: React.FC<{ kind: ConfirmKind; words: ApprovalWords 
         <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7" aria-hidden="true">
             <path d="M5 13l4 4L19 7" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" pathLength={1} className="review-checkmark-path" />
         </svg>
-        <span className="text-[11px] font-extrabold">{kind === 'query' ? words.disputedMark : words.approvedMark}</span>
+        {/* register G71 (A3) - nothing is sent yet: the words are of what is being done, never of what is done. */}
+        <span className="text-[11px] font-extrabold">{kind === 'query' ? words.doubtingMark : words.approvingMark}</span>
     </div>
 );
 
@@ -81,8 +82,12 @@ function reviewWorkIn(word: string, language: string | null | undefined): string
 /** The stand-in the server sends when it cannot name the person (`GetLabourDataHandler`, English on the wire). */
 const SERVER_UNNAMED_PERSON = 'Worker';
 
-/** Register S10 - the card's person for DISPLAY: the server's stand-in is said in his language; a real name is shown as entered. */
-export function reviewPersonIn(item: ReviewItem, words: ApprovalWords): ReviewItem {
+/**
+ * Register S10 - the card's person for DISPLAY: the server's stand-in is said in his language; a real name is shown as entered,
+ * and in Marathi as the Marathi name he saved (register G27).
+ */
+export function reviewPersonIn(item: ReviewItem, words: ApprovalWords, language: Language): ReviewItem {
+    if (language === 'mr' && item.whoMr) return { ...item, who: item.whoMr, initial: [...item.whoMr][0] };
     const who = (item.who ?? '').trim();
     return who && who !== SERVER_UNNAMED_PERSON ? item : { ...item, who: words.unknownPerson, initial: '?' };
 }

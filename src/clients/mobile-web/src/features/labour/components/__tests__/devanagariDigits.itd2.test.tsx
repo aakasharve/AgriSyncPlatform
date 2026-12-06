@@ -138,9 +138,11 @@ describe('IT-D2 - the review card\'s "औषधं" block in Marathi mode shows 
         const mr = approvalWords('mr');
         const en = approvalWords('en');
         for (const n of [0, 1, 2, 3, 9, 10, 57, 120, 1234]) {
-            for (const f of [mr.countLine, mr.approvedMany, mr.failedMany, mr.approveSelected, mr.confirmSelected, mr.approvalChip, mr.unsentChip, mr.productsToCheck, mr.checkProducts]) {
+            for (const f of [mr.countLine, mr.approvingMany, mr.failedMany, mr.keptBackMany, mr.approveSelected, mr.confirmSelected, mr.approvalChip, mr.unsentChip, mr.productsToCheck, mr.checkProducts]) {
                 expect(f(n), `${f.name} ${n}`).not.toMatch(/[0-9]/);
             }
+            expect(mr.restApproved(n, 'x')).not.toMatch(/[0-9]/);
+            expect(mr.restQueued(n)).not.toMatch(/[0-9]/);
             expect(en.productsToCheck(n)).toBe(`${n} to check · optional`);
             expect(en.checkProducts(n)).toBe(`Check products (${n})`);
             expect(en.approvalChip(n)).toBe(`For approval ${n}`);

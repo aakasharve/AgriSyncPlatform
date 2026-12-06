@@ -38,6 +38,7 @@ import { clearMoneyNotFollowedFor, takeEditMoney } from '../../features/finance/
 import { prepareRecordMoney } from './recordMoneyOrder';
 import { CHANGE_NOT_TAKEN_CODE, CHANGE_NOT_TAKEN_REASON, changeNotTaken } from './decisionRests';
 import type { QueueRowWithFacts } from './queueRowFacts';
+import { partnerOf } from './gesturePair';
 import { lineAmountNow } from '../../features/finance/recordMoneyNow';
 import { restoreRefusedAudienceChoice } from '../../features/recordAudience/refusedAudience';
 import { settleBillVersions } from '../../features/finance/billVersionsMarker';
@@ -164,6 +165,14 @@ export class BackgroundSyncWorker {
             .first();
 
         if (failedItem?.id && failedItem.status === 'FAILED') {
+            // register G71 (A2) - the other row of the same tap goes with it (`gesturePair.ts`): alone, one half is only
+            // kept back again.
+            const partner = await partnerOf(failedItem);
+            if (partner && partner.status !== 'APPLIED') {
+                await mutationQueue.sendAgainTogether([failedItem, partner]);
+                await this.triggerNow();
+                return;
+            }
             const id = await mutationQueue.placeForSendingAgain(failedItem);
             await db.mutationQueue.update(id, {
                 status: 'PENDING',

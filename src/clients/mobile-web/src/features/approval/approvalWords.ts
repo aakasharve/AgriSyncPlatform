@@ -8,7 +8,10 @@
  * Provenance of each line:
  *  - FOUNDER (verbatim, D-40): `explanation`, `empty`, the chip words "मंजुरीसाठी N" / "पाठवणे बाकी N".
  *  - EXISTING (already on the review sheet, kept exactly): `title`, `countLine`, `approve`, `dispute`, `undo`,
- *    `approvedMark`, `disputedMark`, `listUnknown*`, the help note, the failure toasts.
+ *    `listUnknown*`, the help note, the failure toasts.
+ *  - register G71 (A3, A4): what the card and the undo bar say BEFORE anything is sent, and what a bulk मंजूर with some
+ *    kept back says. PROPOSED.
+ *  - register G27: who decided on a record, as the तपासणी card says it. PROPOSED.
  *  - PROPOSED (new in lane L4b, awaiting the founder's wording review): every English twin, and the Marathi of the
  *    bulk, शंका-reason and "this record changed" lines. Marked `// PROPOSED` below.
  * No "AI" anywhere and no emoji (founder rules).
@@ -53,15 +56,27 @@ export interface ApprovalWords {
     approve: string;
     dispute: string;
     undo: string;
-    approvedMark: string;
-    disputedMark: string;
-    approvedMany: (n: number) => string;
+    /** register G71 (A3) - the card's overlay and the 3-second undo bar: nothing has been sent yet. */
+    approvingMark: string;
+    doubtingMark: string;
+    approvingMany: (n: number) => string;
     toastApproved: (onPhone: string) => string;
     toastDisputed: (onPhone: string) => string;
     toastApprovedMany: (onPhone: string) => string;
     failedOne: string;
     failedDispute: string;
     failedMany: (n: number) => string;
+    /** register G71 (A4) - a bulk मंजूर: how many did not go (each card says why), and the rest. */
+    keptBackMany: (n: number) => string;
+    restApproved: (n: number, onPhone: string) => string;
+    /**
+     * register G71 (fix round 1) - the same lines when the server has NOT taken the decision (it is queued on this phone, nothing
+     * sent yet): never "approved". PROPOSED.
+     */
+    toastApprovedQueued: string;
+    toastDisputedQueued: string;
+    toastApprovedManyQueued: string;
+    restQueued: (n: number) => string;
     peopleUnit: string;
     unknownMark: string;
     helpWhat: string;
@@ -125,6 +140,15 @@ export interface ApprovalWords {
     trailDoubtBy: (name: string) => string;
     trailRecordedBy: (name: string) => string;
     trailReason: (reason: string) => string;
+    // ── register G27 - who decided, on the तपासणी card ──
+    trailConfirmedBy: (name: string) => string;
+    /** The server cannot, or may not, name him to this reader. */
+    anotherPerson: string;
+    /** The recorder acted on his own record: it must never read as another person's approval. */
+    ownConfirm: string;
+    ownDoubt: string;
+    /** Said under an act that no longer stands (the record is on this list again). */
+    decisionSetAside: string;
 }
 
 const MR: ApprovalWords = {
@@ -139,15 +163,23 @@ const MR: ApprovalWords = {
     approve: 'मंजूर',
     dispute: 'शंका',
     undo: 'मागे घ्या',
-    approvedMark: 'मंजूर केलं',
-    disputedMark: 'शंका नोंदवली',
-    approvedMany: (n) => `${numberIn(n, 'mr')} नोंदी मंजूर केल्या`, // PROPOSED
+    approvingMark: 'मंजूर करत आहे…', // PROPOSED
+    doubtingMark: 'शंका नोंदवत आहे…', // PROPOSED
+    approvingMany: (n) => `${numberIn(n, 'mr')} नोंदी मंजूर करत आहे…`, // PROPOSED
     toastApproved: (onPhone) => `मंजूर केलं — ${onPhone}`,
     toastDisputed: (onPhone) => `शंका नोंदवली — ${onPhone}`,
     toastApprovedMany: (onPhone) => `निवडलेल्या नोंदी मंजूर केल्या — ${onPhone}`, // PROPOSED
     failedOne: 'मंजूर करता आलं नाही — पुन्हा प्रयत्न करा',
     failedDispute: 'शंका नोंदवता आली नाही — पुन्हा प्रयत्न करा',
     failedMany: (n) => `${numberIn(n, 'mr')} नोंदी मंजूर करता आल्या नाहीत — पुन्हा प्रयत्न करा`,
+    keptBackMany: (n) => (n === 1 // PROPOSED
+        ? `${numberIn(n, 'mr')} नोंदीची मंजुरी पाठवली नाही — कारण त्या नोंदीवर लिहिलं आहे`
+        : `${numberIn(n, 'mr')} नोंदींची मंजुरी पाठवली नाही — कारण त्या नोंदींवर लिहिलं आहे`),
+    restApproved: (n, onPhone) => `बाकी ${numberIn(n, 'mr')} मंजूर — ${onPhone}`, // PROPOSED
+    toastApprovedQueued: 'मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही', // PROPOSED
+    toastDisputedQueued: 'शंका फोनवर ठेवली — अजून पाठवलेली नाही', // PROPOSED
+    toastApprovedManyQueued: 'निवडलेल्या नोंदींची मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही', // PROPOSED
+    restQueued: (n) => `${numberIn(n, 'mr')} ${n === 1 ? 'नोंदीची' : 'नोंदींची'} मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही`, // PROPOSED
     peopleUnit: 'जण',
     unknownMark: '—',
     helpWhat: 'रोजच्या नोंदी इथे तुम्ही मंजूर करता — स्वतःच्या किंवा तुमच्या माणसांच्या.',
@@ -193,6 +225,11 @@ const MR: ApprovalWords = {
     trailDoubtBy: (name) => `शंका नोंदवली: ${name}`, // PROPOSED
     trailRecordedBy: (name) => `नोंद केली: ${name}`, // PROPOSED
     trailReason: (reason) => `कारण: ${reason}`, // PROPOSED
+    trailConfirmedBy: (name) => `पक्कं केलं: ${name}`, // PROPOSED
+    anotherPerson: 'दुसरी व्यक्ती', // PROPOSED
+    ownConfirm: 'नोंद करणाऱ्याने स्वतः पक्की केली — ही दुसऱ्याची मंजुरी नाही', // PROPOSED
+    ownDoubt: 'नोंद करणाऱ्याने स्वतः शंका नोंदवली', // PROPOSED
+    decisionSetAside: 'त्यानंतर ही नोंद पुन्हा तपासणीत आली', // PROPOSED
 };
 
 const EN: ApprovalWords = {
@@ -207,15 +244,23 @@ const EN: ApprovalWords = {
     approve: 'Approve', // PROPOSED
     dispute: 'Doubt', // PROPOSED
     undo: 'Undo', // PROPOSED
-    approvedMark: 'Approved', // PROPOSED
-    disputedMark: 'Doubt noted', // PROPOSED
-    approvedMany: (n) => `${n} records approved`, // PROPOSED
+    approvingMark: 'Approving…', // PROPOSED
+    doubtingMark: 'Noting the doubt…', // PROPOSED
+    approvingMany: (n) => `Approving ${n} records…`, // PROPOSED
     toastApproved: (onPhone) => `Approved — ${onPhone}`, // PROPOSED
     toastDisputed: (onPhone) => `Doubt noted — ${onPhone}`, // PROPOSED
     toastApprovedMany: (onPhone) => `Selected records approved — ${onPhone}`, // PROPOSED
     failedOne: 'Could not approve — try again', // PROPOSED
     failedDispute: 'Could not note the doubt — try again', // PROPOSED
     failedMany: (n) => `${n} records could not be approved — try again`, // PROPOSED
+    keptBackMany: (n) => (n === 1 // PROPOSED
+        ? '1 approval was not sent — the reason is on that record'
+        : `${n} approvals were not sent — the reason is on those records`),
+    restApproved: (n, onPhone) => `${n} approved — ${onPhone}`, // PROPOSED
+    toastApprovedQueued: 'Approval kept on this phone — not sent yet', // PROPOSED
+    toastDisputedQueued: 'Doubt kept on this phone — not sent yet', // PROPOSED
+    toastApprovedManyQueued: 'Approval of the selected records kept on this phone — not sent yet', // PROPOSED
+    restQueued: (n) => `${n} ${n === 1 ? 'approval' : 'approvals'} kept on this phone — not sent yet`, // PROPOSED
     peopleUnit: 'people', // PROPOSED
     unknownMark: '—',
     helpWhat: 'You approve daily records here — your own or your people’s.', // PROPOSED
@@ -260,6 +305,11 @@ const EN: ApprovalWords = {
     trailDoubtBy: (name) => `Doubt raised by: ${name}`, // PROPOSED
     trailRecordedBy: (name) => `Recorded by: ${name}`, // PROPOSED
     trailReason: (reason) => `Reason: ${reason}`, // PROPOSED
+    trailConfirmedBy: (name) => `Confirmed by: ${name}`, // PROPOSED
+    anotherPerson: 'another person', // PROPOSED
+    ownConfirm: 'Confirmed by the person who recorded it — this is not another person’s approval', // PROPOSED
+    ownDoubt: 'The person who recorded it raised a doubt', // PROPOSED
+    decisionSetAside: 'The record came back for review after this', // PROPOSED
 };
 
 export function approvalWords(language: Language | null | undefined): ApprovalWords {

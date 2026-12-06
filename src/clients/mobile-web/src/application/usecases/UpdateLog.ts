@@ -16,8 +16,8 @@ import { statedExpenseAmount, statedInputAmount, statedMachineryAmount } from '.
 import { ReviseLogContentCommand } from './sync/ReviseLogContentCommand';
 import { CorrectLabourAssignmentCommand, type CorrectLabourAssignmentPayload } from './sync/CorrectLabourAssignmentCommand';
 import { canQueueLabourCountOffline } from '../../features/logs/components/correction/correctionCapabilities';
-import { keepRecordOpen } from '../../domain/logs/openPlace';
-import { forgetFactsOfTheOldDayOrPlots, forgetVerdictsOfChangedWork } from './movedRecordFacts';
+import { changesLabourPlace, keepRecordOpen } from '../../domain/logs/openPlace';
+import { changesDayPlotsOrPeople, forgetFactsOfTheOldDayOrPlots, forgetVerdictsOfChangedWork } from './movedRecordFacts';
 import { stableJson } from './stableJson';
 import { beforeEditOf } from './editSnapshot';
 // import { AuditLogRepository } from '../../infrastructure/storage/AuditLogRepository'; // Deprecated Fix-07
@@ -406,15 +406,18 @@ export function hasUnsentChanges(
     }
 
     const corrected = new Set(corrections.map(correction => correction.labourAssignmentId));
+    // register G58 — his "it was this plot" about labour travels with the queued revision (`content.labourPlace`).
+    const asSent = (event: LabourEvent): LabourEvent =>
+        contentRevisionQueued ? { ...event, placeAnswered: undefined } as LabourEvent : event;
     for (const [key, event] of after) {
         const original = before.get(key);
         if (!original) {
             return true;
         }
-        if (beyondCorrection(original) !== beyondCorrection(event)) {
+        if (beyondCorrection(asSent(original)) !== beyondCorrection(asSent(event))) {
             return true;
         }
-        if (stableJson(original) === stableJson(event)) {
+        if (stableJson(asSent(original)) === stableJson(asSent(event))) {
             continue;
         }
         if (!event.labourAssignmentId || !corrected.has(event.labourAssignmentId)) {
@@ -431,7 +434,7 @@ export function hasUnsentChanges(
  * chip (it rides the same document).
  */
 export function changesLogContent(existingLog: DailyLog, finalLog: DailyLog): boolean {
-    return [...UNSENT_CONTENT_KEYS, 'disturbance' as const].some(key =>
+    return changesLabourPlace(existingLog, finalLog) || [...UNSENT_CONTENT_KEYS, 'disturbance' as const].some(key =>
         !Object.is(existingLog[key], finalLog[key]) && stableJson(existingLog[key]) !== stableJson(finalLog[key]));
 }
 
@@ -494,6 +497,7 @@ export function changesPricedLine(existingLog: DailyLog, finalLog: DailyLog): bo
  * Handles secure updates to execution logs.
  * Enforces "Immutable Verification" rule:
  * - If log is APPROVED, create a PatchEvent and reset status to PENDING.
+ * - A VERIFIED or CONFIRMED log whose day, plot, people or details change does the same, to DRAFT (register G71).
  *
  * PERSISTENCE (LABOUR_PHASE2 PHASE 4 — §A7.1, doctrine `P2`/`P3`).
  *
@@ -574,8 +578,14 @@ export const updateLog = async (
         forgetVerdictsOfChangedWork(existingLog, finalLog); // register G62
 
         // 3. Handle Verification Invariance
-        if (existingLog.verification?.status === LogVerificationStatus.APPROVED ||
-            existingLog.verification?.status === LogVerificationStatus.AUTO_APPROVED) {
+        const stood = existingLog.verification?.status;
+        // register G71 (A1) - a confirmation holds for the version it was given: the server re-opens a record that stands confirmed OR
+        // verified (`GetNextStatusForEdit`) for a changed day, plot, person or detail, so the changed copy is not shown as either
+        // while that waits here.
+        const outdatesAConfirmation = (stood === LogVerificationStatus.VERIFIED || stood === LogVerificationStatus.CONFIRMED)
+            && finalLog.verification?.status === stood
+            && (changesLogContent(existingLog, finalLog) || changesDayPlotsOrPeople(existingLog, finalLog));
+        if (outdatesAConfirmation || stood === LogVerificationStatus.APPROVED || stood === LogVerificationStatus.AUTO_APPROVED) {
 
             // Create SNAPSHOT (Patch)
             const patch: PatchEvent = {
@@ -599,9 +609,9 @@ export const updateLog = async (
                 }
             };
 
-            // Reset Verification Status
+            // Reset Verification Status (a confirmation goes back to the server's own "not yet confirmed")
             finalLog.verification = {
-                status: LogVerificationStatus.PENDING,
+                status: outdatesAConfirmation ? LogVerificationStatus.DRAFT : LogVerificationStatus.PENDING,
                 required: true,
                 notes: 'Reset due to edit after verification.'
             };

@@ -25,6 +25,8 @@ import { SessionStore } from '../../infrastructure/storage/SessionStore';
 import { assertFarmsInScope } from '../../infrastructure/storage/accessScopeStore';
 import { resolveLogFarmId } from '../../features/logs/services/logSyncMutationService';
 import { takeOutClosedKinds } from '../../features/workKinds/closedKinds';
+import { taskBeingDone } from '../../features/plannedWork/doneFlow/taskBeingDone';
+import { markTaskRecords } from '../../features/plannedWork/doneFlow/taskRecord';
 // Labour Phase 2 / T2 — the use case's own response type, so the additive
 // `persistedLabourCorrections` evidence survives this pass-through instead of
 // being erased by a narrower inline structural type.
@@ -245,12 +247,16 @@ export class LogCommandServiceImpl implements LogCommandService {
         //     farm made offline): only the server's own last answer is.
         await assertFarmsInScope(logs.map(log => log.meta?.farmId));
 
-        // 2c. pilot lane PERM (CTO ruling Q3 A) — a kind of work the server says this person may not record on the log's farm is
+        // 2c. register S9 / G65 (B1) — a save made for a task ("काम झालं") says so on its records, and says which of them may keep the
+        //     task's own kinds of work. A phone that cannot read the task saves exactly as before (P9).
+        const openedForTask = await markTaskRecords(logs, taskBeingDone()).catch(() => undefined);
+
+        // 2d. pilot lane PERM (CTO ruling Q3 A) — a kind of work the server says this person may not record on the log's farm is
         //     taken out HERE, before the write and the enqueue, so the phone's copy is what the server receives (P10). His words stay;
         //     the log's meta says which kinds were not saved. Only closed kinds: refused before anything is written (WorkKindsClosedError).
-        await takeOutClosedKinds(logs);
+        await takeOutClosedKinds(logs, undefined, openedForTask);
 
-        // 2d. spec: plr-d10-s4p-5dec (G8; P4) — a record carries weather only of ITS OWN day. The phone can read only the
+        // 2e. spec: plr-d10-s4p-5dec (G8; P4) — a record carries weather only of ITS OWN day. The phone can read only the
         //     weather of now, so a record filled for another day keeps none (in place: this array goes on to the queue).
         dropWeatherOfAnotherDay(logs);
 

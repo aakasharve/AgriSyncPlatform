@@ -140,7 +140,7 @@ export const CorrectionHost: React.FC<{
     useEffect(() => {
         if (!log || !proposal || applied.current === proposal || !base) return;
         applied.current = proposal;
-        const fresh = spokenAsLog(proposal.draft, log, { crops: ctx.crops, profile: ctx.farmerProfile });
+        const fresh = spokenAsLog(proposal.draft, log, { crops: ctx.crops, profile: ctx.farmerProfile, typed: proposal.typed });
         // Review round 2 (M2): a planned item whose reminder is already finished is not said again under its old id.
         const merged = fresh ? mergeCorrection(base, proposal.draft, fresh, undefined, { finished: finishedPlannedIds(log, ctx.plannedTasks ?? []) }) : null;
         const before = JSON.stringify(afterOf(base, removed));

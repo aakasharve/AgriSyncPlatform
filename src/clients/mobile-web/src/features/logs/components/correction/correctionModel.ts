@@ -34,6 +34,7 @@ import { joinedByPlace } from '../../../../domain/logs/openPlace';
 import { systemClock, type Clock } from '../../../../core/domain/services/Clock';
 import { idGenerator, type IdGenerator } from '../../../../core/domain/services/IdGenerator';
 import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
+import { asTypedNotes } from '../../../../core/domain/helpers/typedNotes';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
 import { spokenTaskId } from '../../../plannedWork/data/plannedWorkIds';
 import { entryText } from '../voiceResult/partNames';
@@ -67,6 +68,8 @@ export function saysAnything(draft: AgriLogResponse): boolean {
 export interface SpokenDeps {
     crops: CropProfile[];
     profile: FarmerProfile;
+    /** register G65 (B4) - he typed these words: a note he adds by them carries the typed source, never 'voice'. */
+    typed?: boolean;
     clock?: Clock;
     idGen?: IdGenerator;
 }
@@ -74,7 +77,8 @@ export interface SpokenDeps {
 /** His words read as a normal utterance in the entry's crop / plot: the log they would make there (never saved). */
 export function spokenAsLog(draft: AgriLogResponse, log: DailyLog, deps: SpokenDeps): DailyLog | undefined {
     const scope = scopeOfLog(log);
-    const logs = LogFactory.createFromVoiceResult(draft, scope, deps.crops, deps.profile, undefined, undefined, deps.clock ?? systemClock, deps.idGen ?? idGenerator, true);
+    const made = LogFactory.createFromVoiceResult(draft, scope, deps.crops, deps.profile, undefined, undefined, deps.clock ?? systemClock, deps.idGen ?? idGenerator, true);
+    const logs = deps.typed ? made.map(asTypedNotes) : made;
     const plotId = scope.selectedPlotIds[0];
     const here = logs.filter(l => !plotId || (l.context?.selection ?? []).some(s => (s.selectedPlotIds ?? []).includes(plotId)));
     // D-204: a spoken change is OF this entry - lines the factory set apart (said about another place) are read back into it.

@@ -57,6 +57,15 @@ export function engagedThroughForWire(id: unknown): { engagedThroughFieldOperato
     return isWireUuid(id) ? { engagedThroughFieldOperatorId: id } : {};
 }
 
+/**
+ * register S9 / G65 (B1) — "this record is the done-record of this planned task". Sent only beside the record's content (the server
+ * judges the task by the record's own lines), on `create_daily_log`, which is queued ahead of `plannedwork.complete`.
+ * RELEASE GATE: the server first - an older one refuses the key.
+ */
+export function taskPointerFor(log: DailyLog): { completesPlannedTaskId?: string } {
+    return isWireUuid(log.completesPlannedTaskId) ? { completesPlannedTaskId: log.completesPlannedTaskId } : {};
+}
+
 
 export function normalizeName(value?: string): string {
     return (value || '').trim().toLowerCase();

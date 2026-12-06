@@ -33,6 +33,7 @@ import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
 import { LogCommandServiceImpl } from '../LogCommandService';
 import { financeService } from '../../../features/finance/financeService';
+import { readHeldMoney } from '../../../features/finance/heldMoney';
 import type { LogsRepository } from '../../ports';
 import type { DailyLog, LabourEvent } from '../../../types';
 
@@ -70,6 +71,20 @@ async function pendingAddCostEntryRows() {
     return db.mutationQueue.where('mutationType').equals(SyncMutationName.AddCostEntry).toArray();
 }
 
+/**
+ * Waits for the REAL end of the money path, not for a timer. A saved log's money is queued by a fire-and-forget step that runs AFTER
+ * `confirmAndSave` has resolved (`financeCommandService.createMoneyEventFromSource` -> `queueMoneyEntry`): it reads the log's plot,
+ * then writes the outbox row. It ends one of two ways, and both are written to the phone: queued in the outbox, or kept on this phone
+ * (`heldMoney`). A `setTimeout(0)` after the save raced that step, so a slow turn left the row late and let it leak into the next test.
+ * `entries` is how many money lines the save gave this path.
+ */
+async function untilMoneyWrittenDown(logs: readonly DailyLog[], entries: number): Promise<void> {
+    await vi.waitFor(async () => {
+        const held = (await readHeldMoney()).filter(record => logs.some(log => record.payload.logId === log.id)).length;
+        expect((await pendingAddCostEntryRows()).length + held).toBe(entries);
+    }, { timeout: 5000, interval: 5 });
+}
+
 describe('LogCommandServiceImpl.confirmAndSave — money capture (Decision 3a)', () => {
     beforeEach(async () => {
         // Deliberately does NOT call resetDatabase() — closing/reopening the
@@ -91,7 +106,7 @@ describe('LogCommandServiceImpl.confirmAndSave — money capture (Decision 3a)',
         ]);
 
         await service.confirmAndSave([log]);
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await untilMoneyWrittenDown([log], 1);
 
         const pending = await pendingAddCostEntryRows();
         expect(pending).toHaveLength(1);
@@ -107,11 +122,14 @@ describe('LogCommandServiceImpl.confirmAndSave — money capture (Decision 3a)',
             { id: 'l2', type: 'HIRED', count: 4, wagePerPerson: 400 } as LabourEvent, // no totalCost stated
         ]);
 
-        await service.confirmAndSave([log]);
-        await new Promise(resolve => setTimeout(resolve, 0));
+        const added = vi.spyOn(financeService, '_addEvent');
 
-        const pending = await pendingAddCostEntryRows();
-        expect(pending).toHaveLength(0);
+        await service.confirmAndSave([log]);
+
+        // No money event is ever made (that step is synchronous), so there is nothing to wait for.
+        expect(added).not.toHaveBeenCalled();
+        expect(await pendingAddCostEntryRows()).toHaveLength(0);
+        added.mockRestore();
     });
 
     it('still captures a labour expense normally when an explicit totalCost IS stated (regression guard)', async () => {
@@ -121,7 +139,7 @@ describe('LogCommandServiceImpl.confirmAndSave — money capture (Decision 3a)',
         ]);
 
         await service.confirmAndSave([log]);
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await untilMoneyWrittenDown([log], 1);
 
         const pending = await pendingAddCostEntryRows();
         expect(pending).toHaveLength(1);
@@ -237,8 +255,9 @@ describe('LogCommandServiceImpl.confirmAndSave — the money follows the log’s
 
     it('a log on a plot of farm A, saved while the app shows another farm, sends its money to farm A', async () => {
         const service = new LogCommandServiceImpl(fakeRepo);
-        await service.confirmAndSave([plotLog(PLOT_ON_A, 'r3a')]);
-        await new Promise(resolve => setTimeout(resolve, 0));
+        const saved = [plotLog(PLOT_ON_A, 'r3a')];
+        await service.confirmAndSave(saved);
+        await untilMoneyWrittenDown(saved, 1);
 
         const pending = await pendingAddCostEntryRows();
         expect(pending).toHaveLength(1);
@@ -252,10 +271,13 @@ describe('LogCommandServiceImpl.confirmAndSave — the money follows the log’s
     it('a log whose plot this phone cannot place keeps its money on the phone — nothing sent to a guessed farm', async () => {
         const service = new LogCommandServiceImpl(fakeRepo);
         const unknownPlot = '66666666-6666-6666-6666-666666666666';
-        await service.confirmAndSave([plotLog(unknownPlot, 'r3b')]);
-        await new Promise(resolve => setTimeout(resolve, 0));
+        const saved = [plotLog(unknownPlot, 'r3b')];
+        await service.confirmAndSave(saved);
+        // Kept on the phone: written down as held, and nothing in the outbox.
+        await untilMoneyWrittenDown(saved, 1);
 
         expect(await pendingAddCostEntryRows()).toHaveLength(0);
+        expect((await readHeldMoney()).filter(record => record.payload.logId === saved[0].id)).toHaveLength(1);
     });
 
     // L2a review m3 — the farm lookup runs AFTER the log is saved; if it throws, the save must still
@@ -270,7 +292,7 @@ describe('LogCommandServiceImpl.confirmAndSave — the money follows the log’s
 
         const saved = [plotLog(PLOT_ON_A, 'r3c')];
         await expect(service.confirmAndSave(saved)).resolves.toBeUndefined();
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await untilMoneyWrittenDown(saved, 1);
 
         expect(lookup).toHaveBeenCalled();
         expect(fakeRepo.batchSave).toHaveBeenCalledTimes(1);
@@ -307,8 +329,9 @@ describe('LogCommandServiceImpl.confirmAndSave — money is dated on the work’
 
     it('a back-dated save: the money is on the day the work was done, not the day it was saved', async () => {
         const service = new LogCommandServiceImpl(fakeRepo);
-        await service.confirmAndSave([pricedLog('f88a', '2026-10-25', '2026-10-31T10:00:00.000Z')]);
-        await new Promise(resolve => setTimeout(resolve, 0));
+        const saved = [pricedLog('f88a', '2026-10-25', '2026-10-31T10:00:00.000Z')];
+        await service.confirmAndSave(saved);
+        await untilMoneyWrittenDown(saved, 1);
 
         const pending = await pendingAddCostEntryRows();
         expect(pending).toHaveLength(1);
@@ -318,8 +341,9 @@ describe('LogCommandServiceImpl.confirmAndSave — money is dated on the work’
     it('a save at 01:00 India time: the money is on that India day, never the UTC day before', async () => {
         const service = new LogCommandServiceImpl(fakeRepo);
         // 2026-10-31T19:30Z is 01:00 on 1 November in India; the work is that day's.
-        await service.confirmAndSave([pricedLog('f88b', '2026-11-01', '2026-10-31T19:30:00.000Z')]);
-        await new Promise(resolve => setTimeout(resolve, 0));
+        const saved = [pricedLog('f88b', '2026-11-01', '2026-10-31T19:30:00.000Z')];
+        await service.confirmAndSave(saved);
+        await untilMoneyWrittenDown(saved, 1);
 
         const pending = await pendingAddCostEntryRows();
         expect(pending).toHaveLength(1);

@@ -11,6 +11,8 @@ import React, { useState } from 'react';
 import { ChevronRight, ChevronDown, Wallet, ArrowLeft, Check, CloudOff, RefreshCw, Loader2 } from 'lucide-react';
 import type { AvatarTone, LabourBalance, LabourPerson } from '../labourMock';
 import { netBalance, inr } from '../labourMock';
+import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { personInitialIn, personNameIn } from '../labourNames';
 
 const TONE: Record<AvatarTone, string> = {
     or: 'bg-orange-100 text-orange-600',
@@ -158,6 +160,7 @@ export const NameOnlyBadge: React.FC = () => (
 
 /** A tappable person card (hub + team lists). */
 export const PersonRow: React.FC<{ person: LabourPerson; teamCount?: number; onOpen: () => void }> = ({ person, teamCount, onOpen }) => {
+    const language = useOptionalLanguage()?.language; // register G27 - in Marathi, the Marathi name he saved
     const isMukadam = person.role !== 'worker';
     return (
         <button
@@ -165,10 +168,10 @@ export const PersonRow: React.FC<{ person: LabourPerson; teamCount?: number; onO
             onClick={onOpen}
             className={`group flex min-h-[84px] w-full items-center gap-3.5 rounded-[20px] border bg-white p-4 text-left shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md transition-all active:scale-[0.98] ${isMukadam ? 'border-violet-100 hover:border-violet-200' : 'border-stone-100 hover:border-emerald-200/70'}`}
         >
-            <Avatar tone={person.tone} initial={person.initial} />
+            <Avatar tone={person.tone} initial={personInitialIn(person, language)} />
             <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2 text-[20px] font-bold text-stone-800">
-                    {person.name}
+                    {personNameIn(person, language)}
                     {person.role === 'mukadam' && <MukadamBadge />}
                     {person.role === 'submukadam' && person.taskScope && <TaskBadge task={person.taskScope} />}
                 </span>

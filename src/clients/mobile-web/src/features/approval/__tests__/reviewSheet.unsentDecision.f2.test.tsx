@@ -59,6 +59,12 @@ async function queued(mutationType: string, status: string, payload: Record<stri
     } as never) as Promise<number>;
 }
 const decisions = async () => getDatabase().mutationQueue.where('mutationType').anyOf([SyncMutationName.VerifyLog, SyncMutationName.VerifyLogV2]).toArray();
+/** The push that follows his tap: the server takes every decision waiting to go (each queued row is applied). */
+const serverTakesWhatWaits = () => triggerNow.mockImplementationOnce(async () => {
+    for (const row of await decisions()) {
+        if (row.status === 'PENDING') await getDatabase().mutationQueue.update(row.id as number, { status: 'APPLIED' });
+    }
+});
 
 beforeEach(async () => {
     try { await getDatabase().delete(); } catch { /* first run */ }
@@ -84,8 +90,9 @@ describe('F2 - the review sheet after a decision that did not go', () => {
         expect(screen.getByTestId(`review-approve-${A}`)).toBeEnabled();
     }, 20_000);
 
-    it('several at once, one kept back: no "approved" toast over it', async () => {
+    it('several at once, one kept back: it says how many did not go, and claims only the rest (G71 A4)', async () => {
         await queued(SyncMutationName.ReviseLogContent, 'REJECTED_USER_REVIEW', { dailyLogId: A });
+        serverTakesWhatWaits();
         const spies = mount({ data: data([complete(A), complete(B)]) });
         fireEvent.click(screen.getByTestId(`review-select-${A}`));
         fireEvent.click(screen.getByTestId(`review-select-${B}`));
@@ -94,8 +101,65 @@ describe('F2 - the review sheet after a decision that did not go', () => {
 
         await waitFor(() => expect(spies.onApproved).toHaveBeenCalled(), LONG);
         await waitFor(() => expect(screen.getByTestId(`review-not-sent-${A}`)).toHaveTextContent(SEND_OR_DISCARD), LONG);
-        expect(spies.onToast).not.toHaveBeenCalled();
+        await waitFor(() => expect(spies.onToast).toHaveBeenCalledTimes(1), LONG);
+        expect(spies.onToast.mock.calls[0][0]).toBe('१ नोंदीची मंजुरी पाठवली नाही — कारण त्या नोंदीवर लिहिलं आहे · बाकी १ मंजूर — लक्षात ठेवलं ✓');
         expect(screen.queryByTestId(`review-card-${B}`)).toBeNull(); // his मंजूर of this one is on its way
+    }, 20_000);
+
+    it('several at once, one kept back, the rest only waiting on the phone: the rest are NOT called approved (fix round 1)', async () => {
+        await queued(SyncMutationName.ReviseLogContent, 'REJECTED_USER_REVIEW', { dailyLogId: A });
+        const spies = mount({ data: data([complete(A), complete(B)]) });
+        fireEvent.click(screen.getByTestId(`review-select-${A}`));
+        fireEvent.click(screen.getByTestId(`review-select-${B}`));
+        fireEvent.click(screen.getByTestId('review-approve-selected'));
+        fireEvent.click(screen.getByTestId('review-bulk-yes'));
+
+        await waitFor(() => expect(spies.onToast).toHaveBeenCalledTimes(1), LONG);
+        expect(spies.onToast.mock.calls[0][0]).toBe('१ नोंदीची मंजुरी पाठवली नाही — कारण त्या नोंदीवर लिहिलं आहे · १ नोंदीची मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही');
+    }, 20_000);
+
+    it('one decision: approved only when the server took it; only waiting on the phone, it says so, in both languages', async () => {
+        serverTakesWhatWaits();
+        const took = mount({ data: data([complete(A)]) });
+        fireEvent.click(screen.getByTestId(`review-approve-${A}`));
+        await waitFor(() => expect(took.onToast).toHaveBeenCalledTimes(1), LONG);
+        expect(took.onToast.mock.calls[0][0]).toBe('मंजूर केलं — लक्षात ठेवलं ✓');
+        cleanup();
+
+        const waiting = mount({ data: data([complete(B)]) });
+        fireEvent.click(screen.getByTestId(`review-approve-${B}`));
+        await waitFor(() => expect(waiting.onToast).toHaveBeenCalledTimes(1), LONG);
+        expect(waiting.onToast.mock.calls[0][0]).toBe('मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही');
+        cleanup();
+
+        const english = mount({ data: data([complete('c3c3c3c3-0000-4000-8000-00000000000c')]), language: 'en' });
+        fireEvent.click(screen.getByTestId('review-approve-c3c3c3c3-0000-4000-8000-00000000000c'));
+        await waitFor(() => expect(english.onToast).toHaveBeenCalledTimes(1), LONG);
+        expect(english.onToast.mock.calls[0][0]).toBe('Approval kept on this phone — not sent yet');
+    }, 30_000);
+
+    it('several at once, all taken by the server: the old words; waiting on the phone, none of them says approved', async () => {
+        serverTakesWhatWaits();
+        const took = mount({ data: data([complete(A), complete(B)]) });
+        fireEvent.click(screen.getByTestId(`review-select-${A}`));
+        fireEvent.click(screen.getByTestId(`review-select-${B}`));
+        fireEvent.click(screen.getByTestId('review-approve-selected'));
+        fireEvent.click(screen.getByTestId('review-bulk-yes'));
+        await waitFor(() => expect(took.onToast).toHaveBeenCalledTimes(1), LONG);
+        expect(took.onToast.mock.calls[0][0]).toBe('निवडलेल्या नोंदी मंजूर केल्या — लक्षात ठेवलं ✓');
+    }, 20_000);
+
+    it('several at once, all kept back: nothing is claimed as approved, in English too', async () => {
+        await queued(SyncMutationName.ReviseLogContent, 'REJECTED_USER_REVIEW', { dailyLogId: A });
+        await queued(SyncMutationName.ReviseLogContent, 'REJECTED_USER_REVIEW', { dailyLogId: B });
+        const spies = mount({ data: data([complete(A), complete(B)]), language: 'en' });
+        fireEvent.click(screen.getByTestId(`review-select-${A}`));
+        fireEvent.click(screen.getByTestId(`review-select-${B}`));
+        fireEvent.click(screen.getByTestId('review-approve-selected'));
+        fireEvent.click(screen.getByTestId('review-bulk-yes'));
+
+        await waitFor(() => expect(spies.onToast).toHaveBeenCalledTimes(1), LONG);
+        expect(spies.onToast.mock.calls[0][0]).toBe('2 approvals were not sent — the reason is on those records');
     }, 20_000);
 
     it('refused later, in the background: the card he saw leave comes back with the reason', async () => {
