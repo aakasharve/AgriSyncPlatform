@@ -227,6 +227,7 @@ POST /shramsafal/security/tenant-dek/resolve
 POST /shramsafal/test-instances/schedule-from-plan
 POST /shramsafal/test-instances/{id:guid}/collect
 POST /shramsafal/test-instances/{id:guid}/report
+POST /shramsafal/test-instances/{id:guid}/send
 POST /shramsafal/test-instances/{id:guid}/waive
 POST /shramsafal/test-protocols
 POST /shramsafal/voice-diary/persist
