@@ -87,6 +87,15 @@ internal sealed class LabourAssignmentConfiguration : IEntityTypeConfiguration<L
         builder.Property(x => x.CostSpokenText)
             .HasColumnName("cost_spoken_text").HasMaxLength(200);
 
+        // ── register S6 (audit 29 Nov, findings D6 and D7) — five optional facts a labour row stated and lost on its first sync. All NULLABLE, no
+        // default, no backfill (every earlier row reads NULL = "not stated", never a default: P4). `source_text` is HIS WORDS, so it has no length cap
+        // here (the transport bounds it; a cap in the column would silently cut it) and account erasure scrubs it (ErasureWorker).
+        builder.Property(x => x.SourceText).HasColumnName("source_text");
+        builder.Property(x => x.ProvenanceVerified).HasColumnName("provenance_verified");
+        builder.Property(x => x.Gender).HasColumnName("gender").HasMaxLength(10);
+        builder.Property(x => x.Rate).HasColumnName("rate");
+        builder.Property(x => x.RateBasis).HasColumnName("rate_basis").HasMaxLength(20);
+
         builder.HasIndex(x => x.DailyLogId).HasDatabaseName("ix_labour_assignments_daily_log_id");
 
         // Task 1 (spec 2026-07-13-labour-attendance-approval-design) — parent

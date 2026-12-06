@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "actions": ["auto_confirm", "review_flagged", "manual_review", "save_as_draft"]
+}

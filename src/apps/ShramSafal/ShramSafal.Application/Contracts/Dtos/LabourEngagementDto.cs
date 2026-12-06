@@ -148,7 +148,48 @@ public sealed record LabourEngagementDto(
     /// last. It never changes <see cref="WorkerCount"/> or any other reported quantity (P7): it says through whom, not how many.
     /// </summary>
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    Guid? EngagedThroughFieldOperatorId = null);
+    Guid? EngagedThroughFieldOperatorId = null,
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S6, audit 29 Nov findings D6 and D7) — five facts a labour row states beside its
+    // counts, which the phone's own row held and the first sync replaced with this shape. ADDITIVE and LAST, each WRITTEN ONLY WHEN SET: a row that
+    // states none of them carries none of these keys, so its bytes are what they were (P11) and a phone that does not know them ignores them.
+    // None of them is a quantity or a total: they qualify a row, never replace what he reported (P7).
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// His own phrase this row came from, verbatim. HIS WORDS: sent only to a reader who may hear his words (the content's rule), and withheld whole when
+    /// it names money for a reader who does not see money. Absent = no phrase was kept.
+    /// </summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? SourceText = null,
+
+    /// <summary>
+    /// The mark the server's check put on the row: <c>false</c> = its phrase is NOT in what he said ("unverified" stays unverified on every phone),
+    /// <c>true</c> = it is. Absent = no check was made (a typed row). It is a mark on a row, never a reason to hide or refuse one.
+    /// </summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? ProvenanceVerified = null,
+
+    /// <summary><c>"male"</c> / <c>"female"</c> / <c>"mixed"</c> / <c>"unknown"</c> — the word the crew was named by; never a count. Absent = not stated.</summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Gender = null,
+
+    /// <summary>
+    /// The rate as stated, beside <see cref="RateBasis"/>. A rate per acre is a rate per acre: it is NOT <see cref="WagePerPerson"/> and is never
+    /// multiplied into <see cref="TotalCost"/>. MONEY of a wage kind: withheld exactly like <see cref="WagePerPerson"/> (<see cref="WageWithheld"/>
+    /// says so), never ₹0. Absent = not stated.
+    /// </summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? Rate = null,
+
+    /// <summary>
+    /// What <see cref="Rate"/> is charged per: <c>"per_person_day"</c> / <c>"per_vine"</c> / <c>"per_row"</c> / <c>"per_acre"</c> /
+    /// <c>"lump_sum"</c> — the phone's own words, one vocabulary on the wire, in the column and here; a basis stated but not understood is stored and sent as <c>"other"</c> (never a per-person wage). Absent = the sentence did not say. Withheld
+    /// together with the rate.
+    /// </summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? RateBasis = null);
 
 /// <summary>
 /// One live attribution row (<c>FieldOperatorWorkRow</c>) as a device reads it.

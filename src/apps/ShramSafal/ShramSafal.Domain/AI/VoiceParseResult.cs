@@ -17,8 +17,11 @@ public sealed record FieldConfidence(
 
 public sealed record VoiceParseResult(
     JsonElement ParsedLog,
-    decimal Confidence,
+    // Register S6 (audit 29 Nov, finding D10; doctrine P4): NULL when the model stated no confidence. The wire then carries
+    // `"confidence": null` (the phone already reads it as `Number(x || 0)`); it is never replaced by a made-up number.
+    decimal? Confidence,
     IReadOnlyDictionary<string, FieldConfidence> FieldConfidences,
+    // One of VoiceSuggestedActions.All (finding D13).
     string SuggestedAction,
     string ModelUsed,
     string? PromptVersion,

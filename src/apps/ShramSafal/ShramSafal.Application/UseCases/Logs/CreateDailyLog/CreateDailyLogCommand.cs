@@ -99,7 +99,11 @@ public sealed record CreateDailyLogCommand(
     // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register S9) — the task this record is the done-record of,
     // as the phone names it. The server trusts nothing about it: it is read only when the kinds-of-work limit would refuse the
     // record (AssignedTaskWork). Added LAST; null = today's behaviour exactly (P11).
-    Guid? CompletesPlannedTaskId = null)
+    Guid? CompletesPlannedTaskId = null,
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S6, audit 29 Nov D6, D7) - the facts a labour row states beside its counts that the
+    // generated LabourItem record cannot carry yet: his phrase, the provenance mark, the gender word, the rate and what it is per. Read RAW at the sync
+    // boundary (LabourStatedFields) and keyed by the row's labourAssignmentId. Added LAST; null = a phone that states none of them, today's path exactly (P11).
+    IReadOnlyDictionary<Guid, ShramSafal.Application.UseCases.Labour.LabourStatedFields>? LabourStated = null)
 {
     public string? IdempotencyKey
     {

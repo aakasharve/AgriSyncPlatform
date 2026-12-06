@@ -143,6 +143,24 @@ public static class LogContentDocument
     public const int MaxPlaceAnchorPlots = 200;
     public const int MaxPlaceAnchorIdLength = 64;
 
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S6, audit 29 Nov finding D12) — the parts of his sentence the server's reader could
+    /// NOT make sense of (<c>unclearSegments</c> on the AI answer), kept with the record instead of being dropped when it is saved. A list beside the
+    /// buckets, NOT a bucket: an unclear part is not work, so it has no task line, no typed ledger row and no score (see
+    /// <see cref="UnclearSegments"/>). Each item is <c>{ id, rawText?, reason? }</c> and nothing else: <c>rawText</c> is HIS words (already a
+    /// <see cref="WordKeys"/> entry, so erasure, the words gate and the spoken-ID mask cover it with no new key) and <c>reason</c> is a short code.
+    /// </summary>
+    public const string UnclearSegmentsKey = "unclearSegments";
+
+    /// <summary>Most unclear parts one record keeps. A talk leaves a handful; the cap only refuses an abusive or broken document, whole and loud.</summary>
+    public const int MaxUnclearSegments = 50;
+
+    /// <summary>Longest <c>rawText</c> of one unclear part, in UTF-16 code units (what zod <c>.max()</c> and C# <c>string.Length</c> both count).</summary>
+    public const int MaxUnclearRawTextLength = 1000;
+
+    /// <summary>Longest <c>reason</c> code of one unclear part (<c>ambiguous_verb</c>, <c>unknown_vocabulary</c>, ...), same unit.</summary>
+    public const int MaxUnclearReasonLength = 40;
+
     private static readonly HashSet<string> BucketSet = new(Buckets, StringComparer.Ordinal);
 
     private static readonly HashSet<string> ScalarKeys = new(StringComparer.Ordinal)
@@ -152,6 +170,7 @@ public static class LogContentDocument
         "fullTranscript",
         "disturbance",
         LabourPlaceKey,
+        UnclearSegmentsKey,
     };
 
     private static readonly JsonSerializerOptions WriteOptions = new()
@@ -260,6 +279,13 @@ public static class LogContentDocument
                     if (value.ValueKind != JsonValueKind.Null && LabourPlaceProblem(value) is { } labourPlaceProblem)
                     {
                         return labourPlaceProblem;
+                    }
+
+                    break;
+                case UnclearSegmentsKey:
+                    if (value.ValueKind != JsonValueKind.Null && UnclearSegments.Problem(value) is { } unclearProblem)
+                    {
+                        return unclearProblem;
                     }
 
                     break;

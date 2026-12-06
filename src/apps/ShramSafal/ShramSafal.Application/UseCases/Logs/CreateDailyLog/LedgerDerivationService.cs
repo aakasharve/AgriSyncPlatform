@@ -427,9 +427,10 @@ public sealed class LedgerDerivationService(
                     maleCount: ReadInt(item, "maleCount"),
                     femaleCount: ReadInt(item, "femaleCount"),
                     workerCount: ReadInt(item, "count"),
-                    // rate spoken lands on WagePerPerson; new `rate` wins, legacy
-                    // `wagePerPerson` is the fallback.
-                    wagePerPerson: ReadDecimal(item, "rate") ?? ReadDecimal(item, "wagePerPerson"),
+                    // register S6 (audit 29 Nov D7) - only a STATED `wagePerPerson` goes here. A `rate` (per vine, per row, per acre, a lump
+                    // sum, per person per day, or no basis said) is passed beside its basis (rate / rateBasis below) and the factory applies
+                    // the ONE rule (LabourRateBasis.WageFrom) for whether it is also the wage - the same rule the push path gets.
+                    wagePerPerson: ReadDecimal(item, "wagePerPerson"),
                     contractUnit: LabourAssignmentFactory.MapContractUnit(ReadString(item, "contractUnit")),
                     contractQuantity: ReadDecimal(item, "contractQuantity"),
                     // NO-MULTIPLY (D3): only an EXPLICIT stated total — never rate × count.
@@ -463,7 +464,14 @@ public sealed class LedgerDerivationService(
                     // CostEntry.Create throws on amount <= 0, so an unknown cost has
                     // nowhere else honest to live.
                     costCertainty: ReadCertainty(ReadNumericFact(item, "totalCost")),
-                    costSpokenText: ReadSpokenText(ReadNumericFact(item, "totalCost")));
+                    costSpokenText: ReadSpokenText(ReadNumericFact(item, "totalCost")),
+                    // register S6 (audit 29 Nov D6, D7) - what the row states beside its counts, kept as stated: his phrase, the mark the
+                    // server's own check put on it, the gender word, and the rate beside what it is charged per. NULL = not stated.
+                    sourceText: ReadString(item, "sourceText"),
+                    provenanceVerified: ReadBool(item, "provenanceVerified"),
+                    gender: ReadString(item, "gender"),
+                    rate: ReadDecimal(item, "rate"),
+                    rateBasis: ReadString(item, "rateBasis"));
                 await repository.AddLabourAssignmentAsync(assignment, ct);
                 children++;
             }

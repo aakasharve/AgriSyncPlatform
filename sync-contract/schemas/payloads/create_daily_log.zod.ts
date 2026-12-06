@@ -63,6 +63,15 @@ const WeatherStampPayloadSchema = z.object({
 export const WORKER_NAMES_MAX_PER_ENGAGEMENT = 200;
 export const WORKER_NAME_MAX_LENGTH = 200;
 
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (test app register S6, audit 29 Nov
+// finding D6) - the bound on the quote of what he said for one labour row. Equal to
+// LabourAssignmentFactory.MaxSourceTextLength on the server, and pinned there by
+// tests/labourStatedFacts.parity.test.ts, which measures THIS schema's accepted boundary
+// with safeParse rather than trusting this name. Exported so the client clamps to what
+// this schema accepts (its enqueue must never throw because of a quote, P9). Not a
+// `*Payload` export, so the C# generator and the payload barrel ignore it.
+export const LABOUR_SOURCE_TEXT_MAX = 2000;
+
 // Labour V1 Task 5 — manual labour transport. Mirrors the fields
 // `LabourAssignmentFactory.FromParsed` (Task 3) and `LabourTime` (Task 4)
 // need on the WRITE path. `labourAssignmentId` is client-minted so it stays
@@ -108,6 +117,23 @@ const LabourItemSchema = z.object({
         .array(z.string().max(WORKER_NAME_MAX_LENGTH))
         .max(WORKER_NAMES_MAX_PER_ENGAGEMENT)
         .optional(),
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S6, audit 29 Nov
+    // findings D6 + D7) - what he STATED about this engagement, each beside the row and
+    // each optional (an old phone sends none of them; absent stays absent, P4 + P11):
+    //   sourceText         his own quote for the row (his words, erased with them, P6);
+    //                      at most LABOUR_SOURCE_TEXT_MAX - the client clamps, never throws.
+    //   provenanceVerified whether the row's quote was checked against what he said
+    //                      (false is a stated fact, not "nothing").
+    //   gender             the gender word he used (male / female / mixed / unknown); a
+    //                      string here so a newer word never costs him his day (P9).
+    //   rate + rateBasis   a rate and WHAT IT IS PER (per_person_day / per_vine / per_row /
+    //                      per_acre / lump_sum; any other stated word is stored and sent back as "other", never a wage). Their own keys, NEVER folded into
+    //                      wagePerPerson: a per-vine rate is not a per-person day wage (P7).
+    sourceText: z.string().max(LABOUR_SOURCE_TEXT_MAX).optional(),
+    provenanceVerified: z.boolean().optional(),
+    gender: z.string().optional(),
+    rate: z.number().optional(),
+    rateBasis: z.string().optional(),
 });
 
 // LABOUR_PHASE2 P2.2 — what the farmer actually asserted about WHERE the work

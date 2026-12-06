@@ -319,6 +319,18 @@ public sealed class ErasureWorkerAnonymizationTest : IAsyncLifetime
             "2026-07-19 manifest correction: worker_names_json is embedded PII, not a de-identified fact, and must be scrubbed");
         laWorkerNames.Should().Be("[]", "worker_names_json must be reset to the empty-array default, not left partially scrubbed");
 
+        // labour_assignments.source_text (register S6, audit 29 Nov D6): HIS phrase for the row is his words - removed by the SAME whole-worker
+        // pass that empties worker_names_json (not by a separate step that could be skipped). The facts that are not his words stay: the gender
+        // word, the server's check mark, and the rate beside its basis (a rate is not a name and is not folded into any wage).
+        var laStated = await ReadRowAsync(raw,
+            "SELECT source_text, provenance_verified, gender, rate, rate_basis FROM ssf.labour_assignments WHERE daily_log_id = @dlid",
+            ("dlid", _dailyLogId));
+        laStated[0].Should().BeNull("register S6: the phrase he said for a labour row is erased with the rest of his words");
+        laStated[1].Should().Be(true, "the provenance mark is a fact about the row, not his words");
+        laStated[2].Should().Be("female");
+        laStated[3].Should().Be(5m);
+        laStated[4].Should().Be("per_vine");
+
         // ssf.workers (2026-07-19 addition): ANONYMIZE, not KEEP — name_raw/
         // name_normalized hold a real third-party name and must be scrubbed
         // in place. KEEP fields (farm_id, assignment_count, the row itself)
@@ -409,6 +421,8 @@ public sealed class ErasureWorkerAnonymizationTest : IAsyncLifetime
             SELECT name_normalized FROM ssf.workers
             UNION ALL
             SELECT worker_names_json::text FROM ssf.labour_assignments
+            UNION ALL
+            SELECT COALESCE(source_text, '') FROM ssf.labour_assignments
             """;
         await using var grepCmd = raw.CreateCommand();
         grepCmd.CommandText = allTextSql;
@@ -486,6 +500,24 @@ public sealed class ErasureWorkerAnonymizationTest : IAsyncLifetime
         cmd.CommandText = sql;
         foreach (var (n, v) in parameters) cmd.Parameters.AddWithValue(n, v);
         return await cmd.ExecuteScalarAsync();
+    }
+
+    /// <summary>The first row of <paramref name="sql"/> as an array of values, SQL NULL read as a C# null.</summary>
+    private static async Task<object?[]> ReadRowAsync(
+        NpgsqlConnection db, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        foreach (var (n, v) in parameters) cmd.Parameters.AddWithValue(n, v);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        (await reader.ReadAsync()).Should().BeTrue("the row must exist");
+        var row = new object?[reader.FieldCount];
+        for (var i = 0; i < row.Length; i++)
+        {
+            row[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+        }
+
+        return row;
     }
 
     // SARVAM_PRIMARY_VOICE_PIPELINE Task 3.4 cascade fixture knobs —
@@ -688,13 +720,17 @@ public sealed class ErasureWorkerAnonymizationTest : IAsyncLifetime
         {
             c.CommandText = """
                 INSERT INTO ssf.labour_assignments
-                    ("Id", daily_log_id, engagement_type, worker_count, wage_per_person, total_cost, worker_names_json, created_at_utc, duration_hours, time_basis)
+                    ("Id", daily_log_id, engagement_type, worker_count, wage_per_person, total_cost, worker_names_json, created_at_utc, duration_hours, time_basis,
+                     source_text, provenance_verified, gender, rate, rate_basis)
                 VALUES
-                    (@id, @dlid, 'Hired', 4, 50, NULL, @names::jsonb, NOW(), 8, 'Assumed');
+                    (@id, @dlid, 'Hired', 4, 50, NULL, @names::jsonb, NOW(), 8, 'Assumed',
+                     @phrase, TRUE, 'female', 5, 'per_vine');
                 """;
             c.Parameters.AddWithValue("id", Guid.NewGuid());
             c.Parameters.AddWithValue("dlid", _dailyLogId);
             c.Parameters.AddWithValue("names", $"[\"{WorkerRawName}\"]");
+            // register S6 (audit 29 Nov D6): HIS phrase for the row, naming the third-party worker and a phone number - the new word-carrying column.
+            c.Parameters.AddWithValue("phrase", $"{WorkerRawName} आणि तीन बायका, {PhoneNumber} वर फोन केला");
             await c.ExecuteNonQueryAsync();
         }
 

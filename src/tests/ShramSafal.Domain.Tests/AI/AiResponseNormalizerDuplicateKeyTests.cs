@@ -203,15 +203,27 @@ public sealed class AiResponseNormalizerDuplicateKeyTests
     }
 
     [Theory]
-    [InlineData("""{"inputs":[{"productName":"Ethrel"}]}""")] // no dayOutcome but a work row: the old default is still true of it
-    [InlineData("""{"dayOutcome":"NO_WORK_PLANNED","inputs":[]}""")] // a stated outcome is never second-guessed
-    [InlineData("""{"dayOutcome":"IRRELEVANT_INPUT"}""")]
-    [InlineData("""{"disturbance":{"reason":"rain"}}""")] // no work row, but a disturbance: the normalizer names that day itself
-    public void NormalizeVoiceJson_ARealAnswer_IsStillAccepted_EvenWithoutADayOutcome_WhenItHoldsWorkOrADisturbance(string rawJson)
+    [InlineData("""{"dayOutcome":"NO_WORK_PLANNED","inputs":[]}""", "NO_WORK_PLANNED")] // a stated outcome is never second-guessed
+    [InlineData("""{"dayOutcome":"IRRELEVANT_INPUT"}""", "IRRELEVANT_INPUT")]
+    [InlineData("""{"disturbance":{"reason":"rain"}}""", "DISTURBANCE_RECORDED")] // no work row, but a disturbance: the normalizer names that day itself
+    public void NormalizeVoiceJson_ARealAnswer_IsStillAccepted_WithTheDayOutcomeItsEvidenceSupports(string rawJson, string expectedOutcome)
     {
         var resultJson = _sut.NormalizeVoiceJson(rawJson, requireDayOutcome: true);
 
-        Assert.NotNull(JsonNode.Parse(resultJson)!.AsObject()["dayOutcome"]);
+        Assert.Equal(expectedOutcome, JsonNode.Parse(resultJson)!.AsObject()["dayOutcome"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void NormalizeVoiceJson_AnAnswerWithAWorkRowAndNoDayOutcome_IsStillAccepted_ButTheDayOutcomeStaysAbsent()
+    {
+        // Register S6 (audit 29 Nov, finding D10; doctrine P4). This case used to come out with "WORK_RECORDED" filled in: a day
+        // outcome nobody stated. The answer is still USABLE (it holds a work row, so the broken-answer check passes), and the rows
+        // speak for the day; the key is simply not invented.
+        var resultJson = _sut.NormalizeVoiceJson("""{"inputs":[{"productName":"Ethrel"}]}""", requireDayOutcome: true);
+
+        var root = JsonNode.Parse(resultJson)!.AsObject();
+        Assert.False(root.ContainsKey("dayOutcome"));
+        Assert.Equal("Ethrel", root["inputs"]!.AsArray()[0]!["productName"]!.GetValue<string>());
     }
 
     [Fact]
@@ -243,6 +255,7 @@ public sealed class AiResponseNormalizerDuplicateKeyTests
         Assert.Equal("Sprayed grapes", root["summary"]!.GetValue<string>());
         Assert.Equal("spray", root["cropActivities"]!.AsArray()[0]!["activity"]!.GetValue<string>());
         Assert.Equal(0.9m, root["confidence"]!.GetValue<decimal>());
-        Assert.Equal("WORK_RECORDED", root["dayOutcome"]!.GetValue<string>());
+        // Register S6 (finding D10): the model stated no day outcome, so none is invented (it used to read "WORK_RECORDED").
+        Assert.False(root.ContainsKey("dayOutcome"));
     }
 }

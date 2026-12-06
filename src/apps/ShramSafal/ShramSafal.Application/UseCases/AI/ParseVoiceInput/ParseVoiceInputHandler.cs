@@ -302,7 +302,7 @@ public sealed class ParseVoiceInputHandler(
                     empty.RootElement.Clone(),
                     0m,
                     ExtractFieldConfidences(empty.RootElement),
-                    "manual_review",
+                    VoiceSuggestedActions.ManualReview,
                     orchestration.ProviderUsed.ToString(),
                     canonicalResult.PromptVersion,
                     orchestration.ProviderUsed.ToString(),
@@ -359,10 +359,14 @@ public sealed class ParseVoiceInputHandler(
             using var document = JsonDocument.Parse(SpokenTimerAttachment.Attach(placed, heardWords));
             var parsedLog = document.RootElement.Clone();
             var fieldConfidences = ExtractFieldConfidences(parsedLog);
-            var overallConfidence = canonicalResult.OverallConfidence > 0
-                ? canonicalResult.OverallConfidence
-                : InferFallbackConfidence(parsedLog);
-            var suggestedAction = DetermineSuggestedAction(fieldConfidences, overallConfidence);
+            // Register S6 (audit 29 Nov, finding D10; doctrine P4): only a confidence the model STATED is a confidence. It used to be
+            // replaced, when 0 or missing, by a number made up from how many rows there were (0.78 / 0.58 / 0.90) and that made-up
+            // number then chose the suggested action. Now no number stays no number, and the action is decided from what the answer
+            // carries (the check mark on each row, the per-field levels when given) - see DetermineSuggestedAction.
+            decimal? statedConfidence = canonicalResult.ConfidenceStated
+                ? ConfidenceScorePolicy.Normalize(canonicalResult.OverallConfidence)
+                : null;
+            var suggestedAction = DetermineSuggestedAction(parsedLog, fieldConfidences, statedConfidence);
 
             var providerUsed = orchestration.ProviderUsed.ToString();
             var modelUsed = string.IsNullOrWhiteSpace(canonicalResult.ModelUsed)
@@ -371,7 +375,7 @@ public sealed class ParseVoiceInputHandler(
 
             var response = new VoiceParseResult(
                 parsedLog,
-                decimal.Round(ConfidenceScorePolicy.Normalize(overallConfidence), 4, MidpointRounding.AwayFromZero),
+                statedConfidence is { } stated ? decimal.Round(stated, 4, MidpointRounding.AwayFromZero) : null,
                 fieldConfidences,
                 suggestedAction,
                 modelUsed,
@@ -1511,67 +1515,104 @@ public sealed class ParseVoiceInputHandler(
         };
     }
 
-    private static decimal InferFallbackConfidence(JsonElement parsedLog)
-    {
-        var extractedItemsCount =
-            CountArrayItems(parsedLog, "cropActivities") +
-            CountArrayItems(parsedLog, "irrigation") +
-            CountArrayItems(parsedLog, "labour") +
-            CountArrayItems(parsedLog, "inputs") +
-            CountArrayItems(parsedLog, "machinery") +
-            CountArrayItems(parsedLog, "activityExpenses");
+    /// <summary>The buckets whose rows carry the server's own check mark (<c>provenanceVerified</c>): every place the answer holds something he said.</summary>
+    private static readonly string[] SuggestionRowBuckets =
+    [
+        "cropActivities", "irrigation", "labour", "inputs", "machinery", "activityExpenses", "observations", "plannedTasks",
+    ];
 
-        var score = extractedItemsCount > 0 ? 0.78m : 0.58m;
-        if (CountArrayItems(parsedLog, "unclearSegments") > 0)
-        {
-            score -= 0.10m;
-        }
-
-        if (parsedLog.TryGetProperty("dayOutcome", out var dayOutcomeElement) &&
-            string.Equals(dayOutcomeElement.GetString(), "IRRELEVANT_INPUT", StringComparison.OrdinalIgnoreCase))
-        {
-            score = 0.90m;
-        }
-
-        return ConfidenceScorePolicy.Normalize(score);
-    }
-
-    private static string DetermineSuggestedAction(
+    /// <summary>
+    /// Register S6 (audit 29 Nov, findings D10 and D13; doctrine P4 and P8) - what the phone is SUGGESTED to do with a parsed recording,
+    /// one of <see cref="VoiceSuggestedActions.All"/>. Decided from what the answer ITSELF carries, never from a number nobody gave:
+    /// <list type="bullet">
+    /// <item>no row at all: <c>manual_review</c> (nothing to confirm);</item>
+    /// <item>per-field levels, when the model gave them, decide as they always did (three or more LOW, or a STATED confidence under
+    /// the medium line: <c>save_as_draft</c>; any LOW: <c>manual_review</c>; any MEDIUM: <c>review_flagged</c>);</item>
+    /// <item>any row the server's check marked <c>provenanceVerified: false</c> (its quote is not in his words), or any part he said
+    /// that Sathi could not understand (<c>unclearSegments</c>): at best <c>review_flagged</c>;</item>
+    /// <item>a STATED confidence, when there is one, can only lower the suggestion (under 0.50: <c>manual_review</c>; under 0.85:
+    /// <c>review_flagged</c>), never raise it above what the marks allow; with none stated it plays no part;</item>
+    /// <item><c>auto_confirm</c> needs POSITIVE evidence, never just the absence of a doubt (fix round 1): a stated confidence at or above the
+    /// high line, or every per-field level HIGH, or every row verified AGAINST a quote that exists (a row with no <c>sourceText</c> is stamped
+    /// <c>provenanceVerified: true</c> by the check because there was nothing to falsify - that stamp is not evidence). With none of these the
+    /// answer is <c>review_flagged</c>: the least-evidenced answer is shown to the farmer, never taken as it stands.</item>
+    /// </list>
+    /// A suggestion only: the recording is saved unconfirmed whatever it says.
+    /// </summary>
+    internal static string DetermineSuggestedAction(
+        JsonElement parsedLog,
         IReadOnlyDictionary<string, FieldConfidence> fieldConfidences,
-        decimal overallConfidence)
+        decimal? statedConfidence)
     {
-        if (fieldConfidences.Count == 0)
+        var rowCount = 0;
+        var anyUnverified = false;
+        // Positive evidence from the rows themselves: every row carries a quote (his words for it) AND the server's check found that quote in what he said.
+        var everyRowQuoted = true;
+        foreach (var bucket in SuggestionRowBuckets)
         {
-            if (overallConfidence >= ConfidenceScorePolicy.HighThreshold)
+            if (!parsedLog.TryGetProperty(bucket, out var rows) || rows.ValueKind != JsonValueKind.Array)
             {
-                return "auto_confirm";
+                continue;
             }
 
-            if (overallConfidence >= ConfidenceScorePolicy.MediumThreshold)
+            foreach (var row in rows.EnumerateArray())
             {
-                return "review_flagged";
+                rowCount++;
+                if (row.ValueKind == JsonValueKind.Object &&
+                    row.TryGetProperty("provenanceVerified", out var verified) &&
+                    verified.ValueKind == JsonValueKind.False)
+                {
+                    anyUnverified = true;
+                }
+
+                if (!(row.ValueKind == JsonValueKind.Object
+                      && row.TryGetProperty("provenanceVerified", out var checkedMark) && checkedMark.ValueKind == JsonValueKind.True
+                      && row.TryGetProperty("sourceText", out var quote) && quote.ValueKind == JsonValueKind.String
+                      && !string.IsNullOrWhiteSpace(quote.GetString())))
+                {
+                    everyRowQuoted = false;
+                }
+            }
+        }
+
+        var anyUnclear = CountArrayItems(parsedLog, "unclearSegments") > 0;
+
+        if (fieldConfidences.Count > 0)
+        {
+            var lowCount = fieldConfidences.Values.Count(c => c.Level == ConfidenceScore.Low);
+            if (lowCount >= 3 || statedConfidence < ConfidenceScorePolicy.MediumThreshold)
+            {
+                return VoiceSuggestedActions.SaveAsDraft;
             }
 
-            return "manual_review";
+            if (lowCount > 0)
+            {
+                return VoiceSuggestedActions.ManualReview;
+            }
+
+            if (anyUnverified || anyUnclear || fieldConfidences.Values.Any(c => c.Level == ConfidenceScore.Medium))
+            {
+                return VoiceSuggestedActions.ReviewFlagged;
+            }
+
+            return rowCount > 0 ? VoiceSuggestedActions.AutoConfirm : VoiceSuggestedActions.ManualReview;
         }
 
-        var lowCount = fieldConfidences.Values.Count(c => c.Level == ConfidenceScore.Low);
-        if (lowCount >= 3 || overallConfidence < ConfidenceScorePolicy.MediumThreshold)
+        if (rowCount == 0 || statedConfidence < ConfidenceScorePolicy.MediumThreshold)
         {
-            return "save_as_draft";
+            return VoiceSuggestedActions.ManualReview;
         }
 
-        if (lowCount > 0)
+        if (anyUnverified || anyUnclear || statedConfidence < ConfidenceScorePolicy.HighThreshold)
         {
-            return "manual_review";
+            return VoiceSuggestedActions.ReviewFlagged;
         }
 
-        if (fieldConfidences.Values.Any(c => c.Level == ConfidenceScore.Medium))
-        {
-            return "review_flagged";
-        }
-
-        return "auto_confirm";
+        // Past the doubts: auto_confirm only on positive evidence - a stated confidence at/above the high line (a stated one under it
+        // was sent to review_flagged above), or every row verified against a quote that exists. No number and no quotes = no evidence.
+        return statedConfidence >= ConfidenceScorePolicy.HighThreshold || everyRowQuoted
+            ? VoiceSuggestedActions.AutoConfirm
+            : VoiceSuggestedActions.ReviewFlagged;
     }
 
     private static ConfidenceScore ParseConfidenceLevel(string? levelLabel, decimal score)

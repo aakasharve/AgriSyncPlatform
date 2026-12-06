@@ -695,6 +695,9 @@ public sealed class CreateDailyLogHandler(
                     }
                 }
 
+                LabourStatedFields? stated = null;
+                command.LabourStated?.TryGetValue(item.LabourAssignmentId, out stated);
+
                 var assignment = LabourAssignmentFactory.FromParsed(
                     // The client owns the row id (it is also the retry identity for
                     // this row); the 6.1 guard above already rejected Guid.Empty.
@@ -750,7 +753,16 @@ public sealed class CreateDailyLogHandler(
                     // Task 3.6 (Final direction §3) — THROUGH WHOM this crew
                     // came, guarded above: same farm or the whole submit is
                     // Forbidden. NULL = nobody said, never "no mukadam".
-                    engagedThroughFieldOperatorId: item.EngagedThroughFieldOperatorId);
+                    engagedThroughFieldOperatorId: item.EngagedThroughFieldOperatorId,
+                    // spec: register S6 (audit 29 Nov D6, D7) - what this row states beside its counts and the first sync used to lose: his
+                    // phrase, the provenance mark ("unverified" stays unverified), the gender word, and the rate beside what it is PER.
+                    // A rate is never multiplied into a total. Whether it is ALSO the per-person wage (when `wagePerPerson` above is absent) is
+                    // decided by the factory's one rule (LabourRateBasis.WageFrom), the same one the voice path gets. NULL = not stated.
+                    sourceText: stated?.SourceText,
+                    provenanceVerified: stated?.ProvenanceVerified,
+                    gender: stated?.Gender,
+                    rate: stated?.Rate,
+                    rateBasis: stated?.RateBasis);
 
                 await repository.AddLabourAssignmentAsync(assignment, ct);
             }

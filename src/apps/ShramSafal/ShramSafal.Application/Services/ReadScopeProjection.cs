@@ -129,12 +129,23 @@ public static class ReadScopeProjection
                 .Select(l => l with
                 {
                     WagePerPerson = seesWages ? l.WagePerPerson : null,
+                    // register S6 (audit 29 Nov D7) - a rate is a wage of the same kind as the per-person wage (a rate per acre is what a person is
+                    // paid for an acre): it follows see wages, and its basis goes with it so no half of the statement is left lying about.
+                    Rate = seesWages ? l.Rate : null,
+                    RateBasis = seesWages ? l.RateBasis : null,
                     TotalCost = seesMoney && !dayWagesRuledOut ? l.TotalCost : null,
                     // F10 — a stated amount withheld by rule says so; one never stated stays "not stated".
-                    WageWithheld = !seesWages && l.WagePerPerson is not null ? true : l.WageWithheld,
+                    WageWithheld = !seesWages && (l.WagePerPerson is not null || l.Rate is not null) ? true : l.WageWithheld,
                     TotalCostWithheld = (!seesMoney || dayWagesRuledOut) && l.TotalCost is not null ? true : l.TotalCostWithheld,
                     Notes = Unless(l.Notes),
                     Task = Unless(l.Task),
+                    // register S6 (audit 29 Nov D6; fix round 1) - his phrase for the row. It goes WHOLE, never cut, for a reader who may not
+                    // see wages when ANY of: the phrase itself names money (the regex: a rupee mark, "रुपये", "Rs"); this ROW states money
+                    // (a rate, a wage or a total - the amount can sit in his words as number words with no money marker, "प्रति वेल पाच",
+                    // which no regex can tell from a count); or the record's words are withheld for money (wordsWithheld, which also covers
+                    // another row or the content stating money). The speaker (his own record) and the primary owner (sees money AND wages) never
+                    // reach this line - they are returned whole above.
+                    SourceText = SourceTextWithheld(l, seesMoney, seesWages, wordsWithheld) ? null : l.SourceText,
                 })
                 .ToList(),
             VerificationEvents = dto.VerificationEvents.Select(v => v with { Reason = Unless(v.Reason) }).ToList(),
@@ -144,6 +155,21 @@ public static class ReadScopeProjection
 
         // A free-text field that itself names money goes WHOLE; anything else stays exactly as written.
         static string? Unless(string? text) => MoneyMention.InText(text) ? null : text;
+
+        // register S6 fix round 1 - his phrase for a labour row is withheld whole from a reader who may not see this row's money.
+        static bool SourceTextWithheld(LabourEngagementDto row, bool seesMoney, bool seesWages, bool wordsWithheld)
+        {
+            if (string.IsNullOrEmpty(row.SourceText))
+            {
+                return false;
+            }
+
+            var rowStatesMoney = row.WagePerPerson is not null || row.Rate is not null || row.TotalCost is not null
+                                 || row.WageWithheld == true || row.TotalCostWithheld == true;
+            return wordsWithheld
+                   || (rowStatesMoney && (!seesWages || !seesMoney))
+                   || MoneyMention.InText(row.SourceText);
+        }
 
         // A task line's own amount labels (the app's "Cost: ₹…", "Rent: ₹…", "Fuel: ₹…") are VALUES: taken off only for
         // a seat without see money. Any other part is HIS words: if it names money, the whole note goes — never cut.

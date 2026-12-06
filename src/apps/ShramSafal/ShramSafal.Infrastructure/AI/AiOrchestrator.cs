@@ -1706,7 +1706,9 @@ internal sealed class AiOrchestrator(
             var isTranscriptSort = mimeType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) &&
                                    !provider.CanHandle(AiOperationType.VoiceToStructuredLog);
             // Register S7: "nothing heard" carries no confidence because there is nothing to be sure or unsure about.
-            var unsure = !result.NothingHeard && result.OverallConfidence < config.VoiceConfidenceThreshold;
+            // Register S6 (finding D10): an answer that STATED no confidence is not "unsure" - it has no number to compare (it used
+            // to be given 0.75, which only ever passed the default 0.60 line by luck of the made-up value).
+            var unsure = !result.NothingHeard && result.ConfidenceStated && result.OverallConfidence < config.VoiceConfidenceThreshold;
             if (unsure && (result.StructuredParts > 1 || noOtherProviderTakesVoice || isTranscriptSort))
             {
                 logger.LogInformation(
@@ -1739,7 +1741,7 @@ internal sealed class AiOrchestrator(
                 return VoiceAttemptExecution.Failed(provider.ProviderType, AiFailureClass.LowConfidence, "Low confidence.", attempt, result);
             }
 
-            attempt.RecordSuccess(result.NormalizedJson ?? "{}", latencyMs, null, result.OverallConfidence);
+            attempt.RecordSuccess(result.NormalizedJson ?? "{}", latencyMs, null, result.ConfidenceStated ? result.OverallConfidence : null);
             if (!string.IsNullOrWhiteSpace(result.ModelUsed))
             {
                 attempt.UpdateProvenance(result.ModelUsed);
@@ -2209,6 +2211,8 @@ internal sealed class AiOrchestrator(
         // Register S7: a stored "nothing heard" stays one when it is answered again (no confidence, nothing added). It
         // has no attempt; the only speech-to-text that gives this outcome is Sarvam's.
         var nothingHeard = IsStoredNothingHeard(job.NormalizedResultJson);
+        // Register S6 (finding D10; doctrine P4): a stored answer that carries no confidence is answered again with none, not 0.75.
+        var storedConfidence = nothingHeard ? null : TryReadJsonDecimal(job.NormalizedResultJson, "confidence");
 
         cached = (
             new VoiceParseCanonicalResult
@@ -2216,7 +2220,8 @@ internal sealed class AiOrchestrator(
                 Success = true,
                 NormalizedJson = job.NormalizedResultJson,
                 RawTranscript = TryReadJsonString(job.NormalizedResultJson, "fullTranscript"),
-                OverallConfidence = nothingHeard ? 0m : TryReadJsonDecimal(job.NormalizedResultJson, "confidence") ?? 0.75m,
+                OverallConfidence = nothingHeard ? 0m : storedConfidence ?? 0m,
+                ConfidenceStated = nothingHeard || storedConfidence is not null,
                 PromptContentHash = cachedHash,
                 NothingHeard = nothingHeard
             },

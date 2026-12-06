@@ -41,7 +41,9 @@ public static partial class MoneyMention
             return true;
         }
 
-        if (dto.Labour?.Any(l => l.WagePerPerson is not null || l.TotalCost is not null || InText(l.Notes) || InText(l.Task)) == true)
+        // register S6 (audit 29 Nov D6, D7): a stated rate is money, and his phrase for a row can itself name one.
+        if (dto.Labour?.Any(l => l.WagePerPerson is not null || l.Rate is not null || l.TotalCost is not null
+                                 || InText(l.Notes) || InText(l.Task) || InText(l.SourceText)) == true)
         {
             return true;
         }

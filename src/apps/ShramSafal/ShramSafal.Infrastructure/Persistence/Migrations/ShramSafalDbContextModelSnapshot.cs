@@ -3693,6 +3693,11 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("female_count");
 
+                    b.Property<string>("Gender")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("gender");
+
                     b.Property<Guid?>("LinkedActivityId")
                         .HasColumnType("uuid")
                         .HasColumnName("linked_activity_id");
@@ -3705,10 +3710,27 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("notes");
 
+                    b.Property<bool?>("ProvenanceVerified")
+                        .HasColumnType("boolean")
+                        .HasColumnName("provenance_verified");
+
+                    b.Property<decimal?>("Rate")
+                        .HasColumnType("numeric")
+                        .HasColumnName("rate");
+
+                    b.Property<string>("RateBasis")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rate_basis");
+
                     b.Property<string>("Shift")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("shift");
+
+                    b.Property<string>("SourceText")
+                        .HasColumnType("text")
+                        .HasColumnName("source_text");
 
                     b.Property<string>("Task")
                         .HasColumnType("text")

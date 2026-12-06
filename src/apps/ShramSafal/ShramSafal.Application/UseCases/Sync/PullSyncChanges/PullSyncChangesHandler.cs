@@ -185,6 +185,9 @@ public sealed class PullSyncChangesHandler(
                 g => (IReadOnlyList<LabourEngagementDto>)g
                     .Select(a => a.ToDto(
                         attributionsByAssignment.TryGetValue(a.Id, out var rows) ? rows : []))
+                    // register S6 (audit 29 Nov D6) - his phrase behind a labour row follows the same rule as every other phrase of his on the
+                    // record (the content's words): only the speaker, the primary owner or a holder of the confirm-records authority receives it.
+                    .Select(l => MayHearWords(query.UserId, dailyLogById[l.DailyLogId], accesses, serverNowUtc) ? l : l with { SourceText = null })
                     .ToList());
 
         // ── spec: plr-d10 (lane F1) — what Sathi understood, read back ────────
@@ -1150,17 +1153,30 @@ public sealed class PullSyncChangesHandler(
             // Review S1 (founder D-31 / D-26) — his words to the speaker, the primary owner, or a holder of the
             // confirm-records authority (RecordWordsGate's rule), read from the batched seat (MU-3 fix 1, F12).
             // Its MONEY is applied afterwards by ReadScopeProjection.Record, like every other part of the record.
-            var access = accesses.GetValueOrDefault((Guid)log.FarmId);
-            var role = access is null ? (AppRole?)null : access.IsRegistrant ? AppRole.PrimaryOwner : access.Role;
-            var mayHear = readerUserId != Guid.Empty
-                && role is not null
-                && (readerUserId == log.OperatorUserId.Value
-                    || role == AppRole.PrimaryOwner
-                    || FarmAccessPolicy.Holds(access, Domain.Farms.FarmAuthority.ConfirmRecords, nowUtc));
-            projected[log.Id] = content.ToDto(withWords: mayHear);
+            projected[log.Id] = content.ToDto(withWords: MayHearWords(readerUserId, log, accesses, nowUtc));
         }
 
         return projected;
+    }
+
+    /// <summary>
+    /// Review S1 (founder D-31 / D-26) — may this reader receive the words the speaker of <paramref name="log"/> said? The speaker, the farm's primary
+    /// owner, or a holder of the confirm-records authority (RecordWordsGate's rule), read from the batched seat (MU-3 fix 1, F12). One rule for the
+    /// content's words and, since register S6, for his phrase behind a labour row.
+    /// </summary>
+    internal static bool MayHearWords(
+        Guid readerUserId,
+        Domain.Logs.DailyLog log,
+        IReadOnlyDictionary<Guid, FarmAccess?> accesses,
+        DateTime nowUtc)
+    {
+        var access = accesses.GetValueOrDefault((Guid)log.FarmId);
+        var role = access is null ? (AppRole?)null : access.IsRegistrant ? AppRole.PrimaryOwner : access.Role;
+        return readerUserId != Guid.Empty
+            && role is not null
+            && (readerUserId == log.OperatorUserId.Value
+                || role == AppRole.PrimaryOwner
+                || FarmAccessPolicy.Holds(access, Domain.Farms.FarmAuthority.ConfirmRecords, nowUtc));
     }
 
     /// <summary>
