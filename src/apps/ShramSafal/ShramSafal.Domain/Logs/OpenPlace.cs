@@ -91,6 +91,103 @@ public static class OpenPlace
         return anyOpen;
     }
 
+    /// <summary>Is any line, or labour's mark, still open on the plots the record is on - also when other lines state its place?</summary>
+    public static bool AnyWaiting(DailyLog log, string? documentJson)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        if (log.PlotIds.Count == 0 || documentJson is null || !documentJson.Contains(AnchorKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(documentJson);
+            return Waiting(log, document.RootElement).Any();
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// register G59 (D-204; P3, P4) - did the change from <paramref name="beforeJson"/> to <paramref name="afterJson"/> ANSWER
+    /// "which plot"? Only when every line (and labour's mark) that was open before is still there under its own id and now says
+    /// it is answered (<c>placeAnswered</c>), and the record no longer reads open. A line removed or replaced, or one added
+    /// without a mark, can change how the record reads but answers nothing; a mark an edit leaves as it was is not an answer.
+    /// </summary>
+    public static bool WasAnswered(DailyLog log, string beforeJson, string afterJson)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(beforeJson);
+        ArgumentNullException.ThrowIfNull(afterJson);
+        if (log.PlotIds.Count == 0 || !beforeJson.Contains(AnchorKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var before = JsonDocument.Parse(beforeJson);
+            using var after = JsonDocument.Parse(afterJson);
+            if (after.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            var waited = Waiting(log, before.RootElement).ToList();
+            return waited.Count > 0
+                && waited.All(open => AnsweredIn(after.RootElement, open))
+                && !IsOpen(log, after.RootElement);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Is the line (or labour's mark) that waited still there under its own id, and answered?</summary>
+    private static bool AnsweredIn(JsonElement after, (string Bucket, string? Id) open) =>
+        open.Bucket == LabourPlaceKey
+            ? after.ValueKind == JsonValueKind.Object && after.TryGetProperty(LabourPlaceKey, out var mark) && Answered(mark)
+            : open.Id is not null && Rows(after, open.Bucket).Any(row => Text(row, "id") == open.Id && Answered(row));
+
+    /// <summary>Each line, and labour's mark (its bucket is <see cref="LabourPlaceKey"/>), open on the record's plots.</summary>
+    private static IEnumerable<(string Bucket, string? Id)> Waiting(DailyLog log, JsonElement content)
+    {
+        if (content.ValueKind != JsonValueKind.Object)
+        {
+            yield break;
+        }
+
+        var plots = log.PlotIds.OrderBy(id => id).ToList();
+        foreach (var bucket in Buckets)
+        {
+            foreach (var row in Rows(content, bucket))
+            {
+                if (OpenOn(row, plots))
+                {
+                    yield return (bucket, Text(row, "id"));
+                }
+            }
+        }
+
+        if (content.TryGetProperty(LabourPlaceKey, out var labourPlace) && OpenOn(labourPlace, plots))
+        {
+            yield return (LabourPlaceKey, null);
+        }
+    }
+
+    private static IEnumerable<JsonElement> Rows(JsonElement content, string bucket) =>
+        content.TryGetProperty(bucket, out var rows) && rows.ValueKind == JsonValueKind.Array
+            ? rows.EnumerateArray().Where(row => row.ValueKind == JsonValueKind.Object)
+            : [];
+
+    private static bool Answered(JsonElement row) =>
+        row.ValueKind == JsonValueKind.Object && row.TryGetProperty("placeAnswered", out var answered)
+        && answered.ValueKind == JsonValueKind.True;
+
     /// <summary>Was this line (or labour's mark) said to be another place than the one picked, and not answered?</summary>
     public static bool SaidElsewhere(JsonElement row) =>
         row.ValueKind == JsonValueKind.Object

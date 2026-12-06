@@ -9,6 +9,7 @@ using ShramSafal.Application.UseCases.Logs.ReviseLogContent;
 using ShramSafal.Domain.Common;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Domain.Finance;
+using ShramSafal.Domain.Logs;
 using ShramSafal.Domain.Planning;
 using ShramSafal.Domain.Tests.Logs;
 using Xunit;
@@ -141,10 +142,13 @@ public sealed partial class AssignedTaskWorkTests
     public async Task While_which_plot_is_unanswered_the_lines_money_names_no_plot()
     {
         var repo = await RecordedPricedSprayAsync();
-        // A later correction leaves the record's place unanswered (a task itself never lets such a line in).
+        // The record as stored with its place unanswered (a task itself never lets such a line in; a revision cannot open a line
+        // already stored - register G59).
         var unanswered = PricedSulphur.Replace("\"cost\":500", $"\"cost\":500,\"placeKind\":\"unclear\",\"placeAnchor\":[\"{PlotA}\"]", StringComparison.Ordinal);
-        var revised = await Revise(repo).HandleAsync(new ReviseLogContentCommand(LogGuid, 1, unanswered, null, Owner));
-        revised.IsSuccess.Should().BeTrue(revised.IsFailure ? $"{revised.Error.Code} {revised.Error.Description}" : "");
+        var log = (await repo.GetDailyLogByIdAsync(LogGuid))!;
+        log.NoteContentChanged();
+        await repo.AddDailyLogContentAsync(DailyLogContent.Create(
+            Guid.NewGuid(), log, 1, unanswered, DailyLogContent.OriginRevision, 1, log.OperatorUserId, Now, null, null));
 
         (await AddMoney(repo, SprayMoney(Owner, PlotA, CycleA, Day))).Error.Code.Should().Be(OutOfDate);
         var added = await AddMoney(repo, SprayMoney(Owner, null, null, Day));

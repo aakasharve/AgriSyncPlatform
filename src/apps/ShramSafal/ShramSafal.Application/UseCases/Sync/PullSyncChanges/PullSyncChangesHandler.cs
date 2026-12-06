@@ -949,6 +949,19 @@ public sealed class PullSyncChangesHandler(
         // spec: plr-d10 pilot lane PERM - the farms of this pull whose registrant made their money private (FULL every pull, like the own-bill switch).
         var moneyPrivateFarms = await repository.GetFarmsWithMoneyPrivateAsync(window.FarmIds, ct);
 
+        // spec: plr-d10 register G66 - for a seat on chosen plots, the farm's plot names: a place name a record states reaches him only
+        // when it is the name of a plot he receives. Read only for farms where a record he is sent says anything about a place.
+        var seatPlotNames = new Dictionary<Guid, IReadOnlyDictionary<Guid, string>>();
+        foreach (var farmId in dailyLogs
+            .Where(l => window.ScopeOf((Guid)l.FarmId)?.PlotIds is not null
+                && contentDtoByLogId.TryGetValue(l.Id, out var held) && PlaceMarkProjection.SaysAPlace(held.Document.GetRawText()))
+            .Select(l => (Guid)l.FarmId)
+            .Distinct()
+            .ToList())
+        {
+            seatPlotNames[farmId] = await PlaceMarkProjection.PlotNamesAsync(repository, farmId, ct);
+        }
+
         // spec: plr-d10 pilot lane PERM (contract S3) - each farm's name-free "who sees this", ONLY for a phone that asks (seenBy=1): a phone that does
         // not ask gets no key and no read is made for it. FULL on every pull (a seat change moves no cursor this reader holds). Phase-1 style: a failed
         // read fails the pull and the phone retries, because a short list would tell it fewer people see his work than do.
@@ -984,7 +997,9 @@ public sealed class PullSyncChangesHandler(
                     var scope = window.ScopeOf((Guid)l.FarmId);
                     return WithAudience(
                         ReadScopeProjection.PlotSchedules(
-                            ReadScopeProjection.Record(dto, RecordMoneyAccess.ScopeFor(dto, scope, audience.Visibility), query.UserId),
+                            ReadScopeProjection.Record(
+                                dto, RecordMoneyAccess.ScopeFor(dto, scope, audience.Visibility), query.UserId,
+                                seatPlotNames.GetValueOrDefault((Guid)l.FarmId)),
                             scope),
                         l.Audience,
                         scope,

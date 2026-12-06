@@ -154,6 +154,20 @@ public static class LogLeftovers
             : null;
     }
 
+    /// <summary>The place a leftover of this record has: the record's own plot or plots.</summary>
+    internal static (PlannedWorkScope Scope, IReadOnlyList<Guid> PlotIds) PlaceOf(DailyLog log)
+    {
+        var plots = log.PlotIds.Append(log.PlotId ?? Guid.Empty).Where(p => p != Guid.Empty).Distinct().ToList();
+        var scope = plots.Count switch
+        {
+            0 => PlannedWorkScope.Unspecified,
+            1 => PlannedWorkScope.Plot,
+            _ => PlannedWorkScope.MultiPlot,
+        };
+
+        return (scope, plots);
+    }
+
     private static async Task<bool> StageAsync(
         IShramSafalRepository repository,
         DailyLog log,
@@ -186,13 +200,7 @@ public static class LogLeftovers
             title = title[..PlannedWork.MaxTitle].TrimEnd();
         }
 
-        var plots = placeOpen ? [] : log.PlotIds.Append(log.PlotId ?? Guid.Empty).Where(p => p != Guid.Empty).Distinct().ToList();
-        var scope = plots.Count switch
-        {
-            0 => PlannedWorkScope.Unspecified,
-            1 => PlannedWorkScope.Plot,
-            _ => PlannedWorkScope.MultiPlot,
-        };
+        var (scope, plots) = placeOpen ? (PlannedWorkScope.Unspecified, (IReadOnlyList<Guid>)[]) : PlaceOf(log);
 
         PlannedWork reminder;
         try

@@ -344,6 +344,180 @@ public static class LogContentDocument
         return incoming.ToJsonString(WriteOptions);
     }
 
+    /// <summary>The STATE of a stored line's place, or of labour's mark: open or decided, answered, and its anchor.</summary>
+    private static readonly string[] PlaceStateKeys = ["placeKind", OpenPlace.AnchorKey, "placeAnswered"];
+
+    /// <summary>What he SAID of a place (the plot's name, his words for it) and of who is to do the work: content.</summary>
+    private static readonly string[] SaidKeys = ["targetPlotName", "placeSaid", "placeWords", "assigneeWords"];
+
+    /// <summary>
+    /// spec: plr-d10 register G59 / G66 (D-204; P3, P4) - the STATE of the place of a line (the same bucket and id) or of labour's
+    /// mark that the record already holds is the SERVER's: open or decided, answered, its anchor, and the line's plot ids (any
+    /// <c>…plotId</c> / <c>…plotIds</c>, at any depth) stay as stored, present or absent, whatever copy the revision was made from
+    /// (cut for a narrower seat, made before a move, or by a phone that drops the keys). The one change a revision makes to a mark
+    /// is his explicit answer (<c>placeAnswered</c> true on a line stored open); a plot id gives way only when it names a plot
+    /// <paramref name="log"/> was moved off (<see cref="KeepPlotKey"/>). What he SAID of a place and of who is content (fix round 2,
+    /// R3): a value of his that is not empty replaces the stored one; absent or empty keeps it (a copy cut for a seat lacks it).
+    /// A new line, or a mark where none was stored, keeps what it says. Returns <paramref name="incomingJson"/> itself when nothing
+    /// differs.
+    /// </summary>
+    public static string KeepPlaceMarks(string currentJson, string incomingJson, DailyLog log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        if (!(NamesAPlace(currentJson) || NamesAPlace(incomingJson))
+            || JsonNode.Parse(currentJson) is not JsonObject current
+            || JsonNode.Parse(incomingJson) is not JsonObject incoming)
+        {
+            return incomingJson;
+        }
+
+        var changed = false;
+        foreach (var bucket in Buckets)
+        {
+            if (current[bucket] is not JsonArray held || incoming[bucket] is not JsonArray mine)
+            {
+                continue;
+            }
+
+            foreach (var row in mine.OfType<JsonObject>())
+            {
+                if (TextOf(row["id"]) is { } id
+                    && held.OfType<JsonObject>().FirstOrDefault(stored => TextOf(stored["id"]) == id) is { } was)
+                {
+                    changed |= KeepPlace(was, row);
+                    changed |= KeepPlotIds(was, row, log, depth: 0);
+                }
+            }
+        }
+
+        if (current[LabourPlaceKey] is JsonObject heldLabour && incoming[LabourPlaceKey] is JsonObject myLabour)
+        {
+            changed |= KeepPlace(heldLabour, myLabour);
+        }
+
+        return changed ? incoming.ToJsonString(WriteOptions) : incomingJson;
+    }
+
+    private static bool NamesAPlace(string documentJson) =>
+        documentJson.Contains("place", StringComparison.Ordinal) || documentJson.Contains("targetPlotName", StringComparison.Ordinal)
+        || documentJson.Contains("assigneeWords", StringComparison.Ordinal)
+        || documentJson.Contains("lotId", StringComparison.OrdinalIgnoreCase);
+
+    private static bool KeepPlace(JsonObject held, JsonObject mine)
+    {
+        var answers = IsTrue(mine["placeAnswered"])
+            && TextOf(held["placeKind"]) is "otherPlace" or "allWord" or "unclear" && !IsTrue(held["placeAnswered"]);
+        var changed = false;
+        foreach (var key in PlaceStateKeys)
+        {
+            if (!(answers && key == "placeAnswered"))
+            {
+                changed |= KeepKey(held, mine, key);
+            }
+        }
+
+        foreach (var key in SaidKeys)
+        {
+            if (string.IsNullOrWhiteSpace(TextOf(mine[key])))
+            {
+                changed |= KeepKey(held, mine, key);
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>Every plot id of a stored line and of what is inside it (items matched by id, else by position in a list of the same length).</summary>
+    private static bool KeepPlotIds(JsonNode? held, JsonNode? mine, DailyLog log, int depth)
+    {
+        var changed = false;
+        if (depth > 32)
+        {
+            return false;
+        }
+
+        if (held is JsonObject was && mine is JsonObject now)
+        {
+            foreach (var key in was.Select(p => p.Key).Union(now.Select(p => p.Key), StringComparer.Ordinal).ToList())
+            {
+                changed |= IsPlotKey(key) ? KeepPlotKey(was, now, key, log) : KeepPlotIds(was[key], now[key], log, depth + 1);
+            }
+        }
+        else if (held is JsonArray before && mine is JsonArray after)
+        {
+            for (var i = 0; i < after.Count; i++)
+            {
+                var same = after[i] is JsonObject item && TextOf(item["id"]) is { } id
+                    ? before.OfType<JsonObject>().FirstOrDefault(stored => TextOf(stored["id"]) == id)
+                    : before.Count == after.Count ? before[i] : null;
+                changed |= KeepPlotIds(same, after[i], log, depth + 1);
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// A stored plot key stays as stored unless it names a plot the record has left (<see cref="DailyLog.HasLeftPlot"/>). Then it is
+    /// stale: incoming ids that name only plots the record has now take its place, and a list also keeps the stored plots not left.
+    /// FARM_GLOBAL or nothing never replaces a stored id.
+    /// </summary>
+    private static bool KeepPlotKey(JsonObject held, JsonObject mine, string key, DailyLog log)
+    {
+        var stored = PlotsNamed(held[key]);
+        var sent = PlotsNamed(mine[key]);
+        if (!stored.Any(log.HasLeftPlot) || sent.Count == 0 || !sent.All(log.NamesPlot))
+        {
+            return KeepKey(held, mine, key);
+        }
+
+        if (held[key] is not JsonArray || mine[key] is not JsonArray)
+        {
+            return false;
+        }
+
+        var merged = new JsonArray(stored.Where(p => !log.HasLeftPlot(p)).Union(sent)
+            .Select(p => (JsonNode?)JsonValue.Create(p.ToString("D"))).ToArray());
+        if (JsonNode.DeepEquals(merged, mine[key]))
+        {
+            return false;
+        }
+
+        mine[key] = merged;
+        return true;
+    }
+
+    internal static bool IsPlotKey(string key) =>
+        key.EndsWith("plotId", StringComparison.OrdinalIgnoreCase) || key.EndsWith("plotIds", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The plots a plot key's value names: one id, or a list of them (anything else, FARM_GLOBAL too, names none).</summary>
+    internal static List<Guid> PlotsNamed(JsonNode? value) =>
+        (value is JsonArray list ? list.AsEnumerable() : [value])
+            .Select(v => Guid.TryParse(TextOf(v), out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .ToList();
+
+    /// <summary><paramref name="key"/> of <paramref name="mine"/> as <paramref name="held"/> has it: its value, or its absence.</summary>
+    private static bool KeepKey(JsonObject held, JsonObject mine, string key)
+    {
+        if (!held.ContainsKey(key))
+        {
+            return mine.Remove(key);
+        }
+
+        if (mine.ContainsKey(key) && JsonNode.DeepEquals(held[key], mine[key]))
+        {
+            return false;
+        }
+
+        mine[key] = held[key]?.DeepClone();
+        return true;
+    }
+
+    private static string? TextOf(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static bool IsTrue(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var yes) && yes;
+
     /// <summary>Whether a stored document and an incoming one say exactly the same thing.</summary>
     public static bool SameDocument(string storedJson, JsonElement incoming)
     {

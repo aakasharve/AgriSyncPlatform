@@ -599,6 +599,9 @@ public sealed class DailyLog : Entity<Guid>
     /// </summary>
     public bool NamesPlot(Guid plotId) => plotId != Guid.Empty && PlacePlotIds().Contains(plotId);
 
+    /// <summary>spec: plr-d10 register G66 (P3, P4) - was this record moved off <paramref name="plotId"/> and does not stand on it now?</summary>
+    public bool HasLeftPlot(Guid plotId) => _formerPlotIds.Contains(plotId) && !NamesPlot(plotId);
+
     /// <summary>
     /// spec: D-205 — how many plots share this ONE record (two or more), or <c>null</c> when it is not shared (one plot, or
     /// the whole farm). Its quantities and money are the shared record's: they exist once, and no plot has a part of its own

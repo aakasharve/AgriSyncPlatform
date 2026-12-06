@@ -399,6 +399,11 @@ public sealed class SpokenPlanHeardTests
     [InlineData("spray G1 and also G2 tomorrow", "placeWords", "G2", "G1 and also G2")]
     [InlineData("उद्या G1 च्या वरच्या बाजूला फवारणी करा", "placeWords", "G1", "G1 च्या वरच्या बाजूला")]
     [InlineData("उद्या रमेश तसंच सुरेश येतील", "assigneeWords", "रमेश", "रमेश तसंच सुरेश")]
+    // register G59, fix round 3 (M5) - a list of names or labels is not gathered back across its commas
+    [InlineData("उद्या रमेश, सुरेश आणि गणेश करतील", "assigneeWords", "गणेश", "सुरेश आणि गणेश")]
+    [InlineData("उद्या रमेश, सुरेश, महेश आणि गणेश करतील", "assigneeWords", "गणेश", "महेश आणि गणेश")]
+    [InlineData("उद्या आमचा रमेश, सुरेश आणि गणेश येतील", "assigneeWords", "गणेश", "सुरेश आणि गणेश")]
+    [InlineData("उद्या G1, G2 आणि G3 मध्ये फवारणी करा", "placeWords", "G3", "G2 आणि G3")]
     public void A_copy_that_stops_short_is_widened_to_what_he_really_said(string transcript, string key, string words, string kept)
     {
         var task = Plan(transcript, $$""","{{key}}":"{{words}}" """);

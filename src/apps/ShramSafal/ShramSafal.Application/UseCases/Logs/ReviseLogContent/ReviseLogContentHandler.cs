@@ -254,6 +254,36 @@ public sealed class ReviseLogContentHandler(
             }
         }
 
+        // spec: plr-d10 register G66 (D-204; P3, P4) - a seat on chosen plots, its maker too, was sent the record's place marks only as
+        // far as its own plots go (ReadScopeProjection.Record). Whatever its edit still says as sent keeps what is stored, and it cannot
+        // answer "which plot" for a record that also stands on plots it does not receive.
+        if (current is not null
+            && PlaceMarkProjection.SaysAPlace(current.DocumentJson)
+            && await Services.PlotScopeGate.ChosenPlotsAsync(repository, farmId, command.ActorUserId, now, ct) is { } seatPlots)
+        {
+            var seat = new PlaceMarkProjection.Seat(
+                log.PlotIds.ToList(), seatPlots, isCreator, await PlaceMarkProjection.PlotNamesAsync(repository, farmId, ct), log.HasLeftPlot);
+            var (kept, decidesPlotsNotHis) = PlaceMarkProjection.CarryForward(current.DocumentJson, documentJson, seat);
+            if (decidesPlotsNotHis)
+            {
+                logger.LogWarning(
+                    "revise_log_content for {LogId} refused: it answers which plot for a record that also stands on plots outside the sender's seat.",
+                    log.Id);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.PlotScopeForbidden);
+            }
+
+            if (!ReferenceEquals(kept, documentJson))
+            {
+                documentJson = kept;
+                if (Problem(documentJson) is { } carriedMarks)
+                {
+                    // Only the size cap can refuse here: the record's place marks plus this edit no longer fit.
+                    logger.LogWarning("revise_log_content for {LogId} refused after carrying the place marks forward: {Problem}", log.Id, carriedMarks);
+                    return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+                }
+            }
+        }
+
         // spec: plr-d10 (register G58; founder D-204) - a document that says nothing about where the labour was keeps the
         // record's mark: a phone that does not know the key drops it, and that is not his answer (P3, P4).
         if (current is not null)
@@ -266,6 +296,52 @@ public sealed class ReviseLogContentHandler(
                 logger.LogWarning("revise_log_content for {LogId} refused after carrying the labour place forward: {Problem}", log.Id, carriedPlace);
                 return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
             }
+        }
+
+        // spec: plr-d10 register G59 / G66 (D-204; P3, P4) - the place of a line or of labour's mark the record already holds, and a stored
+        // line's plot ids, are the server's, for every editor: his copy may have been cut for a narrower seat (a plot id shortened,
+        // replaced or dropped), made before a move, or sent by a phone that does not know the keys. Only his explicit answer changes a
+        // mark; a plot id gives way only when it names a plot the record was moved off.
+        if (current is not null)
+        {
+            var beforeStoredMarks = documentJson;
+            documentJson = LogContentDocument.KeepPlaceMarks(current.DocumentJson, documentJson, log);
+            if (!ReferenceEquals(documentJson, beforeStoredMarks) && Problem(documentJson) is { } keptMarks)
+            {
+                // Only the size cap can refuse here: the record's place marks plus this edit no longer fit.
+                logger.LogWarning("revise_log_content for {LogId} refused after keeping the stored place marks: {Problem}", log.Id, keptMarks);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+            }
+        }
+
+        // spec: plr-d10 register G59, fix round 2 (R4-R6; D-204; P4) - for every editor: a line a revision adds to an open record,
+        // unless the version answers "which plot", is marked as the record stands (a copy cut for a narrower seat anchors it on the
+        // plots that seat saw). Adding a line never decides the place.
+        var openBefore = current is not null && OpenPlace.IsOpen(log, current.DocumentJson);
+        if (current is not null && openBefore && !OpenPlace.IsOpen(log, documentJson)
+            && !OpenPlace.WasAnswered(log, current.DocumentJson, documentJson))
+        {
+            var beforeMarking = documentJson;
+            documentJson = PlaceMarkProjection.MarkNewLinesOpen(current.DocumentJson, documentJson, log.PlotIds.ToList());
+            if (!ReferenceEquals(documentJson, beforeMarking) && Problem(documentJson) is { } marked)
+            {
+                logger.LogWarning("revise_log_content for {LogId} refused after marking the added lines: {Problem}", log.Id, marked);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+            }
+        }
+
+        // spec: plr-d10 register G66 (D-204; P4, P10) - a seat on chosen plots never changes whether "which plot" is open on a record
+        // that also stands on plots outside it: such a change (the only open line removed, the one line that stated the place
+        // removed) is refused, and parked.
+        if (openBefore != OpenPlace.IsOpen(log, documentJson)
+            && !isCreator
+            && await Services.PlotScopeGate.ChosenPlotsAsync(repository, farmId, command.ActorUserId, now, ct) is { } covered
+            && !log.PlotIds.All(covered.Contains))
+        {
+            logger.LogWarning(
+                "revise_log_content for {LogId} refused: it would change whether which plot is open, from a seat that does not cover all the record's plots.",
+                log.Id);
+            return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.PlotScopeForbidden);
         }
 
         // lane OF-M — its prices (fix passes 3 and 5), asked FIRST, so a refusal stages nothing: a seat that may not change
@@ -536,6 +612,25 @@ public sealed class ReviseLogContentHandler(
 
         var answer = await editMoney.FinishAsync(log, money, stamp, now, ct);
 
+        // spec: plr-d10 register G59 (founder D-204; P3, P7) - this version ANSWERED "which plot", for every place that was open
+        // (a line removed, replaced or added without a mark answers nothing): the money and the reminders made while the record
+        // named none take its place. After everything above is saved: the money is read under its row holds again, so nothing
+        // staged on it is re-read away.
+        if (current is not null && OpenPlace.WasAnswered(log, current.DocumentJson, documentJson))
+        {
+            var placed = await AnsweredPlace.ApplyAsync(repository, log, documentJson, stamp, now, logger, ct);
+            await repository.SaveChangesAsync(ct);
+            if (placed.Count > 0)
+            {
+                answer = answer with
+                {
+                    MoneyChanged = answer.MoneyChanged.Where(m => placed.All(p => p.Id != m.Id))
+                        .Concat(placed.Select(p => p.ToDto()))
+                        .ToList(),
+                };
+            }
+        }
+
         if (staleBase)
         {
             logger.LogInformation(
@@ -592,13 +687,17 @@ public sealed class ReviseLogContentHandler(
         // lane PRV fix pass 2 (D-69) — money kept from him never rides his answer, and its record comes back as for a seat
         // without see money.
         var visibility = await RecordVisibility.ForFarmAsync(repository, (Guid)log.FarmId, actor, now, ct);
+        var changed = answer.MoneyChanged.Where(m => visibility.MaySeeCost(m.Id)).ToList();
+        var corrections = answer.MoneyCorrections.Where(c => visibility.MaySeeCost(c.CostEntryId)).ToList();
+        // founder D-70 - a day wage, and a correction of it, stays out of this answer exactly as it stays out of the pull.
+        var dayWages = await Services.DayWageMoney.HiddenSourcesAsync(
+            repository, scope, actor, changed.Select(m => m.Id).Concat(corrections.Select(c => c.CostEntryId)), ct);
         return answer with
         {
             Log = ReadScopeProjection.Record(
                 answer.Log, await RecordMoneyAccess.ScopeForStoredAsync(repository, log, RecordMoneyAccess.ScopeFor(answer.Log, scope, visibility), actor, now, ct), actor),
-            MoneyChanged = ReadScopeProjection.Money(answer.MoneyChanged.Where(m => visibility.MaySeeCost(m.Id)).ToList(), scope),
-            MoneyCorrections = ReadScopeProjection.Money(
-                answer.MoneyCorrections.Where(c => visibility.MaySeeCost(c.CostEntryId)).ToList(), scope),
+            MoneyChanged = ReadScopeProjection.Money(changed.Where(m => !dayWages.Contains(m.Id)).ToList(), scope),
+            MoneyCorrections = ReadScopeProjection.Money(corrections.Where(c => !dayWages.Contains(c.CostEntryId)).ToList(), scope),
         };
     }
 }

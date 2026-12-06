@@ -3,6 +3,8 @@ using AgriSync.BuildingBlocks.Analytics;
 using AgriSync.BuildingBlocks.Application;
 using AgriSync.BuildingBlocks.Results;
 using AgriSync.SharedKernel.Contracts.Ids;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Ports.External;
@@ -41,7 +43,8 @@ public sealed class AddCostEntryHandler(
     IClock clock,
     IEntitlementPolicy entitlementPolicy,
     IAnalyticsWriter analytics,
-    IAiJobRepository aiJobRepository)
+    IAiJobRepository aiJobRepository,
+    ILogger<AddCostEntryHandler>? logger = null)
     : IHandler<AddCostEntryCommand, AddCostEntryResultDto>
 {
     private const int DuplicateWindowMinutes = 120;
@@ -220,10 +223,14 @@ public sealed class AddCostEntryHandler(
         // spec: plr-d10 lane PRV fix pass 1 (H2 sweep) — "possible duplicate" is said only about money he may see: a money
         // record kept from him is never compared, so the flag cannot tell him one exists.
         var duplicateVisibility = await Services.RecordVisibility.ForFarmAsync(repository, (Guid)farmId, command.CreatedByUserId, clock.UtcNow, ct);
+        var comparable = duplicateCandidates.Where(e => duplicateVisibility.MaySeeCost(e.Id)).ToList();
+        // register G37 - a marked repeat standing at nothing is never offered; asked only of the entries he may be compared with.
         var isPotentialDuplicate = Domain.Finance.DuplicateDetector.IsPotentialDuplicate(
-            duplicateCandidates.Where(e => duplicateVisibility.MaySeeCost(e.Id)).ToList(),
+            comparable,
             entry,
-            DuplicateWindowMinutes);
+            DuplicateWindowMinutes,
+            await Services.SamePurchase.StandingRepeatsAsync(
+                repository, (Guid)farmId, comparable, logger ?? NullLogger<AddCostEntryHandler>.Instance, ct));
 
         // spec: plr-d10-founder-answers-2026-11-23 — every bill is checked, whatever its amount (one rule with money an edit makes
         // or corrects, lane OF-M fix pass 1: it lives on the entry).

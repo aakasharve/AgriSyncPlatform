@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.BuildingBlocks.Application;
 using AgriSync.BuildingBlocks.Results;
@@ -7,7 +8,9 @@ using Microsoft.Extensions.Logging;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Services;
+using ShramSafal.Application.UseCases.Logs.Content;
 using ShramSafal.Application.UseCases.Logs.CreateDailyLog;
+using ShramSafal.Application.UseCases.Logs.ReviseLogContent;
 using ShramSafal.Domain.Audit;
 using ShramSafal.Domain.Common;
 using ShramSafal.Domain.Finance;
@@ -83,9 +86,17 @@ namespace ShramSafal.Application.UseCases.Logs.MoveDailyLog;
 /// append-only audit row (<c>DailyLog</c> / <c>LogMoved</c>: old place and day → new, who, when, why, versions). The
 /// AI-parse correction ledger (<c>CorrectionEvent</c>) is deliberately NOT used: it is keyed on a parse, scoped to a
 /// user rather than a farm and feeds the golden set (doctrine E7).</item>
+/// <item><b>A move can answer "which plot"</b> (D-204; register G59): its money follows as above, and the reminders made while
+/// the record named no plot take the new place (<see cref="SpokenReminders.PlaceWaitingAsync"/>).</item>
+/// <item><b>Choosing the very plot(s) it is kept on is an answer too</b> (fix round 2, R4-R6), from a sender who covers every
+/// one of them, while a line or labour's mark is open on them: a new content version marks what waited answered, the money and
+/// reminders take the place (<see cref="AnsweredPlace"/>) and the typed rows are derived again, as after an edit that answers.
+/// Fix round 3 (M4): also when the line that waited has been removed since and money or a reminder still waits
+/// (<see cref="AnsweredPlace.LeftWaitingAsync"/>) - there is then no line to mark, and what waits takes the place.
+/// With the same day nothing moves, so nothing that only refuses a move (job card, details, money, split) refuses it.</item>
 /// <item><b>It re-opens a confirmed day</b> exactly as a content revision does (<see cref="MaterialChangeReopen"/>).</item>
 /// <item><b>Replays are free</b> — the sync store answers a repeated request id from the stored result; a move to
-/// where the record already is writes nothing.</item>
+/// where the record already is, with nothing there waiting for "which plot", writes nothing.</item>
 /// </list>
 /// </summary>
 public sealed class MoveDailyLogHandler(
@@ -102,7 +113,10 @@ public sealed class MoveDailyLogHandler(
     // with it (history kept). Optional so direct-construction tests compile; without it nothing follows.
     ShramSafal.Application.UseCases.Planning.PlannedWork.ScheduleFeed? scheduleFeed = null,
     // spec: plr-d10 (register S4 slice 2; founder D-205) - the per-plot context follows the record to its new plots and day.
-    IPlotEntryDerivation? plotEntries = null)
+    IPlotEntryDerivation? plotEntries = null,
+    // spec: plr-d10 register G59 (fix round 2, R4-R6) - a move that only answers "which plot" writes the version that says so;
+    // its typed rows are then derived as an edit's are. Optional so direct-construction tests compile.
+    ILedgerDerivationService? ledgerDerivation = null)
     : IHandler<MoveDailyLogCommand, MoveDailyLogResultDto>
 {
     /// <summary>The audit action of the one ledger row a move writes.</summary>
@@ -135,6 +149,8 @@ public sealed class MoveDailyLogHandler(
             return Result.Failure<MoveDailyLogResultDto>(refusal);
         }
 
+        var coversRecord = true; // may this sender answer "which plot" for all of it?
+
         // ── 2b. spec: plr-d10 lane MU-4 fix pass 1 (H1, M3) — a seat on chosen plots moves work only onto his plots, and
         //        from his narrowed copy his move changes only HIS part: the plots he cannot see are kept as stored (never
         //        silently dropped, P3). A change that cannot touch his part alone (the day, or "the whole farm", of a
@@ -142,6 +158,7 @@ public sealed class MoveDailyLogHandler(
         if (await Services.PlotScopeGate.ChosenPlotsAsync(repository, (Guid)log.FarmId, command.ActorUserId, now, ct) is { } his)
         {
             var notHis = log.PlotIds.Where(p => !his.Contains(p)).ToList();
+            coversRecord = notHis.Count == 0;
             var movesDay = command.NewLogDate is { } day && day != log.LogDate;
             // spec: D-184 / audit F03 (server half) — and "the whole farm" is never his to choose, even for a record that stands
             // only on his plots: it would put his work on every plot (the create refusal would otherwise be walked around by
@@ -197,9 +214,28 @@ public sealed class MoveDailyLogHandler(
             targetPlots = log.PlotIds.ToArray();
         }
 
+        // register G59, fix round 2 (R4-R6; D-204) - he chose the very plot(s) the record is kept on while something of it still
+        // waits for "which plot": his answer, when he covers them all. The version it would write; null = there is none.
+        var chosenAsKept = command.NewPlotIds is not null && coversRecord && targetPlots.Order().SequenceEqual(log.PlotIds.Order());
+        var held = chosenAsKept ? await repository.GetCurrentDailyLogContentAsync(log.Id, ct) : null;
+        if (held is not null && held.FarmId != log.FarmId)
+        {
+            held = null; // E4
+        }
+
+        var answeredDoc = held is not null ? PlaceMarkProjection.MarkAnswered(held.DocumentJson, log.PlotIds.ToList()) : null;
+        // Fix round 3 (M4) - the line that waited may have been removed since: nothing to mark, yet what waited with it still
+        // names no plot. His choosing the plot places it.
+        var answers = answeredDoc is not null
+            || (held is not null && await AnsweredPlace.LeftWaitingAsync(repository, log, held.DocumentJson, logger, ct));
+
         Guid? singlePlot = scope == DailyLogScope.Plot ? targetPlots[0] : null;
         Guid? cropCycleId = null;
-        if (singlePlot is { } onePlot)
+        if (answers && targetDate == log.LogDate)
+        {
+            cropCycleId = log.CropCycleId; // nothing moves: its season stays as it is
+        }
+        else if (singlePlot is { } onePlot)
         {
             cropCycleId = await CycleCoveringAsync(log, onePlot, targetDate, ct);
             if (cropCycleId is null)
@@ -209,15 +245,16 @@ public sealed class MoveDailyLogHandler(
             }
         }
 
-        // Already there: nothing to move, nothing written, no version, no re-open.
-        if (log.IsPlacedAt(scope, targetPlots, cropCycleId, targetDate))
+        // Already there and nothing to answer: nothing to move, nothing written, no version, no re-open.
+        var moves = !log.IsPlacedAt(scope, targetPlots, cropCycleId, targetDate);
+        if (!moves && !answers)
         {
             return Result.Success(await AnswerAsync(log, [], command.ActorUserId, now, ct));
         }
 
         // spec: plr-d10 (register S9) - a record that stands on what a task opened for a person limited from that work cannot be
         // carried by a move to where, or to a day, the task would not have opened it. Every other record is untouched.
-        if (await AssignedTaskWork.RefuseMoveAsync(repository, log, command.ActorUserId, scope, targetPlots, targetDate, now, ct) is { } outsideTask)
+        if (moves && await AssignedTaskWork.RefuseMoveAsync(repository, log, command.ActorUserId, scope, targetPlots, targetDate, now, ct) is { } outsideTask)
         {
             logger.LogWarning("move_daily_log for {LogId} refused: the task that opened its kind of work does not cover that place or day.", log.Id);
             return Result.Failure<MoveDailyLogResultDto>(outsideTask);
@@ -232,9 +269,9 @@ public sealed class MoveDailyLogHandler(
             return Result.Failure<MoveDailyLogResultDto>(ShramSafalErrors.LogMoveStale);
         }
 
-        // ── 6. What is tied to it and cannot follow. Still nothing staged. ────────────────────
+        // ── 6. What is tied to it and cannot follow. Still nothing staged. A bare answer moves nothing: none of it applies. ──
         // Every linked card (fix 1, B003): nothing makes the link unique, and a cancelled card must not hide a paid one.
-        var liveCard = (await repository.GetJobCardsByLinkedDailyLogIdAsync(log.Id, ct))
+        var liveCard = (moves ? await repository.GetJobCardsByLinkedDailyLogIdAsync(log.Id, ct) : [])
             .FirstOrDefault(card => card.Status != JobCardStatus.Cancelled);
         if (liveCard is not null)
         {
@@ -249,7 +286,7 @@ public sealed class MoveDailyLogHandler(
 
         // fix 4 (R3-1, R3-4) — without the record's create-time details the server cannot tell which lines made money,
         // so nobody can show its money follows: refused whole, from every phone, rather than leave money behind.
-        if (!lines.HeldFromCreate)
+        if (moves && !lines.HeldFromCreate)
         {
             logger.LogWarning("move_daily_log for {LogId} refused: the server never held its details as it was created.", log.Id);
             return Result.Failure<MoveDailyLogResultDto>(ShramSafalErrors.LogMoveDetailsNotHeld);
@@ -257,10 +294,10 @@ public sealed class MoveDailyLogHandler(
 
         // lane BILL-1 fix round 1 (review M2) — the money a move carries is held before it is read: a move raises each bill's
         // version, and two changes at once must raise it twice.
-        var money = (await repository.GetCostEntriesForChangeAsync(lines.LookFor, ct))
+        var money = (moves ? await repository.GetCostEntriesForChangeAsync(lines.LookFor, ct) : [])
             .Where(entry => entry.FarmId == log.FarmId) // E4: never another farm's row
             .ToList();
-        var missing = lines.Stated.Where(id => money.All(entry => entry.Id != id)).OrderBy(id => id).ToList();
+        var missing = lines.Stated.Where(id => moves && money.All(entry => entry.Id != id)).OrderBy(id => id).ToList();
         // spec: plr-d10 register S9 (fix round 2, B008) - a priced line a task let in never had money: nothing of it to carry.
         var neverMade = await AssignedTaskWork.LinesLeftWithoutMoneyAsync(repository, log, lines, missing, ct);
         missing = missing.Where(id => !neverMade.Contains(id)).ToList();
@@ -344,6 +381,10 @@ public sealed class MoveDailyLogHandler(
         var fromVersion = log.ContentVersion;
 
         var wasShared = log.Scope == DailyLogScope.MultiPlot;
+        // register G59 - was "which plot" open on the plots it leaves, in any version: also when another line had been answered
+        // already (that alone places nothing), or the open line has been removed since (fix round 3, M4). The move decides the rest.
+        var wasWaiting = placeChanges && await AnsweredPlace.WasOpenHereAsync(repository, log, ct);
+        var placesBefore = log.PlotIds.ToList();
         log.MoveTo(scope, targetPlots, singlePlot, cropCycleId, targetDate, now);
         // spec: plr-d10 register G25 (D-204) - a move back onto the plot the record was first kept on, with "which plot" never
         // answered, reads "not decided" again (the phone's rule): what follows the record then names no plot.
@@ -412,6 +453,30 @@ public sealed class MoveDailyLogHandler(
         var appVersion = string.IsNullOrWhiteSpace(command.ClientAppVersion)
             ? AgriSync.BuildingBlocks.Persistence.AppVersionProvider.Current
             : command.ClientAppVersion;
+        var stamp = new ContentAuditStamp(
+            command.ActorUserId, command.ActorRole, command.ClientRequestId, appVersion,
+            command.AuditDeviceId, command.AuditIpHash);
+
+        // register G59, fix round 2 (R4-R6; P1, P3) - the answer is stored where an edit stores it: a new version of the content,
+        // saved with the move. The earlier version stays as it was.
+        IReadOnlyList<DailyLogContent> versionsBefore = [];
+        if (answeredDoc is not null)
+        {
+            versionsBefore = await repository.GetDailyLogContentVersionsAsync(log.Id, ct);
+            await LogContentStaging.StageAsync(
+                repository, complianceService: null, log, idGenerator.New(), answeredDoc, DailyLogContent.OriginRevision,
+                command.BaseVersion, now, stamp, TaskLines.NewSince(held!.DocumentJson), ct,
+                previousDocumentJson: held.DocumentJson);
+        }
+
+        // spec: plr-d10 register G59 (founder D-204; P3) - this move answered "which plot": the reminders made while the record
+        // named none take the new place (its money has just followed above). Staged with the move.
+        if (wasWaiting && !await OpenPlaceRecords.IsOpenAsync(repository, log, ct)
+            && await repository.GetCurrentDailyLogContentAsync(log.Id, ct) is { } current)
+        {
+            using var currentContent = JsonDocument.Parse(current.DocumentJson);
+            await SpokenReminders.PlaceWaitingAsync(repository, log, currentContent.RootElement, placesBefore, now, stamp, ct);
+        }
 
         await repository.AddAuditEventAsync(
             AuditEventFactory.Create(
@@ -443,6 +508,33 @@ public sealed class MoveDailyLogHandler(
                 sourceAiJobId: null),
             ct);
 
+        if (answeredDoc is not null)
+        {
+            await repository.AddAuditEventAsync(
+                AuditEventFactory.Create(
+                    entityType: "DailyLog",
+                    entityId: log.Id,
+                    action: "ContentRevised",
+                    actorUserId: command.ActorUserId,
+                    actorRole: command.ActorRole ?? "unknown",
+                    payload: new
+                    {
+                        logId = log.Id,
+                        fromVersion,
+                        toVersion = log.ContentVersion,
+                        baseVersion = command.BaseVersion,
+                        reason = command.Reason,
+                        trigger = MovedAction,
+                    },
+                    farmId: (Guid)log.FarmId,
+                    clientCommandId: command.ClientRequestId,
+                    appVersion: appVersion,
+                    deviceId: command.AuditDeviceId,
+                    ipHash: command.AuditIpHash,
+                    sourceAiJobId: null),
+                ct);
+        }
+
         if (reopen.ReOpen is not null)
         {
             await repository.AddAuditEventAsync(
@@ -473,6 +565,27 @@ public sealed class MoveDailyLogHandler(
         }
 
         await repository.SaveChangesAsync(ct);
+
+        if (answers)
+        {
+            // What waited takes the place, read again under its row holds once the move itself is saved.
+            var placed = await AnsweredPlace.ApplyAsync(repository, log, answeredDoc ?? held!.DocumentJson, stamp, now, logger, ct);
+            await repository.SaveChangesAsync(ct);
+            movedMoney = [.. placed, .. movedMoney.Where(m => placed.All(p => p.Id != m.Id))];
+
+            // Its typed rows named no plot while it waited; the new version names it (isolated, as after an edit).
+            if (answeredDoc is not null && ledgerDerivation is not null && TypedLedgerMark.MadeWithItsOwnDocument(versionsBefore))
+            {
+                await new TypedLedgerRederivation(repository, ledgerDerivation, idGenerator, clock, logger).RunAsync(
+                    log,
+                    answeredDoc,
+                    new TypedLedgerStamp(
+                        command.ActorUserId, command.ActorRole, command.ClientRequestId, appVersion,
+                        command.AuditDeviceId, command.AuditIpHash),
+                    ct);
+                await repository.SaveChangesAsync(ct);
+            }
+        }
 
         // spec: schedule slice 5 (review focus 3) - read AFTER the save, so the follower sees the record's new day. Same transaction as the move (the push's).
         if (dayChanges && scheduleFeed is not null)
@@ -528,9 +641,12 @@ public sealed class MoveDailyLogHandler(
         // without see money.
         var visibility = await RecordVisibility.ForFarmAsync(repository, (Guid)log.FarmId, actor, now, ct);
         var dto = log.ToDto();
+        var seen = movedMoney.Where(m => visibility.MaySeeCost(m.Id)).ToList();
+        // founder D-70 - a day wage stays out of this answer exactly as it stays out of the pull.
+        var dayWages = await DayWageMoney.HiddenSourcesAsync(repository, scope, actor, seen.Select(m => m.Id), ct);
         return new MoveDailyLogResultDto(
             ReadScopeProjection.Record(dto, await RecordMoneyAccess.ScopeForStoredAsync(repository, log, scope, actor, now, ct), actor),
-            ReadScopeProjection.Money(movedMoney.Where(m => visibility.MaySeeCost(m.Id)).ToList(), scope));
+            ReadScopeProjection.Money(seen.Where(m => !dayWages.Contains(m.Id)).ToList(), scope));
     }
 
     /// <summary>The crop season on <paramref name="plotId"/> (this farm only) that covers <paramref name="day"/>, or null.</summary>

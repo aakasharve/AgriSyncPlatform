@@ -277,9 +277,32 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
     public Task<bool> HasWorkKindLimitAsync(Guid farmId, Guid userId, CancellationToken ct = default)
         => Task.FromResult(_workKinds.ContainsKey((farmId, userId)));
 
+    // plr-d10 (register G59/G66 review) - a seat a test states whole (chosen plots), the one read that finds such a seat, and
+    // crews a test seeds as stored on a record. All opt-in: unset = the answers every other test already gets.
+    private readonly Dictionary<(Guid FarmId, Guid UserId), ShramSafal.Application.Services.FarmAccess> _seats = new();
+
+    public void SetSeat(Guid farmId, Guid userId, ShramSafal.Application.Services.FarmAccess seat) => _seats[(farmId, userId)] = seat;
+
+    public Task<IReadOnlyList<Guid>> GetFarmsMaybeReadByPlaceAsync(
+        Guid userId, IReadOnlyCollection<Guid> farmIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<Guid>>(farmIds
+            .Where(f => _seats.TryGetValue((f, userId), out var seat) && seat.PlotScope == MembershipPlotScope.ChosenPlots)
+            .ToList());
+
+    public List<LabourAssignment> SeededCrews { get; } = [];
+
+    public Task<IReadOnlyList<LabourAssignment>> GetLabourAssignmentsForDailyLogsAsync(
+        IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<LabourAssignment>>(SeededCrews.Where(c => dailyLogIds.Contains(c.DailyLogId)).ToList());
+
     public async Task<ShramSafal.Application.Services.FarmAccess?> GetFarmAccessForUserAsync(
         Guid farmId, Guid userId, CancellationToken ct = default)
     {
+        if (_seats.TryGetValue((farmId, userId), out var whole))
+        {
+            return whole;
+        }
+
         var role = await GetUserRoleForFarmAsync(farmId, userId, ct);
         if (role is null)
         {
@@ -330,6 +353,11 @@ internal sealed class InMemoryShramSafalRepository : IShramSafalRepository
 
     public Task<PlannedWork?> GetPlannedWorkByIdAsync(Guid id, CancellationToken ct = default)
         => Task.FromResult(_plannedWork.GetValueOrDefault(id));
+
+    // plr-d10 (register G59) - the tasks made from one record, as the SQL read returns them.
+    public Task<List<PlannedWork>> GetPlannedWorkBySourceLogAsync(Guid farmId, Guid dailyLogId, CancellationToken ct = default)
+        => Task.FromResult(_plannedWork.Values
+            .Where(w => (Guid)w.FarmId == farmId && w.SourceDailyLogId == dailyLogId).OrderBy(w => w.Id).ToList());
 
     // lane L2 (BIND) - every stored version of a record's content, oldest first, as production keeps them (append-only), and the
     // typed rows read back per record, so a revision can be followed through the real derivation.
