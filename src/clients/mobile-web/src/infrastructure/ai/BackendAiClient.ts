@@ -127,7 +127,12 @@ export class BackendAiClient implements VoiceParserPort {
                 throw error;
             }
 
-            const confidenceScore = Number(apiResult.confidence || 0);
+            // spec: plr-d10-ai-s6 (D10, doctrine P4) — a confidence only when the server stated a real number. Absent (the
+            // server no longer sends a 0.75 default) stays absent: never 0, never a default. Every reader takes undefined.
+            const statedConfidence: unknown = apiResult.confidence;
+            const confidenceNumber = typeof statedConfidence === 'number' ? statedConfidence
+                : typeof statedConfidence === 'string' && statedConfidence.trim() !== '' ? Number(statedConfidence) : Number.NaN;
+            const confidenceScore = Number.isFinite(confidenceNumber) ? confidenceNumber : undefined;
             const fieldConfidences = annotateFieldConfidencesWithBuckets(apiResult.fieldConfidences ?? {});
             const lowConfidenceFields = Object.entries(fieldConfidences)
                 .filter(([, confidence]) => {
@@ -154,10 +159,13 @@ export class BackendAiClient implements VoiceParserPort {
                 confidenceAssessment: {
                     fieldConfidences,
                     suggestedAction,
-                    averageScore: confidenceScore,
+                    ...(confidenceScore !== undefined && { averageScore: confidenceScore }),
                     hasLowConfidenceFields: lowConfidenceFields.length > 0,
                     lowConfidenceFields,
                 },
+                // spec: plr-d10-ai-s6 (D13) — the server's suggestion word AS SENT; the save gate reads it through
+                // readVoiceSuggestedAction (absent or unknown = no opinion = saved at once, as before).
+                ...(typeof apiResult.suggestedAction === 'string' && { serverSuggestedAction: apiResult.suggestedAction }),
                 provenance: {
                     source: 'ai',
                     model: apiResult.modelUsed,
@@ -173,7 +181,7 @@ export class BackendAiClient implements VoiceParserPort {
                     fallbackUsed: apiResult.fallbackUsed,
                     timestamp: new Date().toISOString(),
                     processingTimeMs: apiResult.latencyMs,
-                    confidenceScore,
+                    ...(confidenceScore !== undefined && { confidenceScore }),
                     validation: {
                         stage: 'infrastructure_parser',
                         outcome: (apiResult.validationOutcome || '').toLowerCase().includes('fail') ? 'fail' : 'pass',

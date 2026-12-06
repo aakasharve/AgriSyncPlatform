@@ -73,11 +73,11 @@ export interface ClosureReceipt {
 function asParseResult(log: DailyLog): AgriLogResponse {
     return {
         summary: '',
-        // task-0b — `log.dayOutcome` is `DayOutcome | null`; `AgriLogResponse
-        // .dayOutcome` is unchanged and still required, so this falls back
-        // exactly as this projection already did for every pulled log before
-        // task-0b.
-        dayOutcome: log.dayOutcome ?? 'WORK_RECORDED',
+        // task-0b — `log.dayOutcome` is `DayOutcome | null`. spec: plr-d10-ai-s6
+        // (D10, P4) — `AgriLogResponse.dayOutcome` is optional now: "not said"
+        // stays not said (the bucket derivation does not read it, so the
+        // receipt shows exactly what it showed before). Never a default here.
+        dayOutcome: log.dayOutcome ?? undefined,
         cropActivities: log.cropActivities ?? [],
         irrigation: log.irrigation ?? [],
         labour: log.labour ?? [],

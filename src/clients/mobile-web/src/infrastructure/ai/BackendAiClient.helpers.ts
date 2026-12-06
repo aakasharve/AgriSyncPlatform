@@ -8,6 +8,7 @@ import { getAuthSession } from '../storage/AuthTokenStore';
 import { getLastCachedMeContext } from '../../core/session/MeContextService';
 import { AgriLogResponseSchema } from '../../domain/ai/contracts/AgriLogResponseSchema';
 import { normalizePlanHeard } from '../../domain/ai/contracts/PlanHeard';
+import { readVoiceSuggestedAction } from './voiceSuggestedActions';
 import { noteVoiceJourney } from '../voice/voiceJourneySignal';
 import { endVoiceTiming } from '../voice/voiceTiming';
 import type { LogScope } from '../../domain/types/log.types';
@@ -62,11 +63,15 @@ export function noteKeptForLater(input: 'audio' | 'text', durationMs?: number): 
     } catch { /* display only */ }
 }
 
-export function normalizeSuggestedAction(action?: string): 'auto_confirm' | 'manual_review' | 'ask_clarification' {
-    const normalized = safeTrim(action, 'suggestedAction').toLowerCase();
-    if (normalized === 'auto_confirm') return 'auto_confirm';
-    if (normalized === 'ask_clarification') return 'ask_clarification';
-    return 'manual_review';
+/**
+ * spec: plr-d10-ai-s6 (D13) - the three-word reading `ConfidenceAssessment.suggestedAction` can still carry (the port's type
+ * is not widened yet): `auto_confirm` or `manual_review`. `ask_clarification` is gone - no server ever sent it. NOTE what this
+ * collapses: `review_flagged` and `save_as_draft` also read `manual_review` here, and a missing or unknown word reads
+ * `manual_review` too. Whatever DECIDES the save from the suggestion must read `readVoiceSuggestedAction` (the four words,
+ * `undefined` = no opinion = today's behaviour), never this.
+ */
+export function normalizeSuggestedAction(action?: string): 'auto_confirm' | 'manual_review' {
+    return readVoiceSuggestedAction(action) === 'auto_confirm' ? 'auto_confirm' : 'manual_review';
 }
 
 // ROBUSTNESS_2026-06-10 (Option A — unblock; proper contract alignment = follow-up B).

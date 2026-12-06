@@ -139,6 +139,32 @@ export interface DailyQuestionInputs {
      * `isWorkRecognitionConfident`.
      */
     parseConfidence?: number;
+    /**
+     * spec: plr-d10-ai-s6 (D10, doctrine P4) — `meta.provenance.source === 'ai'`: a model parsed this log. The server no
+     * longer invents a confidence of 0.75 when the model gave none, so an UNDEFINED `parseConfidence` no longer means only
+     * "manual entry": on a model's parse it means "the model stated no confidence" — no opinion (`readParseConfidence`).
+     * Absent = not known to be a model's parse (manual, or an older caller): the manual rule, as before.
+     */
+    parsedByModel?: boolean;
+}
+
+/**
+ * spec: plr-d10-ai-s6 (D10) — THE one reading of the parse's confidence for the questions:
+ *   - `stated`: a real number the model stated — compared with the threshold exactly as before;
+ *   - `manual`: no model guessed anything (no score, not a model's parse) — the most certain case, as before;
+ *   - `noOpinion`: a model's parse with no stated confidence (or a value that is not a real number). Never 0, never 0.75,
+ *     never "low", never "high": it says nothing, and the caller keeps its old rule for a parse it cannot vouch for.
+ */
+export type ParseConfidenceReading =
+    | { kind: 'stated'; score: number }
+    | { kind: 'manual' }
+    | { kind: 'noOpinion' };
+
+export function readParseConfidence(inputs: Pick<DailyQuestionInputs, 'parseConfidence' | 'parsedByModel'>): ParseConfidenceReading {
+    const raw: unknown = inputs.parseConfidence;
+    if (typeof raw === 'number' && Number.isFinite(raw)) return { kind: 'stated', score: raw };
+    if (raw === undefined && inputs.parsedByModel !== true) return { kind: 'manual' };
+    return { kind: 'noOpinion' };
 }
 
 /**
@@ -164,8 +190,12 @@ export const WORK_ACKNOWLEDGEMENT_THRESHOLD = 0.80;
  */
 export function isWorkRecognitionConfident(inputs: DailyQuestionInputs): boolean {
     if (inputs.todayWork === undefined) return false;
-    if (inputs.parseConfidence === undefined) return true;   // manual entry
-    return inputs.parseConfidence >= WORK_ACKNOWLEDGEMENT_THRESHOLD;
+    const reading = readParseConfidence(inputs);
+    if (reading.kind === 'manual') return true;   // manual entry
+    // spec: plr-d10-ai-s6 (D10) — no opinion is no licence to name a guessed activity: the neutral wording, what a model's
+    // parse without a stated confidence got before (the phone read it as 0, the server sent 0.75: both below 0.80).
+    if (reading.kind === 'noOpinion') return false;
+    return reading.score >= WORK_ACKNOWLEDGEMENT_THRESHOLD;
 }
 
 export interface SelectedQuestion {

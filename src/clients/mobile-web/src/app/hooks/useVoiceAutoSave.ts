@@ -21,6 +21,8 @@
  *     (`suggestedContext` — he must choose that himself, never silently), and a save that wrote nothing.
  *     Nothing is ever lost. Repair R1-g 1d (founder Q-A, 27 Nov: "Save after बरोबर"): also the farm's FIRST record on this
  *     phone (`isFirstRecord`, given by the composition root only), saved on his "बरोबर" through `saveChecked`.
+ *     spec plr-d10-ai-s6 (D13): also a parse the server suggested be checked first (`suggestedActionGate.ts`): kept on the
+ *     phone as an understood note in आवाज नोंदी (`heldVoiceNote.ts`) and saved on his "जतन करा" through `saveChecked`.
  *   - The day-closure analytics event (`closure.submitted`, method 'voice') is sent once the save is on the
  *     phone, as the review form's Save tap sent it before (DWC v2 §2.8): the admin MIS counts closed days,
  *     action time and repeat use from it, and voice is now the main way a day is closed.
@@ -43,7 +45,12 @@ import { logger } from '../../infrastructure/observability/Logger';
 import { noteVoiceJourney, type VoiceJourneyEvent } from '../../infrastructure/voice/voiceJourneySignal';
 import { emitClosureSubmitted } from '../../core/telemetry/eventEmitters';
 import { isAutoSavableVoiceDraft, primaryLogOf } from '../helpers/autoSavedVoiceLog';
-import { bindDraftDecline, draftDay, draftDecline } from '../../features/voice/draftFacts';
+import { bindDraftDecline, bindDraftHeld, draftDay, draftDecline, draftHeld, draftSuggestion, type HeldVoiceNote } from '../../features/voice/draftFacts';
+import { holdsForCheck } from '../helpers/suggestedActionGate';
+import { takeHeldToReplace } from '../../features/voice/heldNoteReplace';
+import { speakState } from '../../core/speak/speakStore';
+import { keepHeldVoiceNote } from '../../infrastructure/sync/heldVoiceNote';
+import { putDownSavedVoiceNote } from '../../infrastructure/sync/waitingVoiceNotes';
 import type { UseLogCommandsResult } from './useLogCommands.types';
 import type { LogIntent } from './useAppNavigation';
 import { readAllowedWorkKinds } from '../../core/session/workKinds';
@@ -105,6 +112,12 @@ export interface UseVoiceAutoSaveProps {
      * before (only the app's composition root gives it); a gate that cannot answer counts as "no".
      */
     isFirstRecord?: (farmId: string | null) => Promise<boolean>;
+    /** plr-d10-ai-s6 (D13) — where he had chosen before speaking: kept with a held parse (absent = he chooses when he opens it). */
+    logScope?: LogScope;
+    /** D13 — injected for tests; the real one keeps a held parse in the voice queue as an understood note (`heldVoiceNote.ts`). */
+    keepHeld?: typeof keepHeldVoiceNote;
+    /** D13 — injected for tests; the real one puts that note down once the parse is saved (it leaves आवाज नोंदी). */
+    putDownHeld?: (jobId: number) => Promise<void>;
 }
 
 /** How many of the eight parts the parse filled (the review form's `fields_used`, counted the same way). */
@@ -127,11 +140,39 @@ export { primaryLogOf };
 
 export function useVoiceAutoSave({
     handleAutoSave, logIntent, setStatus, linkClip = linkClipToLog, archiveIdOf = archiveIdForRecording, farmId = null,
-    emitClosure = emitClosureSubmitted, isFirstRecord,
+    emitClosure = emitClosureSubmitted, isFirstRecord, logScope, keepHeld = keepHeldVoiceNote, putDownHeld = putDownSavedVoiceNote,
 }: UseVoiceAutoSaveProps) {
     const [voiceResult, setVoiceResult] = useState<VoiceResultState | null>(null);
     // 'saving' while a save is in flight, 'saved' once it wrote. Absent = never handled (or wrote nothing).
     const handled = useRef(new Map<string, 'saving' | 'saved'>());
+    // D13 — a recording held for his check is kept on the phone ONCE (handed over again, the same note is used).
+    const heldByRecording = useRef(new Map<string, HeldVoiceNote>());
+
+    /**
+     * plr-d10-ai-s6 (D13) — keep a held parse on the phone (an understood note in आवाज नोंदी) and bind where it is to the
+     * draft, so "जतन करा" here saves it with the note's own once-key and puts the note down. A failed write is logged and the
+     * parse stays on the check screen with his words (it can still be saved); the hold itself never turns into a save.
+     */
+    const keepForCheck = useCallback(async (draft: AgriLogResponse, provenance: LogProvenance | undefined, recording: VoiceRecordingRef, key: string) => {
+        let held = heldByRecording.current.get(key);
+        if (!held) {
+            try {
+                held = await keepHeld({
+                    draft, provenance, recording, farmId, scope: logScope ?? null, dateKey: draftDay(draft), suggestedAction: draftSuggestion(draft),
+                });
+                heldByRecording.current.set(key, held);
+            } catch (error) {
+                logger.warn('voice: a record held for checking could not be kept on the phone', { error: String(error) });
+            }
+        }
+        if (!held) return;
+        bindDraftHeld(draft, held);
+        // Review fix M1 — these words were said again for an older held note: the new note replaces it (one note, never two).
+        const replaced = takeHeldToReplace(speakState().request?.id);
+        if (replaced !== null && replaced !== held.jobId) {
+            await putDownHeld(replaced).catch((error: unknown) => logger.warn('voice: the held note said again could not be put down', { error: String(error) }));
+        }
+    }, [keepHeld, putDownHeld, farmId, logScope]);
 
     const sink: VoiceDraftSink = useCallback(async (draft: AgriLogResponse, provenance: LogProvenance | undefined, recording: VoiceRecordingRef) => {
         if (logIntent === 'labour') return false;
@@ -162,6 +203,15 @@ export function useVoiceAutoSave({
         const forTheTask = closedOnly !== null && onlyClosedTaskWork(draft as unknown as Record<string, unknown>, allowed)
             && await taskWaitsForARecord(taskBeingDone(), farmId, draftDay(draft) ?? getDateKey()).catch(() => false);
         if (closedOnly && !forTheTask) { handled.current.delete(key); bindDraftDecline(draft, 'kindsClosed', recording, closedOnly); return false; }
+        // plr-d10-ai-s6 (D13) — the server suggested this be checked first (`manual_review`, `save_as_draft`, on done work):
+        // not saved as a finished record; kept on the phone and handed to "तपासा आणि जतन करा", saved on his "जतन करा".
+        // `review_flagged`, `auto_confirm`, no suggestion, an unknown word or a no-work day: on to the save below, as before.
+        if (holdsForCheck(draftSuggestion(draft), draft)) {
+            handled.current.delete(key);
+            await keepForCheck(draft, provenance, recording, key);
+            bindDraftDecline(draft, 'doubtful', recording);
+            return false;
+        }
         // L6b — typed to Sathi: no recording exists, so none is named, looked for or linked.
         const typed = recording.typed === true;
         // Why nothing was written, when the save says (fix round 2): only the closed-kinds refusal is answered "kinds closed".
@@ -212,7 +262,7 @@ export function useVoiceAutoSave({
         if (closedOnly && notWrittenBecause instanceof WorkKindsClosedError) bindDraftDecline(draft, 'kindsClosed', recording, closedOnly);
         else bindDraftDecline(draft, 'notWritten', recording);
         return false;
-    }, [handleAutoSave, logIntent, setStatus, linkClip, archiveIdOf, farmId, emitClosure, isFirstRecord]);
+    }, [handleAutoSave, logIntent, setStatus, linkClip, archiveIdOf, farmId, emitClosure, isFirstRecord, keepForCheck]);
 
     /**
      * Lane OF (D-58 / D-59) — "जतन करा" on the "तपासा आणि जतन करा" screen: the parse he looked at, saved through the
@@ -234,6 +284,10 @@ export function useVoiceAutoSave({
             // R1-g 1d — a first record saved here on "बरोबर" is owned by its result screen from now on: the same recording
             // handed over again (a re-entry) is never written a second time (the gate no longer holds it back).
             const heldAsFirst = recording && draftDecline(draft)?.reason === 'firstRecord' ? recordingKey(recording) : null;
+            // plr-d10-ai-s6 (D13) — a parse held for his check is also kept as a note in आवाज नोंदी: saved here with THAT note's
+            // once-key (a save of it from there, too, writes nothing again), and the note is put down below.
+            const heldNote = draftHeld(draft);
+            const onceKey = how.onceKey ?? heldNote?.onceKey;
             const saved = await handleAutoSave(chosen as AgriLogResponse, provenance, {
                 autoSavedFromVoice: true,
                 ...(typed && { typedEntry: true }),
@@ -241,7 +295,7 @@ export function useVoiceAutoSave({
                 scope: how.scope,
                 ...(how.dateKey && { dateKey: how.dateKey }),
                 ...(how.stayOnScreen && { stayOnScreen: true }),
-                ...(how.onceKey && { onceKey: how.onceKey }),
+                ...(onceKey && { onceKey }),
                 onWritten: async (logs) => {
                     const primary = primaryLogOf(logs);
                     const clipId = primary && recording && !typed ? await linkClip(recording, primary.id).catch((error: unknown) => { logger.warn('checked save: the recording could not be linked to its log', { error: String(error) }); return null; }) : null;
@@ -251,12 +305,17 @@ export function useVoiceAutoSave({
                 },
             });
             if (saved && heldAsFirst) handled.current.set(heldAsFirst, 'saved');
+            if (saved && heldNote) {
+                if (recording) { handled.current.set(recordingKey(recording), 'saved'); heldByRecording.current.delete(recordingKey(recording)); }
+                // The logs ARE written: a note that could not be put down only stays in the list (saving it there writes nothing).
+                await putDownHeld(heldNote.jobId).catch((error: unknown) => logger.warn('checked save: saved, but its held note could not be put down', { error: String(error) }));
+            }
             return saved;
         } catch (error) {
             logger.error('Checked voice save failed', error);
             return null;
         }
-    }, [handleAutoSave, linkClip, archiveIdOf]);
+    }, [handleAutoSave, linkClip, archiveIdOf, putDownHeld]);
 
     const clearVoiceResult = useCallback(() => setVoiceResult(null), []);
 

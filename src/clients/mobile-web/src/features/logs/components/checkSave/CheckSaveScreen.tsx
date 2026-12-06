@@ -84,6 +84,12 @@ export const CheckSaveScreen: React.FC<CheckSaveScreenProps> = (p) => {
                     {p.chosenLabel && p.guessLabel && <p className="m-0 mt-0.5">{w.otherPlotBody(p.chosenLabel, p.guessLabel)}</p>}
                 </div>
             )}
+            {/* plr-d10-ai-s6 (D13) — held for his check: one line says why; "जतन करा" below saves it (never a dead end). */}
+            {p.kind === 'doubtful' && (
+                <p className="m-0 flex items-center gap-1.5 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3 text-[15px] font-extrabold leading-snug text-amber-950" data-testid="check-doubtful">
+                    <HelpCircle size={18} aria-hidden="true" />{w.doubtfulLine}
+                </p>
+            )}
 
             {!unclear && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -167,7 +173,7 @@ export const CheckSaveScreen: React.FC<CheckSaveScreenProps> = (p) => {
                 </>
             )}
 
-            {unclear && p.kept && <p className="m-0 text-center text-[13.5px] font-semibold text-stone-600" data-testid="check-kept">{w.keptNote}</p>}
+            {(unclear || p.kind === 'doubtful') && p.kept && <p className="m-0 text-center text-[13.5px] font-semibold text-stone-600" data-testid="check-kept">{w.keptNote}</p>}
         </div>
     );
 };

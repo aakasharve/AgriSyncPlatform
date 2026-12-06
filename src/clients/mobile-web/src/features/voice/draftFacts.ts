@@ -21,14 +21,24 @@ import type { VoiceRecordingRef } from './useVoiceRecorder.types';
  * `firstRecord` — the farm's FIRST record on this phone is saved only on his "बरोबर".
  * Pilot lane PERM (CTO ruling Q3 A): `kindsClosed` — the recording holds ONLY kinds of work he may not record on the farm (`kinds`): no empty
  * record is written and his recording stays in आवाज नोंदी.
+ * spec: plr-d10-ai-s6 (D13) — `doubtful`: the server suggested this parse be checked before it is kept (`manual_review`,
+ * `save_as_draft`, or `review_flagged`, which has no flagged review screen of its own): held on "तपासा आणि जतन करा", kept
+ * on the phone in आवाज नोंदी meanwhile, and saved on his "जतन करा".
  */
-export type DeclineReason = 'unclear' | 'otherPlot' | 'notWritten' | 'firstRecord' | 'kindsClosed';
+export type DeclineReason = 'unclear' | 'otherPlot' | 'notWritten' | 'firstRecord' | 'kindsClosed' | 'doubtful';
+
+/** D13 — a parse held for his check, kept on the phone as an understood voice note (its queue row and that row's once-key). */
+export interface HeldVoiceNote { jobId: number; onceKey: string }
 
 interface DraftFacts {
     day?: string;
     decline?: { reason: DeclineReason; recording?: VoiceRecordingRef; kinds?: readonly string[] };
     /** Lane OF fix 2 (carried) — who must hear when this draft is saved LATER, on "तपासा आणि जतन करा". */
     afterSave?: (logIds: string[]) => void;
+    /** D13 — the server's `suggestedAction` word as sent (read only through `readVoiceSuggestedAction`). */
+    suggested?: string;
+    /** D13 — where this held parse is kept on the phone, so saving it here also puts that copy down (never two logs). */
+    held?: HeldVoiceNote;
 }
 
 const factsByDraft = new WeakMap<object, DraftFacts>();
@@ -72,4 +82,26 @@ export function bindDraftAfterSave<T extends object>(draft: T, afterSave: ((logI
 /** Who must hear that this draft was saved (once), or undefined. */
 export function draftAfterSave(draft: object | null | undefined): DraftFacts['afterSave'] {
     return draft ? factsByDraft.get(draft)?.afterSave : undefined;
+}
+
+/** D13 — the server's suggestion for this parse, as sent (a string only; anything else is no suggestion). Same draft back. */
+export function bindDraftSuggestion<T extends object>(draft: T, word: unknown): T {
+    if (typeof word === 'string') update(draft, { suggested: word });
+    return draft;
+}
+
+/** D13 — the server's suggestion word bound to this draft, unread, or undefined. */
+export function draftSuggestion(draft: object | null | undefined): string | undefined {
+    return draft ? factsByDraft.get(draft)?.suggested : undefined;
+}
+
+/** D13 — this held parse is kept on the phone as that voice note. Same draft back. */
+export function bindDraftHeld<T extends object>(draft: T, held: HeldVoiceNote): T {
+    update(draft, { held });
+    return draft;
+}
+
+/** D13 — where this held parse is kept on the phone, or undefined. */
+export function draftHeld(draft: object | null | undefined): HeldVoiceNote | undefined {
+    return draft ? factsByDraft.get(draft)?.held : undefined;
 }

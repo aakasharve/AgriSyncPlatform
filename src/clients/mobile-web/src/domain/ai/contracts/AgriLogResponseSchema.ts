@@ -311,13 +311,13 @@ const LabourEngagementTypeSchema = z.enum([                                     
     'self',
     'exchange',
 ]);
-const LabourRateBasisSchema = z.enum([                                               // B2.4
-    'per_person_day',
-    'per_vine',
-    'per_row',
-    'per_acre',
-    'lump_sum',
-]);
+// S6 (D7): the server keeps a stated basis word it does not know as 'other' (never a wage). The phone reads the same way: an
+// unknown word becomes 'other' instead of failing the whole row (and the parse) on a strict check.
+const LABOUR_RATE_BASES = ['per_person_day', 'per_vine', 'per_row', 'per_acre', 'lump_sum', 'other'] as const;      // B2.4
+const LabourRateBasisSchema = z.preprocess(
+    (word) => (typeof word === 'string' && !(LABOUR_RATE_BASES as readonly string[]).includes(word) ? 'other' : word),
+    z.enum(LABOUR_RATE_BASES),
+);
 
 const MachineryFanStateSchema = z.enum(['on', 'off', 'unknown']);                    // B2.10
 const MachineryFuelTypeSchema = z.enum(['diesel', 'petrol', 'unknown']);             // B2.10
@@ -711,7 +711,8 @@ export const SuggestedContextSchema = z.object({
  */
 export const AgriLogResponseSchema = z.object({
     summary: z.string(),
-    dayOutcome: DayOutcomeSchema,
+    // plr-d10-ai-s6 (D10): in lockstep with `AgriLogResponse.dayOutcome` — the server omits it when the model gave none.
+    dayOutcome: DayOutcomeSchema.optional(),
     cropActivities: z.array(CropActivityEventSchema),
     irrigation: z.array(IrrigationEventSchema),
     labour: z.array(LabourEventSchema),

@@ -319,6 +319,8 @@ export function LedgerRecognitionPanel({
                 // number here; a `?? 0` would give every manual-entry farmer the
                 // unsure wording about something he typed himself.
                 parseConfidence: savedLog?.meta?.provenance?.confidenceScore,
+                // plr-d10-ai-s6 (D10): a model's parse with no stated confidence is "no opinion", never "manual".
+                parsedByModel: savedLog?.meta?.provenance?.source === 'ai',
                 engagement: {
                     totalRichDays: engagement?.totalRichDays ?? 0,
                     unlockStatus: engagement?.unlockStatus ?? 'locked',

@@ -152,6 +152,8 @@ export const useAgriLogApp = ({ initialCrops, currentFarmId, currentFarmName }: 
         farmId: currentFarmId ?? null,
         // Repair R1-g 1d (founder Q-A, 27 Nov: "Save after बरोबर") — the farm's first record on this phone waits for "बरोबर".
         isFirstRecord: isFirstRecordOnPhone,
+        // plr-d10-ai-s6 (D13) — a parse held for his check is kept with the place he had chosen before speaking.
+        logScope,
     });
     const { setStatus: setVoiceStatus } = voice;
     useEffect(() => { voiceDraftSink.current = withSpeakPurpose(autoSave.sink, { setStatus: setVoiceStatus }); }, [autoSave.sink, setVoiceStatus]);

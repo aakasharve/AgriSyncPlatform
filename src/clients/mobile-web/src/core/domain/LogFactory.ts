@@ -297,14 +297,11 @@ export class LogFactory {
         const inputCostGlobal = response.inputs?.reduce((s: number, x: InputEvent) => s + (x.cost || 0), 0) || 0;
         const expenseCostGlobal = response.activityExpenses?.reduce((s: number, x: ActivityExpenseEvent) => s + (x.totalAmount || 0), 0) || 0;
 
-        // Expense Item Casting Fix
+        // spec: plr-d10-ai-s6 (doctrine P4) — an expense line keeps the quantity and unit the model gave, exactly, and gets
+        // none it did not give (`qty` and `unit` are optional on ExpenseItem: the old `|| 1` / `|| 'unit'` invented them).
         const mappedExpenses: ActivityExpenseEvent[] = (response.activityExpenses || []).map((exp: ActivityExpenseEvent) => ({
             ...exp,
-            items: (exp.items || []).map((item: ExpenseItem) => ({
-                ...item,
-                qty: item.qty || 1, // Default to 1 if missing to satisfy strict type
-                unit: item.unit || 'unit'
-            }))
+            items: (exp.items || []).map((item: ExpenseItem) => ({ ...item })),
         }));
 
         const isFarmGlobalScope =
@@ -458,7 +455,8 @@ export class LogFactory {
                     selectedPlotNames: []
                 }]
             },
-            dayOutcome: response.dayOutcome,
+            // plr-d10-ai-s6 (D10): not said = null (the log's honest "he did not say"), never a default.
+            dayOutcome: response.dayOutcome ?? null,
             weatherStamp: weatherStamps ? weatherStamps[FARM_GLOBAL_ID] : undefined,
             cropActivities: response.cropActivities || [],
             irrigation: (response.irrigation || []).filter(isCompletedIrrigationEvent),

@@ -37,7 +37,7 @@ import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { requestSpeak, type SpeakPlace, type SpeakReturn } from '../../../core/speak/speakStore';
 import type { UnreviewedAiResult } from '../../../infrastructure/sync/PendingAiResultsReader';
 import {
-    isTypedNote, putDownSavedVoiceNote, removeWaitingVoiceNote, retryWaitingVoiceNote, waitingCounts, type WaitingVoiceNote,
+    isTypedNote, onceKeyOfVoiceNote, putDownSavedVoiceNote, removeWaitingVoiceNote, retryWaitingVoiceNote, waitingCounts, type WaitingVoiceNote,
 } from '../../../infrastructure/sync/waitingVoiceNotes';
 import { logger } from '../../../infrastructure/observability/Logger';
 import { PHONE_COLUMN } from '../../logs/components/phoneColumn';
@@ -166,7 +166,7 @@ const NoteCheck: React.FC<{ note: WaitingVoiceNote; deps: VoiceNoteCheckDeps; la
         setFailed(null);
         setAlreadyAt(null);
         // The job's own key: a second try makes the same log ids, finds them written, and writes nothing again (M1).
-        const onceKey = `pending-ai-job:${job.id}:${job.createdAt}`;
+        const onceKey = onceKeyOfVoiceNote(job);
         void deps.save(draft.draft, draft.provenance, { scope: chosen, dateKey: day, recording: draft.recording, stayOnScreen: true, onceKey })
             .then(async written => {
                 if (!written) { setSaving(false); setFailed('save'); return; }

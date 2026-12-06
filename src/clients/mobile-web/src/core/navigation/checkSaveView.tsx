@@ -19,7 +19,10 @@ import type { LogScope } from '../../types';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import { getDateKey } from '../domain/services/DateKeyService';
 import { draftProvenance } from '../../features/voice/draftProvenance';
-import { bindDraftAfterSave, draftAfterSave, draftDay, draftDecline } from '../../features/voice/draftFacts';
+import { bindDraftAfterSave, draftAfterSave, draftDay, draftDecline, draftHeld } from '../../features/voice/draftFacts';
+import { replaceHeldOnNextWords, takeHeldToReplace } from '../../features/voice/heldNoteReplace';
+import { putDownSavedVoiceNote } from '../../infrastructure/sync/waitingVoiceNotes';
+import { logger } from '../../infrastructure/observability/Logger';
 import { TypedSheet } from '../../features/voice/components/recorder/TypedEntry';
 import CheckSaveScreen from '../../features/logs/components/checkSave/CheckSaveScreen';
 import { checkSaveWords } from '../../features/logs/components/checkSave/checkSaveWords';
@@ -65,13 +68,24 @@ export const CheckSaveHost: React.FC<{ ctx: AppRouterContext }> = ({ ctx }) => {
         ctx.setMode('voice');
         // Fix 2 (carried): whoever waited for THIS draft to be saved waits for the words said again instead.
         const afterSave = draftAfterSave(draft);
+        // plr-d10-ai-s6 (review fix M1) — a HELD parse said again: the new words replace its note in आवाज नोंदी (saved: put down
+        // here; held again: put down by the auto-save on keeping the new one; anything else: the old note stays).
+        const held = draftHeld(draft);
         window.setTimeout(() => {
-            requestSpeak({
+            const request = requestSpeak({
                 purpose: 'addToDay',
                 context: { place: 'current', ...(pastDay && { date: pastDay }), ...(text && { typed: text }) },
                 returnTo: { route: 'main', mainView: 'log' },
-                ...(afterSave && { onLanded: landing => { if (landing.kind === 'saved') afterSave(landing.logIds); } }),
+                ...((afterSave || held) && {
+                    onLanded: landing => {
+                        if (held) takeHeldToReplace(undefined); // whatever happened, the replacement is settled now
+                        if (landing.kind !== 'saved') return;
+                        afterSave?.(landing.logIds);
+                        if (held) void putDownSavedVoiceNote(held.jobId).catch((error: unknown) => logger.warn('check: the held note said again could not be put down', { error: String(error) }));
+                    },
+                }),
             });
+            if (held) replaceHeldOnNextWords(held.jobId, request.id);
         }, 0);
     };
 
@@ -111,7 +125,8 @@ export const CheckSaveHost: React.FC<{ ctx: AppRouterContext }> = ({ ctx }) => {
                 dayNote={pastDay ? w.dayNote(dayFull(pastDay, language)) : undefined}
                 saving={saving}
                 saveFailed={failed}
-                kept={!typed}
+                // plr-d10-ai-s6 (D13): a held parse is "kept" only when it really is in आवाज नोंदी (typed words too).
+                kept={kind === 'doubtful' ? !!draftHeld(draft) : !typed}
                 closedKinds={decline?.kinds}
                 onSayAgain={() => speakAgain()}
                 onType={() => setOpen('type')}

@@ -37,13 +37,14 @@ export const FARM_GLOBAL_ID = 'FARM_GLOBAL';
 export function projectLogForScoring(log: DailyLog): AgriLogResponse {
     return {
         summary: '',
-        // task-0b — `DailyLog.dayOutcome` is now `DayOutcome | null` (a pulled
-        // log with no declaration genuinely holds `null`; see log.types.ts).
-        // `AgriLogResponse.dayOutcome` predates that and stays required, so
-        // this adapter boundary falls back exactly as EVERY pulled log used to
-        // read before task-0b — behaviour-preserving for scoreVlog, which this
-        // task does not touch.
-        dayOutcome: log.dayOutcome ?? 'WORK_RECORDED',
+        // task-0b — `DailyLog.dayOutcome` is `DayOutcome | null` (a pulled log
+        // with no declaration genuinely holds `null`; see log.types.ts).
+        // spec: plr-d10-ai-s6 (D10, doctrine P4) — `AgriLogResponse.dayOutcome`
+        // is optional now, so "not said" stays not said: scoreVlog scores a
+        // log with work as before, and a log with NO work and no stated
+        // outcome is UNKNOWN (it used to be scored as a worked day by the
+        // invented WORK_RECORDED). Never a default here.
+        dayOutcome: log.dayOutcome ?? undefined,
         cropActivities: log.cropActivities,
         irrigation: log.irrigation,
         labour: log.labour,

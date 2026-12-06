@@ -63,7 +63,12 @@ export type UnclearSegmentDraft = Partial<UnclearSegment>;
 
 export interface AgriLogResponse {
     summary: string;
-    dayOutcome: DayOutcome;
+    /**
+     * spec: plr-d10-ai-s6 (D10, doctrine P4) — what the model said about the day, ONLY when it said it. The server no longer
+     * invents one, so absent is a real answer ("not said"): scoring reads it as UNKNOWN-capable (no work = UNKNOWN), a saved
+     * log carries `null`, and no reader may default it to WORK_RECORDED or to a disturbance.
+     */
+    dayOutcome?: DayOutcome;
     cropActivities: CropActivityEvent[];
     irrigation: IrrigationEvent[];
     labour: LabourEvent[];
