@@ -40,6 +40,13 @@ export interface DexieTestInstance {
     collectedAtUtc?: string;
     reportedByUserId?: string;
     reportedAtUtc?: string;
+    /**
+     * spec: plr-d10 (test app register G21; founder D-20) - "sample sent": who recorded it and when, as the SERVER
+     * stamped them (`TestInstanceDto.SentByUserId` / `SentAtUtc`). Absent until a sent step is recorded (and for a
+     * server before G21). Not indexed: no Dexie version change.
+     */
+    sentByUserId?: string;
+    sentAtUtc?: string;
     waivedReason?: string;
     attachmentIds: string[];
     results: DexieTestResult[];

@@ -177,6 +177,9 @@ export const ProductRow: React.FC<ProductRowProps> = ({ item, logId, kit, onOpen
     const name = productName(item, language) || (item.matchName ?? '');
     const amount = nameIsPhrase(item, language) ? '' : amountText(item.amount, language, true);
     const ingredient = ingredientLine(identity, language);
+    // register G15: the farm asks for the packet photo every time - the row says so while it has none (a tap opens the card with the camera).
+    const asksPhoto = !!kit.asksPacketPhoto?.(logId) && isAnswerable(item)
+        && answers.speaker?.verdict !== 'photo' && answers.check?.verdict !== 'photo';
     return (
         <button type="button" onClick={() => onOpen(item, logId)} data-testid={`vr-prow-${item.id}`} data-type={key}
             className={`flex min-h-[64px] w-full items-center gap-3 rounded-2xl border-l-[6px] ${style.edge} ${style.soft} px-3 py-2 text-left ${key === 'unknown' ? 'border-2 border-dashed border-stone-300' : ''}`}>
@@ -191,6 +194,11 @@ export const ProductRow: React.FC<ProductRowProps> = ({ item, logId, kit, onOpen
                     <span className={`mt-0.5 flex items-center gap-1 text-[14px] font-extrabold ${status.tone}`} data-testid="vr-prow-status"
                         data-status={rawStatus.kind} data-verdict={'verdict' in rawStatus ? rawStatus.verdict : undefined}>
                         <Icon size={16} aria-hidden="true" />{status.text}
+                    </span>
+                )}
+                {asksPhoto && (
+                    <span className="mt-0.5 flex items-center gap-1 text-[14px] font-extrabold text-emerald-800" data-testid="vr-prow-ask-photo">
+                        <Camera size={16} aria-hidden="true" />{copy.takePhoto}
                     </span>
                 )}
             </span>

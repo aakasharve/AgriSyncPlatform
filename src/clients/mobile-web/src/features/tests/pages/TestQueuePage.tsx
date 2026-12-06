@@ -35,6 +35,7 @@ import { useFarmContext } from '../../../core/session/FarmContext';
 import { settleWithin } from '../data/phoneWait';
 import TestInstanceCard from '../components/TestInstanceCard';
 import MarkCollectedSheet from '../components/MarkCollectedSheet';
+import MarkSampleSentSheet from '../components/MarkSampleSentSheet';
 import RecordResultSheet from '../components/RecordResultSheet';
 import { getTestQueue } from '../data/testsClient';
 import type { AppRoute } from '../../../domain/types/farm.types';
@@ -103,7 +104,8 @@ const TestQueuePage: React.FC<TestQueuePageProps> = ({ onNavigate, onBack, onTel
 
     const [activeAction, setActiveAction] = useState<{
         instance: DexieTestInstance;
-        kind: 'collect' | 'record';
+        // 'send' = "नमुना पाठवला" (register G21): opened only from the card's own button, never from ?action=.
+        kind: 'collect' | 'record' | 'send';
     } | null>(null);
 
     const hydrateFromDexie = useCallback(async () => {
@@ -245,6 +247,20 @@ const TestQueuePage: React.FC<TestQueuePageProps> = ({ onNavigate, onBack, onTel
         await refreshFromServer();
     };
 
+    // Keep the server's answer at once, so the card moves even if the refresh after it cannot reach the server — but never
+    // hold the sheet shut on a hung phone database (review N1): 2 s, then move on. `what` names the step in the log.
+    const keepServerAnswer = async (updated: DexieTestInstance, what: 'collected' | 'sent') => {
+        const kept = await settleWithin(
+            getDatabase().testInstances.put(updated).then(() => true, (error: unknown) => {
+                console.error(`[tests] ${what} on the server, but this phone could not keep the answer`, { testInstanceId: updated.id, error });
+                return false;
+            }),
+            false,
+        );
+        if (!kept) console.warn(`[tests] the phone copy of a ${what} test was not confirmed in time`, { testInstanceId: updated.id });
+        await afterSave();
+    };
+
     // Closing a sheet without saving also re-asks the server, in the background. A sheet that was refused
     // because the test had already moved on tells the farmer "हे बंद करा — यादी ताजी होईल": this is what
     // makes that true.
@@ -272,6 +288,7 @@ const TestQueuePage: React.FC<TestQueuePageProps> = ({ onNavigate, onBack, onTel
                 protocol={protocols[instance.testProtocolId]}
                 plotName={plotNames[instance.plotId]}
                 onAction={openSheetForInstance}
+                onSend={instance => setActiveAction({ instance, kind: 'send' })}
             />
         ));
         // Results fold away under "सर्व" (they were a collapsed band); picking "निकाल आला" shows them open.
@@ -369,19 +386,14 @@ const TestQueuePage: React.FC<TestQueuePageProps> = ({ onNavigate, onBack, onTel
                 <MarkCollectedSheet
                     instance={activeAction.instance}
                     onClose={closeSheet}
-                    onSuccess={async (updated) => {
-                        // Keep the server's answer at once, so the card moves even if the refresh below cannot reach it —
-                        // but never hold the sheet shut on a hung phone database (review N1): 2 s, then move on.
-                        const kept = await settleWithin(
-                            getDatabase().testInstances.put(updated).then(() => true, (error: unknown) => {
-                                console.error('[tests] collected on the server, but this phone could not keep the answer', { testInstanceId: updated.id, error });
-                                return false;
-                            }),
-                            false,
-                        );
-                        if (!kept) console.warn('[tests] the phone copy of a collected test was not confirmed in time', { testInstanceId: updated.id });
-                        await afterSave();
-                    }}
+                    onSuccess={updated => keepServerAnswer(updated, 'collected')}
+                />
+            )}
+            {activeAction?.kind === 'send' && (
+                <MarkSampleSentSheet
+                    instance={activeAction.instance}
+                    onClose={closeSheet}
+                    onSuccess={updated => keepServerAnswer(updated, 'sent')}
                 />
             )}
             {activeAction?.kind === 'record' && (

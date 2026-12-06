@@ -36,8 +36,8 @@ import { getDateKey } from '../../../core/domain/services/DateKeyService';
 import { BigButton, Chip, GlassCard, IconDot, PageBar, SANS, SectionHead } from '../../../shared/components/ui/placeUi';
 import { StateChip } from '../components/TestInstanceCard';
 import {
-    STATE_VIEW, VERDICT_VIEW, addDaysToKey, failureWords, formatDayKey, kindLine, offsetWords, plotNamesFrom, rangeVerdict,
-    stateOf, testName, whenLine, whereLine,
+    SAMPLE_SENT_WORDS, STATE_VIEW, VERDICT_VIEW, addDaysToKey, failureWords, formatDayKey, kindLine, offsetWords, plotNamesFrom,
+    rangeVerdict, sentLine, stateOf, testName, whenLine, whereLine,
 } from '../components/testView';
 
 /**
@@ -164,6 +164,8 @@ const TestDetailPage: React.FC<TestDetailPageProps> = ({ testInstanceId, onBack,
     const kind = kindLine(instance, name);
     const where = whereLine(instance, plotName);
     const when = whenLine(instance, todayKey);
+    // register G21: "नमुना पाठवला · ‹day›" and the waiting line, only when the server has recorded the step on a collected test.
+    const sent = sentLine(instance, todayKey);
 
     return shell(
         <div className="space-y-3">
@@ -175,6 +177,12 @@ const TestDetailPage: React.FC<TestDetailPageProps> = ({ testInstanceId, onBack,
                         {kind && <p className="m-0 text-[12.5px] font-bold text-stone-500">{kind}</p>}
                         {where && <p className="m-0 text-[13.5px] font-semibold text-stone-600">{where}</p>}
                         {when && <p className="m-0 text-[13.5px] font-semibold text-stone-600">{when}</p>}
+                        {sent && (
+                            <>
+                                <p className="m-0 text-[13.5px] font-bold text-blue-800" data-testid="test-detail-sent">{sent}</p>
+                                <p className="m-0 text-[13.5px] font-semibold text-stone-600" data-testid="test-detail-sent-state">{SAMPLE_SENT_WORDS.mr.waiting}</p>
+                            </>
+                        )}
                     </div>
                     <StateChip state={state} />
                 </div>
