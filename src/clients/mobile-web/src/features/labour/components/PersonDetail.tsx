@@ -17,6 +17,8 @@ import { Star, ShieldCheck, Clock } from 'lucide-react';
 import type { LabourData, LabourPerson } from '../labourMock';
 import { inr } from '../labourMock';
 import { Avatar, BalanceCard, GroupLabel, NameOnlyBadge, HelpNote } from './LabourUiKit';
+import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { personInitialIn, personNameIn } from '../labourNames';
 
 interface Props {
     data: LabourData;
@@ -52,6 +54,7 @@ const SHOW_TRUST_SCORE = false;
 
 /** Preserved unchanged behind `SHOW_TRUST_GRADUATION` — see the flag's doc comment. */
 const TrustGraduationSection: React.FC<{ w: LabourPerson; onToast: (m: string) => void }> = ({ w, onToast }) => {
+    const language = useOptionalLanguage()?.language;
     const [granted, setGranted] = useState(w.access === 'trusted');
     const eligible = (w.daysActive ?? 0) >= 25 && !!w.cleanRecord;
 
@@ -72,7 +75,7 @@ const TrustGraduationSection: React.FC<{ w: LabourPerson; onToast: (m: string) =
             ) : eligible ? (
                 <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-3.5 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md">
                     <div className="text-[10.5px] font-extrabold uppercase tracking-wide text-emerald-700">शिफारस · recommendation</div>
-                    <div className="mt-1 text-[15px] font-bold text-slate-800">{w.name} सांगेल त्यावर विश्वास ठेवायचा?</div>
+                    <div className="mt-1 text-[15px] font-bold text-slate-800">{personNameIn(w, language)} सांगेल त्यावर विश्वास ठेवायचा?</div>
                     <div className="mt-1 text-[12px] leading-snug text-slate-500">{w.daysActive} दिवस · वाद नाही. विश्वास दिल्यावर याच्या नोंदी <b>आपोआप मंजूर</b> होतील — रोज तपासायची गरज नाही. निर्णय तुमचा.</div>
                     <button type="button" onClick={() => { setGranted(true); onToast('विश्वास दिला ✓ — नोंदी आपोआप मंजूर'); }} className="mt-3 flex w-full items-center justify-center gap-2 rounded-[14px] bg-emerald-600 py-3 text-[13px] font-extrabold text-white transition-transform active:scale-[0.98]">
                         <ShieldCheck size={16} /> विश्वास द्या
@@ -99,14 +102,15 @@ const TrustGraduationSection: React.FC<{ w: LabourPerson; onToast: (m: string) =
 };
 
 const PersonDetail: React.FC<Props> = ({ data, personId, onAdvance, onSettle, onToast }) => {
+    const language = useOptionalLanguage()?.language; // register G27 - in Marathi, the Marathi name he saved
     const w = data.people[personId];
 
     return (
         <div className="flex flex-col gap-2.5 px-4 pb-24 pt-2">
             <div className="flex items-center gap-3.5 rounded-[26px] border border-slate-100 bg-gradient-to-br from-white to-slate-50 p-4 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md">
-                <Avatar tone={w.tone} initial={w.initial} size="lg" />
+                <Avatar tone={w.tone} initial={personInitialIn(w, language)} size="lg" />
                 <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-[19px] font-black leading-tight text-slate-800">{w.name} {!w.verified && <NameOnlyBadge />}</div>
+                    <div className="flex items-center gap-2 text-[19px] font-black leading-tight text-slate-800">{personNameIn(w, language)} {!w.verified && <NameOnlyBadge />}</div>
                     {/*
                       * TASK 22 (spec: 2026-08-28-labour-v2-release-1) —
                       * this used to read `{daysActive} दिवस काम`

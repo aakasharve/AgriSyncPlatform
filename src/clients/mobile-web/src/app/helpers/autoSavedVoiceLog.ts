@@ -8,6 +8,7 @@
  * Two pure rules the voice auto-save leans on, kept out of the hooks so they can be read and tested alone.
  */
 import { LogVerificationStatus, type AgriLogResponse, type DailyLog } from '../../types';
+import { asTypedNotes } from '../../core/domain/helpers/typedNotes';
 import { onDay } from './onDay';
 
 /**
@@ -34,11 +35,12 @@ export function isAutoSavableVoiceDraft(draft: AgriLogResponse): boolean {
  *
  * Lane L6b — `typed`: he typed it to Sathi in the "लिहून सांगा" sheet. Same capture rule (unconfirmed), and the
  * phone's copy is also marked `typedEntry`, so it says "लिहिलेलं" wherever it appears: there is no recording.
+ * Its notes carry the typed source too (register G65 B4), never 'voice'.
  * (An options object: `logs.map(markAutoSavedFromVoice)` no longer type-checks, so an array index can never be a claim.)
  */
 export function markAutoSavedFromVoice(log: DailyLog, how: { typed?: boolean } = {}): DailyLog {
     return {
-        ...log,
+        ...(how.typed === true ? asTypedNotes(log) : log),
         autoSavedFromVoice: true,
         ...(how.typed === true && { typedEntry: true }),
         verification: { status: LogVerificationStatus.DRAFT, required: true },

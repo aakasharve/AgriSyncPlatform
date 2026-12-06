@@ -30,6 +30,7 @@ import React from 'react';
 import { Check, BookText, Clock, Users } from 'lucide-react';
 import type { LabourData, LedgerCell, LedgerRow } from '../labour.types';
 import { Avatar, EmptyState } from './LabourUiKit';
+import { isNameless, plainNameIn } from '../labourNames';
 import { isReadableWeekRange } from '../weekLabel';
 import { windowRangeOf } from '../vahiPeriod';
 import { formatLedgerDayHead } from '../marathiDate';
@@ -154,7 +155,7 @@ const HajeriLedger: React.FC<{
                        nothing trails the day cells) — keep it on every
                        person AND crew row container. */
                     <div key={r.personId} data-testid="ledger-row" className="flex items-center gap-2 py-1.5">
-                        <span className="flex w-[82px] flex-none items-center gap-2 text-[12.5px] font-extrabold text-slate-700"><Avatar tone={r.tone} initial={r.initial} size="sm" />{r.name}</span>
+                        <span className="flex w-[82px] flex-none items-center gap-2 text-[12.5px] font-extrabold text-slate-700"><Avatar tone={r.tone} initial={isNameless(r.name) ? '?' : r.initial} size="sm" />{plainNameIn(r.name, 'mr')}</span>
                         <span className="flex flex-1 gap-1.5">
                             {r.cells.map((c, i) => (
                                 <button

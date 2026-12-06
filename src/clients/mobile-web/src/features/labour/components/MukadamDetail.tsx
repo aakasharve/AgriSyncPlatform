@@ -15,6 +15,8 @@
 import React from 'react';
 import type { LabourData } from '../labourMock';
 import { Avatar, BalanceCard, GroupLabel, MukadamBadge, TaskBadge, TempBadge, PersonRow } from './LabourUiKit';
+import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { personInitialIn, personIsNameless, personNameIn, unknownPersonIn } from '../labourNames';
 
 const SHOW_MONEY_ACTIONS = false;
 
@@ -28,16 +30,21 @@ interface Props {
 }
 
 const MukadamDetail: React.FC<Props> = ({ data, personId, onOpenPerson, onOpenMukadam, onAdvance, onSettle }) => {
+    const language = useOptionalLanguage()?.language; // register G27 - in Marathi, the Marathi name he saved
     const m = data.people[personId];
     const sub = m.role === 'submukadam';
-    const appointedBy = m.appointedById ? data.people[m.appointedById]?.name : 'तुम्ही';
+    const appointer = m.appointedById ? data.people[m.appointedById] : undefined;
+    // A person the server could not name (or one this phone does not hold) is "an unknown person", never a blank or "undefined".
+    const appointedBy = !m.appointedById ? 'तुम्ही'
+        : appointer && !personIsNameless(appointer, language) ? personNameIn(appointer, language)
+            : unknownPersonIn(language); // the app's one word for a person nobody named (अज्ञात / Unknown), as the rest of the screen
     const members = m.memberIds ?? [];
     return (
         <div className="flex flex-col gap-2.5 px-4 pb-24 pt-2">
             <div className={`flex items-center gap-3.5 rounded-[26px] border p-4 ${sub ? 'border-blue-100 bg-gradient-to-br from-blue-50 to-white' : 'border-violet-100 bg-gradient-to-br from-violet-50 to-white'}`}>
-                <Avatar tone={m.tone} initial={m.initial} size="lg" />
+                <Avatar tone={m.tone} initial={personInitialIn(m, language)} size="lg" />
                 <div className="min-w-0">
-                    <div className="text-[19px] font-black leading-tight text-slate-800">{m.name}</div>
+                    <div className="text-[19px] font-black leading-tight text-slate-800">{personNameIn(m, language)}</div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <MukadamBadge sub={sub} />
                         {m.taskScope && <TaskBadge task={m.taskScope} />}

@@ -55,6 +55,21 @@ const FIXTURE: LabourData = {
     },
 } as LabourData;
 
+describe('HajeriLedger - a person nobody named (register G65, B3, fix round 2)', () => {
+    it('a blank or stand-in name reads as अज्ञात with "?", never a blank or "Worker 1a2b3c4d"; a real name and its initial stay', () => {
+        const rows = [
+            { ...FIXTURE.ledger.rows[0], personId: 'u1', fieldOperatorId: 'u1', name: '', initial: '' },
+            { ...FIXTURE.ledger.rows[0], personId: 'u2', fieldOperatorId: 'u2', name: 'Worker 1a2b3c4d', initial: 'W' },
+            FIXTURE.ledger.rows[1],
+        ];
+        const { container } = render(<HajeriLedger data={{ ...FIXTURE, ledger: { ...FIXTURE.ledger, rows } }} onToast={vi.fn()} />);
+
+        const labels = [...container.querySelectorAll('[data-testid="ledger-row"]')].map(row => row.firstElementChild!.textContent);
+        expect(labels).toEqual(['?अज्ञात', '?अज्ञात', 'शशंकर']);
+        expect(container.textContent).not.toMatch(/Worker/);
+    });
+});
+
 describe('HajeriLedger — the clean register (D4, 2026-09-02)', () => {
     it('renders no ₹ anywhere', () => {
         const { container } = render(<HajeriLedger data={FIXTURE} onToast={vi.fn()} />);

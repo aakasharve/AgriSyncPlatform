@@ -43,6 +43,7 @@ import type {
     DashboardData,
     LedgerRow,
     LedgerCell,
+    ReviewDecision,
     ReviewItem,
     ReviewProduct,
     ReviewProductAnswer,
@@ -57,6 +58,8 @@ import type {
 export interface LabourPersonDto {
     id: string;
     name: string;
+    /** register G27 - the Marathi name the person saved himself (additive; null when none is held). */
+    nameMr?: string | null;
     initial: string;
     tone: string;
     role: string;
@@ -191,6 +194,21 @@ export interface LabourReviewItemDto {
     products?: ReviewProductWireDto[] | null;
     /** lane IT5 - how many of `products` no checker has checked yet. */
     uncheckedProductCount?: number | null;
+    /** register G27 - the recorder's saved Marathi name (additive). */
+    whoMr?: string | null;
+    /** register G27 - the acts of people on this record, oldest first; null when there are none (additive). */
+    decisions?: ReviewDecisionWireDto[] | null;
+}
+
+export interface ReviewDecisionWireDto {
+    status?: string | null;
+    byUserId?: string | null;
+    byRecorder?: boolean | null;
+    atUtc?: string | null;
+    byName?: string | null;
+    byNameMr?: string | null;
+    logVersion?: number | null;
+    reviewBasis?: string | null;
 }
 
 export interface ReviewProductAnswerWireDto {
@@ -266,6 +284,7 @@ export const labourDataPath = (farmId: string): string =>
 const mapPerson = (p: LabourPersonDto): LabourPerson => ({
     id: p.id,
     name: p.name,
+    ...(p.nameMr?.trim() && { nameMr: p.nameMr.trim() }),
     initial: p.initial,
     tone: p.tone as LabourPerson['tone'],
     role: p.role as LabourPerson['role'],
@@ -391,6 +410,31 @@ const mapProducts = (rows: ReviewProductWireDto[] | null | undefined): ReviewPro
     return out;
 };
 
+const DECIDED: ReadonlySet<string> = new Set(['Confirmed', 'Verified', 'Disputed']);
+
+/**
+ * register G27 - the acts of people on a record, or nothing. It fails closed: an act without a readable kind, person, time or
+ * `byRecorder` answer hides the whole list - dropping one would make an earlier act look like the latest, and without
+ * `byRecorder` the recorder's own mark could read as another person's approval.
+ */
+const mapDecisions = (rows: ReviewDecisionWireDto[] | null | undefined): ReviewDecision[] | undefined => {
+    if (!Array.isArray(rows) || rows.length === 0) return undefined;
+    const out: ReviewDecision[] = [];
+    for (const d of rows) {
+        if (!d || !DECIDED.has(d.status ?? '') || !d.byUserId || typeof d.byRecorder !== 'boolean' || !d.atUtc || Number.isNaN(Date.parse(d.atUtc))) return undefined;
+        out.push({
+            status: d.status as ReviewDecision['status'],
+            byUserId: d.byUserId,
+            byRecorder: d.byRecorder,
+            atUtc: d.atUtc,
+            ...(d.byName?.trim() && { byName: d.byName.trim() }),
+            ...(d.byNameMr?.trim() && { byNameMr: d.byNameMr.trim() }),
+            ...(typeof d.logVersion === 'number' && d.logVersion >= 1 && { logVersion: d.logVersion }),
+        });
+    }
+    return out;
+};
+
 export const mapReview = (r: LabourReviewItemDto): ReviewItem => ({
     id: r.id,
     who: r.who,
@@ -416,6 +460,8 @@ export const mapReview = (r: LabourReviewItemDto): ReviewItem => ({
     // lane IT5 - only a list the server sent is shown; a null (the reader may not hear the words) or an older server stays absent.
     ...(Array.isArray(r.products) && { products: mapProducts(r.products) }),
     ...(Array.isArray(r.products) && typeof r.uncheckedProductCount === 'number' && r.uncheckedProductCount >= 0 && { uncheckedProductCount: r.uncheckedProductCount }),
+    ...(r.whoMr?.trim() && { whoMr: r.whoMr.trim() }),
+    ...(mapDecisions(r.decisions) && { decisions: mapDecisions(r.decisions) }),
 });
 
 /**

@@ -625,6 +625,8 @@ export interface DailyLog extends DailyLogServerState {
     autoSavedFromVoice?: boolean;
     /** PLR-D10 I27 — the server (archive) id of the recording this log was saved from; rides the create, a pull keeps it. */
     voiceClipId?: string;
+    /** register S9 / G65 — the planned task this record was saved as the done-record of. Written by the one save, rides the create beside its content. A pointer, never permission. */
+    completesPlannedTaskId?: string;
     /** PLR-D10 L6b — he TYPED it to Sathi: no recording behind it ("लिहिलेलं"). Phone-only, never on the wire; a pull keeps it. */
     typedEntry?: boolean;
     /**

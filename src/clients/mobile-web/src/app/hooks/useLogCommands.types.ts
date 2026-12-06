@@ -85,6 +85,11 @@ export interface AutoSaveOptions {
      */
     onWritten?: (logs: DailyLog[]) => Promise<void>;
     /**
+     * Runs when the save wrote NOTHING because something was thrown, with what was thrown, so the caller can tell the
+     * closed-kinds refusal (`WorkKindsClosedError`) from any other failure. Not called for a save that wrote.
+     */
+    onNotWritten?: (error: unknown) => void;
+    /**
      * Lane OF (D-58 / D-59) — the place he chose on the "तपासा आणि जतन करा" screen (the canonical crop → plot steps):
      * saved there, never on a plot Sathi only suggested. Absent = the log tab's own plots, as before.
      */

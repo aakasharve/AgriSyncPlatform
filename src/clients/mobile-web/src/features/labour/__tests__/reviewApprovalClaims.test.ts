@@ -102,28 +102,57 @@ describe('T4 — the approval screen claims only what a local enqueue can eviden
         // `पाठवलं ✓` is produced ONLY by `deriveSyncHonestyState` returning
         // ON_SERVER, which requires `acknowledgedCount > 0`. This path has no
         // acknowledgement of any kind, so the phrase must not appear here — and
-        // what IS true, that the mutation is on the phone, is said instead.
+        // what IS true, that the decision is kept on the phone and not sent, is said instead.
         expect(everyToast()).not.toContain(SERVER_HAS_IT);
-        expect(everyToast()).toContain(ON_THE_PHONE);
+        expect(everyToast()).toBe('मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही');
     });
 
-    it('one action reads the same on the overlay, the undo bar and the toast', async () => {
+    // register G71 (A3) - before the send, the card and the undo bar say what is being done; only the toast, after it,
+    // says it is done.
+    it('before the send nothing reads as done: the overlay and the undo bar say approving; after it the toast says approved only if the server took it (G71 fix round 1)', async () => {
         mount([makeItem('s3', 'Confirmed')]);
 
         fireEvent.click(screen.getByTestId('review-approve-s3'));
 
         // Surface 1 — the confirm overlay, during the animation.
-        expect(screen.getByText('मंजूर केलं')).toBeInTheDocument();
+        expect(screen.getByText('मंजूर करत आहे…')).toBeInTheDocument();
+        expect(screen.queryByText('मंजूर केलं')).toBeNull();
 
         await act(async () => { await vi.advanceTimersByTimeAsync(PAST_ANIM_MS); });
 
-        // Surface 2 — the undo bar, during the window.
-        expect(screen.getByTestId('review-undo-bar')).toHaveTextContent('मंजूर केलं');
+        // Surface 2 — the undo bar, during the window: nothing is even queued yet.
+        expect(mockEnqueue).not.toHaveBeenCalled();
+        expect(screen.getByTestId('review-undo-bar')).toHaveTextContent('मंजूर करत आहे…');
+        expect(screen.getByTestId('review-undo-bar')).not.toHaveTextContent('मंजूर केलं');
 
         await act(async () => { await vi.advanceTimersByTimeAsync(PAST_UNDO_WINDOW_MS); });
 
-        // Surface 3 — the toast, after the send. One action, one tense.
-        expect(everyToast()).toContain('मंजूर केलं');
+        // Surface 3 — the toast, after the send: the server has taken nothing here (no queue row is applied), so it is not "approved".
+        expect(everyToast()).not.toContain('मंजूर केलं');
+        expect(everyToast()).toContain('अजून पाठवलेली नाही');
+    });
+
+    it('a शंका and a bulk मंजूर read as being done in the undo window too', async () => {
+        const eligible = (id: string): ReviewItem => ({
+            ...makeItem(id, 'Confirmed'), detail: '2026-10-30', version: 1, plot: 'प्लॉट A', plotScope: 'Plot', points: { task: 'फवारणी' },
+        });
+        mount([makeItem('s10', 'Confirmed'), eligible('s11'), eligible('s12')]);
+
+        fireEvent.click(screen.getByTestId('review-query-s10'));
+        fireEvent.change(screen.getByTestId('review-reason-s10'), { target: { value: 'मजूर कमी होते' } });
+        fireEvent.click(screen.getByTestId('review-reason-send-s10'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(PAST_ANIM_MS); });
+        expect(screen.getByTestId('review-undo-bar')).toHaveTextContent('शंका नोंदवत आहे…');
+        expect(screen.getByTestId('review-undo-bar')).not.toHaveTextContent('शंका नोंदवली');
+        await act(async () => { await vi.advanceTimersByTimeAsync(PAST_UNDO_WINDOW_MS); });
+
+        fireEvent.click(screen.getByTestId('review-select-s11'));
+        fireEvent.click(screen.getByTestId('review-select-s12'));
+        fireEvent.click(screen.getByTestId('review-approve-selected'));
+        fireEvent.click(screen.getByTestId('review-bulk-yes'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(PAST_ANIM_MS); });
+        expect(screen.getByTestId('review-undo-bar')).toHaveTextContent('२ नोंदी मंजूर करत आहे…');
+        expect(screen.getByTestId('review-undo-bar')).not.toHaveTextContent('मंजूर केल्या');
     });
 
     it('शंका is reported in the tense it is actually in, not as an instruction', async () => {
@@ -134,7 +163,8 @@ describe('T4 — the approval screen claims only what a local enqueue can eviden
         fireEvent.change(screen.getByTestId('review-reason-s4'), { target: { value: 'मजूर कमी होते' } });
         await runToCompletion('review-reason-send-s4');
 
-        expect(everyToast()).toContain('शंका नोंदवली');
+        // Nothing here was taken by the server: it is kept on the phone, and says so in the past tense (G71 fix round 1).
+        expect(everyToast()).toBe('शंका फोनवर ठेवली — अजून पाठवलेली नाही');
         // The imperative `शंका नोंदवा` ("raise a doubt") used as a confirmation.
         // It told the farmer to do the thing they had just done, while the
         // overlay beside it used the past tense for the same tap.
@@ -155,7 +185,8 @@ describe('T4 — the approval screen claims only what a local enqueue can eviden
 
         expect(everyToast()).not.toContain('निश्चित');
         expect(everyToast()).not.toContain(SERVER_HAS_IT);
-        expect(everyToast()).toContain('नोंदी मंजूर केल्या');
+        expect(everyToast()).toBe('निवडलेल्या नोंदींची मंजुरी फोनवर ठेवली — अजून पाठवलेली नाही');
+        expect(everyToast()).not.toContain('मंजूर केल्या');
     });
 
     it('the toast is not the overlay repeated — the farmer can tell the window has closed', async () => {
@@ -168,6 +199,7 @@ describe('T4 — the approval screen claims only what a local enqueue can eviden
 
         expect(onToast).toHaveBeenCalled();
         expect(String(onToast.mock.calls.at(-1)?.[0])).not.toBe('मंजूर केलं');
+        expect(String(onToast.mock.calls.at(-1)?.[0])).not.toContain('मंजूर केलं');
     });
 
     it('a failure names a remedy that exists, and claims nothing at all', async () => {

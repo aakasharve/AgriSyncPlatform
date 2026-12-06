@@ -27,11 +27,16 @@
  *
  * Names are never invented (the server's own BuildHajeriLedger posture):
  * existing row → `data.people` → the attach-time snapshot (`nameHints`,
- * from local logs' `displayNameAtAttach`) → `''`.
+ * from local logs' `displayNameAtAttach`) → `''`. A name that is blank, or the
+ * old server's stand-in ("Worker", "Worker 1a2b3c4d"), is NO name at all, so
+ * the next source is asked (register G65, B3, fix round 2). The `''` that is
+ * left is drawn by the screens in their own language as अज्ञात / Unknown
+ * (`labourNames.plainNameIn`); the word is not stored here, where no language is known.
  */
 import type { LabourData, LedgerCell, LedgerRow } from './labour.types';
 import { EMPTY_LABOUR_DATA } from './labourMock';
 import type { LocalAttendanceMark } from './data/attendanceLocal';
+import { isNameless } from './labourNames';
 
 /** Attach-time snapshot names, keyed by fieldOperatorId — see getLocalAttendanceNameHints. */
 export type AttendanceNameHints = ReadonlyMap<string, string>;
@@ -61,9 +66,8 @@ const applyMark = (base: LedgerCell | null, mark: LocalAttendanceMark, unsynced:
 const resolveName = (
     data: LabourData, fieldOperatorId: string, nameHints?: AttendanceNameHints,
 ): string =>
-    data.people[fieldOperatorId]?.name
-    ?? nameHints?.get(fieldOperatorId)
-    ?? '';
+    // Not `??`: a "" from the server that cannot name him is a value, and would beat the snapshot taken when he was attached.
+    [data.people[fieldOperatorId]?.name, nameHints?.get(fieldOperatorId)].find(name => !isNameless(name)) ?? '';
 
 const newRow = (data: LabourData, fieldOperatorId: string, dayCount: number, nameHints?: AttendanceNameHints): LedgerRow => {
     const name = resolveName(data, fieldOperatorId, nameHints);

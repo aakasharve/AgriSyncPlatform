@@ -10,7 +10,8 @@
  * inputs, notes, machinery, expenses and planned work — each item with its values, units,
  * `numbers{…spokenText}`, `sourceText` and `provenanceVerified` — plus the disturbance chip and
  * his whole words (founder D-40 §3). Labour is NOT here: it rides `labour[]` and its own
- * correction route, untouched.
+ * correction route, untouched. Only WHERE the labour was said to be travels beside the buckets
+ * (`labourPlace`, register G58), so a record of labour alone can read "plot not decided".
  *
  * NEVER THROWS (doctrine P9). `MutationQueue.enqueue` safe-parses every payload and throws on
  * failure, so the document is checked against the SAME schema here first; a log whose details do
@@ -23,6 +24,7 @@ import {
     LogContentSchema,
     type LogContentPayloadType,
 } from '../../../../../../../sync-contract/schemas/payloads/_log_content.zod';
+import { labourPlaceOf } from '../../../domain/logs/openPlace';
 import { type DailyLog } from '../../../types';
 
 export type LogContentPayload = LogContentPayloadType;
@@ -88,6 +90,11 @@ export function logContentFor(log: DailyLog, options: BuildLogContentOptions = {
     if (log.disturbance && typeof log.disturbance === 'object') {
         content.disturbance = plain(log.disturbance);
     }
+    // register G58 / G65 — absent when the labour carries no mark. RELEASE GATE: an older server refuses the key, so the server ships first.
+    const labourPlace = labourPlaceOf(log);
+    if (labourPlace) {
+        content.labourPlace = labourPlace;
+    }
     const carriesSomething = Object.keys(content).some(key => key !== 'schema' && key !== 'capturedAtUtc');
     if (!carriesSomething && !options.evenIfEmpty) {
         return { kind: 'none' };
@@ -100,4 +107,14 @@ export function logContentFor(log: DailyLog, options: BuildLogContentOptions = {
         return { kind: 'withheld', issues };
     }
     return { kind: 'content', content: content as LogContentPayload };
+}
+
+/**
+ * The details a CREATE carries, as the sender asks for them. The ONE question "will this record's details really go on the wire as
+ * `content`?" - asked by the sender (`logSyncMutationService`) and, before a task's closed kinds are kept on a record
+ * (`doneFlow/taskRecord`), by the save, so the two can never answer differently (register G65, fix round 2). When it is anything but
+ * `content`, the server never sees the record's task pointer and the closed kinds would travel as plain task lines it refuses.
+ */
+export function contentForCreate(log: DailyLog): LogContentOutcome {
+    return logContentFor(log, { evenIfEmpty: true });
 }

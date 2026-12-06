@@ -27,6 +27,7 @@ import { generateDayWorkSummary } from '../../analysis/dayWorkSummary';
 import { formatCurrency } from '../../../shared/utils/currency';
 import { statedLabourMoney } from '../../../domain/logs/labourMoney';
 import { GroupLabel, PersonRow, HelpNote, EmptyState, Avatar } from './LabourUiKit';
+import { plainInitialOf, plainNameIn } from '../labourNames';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { plotScopeCopy } from '../../profile/team/plotScopeCopy';
 import { workKindWords } from '../../workKinds/workKindWords';
@@ -605,8 +606,8 @@ const LabourHub: React.FC<Props> = ({ data, onOpenMukadam, onOpenPerson, onAtten
                         {namedPeople.map((p) => (
                             <li key={p.id} data-testid="hub-named-person"
                                 className="flex min-h-[64px] items-center gap-3.5 rounded-[20px] border border-white/70 bg-white/85 p-3.5 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md">
-                                <Avatar tone="em" initial={[...p.name][0]} />
-                                <span className="min-w-0 flex-1 truncate text-[20px] font-bold text-stone-800">{p.name}</span>
+                                <Avatar tone="em" initial={plainInitialOf(p.name)} />
+                                <span className="min-w-0 flex-1 truncate text-[20px] font-bold text-stone-800">{plainNameIn(p.name, plotsLanguage)}</span>
                             </li>
                         ))}
                     </ul>

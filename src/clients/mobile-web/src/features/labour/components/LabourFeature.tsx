@@ -72,6 +72,8 @@ import { canTakeManualAttendance } from '../attendanceDoor';
 import { clearLabourOpening, dayOpening, peekLabourOpening } from '../labourOpening';
 import HajeriDayEdit from './HajeriDayEdit';
 import { useMayRecordOnOpenFarm } from '../../../core/session/workKinds';
+import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { personNameIn } from '../labourNames';
 
 /**
  * Labour V2 R1 Task 3.5c — the honest offline vocabulary for a queued mark,
@@ -159,6 +161,7 @@ export const LabourFeature: React.FC<{
     anchorOverride?: LabourAnchor;
 }> = ({ onExit, onGoToLog, history, ledgerDefaults, lastLabourLogIds, onBeginNoWorkLane, onDeclareNoWorkDay, anchorOverride }) => {
     const { data, loading, error, refresh, timeWindow, setTimeWindow, staleSinceIso } = useLabourState();
+    const language = useOptionalLanguage()?.language;
     // Safe (non-throwing) outside a provider (`?preview=labour` mounts with
     // none) — `farm` stays `null` there, and the QR-invite CTA below hides
     // itself accordingly.
@@ -329,8 +332,10 @@ export const LabourFeature: React.FC<{
         if (allowed) openAttendance();
     }, [namesWanted, loading, error, data.canManageLabour, stack.length, openAttendance]);
 
-    const title = cur.name === 'mukadam' && cur.id ? (data.people[cur.id]?.name ?? 'मुकादम')
-        : cur.name === 'person' && cur.id ? (data.people[cur.id]?.name ?? 'कामगार')
+    const shownPerson = (cur.name === 'mukadam' || cur.name === 'person') && cur.id ? data.people[cur.id] : undefined;
+    const shownName = shownPerson && personNameIn(shownPerson, language); // register G27
+    const title = cur.name === 'mukadam' && cur.id ? (shownName ?? 'मुकादम')
+        : cur.name === 'person' && cur.id ? (shownName ?? 'कामगार')
             : cur.name === 'attendance' && cur.mode !== 'no-work' ? attendanceTitleFor(attendanceDate, getDateKey())
                 : TITLES[cur.name];
 

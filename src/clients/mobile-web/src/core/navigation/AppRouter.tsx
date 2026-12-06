@@ -53,6 +53,7 @@ import { moneyQuestionsMustWait } from '../../features/finance/questions/questio
 // Lane L8c-3 (founder D-24d) - the question after the recording made for a task: which plots, and is any left.
 import { TaskDoneHost } from '../../features/plannedWork/components/TaskDoneSheet';
 import { taskReferenceHolds, type CompletingTask } from '../../features/plannedWork/doneFlow/completingTask';
+import { setTaskBeingDoneProvider } from '../../features/plannedWork/doneFlow/taskBeingDone';
 
 // Sub-plan 04 Task 8 — Routes-as-data decomposition.
 // AppRouter is a thin orchestrator that wires hooks, builds an
@@ -221,6 +222,10 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         else if (!inVisit && visitReached) { setCompletingTask(null); setVisitReached(false); }
     }, [completingTaskState, inVisit, visitReached]);
     React.useEffect(() => { setCompletingTask(null); }, [userId, currentFarmId]);
+    // register S9 / G65 — the one save path reads the task in force here, so the record says it is that task's done-record.
+    const taskInForce = React.useRef(completingTask);
+    taskInForce.current = completingTask;
+    React.useEffect(() => { setTaskBeingDoneProvider(() => taskInForce.current); return () => setTaskBeingDoneProvider(null); }, []);
 
     // Lane E1 (founder 2026-10-30: "I don't want this [old] UI anywhere in the app") — "बदला" on any saved entry (the
     // result screen, आढावा, the saved card) opens the speak-the-change screen over the screen he is on

@@ -10,6 +10,7 @@ import { readDeviceId, writeDeviceId } from '../storage/DeviceIdStore';
 import { MAX_AUTO_RETRY_COUNT } from './retryCap';
 import { SessionStore } from '../storage/SessionStore';
 import { CHANGE_NOT_TAKEN_CODE, CHANGE_NOT_TAKEN_REASON, changesShownTo } from './decisionRests';
+import { partnerOf } from './gesturePair';
 
 const SYNC_SCOPE = 'shramsafal';
 const LAST_PULL_META_KEY = 'shramsafal_last_pull_payload';
@@ -549,7 +550,9 @@ export class MutationQueue {
      * refused on their merits and retrying the identical bytes is known to
      * fail; their remedy is `OfflineConflictPage` (edit / retry / discard),
      * reached from `ConflictBadge`. Retrying them here would be a second
-     * painted door, not a fix.
+     * painted door, not a fix. The one exception is the other half of a
+     * two-row tap (a doubt: "confirm" then the answer) whose twin is in this
+     * list: the two go together, or the one sent would only wait for it.
      *
      * @returns how many rows were moved back to PENDING, so the caller can say
      *          something true about what just happened instead of guessing.
@@ -570,10 +573,25 @@ export class MutationQueue {
         const db = getDatabase();
         const failed = await db.mutationQueue.where('status').equals('FAILED').toArray();
         let flipped = 0;
+        const together = new Set<number>();
 
         for (const item of failed) {
-            if (!item.id) continue;
+            if (!item.id || together.has(item.id)) continue;
             if (item.retryCount >= maxRetryCount) continue;
+
+            // register G71 (fix round 1) - his tap on "Retry All": a row that has a partner of the same tap (`gesturePair.ts`) goes
+            // with it, even when the partner was refused or kept back and so is not in this list. Alone, one half only waits.
+            const partner = options.clearBackoff ? await partnerOf(item) : undefined;
+            if (partner && partner.status !== 'APPLIED') {
+                await this.sendAgainTogether([item, partner]);
+                together.add(item.id);
+                flipped += 1;
+                if (partner.id !== undefined && (partner.status === 'FAILED' || partner.status === 'REJECTED_USER_REVIEW')) {
+                    together.add(partner.id);
+                    flipped += 1;
+                }
+                continue;
+            }
 
             // `clearBackoff` = his tap.
             const id = options.clearBackoff ? await this.placeForSendingAgain(item) : item.id;
@@ -586,6 +604,20 @@ export class MutationQueue {
         }
 
         return flipped;
+    }
+
+    /**
+     * register G60 (F4), G71 (A2) - the two rows of one tap go back on the wire in ONE write, on his tap ("send again"
+     * on either page): neither can leave without the other. A row already waiting or sending stays as it is.
+     */
+    async sendAgainTogether(rows: ReadonlyArray<{ id?: number; status: string }>): Promise<void> {
+        const db = getDatabase();
+        await db.transaction('rw', db.mutationQueue, async () => {
+            for (const row of rows) {
+                if (row.status !== 'REJECTED_USER_REVIEW' && row.status !== 'FAILED') continue;
+                await db.mutationQueue.update(row.id as number, { status: 'PENDING', updatedAt: systemClock.nowISO(), ...CLEAR_BACKOFF });
+            }
+        });
     }
 
     /**

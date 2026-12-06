@@ -158,6 +158,13 @@ export async function changeNotTaken(row: QueueRowWithFacts): Promise<boolean> {
     return !onItsWay(partner) || (await notYetTaken(partner)).length > 0;
 }
 
+/** register G71 (A2) - kept back only because the other row of its tap did not go: nothing it was said about is missing. */
+export async function keptBackByItsTapAlone(row: QueueRowWithFacts): Promise<boolean> {
+    const partner = await partnerOf(row);
+    if (!partner || partner.status === 'APPLIED') return false;
+    return (await notYetTaken(row)).length === 0 && (await notYetTaken(partner)).length === 0;
+}
+
 /** Would "send again" on this kept-back confirmation only keep it back again? */
 export async function wouldBeKeptBackAgain(row: QueueRowWithFacts): Promise<boolean> {
     const partner = await partnerOf(row);

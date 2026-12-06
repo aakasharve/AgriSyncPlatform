@@ -47,7 +47,10 @@ import { bindDraftDecline, draftDay, draftDecline } from '../../features/voice/d
 import type { UseLogCommandsResult } from './useLogCommands.types';
 import type { LogIntent } from './useAppNavigation';
 import { readAllowedWorkKinds } from '../../core/session/workKinds';
-import { onlyClosedKinds } from '../../features/workKinds/closedKinds';
+import { WorkKindsClosedError, onlyClosedKinds } from '../../features/workKinds/closedKinds';
+import { taskBeingDone } from '../../features/plannedWork/doneFlow/taskBeingDone';
+import { onlyClosedTaskWork, taskWaitsForARecord } from '../../features/plannedWork/doneFlow/taskRecord';
+import { getDateKey } from '../../core/domain/services/DateKeyService';
 import { placeAnsweredDraft } from '../../domain/logs/openPlace';
 
 /** What the result screen needs about the recording he just made. */
@@ -152,16 +155,24 @@ export function useVoiceAutoSave({
         // the kinds (the check screen says which, with no save), his clip left unlinked (आवाज नोंदी). A part he may record is saved as today and
         // the save path takes the closed part out (`takeOutClosedKinds`). Not known = every kind (the server decides). Read AFTER the recording
         // is marked as being saved, so a second hand-over of the same recording never starts a second save meanwhile.
-        const closedOnly = onlyClosedKinds(draft as unknown as Record<string, unknown>, await readAllowedWorkKinds(farmId));
-        if (closedOnly) { handled.current.delete(key); bindDraftDecline(draft, 'kindsClosed', recording, closedOnly); return false; }
+        // register S9 / G65 — one exception: a recording made for a task handed to him, holding nothing but that kind of work (every part
+        // closed to him, no money), goes on to the save, which decides. If that save writes nothing it is answered the same way.
+        const allowed = await readAllowedWorkKinds(farmId);
+        const closedOnly = onlyClosedKinds(draft as unknown as Record<string, unknown>, allowed);
+        const forTheTask = closedOnly !== null && onlyClosedTaskWork(draft as unknown as Record<string, unknown>, allowed)
+            && await taskWaitsForARecord(taskBeingDone(), farmId, draftDay(draft) ?? getDateKey()).catch(() => false);
+        if (closedOnly && !forTheTask) { handled.current.delete(key); bindDraftDecline(draft, 'kindsClosed', recording, closedOnly); return false; }
         // L6b — typed to Sathi: no recording exists, so none is named, looked for or linked.
         const typed = recording.typed === true;
+        // Why nothing was written, when the save says (fix round 2): only the closed-kinds refusal is answered "kinds closed".
+        let notWrittenBecause: unknown;
         try {
             // PLR-D10 I27 — name the recording on the create, so a reviewer allowed to check THIS record can hear it.
             const voiceClipId = typed ? undefined : await archiveIdOf(recording).catch(() => undefined);
             const dateKey = draftDay(draft);
             const saved = await handleAutoSave(draft, provenance, {
                 autoSavedFromVoice: true,
+                onNotWritten: (error) => { notWrittenBecause = error; },
                 ...(typed && { typedEntry: true }),
                 ...(voiceClipId && { voiceClipId }),
                 ...(dateKey && { dateKey }),
@@ -192,10 +203,14 @@ export function useVoiceAutoSave({
                 return true;
             }
         } catch (error) {
+            notWrittenBecause = error;
             logger.error('Voice auto-save hand-off failed', error);
         }
         handled.current.delete(key);
-        bindDraftDecline(draft, 'notWritten', recording);
+        // register S9 / G65 (fix round 2) — a draft let through for a task is "kinds closed" ONLY when the save really refused the closed kinds;
+        // any other failure (a full disk, a throw) keeps the base answer, so he is never told a permission is missing when it is not.
+        if (closedOnly && notWrittenBecause instanceof WorkKindsClosedError) bindDraftDecline(draft, 'kindsClosed', recording, closedOnly);
+        else bindDraftDecline(draft, 'notWritten', recording);
         return false;
     }, [handleAutoSave, logIntent, setStatus, linkClip, archiveIdOf, farmId, emitClosure, isFirstRecord]);
 

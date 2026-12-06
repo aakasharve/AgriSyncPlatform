@@ -28,6 +28,7 @@ import { getDateKey } from '../../../core/domain/services/DateKeyService';
 import { DayPickSheet } from '../../logs/components/dayPick/DayPickSheet';
 import { addDayKeys, dayFull, dayRel, dayShort } from '../../logs/components/dayPick/dayWords';
 import { readCachedRoster } from '../data/fieldOperatorRosterCache';
+import { plainNameIn } from '../labourNames';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 
@@ -163,7 +164,7 @@ export const HajeriDayEdit: React.FC<HajeriDayEditProps> = ({ data, farmId, day,
                         const now = draft[p.id] ?? cellChoice(p.cells[2]);
                         return (
                             <React.Fragment key={p.id}>
-                                <span className="flex min-h-[44px] items-center truncate pl-1 text-[14.5px] font-extrabold text-stone-800" data-testid={`hajeri-day-name-${p.id}`}>{p.name}</span>
+                                <span className="flex min-h-[44px] items-center truncate pl-1 text-[14.5px] font-extrabold text-stone-800" data-testid={`hajeri-day-name-${p.id}`}>{plainNameIn(p.name, language)}</span>
                                 {[0, 1].map(i => {
                                     const c = cellChoice(p.cells[i]);
                                     // Lane OF fix 1 (M7, P10): the वही's own look — a mark only on this phone is drawn weaker.

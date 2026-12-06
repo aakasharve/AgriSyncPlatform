@@ -148,6 +148,20 @@ describe('useLogCommands.handleAutoSave — the voice auto-save', () => {
         expect(rollback([makeLog('V1'), makeLog('OLD')]).map(l => l.id)).toEqual(['OLD']);
     });
 
+    it('a write that failed tells the caller what was thrown (register G65: only the closed-kinds refusal is "kinds closed"); a save that wrote never does', async () => {
+        const refusal = new Error('IndexedDB full');
+        confirmAndSave.mockRejectedValueOnce(refusal);
+        const onNotWritten = vi.fn();
+        const { result } = renderHook(() => useLogCommands(props()));
+        await act(async () => { await result.current.handleAutoSave(parse, undefined, { autoSavedFromVoice: true, onNotWritten }); });
+        expect(onNotWritten).toHaveBeenCalledExactlyOnceWith(refusal);
+
+        onNotWritten.mockClear();
+        enqueueLogsForSync.mockRejectedValueOnce(new Error('queue'));
+        await act(async () => { await result.current.handleAutoSave(parse, undefined, { autoSavedFromVoice: true, onNotWritten }); });
+        expect(onNotWritten).not.toHaveBeenCalled();
+    });
+
     it('a step that fails AFTER the write still shows the saved record (a retry would mint a second copy)', async () => {
         enqueueLogsForSync.mockRejectedValue(new Error('queue'));
         const { result } = renderHook(() => useLogCommands(props()));

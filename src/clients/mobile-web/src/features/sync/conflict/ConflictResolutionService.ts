@@ -102,6 +102,20 @@ export interface RejectedMutationView {
 
 const MAX_PAYLOAD_PREVIEW = 160;
 
+/**
+ * The records a refused change is about, for the request to read them again. register G71 (A6), fix round 2: a payload this cannot read must
+ * never keep the change from being removed; the throw is logged and NO ids are named, which asks for the one full re-read instead (every record
+ * that holds no unsent change of his is read again). Only this reading is guarded; the writes stay in the one transaction.
+ */
+function recordsOfSafely(row: QueueRowWithFacts): string[] {
+    try {
+        return recordIdsOf(row.payload);
+    } catch (error) {
+        console.warn('ConflictResolutionService.discard: the record of a removed change could not be named; every record is asked for again', error);
+        return [];
+    }
+}
+
 export class ConflictResolutionService {
     /**
      * Everything the farmer can actually act on.
@@ -171,7 +185,8 @@ export class ConflictResolutionService {
         // register G60, round 3 (F4) - the two rows of one tap are sent again together.
         const partner = row ? await partnerOf(row) : undefined;
         if (row && partner && partner.status !== 'APPLIED') {
-            await this.sendAgainTogether([row, partner]);
+            await mutationQueue.sendAgainTogether([row, partner]);
+            await backgroundSyncWorker.triggerNow();
         } else if (row?.id !== undefined && row.status === 'REJECTED_USER_REVIEW') {
             // Flip back to PENDING so the next worker cycle picks it up.
             // markFailedAsPending only handles FAILED, so we do this
@@ -196,19 +211,6 @@ export class ConflictResolutionService {
         } catch {
             // Actor not mounted — ignore.
         }
-    }
-
-    /** Both rows back to PENDING in one write, so neither can leave without the other, then one push. */
-    private static async sendAgainTogether(rows: ReadonlyArray<{ id?: number; status: string }>): Promise<void> {
-        const db = getDatabase();
-        await db.transaction('rw', db.mutationQueue, async () => {
-            for (const row of rows) {
-                if (row.status !== 'REJECTED_USER_REVIEW' && row.status !== 'FAILED') continue;
-                await db.mutationQueue.update(row.id as number, { status: 'PENDING', updatedAt: systemClock.nowISO() });
-                await mutationQueue.clearBackoff(row.id as number);
-            }
-        });
-        await backgroundSyncWorker.triggerNow();
     }
 
     /**
@@ -249,35 +251,8 @@ export class ConflictResolutionService {
             .first();
 
         if (row?.id !== undefined) {
-            // Soft-delete: keep the row for audit + E2E assertion.
-            // Never returned by list() or getPending().
-            await mutationQueue.markRejectedDropped(row.id);
-            // register G60, round 3 (F4) - the other row of the same tap goes with it.
-            const partner = await partnerOf(row);
-            if (partner?.id !== undefined && partner.status !== 'APPLIED') await mutationQueue.markRejectedDropped(partner.id);
-            // register G60, round 3 (F5) - a discarded edit is taken back off this phone's record: the server's copy may
-            // state no details to put in its place.
-            if (row.mutationType === SyncMutationName.ReviseLogContent) {
-                await takeBackDiscardedEdit(db, row, getAuthSession()?.userId ?? 'unknown').catch((error: unknown) => {
-                    console.error('ConflictResolutionService.discard: the discarded edit could not be taken back off the record', error);
-                });
-            }
-            // register G60 (B007) - a discarded change of a record: the phone may still show it, and holds no verdict for
-            // it, so the record is read from the server again.
-            if (RECORD_CHANGES.has(row.mutationType)) {
-                await requestLogsRebuild(db, recordIdsOf(row.payload)).catch((error: unknown) => {
-                    console.warn('ConflictResolutionService.discard: the server version could not be asked for again', error);
-                });
-            }
-            // lane L8b-2 fix round 1 (B001) - a discarded schedule choice gives the plot back to the server's choice: the
-            // phone's own unanswered row for it goes (the server's row was never touched).
-            if (row.mutationType === SyncMutationName.AdoptSchedule || row.mutationType === SyncMutationName.MigrateSchedule) {
-                const payload = row.payload as { subscriptionId?: string; newSubscriptionId?: string } | null;
-                const subscriptionId = payload?.subscriptionId ?? payload?.newSubscriptionId;
-                if (subscriptionId) {
-                    const held = await db.scheduleSubscriptions.get(subscriptionId).catch(() => undefined);
-                    if (held?.pending === true) await db.scheduleSubscriptions.delete(subscriptionId);
-                }
+            if (await this.removeAsOneWrite(row) && typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('agrisync:sync-reconciled'));
             }
             // lane PRV fix pass 1 (M6) — the change no longer holds its record: a withdrawal it held back applies now.
             try {
@@ -299,6 +274,42 @@ export class ConflictResolutionService {
         } catch {
             // Actor not mounted — ignore.
         }
+    }
+
+    /**
+     * register G71 (A6) - removing is ONE write: the row (and the other row of its tap), what is taken back off the
+     * record and the request for the server's copy are all kept, or none of them is. An app closed half way leaves the
+     * row on the "not sent" page, to be removed again. Answers whether a record on this phone was changed.
+     */
+    private static async removeAsOneWrite(row: QueueRowWithFacts): Promise<boolean> {
+        const db = getDatabase();
+        const actorId = getAuthSession()?.userId ?? 'unknown';
+        return db.transaction('rw', [db.mutationQueue, db.logs, db.auditEvents, db.appMeta, db.scheduleSubscriptions], async () => {
+            // Soft-delete: keep the row for audit + E2E assertion.
+            // Never returned by list() or getPending().
+            await mutationQueue.markRejectedDropped(row.id as number);
+            // register G60, round 3 (F4) - the other row of the same tap goes with it.
+            const partner = await partnerOf(row);
+            if (partner?.id !== undefined && partner.status !== 'APPLIED') await mutationQueue.markRejectedDropped(partner.id);
+            // register G60, round 3 (F5) - a discarded edit is taken back off this phone's record: the server's copy may
+            // state no details to put in its place.
+            const changed = row.mutationType === SyncMutationName.ReviseLogContent
+                && await takeBackDiscardedEdit(db, row, actorId);
+            // register G60 (B007) - a discarded change of a record: the phone may still show it, and holds no verdict for
+            // it, so the record is read from the server again.
+            if (RECORD_CHANGES.has(row.mutationType)) await requestLogsRebuild(db, recordsOfSafely(row));
+            // lane L8b-2 fix round 1 (B001) - a discarded schedule choice gives the plot back to the server's choice: the
+            // phone's own unanswered row for it goes (the server's row was never touched).
+            if (row.mutationType === SyncMutationName.AdoptSchedule || row.mutationType === SyncMutationName.MigrateSchedule) {
+                const payload = row.payload as { subscriptionId?: string; newSubscriptionId?: string } | null;
+                const subscriptionId = payload?.subscriptionId ?? payload?.newSubscriptionId;
+                if (subscriptionId) {
+                    const held = await db.scheduleSubscriptions.get(subscriptionId);
+                    if (held?.pending === true) await db.scheduleSubscriptions.delete(subscriptionId);
+                }
+            }
+            return changed;
+        });
     }
 
     private static hintFor(reason: string | undefined, autoRetriesExhausted = false, errorCode?: string, mutationType?: string, language?: string | null): string | undefined {

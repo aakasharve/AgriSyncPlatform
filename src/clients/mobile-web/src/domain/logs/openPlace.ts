@@ -54,6 +54,16 @@ const clean = (s: string | undefined): string => (typeof s === 'string' ? s.trim
 const same = (s: string | undefined): string => clean(s).replace(/\s+/g, ' ').toLowerCase();
 const unique = (list: string[]): string[] => [...new Set(list.filter(Boolean))];
 
+const PLACE_FIELDS = ['placeSaid', 'placeKind', 'targetPlotName', 'placeAnchor', 'placeAnswered'] as const;
+/** The row with none of its place marks (every other word of it stays). */
+function withoutPlace<T>(value: T): T {
+    const rest = { ...row(value) } as Record<string, unknown>;
+    for (const field of PLACE_FIELDS) delete rest[field];
+    return rest as unknown as T;
+}
+/** Does this row carry a plot name or a place reading of its own? Then nothing record-wide may replace it. */
+const ownPlace = (value: unknown): boolean => !!row(value).placeKind || !!clean(row(value).targetPlotName) || !!clean(row(value).placeSaid);
+
 /** The server read this row's place as not the choice (or could not read it), and he has not answered. */
 export const saidElsewhere = (value: unknown): boolean => OPEN_KINDS.has(row(value).placeKind ?? '') && row(value).placeAnswered !== true;
 
@@ -121,8 +131,8 @@ const isMirror = (bucket: PlaceBucket, value: unknown): boolean =>
 
 /**
  * Is this saved record's place still not decided? Every line of it was said elsewhere and it still sits where it was
- * saved. Labour rows do not count against it: the server does not hold place words on labour, so a pull on another phone
- * hands them back without any.
+ * saved. Labour rows do not count against it (as the server reads it, `OpenPlace.cs`): they only decide where the record
+ * has no other line.
  */
 export function isOpenPlaceLog(log: DailyLog | null | undefined): boolean {
     if (!log) return false;
@@ -221,14 +231,98 @@ export function placeAnsweredDraft(draft: AgriLogResponse): AgriLogResponse {
 }
 
 /**
- * A pull hands labour back from the server's own engagement rows, which hold no place words. The marks this phone holds
- * stay with the same engagement.
+ * A pull hands labour back from the server's own engagement rows, which hold no place words of their own: only the record's ONE
+ * mark (`withLabourPlace`). A line this phone already holds with a plot name or a reading of its own keeps exactly that - the
+ * record's mark never replaces it. Only his ANSWER travels: where the server says the question was answered and this line is
+ * still open on the same plots, it is answered here too.
  */
 export function keepPlaceMarks<T extends { labourAssignmentId?: string }>(incoming: T[], existing: readonly T[] | undefined): T[] {
-    const held = new Map((existing ?? []).filter(e => e.labourAssignmentId && row(e).placeKind).map(e => [e.labourAssignmentId as string, e]));
+    const held = new Map((existing ?? []).filter(e => e.labourAssignmentId && ownPlace(e)).map(e => [e.labourAssignmentId as string, e]));
     if (held.size === 0) return incoming;
     return incoming.map(e => {
         const mine = e.labourAssignmentId ? held.get(e.labourAssignmentId) : undefined;
-        return mine && !row(e).placeKind ? { ...e, ...placeMarksOf(mine) } : e;
+        if (!mine) return e;
+        const answered = row(e).placeAnswered === true && saidElsewhere(mine) && samePlots(row(mine).placeAnchor ?? [], row(e).placeAnchor ?? []);
+        return { ...withoutPlace(e), ...placeMarksOf(mine), ...(answered && { placeAnswered: true }) };
     });
+}
+
+/**
+ * register G58 / G65 - the ONE mark the server holds for a record's labour (`content.labourPlace`, `ZLabourPlace`): labour
+ * rows are not in the content document, so where they were said to be travels beside it. A reading and a plot name only.
+ */
+export interface LabourPlaceMark {
+    placeKind: 'otherPlace' | 'allWord' | 'unclear';
+    targetPlotName?: string;
+    placeAnchor: string[];
+    placeAnswered?: boolean;
+}
+
+/** The contract's own shape, or nothing: a mark it cannot carry is not sent and not read. */
+function readLabourPlace(value: unknown): LabourPlaceMark | undefined {
+    const { placeKind, targetPlotName, placeAnchor, placeAnswered } = row(value);
+    if (!OPEN_KINDS.has(placeKind ?? '') || !Array.isArray(placeAnchor) || placeAnchor.length < 1 || placeAnchor.length > 200
+        || !placeAnchor.every(id => typeof id === 'string' && id.length >= 1 && id.length <= 64)) return undefined;
+    return {
+        placeKind: placeKind as LabourPlaceMark['placeKind'],
+        ...(typeof targetPlotName === 'string' && targetPlotName.length <= 200 && { targetPlotName }),
+        placeAnchor: [...placeAnchor],
+        ...(placeAnswered === true && { placeAnswered: true }),
+    };
+}
+
+/** What the record says about where its labour was: the row still open where it sits, else his answer, else the mark it keeps. */
+export function labourPlaceOf(log: DailyLog): LabourPlaceMark | undefined {
+    const plots = plotIdsOf(log);
+    const marked = rowsIn(log, 'labour').filter(value => readLabourPlace(value) !== undefined);
+    return readLabourPlace(marked.find(v => openOn(v, plots)) ?? marked.find(v => row(v).placeAnswered === true) ?? marked[0]);
+}
+
+/** Does `after` say something new about where the labour was (so the server must be told)? */
+export function changesLabourPlace(before: DailyLog, after: DailyLog): boolean {
+    const now = labourPlaceOf(after);
+    return now !== undefined && JSON.stringify(now) !== JSON.stringify(labourPlaceOf(before) ?? null);
+}
+
+/**
+ * `rows` of labour with the record's mark on the lines that have no plot name and no place reading of their own. A line that has
+ * either keeps it (the mark is one for the whole record, never a reading of that line). An unreadable or absent mark changes nothing.
+ */
+export function withLabourPlace<T>(rows: T[], mark: unknown): T[] {
+    const stated = readLabourPlace(mark);
+    if (!stated) return rows;
+    return rows.map(value => (ownPlace(value) ? value : { ...row(value), ...stated } as unknown as T));
+}
+
+/** One labour line's OWN place marks as they stood, kept on a queued edit so a removed edit can take them back (register G58 / G65). */
+export interface HeldLabourPlace { id?: string; labourAssignmentId?: string; marks: PlaceMarks }
+
+const sameLine = (a: Row, b: Row): boolean => (!!a.labourAssignmentId && a.labourAssignmentId === b.labourAssignmentId) || (!!a.id && a.id === b.id);
+
+/** Each labour line that `after` marks differently from `before`, with its own marks as `before` held them. */
+export function labourMarksBefore(before: DailyLog, after: DailyLog): HeldLabourPlace[] {
+    const now = rowsIn(after, 'labour').map(row);
+    return rowsIn(before, 'labour').map(row).flatMap(was => {
+        const is = now.find(r => sameLine(r, was));
+        const marks = placeMarksOf(was);
+        if (!is || JSON.stringify(placeMarksOf(is)) === JSON.stringify(marks)) return [];
+        return [{ ...(was.id && { id: was.id }), ...(was.labourAssignmentId && { labourAssignmentId: was.labourAssignmentId }), marks }];
+    });
+}
+
+/** `rows` of labour with each held line's own place marks as they were; every other line is left as it is. */
+export function putLabourMarksBack<T>(rows: T[], held: unknown): T[] {
+    if (!Array.isArray(held)) return rows;
+    return rows.map(value => {
+        const was = (held as HeldLabourPlace[]).find(h => sameLine(row(value), h as Row));
+        return was ? { ...withoutPlace(value), ...was.marks } as unknown as T : value;
+    });
+}
+
+/** The held lines of two queued edits: for a line both held, what stood before the EARLIER edit wins. */
+export function mergeHeldLabourPlaces(earlier: unknown, later: unknown): HeldLabourPlace[] | undefined {
+    const first = Array.isArray(earlier) ? earlier as HeldLabourPlace[] : [];
+    const rest = (Array.isArray(later) ? later as HeldLabourPlace[] : []).filter(l => !first.some(f => sameLine(f as Row, l as Row)));
+    const all = [...first, ...rest];
+    return all.length > 0 ? all : undefined;
 }

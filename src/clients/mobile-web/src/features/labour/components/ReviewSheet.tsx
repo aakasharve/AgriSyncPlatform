@@ -49,11 +49,12 @@ import { SYNC_HONESTY_I18N_KEYS } from '../../sync/status/syncHonestyState';
 import { approvalWords, workDateIn, type ApprovalWords } from '../../approval/approvalWords';
 import { approvalReadTicket, rememberSeen, seenFactsOf, forgetSeen, type ApprovalConflict } from '../../approval/approvalQueue';
 import { enqueueVerificationSteps, sendVerification, triggerSyncBestEffort } from './reviewSend';
-import { readUnsentDecisions, useUnsentDecisions } from '../../sync/conflict/unsentDecisions';
+import { readTakenDecisions, readUnsentDecisions, useUnsentDecisions } from '../../sync/conflict/unsentDecisions';
 import { removedStillShownWords } from '../../sync/conflict/decisionWords';
 import { BulkConfirmPanel, ChangedNotice, ConfirmOverlay, DisputeReasonPanel, ReviewFacts, reviewPersonIn, type ConfirmKind } from './ReviewCardParts';
 // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT5, Task 2b) - the card's "औषधं" block; checking is optional and never gates मंजूर.
 import ReviewProducts from './ReviewProducts';
+import ReviewDecisions from './ReviewDecisions';
 import { productsLeftToCheck } from './reviewProductsModel';
 
 export { sendVerification };
@@ -117,13 +118,33 @@ interface PendingBatch {
 interface UndoEntry { batchId: string; kind: ConfirmKind; count: number }
 
 /**
- * Labour Phase 2 → Phase 1, Task T4 — the toast claims only what has happened: the decision is on THIS phone
- * (`sync.onPhone`, resolved at the sheet's own language so the line never mixes scripts), not that it is settled.
+ * Labour Phase 2 → Phase 1, Task T4 - the toast claims only what has happened. register G71 (fix round 1): "approved" only when the
+ * SERVER has taken the decision (`queued` false); a decision still waiting on this phone says so and nothing more.
  */
-function toastFor(kind: ConfirmKind, failedCount: number, words: ApprovalWords, onPhone: string): string {
-    if (kind === 'approveAll') return failedCount === 0 ? words.toastApprovedMany(onPhone) : words.failedMany(failedCount);
-    if (kind === 'query') return failedCount === 0 ? words.toastDisputed(onPhone) : words.failedDispute;
-    return failedCount === 0 ? words.toastApproved(onPhone) : words.failedOne;
+function toastFor(kind: ConfirmKind, failedCount: number, queued: boolean, words: ApprovalWords, onPhone: string): string {
+    if (kind === 'approveAll') {
+        if (failedCount > 0) return words.failedMany(failedCount);
+        return queued ? words.toastApprovedManyQueued : words.toastApprovedMany(onPhone);
+    }
+    if (kind === 'query') {
+        if (failedCount > 0) return words.failedDispute;
+        return queued ? words.toastDisputedQueued : words.toastDisputed(onPhone);
+    }
+    if (failedCount > 0) return words.failedOne;
+    return queued ? words.toastApprovedQueued : words.toastApproved(onPhone);
+}
+
+/**
+ * register G71 (A4, fix round 1) - a bulk मंजूर of which some did not go (`kept`), some could not even be kept (`failed`), some wait
+ * on this phone (`queued`) and the rest the server took (`taken`).
+ */
+function keptBackToast(c: { kept: number; failed: number; queued: number; taken: number }, words: ApprovalWords, onPhone: string): string {
+    return [
+        c.failed > 0 ? words.failedMany(c.failed) : '',
+        c.kept > 0 ? words.keptBackMany(c.kept) : '',
+        c.queued > 0 ? words.restQueued(c.queued) : '',
+        c.taken > 0 ? words.restApproved(c.taken, onPhone) : '',
+    ].filter(Boolean).join(' · ');
 }
 
 /** A changed record whose new version is on screen (or whose version this list does not carry). */
@@ -237,6 +258,9 @@ const ReviewSheet: React.FC<Props> = ({
         // F2 — queued is not sent: a decision kept back at once, or refused by the push just made, did not happen.
         const notSent = await readUnsentDecisions(batch.items.filter((it) => !failedIds.has(it.id)).map((it) => it.id), language);
         const went = (id: string) => !failedIds.has(id) && !notSent.has(id);
+        // register G71 (fix round 1) - and of those, which the server has TAKEN: the rest only wait on this phone.
+        const taken = await readTakenDecisions(batch.items.filter((it) => went(it.id)).map((it) => it.id));
+        const waiting = batch.items.filter((it) => went(it.id) && !taken.has(it.id)).length;
 
         // He acted on the NEW version of a changed record: its old, refused confirmation is settled (D-46 §3).
         batch.items.forEach((it) => {
@@ -259,7 +283,10 @@ const ReviewSheet: React.FC<Props> = ({
             return next;
         });
         // F2 — never a success toast over one that did not go: its card says why. A failure to queue is still said.
-        if (notSent.size === 0 || failedIds.size > 0) onToast(toastFor(batch.kind, failedIds.size, words, onPhone));
+        // register G71 (A4) - a bulk मंजूर with some kept back says so: how many, and only the rest as approved.
+        if (batch.kind === 'approveAll' && (notSent.size > 0 || (waiting > 0 && taken.size > 0))) {
+            onToast(keptBackToast({ kept: notSent.size, failed: failedIds.size, queued: waiting, taken: taken.size }, words, onPhone));
+        } else if (notSent.size === 0 || failedIds.size > 0) onToast(toastFor(batch.kind, failedIds.size, waiting > 0, words, onPhone));
         if (failedIds.size < batch.items.length) onApproved?.();
     };
 
@@ -395,13 +422,14 @@ const ReviewSheet: React.FC<Props> = ({
     };
 
     const topUndo = undoQueue.length ? undoQueue[undoQueue.length - 1] : null;
+    // register G71 (A3) - while the undo window is open nothing has been sent.
     const undoLabel = topUndo == null
         ? ''
         : topUndo.kind === 'query'
-            ? words.disputedMark
+            ? words.doubtingMark
             : topUndo.kind === 'approveAll'
-                ? words.approvedMany(topUndo.count)
-                : words.approvedMark;
+                ? words.approvingMany(topUndo.count)
+                : words.approvingMark;
     const listKnown = !reviewListLoading && !reviewListUnknown;
 
     return (
@@ -446,9 +474,9 @@ const ReviewSheet: React.FC<Props> = ({
                                 <div className={`relative rounded-2xl border bg-white p-3.5 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md ${isSelected ? 'border-emerald-500 ring-2 ring-emerald-200' : 'border-stone-200'}`}>
                                     {changed && <ChangedNotice item={it} seen={seenFactsOf(it.id, farmId)} words={words} language={language} />}
                                     <div className="flex items-center gap-3">
-                                        <Avatar tone={it.tone} initial={reviewPersonIn(it, words).initial} size="sm" />
+                                        <Avatar tone={it.tone} initial={reviewPersonIn(it, words, language).initial} size="sm" />
                                         <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-2 text-[20px] font-bold text-stone-800">{reviewPersonIn(it, words).who}</div>
+                                            <div className="flex items-center gap-2 text-[20px] font-bold text-stone-800">{reviewPersonIn(it, words, language).who}</div>
                                             <div className="truncate text-[16px] text-stone-500">{workDateIn(it.detail, language)}</div>
                                         </div>
                                         {canSelect && (
@@ -460,12 +488,14 @@ const ReviewSheet: React.FC<Props> = ({
                                     </div>
                                     <div className="mt-2.5"><ReviewFacts item={it} words={words} language={language} /></div>
                                     <div className="mt-1.5"><LabourDataPoints entry={{ shift: it.points.shift, names: it.points.names }} /></div>
+                                    {/* register G27 - who confirmed, approved or doubted it before; the recorder's own mark is never another's. */}
+                                    <ReviewDecisions item={it} words={words} language={language} />
                                     {offerBulk && !canSelect && !kind && !changed && (
                                         <p className="mt-1.5 text-[14px] font-semibold text-stone-500">{words.lookAlone}</p>
                                     )}
                                     {mayApprove && it.hasRecording && farmId && <OriginalVoiceButton dailyLogId={it.id} farmId={farmId} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))} />}
                                     {/* lane IT5 (Task 2b) - the products of this record, only when the server sent them to this reader. */}
-                                    <ReviewProducts item={reviewPersonIn(it, words)} words={words} language={language} history={history} farmId={farmId} canCheck={mayApprove} ownName={ownName} />
+                                    <ReviewProducts item={reviewPersonIn(it, words, language)} words={words} language={language} history={history} farmId={farmId} canCheck={mayApprove} ownName={ownName} />
                                     {removedEdit && (
                                         <p data-testid={`review-removed-edit-${it.id}`} className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[15px] font-bold leading-snug text-amber-950">{removedStillShownWords(language)}</p>
                                     )}

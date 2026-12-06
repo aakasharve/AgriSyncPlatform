@@ -76,15 +76,23 @@ async function limitReader(): Promise<AllowedFor | null> {
     };
 }
 
+/** `allowed` and the kinds an assigned task may open for this record (register S9). `null` stays "every kind". */
+export function withKinds(allowed: ReadonlySet<WorkKind> | null, opened: ReadonlySet<WorkKind> | undefined): ReadonlySet<WorkKind> | null {
+    return allowed && opened && opened.size > 0 ? new Set([...allowed, ...opened]) : allowed;
+}
+
 /**
  * Takes the closed kinds out of each log, IN PLACE (every caller hands its own array on to the enqueue, like the other steps of
  * `confirmAndSave`). A log left saying nothing is dropped from the array; when every log would be left saying nothing, nothing is changed
- * on any of them and `WorkKindsClosedError` is thrown, before anything is written.
+ * on any of them and `WorkKindsClosedError` is thrown, before anything is written. `openedForTask` (register S9): the kinds a record
+ * keeps because it is its assigned task's done-record - the server judges them (`markTaskRecords`).
  */
-export async function takeOutClosedKinds(logs: DailyLog[], given?: AllowedFor): Promise<void> {
+export async function takeOutClosedKinds(logs: DailyLog[], given?: AllowedFor, openedForTask?: ReadonlyMap<DailyLog, ReadonlySet<WorkKind>>): Promise<void> {
     const allowedFor = given ?? await limitReader();
     if (!allowedFor) return;
-    const plans = await Promise.all(logs.map(async log => ({ log, closed: closedKindsOf(log as unknown as Record<string, unknown>, await allowedFor(log)) })));
+    const plans = await Promise.all(logs.map(async log => ({
+        log, closed: closedKindsOf(log as unknown as Record<string, unknown>, withKinds(await allowedFor(log), openedForTask?.get(log))),
+    })));
     const touched = plans.filter(p => p.closed.length > 0);
     if (touched.length === 0) return;
     const leftEmpty = (p: { log: DailyLog; closed: WorkKind[] }): boolean => {

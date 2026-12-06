@@ -166,6 +166,23 @@ describe('the hub माणसं area after people were named (D7)', () => {
         expect(screen.queryByTestId('hub-named-people')).toBeNull();
     });
 
+    it('a register row the older server could only stand in for ("Worker 1a2b3c4d") reads as अज्ञात with "?", beside the real names', async () => {
+        mockFetchLabourData.mockResolvedValue({
+            ...NAMED_ONLY,
+            ledger: { ...NAMED_ONLY.ledger, rows: [...NAMED_ONLY.ledger.rows, row('dddddddd-0000-4000-8000-00000000000d', 'Worker 1a2b3c4d')] },
+        });
+        renderRealFarm();
+        await waitFor(() => expect(screen.getByTestId('hub-named-people')).toBeInTheDocument());
+
+        const items = screen.getAllByTestId('hub-named-person');
+        expect(items).toHaveLength(3);
+        const standIn = items.find(item => item.textContent?.includes('अज्ञात'));
+        expect(standIn).toBeDefined();
+        expect(standIn?.textContent?.startsWith('?')).toBe(true);
+        expect(screen.getByTestId('hub-named-people').textContent).not.toMatch(/Worker/);
+        expect(screen.getByTestId('hub-named-people')).toHaveTextContent(OP_A.displayName);
+    });
+
     it('CONTROL - nobody named anywhere: the honest empty state stays', async () => {
         mockFetchLabourData.mockResolvedValue(EMPTY_LABOUR_DATA);
         renderRealFarm();

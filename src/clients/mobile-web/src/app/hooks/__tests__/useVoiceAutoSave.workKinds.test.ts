@@ -19,8 +19,16 @@ import { ACCESS_SCOPES_META_KEY } from '../../../infrastructure/storage/accessSc
 import { draftDecline } from '../../../features/voice/draftFacts';
 import { checkCaseOf } from '../../../features/logs/components/checkSave/checkSaveModel';
 import CheckSaveScreen from '../../../features/logs/components/checkSave/CheckSaveScreen';
+import { setTaskBeingDoneProvider } from '../../../features/plannedWork/doneFlow/taskBeingDone';
+import { WorkKindsClosedError } from '../../../features/workKinds/closedKinds';
+import type { AutoSaveOptions } from '../useLogCommands.types';
+import { getDateKey } from '../../../core/domain/services/DateKeyService';
 
 vi.mock('../../../i18n/LanguageContext', () => ({ useOptionalLanguage: () => ({ language: 'mr' }), useLanguage: () => ({ language: 'mr' }) }));
+vi.mock('../../../infrastructure/storage/AuthTokenStore', async () => ({
+    ...await vi.importActual<typeof import('../../../infrastructure/storage/AuthTokenStore')>('../../../infrastructure/storage/AuthTokenStore'),
+    getSessionUserId: () => 'worker-user',
+}));
 
 const FARM = '66666666-6666-4666-8666-666666666666';
 const parse = (over: Partial<AgriLogResponse> = {}): AgriLogResponse => ({
@@ -66,6 +74,83 @@ describe('PERM S4.2 - a recording of only closed kinds', () => {
         expect(draftDecline(draft)).toEqual({ reason: 'kindsClosed', recording: rec, kinds: ['cropActivities'] });
         expect(checkCaseOf(draft, draftDecline(draft)?.reason)).toBe('kindsClosed');
     });
+
+    it('register S9 — the recording made for a task handed to him is not handed back: the save decides', async () => {
+        await limitTo(['irrigation']);
+        const task = 'f0000000-0000-4000-8000-0000000000d1';
+        await getDatabase().plannedWork.put({
+            id: task, farmId: FARM, title: 'खुरपणी', scope: 'Plot', status: 'Assigned', assigneeUserId: 'worker-user', createdByUserId: 'owner-user',
+            createdAtUtc: '2026-11-25T05:00:00.000Z', modifiedAtUtc: '2026-11-25T05:00:00.000Z', linkedDailyLogIds: [],
+            plots: [{ plotId: 'plot-1', status: 'Pending', linkedDailyLogIds: [] }],
+        } as never);
+        setTaskBeingDoneProvider(() => ({ plannedWorkId: task, farmId: FARM, title: 'खुरपणी', plotIds: ['plot-1'], savedAtStart: null, openedAtISO: `${getDateKey()}T00:00:00Z` }));
+        const save = vi.fn<SaveFn>(async () => [{ id: 'saved' } as unknown as DailyLog]);
+        const { result } = setup(save);
+        let took = false;
+        await act(async () => { took = await result.current.sink(parse(), undefined, rec); });
+        setTaskBeingDoneProvider(null);
+        expect(took).toBe(true);
+        expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    const handTaskToHim = async () => {
+        const task = 'f0000000-0000-4000-8000-0000000000d1';
+        await getDatabase().plannedWork.put({
+            id: task, farmId: FARM, title: 'खुरपणी', scope: 'Plot', status: 'Assigned', assigneeUserId: 'worker-user', createdByUserId: 'owner-user',
+            createdAtUtc: '2026-11-25T05:00:00.000Z', modifiedAtUtc: '2026-11-25T05:00:00.000Z', linkedDailyLogIds: [],
+            plots: [{ plotId: 'plot-1', status: 'Pending', linkedDailyLogIds: [] }],
+        } as never);
+        setTaskBeingDoneProvider(() => ({ plannedWorkId: task, farmId: FARM, title: 'खुरपणी', plotIds: ['plot-1'], savedAtStart: null, openedAtISO: `${getDateKey()}T00:00:00Z` }));
+    };
+
+    it('register S9 — for a task too, a recording with a part no task can open (a machine) is handed back at once', async () => {
+        await limitTo(['irrigation']);
+        await handTaskToHim();
+        const save = vi.fn<SaveFn>(async () => [{ id: 'never' } as unknown as DailyLog]);
+        const { result } = setup(save);
+        const draft = parse({ machinery: [{ id: 'm1', type: 'tractor' }] } as unknown as Partial<AgriLogResponse>);
+        let took = true;
+        await act(async () => { took = await result.current.sink(draft, undefined, rec); });
+        setTaskBeingDoneProvider(null);
+        expect(took).toBe(false);
+        expect(save).not.toHaveBeenCalled();
+        expect(draftDecline(draft)).toEqual({ reason: 'kindsClosed', recording: rec, kinds: ['cropActivities', 'machinery'] });
+    });
+
+    it('register S9 — let through for the task and the save refuses the closed kinds: answered as without a task (kinds closed, not "not written")', async () => {
+        await limitTo(['irrigation']);
+        await handTaskToHim();
+        // As the real `handleAutoSave` does: it swallows the refusal, returns null, and says what it was.
+        const save = vi.fn<SaveFn>(async (_d, _p, options?: AutoSaveOptions) => { options?.onNotWritten?.(new WorkKindsClosedError(['cropActivities'])); return null; });
+        const { result } = setup(save);
+        const draft = parse();
+        let took = true;
+        await act(async () => { took = await result.current.sink(draft, undefined, rec); });
+        setTaskBeingDoneProvider(null);
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(took).toBe(false);
+        expect(draftDecline(draft)).toEqual({ reason: 'kindsClosed', recording: rec, kinds: ['cropActivities'] });
+    });
+
+    // register S9 / G65 (fix round 2) - only the closed-kinds refusal is answered "kinds closed"; any other failure keeps the base answer.
+    const otherFailures: Array<[string, SaveFn]> = [
+        ['the save writes nothing and says nothing (no context, a day after today)', async () => null],
+        ['the save writes nothing because something else was thrown', async (_d, _p, options?: AutoSaveOptions) => { options?.onNotWritten?.(new Error('QuotaExceededError')); return null; }],
+        ['the hand-off itself throws', async () => { throw new Error('IndexedDB closed'); }],
+    ];
+    for (const [what, save] of otherFailures) {
+        it(`register S9 - let through for the task and ${what}: the base answer "not written", never "kinds closed"`, async () => {
+            await limitTo(['irrigation']);
+            await handTaskToHim();
+            const { result } = setup(vi.fn<SaveFn>(save));
+            const draft = parse();
+            let took = true;
+            await act(async () => { took = await result.current.sink(draft, undefined, rec); });
+            setTaskBeingDoneProvider(null);
+            expect(took).toBe(false);
+            expect(draftDecline(draft)).toEqual({ reason: 'notWritten', recording: rec });
+        });
+    }
 
     it('a recording that holds an allowed kind too is saved as today', async () => {
         await limitTo(['irrigation']);

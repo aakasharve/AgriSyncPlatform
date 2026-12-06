@@ -59,6 +59,25 @@ export async function readUnsentDecisions(ids: readonly string[], language: stri
     }
 }
 
+/**
+ * register G71 (fix round 1) - of these records / bills: those whose latest decision from this phone THE SERVER HAS TAKEN (the
+ * queued row is applied). Everything else - waiting, kept back, refused - is not "approved". A queue that cannot be read lists none.
+ */
+export async function readTakenDecisions(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    if (ids.length === 0 || typeof indexedDB === 'undefined') return new Set();
+    try {
+        const rows: QueueRowWithFacts[] = await getDatabase().mutationQueue.where('mutationType').anyOf([...DECISIONS]).toArray();
+        const latest = new Map<string, QueueRowWithFacts>();
+        for (const row of rows.sort((a, b) => (a.id as number) - (b.id as number))) {
+            if (ids.includes(decidedThing(row))) latest.set(decidedThing(row), row);
+        }
+        return new Set([...latest].filter(([, row]) => row.status === 'APPLIED').map(([thing]) => thing));
+    } catch (error) {
+        console.warn('unsentDecisions: the sync queue could not be read', error);
+        return new Set();
+    }
+}
+
 export function useUnsentDecisions(ids: readonly string[], language: string | null | undefined): UnsentDecisions {
     const key = ids.join(',');
     const [unsent, setUnsent] = useState<UnsentDecisions>(NONE);

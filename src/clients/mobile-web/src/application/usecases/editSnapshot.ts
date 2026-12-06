@@ -6,24 +6,40 @@
  * queued edit (phone only, `beforeEdit`), so a change he discards can be taken back off the record even when the server's
  * copy states no details to put in its place (`takeBackDiscardedEdit.ts`).
  */
+import { labourMarksBefore, mergeHeldLabourPlaces, putLabourMarksBack } from '../../domain/logs/openPlace';
 import type { DailyLog } from '../../domain/types/log.types';
 import { stableJson } from './stableJson';
 
-/** The record's details (what a revision carries) and what an edit derives from them. Labour has its own path. */
+/**
+ * The record's details (what a revision carries) and what an edit derives from them. Labour has its own path.
+ * `verification` is NOT among them (register G71, A1): an earlier approval is never put back from this phone's copy,
+ * also not from a snapshot an older build kept with it.
+ */
 const EDITED_FIELDS = [
     'cropActivities', 'irrigation', 'inputs', 'observations', 'machinery', 'activityExpenses', 'plannedTasks',
-    'disturbance', 'fullTranscript', 'financialSummary', 'manualTotalCost', 'verification',
+    'disturbance', 'fullTranscript', 'financialSummary', 'manualTotalCost',
 ] as const satisfies readonly (keyof DailyLog)[];
 
-/** `null` = the record had no such field. */
-export type BeforeEdit = Partial<Record<(typeof EDITED_FIELDS)[number], unknown>>;
+/**
+ * `null` = the record had no such field. `labourPlaces` (register G58 / G65): each labour line's OWN place marks as they stood,
+ * for the lines the edit marked differently (never one mark for the record: the lines may differ).
+ */
+export type BeforeEdit = Partial<Record<(typeof EDITED_FIELDS)[number] | 'labourPlaces', unknown>>;
 
 export function beforeEditOf(before: DailyLog, after: DailyLog): BeforeEdit {
     const kept: BeforeEdit = {};
     for (const key of EDITED_FIELDS) {
         if (stableJson(before[key] ?? null) !== stableJson(after[key] ?? null)) kept[key] = before[key] ?? null;
     }
+    const places = labourMarksBefore(before, after);
+    if (places.length > 0) kept.labourPlaces = places;
     return kept;
+}
+
+/** What stood before two queued edits of one record, the second now carrying the first's: the EARLIER edit's words win. */
+export function earlierFirst(later: BeforeEdit | undefined, earlier: BeforeEdit): BeforeEdit {
+    const places = mergeHeldLabourPlaces(earlier.labourPlaces, later?.labourPlaces);
+    return { ...later, ...earlier, ...(places && { labourPlaces: places }) };
 }
 
 /** `log` with the fields of `kept` as they were. */
@@ -34,5 +50,6 @@ export function putBack(log: DailyLog, kept: BeforeEdit): DailyLog {
         if (kept[key] === null) delete restored[key];
         else restored[key] = kept[key];
     }
+    if (kept.labourPlaces) restored.labour = putLabourMarksBack((restored.labour ?? []) as unknown[], kept.labourPlaces);
     return restored as unknown as DailyLog;
 }

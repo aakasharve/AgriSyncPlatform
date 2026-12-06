@@ -36,6 +36,12 @@ export function forgetVerdictsOfChangedWork(before: DailyLog, after: DailyLog): 
     });
 }
 
+/** register G71 (A1) - was the record's day, its plots, or anything said about its people changed? */
+export function changesDayPlotsOrPeople(before: DailyLog, after: DailyLog): boolean {
+    return after.date !== before.date || plotsKey(after) !== plotsKey(before)
+        || stableJson(before.labour ?? []) !== stableJson(after.labour ?? []);
+}
+
 /** `after` is the changed copy about to be saved; it is adjusted in place. */
 export function forgetFactsOfTheOldDayOrPlots(before: DailyLog, after: DailyLog): void {
     const dayMoved = after.date !== before.date;
