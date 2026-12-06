@@ -1,0 +1,331 @@
+[
+  {
+    "name": "R15_founder_T1",
+    "from": "cand4-live-final.json",
+    "confidence": 0.95,
+    "suggestedAction": "auto_confirm",
+    "parsedLog": {
+      "dayOutcome": "WORK_RECORDED",
+      "summary": "द्राक्षात सिलोमन फवारले, नेहमीप्रमाणे पाणी दिले आणि उसाला माती लावली.",
+      "confidence": 0.95,
+      "cropActivities": [
+        {
+          "title": "माती लावणे",
+          "workTypes": [
+            "Earthing Up"
+          ],
+          "placeSaid": "उसाला",
+          "sourceText": "उसाला पण माती लावली",
+          "provenanceVerified": true,
+          "placeKind": "otherPlace"
+        }
+      ],
+      "irrigation": [
+        {
+          "sourceText": "नेहमीप्रमाणे पाणी दिलं",
+          "provenanceVerified": true
+        }
+      ],
+      "labour": [],
+      "inputs": [
+        {
+          "productName": "Silomon",
+          "rawProductName": "सिलोमन",
+          "type": "pesticide",
+          "method": "Spray",
+          "placeSaid": "द्राक्षात",
+          "sourceText": "द्राक्षात आज सिलोमन मारलं",
+          "provenanceVerified": true,
+          "placeKind": "chosen"
+        }
+      ],
+      "machinery": [],
+      "activityExpenses": [],
+      "observations": [],
+      "plannedTasks": [],
+      "fullTranscript": "द्राक्षात आज सिलोमन मारलं, नेहमीप्रमाणे पाणी दिलं आणि उसाला पण माती लावली",
+      "missingSegments": [],
+      "unclearSegments": [],
+      "questionsForUser": [],
+      "fieldConfidences": {},
+      "_meta": {
+        "schemaVersion": "1.0.0",
+        "pipelineVersion": "gemini-server-v1",
+        "promptVersion": "legacy-2026-11-29;hash:f463365da132477b"
+      }
+    }
+  },
+  {
+    "name": "R01_hours_rent_fractions",
+    "from": "cand4-live-final.json",
+    "confidence": 0.75,
+    "suggestedAction": "review_flagged",
+    "parsedLog": {
+      "dayOutcome": "WORK_RECORDED",
+      "summary": "ट्रॅक्टर साडेतीन तास चालला आणि साडेतीन हजार भाडे दिले.",
+      "machinery": [
+        {
+          "type": "tractor",
+          "hoursUsed": 3.5,
+          "rentalCost": 3500,
+          "sourceText": "ट्रॅक्टर साडेतीन तास चालला, भाडं साडेतीन हजार दिलं",
+          "machineKind": "tractor",
+          "provenanceVerified": true
+        }
+      ],
+      "plannedTasks": [],
+      "fullTranscript": "ट्रॅक्टर साडेतीन तास चालला, भाडं साडेतीन हजार दिलं",
+      "cropActivities": [],
+      "irrigation": [],
+      "labour": [],
+      "inputs": [],
+      "activityExpenses": [],
+      "observations": [],
+      "missingSegments": [],
+      "unclearSegments": [],
+      "questionsForUser": [],
+      "fieldConfidences": {},
+      "confidence": 0.75,
+      "_meta": {
+        "schemaVersion": "1.0.0",
+        "pipelineVersion": "gemini-server-v1",
+        "promptVersion": "legacy-2026-11-29;hash:f463365da132477b"
+      }
+    }
+  },
+  {
+    "name": "R03_diesel_litres",
+    "from": "cand4-live-final.json",
+    "confidence": 0.75,
+    "suggestedAction": "review_flagged",
+    "parsedLog": {
+      "dayOutcome": "WORK_RECORDED",
+      "summary": "डिझेल दहा लिटर लागलं",
+      "activityExpenses": [
+        {
+          "reason": "डिझेल",
+          "sourceText": "डिझेल दहा लिटर लागलं",
+          "quantity": 10,
+          "unit": "लिटर",
+          "provenanceVerified": true
+        }
+      ],
+      "plannedTasks": [],
+      "fullTranscript": "डिझेल दहा लिटर लागलं",
+      "cropActivities": [],
+      "irrigation": [],
+      "labour": [],
+      "inputs": [],
+      "machinery": [],
+      "observations": [],
+      "missingSegments": [],
+      "unclearSegments": [],
+      "questionsForUser": [],
+      "fieldConfidences": {},
+      "confidence": 0.75,
+      "_meta": {
+        "schemaVersion": "1.0.0",
+        "pipelineVersion": "gemini-server-v1",
+        "promptVersion": "legacy-2026-11-29;hash:f463365da132477b"
+      }
+    }
+  },
+  {
+    "name": "R08_T6_mix_carrier",
+    "from": "cand4-live-final.json",
+    "confidence": 0.95,
+    "suggestedAction": "auto_confirm",
+    "parsedLog": {
+      "dayOutcome": "WORK_RECORDED",
+      "summary": "0-52-34 आणि बोरॉन एकत्र मिसळून फवारणी केली, ४०० लिटर पाणी वापरले.",
+      "confidence": 0.95,
+      "cropActivities": [],
+      "irrigation": [],
+      "labour": [],
+      "inputs": [
+        {
+          "productName": "0-52-34",
+          "rawProductName": "0-52-34",
+          "type": "fertilizer",
+          "method": "Spray",
+          "npkGrade": "0:52:34",
+          "carrierMedium": "water",
+          "carrierVolume": 400,
+          "carrierUnit": "L",
+          "mixId": "mix_1",
+          "passId": "pass_1",
+          "sourceText": "0-52-34 आणि बोरॉन एकत्र मिसळून फवारलं, पाणी चारशे लिटर वापरलं",
+          "provenanceVerified": true
+        },
+        {
+          "productName": "Boron",
+          "rawProductName": "बोरॉन",
+          "type": "micronutrient",
+          "method": "Spray",
+          "carrierMedium": "water",
+          "carrierVolume": 400,
+          "carrierUnit": "L",
+          "mixId": "mix_1",
+          "passId": "pass_1",
+          "sourceText": "0-52-34 आणि बोरॉन एकत्र मिसळून फवारलं, पाणी चारशे लिटर वापरलं",
+          "provenanceVerified": true
+        }
+      ],
+      "machinery": [],
+      "activityExpenses": [],
+      "observations": [],
+      "plannedTasks": [],
+      "fullTranscript": "आज 0-52-34 आणि बोरॉन एकत्र मिसळून फवारलं, पाणी चारशे लिटर वापरलं",
+      "missingSegments": [],
+      "unclearSegments": [],
+      "questionsForUser": [],
+      "fieldConfidences": {},
+      "_meta": {
+        "schemaVersion": "1.0.0",
+        "pipelineVersion": "gemini-server-v1",
+        "promptVersion": "legacy-2026-11-29;hash:f463365da132477b"
+      }
+    }
+  },
+  {
+    "name": "R06_water_and_conditional_future",
+    "from": "cand4-live-final.json",
+    "confidence": 0.75,
+    "suggestedAction": "review_flagged",
+    "parsedLog": {
+      "dayOutcome": "WORK_RECORDED",
+      "summary": "आज पाणी दिले. पाऊस गेल्यावर फवारणी करण्याचे ठरवले आहे.",
+      "irrigation": [
+        {
+          "sourceText": "आज पाणी दिलं",
+          "provenanceVerified": true
+        }
+      ],
+      "plannedTasks": [
+        {
+          "title": "फवारणी करणे",
+          "sourceText": "पाऊस गेला की फवारणी करू",
+          "provenanceVerified": true
+        }
+      ],
+      "fullTranscript": "आज पाणी दिलं. पाऊस गेला की फवारणी करू",
+      "cropActivities": [],
+      "labour": [],
+      "inputs": [],
+      "machinery": [],
+      "activityExpenses": [],
+      "observations": [],
+      "missingSegments": [],
+      "unclearSegments": [],
+      "questionsForUser": [],
+      "fieldConfidences": {},
+      "confidence": 0.75,
+      "_meta": {
+        "schemaVersion": "1.0.0",
+        "pipelineVersion": "gemini-server-v1",
+        "promptVersion": "legacy-2026-11-29;hash:f463365da132477b"
+      }
+    }
+  },
+  {
+    "name": "R20_simplest_labour",
+    "from": "cand4-live-final.json",
+    "confidence": 0.75,
+    "suggestedAction": "review_flagged",
+    "parsedLog": {
+      "dayOutcome": "WORK_RECORDED",
+      "summary": "आज आठ मजूर कामावर होते",
+      "labour": [
+        {
+          "type": "HIRED",
+          "count": 8,
+          "sourceText": "आठ मजूर होते",
+          "provenanceVerified": true
+        }
+      ],
+      "observations": [],
+      "plannedTasks": [],
+      "fullTranscript": "आज आठ मजूर होते",
+      "cropActivities": [],
+      "irrigation": [],
+      "inputs": [],
+      "machinery": [],
+      "activityExpenses": [],
+      "missingSegments": [],
+      "unclearSegments": [],
+      "questionsForUser": [],
+      "fieldConfidences": {},
+      "confidence": 0.75,
+      "_meta": {
+        "schemaVersion": "1.0.0",
+        "pipelineVersion": "gemini-server-v1",
+        "promptVersion": "legacy-2026-11-29;hash:f463365da132477b"
+      }
+    }
+  },
+  {
+    "name": "O12_check_tomorrow",
+    "from": "cand4-live-final.json",
+    "confidence": 0.75,
+    "suggestedAction": "review_flagged",
+    "parsedLog": {
+      "dayOutcome": "NO_WORK_PLANNED",
+      "summary": "उद्या भुरी आहे का हे पाहण्याचे नियोजन आहे.",
+      "plannedTasks": [
+        {
+          "title": "भुरी तपासणे",
+          "dueHint": "उद्या",
+          "sourceText": "उद्या पाहायचं आहे भुरी आहे का",
+          "provenanceVerified": true
+        }
+      ],
+      "fullTranscript": "उद्या पाहायचं आहे भुरी आहे का",
+      "cropActivities": [],
+      "irrigation": [],
+      "labour": [],
+      "inputs": [],
+      "machinery": [],
+      "activityExpenses": [],
+      "observations": [],
+      "missingSegments": [],
+      "unclearSegments": [],
+      "questionsForUser": [],
+      "fieldConfidences": {},
+      "confidence": 0.75,
+      "_meta": {
+        "schemaVersion": "1.0.0",
+        "pipelineVersion": "gemini-server-v1",
+        "promptVersion": "legacy-2026-11-29;hash:f463365da132477b"
+      }
+    }
+  },
+  {
+    "name": "O14_only_went",
+    "from": "cand4-live-final.json",
+    "confidence": 0.5,
+    "suggestedAction": "review_flagged",
+    "parsedLog": {
+      "dayOutcome": "IRRELEVANT_INPUT",
+      "summary": "बागेत गेलो होतो",
+      "confidence": 0.5,
+      "fullTranscript": "बागेत गेलो होतो",
+      "cropActivities": [],
+      "irrigation": [],
+      "labour": [],
+      "inputs": [],
+      "machinery": [],
+      "activityExpenses": [],
+      "observations": [],
+      "plannedTasks": [],
+      "missingSegments": [],
+      "unclearSegments": [],
+      "questionsForUser": [],
+      "fieldConfidences": {},
+      "_meta": {
+        "schemaVersion": "1.0.0",
+        "pipelineVersion": "gemini-server-v1",
+        "promptVersion": "legacy-2026-11-29;hash:f463365da132477b"
+      }
+    }
+  }
+]

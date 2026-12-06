@@ -12,6 +12,8 @@ import { TYPED_WORDS } from '../../../voice/components/recorder/TypedEntry';
 import { RESULT_STR } from '../voiceResult/resultStrings';
 
 export interface CheckSaveWords {
+    /** plr-d10-ai-s6 (D13) — why a parse waits for his check (the server suggested it be checked before it is kept). */
+    doubtfulLine: string;
     titleUnclear: string;
     titleCheck: string;
     youSaid: string;
@@ -43,6 +45,7 @@ export interface CheckSaveWords {
 }
 
 const mr: CheckSaveWords = {
+    doubtfulLine: 'जतन करण्याआधी एकदा तपासा.', // PROPOSED (Marathi) — plr-d10-ai-s6 D13
     titleUnclear: 'साथीला नीट समजलं नाही', // PROPOSED (Marathi)
     titleCheck: 'तपासा आणि जतन करा', // PROPOSED (Marathi)
     youSaid: 'तुम्ही सांगितलं', // PROPOSED (Marathi)
@@ -74,6 +77,7 @@ const mr: CheckSaveWords = {
 };
 
 const en: CheckSaveWords = {
+    doubtfulLine: 'Check it once before saving.', // PROPOSED (English) — plr-d10-ai-s6 D13
     titleUnclear: 'Sathi did not understand it well', // PROPOSED (English)
     titleCheck: 'Check and save', // PROPOSED (English)
     youSaid: 'You said', // PROPOSED (English)

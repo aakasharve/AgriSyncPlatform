@@ -22,9 +22,10 @@ import { recordingOf, withoutInventedStoppage, type BlockerEntry, type PartEntry
 
 /**
  * Repair R1-g 1d — `firstRecord`: the farm's first record, saved only on "बरोबर" (founder Q-A, 27 Nov). Pilot lane PERM — `kindsClosed`: it holds
- * only kinds of work he may not record there (nothing to save, CTO ruling Q3 A).
+ * only kinds of work he may not record there (nothing to save, CTO ruling Q3 A). plr-d10-ai-s6 (D13) — `doubtful`: the server
+ * suggested it be checked before it is kept; it is saved like `check`, with one line saying why it waits.
  */
-export type CheckCase = 'unclear' | 'otherPlot' | 'notWritten' | 'check' | 'firstRecord' | 'kindsClosed';
+export type CheckCase = 'unclear' | 'otherPlot' | 'notWritten' | 'check' | 'firstRecord' | 'kindsClosed' | 'doubtful';
 
 const FARM_GLOBAL = 'FARM_GLOBAL';
 const NO_WHO = { youIds: new Set<string>(), nameOf: () => undefined, youLabel: '', unknownLabel: '' };

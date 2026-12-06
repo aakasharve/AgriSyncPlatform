@@ -192,3 +192,9 @@ export async function putDownSavedVoiceNote(jobId: number): Promise<void> {
     await markAiResultReviewed(jobId);
     noteVoiceNotesChanged();
 }
+
+/**
+ * Lane OF fix 1 (M1) — the note's own once-key: every save of THIS note (from आवाज नोंदी, or — plr-d10-ai-s6 D13 — from the
+ * "तपासा आणि जतन करा" screen it was held on) makes the same log ids, so a second save finds them written and writes nothing.
+ */
+export const onceKeyOfVoiceNote = (job: { id: number; createdAt: string }): string => `pending-ai-job:${job.id}:${job.createdAt}`;

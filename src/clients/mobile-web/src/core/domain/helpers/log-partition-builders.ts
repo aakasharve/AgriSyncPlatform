@@ -469,7 +469,8 @@ export function buildVoicePartitionLog(
         id: idGen.generate(),
         date: getDateKey(),
         context: specificContext,
-        dayOutcome: response.dayOutcome,
+        // plr-d10-ai-s6 (D10): not said = null (the log's honest "he did not say"), never a default.
+        dayOutcome: response.dayOutcome ?? null,
 
         // Keyed by plot, so a record naming several plots has no entry to
         // read. Borrowing one plot's reading and presenting it as the

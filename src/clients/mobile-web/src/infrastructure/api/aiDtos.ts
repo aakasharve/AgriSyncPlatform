@@ -6,7 +6,8 @@ import type { VisibleBucketId } from '../../domain/ai/BucketId';
 export interface AiParseResponse {
     success?: boolean;
     parsedLog: Record<string, unknown>;
-    confidence: number;
+    /** spec: plr-d10-ai-s6 (D10) — omitted when the model gave none (the server no longer sends a 0.75 default). */
+    confidence?: number;
     fieldConfidences?: Record<string, { score: number; level: string; reason?: string; bucketId?: VisibleBucketId }>;
     suggestedAction?: string;
     modelUsed?: string;

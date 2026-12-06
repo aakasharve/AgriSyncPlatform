@@ -294,6 +294,23 @@ describe('AgriLogResponseSchema — Track B Wave-2 activity deltas (B2.4/B2.5/B2
         }
     });
 
+    // S6 (D7): the server keeps a stated rate-basis word it does not know as 'other' (never a wage); the phone reads it the same way
+    // instead of failing the whole row on a strict check.
+    it('reads a rate basis the phone does not know as "other" and keeps the known ones as they are', () => {
+        const row = { id: 'lb-2', type: 'CONTRACT', gender: 'mixed', engagementType: 'contract_piece', rate: 30 };
+        const unknown = LabourEventSchema.safeParse({ ...row, rateBasis: 'per_kg' });
+        expect(unknown.success).toBe(true);
+        if (unknown.success) expect(unknown.data.rateBasis).toBe('other');
+        for (const word of ['per_person_day', 'per_vine', 'per_row', 'per_acre', 'lump_sum', 'other'] as const) {
+            const known = LabourEventSchema.safeParse({ ...row, rateBasis: word });
+            expect(known.success).toBe(true);
+            if (known.success) expect(known.data.rateBasis).toBe(word);
+        }
+        const none = LabourEventSchema.safeParse(row);
+        expect(none.success).toBe(true);
+        if (none.success) expect(none.data.rateBasis).toBeUndefined();
+    });
+
     it('parses a crop-activity event WITH progress continuity and preserves it', () => {
         const result = CropActivityEventSchema.safeParse({
             id: 'ca-1',

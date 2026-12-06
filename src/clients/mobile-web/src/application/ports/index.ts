@@ -17,7 +17,11 @@ import type { VisibleBucketId } from '../../domain/ai/BucketId';
 export interface ConfidenceAssessment {
     fieldConfidences: Record<string, { score: number; level: string; reason?: string; bucketId?: VisibleBucketId }>;
     suggestedAction: 'auto_confirm' | 'manual_review' | 'ask_clarification';
-    averageScore: number;
+    /**
+     * spec: plr-d10-ai-s6 (D10, doctrine P4) — the confidence the server stated, only when it stated a real number. Absent =
+     * no confidence was given: never 0, never 0.75. Every reader must take absent as "no opinion".
+     */
+    averageScore?: number;
     hasLowConfidenceFields: boolean;
     lowConfidenceFields: string[];
 }
@@ -96,6 +100,14 @@ export interface VoiceParseResult {
     data?: AgriLogResponse;
     provenance?: LogProvenance;
     confidenceAssessment?: ConfidenceAssessment;
+    /**
+     * spec: plr-d10-ai-s6 (D13) — the server's `suggestedAction` word AS SENT (`auto_confirm`, `review_flagged`,
+     * `manual_review`, `save_as_draft`), unread. `ConfidenceAssessment.suggestedAction` collapses three of those into
+     * `manual_review`, so the save gate reads THIS, through `readVoiceSuggestedAction` (infrastructure/ai/voiceSuggestedActions):
+     * absent or unknown = no opinion = today's behaviour. Absent from a parser that does not send one (an older server, the
+     * stream path, the browser parser).
+     */
+    serverSuggestedAction?: string;
     error?: string;
     rawTranscript?: string;
 }

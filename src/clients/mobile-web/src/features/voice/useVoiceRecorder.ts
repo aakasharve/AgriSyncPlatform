@@ -16,7 +16,7 @@ import { notKeptNoConsentMessage } from './voiceMessages';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import type { PendingLadderLevel } from './continuity/pendingInterpretation';
 import { PendingInterpretationStore } from './continuity/PendingInterpretationStore'; import { nothingHeardError, noWorkError } from './noWorkAnswer';
-import { DeviceSpeechRecognizer } from '../../infrastructure/voice/DeviceSpeechRecognizer';
+import { DeviceSpeechRecognizer } from '../../infrastructure/voice/DeviceSpeechRecognizer'; import { bindDraftSuggestion } from './draftFacts';
 import { yieldToPaint, hasSuccessfulIrrigation, bindDraftProvenance, typedRecordingRef, liveEncodedUpload, watchKeptInput, pendingWords, joinAnswer, type UseVoiceRecorderProps, type PreprocessedAudioResult, type VoiceRecordingRef, type ParseInput, type PendingWords } from './useVoiceRecorder.types';
 
 export const useVoiceRecorder = ({
@@ -579,8 +579,9 @@ export const useVoiceRecorder = ({
 
         // PLR-D10 I13 (founder 2026-09-02) — a parse of a RECORDING, or (L6b) of what he typed to Sathi, auto-saves: the sink
         // owns the screen from here. A one-part re-record and anything the sink declines keep the ManualEntry review (never lost).
+        // plr-d10-ai-s6 (D13): the server's suggestion word rides with the draft to the save gate (`useVoiceAutoSave`), unread.
         const recording = lastRecordingRef.current;
-        if (!isSegmentUpdate && recording && onVoiceDraft && await onVoiceDraft(bindDraftProvenance(response, prov), prov ?? undefined, recording)) return true;
+        if (!isSegmentUpdate && recording && onVoiceDraft && await onVoiceDraft(bindDraftSuggestion(bindDraftProvenance(response, prov), result.serverSuggestedAction), prov ?? undefined, recording)) return true;
         if (isSegmentUpdate) {
             const mergedDraft = { ...draftLog! };
 
