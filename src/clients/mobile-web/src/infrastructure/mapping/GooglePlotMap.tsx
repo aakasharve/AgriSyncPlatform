@@ -28,6 +28,8 @@ export interface GooglePlotMapProps {
     position: PositionReading | null;
     /** Keep the dot in view (while walking). */
     follow: boolean;
+    /** Show the whole shape when this turns on (the result step). */
+    frameShape: boolean;
     /** Move to the dot each time this changes. */
     centreRequest: number;
     cornerLabel: (n: number) => string;
@@ -40,6 +42,8 @@ export interface GooglePlotMapProps {
 const FALLBACK_CENTRE = { lat: 18.5204, lng: 73.8567 };
 const CONTAINER = { width: '100%', height: '100%' };
 const NEAR_ZOOM = 19;
+/** Room around a framed shape, so the numbered corner dots are not cut at the edge. */
+const FRAME_PADDING = 32;
 const OPTIONS: google.maps.MapOptions = {
     mapTypeId: 'hybrid',
     disableDefaultUI: true,
@@ -52,6 +56,13 @@ const SHAPE: google.maps.PolygonOptions = {
 };
 
 const toLatLng = (p: PositionReading) => ({ lat: p.lat, lng: p.lng });
+
+const frame = (map: google.maps.Map, corners: readonly LatLng[]) => {
+    if (corners.length < 2) return;
+    const bounds = new window.google.maps.LatLngBounds();
+    corners.forEach(p => bounds.extend(p));
+    map.fitBounds(bounds, FRAME_PADDING);
+};
 
 /** The shape being dragged. Its path is set once: feeding edits back would cut the listeners off from the path. */
 const EditableShape: React.FC<{ start: readonly LatLng[]; onEdited?: (ring: LatLng[]) => void }> = ({ start, onEdited }) => {
@@ -68,7 +79,7 @@ const EditableShape: React.FC<{ start: readonly LatLng[]; onEdited?: (ring: LatL
 };
 
 export const GooglePlotMap: React.FC<GooglePlotMapProps> = ({
-    corners, mode, position, follow, centreRequest, cornerLabel, labelFont, onTap, onEdited,
+    corners, mode, position, follow, frameShape, centreRequest, cornerLabel, labelFont, onTap, onEdited,
 }) => {
     const [map, setMap] = useState<google.maps.Map | null>(null);
     const [firstCentre] = useState(() => corners[0] ?? (position ? toLatLng(position) : FALLBACK_CENTRE));
@@ -88,14 +99,15 @@ export const GooglePlotMap: React.FC<GooglePlotMapProps> = ({
 
     const onLoad = useCallback((loaded: google.maps.Map) => {
         setMap(loaded);
-        if (corners.length > 1) {
-            const bounds = new window.google.maps.LatLngBounds();
-            corners.forEach(p => bounds.extend(p));
-            loaded.fitBounds(bounds);
-        }
+        frame(loaded, corners);
         // Only the shape present when the map opened is fitted; later corners do not move the map under his finger.
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
     const onUnmount = useCallback(() => setMap(null), []);
+
+    useEffect(() => {
+        if (map && frameShape) frame(map, corners);
+        // On arriving at the result only, so the farmer can still move the map afterwards.
+    }, [map, frameShape]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // The first fix centres a map that has nothing else to show; walking, the map follows him out of view.
     useEffect(() => {

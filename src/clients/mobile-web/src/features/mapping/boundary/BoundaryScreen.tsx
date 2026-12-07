@@ -219,6 +219,7 @@ export const BoundaryScreen: React.FC<BoundaryScreenProps> = ({
                         mode={step === 'edit' ? 'edit' : step === 'choose' ? 'view' : 'corners'}
                         position={reading}
                         follow={step === 'walk'}
+                        frameShape={step === 'review'}
                         centreRequest={centreRequest}
                         cornerLabel={n => countText(n, lang)}
                         labelFont={font}

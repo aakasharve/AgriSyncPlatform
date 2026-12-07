@@ -14,16 +14,20 @@ const maps = vi.hoisted(() => ({
     script: { isLoaded: false, loadError: undefined as Error | undefined },
     asked: 0,
     errorBox: false,
+    map: { fitBounds: vi.fn(), getBounds: () => undefined, setCenter: vi.fn(), setZoom: vi.fn(), panTo: vi.fn() },
 }));
 
 vi.mock('@react-google-maps/api', () => ({
     useJsApiLoader: () => { maps.asked += 1; return maps.script; },
-    GoogleMap: ({ children }: { children?: React.ReactNode }) => (
-        <div data-testid="google-map">
-            {maps.errorBox && <div className="gm-err-container">Oops! Something went wrong.</div>}
-            {children}
-        </div>
-    ),
+    GoogleMap: ({ children, onLoad }: { children?: React.ReactNode; onLoad?: (map: unknown) => void }) => {
+        React.useEffect(() => { onLoad?.(maps.map); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+        return (
+            <div data-testid="google-map">
+                {maps.errorBox && <div className="gm-err-container">Oops! Something went wrong.</div>}
+                {children}
+            </div>
+        );
+    },
     Circle: () => null,
     Marker: () => null,
     Polygon: () => null,
@@ -81,11 +85,14 @@ beforeEach(() => {
     maps.script = { isLoaded: false, loadError: undefined };
     maps.asked = 0;
     maps.errorBox = false;
+    maps.map.fitBounds.mockClear();
     fix = { ...CORNERS[0], accuracy: 5 };
     geolocation.watchPosition.mockClear();
     geolocation.clearWatch.mockClear();
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: geolocation });
-    (window as unknown as { google: unknown }).google = { maps: { SymbolPath: { CIRCLE: 0 }, LatLngBounds: class { extend() { /* none */ } } } };
+    (window as unknown as { google: unknown }).google = {
+        maps: { SymbolPath: { CIRCLE: 0 }, LatLngBounds: class { points: unknown[] = []; extend(p: unknown) { this.points.push(p); } } },
+    };
 });
 
 afterEach(() => {
@@ -200,6 +207,22 @@ describe('walking', () => {
         expect(screen.queryByTestId('boundary-use-area')).not.toBeInTheDocument();
         await act(async () => { fireEvent.click(screen.getByTestId('boundary-save')); });
         expect(onPlotComplete.mock.calls[0][1].useAsPlotArea).toBe(false);
+    });
+});
+
+describe('the result step', () => {
+    it('frames the whole outline on the map, and not before', async () => {
+        maps.script = { isLoaded: true, loadError: undefined };
+        render(<BoundaryScreen onPlotComplete={vi.fn()} />);
+        await walkTheField();
+        expect(maps.map.fitBounds).not.toHaveBeenCalled(); // walking, the map does not jump
+
+        fireEvent.click(screen.getByTestId('boundary-finish'));
+
+        expect(maps.map.fitBounds).toHaveBeenCalled();
+        const [bounds, padding] = maps.map.fitBounds.mock.calls.at(-1)!;
+        expect(bounds.points).toEqual(expect.arrayContaining(CORNERS.map(corner => expect.objectContaining(corner))));
+        expect(padding).toBeGreaterThanOrEqual(24); // the numbered corner dots are not cut at the edge
     });
 });
 
