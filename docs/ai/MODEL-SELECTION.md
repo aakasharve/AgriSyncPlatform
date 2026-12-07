@@ -7,6 +7,9 @@ Last updated: 28 Nov 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
 > or on published numbers, and the new result goes in the "Measured baseline" section below in the same change. A candidate
 > has to beat that baseline.
 
+> **7 Dec 2026:** the examination now follows [MODEL-EVALUATION-RULE.md](MODEL-EVALUATION-RULE.md). Latest report:
+> [GPT-6 Luna vs Gemini and Sarvam](evaluations/2026-12-07-sorting-luna-gemini-sarvam.md). No model has been changed.
+
 ## Decision (founder, 28 Nov 2026, for the 3 Dec pilot)
 
 | Step | Who does it | Model | Setting (where) |
