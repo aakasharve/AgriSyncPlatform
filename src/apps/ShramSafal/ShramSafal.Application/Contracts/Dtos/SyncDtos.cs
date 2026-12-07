@@ -179,7 +179,10 @@ public sealed record SyncPullResponseDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<ShramSafal.Application.UseCases.Experiments.ExperimentSyncDto>? Experiments = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<ShramSafal.Application.UseCases.Experiments.ExperimentStartSyncDto>? ExperimentStart = null);
+    IReadOnlyList<ShramSafal.Application.UseCases.Experiments.ExperimentStartSyncDto>? ExperimentStart = null,
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field) - the ACTIVE measured edge of each plot he reads, saved
+    // since the cursor (a delta, like plots; additive and last, P11; an empty list when nothing changed). A phone replaces its copy by plotId.
+    IReadOnlyList<PlotBoundaryDto>? PlotBoundaries = null);
 
 /// <summary>
 /// spec: plr-d10 repair D-9 - one farm's setup as the pull sends it. The phone replaces its copy of the farm WHOLE. Every Active member receives the sources,

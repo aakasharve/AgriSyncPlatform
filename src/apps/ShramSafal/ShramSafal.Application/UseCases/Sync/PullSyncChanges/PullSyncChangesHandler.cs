@@ -123,6 +123,10 @@ public sealed class PullSyncChangesHandler(
         var cropCycles = (await window.ReadAsync(Any, (ids, since) => repository.GetCropCyclesChangedSinceAsync(ids, since, ct), c => (Guid)c.FarmId))
             .Where(c => window.ScopeOf((Guid)c.FarmId)!.CoversPlot(c.PlotId))
             .ToList();
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - each plot's active measured edge, under exactly the plots' own rule above.
+        var plotBoundaries = (await window.ReadAsync(Any, (ids, since) => repository.GetPlotBoundariesChangedSinceAsync(ids, since, ct), b => (Guid)b.FarmId))
+            .Where(b => window.ScopeOf((Guid)b.FarmId)!.CoversPlot(b.PlotId))
+            .ToList();
         // A कामगार label reads his OWN records only; every other working seat reads the farm's (D-26).
         var dailyLogs = audience.Logs((await window.ReadAsync(Any, (ids, since) => repository.GetDailyLogsChangedSinceAsync(ids, since, ct), l => (Guid)l.FarmId))
             .Where(l => window.ScopeOf((Guid)l.FarmId)!.MayReadRecordOf(query.UserId, l.OperatorUserId.Value)));
@@ -569,6 +573,12 @@ public sealed class PullSyncChangesHandler(
         if (farmRates.Count > 0 && farmRates.Max(r => r.CreatedAtUtc) is var newestRate && newestRate > nextCursorUtc)
         {
             nextCursorUtc = newestRate;
+        }
+
+        // spec: plr-d10 plot boundary - and past the newest boundary sent (saving one moves no plot's clock unless the area was taken).
+        if (plotBoundaries.Count > 0 && plotBoundaries.Max(b => b.CreatedAtUtc) is var newestBoundary && newestBoundary > nextCursorUtc)
+        {
+            nextCursorUtc = newestBoundary;
         }
 
         // lane IT2 - and past the newest answer sent (an answer moves no record's clock, so nothing else would carry the cursor).
@@ -1102,7 +1112,9 @@ public sealed class PullSyncChangesHandler(
             FarmSetup: farmSetup,
             // FIS Task S5 - his experiments and his start rule per farm, only for a phone that asked (experiments=1); never a key otherwise.
             Experiments: experiments,
-            ExperimentStart: experimentStart);
+            ExperimentStart: experimentStart,
+            // spec: plr-d10 plot boundary measured in the field (additive and last, P11).
+            PlotBoundaries: plotBoundaries.Select(PlotBoundaryDto.From).ToList());
 
         return Result.Success(response);
     }
