@@ -36,6 +36,8 @@ The founder wants OpenAI's bill reading proven during the pilot. प्रयो
   details the app holds or the plot's other experiments (`AI/Fis/FisAnswerers.cs`). So it cannot spot that a new idea
   repeats a running experiment: the answer then says the check was not made (`matchChecked: false`). For a reading or
   the log feed it does get that experiment's own title, criteria and plan, because the words cannot be read without them.
+  The log feed runs by itself on new work records while an experiment is running, and the notice says so. A draft,
+  reading or log-feed answer of the wrong shape counts as no answer: the backup is asked and nothing wrong is kept.
 - **Never a recording.** It reads text, and bill or slip photos.
 - **No key, no OpenAI.** The key is `OPENAI_API_KEY` on the server; without it the next company does the work.
 

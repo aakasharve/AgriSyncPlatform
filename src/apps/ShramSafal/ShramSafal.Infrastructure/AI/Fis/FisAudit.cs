@@ -91,7 +91,7 @@ internal sealed class FisAudit(IAiJobRepository jobs)
             }
             else
             {
-                var error = answer.Error ?? "The answer was not a JSON object.";
+                var error = answer.Error ?? "The answer was not usable.";
                 attempt.RecordFailure(new AiFailureClassifier().ClassifyProviderError(error), error, rawResponse: null, latency);
             }
         }

@@ -136,15 +136,17 @@ internal sealed class FisAiService(
                 .ToString();
             var user = Request(known);
 
-            var (raw, model) = await CallAsync(
-                "draft", $"{input.ExperimentId:N}:{Hash(user)[..16]}", input.CallerUserId, input.FarmId, prompts.Draft, "typed", user, ct,
-                wordsOnly: Request([]));
-
             // Numbers he (or the app) said: the idea, the answers and the known context. The plan's own days are added by the normaliser.
             var said = SaidNumbers.In(string.Join("\n", new[] { input.IdeaText }
                 .Concat(input.Answers.Where(a => a.Mode is not ("unknown" or "skip")).Select(a => a.Text))
                 .Concat(known)));
-            var draft = normaliser.CleanDraft(FisNormaliser.ParseObject(raw), said, FisQuestionBank.Normalise(input.ExperimentType), language);
+            var type = FisQuestionBank.Normalise(input.ExperimentType);
+
+            var (raw, model) = await CallAsync(
+                "draft", $"{input.ExperimentId:N}:{Hash(user)[..16]}", input.CallerUserId, input.FarmId, prompts.Draft, "typed", user, ct,
+                wordsOnly: Request([]), isAnswer: a => normaliser.CleanDraft(a, said, type, language) is not null);
+
+            var draft = normaliser.CleanDraft(FisNormaliser.ParseObject(raw), said, type, language);
             return draft is null
                 ? Pending()
                 : new FisDraftResult(draft, "sathi", null, Stamp(prompts.Draft, model));
@@ -180,7 +182,8 @@ internal sealed class FisAiService(
 
             var source = input.SaidMode == "voice" ? "voice" : "typed";
             var (raw, model) = await CallAsync(
-                "observation", $"{input.ObservationId:N}:{Hash(user)[..16]}", input.CallerUserId, input.FarmId, prompts.Observation, source, user, ct);
+                "observation", $"{input.ObservationId:N}:{Hash(user)[..16]}", input.CallerUserId, input.FarmId, prompts.Observation, source, user, ct,
+                isAnswer: IsReading);
             if (FisNormaliser.ParseObject(raw) is not { } answer || FisNormaliser.ReadReading(answer) is not { } reading)
             {
                 return pending;
@@ -247,11 +250,11 @@ internal sealed class FisAiService(
         string model;
         try
         {
-            // The audit row is the log operator's. The key carries the words, so a changed log is read again; an answer that is not a JSON object is
-            // a failed attempt, never stored as the answer, so the next try asks again.
+            // The audit row is the log operator's. The key carries the words, so a changed log is read again; an answer that is not the thing asked
+            // for is a failed attempt, never stored as the answer, so the next try asks again.
             (raw, model) = await CallAsync(
                 "logfeed", $"{input.ExperimentId:N}:{input.DailyLogId:N}:{Hash(user)[..16]}", input.OperatorUserId, input.FarmId, prompts.LogFeed,
-                "voice", user, ct);
+                "voice", user, ct, isAnswer: IsLogFeed);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -270,22 +273,33 @@ internal sealed class FisAiService(
     // ---- shared ----------------------------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// One audited question; no JSON when AI processing is off or nobody gave a JSON object. <paramref name="wordsOnly"/> is the same request without
+    /// One audited question; no JSON when AI processing is off or nobody gave a usable answer. <paramref name="wordsOnly"/> is the same request without
     /// the plot and crop details the app holds, for a company that is not given them; where there are none it is <paramref name="user"/> itself.
+    /// <paramref name="isAnswer"/> says whether a JSON object is the thing asked for: if not, the backup is asked and nothing is kept as the answer.
+    /// The questions need none: an answer without them still shows the fixed bank.
     /// </summary>
     private async Task<(string? Json, string Model)> CallAsync(
         string kind, string requestId, Guid userId, Guid farmId, FisPrompt prompt, string mode, string user, CancellationToken ct,
-        string? wordsOnly = null)
+        string? wordsOnly = null, Func<JsonElement, bool>? isAnswer = null)
     {
         var source = mode == "voice" ? ShramSafal.Domain.Common.Source.Voice : ShramSafal.Domain.Common.Source.Manual;
         var (ok, json, model) = await audit.RunAsync(
             kind, requestId, userId, farmId, ShramSafal.Infrastructure.AI.AiPromptLineage.ComputeFullContentHash(user), prompt,
             source, appVersion: null,
             token => answerers.StepsAsync(userId, prompt.Text, user, wordsOnly ?? user, token),
-            usable: answer => FisNormaliser.ParseObject(answer) is not null,
+            usable: answer => FisNormaliser.ParseObject(answer) is { } parsed && (isAnswer?.Invoke(parsed) ?? true),
             ct);
         return (ok ? json : null, model ?? answerers.GeminiModelId);
     }
+
+    private static bool IsReading(JsonElement a) =>
+        (a.TryGetProperty("measurements", out var m) && m.ValueKind == JsonValueKind.Array)
+        || a.TryGetProperty("seen", out _) || a.TryGetProperty("sathiLine", out _);
+
+    private static bool IsLogFeed(JsonElement a) =>
+        a.TryGetProperty("relevant", out var r)
+        && (r.ValueKind == JsonValueKind.False
+            || (r.ValueKind == JsonValueKind.True && a.TryGetProperty("clauses", out var c) && c.ValueKind == JsonValueKind.Array));
 
     private static string KnownBlock(IReadOnlyList<string> known) =>
         known.Count == 0 ? "(none)" : string.Join("\n", known.Select(k => $"- {k}"));
