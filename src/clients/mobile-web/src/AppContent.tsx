@@ -61,6 +61,10 @@ import { attentionSummaryEn, attentionSummaryMr } from './features/attention/att
 import { useOptionalLanguage } from './i18n/LanguageContext';
 import { useWorkTabViewChange } from './features/logs/components/entry/workHomeRequest';
 import { BOTTOM_BAR_CLEARANCE } from './shared/utils/bottomBar';
+import { useScrollAwayTop } from './shared/hooks/useScrollAwayTop';
+import { SlimTopBar } from './shared/components/ui/SlimTopBar';
+import { readFullScreenTrial } from './infrastructure/storage/FullScreenTrialStore';
+import { farmColoursFor } from './features/context/components/farmColour';
 
 interface AppContentProps {
     crops: CropProfile[];
@@ -149,6 +153,16 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
         pageScrollRef.current?.scrollTo?.({ top: 0 });
     }, [navigation.currentRoute, navigation.mainView, navigation.placeResetKey]);
 
+    // Founder, 7 Dec 2026 - TRIAL (off unless this phone asked for it): the top menu slides away as he scrolls.
+    const [fullScreenTrial] = React.useState(() => readFullScreenTrial());
+    const topRef = React.useRef<HTMLDivElement>(null);
+    const awayTop = useScrollAwayTop(
+        fullScreenTrial,
+        pageScrollRef,
+        topRef,
+        `${navigation.currentRoute}|${navigation.mainView}|${navigation.placeResetKey}`,
+    );
+
     // spec: 2026-08-25-prod-cutover-waves — Android hardware Back (native only).
     // Overlays close first, then the app's own route history, and only at Home
     // does it exit (or background the app while a capture is in flight).
@@ -220,7 +234,9 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
     const micOpen = useMicOpen();
 
     return (
-        <div className="relative flex h-full flex-col bg-transparent text-stone-800 font-sans selection:bg-emerald-200">
+        <div className={`relative flex h-full flex-col bg-transparent text-stone-800 font-sans selection:bg-emerald-200 ${fullScreenTrial ? 'overflow-hidden' : ''}`}>
+            {/* Everything above the page. `contents` = no box at all, exactly as before; in the trial it lies over the page. */}
+            <div ref={topRef} className={fullScreenTrial ? 'absolute inset-x-0 top-0 z-50' : 'contents'}>
             {!voiceFull && <AiTestModeBanner />}
             {!voiceFull && <AppHeader
                 currentRoute={navigation.currentRoute}
@@ -278,15 +294,28 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
             {!voiceFull && <AccessStatusNotice />}
             {/* spec R-11 (c) — work held back by the farm's trial / plan, said plainly to owner and worker. */}
             {!voiceFull && <HeldWorkNotice farm={openFarm} />}
+            </div>
+            {fullScreenTrial && !voiceFull && openFarm && (
+                <SlimTopBar
+                    visible={awayTop.hidden}
+                    title={openFarmName}
+                    colour={farmColoursFor((myFarms ?? []).map(f => f.farmId))(openFarm.farmId).ink}
+                    menuWord={appLanguage === 'mr' ? 'मेनू' : 'Menu'}
+                    onShow={awayTop.show}
+                />
+            )}
 
             {/* lane FX-1 (founder rule FOOT-1) — the ONE scroll area ends with the bar's whole room (its row, the raised
                 शेड्यूल button above it, a small gap and the phone's safe area), so every page's last line and any
                 button at its end can be scrolled clear of the bar. It used to stop 8px short of the raised button. */}
             <main
                 ref={pageScrollRef}
+                data-top-away={fullScreenTrial ? 'yes' : undefined}
                 className="page-content relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-none"
                 style={{
                     paddingBottom: isKeyboardOpen ? '1.5rem' : BOTTOM_BAR_CLEARANCE,
+                    // Trial: the page starts under the menu, and slides up into its room.
+                    ...(fullScreenTrial ? { paddingTop: awayTop.height, scrollPaddingTop: 'var(--top-shown, 0px)' } : null),
                 }}
             >
                 <AppFeatureProviders app={app} helpers={featureHelpers}>
