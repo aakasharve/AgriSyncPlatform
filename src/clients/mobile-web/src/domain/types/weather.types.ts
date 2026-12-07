@@ -34,9 +34,10 @@ export interface WeatherStamp {
      *
      * It is NOT a claim about where the reading was taken. In production the
      * injected provider is `FarmAnchoredWeatherService`, which replaces the
-     * requested coordinates with the FARM CENTRE whenever the app knows one —
-     * so even a single-plot log's stamp is a farm-level observation associated
-     * with that plot, not a measurement at its boundary.
+     * requested coordinates with the FARM CENTRE whenever the app knows one,
+     * except for a plot measured in the field, which is asked at its own centre.
+     * So an unmeasured plot's stamp is a farm-level observation associated with
+     * that plot, not a measurement at its boundary.
      */
     plotId?: string;
     timestampLocal: string;
