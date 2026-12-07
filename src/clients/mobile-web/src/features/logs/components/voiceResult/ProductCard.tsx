@@ -139,7 +139,7 @@ const Fact: React.FC<{ label: string; children: React.ReactNode; testId?: string
 );
 
 /** Where a fact line came from: the packet, the library, or a named web source (the existing "इंटरनेटवरून" mark). */
-const SourceMarks: React.FC<{ keys: readonly string[]; lang: FactsLanguage; ticked: boolean }> = ({ keys, lang, ticked }) => {
+export const SourceMarks: React.FC<{ keys: readonly string[]; lang: FactsLanguage }> = ({ keys, lang }) => {
     const words = inputWords(lang);
     const copy = resultCopy(lang);
     const src = factSources();
@@ -150,7 +150,6 @@ const SourceMarks: React.FC<{ keys: readonly string[]; lang: FactsLanguage; tick
                 const label = k === 'PKT' ? copy.fromPacket : k === 'LIB' ? words.fromLibrary : `${words.fromWeb} · ${lang === 'en' ? src[k]?.shortEn ?? k : src[k]?.short ?? k}`;
                 return <span key={k} data-src={k} className={`ml-1 inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold ring-1 ${cls}`}>{label}</span>;
             })}
-            {!ticked && <span data-testid="vr-fact-untick" className="ml-1 inline-block whitespace-nowrap rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-900 ring-1 ring-amber-300">{copy.pendingTick}</span>}
         </>
     );
 };
@@ -187,7 +186,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
     const neverCompulsory = packetPhotoWords(language).neverCompulsory;
     // Lane FACTS-2: a word the library does not know exactly gets the library names that SOUND like it, to tap. Never chosen for him.
     const near = identity.state === 'notFound' && answerable && !photoKept ? nearProducts(nameForMatching(item)) : [];
-    // Lane FACTS-1: what each ingredient does and what to know at this stage - only sourced, ticked lines (P4, D-96); the day and stage from the plot's schedule.
+    // Lane FACTS-1: what each ingredient does and what to know at this stage - only sourced lines (P4); the day and stage from the plot's schedule.
     const lang: FactsLanguage = language === 'en' ? 'en' : 'mr';
     // D-205: on several picked plots, each plot's own day and stage under its name - never one of them for all.
     const uses = found ? kit.plotUsesOf?.(logId) ?? [] : [];
@@ -203,7 +202,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
     });
     const ingredientFacts = found ? ingredientFactsFor(identity.product, lang) : [];
     const linesAt = (u: UseContext | null) =>
-        found ? stageLinesFor(ingredientKeysOf(identity.product), u, lang, undefined, n => digitsFor(shownScheduleDay(n), language)) : [];
+        found ? stageLinesFor(ingredientKeysOf(identity.product), u, lang) : [];
     const perPlot = (plots ?? []).map(p => ({ plot: p as PlotUse | null, lines: linesAt(p.use) }));
     // The same for every picked plot is said once; otherwise (or when a part of the record names no plot) under each plot that
     // has something to know.
@@ -339,19 +338,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
                     </div>
                 )}
 
-                {/* Lane FACTS-1 (founder 2026-11-19): what each ingredient does, with its source. Only ticked lines; none = nothing drawn (P4). */}
+                {/* Lane FACTS-1 (founder 2026-11-19): what each ingredient does, with its source. No sourced line = nothing drawn (P4). */}
                 {ingredientFacts.length > 0 && (
                     <div className="mt-2 rounded-2xl bg-white px-3 py-2 ring-1 ring-stone-300" data-testid="vr-card-does">
                         {ingredientFacts.map((f, i) => (
                             <div key={f.key} className={i ? 'mt-2 border-t border-stone-200 pt-2' : ''} data-testid={`vr-does-${f.key}`}>
                                 <div className="text-[15px] font-extrabold text-stone-900">{f.label}</div>
                                 <div className="mt-0.5 text-[14.5px] font-semibold leading-snug text-stone-800">
-                                    {copy.factDoes}: {f.does}<SourceMarks keys={f.sources} lang={lang} ticked={f.ticked} />
+                                    {copy.factDoes}: {f.does}<SourceMarks keys={f.sources} lang={lang} />
                                 </div>
                                 {f.caution && (
                                     <div className="mt-1 flex items-start gap-1.5 rounded-xl bg-amber-50 px-2.5 py-1.5 text-[14px] font-extrabold text-amber-900 ring-1 ring-amber-200" data-testid="vr-does-caution">
                                         <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-                                        <span>{f.caution.text}<SourceMarks keys={f.caution.sources} lang={lang} ticked={f.caution.ticked} /></span>
+                                        <span>{f.caution.text}<SourceMarks keys={f.caution.sources} lang={lang} /></span>
                                     </div>
                                 )}
                             </div>
@@ -366,7 +365,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ item, logId, kit, onCl
                                 {g.plot && <div className="mt-1.5 text-[13.5px] font-extrabold text-stone-600">{g.plot.plotName}</div>}
                                 {g.lines.map(l => (
                                     <div key={l.id} className="mt-1 text-[14.5px] font-bold leading-snug text-stone-900" data-testid={`vr-stage-${l.id}`}>
-                                        {l.text}{l.compare ? <> {l.compare}</> : null}<SourceMarks keys={l.sources} lang={lang} ticked={l.ticked} />
+                                        {l.text}<SourceMarks keys={l.sources} lang={lang} />
                                     </div>
                                 ))}
                             </div>

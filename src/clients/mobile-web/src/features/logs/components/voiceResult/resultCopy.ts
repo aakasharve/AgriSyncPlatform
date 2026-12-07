@@ -66,7 +66,6 @@ export interface ResultCopy {
     factStage: string;
     doseNotSaid: string;
     factDoes: string;
-    pendingTick: string;
     atThisStage: string;
     fromPacket: string;
     /** "छाटणीनंतर दिवस ३३": the day, counted from what the plot's schedule counts from (PRUNING, PLANTING, TRANSPLANTING, SOWING). */
@@ -179,7 +178,6 @@ const mr: ResultCopy = {
     factStage: 'टप्पा',
     doseNotSaid: 'तुम्ही सांगितलं नाही. माहीत असेल तेव्हा सांगा (ऐच्छिक).',
     factDoes: 'काम',
-    pendingTick: 'तपासणी बाकी',
     atThisStage: 'या टप्प्यावर',
     fromPacket: 'पॅकेटवर',
     dayAfter: (ref: string, day: string) => `${({ PRUNING: 'छाटणीनंतर', PLANTING: 'लागवडीनंतर', TRANSPLANTING: 'पुनर्लागवडीनंतर', SOWING: 'पेरणीनंतर' } as Record<string, string>)[ref] ?? 'सुरुवातीपासून'} दिवस ${day}`,
@@ -260,7 +258,6 @@ const en: ResultCopy = {
     factStage: 'Stage',
     doseNotSaid: 'You did not say. Tell us when you know (optional).',
     factDoes: 'What it does',
-    pendingTick: 'Not yet checked',
     atThisStage: 'At this stage',
     fromPacket: 'Packet',
     dayAfter: (ref: string, day: string) => `Day ${day} after ${({ PRUNING: 'pruning', PLANTING: 'planting', TRANSPLANTING: 'transplanting', SOWING: 'sowing' } as Record<string, string>)[ref] ?? 'the start'}`,

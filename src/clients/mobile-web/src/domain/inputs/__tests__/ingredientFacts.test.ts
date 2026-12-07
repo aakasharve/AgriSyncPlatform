@@ -2,9 +2,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * spec: facts-card-input-truth-2026-11-19 (lane FACTS-1) - the ingredient facts reference file and its tick rule.
- * Doctrine P4 / D-96: a line reaches a farmer only after an agronomist's tick; no source, no line. The shipped file is UNTICKED, so a shipped
- * build shows nothing until the ticks are in; a test build may show the unticked lines, marked.
+ * spec: facts-card-input-truth-2026-11-19 (lane FACTS-1) - the ingredient facts reference file and what shows from it.
+ * Founder, 7 Dec 2026 (replaces the agronomist tick): these lines repeat published information, so they show without any tick.
+ * Doctrine P4 / P8 still hold: no source, no line, and each line says where it came from. They describe; they never judge his work.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import facts from '../generated/ingredientFacts.json';
@@ -43,14 +43,21 @@ describe('ingredient-facts.json - the file itself', () => {
         for (const s of d.stage) { expect(s.text.mr.trim().length, s.id).toBeGreaterThan(5); expect(s.text.en.trim().length, s.id).toBeGreaterThan(5); }
     });
 
+    it('Facts_MarathiWords_AndMarathiSourceMarks_HoldNoEnglishLetters', () => {
+        const f = facts as unknown as { sources: Record<string, { short: string }>; ingredients: Array<{ does: { mr: string }; caution?: { mr: string } }>; stage: Array<{ text: { mr: string } }> };
+        const marathi = [...Object.values(f.sources).map(s => s.short), ...f.ingredients.flatMap(i => [i.does.mr, i.caution?.mr ?? '']), ...f.stage.map(s => s.text.mr)];
+        for (const text of marathi) expect(text).not.toMatch(/[A-Za-z]/);
+    });
+
     it('Facts_Keys_AreUnique', () => {
         const keys = d.ingredients.map(i => i.key);
         expect(new Set(keys).size).toBe(keys.length);
     });
 
-    it('Facts_ShippedFile_IsUnticked_SoNothingReachesAFarmerBeforeTheAgronomist', () => {
-        for (const i of d.ingredients) { expect(i.checkedBy, i.key).toBeNull(); if (i.caution) expect(i.caution.checkedBy, `${i.key} caution`).toBeNull(); }
-        for (const s of d.stage) expect(s.checkedBy, s.id).toBeNull();
+    it('Facts_ShippedFile_CarriesNoJudgementOfHisTiming', () => {
+        for (const st of (facts as unknown as { stage: Array<Record<string, unknown>> }).stage) {
+            for (const field of ['window', 'within', 'outside']) expect(st, `${String(st.id)} ${field}`).not.toHaveProperty(field);
+        }
     });
 });
 
@@ -73,83 +80,76 @@ describe('which ingredient facts a library product gets', () => {
     it('Match_AnIngredientWithNoFacts_GetsNothing_NeverAGuess', () => {
         const unknown = { ...byId(KARATE), activeIngredients: [{ en: 'Made Up Substance', mr: null, pct: '5%' }], npkGrade: null } as CatalogProduct;
         expect(ingredientKeysOf(unknown)).toEqual([]);
-        expect(ingredientFactsFor(unknown, 'mr', true)).toEqual([]);
+        expect(ingredientFactsFor(unknown, 'mr')).toEqual([]);
     });
 });
 
-describe('the tick rule', () => {
-    it('Tick_ShippedFile_ShowsNothing_WhenUnticked', () => {
-        expect(ingredientFactsFor(byId(KARATE), 'mr', false)).toEqual([]);
-        expect(stageLinesFor(['nitrogen'], grapesDay(38, { stageName: 'फुलोरा' }), 'mr', false)).toEqual([]);
+describe('no tick is needed; a source is', () => {
+    it('Marathi_NpkLines_HoldNoEnglishLetters', () => {
+        const lines = ingredientFactsFor(byId(NPK), 'mr');
+        expect(lines.map(l => l.label)).toEqual(expect.arrayContaining(['नत्र', 'पालाश']));
+        for (const l of lines) expect(`${l.label} ${l.does}`).not.toMatch(/[A-Za-z]/);
     });
 
-    it('Tick_TestBuild_ShowsUntickedLines_MarkedAsNotChecked', () => {
-        const lines = ingredientFactsFor(byId(KARATE), 'mr', true);
+    it('Shown_WithItsSource_WithoutAnyonesTick', () => {
+        const lines = ingredientFactsFor(byId(KARATE), 'mr');
         expect(lines).toHaveLength(1);
-        expect(lines[0].ticked).toBe(false);
         expect(lines[0].sources).toContain('IRAC');
         expect(lines[0].does.length).toBeGreaterThan(5);
+        expect(ingredientFactsFor(byId(KARATE), 'en')[0].does).not.toBe(lines[0].does);
     });
 
-    it('Tick_ATickedLine_ShowsWithoutTheNotCheckedMark_InBothLanguages', async () => {
+    it('NoSource_NoLine', async () => {
         vi.resetModules();
-        const ticked = structuredClone(facts) as unknown as { ingredients: Array<{ key: string; checkedBy: string | null; checkedOn: string | null }> };
-        const f = ticked.ingredients.find(i => i.key === 'lambdacyhalothrin')!;
-        f.checkedBy = 'agronomist'; f.checkedOn = '2026-11-25';
-        vi.doMock('../generated/ingredientFacts.json', () => ({ default: ticked }));
+        const bare = structuredClone(facts) as unknown as { ingredients: Array<{ key: string; sources: string[] }> };
+        bare.ingredients.find(i => i.key === 'lambdacyhalothrin')!.sources = [];
+        vi.doMock('../generated/ingredientFacts.json', () => ({ default: bare }));
         const mod = await import('../ingredientFacts');
-        const cat = await import('../generated/catalog.json');
-        const karate = (cat.default as unknown as { products: CatalogProduct[] }).products.find(p => p.id === KARATE)!;
-        const mr = mod.ingredientFactsFor(karate, 'mr', false);
-        const en = mod.ingredientFactsFor(karate, 'en', false);
-        expect(mr).toHaveLength(1); expect(mr[0].ticked).toBe(true);
-        expect(en[0].does).toMatch(/nerves/i);
-        expect(mr[0].does).not.toBe(en[0].does);
+        expect(mod.ingredientFactsFor(byId(KARATE), 'mr')).toEqual([]);
     });
 });
 
 describe('what to know at the crop stage', () => {
-    it('Stage_HydrogenCyanamide_WithinFortyEightHours_SaysSo', () => {
-        const [l] = stageLinesFor(['hydrogencyanamide'], grapesDay(2), 'mr', true);
-        expect(l.compare).toContain('दिवस 2');
-        expect(l.compare).toContain('सल्ल्याच्या वेळेत');
-        expect(l.sources).toEqual(['NHB', 'NRCG']);
-    });
-
-    it('Stage_HydrogenCyanamide_OutsideTheWindow_StatesTheAdvisedTimeWithoutJudging', () => {
-        const [l] = stageLinesFor(['hydrogencyanamide'], grapesDay(9), 'en', true);
-        expect(l.compare).toBe('You applied it on day 9. The advised time is within 48 hours of pruning.');
-    });
-
-    it('Stage_HydrogenCyanamide_NoDayKnown_StatesTheAdvisedTimeOnly', () => {
-        const [l] = stageLinesFor(['hydrogencyanamide'], grapesDay(null), 'mr', true);
-        expect(l.compare).toBeNull();
+    it('Stage_HydrogenCyanamide_StatesThePublishedTime_AndNeverGradesHisDay', () => {
+        const [l] = stageLinesFor(['hydrogencyanamide'], grapesDay(2), 'mr');
         expect(l.text).toContain('४८ तासांच्या आत');
+        expect(l.sources).toEqual(['NHB']);
+        expect(l).not.toHaveProperty('compare');
+        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(0), 'en')[0].text)
+            .toBe('Applied to the buds within 48 hours of pruning. The aim is even bud break.');
     });
 
-    it('Stage_Nitrogen_InFloweringStage_Warns', () => {
-        const [l] = stageLinesFor(['nitrogen'], grapesDay(44, { stageName: 'फुलोरा' }), 'mr', true);
+    it('Stage_HydrogenCyanamide_LaterInTheSeason_OrDayUnknown_SaysNothing', () => {
+        // under the heading "at this stage" it would read as a remark about his day
+        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(9), 'mr')).toEqual([]);
+        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(null), 'mr')).toEqual([]);
+    });
+
+    it('Stage_Nitrogen_InFloweringStage_NamesTheRisk_WithoutTellingHimWhatToDo', () => {
+        const [l] = stageLinesFor(['nitrogen'], grapesDay(44, { stageName: 'फुलोरा' }), 'en');
         expect(l.warn).toBe(true);
         expect(l.sources).toEqual(['NRCG']);
+        expect(l.text).toContain('risk of kooj');
+        expect(l.text).not.toMatch(/do not|don't/i);
     });
 
     it('Stage_Nitrogen_FloweringStartsWithinFiveDays_Warns_ButNotSixOrMore', () => {
-        expect(stageLinesFor(['nitrogen'], grapesDay(38, { nextStage: { name: 'फुलोरा', inDays: 3 } }), 'mr', true)).toHaveLength(1);
-        expect(stageLinesFor(['nitrogen'], grapesDay(33, { nextStage: { name: 'फुलोरा', inDays: 8 } }), 'mr', true)).toHaveLength(0);
+        expect(stageLinesFor(['nitrogen'], grapesDay(38, { nextStage: { name: 'फुलोरा', inDays: 3 } }), 'mr')).toHaveLength(1);
+        expect(stageLinesFor(['nitrogen'], grapesDay(33, { nextStage: { name: 'फुलोरा', inDays: 8 } }), 'mr')).toHaveLength(0);
     });
 
     it('Stage_Nitrogen_ElsewhereInTheSeason_SaysNothing', () => {
-        expect(stageLinesFor(['nitrogen'], grapesDay(20, { stageName: 'शेंडा वाढ' }), 'mr', true)).toEqual([]);
+        expect(stageLinesFor(['nitrogen'], grapesDay(20, { stageName: 'शेंडा वाढ' }), 'mr')).toEqual([]);
     });
 
     it('Stage_OnlySpeaksForTheRightCropAndTheRightKindOfSchedule', () => {
-        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(2, { cropName: 'Tomato' }), 'mr', true)).toEqual([]);
-        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(2, { refType: 'PLANTING' }), 'mr', true)).toEqual([]);
-        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(2, { refType: null }), 'mr', true)).toEqual([]);
-        expect(stageLinesFor(['hydrogencyanamide'], null, 'mr', true)).toEqual([]);
+        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(2, { cropName: 'Tomato' }), 'mr')).toEqual([]);
+        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(2, { refType: 'PLANTING' }), 'mr')).toEqual([]);
+        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(2, { refType: null }), 'mr')).toEqual([]);
+        expect(stageLinesFor(['hydrogencyanamide'], null, 'mr')).toEqual([]);
     });
 
     it('Stage_GrapesInMarathi_AreMatched', () => {
-        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(2, { cropName: 'द्राक्ष' }), 'mr', true)).toHaveLength(1);
+        expect(stageLinesFor(['hydrogencyanamide'], grapesDay(2, { cropName: 'द्राक्ष' }), 'mr')).toHaveLength(1);
     });
 });

@@ -72,6 +72,8 @@ const NoticeChangeSheet: React.FC<{ userId: string }> = ({ userId }) => {
     // it could not be read (unknown). `improvementRead` is false until that read has settled.
     const [serverImprovement, setServerImprovement] = useState<boolean | null>(null);
     const [improvementRead, setImprovementRead] = useState(false);
+    // True when the server was read and holds no choice of his at all.
+    const [neverChosen, setNeverChosen] = useState(false);
     const [improvement, setImprovement] = useState(false);
     // The notice version the server holds for him (null when unknown): decides which changes the sheet shows (H4).
     const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null);
@@ -93,6 +95,7 @@ const NoticeChangeSheet: React.FC<{ userId: string }> = ({ userId }) => {
                 if (cancelled) return;
                 // ON only when he agreed to THESE words — the same rule as the privacy page.
                 const held = dto.allowed && dto.wordingVersion === IMPROVEMENT_WORDING_VERSION;
+                setNeverChosen(dto.chosenAtUtc === null);
                 setServerImprovement(held);
                 setImprovement(held);
             })
@@ -146,8 +149,8 @@ const NoticeChangeSheet: React.FC<{ userId: string }> = ({ userId }) => {
             return;
         }
 
-        if (serverImprovement === null && !improvement) {
-            // Unknown, and he left it OFF: bring the server to what he saw — ONE immediate attempt,
+        if (!improvement && (serverImprovement === null || neverChosen)) {
+            // Unknown or never chosen, and he left it OFF: bring the server to what he saw — ONE immediate attempt,
             // never queued, so it can never land later over a newer choice.
             void sendImprovement(false).catch(() => undefined);
             setPhase('done');

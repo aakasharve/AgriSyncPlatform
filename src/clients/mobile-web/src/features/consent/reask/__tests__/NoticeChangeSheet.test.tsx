@@ -191,6 +191,25 @@ describe('NoticeChangeSheet', () => {
 
     // ── D-36: the switch never shows OFF while the server holds ON ───────
 
+    // Legal check, 7 Dec 2026 (F9): an unsaved OFF let a later sign-in write the page's ON over what he saw here.
+    it('he never chose on the server and leaves it OFF: the OFF is recorded', async () => {
+        await openAsked();
+        tick();
+        cont();
+        await closed();
+        expect(client.setImprovementPermission).toHaveBeenCalledWith(
+            { allowed: false, wordingVersion: IMPROVEMENT_WORDING_VERSION, languageShown: 'mr' });
+    });
+
+    it('he had already chosen OFF and leaves it OFF: nothing is sent', async () => {
+        client.getImprovementPermission.mockResolvedValue({ ...improvementDto(false), chosenAtUtc: '2026-10-30T06:00:00Z' });
+        await openAsked();
+        tick();
+        cont();
+        await closed();
+        expect(client.setImprovementPermission).not.toHaveBeenCalled();
+    });
+
     it('server holds ON: the switch starts ON, and leaving it ON sends nothing', async () => {
         client.getImprovementPermission.mockResolvedValue(improvementDto(true));
         await openAsked();

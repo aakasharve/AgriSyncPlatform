@@ -6,8 +6,9 @@
  * crop's stage, for the farmer's product card. The facts live ONCE in `sync-contract/reference/inputs/ingredient-facts.json`
  * (copied byte for byte by `generate.mjs`), written once per INGREDIENT (never per brand), each line with its sources.
  *
- * Doctrine P4 / D-96: a line reaches a farmer only after an agronomist has ticked it (`checkedBy`). No source, no line. A test build may
- * set `VITE_FACTS_SHOW_UNTICKED=1` to show the unticked lines marked "तपासणी बाकी" so the owner can see them before the ticks are in.
+ * Founder, 7 Dec 2026 (replaces the agronomist tick): these lines repeat published information, so they show as they are.
+ * Doctrine P4 / P8: no source, no line, and each line carries its sources. They describe; they never judge his timing or dose.
+ * `checkedBy` stays in the file for the server's copy and is not read here.
  * Pure: it never reads or changes what he said (P7).
  */
 import factsJson from './generated/ingredientFacts.json';
@@ -49,14 +50,12 @@ export interface StageStatement {
     crop: string;
     /** What the schedule counts from; the statement only speaks about schedules of this kind. */
     ref: 'PRUNING' | 'PLANTING' | 'TRANSPLANTING' | 'SOWING';
-    /** Days after day 0 (the advised time). The statement is always shown; with a known day it adds a plain comparison. */
-    window?: { fromDay: number; toDay: number };
     /** Shown when today's stage, or the next stage starting within `lookAheadDays`, has one of these words in its name. */
     stageNameHas?: string[];
     lookAheadDays?: number;
+    /** The only days this statement is about (0 = the reference day). It picks the days to show; it never grades his. */
+    showDays?: { from: number; to: number };
     text: Bilingual;
-    within?: Bilingual;
-    outside?: Bilingual;
     warn?: boolean;
     sources: string[];
     checkedBy: string | null;
@@ -79,13 +78,8 @@ export const normName = (s: string | null | undefined): string => (s ?? '').toLo
 const BYNAME = new Map<string, IngredientFact>();
 for (const f of FACTS.ingredients) for (const n of [f.key, ...f.names]) BYNAME.set(normName(n), f);
 
-/** Test builds only: show lines that no agronomist has ticked yet (marked as such). Never set in the shipped app. */
-export const showUntickedFacts = (): boolean => {
-    try { return import.meta.env.VITE_FACTS_SHOW_UNTICKED === '1'; } catch { return false; }
-};
-
-const shown = (checkedBy: string | null | undefined, showUnticked: boolean): boolean => !!(checkedBy && checkedBy.trim()) || showUnticked;
-const ticked = (checkedBy: string | null | undefined): boolean => !!(checkedBy && checkedBy.trim());
+/** No source, no line (P4). */
+const sourced = (sources: readonly string[] | undefined): boolean => !!sources && sources.length > 0;
 
 /** The facts keys a product holds: its active ingredients, plus nitrogen / phosphorus / potassium for an NPK grade ("19:19:19"). */
 export function ingredientKeysOf(product: CatalogProduct): string[] {
@@ -107,31 +101,29 @@ export interface ShownFact {
     /** The ingredient as the library names it (Marathi when the library has it, else English), so it reads as part of the card. */
     label: string;
     does: string;
-    caution: { text: string; sources: string[]; ticked: boolean } | null;
+    caution: { text: string; sources: string[] } | null;
     sources: string[];
-    ticked: boolean;
     group: string | null;
 }
 
-/** What each of the product's ingredients does, for this language: only ticked lines (or unticked in a test build, marked). */
-export function ingredientFactsFor(product: CatalogProduct, language: FactsLanguage, showUnticked: boolean = showUntickedFacts()): ShownFact[] {
+/** What each of the product's ingredients does, for this language. */
+export function ingredientFactsFor(product: CatalogProduct, language: FactsLanguage): ShownFact[] {
     const out: ShownFact[] = [];
     for (const i of product.activeIngredients) {
         const f = BYNAME.get(normName(i.en));
-        if (!f || !shown(f.checkedBy, showUnticked)) continue;
+        if (!f || !sourced(f.sources)) continue;
         const label = (language === 'en' ? i.en : (i.mr || i.en)) ?? f.key;
-        const cautionOk = f.caution && shown(f.caution.checkedBy, showUnticked);
         out.push({
-            key: f.key, label, does: f.does[language], sources: f.sources, ticked: ticked(f.checkedBy), group: f.group,
-            caution: cautionOk && f.caution ? { text: f.caution[language], sources: f.caution.sources, ticked: ticked(f.caution.checkedBy) } : null,
+            key: f.key, label, does: f.does[language], sources: f.sources, group: f.group,
+            caution: f.caution && sourced(f.caution.sources) ? { text: f.caution[language], sources: f.caution.sources } : null,
         });
     }
-    const labels: Record<string, Bilingual> = { nitrogen: { mr: 'नत्र (N)', en: 'Nitrogen (N)' }, potassium: { mr: 'पालाश (K)', en: 'Potash (K)' } };
+    const labels: Record<string, Bilingual> = { nitrogen: { mr: 'नत्र', en: 'Nitrogen (N)' }, potassium: { mr: 'पालाश', en: 'Potash (K)' } };
     for (const k of ingredientKeysOf(product)) {
         if (!labels[k] || out.some(o => o.key === k)) continue;
         const f = BYNAME.get(k);
-        if (!f || !shown(f.checkedBy, showUnticked)) continue;
-        out.push({ key: k, label: labels[k][language], does: f.does[language], sources: f.sources, ticked: ticked(f.checkedBy), group: f.group, caution: null });
+        if (!f || !sourced(f.sources)) continue;
+        out.push({ key: k, label: labels[k][language], does: f.does[language], sources: f.sources, group: f.group, caution: null });
     }
     return out;
 }
@@ -146,36 +138,26 @@ export interface UseContext {
     cropName: string | null;
 }
 
-export interface ShownStageLine { id: string; text: string; compare: string | null; warn: boolean; sources: string[]; ticked: boolean }
+export interface ShownStageLine { id: string; text: string; warn: boolean; sources: string[] }
 
 const isGrapes = (cropName: string | null): boolean => !!cropName && /grape|द्राक्ष/i.test(cropName);
 const cropMatches = (statementCrop: string, cropName: string | null): boolean => (statementCrop === 'grapes' ? isGrapes(cropName) : !!cropName && cropName.toLowerCase().includes(statementCrop));
 const has = (name: string | null | undefined, words: readonly string[]): boolean => !!name && words.some(w => name.toLowerCase().includes(w.toLowerCase()));
 
 /** Sourced statements about these ingredients at this crop and stage. Nothing is said when the schedule does not tell the day or stage. */
-export function stageLinesFor(
-    keys: readonly string[], ctx: UseContext | null | undefined, language: FactsLanguage, showUnticked: boolean = showUntickedFacts(),
-    /** How a day number is written on screen (Devanagari digits in Marathi mode, D-123b); the domain stays free of screen helpers. */
-    formatDay: (n: number) => string = String,
-): ShownStageLine[] {
+export function stageLinesFor(keys: readonly string[], ctx: UseContext | null | undefined, language: FactsLanguage): ShownStageLine[] {
     if (!ctx || !ctx.refType) return [];
     const out: ShownStageLine[] = [];
     for (const s of FACTS.stage) {
-        if (!keys.includes(s.ingredient) || !shown(s.checkedBy, showUnticked)) continue;
+        if (!keys.includes(s.ingredient) || !sourced(s.sources)) continue;
         if (s.ref !== ctx.refType || !cropMatches(s.crop, ctx.cropName)) continue;
-        let compare: string | null = null;
-        if (s.window) {
-            if (ctx.day !== null) {
-                const inside = ctx.day >= s.window.fromDay && ctx.day <= s.window.toDay;
-                const tpl = (inside ? s.within : s.outside)?.[language];
-                compare = tpl ? tpl.replace('{day}', formatDay(ctx.day)) : null;
-            }
-        } else if (s.stageNameHas) {
+        if (s.showDays && (ctx.day === null || ctx.day < s.showDays.from || ctx.day > s.showDays.to)) continue;
+        if (s.stageNameHas) {
             const now = has(ctx.stageName, s.stageNameHas);
             const soon = !!ctx.nextStage && ctx.nextStage.inDays <= (s.lookAheadDays ?? 0) && has(ctx.nextStage.name, s.stageNameHas);
             if (!now && !soon) continue;
         }
-        out.push({ id: s.id, text: s.text[language], compare, warn: !!s.warn, sources: s.sources, ticked: ticked(s.checkedBy) });
+        out.push({ id: s.id, text: s.text[language], warn: !!s.warn, sources: s.sources });
     }
     return out;
 }

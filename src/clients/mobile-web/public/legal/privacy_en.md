@@ -63,7 +63,7 @@ row is one of the five things listed in the notice you agreed to when you ticked
 
 ### 2a. The people who work on your farm
 
-This one is not in that short notice, and it is the most important paragraph in this
+The short notice names this in one line. It is the most important paragraph in this
 document, so it gets its own section.
 
 When you speak or type a day's work, the app **reads your workers' and mukadams' names
@@ -74,9 +74,9 @@ you do not have to type a name into a form for it to be saved.
 Those workers are not the people who agreed to this notice. **You did.** We have made two
 choices about that:
 
-- A worker's record **cannot leave the farm it belongs to** without a further check. This
-  is enforced in code and it fails closed — if the check cannot be satisfied, the record
-  is refused rather than shared.
+- A worker's record is **not shown to another farm** without a further check. This is
+  enforced in code and it fails closed. But the words you speak or type, including workers'
+  names and wages, are processed by the companies in §4, some of them outside India (§5).
 - We ask every farmer, face to face during onboarding, to **tell his workers that their
   names go into the app.** We cannot do that for you. Please do it.
 

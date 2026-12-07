@@ -400,6 +400,7 @@ export const AI_SERVICE_MR = [
     '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते.',
     '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते. नोंद दुरुस्त करताना आणि प्रयोग साथी वापरतानाही हीच वाचते.',
     '• Gemini आणि Sarvam यांना मजकुरासोबत पिके, प्लॉट, मजुरीचे दर अशी तुमच्या शेताची माहितीही जाते.',
+    '• या मजकुरात तुम्ही बोललेली माणसांची नावं आणि रकमाही असतात.',
     '• Amazon Web Services (मुंबई): तुमची माहिती आणि फाइल साठवते.',
     '• MSG91: लॉगिनचा OTP पाठवते.',
     '• Tomorrow.io (भारताबाहेर): शेताच्या जागेवरून हवामान देते.',
@@ -414,6 +415,7 @@ export const AI_SERVICE_EN = [
     '• OpenAI (outside India): reads the text and bill photos first. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name.',
     '• Google Gemini (outside India): reads the text and photos if OpenAI cannot. It also reads when you correct a record and when you use Prayog Sathi.',
     '• Gemini and Sarvam also get farm details with the text, such as your crops, plots and wage rates.',
+    '• That text includes any names of people and amounts you said.',
     '• Amazon Web Services (Mumbai): stores your information and files.',
     '• MSG91: sends your login OTP.',
     '• Tomorrow.io (outside India): gives the weather for your field location.',
@@ -440,7 +442,7 @@ const mr: NoticeCopy = {
         {
             id: 'farmWork',
             title: 'शेतातलं काम',
-            data: 'शेत, प्लॉट, पीक, कामं, हजेरी, खर्च, उत्पन्न, टीम',
+            data: 'शेत, प्लॉट, पीक, कामं, हजेरी, मजुरांची व मुकादमांची नावं, मजुरी व दिलेले पैसे, खर्च, उत्पन्न, टीम (नाव, आणि दिल्यास फोन नंबर)',
             purpose: 'रोजचं काम समजून हिशोब स्पष्ट दाखवण्यासाठी',
             purposes: ['FARM_OPERATIONS', 'OFFLINE_SYNC'],
             dataCategories: ['FARM_WORK_RECORDS'],
@@ -487,19 +489,19 @@ const mr: NoticeCopy = {
         // lane F99 fix pass 2 (N-7, D-71): the in-app place by its Marathi name; one erasing verb; the 30 days. PROPOSED.
         where: 'ॲपमधील "गोपनीयता व संमती" मध्ये, किंवा arvesystems@gmail.com वर लिहून:',
         items: [
-            'दिलेली परवानगी पाहा किंवा मागे घ्या.',
+            'दिलेली परवानगी पाहा; ऐच्छिक परवानगी मागे घ्या.',
             'तुमची माहिती पाहण्याची, दुरुस्त करण्याची किंवा तिची प्रत मिळण्याची विनंती करा.',
             'खातं आणि माहिती मिटवायची विनंती करा. विनंतीनंतर ३० दिवस काहीही मिटवलं जात नाही आणि तोपर्यंत ती रद्द करता येते.',
             'तक्रार करा, किंवा तुमच्या वतीने हक्क वापरायला कुणाला नेमा.',
         ],
-        withdrawal: 'मुख्य परवानगी मागे घेतल्यास काही किंवा सर्व सुविधा बंद होऊ शकतात. आधी कायदेशीररीत्या झालेली प्रक्रिया रद्द होत नाही; कायद्याने आवश्यक तेवढी माहिती ठरावीक काळ ठेवावी लागू शकते.',
+        withdrawal: 'आवाज ऐकण्याची आणि सुधारणेची परवानगी "गोपनीयता व संमती" मध्ये, आणि आठवणी फोनच्या सेटिंगमध्ये कधीही बंद करता येतात. मुख्य संमती मागे घेण्यासाठी arvesystems@gmail.com वर लिहा. त्यानंतर काही किंवा सर्व सुविधा बंद होऊ शकतात. आधी कायदेशीररीत्या झालेली प्रक्रिया रद्द होत नाही; कायद्याने आवश्यक तेवढी माहिती ठरावीक काळ ठेवावी लागू शकते.',
         boardComplaint: 'आमच्याकडे तक्रार करूनही समाधान न झाल्यास, Data Protection Board of India कडे तक्रार करण्याचा तुम्हाला हक्क आहे.',
     },
     entity: {
         heading: 'ही सेवा कोण चालवतं',
         contactLabel: 'संपर्क',
     },
-    acceptanceMeaning: 'खूण केल्यावर (१) वापराच्या अटी मान्य होतात, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला तुम्ही स्वतंत्र संमती देता. दोन्ही वेगळ्या साठवल्या जातात आणि तितक्याच सोप्या पद्धतीने मागे घेता येतात.',
+    acceptanceMeaning: 'खूण केल्यावर (१) वापराच्या अटी मान्य होतात, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला तुम्ही स्वतंत्र संमती देता. दोन्ही वेगळ्या साठवल्या जातात.',
     // Founder D-13, verbatim: the sentence he ticks, with "माहिती वापराची सूचना व अटी" kept as
     // the link beside it.
     tick: {
@@ -529,7 +531,7 @@ const en: NoticeCopy = {
         {
             id: 'farmWork',
             title: 'Your farm work',
-            data: 'Farm, plot, crop, work, labour, cost, income, team',
+            data: 'Farm, plot, crop, work, labour, names of workers and mukadams, wages and payments, cost, income, team (name, and phone number if you give it)',
             purpose: 'to understand your daily work and show clear summaries',
             purposes: ['FARM_OPERATIONS', 'OFFLINE_SYNC'],
             dataCategories: ['FARM_WORK_RECORDS'],
@@ -577,20 +579,20 @@ const en: NoticeCopy = {
         heading: 'Your rights',
         where: 'In Privacy and consent (गोपनीयता व संमती) in the app, or by writing to arvesystems@gmail.com:',
         items: [
-            'Review or withdraw your consent.',
+            'Review your consent; withdraw optional permissions.',
             'Ask to see, correct or get a copy of your information.',
             // lane F99 fix pass 2 (D-71): the 30 days and the cancel, on the screen he ticks. PROPOSED.
             'Request deletion of your account and data. The request waits 30 days before anything is deleted, and you can cancel it until then.',
             'Raise a grievance, or nominate someone to act for you.',
         ],
-        withdrawal: 'Withdrawing essential consent may disable some or all services. It does not undo processing already lawfully done; limited information may be retained where the law requires it.',
+        withdrawal: 'You can turn off voice playback and the improvement permission at any time in Privacy and consent, and reminders in your phone settings. To withdraw the main consent, write to arvesystems@gmail.com. Some or all services may then stop. It does not undo processing already lawfully done; limited information may be retained where the law requires it.',
         boardComplaint: 'If we do not resolve your grievance, you have the right to complain to the Data Protection Board of India.',
     },
     entity: {
         heading: 'Who runs this service',
         contactLabel: 'Contact',
     },
-    acceptanceMeaning: 'Ticking the box means (1) you accept the Terms of Use, and (2) you separately consent to use of only the data needed for the purposes above. The two are stored separately and can be withdrawn just as easily.',
+    acceptanceMeaning: 'Ticking the box means (1) you accept the Terms of Use, and (2) you separately consent to use of only the data needed for the purposes above. The two are stored separately.',
     // PROPOSED (English) rendering of the founder's D-13 tick sentence; the link sits beside it.
     tick: {
         lead: 'I understand how my information is used, and I accept the notice and terms. I am 18 years of age or older. ',

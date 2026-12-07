@@ -6,7 +6,7 @@
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03, B2) — the product flash card and the check card that pops by itself, on a
  * real record (Confidor in a spray, his words "कॉन्फिडॉर अडीचशे एमएल") and the real library:
  *   - one page in the design's order: the product, what he gave (his words), what it is for, what is in it, "तपासायची", the source;
- *   - D-199 = b: no "how it works" and no IRAC / FRAC group while nothing is ticked;
+ *   - founder, 7 Dec 2026: "how it works" shows without any agronomist tick, and no "check pending" words appear;
  *   - the check card pops when the "तपासायची" row has been in view a moment, never before; its three answers go the existing way
  *     ("हो, बरोबर" = the confirmed answer naming the product, "नाही — फोटो काढा" = the photo, "शेत मालक बघतील" = nothing sent); it goes
  *     back into the row, which then says what was answered; closed without an answer, it does not pop again this session;
@@ -107,13 +107,15 @@ describe('the flash card — one page, in the design\'s order', () => {
         expect(pests.textContent).toContain('पांढरी माशी');
         expect(screen.getByTestId(`${CARD}-inside-ingredient`).textContent).toBe('घटकइमिडाक्लोप्रिड १७.८%');
         expect(screen.getByTestId(`${CARD}-inside-form`).textContent).toBe('प्रकारएसएल');
-        expect(screen.getByTestId(`${CARD}-source`).textContent).toBe('माहिती: श्रमसफल लायब्ररी · तज्ज्ञांची तपासणी बाकी');
+        expect(screen.getByTestId(`${CARD}-source`).textContent).toBe('माहिती: श्रमसफल लायब्ररी');
         const order = [`${CARD}-name`, `${CARD}-gave`, `${CARD}-for-pest`, `${CARD}-inside`, `${CARD}-check`, `${CARD}-source`, 'vr2-flash-end'].map(id => screen.getByTestId(id));
         for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i]), order[i].getAttribute('data-testid') ?? '').toBe(true);
-        // D-199 = b: nothing ticked, so no "how it works" and no group, whatever the library holds
-        expect(screen.queryByTestId(`${CARD}-how`)).toBeNull();
+        // founder, 7 Dec 2026: published information shows as it is, and no screen says anyone still has to check it
+        // each line says where it came from (P8): a named web source is never passed off as our library
+        expect(screen.getByTestId(`${CARD}-how`).querySelector('[data-src="IRAC"]')?.textContent).toBe('इंटरनेटवरून · आयआरएसी');
+        expect(document.body.textContent).not.toMatch(/तपासणी बाकी|तज्ज्ञ/);
         expect(screen.queryByTestId(`${CARD}-inside-group`)).toBeNull();
-        expect(card.textContent).not.toMatch(/IRAC|FRAC|कसं काम करतं/);
+        expect(card.textContent).not.toMatch(/IRAC|FRAC/);
         expect(row().getAttribute('data-state')).toBe('open');
         expect(within(row()).getByTestId(`${CARD}-check-title`).textContent).toBe('तपासायची');
     });

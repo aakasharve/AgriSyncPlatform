@@ -5,21 +5,22 @@
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03, B2) — what the product flash card says about a library product:
  *   - what it is for: the library's sourced target codes, named through the one Marathi table, grouped by kind; an unknown code is
  *     left out (never English on a Marathi screen);
- *   - D-199 = b: "how it works" and the IRAC / FRAC group ONLY when the agronomist ticked them — with today's library (nothing ticked)
- *     there is no such block and no group, whatever the library holds;
+ *   - founder, 7 Dec 2026 (replaces D-199 = b): published product information needs no agronomist tick - the sourced ingredient
+ *     lines and the group show as they are. The library's own "modes" are not published information (one unpublished guide that
+ *     calls 74 products both contact and systemic), so they stay out until that source is checked;
  *   - its other names: the same recipe's brands, in this language only, never the name he said.
  */
 import { describe, expect, it } from 'vitest';
 import { getProduct, type CatalogProduct, type CatalogSource } from '../../../../../domain/inputs/inputCatalog';
 import type { ShownFact } from '../../../../../domain/inputs/ingredientFacts';
-import { howItWorksOf, insideOf, librarySourcesChecked, otherNamesOf, targetGroupsOf, tickedFactsOf } from '../productFlash';
+import { howItWorksOf, insideOf, librarySourcesChecked, otherNamesOf, targetGroupsOf } from '../productFlash';
 
 const CONFIDOR = getProduct('p-imidacloprid-17-8-sl') as CatalogProduct;
 
 const product = (over: Partial<CatalogProduct> = {}): CatalogProduct => ({
     ...CONFIDOR, id: 'p-test', brands: [{ en: 'Testo', mr: 'टेस्टो', company: 'acme', companyMr: 'अॅक्मे' }], ...over,
 });
-const tickedFact: ShownFact = { key: 'imidacloprid', label: 'इमिडाक्लोप्रिड', does: 'किडीच्या नसांवर काम करतं.', caution: null, sources: ['IRAC'], ticked: true, group: 'IRAC 4A' };
+const sourcedFact: ShownFact = { key: 'imidacloprid', label: 'इमिडाक्लोप्रिड', does: 'किडीच्या नसांवर काम करतं.', caution: null, sources: ['IRAC'], group: 'IRAC 4A' };
 
 describe('what it is for', () => {
     it('Confidor: its nine pests, by their Marathi names, in the library\'s order', () => {
@@ -35,24 +36,33 @@ describe('what it is for', () => {
     });
 });
 
-describe('D-199 = b — how it works and the group only when ticked', () => {
-    it('today\'s library (no fact ticked, its source not checked): no "how it works", no group — even with modes and a group in the data', () => {
+describe('published information shows without any tick (founder, 7 Dec 2026)', () => {
+    it("today's library: how it works shows the sourced ingredient line only, and a checker sees the group", () => {
+        const how = howItWorksOf(CONFIDOR, 'mr');
+        expect(how?.lines.map(l => [l.key, l.sources.includes('IRAC')])).toEqual([['imidacloprid', true]]);
         expect(CONFIDOR.modes).toContain('systemic');
-        expect(tickedFactsOf(CONFIDOR, 'mr')).toEqual([]);
-        expect(howItWorksOf(CONFIDOR, 'mr')).toBeNull();
-        expect(insideOf(CONFIDOR, 'mr', { showGroup: true }).map(r => r.key)).toEqual(['ingredient', 'form']);
+        expect(how?.modes).toEqual([]);
+        expect(insideOf(CONFIDOR, 'mr', { showGroup: true }).map(r => r.key)).toEqual(['ingredient', 'form', 'group']);
     });
 
-    it('a ticked ingredient line shows; the library\'s modes only once its source is checked by a person', () => {
-        const how = howItWorksOf(CONFIDOR, 'mr', { factsOf: () => [tickedFact], sourcesChecked: () => false });
-        expect(how).toEqual({ modes: [], lines: [{ key: 'imidacloprid', label: 'इमिडाक्लोप्रिड', does: 'किडीच्या नसांवर काम करतं.' }] });
+    it("the library's modes show only once its source is checked by a person", () => {
         const checked = howItWorksOf(CONFIDOR, 'mr', { factsOf: () => [], sourcesChecked: () => true });
         expect(checked?.modes).toEqual([{ name: 'आंतरप्रवाही', say: 'फवारल्यावर झाडात भिनतं आणि आतून काम करतं.' }]);
+        const sources: CatalogSource[] = [{ id: 'agro-dosage-guide-en', title: 't', kind: 'guide', receivedOn: 'x', checkedBy: null }];
+        expect(librarySourcesChecked(CONFIDOR, sources)).toBe(false);
+        expect(librarySourcesChecked(CONFIDOR, [{ ...sources[0], checkedBy: 'agronomist-1' }])).toBe(true);
+        expect(librarySourcesChecked(product({ sourceRefs: [] }), [{ ...sources[0], checkedBy: 'agronomist-1' }])).toBe(false);
     });
 
-    it('the group: from a ticked fact only, and only for someone who checks records', () => {
-        expect(insideOf(CONFIDOR, 'mr', { showGroup: true, factsOf: () => [tickedFact] }).find(r => r.key === 'group')?.value).toBe('IRAC 4A');
-        expect(insideOf(CONFIDOR, 'mr', { showGroup: false, factsOf: () => [tickedFact] }).some(r => r.key === 'group')).toBe(false);
+    it('a product with no sourced line and no checked mode gets no block at all', () => {
+        const bare = product({ activeIngredients: [{ en: 'Made Up Substance', mr: null, pct: '5%' }], npkGrade: null });
+        expect(howItWorksOf(bare, 'mr')).toBeNull();
+    });
+
+    it('the group: only for someone who checks records', () => {
+        expect(insideOf(CONFIDOR, 'mr', { showGroup: true, factsOf: () => [sourcedFact] }).find(r => r.key === 'group')?.value).toBe('आयआरएसी ४ए');
+        expect(insideOf(CONFIDOR, 'en', { showGroup: true, factsOf: () => [sourcedFact] }).find(r => r.key === 'group')?.value).toBe('IRAC 4A');
+        expect(insideOf(CONFIDOR, 'mr', { showGroup: false, factsOf: () => [sourcedFact] }).some(r => r.key === 'group')).toBe(false);
     });
 
     it('what is in it: the ingredient and its % in the screen\'s digits, the form, how it is given', () => {
@@ -60,13 +70,6 @@ describe('D-199 = b — how it works and the group only when ticked', () => {
         expect(rows).toEqual([
             { key: 'ingredient', value: 'इमिडाक्लोप्रिड १७.८%' }, { key: 'form', value: 'एसएल' }, { key: 'method', value: 'फवारणी, ठिबकमधून' },
         ]);
-    });
-
-    it('the library counts as checked only when every source it came from is', () => {
-        const sources: CatalogSource[] = [{ id: 'agro-dosage-guide-en', title: 't', kind: 'guide', receivedOn: 'x', checkedBy: null }];
-        expect(librarySourcesChecked(CONFIDOR, sources)).toBe(false);
-        expect(librarySourcesChecked(CONFIDOR, [{ ...sources[0], checkedBy: 'agronomist-1' }])).toBe(true);
-        expect(librarySourcesChecked(product({ sourceRefs: [] }), [{ ...sources[0], checkedBy: 'agronomist-1' }])).toBe(false);
     });
 });
 

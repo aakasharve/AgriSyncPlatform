@@ -70,7 +70,6 @@ export interface FlashWords {
     endTitle: string;
     endSub: string;
     fromLibrary: string;
-    libraryPending: string;
     notInLibrary: string;
     close: string;
     checkRow: string;
@@ -107,7 +106,6 @@ const FLASH_MR: FlashWords = {
     endTitle: 'सगळं पाहिलं', // PROPOSED (Marathi) — the design's own
     endSub: 'बंद करायला × दाबा', // PROPOSED (Marathi) — round 2: the card no longer leaves at once, so the design's "going back" would be untrue
     fromLibrary: 'माहिती: श्रमसफल लायब्ररी', // PROPOSED (Marathi) — the design's own
-    libraryPending: 'तज्ज्ञांची तपासणी बाकी', // PROPOSED (Marathi) — the design's own
     notInLibrary: 'हे नाव लायब्ररीत सापडलं नाही', // PROPOSED (Marathi)
     close: 'बंद करा', // EXISTING (resultCopy.close)
     checkRow: 'तपासायची', // PROPOSED (Marathi) — the design's own
@@ -144,7 +142,6 @@ const FLASH_EN: FlashWords = {
     endTitle: 'Seen it all', // PROPOSED (English)
     endSub: 'Press × to close', // PROPOSED (English)
     fromLibrary: 'Information: ShramSafal library', // PROPOSED (English)
-    libraryPending: 'expert check pending', // PROPOSED (English)
     notInLibrary: 'This name was not found in the library', // PROPOSED (English)
     close: 'Close', // EXISTING (resultCopy.close)
     checkRow: 'To check', // PROPOSED (English)

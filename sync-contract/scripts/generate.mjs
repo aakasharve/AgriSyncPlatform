@@ -125,7 +125,7 @@ const inputCopies = [
   ['mix-rules.json', '../../src/clients/mobile-web/src/domain/inputs/generated/mixRules.json'],
   ['catalog.json', '../../src/apps/ShramSafal/ShramSafal.Domain/Inputs/Generated/catalog.json'],
   ['mix-rules.json', '../../src/apps/ShramSafal/ShramSafal.Domain/Inputs/Generated/mix-rules.json'],
-  // lane FACTS-1: ingredient facts for the farmer product card (every line sourced and ticked by an agronomist).
+  // lane FACTS-1: ingredient facts for the farmer product card (every line names its source).
   ['ingredient-facts.json', '../../src/clients/mobile-web/src/domain/inputs/generated/ingredientFacts.json'],
   ['ingredient-facts.json', '../../src/apps/ShramSafal/ShramSafal.Domain/Inputs/Generated/ingredient-facts.json'],
 ];

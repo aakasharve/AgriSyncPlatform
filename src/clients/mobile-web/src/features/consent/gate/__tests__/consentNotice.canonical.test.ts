@@ -67,14 +67,14 @@ const RETIRED_COPY: Record<NoticeLanguage, { cta: string; declineLabel: string; 
         declineLabel: 'मान्य नाही',
         declineConsequence: 'या संमतीशिवाय श्रम सफल वापरता येणार नाही. तुमची कोणतीही माहिती साठवली गेलेली नाही. विचार बदलल्यास वरची खूण करून पुढे चला.',
         ctaDisabledHint: 'पुढे जाण्यासाठी वरची खूण करा.',
-        acceptanceMeaning: '‘मान्य आहे — पुढे चला’ म्हणजे (१) वापराच्या अटी मान्य, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला स्वतंत्र संमती. दोन्ही वेगळ्या साठवल्या जातात आणि तितक्याच सोप्या पद्धतीने मागे घेता येतात.',
+        acceptanceMeaning: '‘मान्य आहे — पुढे चला’ म्हणजे (१) वापराच्या अटी मान्य, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला स्वतंत्र संमती. दोन्ही वेगळ्या साठवल्या जातात.',
     },
     en: {
         cta: 'Agree and Continue',
         declineLabel: 'I do not agree',
         declineConsequence: 'Shram Safal cannot be used without this consent. Nothing about you has been saved. If you change your mind, tick the box above and continue.',
         ctaDisabledHint: 'Tick the box above to continue.',
-        acceptanceMeaning: 'Choosing ‘Agree and Continue’ means (1) you accept the Terms of Use, and (2) you separately consent to use of only the data needed for the purposes above. The two are stored separately and can be withdrawn just as easily.',
+        acceptanceMeaning: 'Choosing ‘Agree and Continue’ means (1) you accept the Terms of Use, and (2) you separately consent to use of only the data needed for the purposes above. The two are stored separately.',
     },
 };
 
@@ -353,6 +353,7 @@ describe('notice content invariants carried over from the deleted gate test', ()
             '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते.',
             '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते. नोंद दुरुस्त करताना आणि प्रयोग साथी वापरतानाही हीच वाचते.',
             '• Gemini आणि Sarvam यांना मजकुरासोबत पिके, प्लॉट, मजुरीचे दर अशी तुमच्या शेताची माहितीही जाते.',
+            '• या मजकुरात तुम्ही बोललेली माणसांची नावं आणि रकमाही असतात.',
             '• Amazon Web Services (मुंबई): तुमची माहिती आणि फाइल साठवते.',
             '• MSG91: लॉगिनचा OTP पाठवते.',
             '• Tomorrow.io (भारताबाहेर): शेताच्या जागेवरून हवामान देते.',
@@ -366,6 +367,7 @@ describe('notice content invariants carried over from the deleted gate test', ()
             '• OpenAI (outside India): reads the text and bill photos first. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name.',
             '• Google Gemini (outside India): reads the text and photos if OpenAI cannot. It also reads when you correct a record and when you use Prayog Sathi.',
             '• Gemini and Sarvam also get farm details with the text, such as your crops, plots and wage rates.',
+            '• That text includes any names of people and amounts you said.',
             '• Amazon Web Services (Mumbai): stores your information and files.',
             '• MSG91: sends your login OTP.',
             '• Tomorrow.io (outside India): gives the weather for your field location.',

@@ -5,7 +5,7 @@
  *
  * spec: facts-card-input-truth-2026-11-19 (lane FACTS-1; founder 2026-11-19) - what the product card tells a farmer who said ONE word:
  * what each ingredient does (with its source), the day of the season and the stage, the amount in HIS words or "तुम्ही सांगितलं नाही",
- * and what to know at this stage. Only sourced lines, only after the agronomist's tick (a test build may show them marked). P7: the record is only read.
+ * and what to know at this stage. Founder 7 Dec 2026: published information shows with its source and waits for no tick. P7: the record is only read.
  */
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -54,23 +54,16 @@ const withHcProduct = (): CatalogFile => {
     return lib;
 };
 
-afterEach(() => { cleanup(); setStoredLibrary(null); vi.unstubAllEnvs(); setLang('mr'); });
+afterEach(() => { cleanup(); setStoredLibrary(null); setLang('mr'); });
 
 describe('product card: one word is enough', () => {
-    it('OneWord_TestBuild_ShowsWhatTheIngredientDoes_WithItsSource_MarkedNotYetChecked', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
+    it('OneWord_ShowsWhatTheIngredientDoes_WithItsSource_AndNothingPending', () => {
         const log = logWith('Karate');
         show(log, kitFor(log, ctxOf()));
         const does = screen.getByTestId('vr-does-lambdacyhalothrin');
         expect(does.textContent).toContain('काम:');
-        expect(does.querySelector('[data-src="IRAC"]')?.textContent).toContain('इंटरनेटवरून · IRAC');
-        expect(within(does).getByTestId('vr-fact-untick').textContent).toBe('तपासणी बाकी');
-    });
-
-    it('OneWord_ShippedBuild_UntickedLinesAreNeverShown_ButTheDayAndTheAmountLinesStillAre', () => {
-        const log = logWith('Karate');
-        show(log, kitFor(log, ctxOf()));
-        expect(screen.queryByTestId('vr-card-does')).toBeNull();
+        expect(does.querySelector('[data-src="IRAC"]')?.textContent).toContain('इंटरनेटवरून · आयआरएसी');
+        expect(screen.getByTestId('vr-card-does').textContent).not.toMatch(/तपासणी बाकी|तज्ज्ञ/);
         expect(screen.getByTestId('vr-fact-when').textContent).toContain('छाटणीनंतर दिवस ३४');
         expect(screen.getByTestId('vr-fact-stage').textContent).toContain('शेंडा वाढ');
     });
@@ -105,27 +98,30 @@ describe('product card: one word is enough', () => {
 });
 
 describe('product card: what to know at this stage', () => {
-    it('HydrogenCyanamide_OnDayTwo_SaysTheAdvisedTime_AndThatHisDayFits_InDevanagariDigits', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
+    it('HydrogenCyanamide_SaysThePublishedTime_WithItsSource_AndNeverGradesHisDay', () => {
         setStoredLibrary(withHcProduct());
         const log = logWith('testbreak');
         show(log, kitFor(log, ctxOf({ day: 2, stageName: 'छाटणी' })));
         const line = screen.getByTestId('vr-stage-hc-bud-48h');
         expect(line.textContent).toContain('४८ तासांच्या आत');
-        expect(line.textContent).toContain('दिवस ३');
-        expect(line.textContent).toContain('सल्ल्याच्या वेळेत');
+        expect(line.textContent).not.toMatch(/तुम्ही|सल्ल्याच्या/);
         expect(line.querySelector('[data-src="NHB"]')).toBeTruthy();
     });
 
+    it('HydrogenCyanamide_WeeksAfterPruning_NoStageBoxIsDrawn', () => {
+        setStoredLibrary(withHcProduct());
+        const log = logWith('testbreak');
+        show(log, kitFor(log, ctxOf({ day: 33 })));
+        expect(screen.queryByTestId('vr-card-stage-lines')).toBeNull();
+    });
+
     it('NothingAtThisStage_NoStageBoxIsDrawn', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
         const log = logWith('Karate');
         show(log, kitFor(log, ctxOf()));
         expect(screen.queryByTestId('vr-card-stage-lines')).toBeNull();
     });
 
     it('English_ShowsEnglishWordsOnly', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
         setLang('en');
         const log = logWith('Karate');
         show(log, kitFor(log, ctxOf()));
@@ -168,22 +164,22 @@ describe('product card: one record on several picked plots', () => {
         expect(screen.getByTestId('vr-when-plot-p2').textContent).toBe('B · Day 3 after pruning');
     });
 
-    it('what to know at this stage differs by plot: said under each plot\'s name', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
-        setStoredLibrary(withHcProduct());
+    it("what to know at this stage differs by plot: said under each plot's name", () => {
+        const lib = withHcProduct();
+        lib.products.find(p => p.id === 'p-test-hc')!.npkGrade = '19:19:19';
+        setStoredLibrary(lib);
         const log = { ...several(), inputs: logWith('testbreak').inputs } as DailyLog;
-        show(log, kitOfSeveral(log, [use('p1', 'प्लॉट १', { day: 2, stageName: 'छाटणी' }), use('p2', 'प्लॉट २', { day: 33 }), use('p3', 'प्लॉट ३', NOTHING)]));
+        show(log, kitOfSeveral(log, [use('p1', 'प्लॉट १', { day: 44, stageName: 'फुलोरा' }), use('p2', 'प्लॉट २', { day: 2, stageName: 'छाटणी' }), use('p3', 'प्लॉट ३', NOTHING)]));
         const first = screen.getByTestId('vr-stage-plot-p1');
         const second = screen.getByTestId('vr-stage-plot-p2');
         expect(first.textContent).toContain('प्लॉट १');
-        expect(first.textContent).toContain('दिवस ३');
+        expect(within(first).getByTestId('vr-stage-n-before-flowering')).toBeTruthy();
         expect(second.textContent).toContain('प्लॉट २');
-        expect(second.textContent).toContain('दिवस ३४');
+        expect(within(second).queryByTestId('vr-stage-n-before-flowering')).toBeNull();
         expect(screen.queryByTestId('vr-stage-plot-p3')).toBeNull();
     });
 
     it('the same for every picked plot: said once, as for one plot', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
         setStoredLibrary(withHcProduct());
         const log = { ...several(), inputs: logWith('testbreak').inputs } as DailyLog;
         const same = { day: 2, stageName: 'छाटणी' };
@@ -193,7 +189,6 @@ describe('product card: one record on several picked plots', () => {
     });
 
     it('the same for every picked plot, but a part of the record names no plot: still under each plot\'s name (review B006)', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
         setStoredLibrary(withHcProduct());
         const base = several();
         const log = { ...base, context: { selection: [...base.context.selection, { cropId: 'FARM_GLOBAL', cropName: '', selectedPlotIds: [], selectedPlotNames: [] }] }, inputs: logWith('testbreak').inputs } as DailyLog;
@@ -207,7 +202,6 @@ describe('product card: one record on several picked plots', () => {
 
 describe('product card: a product the library does not hold', () => {
     it('Unknown_GetsNoFactsAndNoDayLine_OnlyThePhotoOption', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1');
         const log = logWith('कोणतंतरी औषध');
         show(log, kitFor(log, ctxOf()));
         expect(screen.getByTestId('vr-card-unknown')).toBeTruthy();
