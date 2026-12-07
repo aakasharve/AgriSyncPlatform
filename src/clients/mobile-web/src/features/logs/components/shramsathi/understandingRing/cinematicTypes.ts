@@ -23,5 +23,9 @@ export interface CineOptions {
   waiting?: boolean;
   /** The word in the middle of the ring; default "समजलं". */
   coreWord?: string;
+  /** Waiting only: how the scene and the app talk while it animates (`shared/utils/brainWait`). Absent: it simply runs. */
+  waitSignal?: WaitSignal;
 }
+/** `begin`: animating, with the time its first pass takes. `answered`: the real answer is here. `full`: closed and filled. `end`: taken down. */
+export interface WaitSignal { begin(flowEndMs: number): void; answered(): boolean; full(): void; end(): void }
 export interface CineHandle { ready: Promise<void>; play(): void; seek(ms: number): void; readonly duration: number; setSound(on: boolean): void; destroy(): void }

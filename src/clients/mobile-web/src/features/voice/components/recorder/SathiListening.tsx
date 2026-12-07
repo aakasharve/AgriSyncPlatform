@@ -75,6 +75,10 @@ export const SathiListening: React.FC<SathiListeningProps> = ({ seconds, level, 
     const levelRef = useRef<number | undefined>(level);
     levelRef.current = level;
 
+    // Founder 7 Dec 2026: the mic is open - one firm buzz as this screen comes up; and his stop is felt.
+    useEffect(() => { hapticFeedback.medium(); }, []);
+    const stop = () => { hapticFeedback.heavy(); onStop(); };
+
     // One gentle buzz per finished sentence (never one for a sentence that came before this screen).
     const seen = useRef(phrases);
     useEffect(() => {
@@ -113,7 +117,7 @@ export const SathiListening: React.FC<SathiListeningProps> = ({ seconds, level, 
             <span className={`mb-2 inline-flex h-[18px] items-center gap-1.5 text-[13px] font-semibold tracking-[.5px] ${capture?.lost ? 'text-amber-700' : 'text-[#57534E]'}`} style={{ fontFamily: MONO }} data-testid="mic-clock" data-frozen={capture?.lost ? 'yes' : 'no'}>
                 <span className="h-[7px] w-[7px] rounded-full bg-[#EF4444]" data-testid="mic-red-dot" aria-hidden="true" />{formatClock(seconds)}
             </span>
-            <button type="button" onClick={onStop} data-testid="mic-stop" aria-label={REC_WORDS.tapToStop}
+            <button type="button" onClick={stop} data-testid="mic-stop" aria-label={REC_WORDS.tapToStop}
                 className="relative grid shrink-0 place-items-center rounded-full border-0 p-0 text-white outline-none active:scale-95 focus-visible:ring-4 focus-visible:ring-red-200"
                 style={{ width: STOP, height: STOP, background: 'radial-gradient(circle at 35% 30%,#ff6b6b,#d11d2e)', boxShadow: '0 6px 16px rgba(200,30,30,.22),0 0 0 7px rgba(229,72,77,.07)' }}>
                 {help.stage === 'doneAsk' && <span aria-hidden="true" data-testid="mic-stop-attention" className="absolute inset-0 rounded-full bg-red-400/50 motion-safe:animate-ping" style={{ animationDuration: '1.4s' }} />}

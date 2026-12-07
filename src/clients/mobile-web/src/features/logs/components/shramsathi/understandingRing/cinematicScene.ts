@@ -12,6 +12,7 @@ export interface Shape { LH: number; SY: number; RX: number; RY: number; ORB: nu
 export const RESULT_SHAPE: Shape = { LH: 600, SY: 0, RX: 1.95, RY: 2.5, ORB: 0.36, RING_W: 0.17, GAP: 0.09, CORE: 0.76, LABEL: 13, WORD: 0.27, WORD_Y: -0.24 };
 export const GROUND_Y = 3.35;
 export const BUILD = 1500;                              // the brain is alone on the panel until here, then the world builds round it
+export const FEED_MS = 720;                             // one packet's flight from a part into the brain
 export const BURST_Y = -1.6;                            // world height of the hovering brain: the celebration bursts from here
 export const TONE_RGB: Record<Tone, [number, number, number]> = { g: [30, 158, 90], b: [45, 127, 249], o: [240, 138, 36] };
 export const EMBER: [number, number, number] = [229, 72, 77];

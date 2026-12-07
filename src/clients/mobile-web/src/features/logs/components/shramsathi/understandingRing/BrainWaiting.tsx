@@ -2,10 +2,14 @@
 //
 // It is the cinematic scene of the understanding ring (brain.ts + cinematicEngine.ts) before the answer is here: no new
 // animation and no copy of one. It takes NO score and shows none - it is not the day-score meter (D-122: one score, on the
-// result screen only). It runs until it is taken down; nothing in it ends the wait or claims a part was understood (P4).
+// result screen only). Every part sends dots into the brain alike, so it never claims a part was understood (P4).
+// Founder 7 Dec 2026: its first pass always plays to the end and the brain keeps filling while the answer is not here; it
+// tells the app through `brainWait` when it has filled, and the app leaves this screen then.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { mountCinematicRing } from './cinematicEngine';
 import { BRAIN_EMPTY } from './brain';
+import { brainWait } from '../../../../../shared/utils/brainWait';
+import { hapticFeedback } from '../../../../../shared/utils/haptics';
 import type { RingNodeData } from './categories';
 import './cinematic.css';
 
@@ -28,8 +32,11 @@ export function BrainWaiting({ nodes, coreWord, className }: BrainWaitingProps):
     const el = host.current;
     if (!el) return undefined;
     try {
-      const scene = mountCinematicRing(el, { nodes: latest.current, score: 0, total: latest.current.length },
-        { waiting: true, coreWord, haptics: false, sound: false });
+      const scene = mountCinematicRing(el, { nodes: latest.current, score: 0, total: latest.current.length }, {
+        waiting: true, coreWord, sound: false, waitSignal: brainWait,
+        // the app's own haptics (native on the installed app): soft as dots reach the brain, the success feel when it is full
+        haptics: (kind) => { if (kind === 'lock') hapticFeedback.success(); else hapticFeedback.light(); },
+      });
       return () => scene.destroy();
     } catch (error) {
       // The screen that waits for the real answer must never fail over a drawing: a phone that cannot give the canvas keeps

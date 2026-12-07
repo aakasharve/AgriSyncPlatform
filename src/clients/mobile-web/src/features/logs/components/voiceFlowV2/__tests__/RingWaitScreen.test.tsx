@@ -69,7 +69,9 @@ describe('A4 — the screen after stop', () => {
         const [m] = alive();
         expect(m.opts.waiting).toBe(true);
         expect(m.opts.sound).toBe(false);
-        expect(m.opts.haptics).toBe(false);
+        // founder 7 Dec 2026: it buzzes through the app's own haptics, and tells the app when its flow has played out
+        expect(typeof m.opts.haptics).toBe('function');
+        expect((m.opts as { waitSignal?: unknown }).waitSignal).toBeDefined();
         expect(m.data.nodes.map(n => n.id)).toEqual(['work', 'labour', 'inputs', 'water', 'machinery', 'expenses', 'observations', 'reminders']);
         expect(m.data.nodes[0].label).toBe('झालेली कामे');
         // the two names with a stroke are drawn on two lines, as screen 4 has them

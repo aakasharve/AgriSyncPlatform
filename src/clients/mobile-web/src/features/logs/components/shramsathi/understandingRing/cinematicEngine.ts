@@ -20,11 +20,11 @@ import { CINEMATIC_PACING, clamp, ease, landed, mix, plan, prog, reelPos, rng, t
 import { makeSound } from './sound';
 import { BRAIN_EMPTY, BRAIN_FULL, BRAIN_H, BRAIN_LOBE, BRAIN_SPARKS, BRAIN_W } from './brain';
 import {
-  BUILD, BURST_Y, EMBER, GROUND_Y, LW, RESULT_SHAPE, RING, SCX, SCY, TONE_RGB,
+  BUILD, BURST_Y, EMBER, FEED_MS, GROUND_Y, LW, RESULT_SHAPE, RING, SCX, SCY, TONE_RGB,
   noise, polyArc, project, rampArea, rgba, segRGB, strokePts, type BrainPose, type Cam,
 } from './cinematicScene';
-import { makeBurst, makeDust, makeFeed, sprite, svgImage, tinter } from './cinematicSprites';
-import { DRAWN, WAIT_BRAIN, WAIT_BUILT_MS, WAIT_CHASE_FROM_MS, WAIT_SHAPE, chaseAt, drawnCore, drawnDisc, drawnRows, waitClock } from './cinematicWaiting';
+import { drawCrackle, makeBurst, makeDust, makeFeed, sprite, svgImage, tinter } from './cinematicSprites';
+import { DRAWN, WAIT_BRAIN, WAIT_CHASE_FROM_MS, WAIT_SHAPE, WAIT_STILL_MS, chaseAt, drawnCore, drawnDisc, drawnRows, makeWaitFlow } from './cinematicWaiting';
 import type { CineData, CineHandle, CineNode, CineOptions, HapticKind } from './cinematicTypes';
 
 export type { CineData, CineHandle, CineNode, CineOptions, HapticKind } from './cinematicTypes';
@@ -41,7 +41,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   const planned = plan(data.nodes, waiting ? 0 : data.score, total, opts.ringMode, CINEMATIC_PACING);
   // Waiting for the real answer: nothing is counted, lit, marked or locked - the lock never comes.
   const P: Plan = waiting
-    ? { ...planned, lights: [], misses: [], lock: Number.POSITIVE_INFINITY, card: Number.POSITIVE_INFINITY, duration: WAIT_BUILT_MS }
+    ? { ...planned, lights: [], misses: [], lock: Number.POSITIVE_INFINITY, card: Number.POSITIVE_INFINITY, duration: WAIT_STILL_MS }
     : planned;
   const missedCount = data.nodes.filter((n) => n.state === 'missed').length;
   const [title, sub] = (opts.message ?? defaultMessage)(P.steps.length, total, missedCount);
@@ -94,7 +94,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
     : Promise.resolve();
   const ready = Promise.all([
     ...data.nodes.map((n) => { const k = iconKey(n); return bake(n.id, k ? ICONS[k] : n.icon && n.icon.trim().startsWith('<svg') ? n.icon : ICONS.work, 128, 128); }),
-    bake('__brainE', BRAIN_EMPTY, 480, 416), waiting ? Promise.resolve() : bake('__brainF', BRAIN_FULL, 480, 416), bake('__cross', ICONS.cross, 96, 96),
+    bake('__brainE', BRAIN_EMPTY, 480, 416), bake('__brainF', BRAIN_FULL, 480, 416), bake('__cross', ICONS.cross, 96, 96),
     // never hold the first paint on a slow font (waiting: not at all - the brain must be on the panel the moment the screen is; the names
     // are written each frame, so they take the font as soon as it has come)
     Promise.race([fontsLoad, new Promise<void>((r) => window.setTimeout(r, waiting ? 0 : 700))]),
@@ -104,9 +104,9 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   const dust = makeDust(high);
   const burst = makeBurst(high);
   // information packets: a burst from each told orb as it lights, then a trickle until the lock
-  const FEED_MS = 720;
-  const feed = makeFeed(P.lights, high);
-  const arrivals = P.lights.map((l) => l.t + 120 + FEED_MS);
+  const feed = makeFeed(waiting ? data.nodes : P.lights, high);
+  const told = P.lights.map((l, k) => ({ at: l.t + 120 + FEED_MS, k, ni: l.ni }));
+  const wait = makeWaitFlow(N, opts.waitSignal);
   const lobe = new Path2D(BRAIN_LOBE), brainPath = new Path2D();
   brainPath.addPath(lobe); brainPath.addPath(lobe, new DOMMatrix([-1, 0, 0, 1, BRAIN_W, 0]));
   const orbAt: ({ x: number; y: number; r: number } | undefined)[] = [];
@@ -164,6 +164,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   let lastT = -1, bx_ = SCX, by_ = SCY, cx_ = SCX, cy_ = SCY;
   function frame(t: number, fx: Fx | null) {
     lastT = t;
+    if (waiting && fx) wait.tick(t, haptic);
     const c = camera(t), S = dpr * scale;
     ctx.setTransform(S, 0, 0, S, 0, 0);
     gx.setTransform(S / 2, 0, 0, S / 2, 0, 0);
@@ -343,6 +344,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         ctx.fillStyle = hl; ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = 1;
+      if (waiting) wait.sendRing(ctx, t, i, p.x, p.y, rad, tone);
       // ignition ring + sparkles
       if (lt) {
         const ir = prog(t, lt.t, 600);
@@ -511,11 +513,14 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       let power = 0;
       P.steps.forEach((st) => { power += ease.outCubic(prog(t, st.t + 80 + st.spinDur * 0.5, 520)); });
       power /= Math.max(1, total);
+      if (waiting) power = wait.power(t);             // it fills as the dots come in; full only with the real answer
+      const arrivals = waiting ? wait.arrivals(t) : told;
       let gulp = 0;
-      arrivals.forEach((ta) => { const g = prog(t, ta, 320); if (g > 0 && g < 1) gulp += Math.sin(g * Math.PI) * 0.08; });
+      arrivals.forEach((a) => { const g = prog(t, a.at, 320); if (g > 0 && g < 1) gulp += Math.sin(g * Math.PI) * 0.08; });
       gulp = Math.min(gulp, 0.14);
       const ch = ease.inOutSine(prog(t, P.lock - 600, 600)) * (1 - prog(t, P.lock, 160));        // charging, just before the lock
-      const bl = prog(t, P.lock, 560), blast = bl > 0 && bl < 1 ? Math.sin(bl * Math.PI) * 0.24 : 0;
+      // the burst of light: at the lock; waiting, as the brain becomes full with the real answer
+      const bl = prog(t, waiting ? wait.burstAt() : P.lock, 560), blast = bl > 0 && bl < 1 ? Math.sin(bl * Math.PI) * 0.24 : 0;
       const sq = prog(t, BRAIN_LAND - 80, 380), squash = sq > 0 && sq < 1 ? Math.sin(sq * Math.PI) : 0;
       let beatPh = t / 560;                                                                        // a heartbeat that quickens
       P.steps.forEach((st) => { beatPh += (1 / 240 - 1 / 560) * rampArea(t, st.t + 80 + st.spinDur * 0.5, 520) / Math.max(1, total); });
@@ -531,14 +536,14 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       // fully solid once it is charged and celebrating
       const firm = waiting ? 1 : clamp(mix(0.4, 0.6, ease.inOutSine(prog(t, BUILD, 1400))) + power * 0.4 + ch);
       const fade = mix(firm, 1, prog(t, P.lock, 300));
-      // aura: faint at first, stronger with every told item, blazing while it charges (waiting: none - the drawing's brain is plain)
-      if (!waiting) glowDot(bx, by, bw * (0.8 + 0.45 * power + 0.25 * ch), [40, 214, 160],
-        fade * (0.14 + 0.45 * power + 0.05 * Math.sin(t / 600)) * (0.55 + 0.45 * up) + gulp * 2.2 + ch * 0.35 + blast * 0.9);
+      // aura: faint at first, stronger with every told item, blazing while it charges (waiting: only as it fills - alone it is plain)
+      if (!waiting || power > 0) glowDot(bx, by, bw * (0.8 + 0.45 * power + 0.25 * ch), [40, 214, 160],
+        fade * ((waiting ? 0.14 * power : 0.14) + 0.45 * power + 0.05 * Math.sin(t / 600)) * (0.55 + 0.45 * up) + gulp * 2.2 + ch * 0.35 + blast * 0.9);
       if (power > 0.4 || ch > 0) glowDot(bx, by, bw * (0.6 + 0.2 * ch), [130, 190, 30], (power - 0.4) * 0.4 * up + ch * 0.25);
       // power-up: each arrival sends a ring out of the brain in the colour of what was told
-      arrivals.forEach((ta, k) => {
-        const g = prog(t, ta, 600); if (g <= 0 || g >= 1) return;
-        const tone = TONE_RGB[data.nodes[P.lights[k].ni].tone ?? 'g'], e = ease.outCubic(g);
+      arrivals.forEach((a) => {
+        const g = prog(t, a.at, 600); if (g <= 0 || g >= 1) return;
+        const tone = TONE_RGB[data.nodes[a.ni].tone ?? 'g'], e = ease.outCubic(g);
         ctx.strokeStyle = rgba(tone, (1 - g) * 0.65); ctx.lineWidth = 2.8 * (1 - g) + 0.5;
         ctx.beginPath(); ctx.ellipse(bx, by, bw * (0.55 + 0.55 * e), bh * (0.55 + 0.55 * e), 0, 0, Math.PI * 2); ctx.stroke();
       });
@@ -578,7 +583,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       if (ch > 0) { ctx.save(); ctx.clip(brainPath); ctx.globalAlpha = ch * 0.22; ctx.fillStyle = '#EFFFF6'; ctx.fillRect(0, 0, BRAIN_W, BRAIN_H); ctx.restore(); }
       // synapses: each arrival fires three, linked; the blast fires them all; a soft twinkle once it has landed
       const fire: [number, number, number][] = [];
-      arrivals.forEach((ta, k) => { for (let j = 0; j < 3; j++) { const g = prog(t, ta + j * 70, 460); if (g > 0 && g < 1) fire.push([(k * 5 + j * 3) % BRAIN_SPARKS.length, 1 - g, k]); } });
+      arrivals.forEach(({ at, k }) => { for (let j = 0; j < 3; j++) { const g = prog(t, at + j * 70, 460); if (g > 0 && g < 1) fire.push([(k * 5 + j * 3) % BRAIN_SPARKS.length, 1 - g, k]); } });
       if (ch > 0.3) BRAIN_SPARKS.forEach((_, q) => { if ((q + Math.floor(t / 90)) % 3 === 0) fire.push([q, ch, -3]); });
       if (bl > 0 && bl < 1) BRAIN_SPARKS.forEach((_, q) => fire.push([q, 1 - bl, -1]));
       if (bp.home > 0.95) { const q = Math.floor(t / 520) % BRAIN_SPARKS.length, g = (t % 520) / 520; if (BRAIN_SPARKS[q][1] > lvl) fire.push([q, Math.sin(g * Math.PI) * 0.6, -2]); }
@@ -600,7 +605,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
       });
       ctx.restore();
       orbits(bx, by, bw, power, ch, up, true);
-      crackle(bx, by, bw, bh, power, ch, up);
+      if (high) drawCrackle(ctx, glowDot, t, bx, by, bw, bh, power, ch, up);
       // the descent: a trail of light as it settles into the centre
       if (bp.home > 0 && bp.home < 1) {
         for (let j = 1; j <= 8; j++) { const q = brainPose(t - j * 38); glowDot(q.x, q.y, bw * 0.16 * (1 - j / 9), [169, 216, 78], (1 - j / 9) * 0.8); }
@@ -630,28 +635,19 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         }
       }
     }
-    // electric crackle at the rim once it is powerful, wild while it charges
-    function crackle(bx: number, by: number, bw: number, bh: number, power: number, ch: number, up: number) {
-      if (!high) return;
-      ctx.save();
-      const n = Math.floor((power > 0.45 ? (power - 0.45) * 5 : 0) * up + ch * 5);
-      const slot = Math.floor(t / 110), ph = (t % 110) / 110;
-      for (let q = 0; q < n; q++) {
-        const h = (x: number) => { const v = Math.sin(slot * 7.13 + q * 13.7 + x * 3.1) * 43758.5453; return v - Math.floor(v); };
-        const a = h(1) * Math.PI * 2, len = bw * (0.16 + h(2) * 0.16);
-        let x = bx + Math.cos(a) * bw * 0.47, y = by + Math.sin(a) * bh * 0.47;
-        ctx.beginPath(); ctx.moveTo(x, y);
-        for (let k = 1; k <= 4; k++) { const j = (h(3 + k) - 0.5) * 1.1; x += Math.cos(a + j) * len / 4; y += Math.sin(a + j) * len / 4; ctx.lineTo(x, y); }
-        const al = (1 - ph) * 0.9;
-        ctx.lineCap = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = `rgba(19,168,160,${(al * 0.7).toFixed(3)})`; ctx.stroke();
-        ctx.lineWidth = 0.8; ctx.strokeStyle = `rgba(255,255,255,${al.toFixed(3)})`; ctx.stroke();
-        glowDot(x, y, bw * 0.07, [40, 214, 160], al);
-      }
-      ctx.restore();
-    }
     // packets of what the farmer told: stream out of the orb, arc round the ring (never across the number) and get
     // pulled into the brain
     function drawFeed() {
+      if (waiting) {                                   // each part sends its own dots in turn, until the brain is full
+        wait.sending(t).forEach(({ k, sent, first }) => {
+          const o = orbAt[k]; if (!o) return;
+          const tone = TONE_RGB[data.nodes[k].tone ?? 'g'];
+          (first ? feed[k] : feed[k].slice(0, high ? 6 : 3)).forEach((pk) => {
+            const u = prog(t, sent + 120 + pk.d, FEED_MS); if (u > 0 && u < 1) packet(o, u, pk.bend, pk.sz, pk.chip, tone);
+          });
+        });
+        return;
+      }
       if (t > P.lock + FEED_MS) return;
       P.lights.forEach((l, k) => {
         const o = orbAt[l.ni]; if (!o) return;
@@ -759,7 +755,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   void ready.then(() => { loaded = true; });
   const loop = (now: number) => {
     if (!alive) return;
-    const t = waiting ? waitClock(now - t0) : now - t0;   // waiting: the build runs fast (see WAIT_BUILD_SPEED), so the ring is up while he still waits
+    const t = now - t0;
     try { frame(t, fx); } catch (e) { if (!warned) { warned = true; console.error(e); } }
     if (waiting || t < P.duration + 8000) raf = requestAnimationFrame(loop);    // a few seconds of ambient motion, then hold
   };
@@ -774,12 +770,14 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
         if (reduce) { frame(P.duration, null); return; }
         fx = { sound: opts.sound, snd, lastCell: 0, lastV: 0, missDone: new Set(), locked: false };
         if (opts.sound) snd.unlock();
+        if (waiting) wait.start();                     // animating: the app may wait for it
         t0 = performance.now(); raf = requestAnimationFrame(loop);
       });
     },
     setSound: (on) => { opts.sound = on; if (fx) fx.sound = on; if (on) snd.unlock(); },
     destroy: () => {
       alive = false; snd.close();
+      if (waiting) wait.stop();
       cancelAnimationFrame(raf); window.clearTimeout(hintTimer); ro?.disconnect(); cv.removeEventListener('pointerup', onTap);
       container.innerHTML = ''; container.classList.remove('ssc', 'ssc-waiting');
     },

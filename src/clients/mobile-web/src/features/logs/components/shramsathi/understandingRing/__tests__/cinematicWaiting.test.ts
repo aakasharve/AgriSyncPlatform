@@ -12,7 +12,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrainWaiting } from '../BrainWaiting';
 import { mountCinematicRing, type CineData } from '../cinematicEngine';
-import { WAIT_BUILD_SPEED, WAIT_BUILT_MS, waitClock } from '../cinematicWaiting';
+import { WAIT_FILL_FIRST_PASS, WAIT_FINISH_MS, waitArriveAt, waitFill, waitFlowEnd, waitPower, waitRound, waitSendAt } from '../cinematicWaiting';
 
 const written: { text: string; x: number; y: number; font: string; ink: string }[] = [];
 /** Whole-box paints (`fillRect` from the corner, the box's full width and height). */
@@ -126,11 +126,15 @@ describe('the cinematic brain while it waits', () => {
         expect(words().filter(w => COUNT.test(w)).length).toBeGreaterThan(0);
     });
 
-    // register S8 — the approved screen 4 (result-v12-final): the brain is pale until something is understood
-    it('the brain is the pale one: its full-colour drawing is never painted while waiting', async () => {
-        await draw(true);
+    // register S8 + founder 7 Dec 2026: the brain is pale until the first dots reach it, and from then on it fills with colour
+    it('the brain is the pale one until the first dots reach it, and takes colour from then on', async () => {
+        const { scene } = await mount(true, EIGHT);
+        painted.length = 0; scene.seek(waitArriveAt(0, 0, 8) - 100);
         expect(paleBrain().length).toBeGreaterThan(0);
         expect(fullColour()).toHaveLength(0);
+        painted.length = 0; scene.seek(waitArriveAt(0, 0, 8) + 400);
+        expect(fullColour().length).toBeGreaterThan(0);
+        scene.destroy();
     });
 
     it('control: the result scene does paint the full-colour brain', async () => {
@@ -145,7 +149,7 @@ describe('the cinematic brain while it waits', () => {
         const at360 = (logical: number) => (logical * 360) / 440;
         painted.length = 0; scene.seek(500);
         expect(Math.abs(at360(paleBrain()[0].w) - 118)).toBeLessThan(2.5);
-        painted.length = 0; written.length = 0; scene.seek(9000);
+        painted.length = 0; written.length = 0; scene.seek(4100);   // risen, before the first dots reach it (then it grows as it fills)
         expect(Math.abs(at360(paleBrain()[0].w) - 64)).toBeLessThan(2);
         const core = written.find(w => w.text === 'समजलं') as { font: string };
         expect(Math.abs(at360(parseFloat(core.font.split(' ')[1])) - 16)).toBeLessThan(0.4);
@@ -309,45 +313,96 @@ describe('the cinematic brain while it waits', () => {
         expect(names.every(n => n.font.startsWith('600 '))).toBe(true);
     });
 
-    // founder 7 Dec 2026: "the brain animation does not show anything to me" - answers now come back in 2 to 4 s, and the scene took 1.75 s to
-    // begin its ring and 4.6 s to stand, so he met only the faint brain. The build runs fast while waiting; nothing is added to the wait.
-    it('the waiting clock: the build runs WAIT_BUILD_SPEED times faster, then it is real time, and it never runs backwards', () => {
-        expect(waitClock(0)).toBe(0);
-        const realBuilt = WAIT_BUILT_MS / WAIT_BUILD_SPEED;
-        expect(waitClock(realBuilt)).toBeCloseTo(WAIT_BUILT_MS, 6);
-        expect(realBuilt).toBeLessThan(2100);                              // the whole scene stands in about two seconds
-        expect(waitClock(500)).toBeCloseTo(500 * WAIT_BUILD_SPEED, 6);
-        expect(waitClock(realBuilt + 1000)).toBeCloseTo(WAIT_BUILT_MS + 1000, 6);   // after the build the light and the breathing keep real pace
-        let last = -1;
-        for (let ms = 0; ms <= 6000; ms += 50) { const at = waitClock(ms); expect(at).toBeGreaterThan(last); last = at; }
+    // founder 7 Dec 2026: dots go from each part into the brain; the first pass always plays; while it waits longer the brain keeps
+    // filling; full only with the real answer.
+    it('each part sends in turn, at the result scene\'s own pace', () => {
+        expect(Array.from({ length: 8 }, (_, k) => waitSendAt(k, 0, 8))).toEqual([3400, 3960, 4520, 5080, 5640, 6200, 6760, 7320]);
+        expect(waitSendAt(0, 1, 8)).toBe(7880);                              // the turn simply carries on
+        expect(waitRound(3399, 0, 8)).toBe(-1);
+        expect(waitRound(7880, 0, 8)).toBe(1);
     });
 
-    it('played for real, two seconds in the ring and every part name are fully up (it does not wait 4.6 s to stand)', async () => {
+    it('the fill only rises, is nearly full after the first pass, and never reaches full without the answer', () => {
+        let last = -1;
+        for (let t = 0; t <= 120_000; t += 100) { const p = waitPower(t, 8); expect(p).toBeGreaterThanOrEqual(last); last = p; }
+        expect(waitPower(3000, 8)).toBe(0);
+        expect(waitPower(waitFlowEnd(8), 8)).toBeCloseTo(WAIT_FILL_FIRST_PASS, 2);
+        expect(waitPower(10 * 60_000, 8)).toBeLessThan(0.98);
+        expect(waitFill(20_000 + WAIT_FINISH_MS, 8, 20_000)).toBeCloseTo(1, 6);
+    });
+
+    /** Dots in flight are small discs in the part's own colour (the parts here are green). */
+    const dots = () => filled.filter(f => f === 'rgba(30,158,90,1.000)').length;
+
+    it('no dot is in the air before the first part is called; then they fly', async () => {
+        const { scene } = await mount(true, EIGHT);
+        forget(); scene.seek(3300);
+        expect(dots()).toBe(0);
+        forget(); scene.seek(waitSendAt(0, 0, 8) + 500);
+        expect(dots()).toBeGreaterThan(0);
+        forget(); scene.seek(waitSendAt(3, 2, 8) + 500);                     // a long wait: they are still coming
+        expect(dots()).toBeGreaterThan(0);
+        scene.destroy();
+    });
+
+    /** Plays the scene with a hand on its frames; `answered` is what the app says. */
+    const playing = async () => {
         const queue: FrameRequestCallback[] = [];
         vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { queue.push(cb); return queue.length; });
         vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
         vi.spyOn(performance, 'now').mockReturnValue(10_000);
+        const state = { answered: false };
+        const signal = { begin: vi.fn(), answered: () => state.answered, full: vi.fn(), end: vi.fn() };
+        const haptics = vi.fn();
         const host = document.createElement('div');
         document.body.appendChild(host);
-        const scene = mountCinematicRing(host, EIGHT, { waiting: true, autoplay: true, haptics: false, sound: false });
+        const scene = mountCinematicRing(host, EIGHT, { waiting: true, autoplay: true, haptics, sound: false, waitSignal: signal });
         await scene.ready;
         await Promise.resolve();
-        expect(queue.length).toBeGreaterThan(0);
-        forget();
-        queue[queue.length - 1](10_000 + 2000);                              // the frame that comes 2 s after it set off
+        const at = (ms: number) => queue[queue.length - 1](10_000 + ms);
+        return { scene, signal, state, haptics, at };
+    };
+
+    it('an answer that comes early waits for the first pass to end, then the brain fills and says so once', async () => {
+        const { scene, signal, state, at } = await playing();
+        expect(signal.begin).toHaveBeenCalledWith(waitFlowEnd(8));
+        at(2000); state.answered = true; at(2100);                           // the answer is here after about 2 s
+        at(waitFlowEnd(8) - 200);
+        expect(signal.full).not.toHaveBeenCalled();
+        at(waitFlowEnd(8) + WAIT_FINISH_MS + 50); at(waitFlowEnd(8) + WAIT_FINISH_MS + 100);
+        expect(signal.full).toHaveBeenCalledTimes(1);
         scene.destroy();
-        const names = written.filter(w => w.text.startsWith('भाग'));
-        expect(names).toHaveLength(8);
-        expect(names.every(n => n.ink === 'rgba(42,68,52,1.000)')).toBe(true);
-        expect(words()).toContain('समजलं');
+        expect(signal.end).toHaveBeenCalledTimes(1);
     });
 
-    it('control: the scene\'s own 2 s mark (the old clock) has not even raised the parts', async () => {
-        const { scene } = await mount(true, EIGHT);
-        forget(); scene.seek(2000);
+    it('with no answer it never says full; with a late answer it fills straight away', async () => {
+        const { scene, signal, state, at } = await playing();
+        at(30_000);
+        expect(signal.full).not.toHaveBeenCalled();
+        state.answered = true; at(30_100); at(30_100 + WAIT_FINISH_MS + 20);
+        expect(signal.full).toHaveBeenCalledTimes(1);
         scene.destroy();
-        const names = written.filter(w => w.text.startsWith('भाग'));
-        expect(names.filter(n => n.ink === 'rgba(42,68,52,1.000)').length).toBeLessThan(8);
+    });
+
+    it('a soft buzz as each part\'s dots arrive, and the closing one when it is full', async () => {
+        const { scene, haptics, state, at } = await playing();
+        for (let k = 0; k < 8; k++) at(waitArriveAt(k, 0, 8) + 10);
+        expect(haptics.mock.calls.map(c => c[0])).toEqual(Array(8).fill('land'));
+        state.answered = true; at(waitFlowEnd(8)); at(waitFlowEnd(8) + WAIT_FINISH_MS + 20);
+        expect(haptics.mock.calls.at(-1)?.[0]).toBe('lock');
+        scene.destroy();
+    });
+
+    it('where motion is switched off the app is never made to wait for the still picture', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+        const signal = { begin: vi.fn(), answered: () => false, full: vi.fn(), end: vi.fn() };
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const scene = mountCinematicRing(host, EIGHT, { waiting: true, autoplay: true, haptics: false, sound: false, waitSignal: signal });
+        await scene.ready;
+        await Promise.resolve();
+        expect(signal.begin).not.toHaveBeenCalled();
+        scene.destroy();
     });
 
     it('a phone that cannot give the canvas keeps the pale brain as a still picture', () => {

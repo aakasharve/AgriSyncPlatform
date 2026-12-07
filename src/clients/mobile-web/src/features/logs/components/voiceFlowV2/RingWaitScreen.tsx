@@ -12,9 +12,10 @@
  *      while a quiet light goes round the parts. Founder 4 Dec 2026
  *      (test-build repair 04): the final design's screen 4 (28 Nov) is this brain; the first build of A4 drew Sathi's face ring here
  *      and the brain was missing.
- * It stays exactly as long as the app is waiting for the real answer: it has NO timer that ends it (the founder: "brain screen should
- * remain unless and until the auto bucketing part is being done"). The router replaces it when the answer comes (the result screen then
- * lights the parts he told, `RingReveal`), or when the existing failure / offline paths take over. It never lights a part by itself.
+ * It stays as long as the app is waiting for the real answer: it has NO timer of its own that ends it (the founder: "brain screen should
+ * remain unless and until the auto bucketing part is being done"). Founder 7 Dec 2026: the brain's flow also plays to its end, so an
+ * answer that comes sooner waits for it (`features/voice/useHeldStatus`). Then the router replaces it (the result screen lights the
+ * parts he told, `RingReveal`), or the existing failure / offline paths take over at once. It never lights a part by itself.
  *
  * Register S8 (4 Dec 2026), to the approved drawing (result-v12-final, screen 4): its panel edge to edge, its sizes, the pale brain, and
  * after the pop a small "जतन झालं ✓" in the top right (`SavedMark`). Both are shown ONLY on this input's 'kept', which the AI layer sends

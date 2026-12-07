@@ -17,6 +17,7 @@ vi.mock('../../../infrastructure/ai/TranscribeStreamConsumer', () => ({
 }));
 
 import { useVoiceRecorder } from '../useVoiceRecorder';
+import { brainWait } from '../../../shared/utils/brainWait';
 import type { VoiceDraftSink } from '../useVoiceRecorder.types';
 import type { VoiceParserPort, VoiceParseResult } from '../../../application/ports';
 import type { AgriLogResponse, AudioData, CropProfile, FarmerProfile, FarmContext, InputMode } from '../../../types';
@@ -85,6 +86,25 @@ describe('useVoiceRecorder → voice auto-save hand-off', () => {
         expect(result.current.draftLog?.fullTranscript).toBe('चार मजूर आले');
         expect(setMode).toHaveBeenCalledWith('manual');
         expect(result.current.status).toBe('idle');
+    });
+
+    it('founder 7 Dec: with the brain scene on screen, the review form waits until the brain has filled', async () => {
+        let answer!: () => void;
+        const waiting = new Promise<void>(resolve => { answer = resolve; });
+        const sink = vi.fn<VoiceDraftSink>(async () => { await waiting; return false; });
+        const view = renderHook(() => useVoiceRecorder(props(sink)));
+        let run!: Promise<unknown>;
+        await act(async () => { run = view.result.current.handleAudioReady(AUDIO); });
+        expect(view.result.current.status).toBe('processing');
+        brainWait.begin(8800); // the scene is up while the words are being understood
+        await act(async () => { answer(); await run; });
+
+        expect(view.result.current.draftLog?.fullTranscript).toBe('चार मजूर आले'); // nothing is lost while it waits
+        expect(view.result.current.status).toBe('processing');
+        act(() => { brainWait.full(); });
+        expect(view.result.current.status).toBe('idle');
+        view.unmount();
+        brainWait.end();
     });
 
     it('L6b: TYPED text goes to the same auto-save, marked typed, never carrying the last recording', async () => {

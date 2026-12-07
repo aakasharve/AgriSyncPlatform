@@ -95,6 +95,11 @@ const RING_CSS = `
 .sr-node[data-state="missed"] .sr-g{opacity:.55}
 .sr-node[data-state="missed"] .sr-badge{background:#E5484D}
 .sr-orbw{position:absolute;left:50%;top:50%;width:118px;height:118px;margin:-59px 0 0 -59px;z-index:3}
+.sr-hues{position:absolute;left:-14px;top:-14px;width:300px;height:300px;z-index:1;pointer-events:none;opacity:.8;
+  -webkit-mask-image:radial-gradient(circle closest-side,transparent 30%,#000 44%,#000 72%,rgba(0,0,0,.4) 88%,transparent 100%);
+  mask-image:radial-gradient(circle closest-side,transparent 30%,#000 44%,#000 72%,rgba(0,0,0,.4) 88%,transparent 100%)}
+.sr-hues-turn{position:absolute;inset:0;border-radius:50%;filter:blur(10px);animation:srSpin 4.5s linear infinite;
+  background:conic-gradient(rgba(28,108,240,0) 0deg,rgba(28,108,240,.72) 62deg,rgba(19,168,160,.3) 118deg,rgba(22,178,78,.72) 178deg,rgba(22,178,78,0) 236deg,rgba(28,108,240,.46) 292deg,rgba(28,108,240,0) 360deg)}
 .sr-glow{position:absolute;border-radius:50%;filter:blur(14px);pointer-events:none;opacity:.75}
 .sr-glow.a{left:22%;top:-6%;width:56%;height:56%;background:radial-gradient(circle,rgba(22,178,78,.7),transparent 67%);animation:srG1 3.8s ease-in-out infinite}
 .sr-glow.b{left:58%;top:28%;width:52%;height:52%;background:radial-gradient(circle,rgba(28,108,240,.65),transparent 65%);animation:srG2 4.9s ease-in-out .6s infinite}
@@ -102,7 +107,7 @@ const RING_CSS = `
 .sr-orb{position:absolute;inset:6px;border-radius:50%;overflow:hidden;background:rgb(255,246,198);box-shadow:0 4px 16px rgba(0,0,0,.07),0 0 20px rgba(16,185,129,.18);border:3px solid #CDEBD7}
 .sr-orb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
 @media (prefers-reduced-motion: reduce){
-  .sr-aura .c,.sr-glow,.sr-nb{animation:none!important}
+  .sr-aura .c,.sr-glow,.sr-nb,.sr-hues-turn{animation:none!important}
   .sr-pz{animation:srPulseStill .7s steps(1,end) forwards}
 }
 `;
@@ -142,6 +147,7 @@ const SathiRingView: React.FC<SathiRingProps> = ({ mode, levelRef, pulse = 0, to
     const reduced = useReducedMotion();
     const ring = useRef<HTMLDivElement>(null);
     const aura = useRef<HTMLDivElement>(null);
+    const hues = useRef<HTMLDivElement>(null);
     const track = useRef<SVGSVGElement>(null);
     const nodes = useRef<(HTMLDivElement | null)[]>([]);
     const moving = mode !== 'reveal' && !reduced;
@@ -190,6 +196,10 @@ const SathiRingView: React.FC<SathiRingProps> = ({ mode, levelRef, pulse = 0, to
             if (aura.current) {
                 aura.current.style.opacity = (0.72 + 0.28 * lvs).toFixed(3);
                 aura.current.style.transform = `scale(${(0.99 + 0.02 * lvs).toFixed(4)})`;
+            }
+            if (hues.current) {
+                hues.current.style.opacity = (0.76 + 0.24 * lv).toFixed(3);
+                hues.current.style.transform = `scale(${(0.96 + 0.1 * lv).toFixed(4)})`;
             }
             if (t - waveAt > 0.2) { waveAt = t; root.style.setProperty('--wave', rgb(palAt(WPAL, t / 16))); }
             const n = parts.length;
@@ -247,6 +257,10 @@ const SathiRingView: React.FC<SathiRingProps> = ({ mode, levelRef, pulse = 0, to
                         </div>
                     );
                 })}
+                {/* founder 7 Dec 2026: while he records, the blue and green colours go round Sathi, stronger as he speaks */}
+                {mode === 'listen' && (
+                    <div className="sr-hues" ref={hues} data-testid="sathi-ring-hues"><div className="sr-hues-turn" /></div>
+                )}
                 <div className="sr-orbw">
                     <span className="sr-glow a" /><span className="sr-glow b" /><span className="sr-glow c" />
                     <div className="sr-orb"><img src={SATHI} alt="" width={106} height={106} /></div>

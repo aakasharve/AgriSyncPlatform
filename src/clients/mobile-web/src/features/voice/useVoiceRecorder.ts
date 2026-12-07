@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { useHeldStatus } from './useHeldStatus';
+import { brainWait } from '../../shared/utils/brainWait';
 import { AppStatus, LogSegment, AudioData, AgriLogResponse, QuestionForUser } from '../../types';
 import { LogProvenance } from '../../domain/ai/LogProvenance';
 import { VoiceParserPort, VoiceParseResult } from '../../application/ports';
@@ -32,6 +34,8 @@ export const useVoiceRecorder = ({
     const language = useOptionalLanguage()?.language;
 
     const [status, setStatus] = useState<AppStatus>('idle');
+    // Founder 7 Dec 2026: what the app DRAWS stays on the brain screen until its flow has played out (`useHeldStatus`).
+    const shownStatus = useHeldStatus(status);
     const [error, setError] = useState<string | null>(null);
     const [errorTranscript, setErrorTranscript] = useState<string | undefined>(undefined);
     const [draftLog, setDraftLog] = useState<AgriLogResponse | null>(null);
@@ -564,6 +568,7 @@ export const useVoiceRecorder = ({
             // PHASE 25: Check for Empathetic Clarification (CONTEXT_CHECK) - never about a recording nothing was heard in
             const contextQuestion = !silent && response.questionsForUser?.find(q => q.type === 'CONTEXT_CHECK');
             if (contextQuestion) {
+                brainWait.answerArrived(); // his question is an answer too: the brain finishes its flow first
                 setStatus('idle');
                 setClarificationNeeded(contextQuestion);
                 // Store the original intent (e.g., "Watered") to combine with the answer
@@ -641,6 +646,8 @@ export const useVoiceRecorder = ({
             setDraftLog(bindDraftProvenance(response, prov));
         }
 
+        // Founder 7 Dec 2026: "check and save" is an answer as much as a saved record is - the brain finishes its flow first.
+        brainWait.answerArrived();
         setStatus('idle');
         setMode('manual');
         return true;
@@ -803,7 +810,7 @@ export const useVoiceRecorder = ({
     };
 
     return {
-        status, setStatus,
+        status: shownStatus, setStatus,
         error, setError,
         errorTranscript,
         draftLog, setDraftLog,
