@@ -17,7 +17,8 @@ import { FarmSwitcherSheet } from './FarmContextSwitcher';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import { activeSeats, hereLineFor, ownsNoFarm, plainRoleWord, switcherRows } from '../../relationships/relationshipModel';
 import { farmColoursFor } from './farmColour';
-import { FARM_SWITCH_NOTE_MS, FarmHereCard, FarmSwitchNote } from './FarmHereCard';
+import { FARM_SWITCH_NOTE_MS, FarmSwitchNote } from './FarmSwitchNote';
+import type { AttentionPart } from '../../attention/attentionItems';
 import type { MyFarmDto } from '../../onboarding/qr/inviteApi';
 import { useSyncQueueStatus, useUnqueueableLogCount, SyncStatusDrawer } from '../../sync';
 import type { WeatherStatus } from '../../weather/useWeatherMonitor';
@@ -111,7 +112,7 @@ interface AppHeaderProps {
      * lane L4b (founder D-1 / D-40 §2) — the लक्ष द्या preview the strip shows: the same list as its page and the
      * bottom bar's count, summarised in his language. Omit to show no attention signal.
      */
-    attention?: { total: number; summary: string };
+    attention?: { total: number; summary: string; parts: AttentionPart[] };
   };
   /**
    * Weather chip data for row 1 (Task 11 — founder header restructure: the
@@ -469,15 +470,15 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             founder ruled the farm is the hero of this screen and the brand
             already appears on the app icon, the splash and the login. It
             survives on the board as the shield mark.
-            Repair R3 lane S1 (V3-D, founder 27 Nov 2026): the board shows ONLY
-            the farm name - no subtitle, no role word. Who he is on this farm
-            is the "तुम्ही इथे" card under the three big buttons. */}
+            Founder, 7 Dec 2026 (look D): under the name, who he is on this
+            farm; the card that said it below the three buttons is gone. */}
         {farmContext ? (
           <FarmNameBoard
             farmName={farmName}
             language={language}
             disabled={disabled}
             showSubtitle={false}
+            hereLine={hereLine}
             /* Task 12's rule, carried over: only a real second farm turns the
                board into a control. See the prop doc in `FarmNameBoard.tsx`. */
             canSwitch={farmCount > 1}
@@ -558,20 +559,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
       )}
 
-      {/* Repair R3 lane S1 (V3-D) - the open farm in its colour, under the three big buttons: "तुम्ही इथे", "‹भूमिका› · ‹प्लॉट›",
-          and with 2+ farms the "‹N› शेती ▾" pill that opens the switcher. It replaces the MU-1 role band, so it is drawn where the
-          band was: on every screen with a farm (on a place without the three buttons it sits under the header row). */}
-      {farmContext && currentColour && hereLine && (
-        <FarmHereCard
-          line={hereLine}
-          colour={currentColour}
-          farmCount={farmCount}
-          language={language}
-          disabled={disabled}
-          onOpenSwitcher={() => setIsFarmSwitcherOpen(true)}
-        />
-      )}
-
       {/* Owner Oversight Loop (spec §2) — the canonical strip, row 2: the
           waiting button alone, full width (Task 11 founder restructure).
           Canonical on every route by construction: AppHeader itself
@@ -638,7 +625,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         />
       )}
 
-      {/* V3-D - the short note after a switch, in the new farm's colour (drawn on document.body, see FarmHereCard.tsx). */}
+      {/* V3-D - the short note after a switch, in the new farm's colour (drawn on document.body, see FarmSwitchNote.tsx). */}
       {switchNote && (
         <FarmSwitchNote farmName={switchNote.name} colour={colourOf(switchNote.farmId)} language={language} />
       )}

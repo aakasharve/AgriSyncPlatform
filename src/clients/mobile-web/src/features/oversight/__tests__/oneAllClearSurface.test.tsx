@@ -231,14 +231,13 @@ describe('the home screen carries exactly ONE all-clear claim (founder rulings 2
 
         // The strip is genuinely reporting waiting work — this is the founder's
         // screen, not an empty one that would pass by accident. lane L4b fix round 1 (review L-3): its approval
-        // signal carries the farm's server count ("मंजुरीसाठी ४"), so an empty strip fails here.
-        expect(screen.getByTestId('strip-approval')).toHaveTextContent('मंजुरीसाठी ४');
+        // signal carries the farm's server count (४ on the "मंजुरी बाकी" button), so an empty strip fails here.
+        expect(screen.getByTestId('strip-approval')).toHaveTextContent('४मंजुरी बाकी');
         expect(screen.queryByTestId('strip-rest')).toBeNull();
         expect(screen.getByTestId('canonical-strip-waiting-button')).toBeInTheDocument();
-        // Founder change note 2026-11-17: the chips sit in ONE line (a row that slides sideways), never wrapped one below the other.
+        // Founder change note 2026-11-17: the signals sit in ONE line, never wrapped one below the other.
         const chipRow = screen.getByTestId('strip-chip-row');
         expect(chipRow.className).toContain('flex-nowrap');
-        expect(chipRow.className).toContain('overflow-x-auto');
         expect(chipRow.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
 
         // ...and the sentence he read underneath it is nowhere on the screen.

@@ -171,14 +171,30 @@ export function buildAttentionModel({ cards, scheduledWork, todos, farmId, today
     };
 }
 
+/** One kind of waiting work: its count in the reader's digits and what it counts. */
+export interface AttentionPart {
+    count: string;
+    words: string;
+}
+
+const lineOf = (parts: AttentionPart[]): string => parts.map(p => `${p.count} ${p.words}`).join(' · ');
+
+export function attentionSummaryMr(counts: AttentionCounts): string {
+    return lineOf(attentionPartsMr(counts));
+}
+
+export function attentionSummaryEn(counts: AttentionCounts): string {
+    return lineOf(attentionPartsEn(counts));
+}
+
 /**
  * The strip's count line, most urgent kind first, only the kinds that are there:
  * "२ कामे उशिराची · १ आठवण आज" (the founder's own example, D-1). PROPOSED (Marathi)
  */
-export function attentionSummaryMr(counts: AttentionCounts): string {
+export function attentionPartsMr(counts: AttentionCounts): AttentionPart[] {
     // lane L4b fix round 1 (L-6) — Devanagari digits in Marathi, as in the founder's own D-1 example ("२").
-    const one = (n: number, singular: string, plural: string) => `${toMarathiDigits(n)} ${n === 1 ? singular : plural}`;
-    const parts: string[] = [];
+    const one = (n: number, singular: string, plural: string): AttentionPart => ({ count: toMarathiDigits(n), words: n === 1 ? singular : plural });
+    const parts: AttentionPart[] = [];
     // lane IT5 - the wrong-mix alerts are the most urgent kind. PROPOSED (Marathi)
     if (counts.firstAlerts) parts.push(one(counts.firstAlerts, 'चुकीचं मिश्रण', 'चुकीची मिश्रणं'));
     if (counts.lateSteps) parts.push(one(counts.lateSteps, 'काम उशिराचे', 'कामे उशिराची'));
@@ -186,16 +202,16 @@ export function attentionSummaryMr(counts: AttentionCounts): string {
     if (counts.todaySteps) parts.push(one(counts.todaySteps, 'काम आज', 'कामे आज'));
     if (counts.todayReminders) parts.push(one(counts.todayReminders, 'आठवण आज', 'आठवणी आज'));
     if (counts.decisions) parts.push(one(counts.decisions, 'निर्णय बाकी', 'निर्णय बाकी'));
-    return parts.join(' · ');
+    return parts;
 }
 
 /**
  * lane L4b fix round 0 — the same count line in English, one language at a time (the strip's third signal in English
  * mode): "2 tasks late · 1 reminder today". PROPOSED (English)
  */
-export function attentionSummaryEn(counts: AttentionCounts): string {
-    const one = (n: number, singular: string, plural: string) => `${n} ${n === 1 ? singular : plural}`;
-    const parts: string[] = [];
+export function attentionPartsEn(counts: AttentionCounts): AttentionPart[] {
+    const one = (n: number, singular: string, plural: string): AttentionPart => ({ count: String(n), words: n === 1 ? singular : plural });
+    const parts: AttentionPart[] = [];
     // lane IT5 - the wrong-mix alerts are the most urgent kind. PROPOSED (English)
     if (counts.firstAlerts) parts.push(one(counts.firstAlerts, 'wrong mix', 'wrong mixes'));
     if (counts.lateSteps) parts.push(one(counts.lateSteps, 'task late', 'tasks late'));
@@ -203,7 +219,7 @@ export function attentionSummaryEn(counts: AttentionCounts): string {
     if (counts.todaySteps) parts.push(one(counts.todaySteps, 'task today', 'tasks today'));
     if (counts.todayReminders) parts.push(one(counts.todayReminders, 'reminder today', 'reminders today'));
     if (counts.decisions) parts.push(one(counts.decisions, 'decision pending', 'decisions pending'));
-    return parts.join(' · ');
+    return parts;
 }
 
 /** The single most urgent item's words for the strip: "फवारणी · प्लॉट 2 — काल". PROPOSED (Marathi) */

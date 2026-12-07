@@ -110,6 +110,10 @@ export interface ApprovalWords {
     // ── the doors ──
     /** FOUNDER D-40 §2 — the approval signal. */
     approvalChip: (n: number) => string;
+    /** The top area's buttons and its calm line (look "D", the founder's pick of 7 Dec 2026). */
+    approvalTileTitle: string;
+    tileHint: string;
+    whatHappened: string;
     /** FOUNDER D-40 §2 — this phone's unsent records only. */
     unsentChip: (n: number) => string;
     jobCardPending: string;
@@ -208,6 +212,9 @@ const MR: ApprovalWords = {
     factPlot: 'प्लॉट', // PROPOSED
     factCost: 'खर्च', // PROPOSED
     approvalChip: (n) => `मंजुरीसाठी ${numberIn(n, 'mr')}`,
+    approvalTileTitle: 'मंजुरी बाकी',
+    tileHint: 'दाबा आणि बघा',
+    whatHappened: 'शेतात काय चाललं',
     unsentChip: (n) => `पाठवणे बाकी ${numberIn(n, 'mr')}`,
     jobCardPending: 'मंजुरी बाकी — पाहा', // PROPOSED
     listSending: 'तुमचे निर्णय या फोनवर आहेत', // PROPOSED
@@ -289,6 +296,9 @@ const EN: ApprovalWords = {
     factPlot: 'Plot', // PROPOSED
     factCost: 'Cost', // PROPOSED
     approvalChip: (n) => `For approval ${n}`, // PROPOSED
+    approvalTileTitle: 'To approve', // PROPOSED
+    tileHint: 'Tap to see', // PROPOSED
+    whatHappened: 'On the farm', // PROPOSED
     unsentChip: (n) => `Not sent yet ${n}`, // PROPOSED
     jobCardPending: 'Approval pending — look', // PROPOSED
     listSending: 'Your decisions are on this phone', // PROPOSED
