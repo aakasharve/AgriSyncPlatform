@@ -11,6 +11,7 @@
  */
 import type { AppRoute, PageView } from '../../types';
 import { resolveOversightString } from '../../i18n/oversightTranslations';
+import { approvalWords } from '../approval/approvalWords';
 import type { AttentionCounts } from './attentionItems';
 
 export type WaitingKey = 'first' | 'needsYou' | 'approvals' | 'late' | 'today' | 'decide';
@@ -31,12 +32,18 @@ export interface WaitingApprovals {
     current: boolean;
 }
 
+/** This phone's records that need him: failed sends, and records nothing will ever send. */
+export interface NeedsYou {
+    failed: number;
+    unsendable: number;
+}
+
 export interface WaitingInput {
     attention: AttentionCounts;
     /** The server's attention board has reached this phone and was read. */
     boardRead: boolean;
-    /** Failed sends plus records nothing will send. `null` = this phone's queue is not read yet. */
-    needsYou: number | null;
+    /** `null` = this phone's queue is not read yet. */
+    needsYou: NeedsYou | null;
     approvals: WaitingApprovals;
 }
 
@@ -67,8 +74,10 @@ export function buildWaitingSummary({ attention, boardRead, needsYou, approvals 
     // The page is Marathi, so are its rows.
     const first = attention.firstAlerts ?? 0;
     add('first', first, first === 1 ? 'चुकीचं मिश्रण' : 'चुकीची मिश्रणं', 'आधी हे पाहा');
-    add('needsYou', needsYou ?? 0, resolveOversightString('mr', 'failedSends').replace('{count}', '').trim(), 'उघडून पाहा');
-    add('approvals', approvals.mayConfirm ? approvals.count ?? 0 : 0, 'मंजुरी बाकी', 'नोंदी तपासून मंजूर करा');
+    // "मी मदत करतो" promises a retry, which is untrue when all there is are records nothing will send (P5).
+    const stuckWords = resolveOversightString('mr', needsYou && needsYou.failed === 0 ? 'unsendableRecordsLine' : 'failedSends');
+    add('needsYou', needsYou ? needsYou.failed + needsYou.unsendable : 0, stuckWords.replace('{count}', '').trim(), 'उघडून पाहा');
+    add('approvals', approvals.mayConfirm ? approvals.count ?? 0 : 0, approvalWords('mr').approvalTileTitle, 'नोंदी तपासून मंजूर करा');
     add('late', attention.lateSteps + attention.lateReminders, lateTitle(attention), 'वेळ निघून गेली');
     add('today', attention.todaySteps + attention.todayReminders, 'आज करायचे', 'आजची कामे आणि आठवणी');
     add('decide', attention.decisions, 'निर्णय बाकी', 'राहिलेल्या कामांचं काय करायचं');

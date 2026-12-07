@@ -8,8 +8,9 @@ import { buildWaitingSummary, showsWaitingLine, type WaitingInput } from '../wai
 
 const none = { firstAlerts: 0, lateSteps: 0, lateReminders: 0, todaySteps: 0, todayReminders: 0, decisions: 0 };
 const confirmer = (count: number | null, current = true) => ({ mayConfirm: true, count, current });
+const stuck = (failed: number, unsendable = 0) => ({ failed, unsendable });
 const input = (over: Partial<WaitingInput> = {}): WaitingInput => ({
-    attention: { ...none, lateReminders: 9, decisions: 17 }, boardRead: true, needsYou: 0, approvals: confirmer(47), ...over,
+    attention: { ...none, lateReminders: 9, decisions: 17 }, boardRead: true, needsYou: stuck(0), approvals: confirmer(47), ...over,
 });
 
 describe('buildWaitingSummary: the one number', () => {
@@ -56,7 +57,7 @@ describe('buildWaitingSummary: the one number', () => {
     it('orders the rows first, needsYou, approvals, late, today, decide, with the approved words', () => {
         const out = buildWaitingSummary(input({
             attention: { firstAlerts: 1, lateSteps: 1, lateReminders: 1, todaySteps: 1, todayReminders: 1, decisions: 1 },
-            needsYou: 2,
+            needsYou: stuck(1, 1),
         }));
         expect(out.rows.map(r => [r.key, r.title, r.hint])).toEqual([
             ['first', 'चुकीचं मिश्रण', 'आधी हे पाहा'],
@@ -67,6 +68,13 @@ describe('buildWaitingSummary: the one number', () => {
             ['decide', 'निर्णय बाकी', 'राहिलेल्या कामांचं काय करायचं'],
         ]);
         expect(out.total).toBe(1 + 2 + 47 + 2 + 2 + 1);
+    });
+
+    // P5 (finding F6, founder's own words of 24 Aug): nothing will ever send these records, so no promise of help.
+    it('records nothing will send, on their own, keep their own words and promise no retry', () => {
+        const row = (needsYou: WaitingInput['needsYou']) => buildWaitingSummary(input({ needsYou })).rows.find(r => r.key === 'needsYou');
+        expect(row(stuck(0, 2))).toMatchObject({ count: 2, title: 'श्रम सफल पर्यन्त पोहचू शकले नाहीत' });
+        expect(row(stuck(2, 1))).toMatchObject({ count: 3, title: 'कामे अडकली आहेत — मी मदत करतो' });
     });
 
     it('names late work by what it is, one or many', () => {
