@@ -122,6 +122,34 @@ describe('CreationDeck', () => {
         expect(deps.api.fisQuestions).not.toHaveBeenCalled();
     });
 
+    // 7 Dec 2026: the first answerer is not shown the plot's other experiments, so the server says the repeat check was not made.
+    it('when nobody checked for a repeat, he is shown the running experiment himself; "नवीन प्रयोग" goes on to Sathi\'s questions', async () => {
+        await reconcileExperiments(getDatabase(), pull([serverExperiment()]));
+        mount(makeDeps({ api: { ...makeDeps().api, fisQuestions: vi.fn().mockResolvedValue({ ...answers(null), matchChecked: false }) } }));
+        await typeInto('नवी कल्पना');
+        expect(await screen.findByText('आंबवलेल्या सोयाबीनचा परिणाम')).toBeInTheDocument();
+        expect(screen.queryByText('साथीने मांडलं')).toBeNull();
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'नवीन प्रयोग' })); });
+        const started = await screen.findByRole('button', { name: 'सुरू केलाय' });
+        await act(async () => { fireEvent.click(started); });
+        await waitFor(() => expect(within(activeCard()).getByText('नेमकं काय, किती आणि किती वेळा देणार?')).toBeInTheDocument());
+    });
+
+    it('a repeat check that found nothing goes straight to the questions', async () => {
+        await reconcileExperiments(getDatabase(), pull([serverExperiment()]));
+        mount(makeDeps());
+        await typeInto('नवी कल्पना');
+        expect(await screen.findByText('साथीला समजलं')).toBeInTheDocument();
+        expect(screen.queryByTestId('match-card')).toBeNull();
+    });
+
+    it('not checked and nothing running on the plot: straight to the questions', async () => {
+        mount(makeDeps({ api: { ...makeDeps().api, fisQuestions: vi.fn().mockResolvedValue({ ...answers(null), matchChecked: false }) } }));
+        await typeInto('नवी कल्पना');
+        expect(await screen.findByText('साथीला समजलं')).toBeInTheDocument();
+        expect(screen.queryByTestId('match-card')).toBeNull();
+    });
+
     it('questions render as flashcards with "असं सांगा"', async () => {
         mount(makeDeps());
         await typeInto('नवी कल्पना');

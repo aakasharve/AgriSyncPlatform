@@ -194,9 +194,13 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
     }, []);
 
     // ---- the questions (with the match check) ---------------------------------------------------------------------------------------------------
+    /** The plot's running experiments, for him to compare himself when nobody else has (D-209a). */
+    const runningChoices = useCallback(async (plotId: string): Promise<MatchChoice[]> =>
+        (await getLocalExperiments(db, { plotId })).filter(e => e.status === 'running')
+            .map(e => ({ experimentId: e.id, title: e.version?.title ?? e.ideaText })), [db]);
+
     const offlineQuestions = useCallback(async (r: CreationRow) => {
-        const running = (await getLocalExperiments(db, { plotId: r.plotId })).filter(e => e.status === 'running');
-        const matchChoices = running.map(e => ({ experimentId: e.id, title: e.version?.title ?? e.ideaText }));
+        const matchChoices = await runningChoices(r.plotId);
         const next: CreationRow = {
             ...r, questions: bankQuestions('general', depsRef.current.language), questionSource: 'bank', experimentType: 'general', match: null, matchChoices,
             info: { typeLabel: null, understood: null, known: [], promptVersion: null, promptHash: null },
@@ -204,7 +208,7 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         };
         await save(next);
         if (next.stage === 'match') setGoTo('match'); else { setGoTo('got'); later(() => goToActive(next), 1400); }
-    }, [db, goToActive, later, save]);
+    }, [goToActive, later, runningChoices, save]);
 
     const askQuestions = useCallback(async (r: CreationRow) => {
         const d = depsRef.current;
@@ -222,7 +226,10 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
         if (res.match) {
             const e = await getLocalExperiment(db, res.match.experimentId);
             matchChoices = [{ experimentId: res.match.experimentId, title: e?.version?.title ?? e?.ideaText ?? '' }];
+        } else if (!res.matchChecked) {
+            matchChoices = await runningChoices(r.plotId); // Sathi was not shown them (or was down): same as offline
         }
+        const stage = matchChoices.length > 0 ? 'match' : 'q';
         const next: CreationRow = {
             ...(rowRef.current ?? r), questionSource: res.source, experimentType: res.experimentType, match: res.match, matchChoices,
             // the server's bank holds Marathi only: its bank questions are shown in his language
@@ -231,11 +238,11 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
                 typeLabel: res.typeLabel, understood: res.understood, known: res.known,
                 promptVersion: res.promptVersion ?? null, promptHash: res.promptHash ?? null,
             },
-            stage: res.match ? 'match' : 'q',
+            stage,
         };
         await save(next);
         if (next.stage === 'match') setGoTo('match'); else { setGoTo('got'); later(() => goToActive(next), 1400); }
-    }, [db, goToActive, later, offlineQuestions, save]);
+    }, [db, goToActive, later, offlineQuestions, runningChoices, save]);
 
     // ---- a spoken idea kept for later -------------------------------------------------------------------------------------------------------------
     const keepIdeaForLater = useCallback(async (audio: AudioData) => {
