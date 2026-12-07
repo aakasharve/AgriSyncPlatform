@@ -24,6 +24,7 @@ import AppShell from './app/components/AppShell';
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane JOIN, V1-A) — after स्वागत the first questions come
 // before sign-in ("तुम्ही कोण?", "were you invited?", scan or code), then the number and the SMS code (LoginPage).
 import PreSignInFlow from './features/onboarding/joinStart/PreSignInFlow';
+import { testSigninLinkWanted } from './features/auth/testSigninLink';
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane JOIN, V6c-A) — the permissions page's two switches, written
 // after sign-in and never over an earlier choice (a silent background reconciliation, like the consent link below).
 import { useHeldSwitchChoices } from './features/consent/permissionsPage/useHeldSwitchChoices';
@@ -61,7 +62,7 @@ const AppFrame: React.FC<{
     // spec: plr-d10-redesign-real-integration-2026-10-25 (I16 — FR-1, FR-8) — स्वागत is the FIRST
     // screen, before login, once per phone. The login screen's "← मागे" brings it back (that is
     // also where the language is chosen before signing in).
-    const [showWelcome, setShowWelcome] = useState<boolean>(() => !hasSeenFirstRunWelcome());
+    const [showWelcome, setShowWelcome] = useState<boolean>(() => !testSigninLinkWanted() && !hasSeenFirstRunWelcome());
     const startFromWelcome = () => {
         markFirstRunWelcomeSeen();
         setShowWelcome(false);

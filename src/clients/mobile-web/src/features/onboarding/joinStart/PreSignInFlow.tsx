@@ -15,6 +15,7 @@
  */
 import React, { useState } from 'react';
 import LoginPage from '../../../pages/LoginPage';
+import { testSigninLinkWanted } from '../../auth/testSigninLink';
 import JoinStartFlow, { type JoinStartChoice, type JoinStartStep } from './JoinStartFlow';
 import { dropJoinStartChoices, holdJoin, holdOwnFarmStart, type HeldJoin } from './heldJoin';
 
@@ -22,7 +23,8 @@ const stepToReturnTo = (choice: JoinStartChoice): JoinStartStep =>
     choice.kind === 'login' ? 'who' : choice.kind === 'own' ? 'invited' : choice.held.kind === 'qr' ? 'scan' : 'code';
 
 const PreSignInFlow: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-    const [choice, setChoice] = useState<JoinStartChoice | null>(null);
+    // Test build only: `?signin=password` goes straight to the number and password (see testSigninLink.ts).
+    const [choice, setChoice] = useState<JoinStartChoice | null>(() => (testSigninLinkWanted() ? { kind: 'login' } : null));
     const [returnTo, setReturnTo] = useState<JoinStartStep>('who');
 
     if (!choice) {

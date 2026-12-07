@@ -5,6 +5,7 @@ import OtpLoginForm from '../features/auth/components/OtpLoginForm';
 import OtpVerifyForm from '../features/auth/components/OtpVerifyForm';
 import PhoneField from '../shared/components/PhoneField';
 import PasswordField from '../features/auth/components/PasswordField';
+import { testSigninLinkWanted } from '../features/auth/testSigninLink';
 import type { StartOtpResponse } from '../features/auth/data/otpClient';
 import { APP_VERSION } from '../buildInfo';
 import { invalidateMeContext } from '../core/session/MeContextService';
@@ -84,7 +85,7 @@ interface LoginPageProps {
 
 const LoginPage: React.FC<LoginPageProps> = ({ onBack, heldJoin }) => {
     const { login, isLoading, authError, clearAuthError } = useAuth();
-    const [topMode, setTopMode] = useState<TopMode>('otp');
+    const [topMode, setTopMode] = useState<TopMode>(() => (testSigninLinkWanted() ? 'password' : 'otp'));
     const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
     // spec: secure-remembered-device-sessions-2026-06-24 — Task 4.2
