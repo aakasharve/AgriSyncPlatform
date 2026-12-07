@@ -25,6 +25,18 @@ export const WAIT_BRAIN = { aloneW: 144, hoverW: 1.08, hoverUp: 1.72 };
 export const WAIT_BUILT_MS = 4600;                      // waiting: by here the whole scene stands (also the reduced-motion still)
 export const WAIT_CHASE_FROM_MS = BUILD + 1000;         // waiting: the quiet light starts once the parts have risen
 export const WAIT_CHASE_STEP_MS = 230;           // waiting: the light moves on to the next part every 0.23 s, as screen 4 does
+/**
+ * Founder 7 Dec 2026 ("the brain animation does not show anything to me"): the answer now comes back in about 2 to 4 s, and the scene
+ * above took 1.75 s before the ring even began and 4.6 s to stand - so on his phone he met only the faint brain and then the answer.
+ * While waiting, the BUILD (the brain alone, the ring drawing, the parts rising, the core) therefore runs this many times faster, and the
+ * rest (the breathing, the twinkling, the light stepping round) keeps its own pace. No waiting is added: it is the same scene sooner.
+ */
+export const WAIT_BUILD_SPEED = 2.4;
+/** The scene's own clock while waiting, from the real ms since it set off: the build runs fast, then it is real time. */
+export function waitClock(realMs: number): number {
+  const realBuilt = WAIT_BUILT_MS / WAIT_BUILD_SPEED;
+  return realMs < realBuilt ? realMs * WAIT_BUILD_SPEED : WAIT_BUILT_MS + (realMs - realBuilt);
+}
 const WAIT_CHASE_FADE_MS = 350;                  // ... and takes the drawing's 0.35 s to come and to go (`.bo`'s transition)
 const WAIT_LIGHT: [number, number, number] = [245, 196, 81];   // the chase's own warm light (the drawing's #F5C451): never a "told" colour
 /** How strongly the light is on part `i` of `n`, `since` ms after it set off: one part's turn per step, soft in and out. */

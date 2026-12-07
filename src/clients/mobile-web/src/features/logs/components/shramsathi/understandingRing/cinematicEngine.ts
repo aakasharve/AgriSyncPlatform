@@ -24,7 +24,7 @@ import {
   noise, polyArc, project, rampArea, rgba, segRGB, strokePts, type BrainPose, type Cam,
 } from './cinematicScene';
 import { makeBurst, makeDust, makeFeed, sprite, svgImage, tinter } from './cinematicSprites';
-import { DRAWN, WAIT_BRAIN, WAIT_BUILT_MS, WAIT_CHASE_FROM_MS, WAIT_SHAPE, chaseAt, drawnCore, drawnDisc, drawnRows } from './cinematicWaiting';
+import { DRAWN, WAIT_BRAIN, WAIT_BUILT_MS, WAIT_CHASE_FROM_MS, WAIT_SHAPE, chaseAt, drawnCore, drawnDisc, drawnRows, waitClock } from './cinematicWaiting';
 import type { CineData, CineHandle, CineNode, CineOptions, HapticKind } from './cinematicTypes';
 
 export type { CineData, CineHandle, CineNode, CineOptions, HapticKind } from './cinematicTypes';
@@ -95,7 +95,9 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   const ready = Promise.all([
     ...data.nodes.map((n) => { const k = iconKey(n); return bake(n.id, k ? ICONS[k] : n.icon && n.icon.trim().startsWith('<svg') ? n.icon : ICONS.work, 128, 128); }),
     bake('__brainE', BRAIN_EMPTY, 480, 416), waiting ? Promise.resolve() : bake('__brainF', BRAIN_FULL, 480, 416), bake('__cross', ICONS.cross, 96, 96),
-    Promise.race([fontsLoad, new Promise<void>((r) => window.setTimeout(r, 700))]),   // never hold the first paint on a slow font
+    // never hold the first paint on a slow font (waiting: not at all - the brain must be on the panel the moment the screen is; the names
+    // are written each frame, so they take the font as soon as it has come)
+    Promise.race([fontsLoad, new Promise<void>((r) => window.setTimeout(r, waiting ? 0 : 700))]),
   ]).then(() => undefined);
   const bokehSprite = sprite(128, [[0, 'rgba(255,255,255,.9)'], [0.35, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']]);
   const tint = tinter(bokehSprite);
@@ -757,7 +759,7 @@ export function mountCinematicRing(container: HTMLElement, data: CineData, optio
   void ready.then(() => { loaded = true; });
   const loop = (now: number) => {
     if (!alive) return;
-    const t = now - t0;
+    const t = waiting ? waitClock(now - t0) : now - t0;   // waiting: the build runs fast (see WAIT_BUILD_SPEED), so the ring is up while he still waits
     try { frame(t, fx); } catch (e) { if (!warned) { warned = true; console.error(e); } }
     if (waiting || t < P.duration + 8000) raf = requestAnimationFrame(loop);    // a few seconds of ambient motion, then hold
   };

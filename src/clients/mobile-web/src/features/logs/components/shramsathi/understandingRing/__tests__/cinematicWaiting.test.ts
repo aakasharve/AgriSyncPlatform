@@ -12,6 +12,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrainWaiting } from '../BrainWaiting';
 import { mountCinematicRing, type CineData } from '../cinematicEngine';
+import { WAIT_BUILD_SPEED, WAIT_BUILT_MS, waitClock } from '../cinematicWaiting';
 
 const written: { text: string; x: number; y: number; font: string; ink: string }[] = [];
 /** Whole-box paints (`fillRect` from the corner, the box's full width and height). */
@@ -306,6 +307,47 @@ describe('the cinematic brain while it waits', () => {
         const names = written.filter(w => w.text.startsWith('भाग'));
         expect(names.length).toBeGreaterThan(0);
         expect(names.every(n => n.font.startsWith('600 '))).toBe(true);
+    });
+
+    // founder 7 Dec 2026: "the brain animation does not show anything to me" - answers now come back in 2 to 4 s, and the scene took 1.75 s to
+    // begin its ring and 4.6 s to stand, so he met only the faint brain. The build runs fast while waiting; nothing is added to the wait.
+    it('the waiting clock: the build runs WAIT_BUILD_SPEED times faster, then it is real time, and it never runs backwards', () => {
+        expect(waitClock(0)).toBe(0);
+        const realBuilt = WAIT_BUILT_MS / WAIT_BUILD_SPEED;
+        expect(waitClock(realBuilt)).toBeCloseTo(WAIT_BUILT_MS, 6);
+        expect(realBuilt).toBeLessThan(2100);                              // the whole scene stands in about two seconds
+        expect(waitClock(500)).toBeCloseTo(500 * WAIT_BUILD_SPEED, 6);
+        expect(waitClock(realBuilt + 1000)).toBeCloseTo(WAIT_BUILT_MS + 1000, 6);   // after the build the light and the breathing keep real pace
+        let last = -1;
+        for (let ms = 0; ms <= 6000; ms += 50) { const at = waitClock(ms); expect(at).toBeGreaterThan(last); last = at; }
+    });
+
+    it('played for real, two seconds in the ring and every part name are fully up (it does not wait 4.6 s to stand)', async () => {
+        const queue: FrameRequestCallback[] = [];
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { queue.push(cb); return queue.length; });
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+        vi.spyOn(performance, 'now').mockReturnValue(10_000);
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const scene = mountCinematicRing(host, EIGHT, { waiting: true, autoplay: true, haptics: false, sound: false });
+        await scene.ready;
+        await Promise.resolve();
+        expect(queue.length).toBeGreaterThan(0);
+        forget();
+        queue[queue.length - 1](10_000 + 2000);                              // the frame that comes 2 s after it set off
+        scene.destroy();
+        const names = written.filter(w => w.text.startsWith('भाग'));
+        expect(names).toHaveLength(8);
+        expect(names.every(n => n.ink === 'rgba(42,68,52,1.000)')).toBe(true);
+        expect(words()).toContain('समजलं');
+    });
+
+    it('control: the scene\'s own 2 s mark (the old clock) has not even raised the parts', async () => {
+        const { scene } = await mount(true, EIGHT);
+        forget(); scene.seek(2000);
+        scene.destroy();
+        const names = written.filter(w => w.text.startsWith('भाग'));
+        expect(names.filter(n => n.ink === 'rgba(42,68,52,1.000)').length).toBeLessThan(8);
     });
 
     it('a phone that cannot give the canvas keeps the pale brain as a still picture', () => {
