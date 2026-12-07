@@ -4,8 +4,8 @@
 // materially (founder D-36: "Publish the revised notice and ask once for acceptance of this
 // material change, alongside the separate optional choice").
 //
-// Founder, 7 Dec 2026: ONE SCROLLING NOTICE, matching the new-user page:
-//   • what changed, first and marked; then the rest of the whole notice (`NoticeText`), nothing said twice;
+// Founder, 7 Dec 2026: ONE SCROLLING NOTICE, titled as the notice itself ("सुरू करण्याआधी" / "Before you begin"):
+//   • the whole notice in its own order (`NoticeText`); a changed part is marked where it stands, no box of its own;
 //   • the three optional switches, showing what he has now;
 //   • the same tick (the same hashed words) and one button, live only once he has ticked;
 //   • with a switch still off, the same turn-on step as the new-user page, with its "not now" of the same size.
@@ -30,7 +30,7 @@ import LegalDocumentView, { type LegalDocument } from '../../legal/LegalDocument
 import { publishPlaybackSwitch } from '../../logs/components/voiceResult/playbackSwitch';
 import { reminderPermissionState, reminderWish } from '../../experiments/reminders/reminderPermission';
 import ConsentTick, { type ConsentTickState } from '../gate/ConsentTick';
-import { type NoticeLanguage } from '../gate/consentNotice';
+import { CONSENT_NOTICE, type NoticeLanguage } from '../gate/consentNotice';
 import { IMPROVEMENT_COPY, IMPROVEMENT_WORDING_VERSION, VOICE_RETENTION_WORDING_VERSION } from '../improvement/improvementPermissionCopy';
 import PageSwitchCard from '../permissionsPage/PageSwitchCard';
 import TurnOnStep from '../permissionsPage/TurnOnStep';
@@ -48,12 +48,11 @@ const IMPROVEMENT_READ_LIMIT_MS = 3_000;
 const CHOICE_SEND_LIMIT_MS = 15_000;
 
 const COPY: Record<NoticeLanguage, {
-    heading: string; intro: string; newMark: string; switchesLine: string; choiceUnknown: string;
+    intro: string; newMark: string; switchesLine: string; choiceUnknown: string;
     tickToContinue: string; continue: string; ok: string; acceptFailed: string;
 }> = {
     mr: {
-        heading: 'माहिती वापराच्या सूचनेत बदल', // PROPOSED (Marathi)
-        intro: 'माहिती वापराची सूचना बदलली आहे. त्यातले मुख्य बदल असे:', // PROPOSED (Marathi; lane F99 fix pass 2)
+        intro: 'माहिती वापराची सूचना बदलली आहे. बदललेल्या भागावर “नवीन” अशी खूण आहे.', // PROPOSED (Marathi)
         newMark: 'नवीन', // PROPOSED (Marathi)
         switchesLine: 'खालची बटणं तुमची आत्ताची निवड दाखवतात. हवं तेच चालू ठेवा. सगळी बंद ठेवूनही पुढे जाता येतं.', // PROPOSED (Marathi)
         choiceUnknown: 'ही निवड आत्ता वाचता आली नाही. “गोपनीयता व संमती” मध्ये पाहा.', // PROPOSED (Marathi)
@@ -63,8 +62,7 @@ const COPY: Record<NoticeLanguage, {
         acceptFailed: 'तुमची खूण आत्ता जतन झाली नाही. पुन्हा "पुढे" दाबा.', // PROPOSED (Marathi)
     },
     en: {
-        heading: 'The data notice has changed', // PROPOSED (English)
-        intro: 'The data notice has changed. These are the main changes:', // PROPOSED (English; lane F99 fix pass 2)
+        intro: 'The data notice has changed. Changed parts are marked “New”.', // PROPOSED (English)
         newMark: 'New', // PROPOSED (English)
         switchesLine: 'The switches below show what you have now. Keep on only what you want. You can continue with all of them off.', // PROPOSED (English)
         choiceUnknown: 'This choice could not be read just now. See Privacy and consent.', // PROPOSED (English)
@@ -266,13 +264,13 @@ const NoticeChangeSheet: React.FC<{ userId: string }> = ({ userId }) => {
                             <>
                                 <button type="button" data-testid="notice-change-back" onClick={() => setOpenDoc(null)}
                                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-[15px] font-bold text-emerald-800">
-                                    <ArrowLeft size={18} aria-hidden="true" />{c.heading}
+                                    <ArrowLeft size={18} aria-hidden="true" />{CONSENT_NOTICE[lang].title}
                                 </button>
                                 <LegalDocumentView doc={openDoc} language={lang} />
                             </>
                         ) : (
                             <>
-                                <h1 id="notice-change-heading" className="text-xl font-bold text-stone-900">{c.heading}</h1>
+                                <h1 id="notice-change-heading" className="text-xl font-bold text-stone-900">{CONSENT_NOTICE[lang].title}</h1>
                                 <p className="mt-3 text-sm text-stone-700">{c.intro}</p>
                                 <NoticeText language={lang} changes={shownChanges} newMark={c.newMark} onOpen={setOpenDoc} />
 

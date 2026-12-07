@@ -105,7 +105,7 @@ describe('NoticeChangeSheet', () => {
         // lane F99 fix pass 2 (D-71, material): the erasure line he now ticks, word for word.
         expect(screen.getByTestId('notice-change-erasure')).toHaveTextContent(
             'खातं आणि माहिती मिटवायची विनंती करा. विनंतीनंतर ३० दिवस काहीही मिटवलं जात नाही आणि तोपर्यंत ती रद्द करता येते.');
-        expect(screen.getByTestId('notice-change-sheet')).toHaveTextContent('माहिती वापराची सूचना बदलली आहे. त्यातले मुख्य बदल असे:');
+        expect(screen.getByTestId('notice-change-sheet')).toHaveTextContent('माहिती वापराची सूचना बदलली आहे. बदललेल्या भागावर “नवीन” अशी खूण आहे.');
         expect(box()).not.toBeChecked();
         expect(screen.getByText(IMPROVEMENT_COPY.mr.title)).toBeInTheDocument();
         expect(screen.getByText(IMPROVEMENT_COPY.mr.body)).toBeInTheDocument();
@@ -114,6 +114,23 @@ describe('NoticeChangeSheet', () => {
         expect((screen.getByTestId('notice-change-sheet').textContent ?? '').replace(REGISTERED_NAMES, '')).not.toMatch(/[A-Za-z]{4,}/);
         tick();
         expect(screen.getByTestId('notice-change-continue')).toBeEnabled();
+    });
+
+    // Founder, 7 Dec 2026, on the box of company names: "integrated into this first scrolling Before you begin page, not a
+    // separate page or separate section, all at one place".
+    it('is the one "सुरू करण्याआधी" page: no change screen or box of its own, the companies once and inside the notice', async () => {
+        await openAsked();
+        const sheet = screen.getByTestId('notice-change-sheet');
+        const n = CONSENT_NOTICE.mr;
+        const text = sheet.textContent ?? '';
+        expect(sheet.querySelector('h1')?.textContent).toBe(n.title);
+        expect(text).not.toContain('सूचनेत बदल');
+        expect(text.split('Tomorrow.io')).toHaveLength(2);
+        // In the order he reads: title, what we take, who handles it, what we will not do.
+        const at = (part: string) => text.indexOf(part);
+        expect(at(n.title)).toBeLessThan(at(n.purposeCardsHeading));
+        expect(at(n.cards[n.cards.length - 1].title)).toBeLessThan(at(AI_SERVICE_MR));
+        expect(at(AI_SERVICE_MR)).toBeLessThan(at(n.willNotDo.heading));
     });
 
     // ── H4 (lane OPS-1): the sheet shows the changes of the version he is asked for ───────────────────────────────
@@ -345,14 +362,16 @@ describe('7 Dec: one scrolling notice', () => {
         for (const line of lines.join('\n').split('\n').filter(Boolean)) expect(shown).toContain(line.replace(/: /g, ':'));
     });
 
-    it('what changed comes first and is not said a second time below', async () => {
+    // Founder, 7 Dec 2026: no section of their own for the changes - each stays where it belongs in the notice.
+    it('a changed line stays in its place in the notice and is said once', async () => {
         await openKnown();
         const n = CONSENT_NOTICE.mr;
         for (const line of [n.willNotDo.items[2], n.rights.items[2], n.rights.withdrawal]) {
             expect(sheetText().split(line)).toHaveLength(2);
         }
         const all = sheetText();
-        expect(all.indexOf(n.rights.items[2])).toBeLessThan(all.indexOf(n.intro));
+        expect(all.indexOf(n.intro)).toBeLessThan(all.indexOf(n.willNotDo.items[2]));
+        expect(all.indexOf(n.rights.heading)).toBeLessThan(all.indexOf(n.rights.items[2]));
     });
 
     it('the three switches show what he has now, and the tick has no link to a second screen', async () => {

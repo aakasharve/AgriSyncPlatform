@@ -1,8 +1,9 @@
-// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder, 7 Dec 2026: "mix into one scrollable notice")
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder, 7 Dec 2026: "mix into one scrollable notice", then
+// "integrated into this first scrolling Before you begin page, not a separate page or separate section").
 //
-// THE WHOLE NOTICE ON ONE SCROLL, with what changed first. A changed part is lifted to the top, marked, and left out of
-// its place below, so nothing is said twice. Every statement is read from `CONSENT_NOTICE` - the text
-// `canonicalNoticeText` hashes into the acceptance this screen records.
+// THE WHOLE NOTICE ON ONE SCROLL, in its own order. A changed part stays where it belongs and carries a small mark:
+// nothing is lifted into a box of its own and nothing is said twice. Every statement is read from `CONSENT_NOTICE` - the
+// text `canonicalNoticeText` hashes into the acceptance this screen records.
 
 import React from 'react';
 import { CONSENT_NOTICE, DATA_FIDUCIARY, type NoticeLanguage } from '../gate/consentNotice';
@@ -19,68 +20,57 @@ interface Props {
 const BODY = 'm-0 mt-2 text-[15px] leading-relaxed text-stone-800';
 const FINE = 'm-0 mt-2 text-[14px] leading-relaxed text-stone-600';
 const HEAD = 'm-0 mt-4 text-[17px] font-bold leading-snug text-emerald-900';
+const MARK = 'mr-1.5 inline-block rounded-full bg-emerald-700 px-2 py-0.5 align-middle text-[11.5px] font-bold text-white';
 
 const NoticeText: React.FC<Props> = ({ language, changes, newMark, onOpen }) => {
     const n = CONSENT_NOTICE[language];
     const changed = new Set(changes.map((line) => line.id));
-    const card = (c: (typeof n.cards)[number]) => (<><strong>{c.title}</strong>: {c.data} — {c.purpose}</>);
-    const voiceCard = n.cards.find((c) => c.id === 'voiceUploads');
 
-    /** What stands at the top for a change: the part of the notice it sits in. */
-    const part = (line: NoticeChangeLine): React.ReactNode =>
-        line.id === 'proof' && voiceCard ? card(voiceCard) : line.text(language);
+    /** One paragraph in its place; a changed one has the mark above it, outside the words themselves. */
+    const para = (id: NoticeChangeLine['id'] | null, words: React.ReactNode, className: string = BODY, key?: string) => {
+        const isNew = id !== null && changed.has(id);
+        const testId = isNew ? `notice-change-${id === 'improvement' ? 'promise' : id}` : undefined;
+        return (
+            <React.Fragment key={key}>
+                {isNew && <span className={`${MARK} mt-2`}>{newMark}</span>}
+                <p data-testid={testId} className={className}>{words}</p>
+            </React.Fragment>
+        );
+    };
 
     return (
-        <>
-            {changes.map((line) => (
-                <div key={line.id} className="mt-3 rounded-xl bg-white px-4 py-3 ring-2 ring-emerald-500">
-                    <span className="inline-block rounded-full bg-emerald-700 px-2 py-0.5 text-[12px] font-bold text-white">{newMark}</span>
-                    <p data-testid={`notice-change-${line.id === 'improvement' ? 'promise' : line.id}`}
-                        // the companies text is a list: one per line, in a lighter weight than the one-sentence changes
-                        className={`m-0 mt-1.5 whitespace-pre-line leading-snug text-stone-900 ${line.id === 'ai' ? 'text-sm font-medium' : 'text-[15px] font-semibold'}`}>
-                        {part(line)}
-                    </p>
-                </div>
-            ))}
+        <div data-testid="notice-change-full">
+            <p className={BODY}>{n.intro}</p>
+            <p className={FINE}>{n.brandLine}</p>
 
-            <div data-testid="notice-change-full">
-                <h2 className="m-0 mt-6 border-t border-stone-200 pt-4 text-[19px] font-black text-stone-900">{n.title}</h2>
-                <p className={BODY}>{n.intro}</p>
-                <p className={FINE}>{n.brandLine}</p>
+            <h2 className={HEAD}>{n.purposeCardsHeading}</h2>
+            {n.cards.map((c) => para(c.id === 'voiceUploads' ? 'proof' : null,
+                <><strong>{c.title}</strong>: {c.data} — {c.purpose}</>, BODY, c.id))}
+            {/* The companies belong with "what information": who handles it. One per line. */}
+            {para('ai', n.processors, `${BODY} whitespace-pre-line`)}
 
-                <h3 className={HEAD}>{n.purposeCardsHeading}</h3>
-                {n.cards.filter((c) => !(c.id === 'voiceUploads' && changed.has('proof'))).map((c) => (
-                    <p key={c.id} className={BODY}>{card(c)}</p>
+            <h2 className={HEAD}>{n.willNotDo.heading}</h2>
+            {n.willNotDo.items.map((line, i) => para(i === 2 ? 'improvement' : null, line, BODY, line))}
+
+            <h2 className={HEAD}>{n.rights.heading}</h2>
+            <p className={`${BODY} font-semibold`}>{n.rights.where}</p>
+            {n.rights.items.map((line, i) => para(i === 2 ? 'erasure' : null, line, BODY, line))}
+            {para('kept', n.rights.withdrawal, FINE)}
+            <p className={FINE}>{n.rights.boardComplaint}</p>
+
+            <h2 className={HEAD}>{n.entity.heading}</h2>
+            <p className={BODY}>{DATA_FIDUCIARY.legalName}</p>
+            <p className={BODY}>{n.entity.contactLabel}: {DATA_FIDUCIARY.contact}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+                {(['terms', 'privacy'] as const).map((doc) => (
+                    <button key={doc} type="button" data-testid={`notice-change-${doc}`} onClick={() => onOpen(doc)}
+                        className="min-h-[44px] rounded-full bg-white px-4 text-[14px] font-bold text-emerald-800 ring-1 ring-emerald-300">
+                        {doc === 'terms' ? n.links.terms : n.links.privacy}
+                    </button>
                 ))}
-
-                <h3 className={HEAD}>{n.willNotDo.heading}</h3>
-                {n.willNotDo.items.filter((_, i) => !(i === 2 && changed.has('improvement'))).map((line) => (
-                    <p key={line} className={BODY}>{line}</p>
-                ))}
-                {!changed.has('ai') && <p className={`${FINE} whitespace-pre-line`}>{n.processors}</p>}
-
-                <h3 className={HEAD}>{n.rights.heading}</h3>
-                <p className={`${BODY} font-semibold`}>{n.rights.where}</p>
-                {n.rights.items.filter((_, i) => !(i === 2 && changed.has('erasure'))).map((line) => (
-                    <p key={line} className={BODY}>{line}</p>
-                ))}
-                {!changed.has('kept') && <p className={FINE}>{n.rights.withdrawal}</p>}
-                <p className={FINE}>{n.rights.boardComplaint}</p>
-
-                <h3 className={HEAD}>{n.entity.heading}</h3>
-                <p className={BODY}>{DATA_FIDUCIARY.legalName}</p>
-                <p className={BODY}>{n.entity.contactLabel}: {DATA_FIDUCIARY.contact}</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                    {(['terms', 'privacy'] as const).map((doc) => (
-                        <button key={doc} type="button" data-testid={`notice-change-${doc}`} onClick={() => onOpen(doc)}
-                            className="min-h-[44px] rounded-full bg-white px-4 text-[14px] font-bold text-emerald-800 ring-1 ring-emerald-300">
-                            {doc === 'terms' ? n.links.terms : n.links.privacy}
-                        </button>
-                    ))}
-                </div>
-                <p className={BODY}>{n.acceptanceMeaning}</p>
             </div>
-        </>
+            <p className={BODY}>{n.acceptanceMeaning}</p>
+        </div>
     );
 };
 

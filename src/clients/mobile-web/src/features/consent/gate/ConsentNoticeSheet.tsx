@@ -143,13 +143,14 @@ const ConsentNoticeSheet: React.FC<Props> = ({ open, onClose }) => {
                                         </li>
                                     ))}
                                 </ul>
+                                {/* Founder, 7 Dec 2026: the companies sit with "what information", not apart from it. */}
+                                <p data-testid="consent-notice-companies" className={`${body} mt-3 whitespace-pre-line`}>{n.processors}</p>
                             </Card>
 
                             <Card heading={n.willNotDo.heading} headingFont={headingFont} testId="consent-notice-will-not">
                                 <ul className="list-disc space-y-1.5 pl-5">
                                     {n.willNotDo.items.map((line) => <li key={line} className={body}>{line}</li>)}
                                 </ul>
-                                <p className={`${fine} mt-3 whitespace-pre-line`}>{n.processors}</p>
                             </Card>
 
                             <Card heading={n.rights.heading} headingFont={headingFont} testId="consent-notice-rights">
