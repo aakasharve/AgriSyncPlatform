@@ -208,8 +208,8 @@ public sealed class ExperimentLogFeedWorker(
 
         services.GetRequiredService<TenantContext>().ElevateToAdminCrossTenant();
         var db = services.GetRequiredService<ShramSafalDbContext>();
-        Task<T> InFarm<T>(Func<CancellationToken, Task<T>> work) =>
-            RlsIdentityScope.RunAsFarmAsync(db, candidate.FarmId, candidate.OwnerAccountId, actorUserId: null, work, ct);
+        Task<T> InFarm<T>(Func<CancellationToken, Task<T>> work, Guid? actorUserId = null) =>
+            RlsIdentityScope.RunAsFarmAsync(db, candidate.FarmId, candidate.OwnerAccountId, actorUserId, work, ct);
 
         var offer = await InFarm(token => ReadOfferAsync(services, db, candidate, token));
         db.ChangeTracker.Clear();
@@ -223,6 +223,7 @@ public sealed class ExperimentLogFeedWorker(
             return Step.NoWordsYet;
         }
 
+        // As the log's operator: who may be asked depends on the notice THEY accepted, and only their own row of it can be read.
         var (answer, unavailable) = await InFarm<(FisLogFeedResult? Answer, FisUnavailable? Unavailable)>(async token =>
         {
             try
@@ -234,7 +235,7 @@ public sealed class ExperimentLogFeedWorker(
                 // Caught here so the transaction commits and the failed attempt stays on the AI-job audit row.
                 return (null, ex);
             }
-        });
+        }, offer.Input.OperatorUserId);
         db.ChangeTracker.Clear();
         if (answer is null)
         {

@@ -39,7 +39,7 @@ public sealed class FisSathiOpenAiTests
     private const string Idea = "मला असं वाटतं की सोयाबीन आंबवून दिलं, तर मण्यांचं वजन वाढेल.";
 
     private const string Questions =
-        """{"experimentType":"nutrition","typeLabel":"पीक पोषण","typeEn":"Crop nutrition","understood":{"change":"आंबवलेलं सोयाबीन","expectation":"वजन वाढेल"},"match":null,"questions":[]}""";
+        """{"experimentType":"nutrition","typeLabel":"पीक पोषण","typeEn":"Crop nutrition","understood":{"change":"आंबवलेलं सोयाबीन","expectation":"वजन वाढेल"},"match":null,"questions":[{"key":"change","group":"understanding","text":"नेमकं काय बदलणार?","hint":"एका वाक्यात","why":"नेमका बदल कळावा.","purpose":"Intervention","chips":[],"noComparison":[],"fills":[]}]}""";
 
     private const string Reading = """{"measurements":[],"seen":"पानं ठीक","sathiLine":null,"followUp":null}""";
 
