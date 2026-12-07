@@ -18,7 +18,7 @@ import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import { activeSeats, hereLineFor, ownsNoFarm, plainRoleWord, switcherRows } from '../../relationships/relationshipModel';
 import { farmColoursFor } from './farmColour';
 import { FARM_SWITCH_NOTE_MS, FarmSwitchNote } from './FarmSwitchNote';
-import type { AttentionPart } from '../../attention/attentionItems';
+import { showsWaitingLine, type WaitingSummary } from '../../attention/waitingSummary';
 import type { MyFarmDto } from '../../onboarding/qr/inviteApi';
 import { useSyncQueueStatus, useUnqueueableLogCount, SyncStatusDrawer } from '../../sync';
 import type { WeatherStatus } from '../../weather/useWeatherMonitor';
@@ -109,10 +109,10 @@ interface AppHeaderProps {
      * something this task can honestly do. */
     approvalHolderName: string | null;
     /**
-     * lane L4b (founder D-1 / D-40 §2) — the लक्ष द्या preview the strip shows: the same list as its page and the
-     * bottom bar's count, summarised in his language. Omit to show no attention signal.
+     * One place for warnings (founder, 7 Dec 2026): the one number of what waits for him, worked out by `AppContent`
+     * (the bottom badge shows the same answer). Omitted = not known, never "nothing".
      */
-    attention?: { total: number; summary: string; parts: AttentionPart[] };
+    waiting?: WaitingSummary;
   };
   /**
    * Weather chip data for row 1 (Task 11 — founder header restructure: the
@@ -167,6 +167,8 @@ const PAGE_TOGGLE_ROUTES: readonly AppRoute[] = [
   'finance-manager', 'finance-ledger', 'finance-price-book',
   'finance-review-inbox', 'finance-reports',
 ];
+
+const NOT_KNOWN: WaitingSummary = { rows: [], total: null, state: 'unknown' };
 
 const AppHeader: React.FC<AppHeaderProps> = ({
   currentRoute,
@@ -405,8 +407,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   // (`FarmNameBoard`, row 1 above — formerly `FarmIdentityElement`, replaced
   // by the 2026-08-30 nameboard ruling) and still renders on every route —
   // the farmer never loses sight of which farm he is looking at.
-  const showOversightStrip = currentRoute === 'main'
-      && (currentView === 'log' || currentView === 'reflect');
+  const showOversightStrip = showsWaitingLine(currentRoute, currentView);
 
   // FOUNDER RULING 2026-08-27 — THE STRIP'S COUNT NO LONGER LEAVES THIS FILE,
   // BECAUSE NOTHING OUTSIDE IT MAKES A CLAIM ABOUT IT ANY MORE.
@@ -578,13 +579,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           <StripSignals
             language={language}
             farmId={currentFarmId || null}
-            // The rows that really need him: the same two terms the deleted sync chip summed, plus the records
-            // nothing will send (finding F6). Ordinary offline is the separate "पाठवणे बाकी" signal.
-            needsYouCount={failedSendCount + unqueueableCount}
-            attention={oversightData?.attention}
-            onOpenSync={() => setIsSyncDrawerOpen(true)}
+            waiting={oversightData?.waiting ?? NOT_KNOWN}
             onOpenAttention={() => onNavigate('attention')}
-            onOpenWaiting={() => setIsWaitingDrawerOpen(true)}
             lastSyncAt={queueStatus.lastSyncAt}
           />
         </div>

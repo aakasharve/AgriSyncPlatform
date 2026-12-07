@@ -127,6 +127,7 @@ const RETIRED_ALL_CLEAR = 'आज पर्यन्त सर्व काम�
 const EMPTY_LIST_LINE = 'मंजुरीसाठी नोंदी बाकी नाहीत';
 import { publishApprovalQueue, resetApprovalQueueForTests } from '../../../approval/approvalQueue';
 import { EMPTY_LABOUR_DATA } from '../../../labour/labourMock';
+import { WithWaiting } from '../../../attention/__tests__/withWaiting';
 
 /** lane L4b (D-40 §1) — the drawer's approval row is the ONE server count for the farm: publish it as the server would. */
 const serverListOf = (n: number) => ({
@@ -196,6 +197,28 @@ function renderHeader(overrides: Partial<React.ComponentProps<typeof AppHeader>>
     );
 }
 
+/** The header fed the REAL one number for farm-1, as `AppContent` feeds it (one place for warnings, 7 Dec 2026). */
+function renderHeaderWithNumber(overrides: Partial<React.ComponentProps<typeof AppHeader>>) {
+    return render(
+        <WithWaiting farmId="farm-1">
+            {(waiting) => (
+                <AppHeader
+                    currentRoute="main"
+                    currentView="log"
+                    onNavigate={vi.fn()}
+                    onViewChange={vi.fn()}
+                    farmContext={farmContext}
+                    {...overrides}
+                    oversightData={overrides.oversightData && { ...overrides.oversightData, waiting }}
+                />
+            )}
+        </WithWaiting>,
+    );
+}
+
+/** The drawer is opened from लक्ष द्या and from "Close Day", both over this event. */
+const openDrawer = () => act(async () => { requestOpenWaitingDrawer(); });
+
 beforeEach(() => {
     localStorage.clear();
 });
@@ -233,7 +256,7 @@ describe('AppHeader — the canonical strip renders on the log desk only', () =>
         });
 
         expect(screen.getByTestId('farm-nameboard')).toBeInTheDocument();
-        expect(screen.getByTestId('canonical-strip-waiting-button')).toBeInTheDocument();
+        expect(screen.getByTestId('strip-line')).toBeInTheDocument();
         // The nameboard carries the real farm name from `farmContext` — proves
         // row 1 is reading real data, not a static shell. `FarmIdentityElement`
         // used to answer this; the founder's 2026-08-30 ruling replaced it with
@@ -256,7 +279,7 @@ describe('AppHeader — the oversight tray is off every non-log surface', () => 
             renderHeader({ currentRoute: route, currentView: view });
         });
 
-        expect(screen.queryByTestId('canonical-strip-waiting-button')).toBeNull();
+        expect(screen.queryByTestId('strip-line')).toBeNull();
         // ...but the farm identity element is a SEPARATE mount and must survive,
         // so the farmer never loses sight of which farm he is looking at (now
         // `FarmNameBoard`, formerly the farm chip — 2026-08-30 nameboard ruling).
@@ -279,12 +302,9 @@ describe('AppHeader — the sync chip is gone', () => {
         });
 
         expect(screen.queryByTestId('sync-status-indicator')).not.toBeInTheDocument();
-        // The strip itself survives, and the SAME evidence now reaches the
-        // waiting button instead — one waiting KIND (failedSend), never a
-        // fabricated literal.
-        expect(screen.getByTestId('canonical-strip-waiting-button')).toBeInTheDocument();
-        // lane L4b (D-40 §2) — what needs him is its own signal, with the failure words, never a bare ring number.
-        expect(screen.getByTestId('strip-needs-you')).toBeInTheDocument();
+        // The strip itself survives. Since 7 Dec 2026 the same evidence is in its one number (`useWaitingSummary`) and
+        // is a row on लक्ष द्या with the failure words.
+        expect(screen.getByTestId('strip-line')).toBeInTheDocument();
 
         // Ruling 12 fix-round: the retired `AppHeader.claim.test.tsx` also
         // asserted none of the three sync-honesty labels "leak in by another
@@ -341,8 +361,8 @@ describe('AppHeader — NEEDS_FIX still reaches the farmer (Ruling 4)', () => {
             renderHeader();
         });
 
-        // 1. Open the waiting drawer via the strip.
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        // 1. Open the waiting drawer.
+        await openDrawer();
         expect(screen.getByTestId('waiting-drawer-sheet')).toBeInTheDocument();
 
         const failedSendRow = screen.getByTestId('waiting-drawer-decision-failedSend');
@@ -421,7 +441,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
         // supplied), and opening the drawer proves the briefing itself —
         // not just that a prop was passed — is populated.
         // lane L4b (D-3 / D-40): the strip has no ring number and never an all-clear; the drawer below carries the data.
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
 
         expect(screen.getByTestId('waiting-drawer-tally-people')).toHaveTextContent('1');
         expect(screen.getByTestId('waiting-drawer-tally-records')).toHaveTextContent('2');
@@ -492,7 +512,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
         //    real — the unattributed row, holding both records, with the
         //    people tally still honestly 0 (spec §P-F: "records with no
         //    person" is not a person, and F8 does not change that).
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
         const unattributedRow = screen.getByTestId('waiting-drawer-unattributed-row');
         expect(unattributedRow).toHaveTextContent(oversightTranslations.mr.unknown);
         expect(unattributedRow).toHaveTextContent('2');
@@ -558,7 +578,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
         };
 
         // (a) the list was never read for this farm.
-        await act(async () => { renderHeader({ oversightData: resolvedZeros }); });
+        await act(async () => { renderHeaderWithNumber({ oversightData: resolvedZeros }); });
         expect(screen.getByTestId('strip-rest')).toHaveTextContent('यादी आत्ता दिसत नाही');
         expect(screen.queryByText(EMPTY_LIST_LINE)).not.toBeInTheDocument();
         expect(screen.queryByText(RETIRED_ALL_CLEAR)).not.toBeInTheDocument();
@@ -566,7 +586,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
 
         // (b) another farm's list was read empty: it says nothing about this one.
         publishApprovalQueue('farm-2', serverListOf(0));
-        await act(async () => { renderHeader({ oversightData: resolvedZeros }); });
+        await act(async () => { renderHeaderWithNumber({ oversightData: resolvedZeros }); });
         expect(screen.getByTestId('strip-rest')).toHaveTextContent('यादी आत्ता दिसत नाही');
         expect(screen.queryByText(EMPTY_LIST_LINE)).not.toBeInTheDocument();
         cleanup();
@@ -575,7 +595,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
         // the retired all-clear. Without this the assertions above would pass against a strip that had lost its rest
         // line altogether.
         publishApprovalQueue('farm-1', serverListOf(0));
-        await act(async () => { renderHeader({ oversightData: resolvedZeros }); });
+        await act(async () => { renderHeaderWithNumber({ oversightData: resolvedZeros }); });
         expect(screen.getByTestId('strip-rest')).toHaveTextContent(EMPTY_LIST_LINE);
         expect(screen.queryByText(RETIRED_ALL_CLEAR)).not.toBeInTheDocument();
     });
@@ -601,7 +621,7 @@ describe('AppHeader — the waiting drawer backdrop is not trapped by the sticky
             renderHeader();
         });
 
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
         const sheet = screen.getByTestId('waiting-drawer-sheet');
         const header = document.querySelector('header');
 
@@ -657,8 +677,8 @@ describe('AppHeader — row 1 (task-11 founder restructure)', () => {
     it('the_nameboard_and_the_setup_hub_share_row_1_ahead_of_the_row_2_waiting_strip', async () => {
         // Structural proof of the founder's locked layout, carried across the
         // 2026-08-30 nameboard ruling: row 1's identity element (now
-        // `FarmNameBoard`, formerly the farm chip) appears BEFORE the waiting
-        // button's row-2 wrapper in document order.
+        // `FarmNameBoard`, formerly the farm chip) appears BEFORE the home
+        // line's row-2 wrapper in document order.
         await act(async () => {
             renderHeader();
         });
@@ -667,7 +687,7 @@ describe('AppHeader — row 1 (task-11 founder restructure)', () => {
         expect(header).not.toBeNull();
 
         const nameboard = screen.getByTestId('farm-nameboard');
-        const waitingButton = screen.getByTestId('canonical-strip-waiting-button');
+        const waitingButton = screen.getByTestId('strip-line');
         // The Setup Hub shares the row with it, on the left.
         expect(screen.getByTestId('header-setup-hub')).toBeInTheDocument();
 
@@ -857,7 +877,7 @@ describe('AppHeader — the farm element is contextual on the real farm list (Ta
         publishApprovalQueue('farm-1', serverListOf(0));
         for (const context of [singleFarmContext, multiFarmContext]) {
             await act(async () => {
-                renderHeader({ farmContext: context, oversightData: resolvedNothingOutstanding });
+                renderHeaderWithNumber({ farmContext: context, oversightData: resolvedNothingOutstanding });
             });
             expect(screen.getByTestId('strip-rest')).toHaveTextContent(EMPTY_LIST_LINE);
             expect(screen.queryByText(RETIRED_ALL_CLEAR)).not.toBeInTheDocument();
@@ -1042,7 +1062,7 @@ describe('AppHeader — every tappable decision row has a destination (F2)', () 
                 renderHeader({ onNavigate, onViewChange, ...testCase.arrange() });
             });
 
-            fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+            await openDrawer();
             const row = screen.getByTestId(`waiting-drawer-decision-${kind}`);
 
             // It PRESENTS as tappable — a real <button>, which is the promise
@@ -1078,7 +1098,7 @@ describe('AppHeader — every tappable decision row has a destination (F2)', () 
             });
         });
 
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
         const row = screen.getByTestId('waiting-drawer-decision-approval');
         expect(row.tagName).not.toBe('BUTTON');
 
@@ -1095,7 +1115,7 @@ describe('AppHeader — every tappable decision row has a destination (F2)', () 
             renderHeader();
         });
 
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
         expect(screen.queryByTestId('waiting-drawer-decision-unqueueable')).not.toBeInTheDocument();
     });
 
@@ -1121,7 +1141,7 @@ describe('AppHeader — every tappable decision row has a destination (F2)', () 
             renderHeader();
         });
 
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
         const row = screen.getByTestId('waiting-drawer-decision-unqueueable');
 
         expect(row).toHaveTextContent('2 श्रम सफल पर्यन्त पोहचू शकले नाहीत');

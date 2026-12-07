@@ -37,6 +37,8 @@ import { approvalCountOf, getApprovalQueue, publishApprovalQueue, resetApprovalQ
 import { openApprovalReview } from '../openApprovalReview';
 import { unsentRecordCount } from '../unsentRecords';
 import StripSignals from '../../oversight/components/StripSignals';
+import { WithWaiting } from '../../attention/__tests__/withWaiting';
+import type { NeedsYou } from '../../attention/waitingSummary';
 import { OPEN_REVIEW_INBOX_EVENT } from '../../oversight/oversightNavigationEvents';
 import { EMPTY_LABOUR_DATA } from '../../labour/labourMock';
 import type { LabourData, ReviewItem } from '../../labour/labourMock';
@@ -147,8 +149,7 @@ describe('one approval path — no second sheet, no second write', () => {
     it('every door goes through the one opener', () => {
         const doors = [
             'features/context/components/AppHeader.tsx', // the waiting drawer's approval row
-            'features/oversight/components/StripSignals.tsx', // the strip
-            // (founder 2026-11-19: the आढावा page no longer draws its own approval block; the header chip above it is the same door)
+            // (7 Dec 2026, one place for warnings: the home line opens लक्ष द्या; the approvals row there is the door)
             'features/labour/components/LabourFeature.tsx', // हजेरी तपासा + the dashboard's तपासायचं
             'features/work/pages/JobCardDetailPage.tsx', // a task card's linked record
         ];
@@ -191,27 +192,36 @@ describe('"पाठवणे बाकी" — this phone only, never "अड�
         expect(unsentRecordCount(rows, 1, 1)).toBe(2 + 1 + 1); // L1, C1 + a photo + a recording
     });
 
-    it('the strip shows it beside the farm count without mixing them, and the failure words only for what needs him', () => {
+    const line = (farmId: string, needsYou?: NeedsYou) => render(
+        <WithWaiting farmId={farmId} needsYou={needsYou}>
+            {(waiting) => <StripSignals language="mr" farmId={farmId} waiting={waiting} onOpenAttention={vi.fn()} />}
+        </WithWaiting>,
+    );
+
+    it('what is still on its way is never added to the farm\'s number, nor called stuck', () => {
         publishApprovalQueue(FARM, list(['a', 'b', 'c', 'd', 'e']));
         unsent.n = 2;
-        const props = { language: 'mr' as const, farmId: FARM, onOpenSync: vi.fn(), onOpenWaiting: vi.fn() };
-        render(<StripSignals {...props} needsYouCount={0} />);
-        expect(screen.getByTestId('strip-unsent')).toHaveTextContent('पाठवणे बाकी २');
-        expect(screen.getByTestId('strip-approval')).toHaveTextContent('५'); // look D: the number and its words on a button
-        expect(screen.getByTestId('strip-approval')).toHaveTextContent('मंजुरी बाकी');
+        line(FARM);
+        expect(screen.getByTestId('strip-line')).toHaveTextContent('५'); // not ७
         expect(document.body.textContent).not.toMatch(/अडकल/);
         cleanup();
-        render(<StripSignals {...props} needsYouCount={1} />);
-        expect(screen.getByTestId('strip-needs-you')).toBeInTheDocument();
+        publishApprovalQueue(FARM, list([]));
+        line(FARM);
+        expect(screen.getByTestId('strip-rest')).toHaveTextContent('पाठवणे बाकी २');
+        expect(document.body.textContent).not.toMatch(/अडकल/);
+        cleanup();
+        // What really needs him is in the number (its failure words are the row on लक्ष द्या).
+        line(FARM, { failed: 1, unsendable: 0 });
+        expect(screen.getByTestId('strip-line')).toHaveAttribute('data-state', 'waiting');
+        expect(screen.getByTestId('strip-line')).toHaveTextContent('१');
     });
 
     it('with nothing waiting, the strip says only what it read: never "सर्व कामे पूर्ण"', () => {
         publishApprovalQueue(FARM, list([]));
-        const props = { language: 'mr' as const, onOpenSync: vi.fn(), onOpenWaiting: vi.fn(), needsYouCount: 0 };
-        render(<StripSignals {...props} farmId={FARM} />);
+        line(FARM);
         expect(screen.getByTestId('strip-rest')).toHaveTextContent('मंजुरीसाठी नोंदी बाकी नाहीत');
         cleanup();
-        render(<StripSignals {...props} farmId="unread-farm" />);
+        line('unread-farm');
         expect(screen.getByTestId('strip-rest')).toHaveTextContent('यादी आत्ता दिसत नाही');
         expect(document.body.textContent).not.toMatch(/सर्व कामे पूर्ण/);
     });

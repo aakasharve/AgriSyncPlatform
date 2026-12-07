@@ -103,6 +103,7 @@ vi.mock('../../sync', () => ({
 import AppHeader from '../../context/components/AppHeader';
 import { publishApprovalQueue, resetApprovalQueueForTests } from '../../approval/approvalQueue';
 import { EMPTY_LABOUR_DATA } from '../../labour/labourMock';
+import { WithWaiting } from '../../attention/__tests__/withWaiting';
 
 /** lane L4b — the farm's server approval list, as the server would answer it (the strip's only count). */
 const serverListOf = (n: number) => ({
@@ -178,16 +179,18 @@ function makeLog(id: string, operatorId: string | undefined): DailyLog {
  */
 function renderHomeScreen(oversightData: React.ComponentProps<typeof AppHeader>['oversightData'], farms = SINGLE_FARM) {
     return render(
-        <>
-            <AppHeader
-                currentRoute="main"
-                currentView="log"
-                onNavigate={vi.fn()}
-                onViewChange={vi.fn()}
-                farmContext={makeFarmContext(farms)}
-                oversightData={oversightData}
-            />
-        </>,
+        <WithWaiting farmId="farm-1">
+            {(waiting) => (
+                <AppHeader
+                    currentRoute="main"
+                    currentView="log"
+                    onNavigate={vi.fn()}
+                    onViewChange={vi.fn()}
+                    farmContext={makeFarmContext(farms)}
+                    oversightData={oversightData && { ...oversightData, waiting }}
+                />
+            )}
+        </WithWaiting>,
     );
 }
 
@@ -230,15 +233,11 @@ describe('the home screen carries exactly ONE all-clear claim (founder rulings 2
         });
 
         // The strip is genuinely reporting waiting work — this is the founder's
-        // screen, not an empty one that would pass by accident. lane L4b fix round 1 (review L-3): its approval
-        // signal carries the farm's server count (४ on the "मंजुरी बाकी" button), so an empty strip fails here.
-        expect(screen.getByTestId('strip-approval')).toHaveTextContent('४मंजुरी बाकी');
+        // screen, not an empty one that would pass by accident. lane L4b fix round 1 (review L-3): its number carries
+        // the farm's server count (४), so an empty strip fails here. Since 7 Dec 2026 it is ONE line and one number.
+        expect(screen.getByTestId('strip-signals').textContent).toBe('तुमच्यासाठी बाकी४');
+        expect(screen.getByTestId('strip-signals').querySelectorAll('button')).toHaveLength(1);
         expect(screen.queryByTestId('strip-rest')).toBeNull();
-        expect(screen.getByTestId('canonical-strip-waiting-button')).toBeInTheDocument();
-        // Founder change note 2026-11-17: the signals sit in ONE line, never wrapped one below the other.
-        const chipRow = screen.getByTestId('strip-chip-row');
-        expect(chipRow.className).toContain('flex-nowrap');
-        expect(chipRow.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
 
         // ...and the sentence he read underneath it is nowhere on the screen.
         expect(screen.queryByText(SETTLED_LINE)).toBeNull();

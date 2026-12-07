@@ -57,7 +57,8 @@ import { seatDoors } from './core/session/seatDoors';
 import { hiddenMainViewsFor } from './core/navigation/hiddenViews';
 import { useSeatForTabs } from './core/session/lastKnownSeats';
 import { useAttentionModel } from './features/attention/hooks/useAttentionModel';
-import { attentionPartsEn, attentionPartsMr, attentionSummaryEn, attentionSummaryMr } from './features/attention/attentionItems';
+import { NeedsYouProbe, useWaitingSummary } from './features/attention/hooks/useWaitingSummary';
+import type { NeedsYou } from './features/attention/waitingSummary';
 import { useOptionalLanguage } from './i18n/LanguageContext';
 import { useWorkTabViewChange } from './features/logs/components/entry/workHomeRequest';
 import { BOTTOM_BAR_CLEARANCE } from './shared/utils/bottomBar';
@@ -121,20 +122,12 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
         toast, setToast, handleReset: _handleReset, lastSavedLogSummary: _lastSavedLogSummary, lastSavedLogIds: _lastSavedLogIds,
     } = app;
 
-    // spec: plr-d10 (I22, founder D-1) — the bottom bar's लक्ष द्या count: the items its page lists for this farm
-    // (one list for the page, this count and the आढावा strip — `attentionItems.ts`).
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (one place for warnings, founder 7 Dec) — the ONE number of what
+    // waits for him: the home line and the bottom badge show this answer, and लक्ष द्या works it out the same way.
     const attentionModel = useAttentionModel(data.plannedTasks, data.crops);
-    const attentionCount = attentionModel.total;
-    // lane L4b (D-40 §2) — the strip's third signal: the same list, summarised in his language (the Marathi
-    // summary is the आढावा strip's own; its English twin is PROPOSED).
+    const [needsYou, setNeedsYou] = React.useState<NeedsYou | null>(null);
+    const waiting = useWaitingSummary(attentionModel, currentFarmId, needsYou);
     const appLanguage = useOptionalLanguage()?.language === 'en' ? 'en' : 'mr';
-    const attentionSignal = {
-        total: attentionCount,
-        summary: appLanguage === 'mr'
-            ? attentionSummaryMr(attentionModel.counts)
-            : attentionSummaryEn(attentionModel.counts),
-        parts: appLanguage === 'mr' ? attentionPartsMr(attentionModel.counts) : attentionPartsEn(attentionModel.counts),
-    };
 
     // BUG-2 2026-08-14, cause 3 (founder: "there is no going back screen after
     // this screen"). `<main>` below is the app's ONE scroll container, so it —
@@ -274,7 +267,7 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
                     // Genuinely unreachable honestly, not fabricated — see
                     // AppHeader.tsx's own doc comment on this field.
                     approvalHolderName: null,
-                    attention: attentionSignal,
+                    waiting,
                 }}
                 // spec: owner-oversight-loop (Task 11) — the weather chip
                 // moved from mainView.tsx's home screen into AppHeader row
@@ -370,13 +363,14 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
                 />
             )}
 
+            <NeedsYouProbe onChange={setNeedsYou} />
             <BottomNavigation
                 currentRoute={navigation.currentRoute}
                 currentView={navigation.mainView}
                 onNavigate={(route) => navigation.openPlace(route)}
                 onViewChange={(view) => navigation.setMainView(view)}
                 hidden={isKeyboardOpen || voiceFull || micOpen}
-                attentionCount={attentionCount}
+                waiting={waiting}
                 doors={doors}
             />
 
