@@ -21,6 +21,7 @@ import type { SyncPullResponse } from '../../../infrastructure/api/AgriSyncClien
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { readPendingLogIds, readWithdrawalHolds } from './internal/pendingMutations';
 import { reconcileProfileAndCrops } from './reconcilers/profileAndCropsReconciler';
+import { reconcilePlotBoundaries } from './reconcilers/plotBoundariesReconciler';
 import { reconcileScheduleSubscriptions } from './reconcilers/scheduleSubscriptionsReconciler';
 import { reconcilePlanningState } from './reconcilers/planningStateReconciler';
 import { reconcileScheduleMechanism } from './reconcilers/scheduleMechanismReconciler';
@@ -76,6 +77,8 @@ export async function reconcileSyncPull(payload: SyncPullResponse, options: Reco
     await uploadHeldScheduleChoices(db, payload);
 
     const { plotLookup, receivedAtUtc } = await reconcileProfileAndCrops(payload);
+    // spec: plr-d10 (plot boundary measured in the field) - onto the plots just merged; a change still waiting here wins.
+    await reconcilePlotBoundaries(db, payload, receivedAtUtc);
 
     // P0.5 — FAIL CLOSED ON AN UNREADABLE MUTATION QUEUE.
     //

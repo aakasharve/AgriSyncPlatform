@@ -555,6 +555,8 @@ export interface SyncPullResponse extends PullAudienceFields {
     experiments?: ExperimentSyncDto[];
     /** spec: farmer-experiments-fis-2026-11-30 (D-208) - the caller's start rule per farm, so `+ नवीन प्रयोग` can be shown or greyed offline. */
     experimentStart?: ExperimentStartDto[];
+    /** spec: plr-d10 (plot boundary measured in the field) - active plot boundaries changed since the cursor. Read row by row by `parsePlotBoundaries`. */
+    plotBoundaries?: unknown[];
 }
 
 // The experiment shapes live in ./experimentDtos and the AI route shapes in ./aiDtos (800-line limit); both are
