@@ -136,7 +136,7 @@ const AttentionPage: React.FC<AttentionPageProps> = ({ onBack, onGo, hiddenViews
     }, [list]);
     const openRow = (key: WaitingKey) => {
         if (key === 'approvals') openApprovalReview();
-        else if (key === 'needsYou') requestOpenSyncDrawer();
+        else if (key === 'needsYou' || key === 'unsendable') requestOpenSyncDrawer();
         else { setChip('all'); setOpenList(key); }
     };
 
