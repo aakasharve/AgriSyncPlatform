@@ -57,7 +57,7 @@ import { seatDoors } from './core/session/seatDoors';
 import { hiddenMainViewsFor } from './core/navigation/hiddenViews';
 import { useSeatForTabs } from './core/session/lastKnownSeats';
 import { useAttentionModel } from './features/attention/hooks/useAttentionModel';
-import { attentionSummaryEn, attentionSummaryMr } from './features/attention/attentionItems';
+import { attentionPartsEn, attentionPartsMr, attentionSummaryEn, attentionSummaryMr } from './features/attention/attentionItems';
 import { useOptionalLanguage } from './i18n/LanguageContext';
 import { useWorkTabViewChange } from './features/logs/components/entry/workHomeRequest';
 import { BOTTOM_BAR_CLEARANCE } from './shared/utils/bottomBar';
@@ -133,6 +133,7 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
         summary: appLanguage === 'mr'
             ? attentionSummaryMr(attentionModel.counts)
             : attentionSummaryEn(attentionModel.counts),
+        parts: appLanguage === 'mr' ? attentionPartsMr(attentionModel.counts) : attentionPartsEn(attentionModel.counts),
     };
 
     // BUG-2 2026-08-14, cause 3 (founder: "there is no going back screen after

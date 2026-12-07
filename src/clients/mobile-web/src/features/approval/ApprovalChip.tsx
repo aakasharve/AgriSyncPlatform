@@ -9,31 +9,30 @@
 import React from 'react';
 import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import type { Language } from '../../i18n/language';
-import { approvalWords } from './approvalWords';
+import { approvalWords, numberIn } from './approvalWords';
 import { openApprovalReview } from './openApprovalReview';
+import { WarningTile } from '../../shared/components/ui/WarningTile';
 import { useApprovalQueue } from './useApprovalQueue';
 
 export interface ApprovalChipProps {
     farmId: string | null | undefined;
     language: Language;
-    /** `chip` sits in the strip's row; `block` is a full-width row on a page (आढावा). Never on लक्ष द्या (D-1). */
-    variant?: 'chip' | 'block';
+    /** `tile` is one button of the top area's red box; `block` is a full-width row on a page (आढावा). Never on लक्ष द्या (D-1). */
+    variant?: 'tile' | 'block';
     'data-testid'?: string;
 }
 
 export const ApprovalChip: React.FC<ApprovalChipProps> = ({ farmId, language, variant = 'block', 'data-testid': testId = 'approval-chip' }) => {
     const { count } = useApprovalQueue(farmId);
     if (count === null || count === 0) return null;
-    const label = approvalWords(language).approvalChip(count);
-    if (variant === 'chip') {
+    const words = approvalWords(language);
+    if (variant === 'tile') {
         return (
-            <button type="button" onClick={() => openApprovalReview()} data-testid={testId}
-                className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 text-[13px] font-extrabold text-amber-900">
-                <ClipboardCheck size={16} aria-hidden="true" className="shrink-0 text-amber-700" />
-                <span className="whitespace-nowrap">{label}</span>
-            </button>
+            <WarningTile count={numberIn(count, language)} title={words.approvalTileTitle} hint={words.tileHint}
+                ink="#9A3412" onClick={() => openApprovalReview()} data-testid={testId} />
         );
     }
+    const label = words.approvalChip(count);
     return (
         <button type="button" onClick={() => openApprovalReview()} data-testid={testId}
             className="flex min-h-[56px] w-full items-center gap-3 rounded-[22px] bg-amber-50 px-3.5 py-2.5 text-left ring-1 ring-amber-200">

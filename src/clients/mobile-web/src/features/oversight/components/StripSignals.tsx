@@ -15,6 +15,11 @@
  * may confirm; an unread list says "यादी आत्ता दिसत नाही". Never an all-clear. The approvals themselves happen in the
  * sheet (no approve button here, D-3). The waiting drawer (who recorded since you last looked) stays one tap away.
  *
+ * Look "D" (founder, 7 Dec 2026, plr-d10-schedule-mechanism-pilot-2026-11-22): what needs him sits in a deep red box
+ * headed "तुमच्यासाठी बाकी" (the heading opens the drawer) with the approvals and the late work as two white buttons.
+ * Records merely on their way, or a held मंजूर, are never red. With nothing, one calm line; an unread list looks different
+ * on purpose.
+ *
  * Lane L4b fix round 1:
  *  - M-3 (D-40 "trial expiry explained with a working action"): a मंजूर the server holds for the farm's subscription is
  *    not "पाठवणे बाकी"; it is its own line, "मंजुरीसाठी सदस्यता सुरू असावी लागते". Fix round 2 (re-review 2 N-2,
@@ -25,7 +30,7 @@
  *    drawer button says how fresh the picture is (its aria-label, as the old strip's did).
  */
 import React from 'react';
-import { ChevronDown, CircleAlert, CloudUpload, CreditCard, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ClipboardCheck, CloudOff, CloudUpload, CreditCard, TriangleAlert } from 'lucide-react';
 import type { Language } from '../../../i18n/language';
 import { resolveOversightString } from '../../../i18n/oversightTranslations';
 import { formatOversightTemplate } from '../formatOversightTemplate';
@@ -35,6 +40,8 @@ import { approvalWords, numberIn } from '../../approval/approvalWords';
 import { ApprovalChip } from '../../approval/ApprovalChip';
 import { useApprovalQueue } from '../../approval/useApprovalQueue';
 import { useHeldApprovalCount, useUnsentRecordCount } from '../../approval/unsentRecords';
+import { WarningTile } from '../../../shared/components/ui/WarningTile';
+import type { AttentionPart } from '../../attention/attentionItems';
 
 export interface StripSignalsProps {
     language: Language;
@@ -42,7 +49,7 @@ export interface StripSignalsProps {
     /** Rows that need him: refused or past the retry cap, failed photo uploads, records nothing will send. */
     needsYouCount: number;
     /** The लक्ष द्या preview, from the same list as its page and the bottom bar's count. */
-    attention?: { total: number; summary: string };
+    attention?: { total: number; summary: string; parts: AttentionPart[] };
     onOpenSync: () => void;
     onOpenAttention?: () => void;
     onOpenWaiting: () => void;
@@ -50,7 +57,7 @@ export interface StripSignalsProps {
     lastSyncAt?: string | null;
 }
 
-const chipBase = 'flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-extrabold';
+const chipBase = 'flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[9px] border px-3 text-[13px] font-extrabold';
 
 const StripSignals: React.FC<StripSignalsProps> = ({
     language, farmId, needsYouCount, attention, onOpenSync, onOpenAttention, onOpenWaiting, lastSyncAt = null,
@@ -77,44 +84,100 @@ const StripSignals: React.FC<StripSignalsProps> = ({
 
     // In-app test 30 Nov (item 10): the same sentence the drawer shows, with its internet hint only offline or when the sync is stale.
     const freshness = freshnessLine(language, lastSyncAt, online);
+    const waitingTitle = resolveOversightString(language, 'waitingLabel');
+    const drawer = {
+        type: 'button' as const,
+        onClick: onOpenWaiting,
+        'data-testid': 'canonical-strip-waiting-button',
+        'aria-label': `${waitingTitle} — ${freshness}`,
+    };
+    const roundDrawer = (
+        <button {...drawer} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-stone-200 text-stone-800">
+            <ChevronDown size={18} aria-hidden="true" />
+        </button>
+    );
+
+    // The smaller signals, in ONE line that slides sideways (founder change note 2026-11-17).
+    const moreRow = (showNeedsYou || showUnsent || showHeld) ? (
+        <div data-testid="strip-more-row" className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {showNeedsYou && (
+                <button type="button" onClick={onOpenSync} data-testid="strip-needs-you" className={`${chipBase} border-rose-200 bg-white text-rose-900`}>
+                    <TriangleAlert size={16} aria-hidden="true" className="shrink-0" />
+                    <span>{formatOversightTemplate(resolveOversightString(language, 'failedSends'), { count: numberIn(needsYouCount, language) })}</span>
+                </button>
+            )}
+            {showUnsent && (
+                <button type="button" onClick={onOpenSync} data-testid="strip-unsent" className={`${chipBase} border-sky-200 bg-sky-50 text-sky-900`}>
+                    <CloudUpload size={16} aria-hidden="true" className="shrink-0" />
+                    <span className="whitespace-nowrap">{words.unsentChip(unsent)}</span>
+                </button>
+            )}
+            {showHeld && (
+                <span data-testid="strip-held-approvals" className={`${chipBase} border-violet-200 bg-violet-50 text-violet-900`}>
+                    <CreditCard size={16} aria-hidden="true" className="shrink-0" />
+                    <span>{words.heldApprovals}</span>
+                </span>
+            )}
+        </div>
+    ) : null;
+
+    if (showApproval || showAttention || showNeedsYou) {
+        const first = showAttention ? attention?.parts[0] : undefined;
+        const rest = showAttention ? (attention?.parts ?? []).slice(1).map(p => `${p.count} ${p.words}`).join(' · ') : '';
+        return (
+            <div data-testid="strip-signals" className="w-full">
+                <div data-testid="strip-warning" className="w-full rounded-[14px] bg-[#991B1B] px-1.5 pb-1.5">
+                    {/* The heading is the drawer's door; `before:` lets the thumb reach it from just above as well. */}
+                    <button {...drawer} className="relative flex min-h-[28px] w-full items-center gap-[7px] px-1 text-left text-[13px] font-extrabold text-white before:absolute before:inset-x-0 before:-top-2 before:bottom-0 before:content-['']">
+                        <TriangleAlert size={16} aria-hidden="true" className="shrink-0 text-[#FDE047]" />
+                        <span className="min-w-0 flex-1">{waitingTitle}</span>
+                        <ChevronDown size={18} aria-hidden="true" className="shrink-0" />
+                    </button>
+                    {(showApproval || first) && (
+                        <div data-testid="strip-chip-row" className="flex flex-nowrap items-stretch gap-1.5">
+                            {showApproval && <ApprovalChip farmId={farmId} language={language} variant="tile" data-testid="strip-approval" />}
+                            {first && (
+                                <WarningTile count={first.count} title={first.words} hint={rest || words.tileHint}
+                                    ink="#991B1B" onClick={() => onOpenAttention?.()} data-testid="strip-attention" />
+                            )}
+                        </div>
+                    )}
+                    {moreRow && <div className="mt-1.5 flex">{moreRow}</div>}
+                </div>
+            </div>
+        );
+    }
+
+    if (moreRow) {
+        return (
+            <div data-testid="strip-signals" className="flex w-full items-center gap-2 rounded-xl border border-stone-300 bg-white px-1.5 py-1.5">
+                {moreRow}
+                {roundDrawer}
+            </div>
+        );
+    }
+
+    if (!listIsCurrent) {
+        return (
+            <div data-testid="strip-signals" className="flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border-[1.5px] border-dashed border-stone-400 bg-stone-100 py-1.5 pl-3 pr-1.5">
+                <CloudOff size={20} aria-hidden="true" className="shrink-0 text-stone-600" />
+                <span data-testid="strip-rest" className="flex min-w-0 flex-1 flex-col leading-[1.35]">
+                    <span className="text-[13px] font-extrabold text-stone-800">{words.listUnknown}</span>
+                    {!online && <span className="text-[11px] font-bold text-stone-600">{words.listUnknownHint}</span>}
+                </span>
+                {roundDrawer}
+            </div>
+        );
+    }
 
     return (
-        <div data-testid="strip-signals" className="flex w-full items-center gap-2 rounded-2xl border border-stone-200 bg-white px-2 py-1.5">
-            {/* Founder change note 2026-11-17: the chips sit in ONE line, never one below the other. A row that is wider than
-                the space slides sideways (scrollbar hidden, its right end fades so it reads as "more this way"); the chevron button
-                stays put on the right. */}
-            <div data-testid="strip-chip-row" className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-mask-image:linear-gradient(to_right,#000_88%,transparent)] [mask-image:linear-gradient(to_right,#000_88%,transparent)]">
-                {showApproval && <ApprovalChip farmId={farmId} language={language} variant="chip" data-testid="strip-approval" />}
-                {showUnsent && (
-                    <button type="button" onClick={onOpenSync} data-testid="strip-unsent" className={`${chipBase} border-sky-200 bg-sky-50 text-sky-900`}>
-                        <CloudUpload size={16} aria-hidden="true" className="shrink-0" />
-                        <span className="whitespace-nowrap">{words.unsentChip(unsent)}</span>
-                    </button>
-                )}
-                {showNeedsYou && (
-                    <button type="button" onClick={onOpenSync} data-testid="strip-needs-you" className={`${chipBase} border-rose-200 bg-rose-50 text-rose-900`}>
-                        <TriangleAlert size={16} aria-hidden="true" className="shrink-0" />
-                        <span>{formatOversightTemplate(resolveOversightString(language, 'failedSends'), { count: numberIn(needsYouCount, language) })}</span>
-                    </button>
-                )}
-                {showHeld && (
-                    <span data-testid="strip-held-approvals" className={`${chipBase} border-violet-200 bg-violet-50 text-violet-900`}>
-                        <CreditCard size={16} aria-hidden="true" className="shrink-0" />
-                        <span>{words.heldApprovals}</span>
-                    </span>
-                )}
-                {showAttention && attention && (
-                    <button type="button" onClick={onOpenAttention} data-testid="strip-attention" className={`${chipBase} border-amber-200 bg-amber-50 text-amber-900`}>
-                        <CircleAlert size={16} aria-hidden="true" className="shrink-0" />
-                        <span>{attention.summary}</span>
-                    </button>
-                )}
-                {restLine && <span data-testid="strip-rest" className="px-1.5 text-[13px] font-bold text-stone-500">{restLine}</span>}
-            </div>
-            <button type="button" onClick={onOpenWaiting} data-testid="canonical-strip-waiting-button"
-                aria-label={`${resolveOversightString(language, 'waitingLabel')} — ${freshness}`}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-600">
-                <ChevronDown size={18} aria-hidden="true" />
+        <div data-testid="strip-signals" className="flex min-h-[48px] w-full items-center gap-2 rounded-xl border border-stone-300 bg-white py-1.5 pl-3 pr-1.5">
+            <ClipboardCheck size={18} aria-hidden="true" className="shrink-0 text-[#166534]" />
+            <span className="min-w-0 flex-1 text-[12.5px] font-bold leading-snug text-stone-600">
+                {restLine && <span data-testid="strip-rest">{restLine}</span>}
+            </span>
+            <button {...drawer} className="flex min-h-[36px] shrink-0 items-center rounded-[9px] bg-[#166534] px-[11px] text-[12px] font-extrabold text-white">
+                {words.whatHappened} ›
             </button>
         </div>
     );

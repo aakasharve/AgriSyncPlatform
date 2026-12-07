@@ -79,8 +79,8 @@ describe('D-44 — the owner\'s "पक्कं आहे" on his own recording
 
     const openFromTheStrip = async () => {
         publishApprovalQueue(FARM, ownerList([hisOwnRecord]));
-        render(<><Router /><ApprovalChip farmId={FARM} language="mr" variant="chip" data-testid="strip-approval" /></>);
-        expect(screen.getByTestId('strip-approval')).toHaveTextContent('मंजुरीसाठी १');
+        render(<><Router /><ApprovalChip farmId={FARM} language="mr" variant="tile" data-testid="strip-approval" /></>);
+        expect(screen.getByTestId('strip-approval')).toHaveTextContent('१मंजुरी बाकी');
         fireEvent.click(screen.getByTestId('strip-approval'));
         await act(async () => { await vi.advanceTimersByTimeAsync(10); });
         expect(screen.getByTestId('review-sheet')).toHaveAttribute('aria-hidden', 'false');

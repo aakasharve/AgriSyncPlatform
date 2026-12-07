@@ -52,6 +52,7 @@
  * element under it, or it is decoration too.
  */
 import React from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { Language } from '../../../i18n/language';
 import { BOARD_SHADOW, BRASS, BRASS_FRAME, GREEN_FACE, chamfer } from './boardStyle';
 
@@ -159,8 +160,9 @@ export interface FarmNameBoardProps {
      *  this is false, and only becomes a button when there is a second farm to
      *  reach. */
     canSwitch?: boolean;
-    // Repair R3 lane S1 (V3-D, 27 Nov 2026): the MU-1 relationship word under the name is gone. The header's board shows only the
-    // farm name (`showSubtitle={false}`); who he is on the farm is the "तुम्ही इथे" card under the three big buttons.
+    /** "मालक · सर्व प्लॉट": who he is on this farm (founder, 7 Dec 2026: it moved here from the card under the three buttons).
+     *  With a second farm a small arrow follows it, the visible sign that the board opens the switcher. */
+    hereLine?: string | null;
 }
 
 /**
@@ -178,6 +180,7 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
     showSubtitle = true,
     disabled = false,
     canSwitch = false,
+    hereLine = null,
 }) => {
     const rowRef = React.useRef<HTMLSpanElement>(null);
     const markRef = React.useRef<HTMLSpanElement>(null);
@@ -189,7 +192,7 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
     // control that does nothing when activated.
     const Tag = (canSwitch ? 'button' : 'div') as 'button' | 'div';
     const controlProps = canSwitch
-        ? { type: 'button' as const, onClick: onOpenFarmSwitcher, disabled, 'aria-label': farmName }
+        ? { type: 'button' as const, onClick: onOpenFarmSwitcher, disabled, 'aria-label': hereLine ? `${farmName} · ${hereLine}` : farmName }
         : {};
 
     return (
@@ -311,6 +314,20 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
                                         {farmName}
                                     </span>
                                 </span>
+                                {hereLine && (
+                                    <span className="relative mt-[3px] flex w-full max-w-full items-center justify-center gap-0.5">
+                                        <span
+                                            data-testid="farm-nameboard-here"
+                                            className="min-w-0 text-balance text-center text-[11.5px] font-bold leading-[1.3]"
+                                            style={{ color: '#EAD9A8', ...bodyFontFor(hereLine) }}
+                                        >
+                                            {hereLine}
+                                        </span>
+                                        {canSwitch && (
+                                            <ChevronDown data-testid="farm-nameboard-switch-mark" size={13} strokeWidth={3} aria-hidden="true" className="shrink-0" style={{ color: '#EAD9A8' }} />
+                                        )}
+                                    </span>
+                                )}
                                 {showSubtitle && (
                                     /* The ornaments yield, the words never do. Previously this was
                                      * exactly inverted: the two rules were `shrink-0` and the text

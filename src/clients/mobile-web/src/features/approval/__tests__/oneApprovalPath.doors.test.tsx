@@ -197,7 +197,8 @@ describe('"पाठवणे बाकी" — this phone only, never "अड�
         const props = { language: 'mr' as const, farmId: FARM, onOpenSync: vi.fn(), onOpenWaiting: vi.fn() };
         render(<StripSignals {...props} needsYouCount={0} />);
         expect(screen.getByTestId('strip-unsent')).toHaveTextContent('पाठवणे बाकी २');
-        expect(screen.getByTestId('strip-approval')).toHaveTextContent('मंजुरीसाठी ५');
+        expect(screen.getByTestId('strip-approval')).toHaveTextContent('५'); // look D: the number and its words on a button
+        expect(screen.getByTestId('strip-approval')).toHaveTextContent('मंजुरी बाकी');
         expect(document.body.textContent).not.toMatch(/अडकल/);
         cleanup();
         render(<StripSignals {...props} needsYouCount={1} />);
