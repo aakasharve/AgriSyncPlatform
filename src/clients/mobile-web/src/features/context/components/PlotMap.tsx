@@ -1,14 +1,7 @@
 import React from 'react';
-import type { PlotGeoData } from '../../../types';
-import { GooglePlotMap } from '../../../infrastructure/mapping/GooglePlotMap';
+import { BoundaryScreen, type BoundaryScreenProps } from '../../mapping/boundary/BoundaryScreen';
 
-interface PlotMapProps {
-    existingGeoData?: PlotGeoData;
-    onPlotComplete: (geoData: PlotGeoData) => void;
-    isReadOnly?: boolean;
-    onDone?: () => void;
-}
-
-export const PlotMap: React.FC<PlotMapProps> = (props) => (
-    <GooglePlotMap {...props} />
+/** The one door to the boundary screen (walk or draw), for the profile modal and the mapping screens. */
+export const PlotMap: React.FC<BoundaryScreenProps> = (props) => (
+    <BoundaryScreen {...props} />
 );

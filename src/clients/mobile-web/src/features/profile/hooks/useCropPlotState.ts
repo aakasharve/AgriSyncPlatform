@@ -19,6 +19,7 @@ import { registerNewPlotOnServer } from '../../sync/plots/registerNewPlotOnServe
 import { setPlotWater, type PlotWaterInput } from '../farmSetup/farmSetupCommands';
 import type { NewPlotStart } from '../plotStart/plotStartChoice';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
+import { saveMeasuredPlotBoundary, type PlotBoundaryChoice } from '../../sync/plots/saveMeasuredPlotBoundary';
 
 export interface UseCropPlotStateInput {
     crops: CropProfile[];
@@ -41,7 +42,7 @@ export interface UseCropPlotStateResult {
     isDuplicateCropName: boolean;
     handleAddCrop: () => void;
     handleAddPlot: (plot: Plot, start?: NewPlotStart, water?: Omit<PlotWaterInput, 'plotId'>) => void;
-    handleSaveMap: (cropId: string, plotId: string, geoData: PlotGeoData) => void;
+    handleSaveMap: (cropId: string, plotId: string, geoData: PlotGeoData, choice: PlotBoundaryChoice) => Promise<boolean>;
     deleteCrop: (id: string) => void;
     deletePlot: (cId: string, pId: string) => void;
 }
@@ -125,25 +126,25 @@ export function useCropPlotState({ crops, onUpdateCrops }: UseCropPlotStateInput
         setWizardCropId(null);
     };
 
-    const handleSaveMap = (cropId: string, plotId: string, geoData: PlotGeoData) => {
-        onUpdateCrops(crops.map(c => {
-            if (c.id !== cropId) return c;
-            return {
-                ...c,
-                plots: c.plots.map(p => {
-                    if (p.id !== plotId) return p;
-                    return {
-                        ...p,
-                        geoData,
-                        baseline: {
-                            ...p.baseline,
-                            totalArea: parseFloat(geoData.calculatedAreaAcres.toFixed(2)),
-                            unit: 'Acre',
-                        },
-                    };
-                }),
-            };
-        }));
+    // The save is queued first, so it is read back after a wait: the list as it is THEN is the one edited.
+    const latestCrops = React.useRef(crops);
+    latestCrops.current = crops;
+
+    // spec: plr-d10 (plot boundary measured in the field) - the boundary is queued for the server, and the plot's recorded
+    // area changes only when the person ticked it (it used to be overwritten without asking).
+    const handleSaveMap = async (cropId: string, plotId: string, geoData: PlotGeoData, choice: PlotBoundaryChoice): Promise<boolean> => {
+        const plot = latestCrops.current.find(c => c.id === cropId)?.plots.find(p => p.id === plotId);
+        if (!plot) return false;
+        try {
+            const apply = await saveMeasuredPlotBoundary({ plot, geoData, choice, openFarmId });
+            onUpdateCrops(latestCrops.current.map(c => (c.id !== cropId
+                ? c
+                : { ...c, plots: c.plots.map(p => (p.id === plotId ? apply(p) : p)) })));
+            return true;
+        } catch (err) {
+            console.error('[useCropPlotState] the plot boundary could not be saved', plotId, err);
+            return false;
+        }
     };
 
     const deleteCrop = (id: string) => onUpdateCrops(crops.filter(c => c.id !== id));
