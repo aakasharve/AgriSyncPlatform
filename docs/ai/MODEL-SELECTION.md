@@ -59,6 +59,12 @@ its copy of the prompt (switch `OpenAI:AddNoWorkRule`); the shared prompt is unc
 
 ### What was measured, and what was not
 
+- **प्रयोग साथी (7 Dec, a smoke check, not the golden run).** The four prompts on `gpt-6-luna`, sent as the app sends them
+  (words only), on the golden set's made-up ideas: 34 of 34 calls gave a JSON object the app can read; 6 or 7 questions
+  each time; the experiment type matched in 19 of 20; one line in the unsafe-dose case broke the `dose` rule (the server
+  strips such lines). Questions and drafts took about 7 s (4.7 to 10.6), readings and log lines 1 to 2 s. No Gemini
+  comparison: the key had no credit. The 26-case golden run on the test server is still owed.
+
 - On the 20 sentences Luna passed 56 / 60 with that rule (49 without), which **ties the 56 / 60 bar below and does not beat
   it**. It is first on the founder's word.
 - Inside the app on 108 farm-style logs, with farm details, it matched Gemini on core right (71.3%) with fewer harmful
