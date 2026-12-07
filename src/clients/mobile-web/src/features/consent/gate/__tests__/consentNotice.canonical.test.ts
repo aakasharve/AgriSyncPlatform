@@ -171,6 +171,15 @@ describe('AC18 — the served Terms and Privacy describe the tick, not the remov
         expect(text).toContain(version);
     });
 
+    // Legal C11 (7 Dec): ExperimentLogFeedWorker sends the words of new work records of a plot with a running experiment by itself,
+    // so both Privacy Notice company rows say so (the notice's own two lines are pinned word for word above).
+    it('the Privacy Notice says that new work-record words are sent automatically while an experiment runs', () => {
+        expect(DOCS['privacy_en.md'].text).toContain('the words of new work records for that plot are also sent automatically, even if you are not using the helper');
+        expect(DOCS['privacy_en.md'].text).toContain('and the work-record words described above');
+        expect(DOCS['privacy_mr.md'].text).toContain('त्या प्लॉटच्या नव्या कामाच्या नोंदीतले शब्द आपोआप जातात');
+        expect(DOCS['privacy_mr.md'].text).toContain('कामाच्या नोंदीतले वरील शब्दही');
+    });
+
     it('the English Terms describe accepting by ticking the box', () => {
         expect(DOCS['terms_en.md'].text).toContain('ticking the box');
     });
@@ -357,8 +366,8 @@ describe('notice content invariants carried over from the deleted gate test', ()
         expect(AI_SERVICE_MR).toBe([
             'तुमचा आवाज आधी मजकूर होतो. मग तो मजकूर आणि बिलाचे फोटो AI सेवा वाचतात व नोंद तयार करतात. कोणत्या कंपन्या तुमची माहिती हाताळतात:',
             '• Sarvam AI (भारत): तुमचा आवाज ऐकून त्याचा मजकूर करते. इतर सेवांना जमले नाही तर मजकूर वाचून नोंदही तयार करते.',
-            '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते, आणि प्रयोग साथीतही आधी हीच उत्तर देते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते. प्रयोग साथीत त्या प्रयोगाचे प्रश्न आणि योजनाही जातात.',
-            '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते आणि प्रयोग साथीत उत्तर देते. नोंद दुरुस्त करतानाही हीच वाचते.',
+            '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते, आणि प्रयोग साथीतही आधी हीच उत्तर देते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते. प्रयोग साथीत त्या प्रयोगाचे नाव, प्रश्न, काय मोजायचे ते आणि योजनाही जातात. एखाद्या प्लॉटवर प्रयोग चालू असताना त्या प्लॉटच्या नव्या कामाच्या नोंदीतले शब्द (कामाचा प्रकार, टिपा आणि बोललेल्याचा मजकूर) प्रयोगाशी काय संबंधित आहे ते पाहण्यासाठी आपोआप पाठवले जातात, तुम्ही प्रयोग साथी वापरत नसलात तरी.',
+            '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते, प्रयोग साथीत उत्तर देते आणि कामाच्या नोंदीतले वरील शब्दही वाचते. नोंद दुरुस्त करतानाही हीच वाचते.',
             '• Gemini आणि Sarvam यांना मजकुरासोबत पिके, प्लॉट, मजुरीचे दर अशी तुमच्या शेताची माहितीही जाते.',
             '• या मजकुरात तुम्ही बोललेली माणसांची नावं आणि रकमाही असतात.',
             '• Amazon Web Services (मुंबई): तुमची माहिती आणि फाइल साठवते.',
@@ -371,8 +380,8 @@ describe('notice content invariants carried over from the deleted gate test', ()
         expect(AI_SERVICE_EN).toBe([
             'Your voice is first turned into text. Then AI services read that text and your bill photos and prepare the record. The companies that handle your information:',
             '• Sarvam AI (India): listens to your voice and turns it into text. If the others cannot, it also reads the text and prepares the record.',
-            '• OpenAI (outside India): reads the text and bill photos first, and answers first in Prayog Sathi. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name. In Prayog Sathi it also gets that experiment’s questions and plan.',
-            '• Google Gemini (outside India): reads the text and photos, and answers in Prayog Sathi, if OpenAI cannot. It also reads when you correct a record.',
+            '• OpenAI (outside India): reads the text and bill photos first, and answers first in Prayog Sathi. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name. In Prayog Sathi it also gets that experiment’s name, questions, what you are measuring and the plan. While an experiment is running on a plot, the words of new work records for that plot (the type of work, notes and the text of what was said) are also sent automatically, to find what belongs to the experiment, even if you are not using Prayog Sathi.',
+            '• Google Gemini (outside India): reads the text and photos, answers in Prayog Sathi and reads the work-record words above, if OpenAI cannot. It also reads when you correct a record.',
             '• Gemini and Sarvam also get farm details with the text, such as your crops, plots and wage rates.',
             '• That text includes any names of people and amounts you said.',
             '• Amazon Web Services (Mumbai): stores your information and files.',
