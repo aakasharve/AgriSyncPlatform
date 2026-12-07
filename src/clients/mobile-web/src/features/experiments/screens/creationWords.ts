@@ -36,6 +36,7 @@ export interface CreationWords {
     change: string;
     voiceNotHeard: string;
     matchTitle: string;
+    matchAsk: string;
     matchJoin: string;
     matchNew: string;
     readyKick: string;
@@ -115,6 +116,7 @@ const mr: CreationWords = {
     // PROPOSED (Marathi): the prototype has no "nothing was heard" line
     voiceNotHeard: 'आवाज ऐकू आला नाही. परत बोला किंवा लिहून सांगा.',
     matchTitle: 'हा तुमचा चालू प्रयोग आहे',
+    matchAsk: 'हे चालू प्रयोगातच जोडायचे का?',
     matchJoin: 'हो, त्यातच जोडा',
     matchNew: 'नवीन प्रयोग',
     readyKick: 'तुमचा प्रयोग तयार',
@@ -195,6 +197,7 @@ const en: CreationWords = {
     change: 'Change',
     voiceNotHeard: 'Nothing was heard. Speak again or type it.',
     matchTitle: 'This is your running experiment',
+    matchAsk: 'Add this to a running experiment?',
     matchJoin: 'Yes, add it there',
     matchNew: 'New experiment',
     readyKick: 'Your experiment is ready',

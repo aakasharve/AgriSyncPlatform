@@ -116,7 +116,7 @@ describe('CreationDeck', () => {
         const deps = makeDeps({ isOnline: () => false });
         mount(deps);
         await typeInto('नवी कल्पना');
-        expect(await screen.findByText('हा तुमचा चालू प्रयोग आहे')).toBeInTheDocument();
+        expect(await screen.findByText('हे चालू प्रयोगातच जोडायचे का?')).toBeInTheDocument();
         expect(screen.getByText('आंबवलेल्या सोयाबीनचा परिणाम')).toBeInTheDocument();
         expect(screen.queryByText('साथीने मांडलं')).toBeNull();
         expect(deps.api.fisQuestions).not.toHaveBeenCalled();
@@ -128,6 +128,7 @@ describe('CreationDeck', () => {
         mount(makeDeps({ api: { ...makeDeps().api, fisQuestions: vi.fn().mockResolvedValue({ ...answers(null), matchChecked: false }) } }));
         await typeInto('नवी कल्पना');
         expect(await screen.findByText('आंबवलेल्या सोयाबीनचा परिणाम')).toBeInTheDocument();
+        expect(screen.getByText('हे चालू प्रयोगातच जोडायचे का?')).toBeInTheDocument();
         expect(screen.queryByText('साथीने मांडलं')).toBeNull();
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'नवीन प्रयोग' })); });
         const started = await screen.findByRole('button', { name: 'सुरू केलाय' });
