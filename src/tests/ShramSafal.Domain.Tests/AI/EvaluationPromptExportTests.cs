@@ -73,6 +73,13 @@ internal static class EvaluationFarm
         ("Wheat", ["गहू"]),
     ];
 
+    /// <summary>The same note with no farm details: the model gets the words and the date, nothing about the farm.</summary>
+    public static VoiceParseContext WordsOnly(VoiceParseContext context) =>
+        new VoiceParseContext([], new FarmerProfileInfo([], [], [], null), new FarmContextInfo([]), null, null)
+        {
+            CapturedAtUtc = context.CapturedAtUtc,
+        }.WithoutNulls();
+
     /// <summary>One case line {"date": "yyyy-MM-dd", "selected": ["plot name"]} as the context the app would build.</summary>
     public static VoiceParseContext ContextFor(JsonElement root)
     {

@@ -22,6 +22,12 @@ public sealed class OpenAiOptions
 
     public int TimeoutSeconds { get; set; } = 60;
 
+    /// <summary>
+    /// OpenAI's paid faster lane ("Fast mode"): set to "priority". Empty sends nothing and pays the standard price. It is
+    /// twice the price per token, so it stays empty until the founder says so (7 Dec timing: docs/ai/evaluations).
+    /// </summary>
+    public string ServiceTier { get; set; } = string.Empty;
+
     /// <summary>One stable key so the long fixed instructions are served from OpenAI's prompt cache.</summary>
     public string PromptCacheKey { get; set; } = "shramsafal-sorting";
 

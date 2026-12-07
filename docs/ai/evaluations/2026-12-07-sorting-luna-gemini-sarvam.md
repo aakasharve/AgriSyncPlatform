@@ -82,6 +82,48 @@ Against Gemini on the 108 cases it answered on 30 Nov, with today's safety rules
   Whole call through the app: median 1.9 s, 95th percentile 3.9 s, worst 27 s.
 - **Gates:** Luna still misses gate 1 (no invented count) and gate 2, as every sorter tested does. It misses them least.
 
+## Speed, rechecked the same evening
+
+**Gemini is faster.** Sorting only (speech-to-text comes before it and is the same for both). Luna through the app's own
+sorting path, one note at a time, on the same 108 notes; Gemini's whole app request on 30 Nov (it still answers HTTP 402,
+"prepayment credits are depleted", so it could not be timed again).
+
+| Seconds | Gemini 3.5 Flash-Lite (30 Nov) | GPT-6 Luna, standard |
+|---|---|---|
+| All 108: median / 95th / worst | 1.4 / 2.4 / 7.4 | 1.9 / 4.5 / 54.8 |
+| 103 short notes (under 150 characters): median / 95th / worst | 1.4 / 1.9 / 3.1 | 1.9 / 2.9 / 4.8 |
+| 5 long talks (over 600 characters): median / worst | 3.9 / 7.4 | 11.0 / 54.8 |
+
+OpenAI's paid faster lane (`service_tier: priority`, their "Fast mode"; $0.20 in, $0.02 cached, $1.00 out per 1M: twice the
+standard price, about Rs 0.26 a note uncached), each note on both lanes back to back, straight to OpenAI without the app:
+
+| Seconds | Standard | Faster lane |
+|---|---|---|
+| 36 mixed notes: median / 95th / worst | 2.3 / 3.3 / 8.5 | 1.6 / 2.6 / 6.6 |
+| 5 long talks twice: median | 10.4 (10 calls) | 6.7 (9 calls) |
+
+- The longest note (2,978 characters) took between 20 and 75 s on the standard lane. The app's limit is 60 s a try.
+- **OpenAI refused that note once** (HTTP 400, "flagged as potentially violating our usage policy"). It is an ordinary day's
+  talk (sprays, wages, a sale) and the same words were answered on other tries. The app passes a refusal to Sarvam.
+- The faster lane is `OpenAI:ServiceTier=priority`, empty (off) as shipped.
+
+## Words only: Luna without the farm details
+
+The founder does not want OpenAI given the farm's context. The same 108 notes with an empty farm (no crop, plot, motor or
+water names; the recording date still sent), against two runs of the usual set-up:
+
+| Luna, 108 notes | Core right | Harm-free | Day marked right | Place words wrong or missing |
+|---|---|---|---|---|
+| With farm details, run 1 / run 2 | 71.3% / 75.0% | 97.2% / 98.1% | 97.2% / 97.2% | 48 / 46 |
+| Words only | 73.1% | 96.3% | 95.4% | 53 |
+
+- No clear loss: the gap is inside the gap between two identical runs. One run, 108 notes, so a small loss cannot be ruled out.
+- The server decides which plot a row belongs to (`PlaceSaidClassifier`, from the place words and the farm list); the model
+  only reports the words. This run did not include that later step.
+- **Not built.** The orchestrator hands one prompt to the sorter and its backup; words only needs its own prompt for OpenAI
+  on both the recording and the typed-words path. A "change this" note would still send the entry being changed. Learned
+  words, wage and machine defaults were not in this test.
+
 ## Not measured
 
 - Gemini on today's prompt, on all 349 cases, or with the new rule (no credit). About Rs 150.
@@ -90,6 +132,7 @@ Against Gemini on the 108 cases it answered on 30 Nov, with today's safety rules
 
 ## Recommendation
 
-Luna is connected and has been run through the app. Sort with it, Sarvam as backup: no sorter holds the gates today, and Luna
-breaks them least and costs least. Before real farmers' words go to it, the privacy notice must name OpenAI (founder's
-decision). Photos and प्रयोग साथी stay on Gemini until examined.
+Luna is connected and has been run through the app. Sort with it on the faster lane, Sarvam as backup: no sorter holds the
+gates today, Luna breaks them least, and even on the faster lane it costs less than Gemini. It is the slower of the two: if
+speed matters most, Gemini (once its credit is topped up) is the better choice. Before real farmers' words go to OpenAI, the
+privacy notice must name it (founder's decision). Photos and प्रयोग साथी stay on Gemini until examined.

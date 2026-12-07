@@ -64,7 +64,11 @@ public sealed class EvaluationInAppRunTests
 
         await Parallel.ForEachAsync(
             Enumerable.Range(0, lines.Count),
-            new ParallelOptions { MaxDegreeOfParallelism = 4 },
+            // EVAL_WORKERS=1 times one note at a time, as one farmer would wait.
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = int.TryParse(Environment.GetEnvironmentVariable("EVAL_WORKERS"), out var workers) && workers > 0 ? workers : 4,
+            },
             async (index, ct) =>
             {
                 using var doc = JsonDocument.Parse(lines[index]);
@@ -92,9 +96,16 @@ public sealed class EvaluationInAppRunTests
                     Microsoft.Extensions.Options.Options.Create(new VoiceStructurerOptions { Provider = "OpenAI", Fallback = "None" }));
 
                 var watch = Stopwatch.StartNew();
+                // EVAL_NO_FARM=1 tells the model nothing about the farm (no crop, plot, motor or water names).
+                var farm = EvaluationFarm.ContextFor(doc.RootElement);
+                if (Environment.GetEnvironmentVariable("EVAL_NO_FARM") == "1")
+                {
+                    farm = EvaluationFarm.WordsOnly(farm);
+                }
+
                 var (result, _, providerUsed, fallbackUsed) = await orchestrator.ParseVoiceTwoStageAsync(
                     Guid.NewGuid(), Guid.NewGuid(), new MemoryStream([1, 2, 3, 4]), "audio/webm",
-                    EvaluationFarm.ContextFor(doc.RootElement), $"eval-{id}", ct: ct);
+                    farm, $"eval-{id}", ct: ct);
                 watch.Stop();
 
                 using var parsed = result.Success ? JsonDocument.Parse(result.NormalizedJson!) : null;

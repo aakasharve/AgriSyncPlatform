@@ -38,6 +38,7 @@ The founder asked for Luna to be connected ("yes, connect Luna"). It is a third 
 |---|---|
 | Sort with Luna, Sarvam as backup | `OPENAI_API_KEY`, `Ai__Structurer__Provider=OpenAI` (backup stays `Sarvam`) |
 | Go back | `Ai__Structurer__Provider=Gemini` (or `Sarvam`), restart. No migration |
+| Use OpenAI's paid faster lane (off as shipped) | `OpenAI__ServiceTier=priority`. Twice the price per token |
 
 **It is not the shipped default, and must not receive real farmers' words yet.** The app's privacy notice
 (`public/legal/privacy_en.md` and `privacy_mr.md`, section 4) is the complete list of outside companies and does not name
@@ -54,7 +55,9 @@ Against the bar below: on the 20 sentences Luna passed 56 / 60 with that rule (4
 not beat it**. Making Luna the default therefore needs the founder's word. Bill photos and प्रयोग साथी stay on Gemini.
 
 Inside the app on 108 farm-style logs it matched Gemini on core right (71.3%) with fewer harmful events (3 against 8), at
-about a third of the price, and was less consistent (80% against 95%). Details and limits:
+about a third of the price, and was less consistent (80% against 95%). **It is slower than Gemini**: median 1.9 s against
+1.4 s on short notes and 11 s against 4 s on long talks (the faster lane brought long talks to about 6.7 s). Luna gets the
+words and the same farm details as the other sorters, and is never sent a recording. Details and limits:
 [the 7 Dec report](evaluations/2026-12-07-sorting-luna-gemini-sarvam.md).
 
 ## Why Gemini 3.5 Flash-Lite for sorting

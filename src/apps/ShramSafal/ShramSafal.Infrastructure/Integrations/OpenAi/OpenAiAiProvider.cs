@@ -233,6 +233,10 @@ internal sealed class OpenAiAiProvider : IAiProvider
             ["store"] = false,
             ["prompt_cache_key"] = _options.PromptCacheKey,
         };
+        if (!string.IsNullOrWhiteSpace(_options.ServiceTier))
+        {
+            body["service_tier"] = _options.ServiceTier.Trim();
+        }
 
         var baseUrl = string.IsNullOrWhiteSpace(_options.BaseUrl) ? "https://api.openai.com/v1" : _options.BaseUrl.Trim().TrimEnd('/');
         using var request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/responses") { Content = JsonContent.Create(body) };

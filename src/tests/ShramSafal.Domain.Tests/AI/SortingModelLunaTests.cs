@@ -155,6 +155,20 @@ public sealed class SortingModelLunaTests
     }
 
     [Fact]
+    public async Task ThePaidFasterLane_IsAskedFor_OnlyWhenSomeoneSetsIt()
+    {
+        var standard = new Wire(_ => Ok(Body(AnswerJson)));
+        await standard.SortAsync("आज दोन तास पाणी दिलं.", "Answer in JSON.");
+        using var plain = JsonDocument.Parse(Assert.Single(standard.Requests).Body);
+        Assert.False(plain.RootElement.TryGetProperty("service_tier", out _));
+
+        var faster = new Wire(_ => Ok(Body(AnswerJson)), new OpenAiOptions { ApiKey = "test-key", BaseUrl = "https://unit.test/v1", ServiceTier = "priority" });
+        await faster.SortAsync("आज दोन तास पाणी दिलं.", "Answer in JSON.");
+        using var asked = JsonDocument.Parse(Assert.Single(faster.Requests).Body);
+        Assert.Equal("priority", asked.RootElement.GetProperty("service_tier").GetString());
+    }
+
+    [Fact]
     public async Task TheNoWorkRule_SitsRightAfterTheBlockItCorrects_InTheRealSortingPrompt_AndOnlyOnce()
     {
         var shared = RealSortingPrompt();
@@ -192,6 +206,8 @@ public sealed class SortingModelLunaTests
     [InlineData(HttpStatusCode.Unauthorized, "invalid_api_key", "Incorrect API key provided: sk-pro********wxyz.")]
     [InlineData(HttpStatusCode.Forbidden, "model_not_found", "Project does not have access to model gpt-6-luna.")]
     [InlineData(HttpStatusCode.BadRequest, "unsupported_parameter", "Unsupported parameter: wrong format, a field is required.")]
+    // 7 Dec 2026, seen live: a long farm note (sprays and doses) was refused once by OpenAI's safety filter.
+    [InlineData(HttpStatusCode.BadRequest, "invalid_prompt", "Invalid prompt: your prompt was flagged as potentially violating our usage policy.")]
     [InlineData(HttpStatusCode.InternalServerError, "server_error", "The server had an error.")]
     public async Task EveryRefusalByOpenAi_PassesTheNoteToTheBackup_AndRepeatsNoneOfTheirWords(
         HttpStatusCode status, string code, string message)
