@@ -2,9 +2,10 @@
 //
 // THE WORDS OF THE ONE LONG PERMISSIONS AND PRIVACY PAGE, in both languages, as data.
 //
-// Founder V6c-A (27 Nov): one plain text with no section titles; the two optional switches are ON when the page opens
-// and the words SAY so ("they are on, you can turn them off" - never "only if you turn it on"); a vertical glowing bar
-// with a sprout shows how far he has read (no percentage); the green button only at the end.
+// Founder V6c-A (27 Nov): one plain text with no section titles; a vertical glowing bar with a sprout shows how far he
+// has read (no percentage); the green button only at the end.
+// Founder, 7 Dec 2026 (after the legal check refused switches preset ON): the three optional switches are OFF when the
+// page opens and the words say so; one step after the page (`turnOn`) offers to turn them on.
 //
 // Where each line comes from (so nothing is said twice in two different ways):
 //   - the notice's own statements are READ from `CONSENT_NOTICE` (purpose cards, processors, the "will not do" lines,
@@ -12,15 +13,14 @@
 //   - the two switches use the switch words the app already shows (`voiceSwitchWords.ts`, `IMPROVEMENT_COPY`);
 //   - the rest is the approved V6c drawing (`G:\agrisync-scratch\repair\r3\design\screen-choices-final.html`, "ppText" /
 //     "ppPlain"). Lines tagged "new word" there are PROPOSED Marathi with an English twin.
-//   - two lines are this lane's own, PROPOSED and named in the lane report for the CTO and the legal check:
-//     `earlierChoiceStays` (an earlier choice in the app is never turned over by this page) and `acceptanceMeaning`
-//     (one tap writes two records - said, as the notice has always said it about the tick).
+//   - lines of this lane's own, PROPOSED and named in the lane report for the founder and the legal check:
+//     `earlierChoiceStays` (leaving a switch off never takes away what he turned on before), `acceptanceMeaning`
+//     (one tap writes two records - said, as the notice has always said it about the tick), `switchesOff` and `turnOn`.
 //
 // FIS R1 (D-207, 30 Nov): a THIRD switch, reminders on observation days (`REMINDER_SWITCH_WORDS`); the switch-count
 // line now says three. His reminder choice stays on the phone and is not a server switch (`reminderPermission.ts`).
 //
-// LEGAL CHECK NEEDED before release: the whole page, and all three switches ON by default (founder decision after the DPDP
-// risk was shown; CTO ruling 2 in R3-SIX-SCREENS-BUILD-PLAN.md).
+// LEGAL CHECK NEEDED before release: the whole page and the turn-on step.
 //
 // One language at a time: Marathi mode shows only the Marathi, English mode only the English.
 
@@ -50,6 +50,22 @@ export interface PageSwitch {
     body: string;
 }
 
+/** The step after the page that offers the three switches. */
+export interface TurnOnWords {
+    title: string;
+    note: string;
+    /** The line under the title for a signed-in person, whose switches show what he has now. */
+    noteSignedIn: string;
+    /** Beside the buttons: what pressing either one records. */
+    records: string;
+    all: string;
+    /** The second button with nothing picked. */
+    notNow: string;
+    /** The second button once he has picked some. */
+    keepPicked: string;
+    back: string;
+}
+
 export interface PermissionsPageWords {
     title: string;
     intro: string;
@@ -66,9 +82,10 @@ export interface PermissionsPageWords {
     rights: string[];
     withdrawal: string;
     boardComplaint: string;
-    switchesOn: string;
+    switchesOff: string;
     earlierChoiceStays: string;
     switches: PageSwitch[];
+    turnOn: TurnOnWords;
     notNow: string;
     entityLine: string;
     termsLink: string;
@@ -116,16 +133,27 @@ const MR_ONLY = {
         'मालक जे अधिकार देतो, तेवढंच इतरांना करता येतं.',
     ],
     // PROPOSED (new word on the V6c drawing): replaces the notice's third "will not do" line on THIS page, because the
-    // switch it speaks of now sits right under it and is ON.
+    // switch it speaks of sits right under it.
     voiceUseLine: 'तुमच्या आवाजाच्या नोंदी श्रमसफलची भाषा व काम समजण्याची क्षमता सुधारण्यासाठी वापरायच्या की नाही, हे खालचं दुसरं बटण ठरवतं.',
-    // PROPOSED (new word on the V6c drawing; "तिन्ही" since FIS R1 added the reminder switch)
-    switchesOn: 'खालची तिन्ही बटणं आत्ता चालू आहेत. नको असेल तर बंद करा.',
-    // PROPOSED (this lane; CTO-RULING-NEEDED in the lane report)
-    earlierChoiceStays: 'आधी ॲपमध्ये तुम्ही यातलं काही निवडलं असेल, तर तुमची ती निवड तशीच राहते.',
+    // PROPOSED (the legal check's own wording, 7 Dec)
+    switchesOff: 'खालची तिन्ही बटणं आत्ता बंद आहेत. हवं तेच चालू करा. सगळी बंद ठेवूनही पुढे जाता येतं.',
+    // PROPOSED (this lane, 7 Dec)
+    earlierChoiceStays: 'आधी तुम्ही यातलं काही चालू केलं असेल, तर इथे बंद दिसलं तरी ते चालूच राहतं. बंद करायचं असेल तर “गोपनीयता व संमती” मध्ये करा.',
+    // PROPOSED (this lane, 7 Dec)
+    turnOn: {
+        title: 'या तीन गोष्टी चालू करू का?',
+        note: 'या ऐच्छिक आहेत. आधी चालू केलेलं असेल तर ते इथे बंद दिसलं तरी चालूच आहे. “गोपनीयता व संमती” मध्ये कधीही बंद करता येतं.',
+        noteSignedIn: 'या ऐच्छिक आहेत. “गोपनीयता व संमती” मध्ये कधीही बंद करता येतात.',
+        records: 'पुढे नेणारं कोणतंही बटण दाबलं की वापराच्या अटी मान्य होतात आणि मागच्या पानावरची मुख्य संमती नोंदवली जाते. वरच्या तीन गोष्टी वेगळ्या आहेत: तुम्ही चालू कराल त्याच चालू होतात.',
+        all: 'तिन्ही चालू करा आणि पुढे चला',
+        notNow: 'नको, पुढे चला',
+        keepPicked: 'निवडलेलंच ठेवून पुढे चला',
+        back: 'मागे',
+    },
     // PROPOSED (new word on the V6c drawing)
     notNow: 'जाहिरातींचे संदेश, आणि कर्ज-विमा देणाऱ्यांसोबत माहिती: आम्ही हे आत्ता करत नाही. कधी करायचं ठरलं तर आधी वेगळी परवानगी मागू.',
     // PROPOSED (this lane; the notice's own "what the tick does" line, said of this page's button)
-    acceptanceMeaning: '“मी वाचलं, पुढे चला” दाबल्यावर (१) वापराच्या अटी मान्य होतात, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला तुम्ही संमती देता. दोन्ही वेगळ्या साठवल्या जातात.',
+    acceptanceMeaning: '“मी वाचलं, पुढे चला” दाबल्यावर (आणि पुढची पायरी आली तर ती पूर्ण केल्यावर) (१) वापराच्या अटी मान्य होतात, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला तुम्ही संमती देता. दोन्ही वेगळ्या साठवल्या जातात.',
     // PROPOSED (new word on the V6c drawing)
     statement: 'मी वरील परवानग्या आणि गोपनीयतेची माहिती वाचली आहे, समजून घेतली आहे आणि माझी संमती देतो.',
     age: 'माझे वय १८ वर्षे किंवा त्याहून अधिक आहे.',
@@ -158,11 +186,22 @@ const EN_ONLY: typeof MR_ONLY = {
     ],
     voiceUseLine: 'Whether your voice recordings are used to improve how well Shram Safal understands language and work is decided by the second switch below.',
     // PROPOSED (English)
-    switchesOn: 'All three switches below are on now. Turn any of them off if you do not want it.',
+    switchesOff: 'All three switches below are off. Turn on only what you want. You can continue with all of them off.',
     // PROPOSED (English)
-    earlierChoiceStays: 'If you already made any of these choices in the app before, that earlier choice stays as it is.',
+    earlierChoiceStays: 'If you turned any of these on before, it stays on even though it shows off here. To switch it off, use Privacy and consent.',
+    // PROPOSED (English)
+    turnOn: {
+        title: 'Turn on these three?',
+        note: 'They are optional. Anything you turned on before is still on, even if it shows off here. You can switch it off at any time in Privacy and consent.',
+        noteSignedIn: 'They are optional. You can switch them off at any time in Privacy and consent.',
+        records: 'Whichever button takes you on accepts the Terms of Use and records your main consent from the previous page. The three choices above are separate: only what you turn on is turned on.',
+        all: 'Turn all three on and continue',
+        notNow: 'No, continue',
+        keepPicked: 'Continue with what I picked',
+        back: 'Back',
+    },
     notNow: 'Promotional messages, and sharing information with lenders or insurers: we do not do this now. If we ever want to, we will first ask for a separate permission.',
-    acceptanceMeaning: 'Tapping “I have read this, continue” means (1) you accept the Terms of Use, and (2) you consent to use of only the data needed for the purposes above. The two are stored separately.',
+    acceptanceMeaning: 'Tapping “I have read this, continue”, and finishing the step after it if one is shown, means (1) you accept the Terms of Use, and (2) you consent to use of only the data needed for the purposes above. The two are stored separately.',
     statement: 'I have read and understood the permissions and privacy information above, and I give my consent.',
     age: 'I am 18 years of age or older.',
     noLine: 'If you tap “No”, nothing is sent or saved.',
@@ -194,8 +233,9 @@ export function permissionsPageWords(language: NoticeLanguage): PermissionsPageW
         rights: [...n.rights.items],
         withdrawal: n.rights.withdrawal,
         boardComplaint: n.rights.boardComplaint,
-        switchesOn: own.switchesOn,
+        switchesOff: own.switchesOff,
         earlierChoiceStays: own.earlierChoiceStays,
+        turnOn: own.turnOn,
         switches: [
             {
                 id: 'voicePlayback',

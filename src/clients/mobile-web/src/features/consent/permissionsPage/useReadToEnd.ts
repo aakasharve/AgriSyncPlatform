@@ -17,6 +17,14 @@ export interface ReadingState {
     reachedEnd: boolean;
 }
 
+/** The grey button's tap: on to the next screenful. */
+export function scrollOn(el: HTMLElement | null): void {
+    if (!el) return;
+    const by = Math.max(240, el.clientHeight * 0.8);
+    if (typeof el.scrollBy === 'function') el.scrollBy({ top: by, behavior: 'smooth' });
+    else el.scrollTop += by;
+}
+
 export function useReadToEnd(ref: RefObject<HTMLElement | null>, remeasureKey: unknown): ReadingState {
     const [state, setState] = useState<ReadingState>({ progress: 0, reachedEnd: false });
 

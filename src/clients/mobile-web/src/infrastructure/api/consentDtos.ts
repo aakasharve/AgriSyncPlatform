@@ -13,8 +13,10 @@ export interface ConsentStateDto {
     crossFarmAggregation: boolean;
     researchCorpusExport: boolean;
     version: number;
-    acceptedAtUtc: string | null;
-    revokedAtUtc: string | null;
+    /** The server's own names (`GetConsentResult`): first grant of any of the three; kept afterwards. */
+    grantedAtUtc: string | null;
+    /** Set by a withdrawal, cleared by a later grant. */
+    withdrawnAtUtc: string | null;
     /** ADDITIVE, GET only: server-derived start of the CURRENT voice grant (null/absent = unknown). */
     fullHistoryJournalGrantedSinceUtc?: string | null;
     /** ADDITIVE, GET only (plr-d10 I25, D-13): the notice in force on the server. */

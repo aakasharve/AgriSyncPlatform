@@ -233,10 +233,14 @@ import { OFF_CONSEQUENCE_EN, OFF_CONSEQUENCE_MR, PROOF_KEPT_EN, PROOF_KEPT_MR } 
  * OpenAI for a person whose accepted notice does not name it (`CurrentConsentWording.NamesOpenAi`): add new versions THERE too.
  * The Privacy Notice moved with it (§4, §5: OpenAI added; the claim that Google receives the recording removed, because no code
  * path does that; the phone's own speech typing added), so `privacy-2026-12-07.1`. Terms unchanged.
+ *
+ * `notice-2026-12-07.3` (legal re-check, same day) - the withdrawal sentence now says that some information and voice
+ * recordings may still be kept (it had said "where the law requires it"). The Privacy Notice (§2, §9) and the Terms
+ * (§1, §2) stop speaking of a ticked box a new person never sees. Material: a line in `reask/noticeChanges.ts`.
  */
-export const NOTICE_VERSION = 'notice-2026-12-07.1';
-export const PRIVACY_POLICY_VERSION = 'privacy-2026-12-07.1';
-export const TERMS_VERSION = 'terms-2026-11-06.1';
+export const NOTICE_VERSION = 'notice-2026-12-07.3';
+export const PRIVACY_POLICY_VERSION = 'privacy-2026-12-07.2';
+export const TERMS_VERSION = 'terms-2026-12-07.1';
 
 /**
  * Founder D-13: "Ask again only when data use or terms materially change. Spelling, formatting
@@ -273,8 +277,9 @@ export const TERMS_VERSION = 'terms-2026-11-06.1';
  * So `notice-2026-11-28.2` still counts and nobody is asked again; `NOTICE_VERSION` is unchanged and no `noticeChanges.ts`
  * line is added. LEGAL CHECK NEEDED before release (the third switch ON by default).
  */
-// `notice-2026-12-07.2` - the page's text with the named companies (see `notice-2026-12-07.1` above): same commit, same material change.
-export const PAGE_NOTICE_VERSION = 'notice-2026-12-07.2';
+// `notice-2026-12-07.4` - the page with its switches OFF, the turn-on step and the corrected withdrawal sentence
+// (`.2` named the companies with the switches ON; one version names exactly one text).
+export const PAGE_NOTICE_VERSION = 'notice-2026-12-07.4';
 
 export const ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT: readonly string[] = [NOTICE_VERSION, PAGE_NOTICE_VERSION];
 
@@ -494,7 +499,7 @@ const mr: NoticeCopy = {
             'खातं आणि माहिती मिटवायची विनंती करा. विनंतीनंतर ३० दिवस काहीही मिटवलं जात नाही आणि तोपर्यंत ती रद्द करता येते.',
             'तक्रार करा, किंवा तुमच्या वतीने हक्क वापरायला कुणाला नेमा.',
         ],
-        withdrawal: 'आवाज ऐकण्याची आणि सुधारणेची परवानगी "गोपनीयता व संमती" मध्ये, आणि आठवणी फोनच्या सेटिंगमध्ये कधीही बंद करता येतात. मुख्य संमती मागे घेण्यासाठी arvesystems@gmail.com वर लिहा. त्यानंतर काही किंवा सर्व सुविधा बंद होऊ शकतात. आधी कायदेशीररीत्या झालेली प्रक्रिया रद्द होत नाही; कायद्याने आवश्यक तेवढी माहिती ठरावीक काळ ठेवावी लागू शकते.',
+        withdrawal: 'आवाज ऐकण्याची परवानगी, सुधारणेची परवानगी आणि आठवणी "गोपनीयता व संमती" मध्ये कधीही बंद करता येतात. मुख्य संमती मागे घेण्यासाठी arvesystems@gmail.com वर लिहा. त्यानंतर काही किंवा सर्व सुविधा बंद होऊ शकतात. आधी कायदेशीररीत्या झालेली प्रक्रिया रद्द होत नाही. काही माहिती आणि आवाज त्यानंतरही आमच्याकडे राहू शकतात; काय आणि किती काळ ते गोपनीयता सूचनेत दिलं आहे.',
         boardComplaint: 'आमच्याकडे तक्रार करूनही समाधान न झाल्यास, Data Protection Board of India कडे तक्रार करण्याचा तुम्हाला हक्क आहे.',
     },
     entity: {
@@ -585,7 +590,7 @@ const en: NoticeCopy = {
             'Request deletion of your account and data. The request waits 30 days before anything is deleted, and you can cancel it until then.',
             'Raise a grievance, or nominate someone to act for you.',
         ],
-        withdrawal: 'You can turn off voice playback and the improvement permission at any time in Privacy and consent, and reminders in your phone settings. To withdraw the main consent, write to arvesystems@gmail.com. Some or all services may then stop. It does not undo processing already lawfully done; limited information may be retained where the law requires it.',
+        withdrawal: 'You can turn off voice playback, the improvement permission and reminders at any time in Privacy and consent. To withdraw the main consent, write to arvesystems@gmail.com. Some or all services may then stop. It does not undo processing already lawfully done. Some information and voice recordings may still be kept; the Privacy Notice says what and for how long.',
         boardComplaint: 'If we do not resolve your grievance, you have the right to complain to the Data Protection Board of India.',
     },
     entity: {

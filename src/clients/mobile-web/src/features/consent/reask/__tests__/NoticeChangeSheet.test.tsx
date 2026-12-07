@@ -15,7 +15,13 @@ vi.mock('../../../../infrastructure/api/AgriSyncClient', () => ({
         getConsent: vi.fn(),
         getImprovementPermission: vi.fn(),
         setImprovementPermission: vi.fn(),
+        updateConsent: vi.fn(),
     },
+}));
+
+vi.mock('../../../../infrastructure/storage/HeldSwitchChoicesStore', () => ({ discardHeldSwitchChoices: vi.fn() }));
+vi.mock('../../../legal/LegalDocumentView', () => ({
+    default: ({ doc }: { doc: string }) => <div data-testid={`legal-${doc}`}>doc</div>,
 }));
 
 vi.mock('../noticeReacceptance', () => ({
@@ -28,12 +34,16 @@ import NoticeChangeSheet from '../NoticeChangeSheet';
 import { agriSyncClient } from '../../../../infrastructure/api/AgriSyncClient';
 import { flushNoticeReacceptance, needsNoticeReacceptance, recordNoticeReacceptance } from '../noticeReacceptance';
 import { IMPROVEMENT_COPY, IMPROVEMENT_WORDING_VERSION } from '../../improvement/improvementPermissionCopy';
-import { AI_SERVICE_EN, AI_SERVICE_MR } from '../../gate/consentNotice';
+import { AI_SERVICE_EN, AI_SERVICE_MR, canonicalNoticeText, CONSENT_NOTICE } from '../../gate/consentNotice';
+import { discardHeldSwitchChoices } from '../../../../infrastructure/storage/HeldSwitchChoicesStore';
+import { reminderWish, setReminderWish } from '../../../../infrastructure/storage/ReminderWishStore';
+import { permissionsPageWords } from '../../permissionsPage/permissionsPageWords';
 
 const client = agriSyncClient as unknown as {
     getConsent: ReturnType<typeof vi.fn>;
     getImprovementPermission: ReturnType<typeof vi.fn>;
     setImprovementPermission: ReturnType<typeof vi.fn>;
+    updateConsent: ReturnType<typeof vi.fn>;
 };
 const needs = vi.mocked(needsNoticeReacceptance);
 const record = vi.mocked(recordNoticeReacceptance);
@@ -42,7 +52,7 @@ const flush = vi.mocked(flushNoticeReacceptance);
 const D36_MR = 'तुमच्या स्वतंत्र परवानगीशिवाय तुमच्या आवाजाच्या नोंदी श्रमसफलची भाषा व काम समजण्याची क्षमता सुधारण्यासाठी वापरल्या जाणार नाहीत.';
 
 // Registered company names stay in Latin letters in the Marathi legal notice, like our own company's name.
-const REGISTERED_NAMES = /Sarvam AI|Sarvam|OpenAI|Google Gemini|Google Maps|Google Fonts|Google|Gemini|Amazon Web Services|MSG91|Tomorrow\.io/g;
+const REGISTERED_NAMES = /AgriSync|Agriryot Value Enterprises Private Limited|Data Protection Board of India|arvesystems@gmail\.com|Sarvam AI|Sarvam|OpenAI|Google Gemini|Google Maps|Google Fonts|Google|Gemini|Amazon Web Services|MSG91|Tomorrow\.io/g;
 
 const improvementDto = (allowed: boolean) => ({
     allowed,
@@ -54,6 +64,8 @@ const improvementDto = (allowed: boolean) => ({
 
 beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
+    client.updateConsent.mockResolvedValue({});
     mockLanguage = 'mr';
     flush.mockResolvedValue('nothing-pending');
     record.mockResolvedValue('queued');
@@ -62,7 +74,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const box = () => screen.getByTestId('improvement-permission-checkbox');
+const sw = (id: 'voicePlayback' | 'improvement' | 'reminders') => screen.getByTestId(`permissions-switch-${id}`);
+const box = () => sw('improvement');
+// The English notice names the in-app page as it is called on the phone, in Marathi, beside its English name.
+const englishOnly = () => (screen.getByTestId('notice-change-sheet').textContent ?? '').replace(/\(गोपनीयता व संमती\)/g, '');
 const tick = () => fireEvent.click(screen.getByTestId('consent-tick'));
 const cont = () => fireEvent.click(screen.getByTestId('notice-change-continue'));
 const closed = () => waitFor(() => expect(screen.queryByTestId('notice-change-sheet')).toBeNull());
@@ -145,7 +160,7 @@ describe('NoticeChangeSheet', () => {
         mockLanguage = 'en';
         await openAskedHaving('notice-2026-11-06.1');
         expect(screen.getByTestId('notice-change-ai').textContent).toBe(AI_SERVICE_EN);
-        expect(screen.getByTestId('notice-change-sheet').textContent ?? '').not.toMatch(/[ऀ-ॿ]/);
+        expect(englishOnly()).not.toMatch(/[ऀ-ॿ]/);
     });
 
     it('someone who accepted notice-2026-10-30.1 is shown the erasure change and the D-50 line', async () => {
@@ -244,30 +259,31 @@ describe('NoticeChangeSheet', () => {
         });
     });
 
-    it('server state UNKNOWN and he leaves it OFF: one immediate best-effort OFF, and the sheet does not wait for it', async () => {
+    it('a choice that could not be read is not offered, he is told, nothing is written, and he is not held', async () => {
         client.getImprovementPermission.mockRejectedValue(new Error('offline'));
-        client.setImprovementPermission.mockImplementation(() => new Promise(() => { /* stalls */ }));
-        await openAsked();
+        needs.mockResolvedValue(true);
+        render(<NoticeChangeSheet userId="u-1" />);
+        expect(await screen.findByTestId('notice-change-improvement-unknown')).toHaveTextContent('ही निवड आत्ता वाचता आली नाही.');
+        expect(box()).toBeDisabled();
+        fireEvent.click(box());
         expect(box()).not.toBeChecked();
         tick();
         cont();
         await closed();
-        expect(client.setImprovementPermission).toHaveBeenCalledTimes(1);
-        expect(client.setImprovementPermission).toHaveBeenCalledWith({
-            allowed: false, wordingVersion: IMPROVEMENT_WORDING_VERSION, languageShown: 'mr',
-        });
+        expect(client.setImprovementPermission).not.toHaveBeenCalled();
     });
 
-    it('server state UNKNOWN and he turns it ON: the permission is sent', async () => {
-        client.getImprovementPermission.mockRejectedValue(new Error('offline'));
-        await openAsked();
-        fireEvent.click(box());
+    it('he goes on while the choice is still being read: nothing is written for it', async () => {
+        client.getImprovementPermission.mockImplementation(() => new Promise(() => { /* still reading */ }));
+        needs.mockResolvedValue(true);
+        render(<NoticeChangeSheet userId="u-1" />);
+        await screen.findByTestId('notice-change-sheet');
+        expect(box()).toBeDisabled();
+        expect(screen.queryByTestId('notice-change-improvement-unknown')).toBeNull();
         tick();
         cont();
         await closed();
-        expect(client.setImprovementPermission).toHaveBeenCalledWith({
-            allowed: true, wordingVersion: IMPROVEMENT_WORDING_VERSION, languageShown: 'mr',
-        });
+        expect(client.setImprovementPermission).not.toHaveBeenCalled();
     });
 
     it('if a changed choice does not reach the server it says so, shows what the server holds, and lets him go on', async () => {
@@ -277,7 +293,7 @@ describe('NoticeChangeSheet', () => {
         tick();
         cont();
 
-        expect(await screen.findByTestId('improvement-permission-save-failed')).toHaveTextContent(IMPROVEMENT_COPY.mr.saveFailed);
+        expect(await screen.findByTestId('notice-change-not-saved-improvement')).toHaveTextContent(IMPROVEMENT_COPY.mr.saveFailed);
         expect(box()).not.toBeChecked();
         expect(record).toHaveBeenCalledTimes(1);
         fireEvent.click(screen.getByTestId('notice-change-ok'));
@@ -287,6 +303,142 @@ describe('NoticeChangeSheet', () => {
     it('English mode shows English only', async () => {
         mockLanguage = 'en';
         await openAsked();
-        expect(screen.getByTestId('notice-change-sheet').textContent ?? '').not.toMatch(/[ऀ-ॿ]/);
+        expect(englishOnly()).not.toMatch(/[ऀ-ॿ]/);
+    });
+});
+
+describe('7 Dec: one scrolling notice', () => {
+    const consentDto = (over: Record<string, unknown> = {}) => ({
+        fullHistoryJournal: false, crossFarmAggregation: false, researchCorpusExport: false, version: 3,
+        grantedAtUtc: null, withdrawnAtUtc: null, acceptedNoticeVersion: null, ...over,
+    });
+
+    /** Opens the sheet with the server readable: he is asked, and every switch is known. */
+    async function openKnown(over: Record<string, unknown> = {}) {
+        client.getConsent.mockResolvedValue(consentDto(over));
+        needs.mockImplementation(async (read) => { await read(); return true; });
+        render(<NoticeChangeSheet userId="u-1" />);
+        await screen.findByTestId('notice-change-sheet');
+        await waitFor(() => expect(box()).toBeEnabled());
+    }
+
+    const sizeStep = () => {
+        const el = screen.getByTestId('permissions-turn-on-scroll');
+        Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 600 });
+        Object.defineProperty(el, 'clientHeight', { configurable: true, value: 600 });
+        Object.defineProperty(el, 'scrollTop', { configurable: true, writable: true, value: 0 });
+        fireEvent.scroll(el);
+    };
+
+    const sheetText = () => screen.getByTestId('notice-change-sheet').textContent ?? '';
+
+    it.each(['mr', 'en'] as const)('every line the tick records is on the scroll, in %s', async (language) => {
+        mockLanguage = language;
+        await openKnown();
+        const n = CONSENT_NOTICE[language];
+        const skip = new Set([n.tick.lead, n.tick.link, n.tick.tail, n.ctaDisabledHint]);
+        const lines = canonicalNoticeText(language).split('\n')
+            .filter((l) => !/^(notice-version|terms-version|privacy-version|language|card|purposes|categories):/.test(l))
+            .filter((l) => !skip.has(l));
+        // The contact line is hashed as "label:address" and printed with a space.
+        const shown = sheetText().replace(/: /g, ':');
+        for (const line of lines.join('\n').split('\n').filter(Boolean)) expect(shown).toContain(line.replace(/: /g, ':'));
+    });
+
+    it('what changed comes first and is not said a second time below', async () => {
+        await openKnown();
+        const n = CONSENT_NOTICE.mr;
+        for (const line of [n.willNotDo.items[2], n.rights.items[2], n.rights.withdrawal]) {
+            expect(sheetText().split(line)).toHaveLength(2);
+        }
+        const all = sheetText();
+        expect(all.indexOf(n.rights.items[2])).toBeLessThan(all.indexOf(n.intro));
+    });
+
+    it('the three switches show what he has now, and the tick has no link to a second screen', async () => {
+        client.getImprovementPermission.mockResolvedValue(improvementDto(true));
+        setReminderWish(true);
+        await openKnown({ fullHistoryJournal: true });
+        expect(sw('voicePlayback')).toBeChecked();
+        expect(sw('improvement')).toBeChecked();
+        expect(sw('reminders')).toBeChecked();
+        expect(screen.queryByTestId('consent-open-notice')).toBeNull();
+    });
+
+    it('Terms and Privacy open in place and come back', async () => {
+        await openKnown();
+        fireEvent.click(screen.getByTestId('notice-change-terms'));
+        expect(screen.getByTestId('legal-terms')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('notice-change-back'));
+        expect(screen.getByTestId('notice-change-continue')).toBeInTheDocument();
+    });
+
+    it('a switch still off: the same turn-on step, and "no" goes on with nothing turned on', async () => {
+        await openKnown();
+        tick();
+        cont();
+        expect(screen.getByTestId('permissions-turn-on-note')).toHaveTextContent(permissionsPageWords('mr').turnOn.noteSignedIn);
+        expect(record).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByTestId('permissions-turn-on-skip'));
+        await closed();
+        expect(record).toHaveBeenCalledWith('mr');
+        expect(client.updateConsent).not.toHaveBeenCalled();
+        expect(client.setImprovementPermission).toHaveBeenCalledWith(expect.objectContaining({ allowed: false }));
+        expect(reminderWish()).toBe(false);
+        expect(discardHeldSwitchChoices).toHaveBeenCalled();
+    });
+
+    it('"turn all three on" writes all three', async () => {
+        await openKnown();
+        tick();
+        cont();
+        sizeStep();
+        fireEvent.click(screen.getByTestId('permissions-turn-on-all'));
+        await closed();
+        expect(client.setImprovementPermission).toHaveBeenCalledWith(expect.objectContaining({ allowed: true }));
+        expect(client.updateConsent).toHaveBeenCalledWith(expect.objectContaining({ fullHistoryJournal: true, consentTextVersion: 3, languageShown: 'mr-IN' }));
+        expect(reminderWish()).toBe(true);
+    });
+
+    it('he turns playback off on the notice: it is withdrawn', async () => {
+        client.getImprovementPermission.mockResolvedValue(improvementDto(true));
+        setReminderWish(true);
+        await openKnown({ fullHistoryJournal: true });
+        fireEvent.click(sw('voicePlayback'));
+        tick();
+        cont();
+        fireEvent.click(screen.getByTestId('permissions-turn-on-skip'));
+        await closed();
+        expect(client.updateConsent).toHaveBeenCalledWith(expect.objectContaining({ fullHistoryJournal: false }));
+    });
+
+    it('playback that could not be read is not offered or changed, and he is told where to see it', async () => {
+        await openAsked();
+        expect(sw('voicePlayback')).toBeDisabled();
+        expect(screen.getByTestId('notice-change-playback-unknown')).toBeInTheDocument();
+        tick();
+        cont();
+        expect(screen.queryByTestId('permissions-turn-on')).toBeNull();
+        await closed();
+        expect(client.updateConsent).not.toHaveBeenCalled();
+    });
+
+    it('a choice that was read carries no "could not be read" note', async () => {
+        await openKnown();
+        expect(screen.queryByTestId('notice-change-improvement-unknown')).toBeNull();
+        expect(screen.queryByTestId('notice-change-playback-unknown')).toBeNull();
+    });
+
+    it('playback that did not reach the server is said so and shown as the server holds it', async () => {
+        client.updateConsent.mockRejectedValue(new Error('offline'));
+        await openKnown();
+        fireEvent.click(sw('voicePlayback'));
+        tick();
+        cont();
+        fireEvent.click(screen.getByTestId('permissions-turn-on-skip'));
+        expect(await screen.findByTestId('notice-change-not-saved-voicePlayback')).toBeInTheDocument();
+        expect(sw('voicePlayback')).not.toBeChecked();
+        fireEvent.click(screen.getByTestId('notice-change-ok'));
+        expect(screen.queryByTestId('notice-change-sheet')).toBeNull();
     });
 });

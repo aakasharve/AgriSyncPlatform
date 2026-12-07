@@ -14,6 +14,7 @@
 // is not asked again, nothing without words is sent, and the draft waits until every kept answer is written down. He may still answer it another way
 // ("बदला"), which sets the clip aside.
 // Turning the reminder switch on asks the phone's permission there and then (R1); confirm with it on asks too.
+// If he switched reminders off on this phone, the card starts off: nothing turns them on but his own tap.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import type { FisDraftRow, FisPendingAiRow } from '../../../infrastructure/storage/experimentRows';
@@ -30,6 +31,7 @@ import { FIS_WAITING_WORK_EVENT } from '../data/fisPendingWorker';
 import { dayIndex } from '../model/experimentModel';
 import { answersAfter, nextOpenQuestion, withHeardAnswers } from '../model/keptVoice';
 import { addPlanItem as withPlanItem, removePlanItem as withoutPlanItem } from '../model/planEdit';
+import { reminderWish } from '../../../infrastructure/storage/ReminderWishStore';
 import { bankQuestions, localiseBankQuestions } from '../model/questionBank';
 import type { MatchChoice } from './MatchCard';
 
@@ -108,7 +110,8 @@ function freshRow(place: CreationPlace): CreationRow {
         experimentId: mintFisId(), farmId: place.farmId, plotId: place.plotId, cropCycleId: place.cropCycleId, ideaText: '', ideaMode: 'typed',
         startKind: 'now', matchDecision: null, questions: [], questionSource: null, answers: [], draft: null, draftStamp: null, experimentType: null,
         versionId: '', confirmedAtUtc: null, updatedAt: nowIso(),
-        fisDeck: 1, stage: 'idea', created: false, match: null, matchChoices: [], info: null, editKey: null, remindersOn: true,
+        fisDeck: 1, stage: 'idea', created: false, match: null, matchChoices: [], info: null, editKey: null,
+        remindersOn: reminderWish() !== false, // off on this phone stays off until he turns it on
     };
 }
 
@@ -336,7 +339,8 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
                     && (place.resumeId ? r.experimentId === place.resumeId : r.plotId === place.plotId))
                 .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
             if (!mine) { const r = freshRow(place); rowRef.current = r; setRow(r); setGoTo('idea'); return; }
-            let r: CreationRow = mine;
+            // A card saved before he switched reminders off on this phone must not turn them back on at confirm.
+            let r: CreationRow = { ...mine, remindersOn: mine.remindersOn && reminderWish() !== false };
             if (r.stage === 'pending' && r.draft) r = { ...r, stage: 'review' };
             if (r.questionSource === 'bank') r = { ...r, questions: localiseBankQuestions(r.questions, r.experimentType, depsRef.current.language) };
             if (r.keptVoice?.length) r = withHeardAnswers(r, await db.fisPendingAi.where('experimentId').equals(r.experimentId).toArray());

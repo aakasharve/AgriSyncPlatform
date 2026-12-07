@@ -352,8 +352,8 @@ describe('LoginPage — AC16: while the acceptance is being written', () => {
         await typePhoneAndSend();
         await acceptPermissionsPage();
         await waitFor(() => expect(acceptCalls()).toHaveLength(1));
-        expect(screen.getByTestId('permissions-page-go')).toBeDisabled();
-        fireEvent.click(screen.getByTestId('permissions-page-go'));
+        expect(screen.getByTestId('permissions-turn-on-skip')).toBeDisabled();
+        fireEvent.click(screen.getByTestId('permissions-turn-on-skip'));
         await release();
         await waitFor(() => expect(h.startOtp).toHaveBeenCalledTimes(1));
         await settle();

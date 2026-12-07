@@ -12,7 +12,7 @@
 
 # Terms of Use — Shram Safal
 
-**Version `terms-2026-11-06.1` · in force from 6 November 2026**
+**Version `terms-2026-12-07.1` · in force from 7 December 2026**
 
 > **This is a founder-authored draft. It has not been reviewed by a lawyer.**
 > It is published so that nobody is asked to accept a document that does not exist. It
@@ -29,10 +29,10 @@ Market, Pandharpur, Dist. Solapur, Maharashtra – 413304, India.
 
 Contact: arvesystems@gmail.com
 
-By ticking the box on the screen where you enter your phone number — the box that says
-you have read and agree to the data notice and these Terms — you accept these Terms. That
-same tick separately records your consent to the use of your data described in the
-[Privacy Notice](/legal/privacy_en.md). The two are stored as two separate records, and
+You accept these Terms by tapping "I have read this, continue" on the Permissions and
+privacy page — or, if we ask again after a change, by ticking the box and tapping "Continue"
+— and then finishing the step after it, if one is shown. Your consent to the use of data described in the
+[Privacy Notice](/legal/privacy_en.md) is recorded separately at the same time. The two are stored as two separate records, and
 you can withdraw the consent without ceasing to be bound by these Terms.
 
 ---
@@ -41,7 +41,7 @@ you can withdraw the consent without ceasing to be bound by these Terms.
 
 **Shram Safal is not for anyone under the age of 18.**
 
-You confirmed your age in that same tick — the app does not send your phone number
+You confirmed your age at the same time; the app does not send your phone number
 without it, and the server refuses an acceptance that does not carry it.
 
 **One honest limitation:** we do not yet *store* that confirmation alongside your consent

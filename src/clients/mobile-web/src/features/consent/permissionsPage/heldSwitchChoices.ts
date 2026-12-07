@@ -1,14 +1,15 @@
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane JOIN, V6c-A)
 //
-// AFTER SIGN-IN: write the permissions page's two switches as he left them - but never over a choice he made before.
+// AFTER SIGN-IN: write the permissions page's two switches as he left them.
 //
 // The page opens before the OTP, so it cannot know whose number this is (start-otp deliberately does not say whether an
-// account exists). A NEW account has made no choice: the page's switches are his first and only choice, ON unless he
-// turned one off. An EXISTING account may already have chosen, in the app's "गोपनीयता व संमती" or on the one-time notice
-// sheet; this page must not turn such a choice over (the page says so: `earlierChoiceStays`). So each switch is written
-// only where the server holds NO earlier choice for it:
-//   - improvement: `chosenAtUtc` is null (the server's own "never chose");
-//   - playback: the consent row was never touched (OFF, no accepted / revoked time, no wording version).
+// account exists). Its switches open OFF (founder, 7 Dec 2026), so:
+//   - an ON is his own tap on that page or on the step after it: it is written, over an earlier OFF too;
+//   - an OFF is how the page opened: it is recorded only where he never chose, and it never takes away an earlier ON
+//     (the page says so: `earlierChoiceStays`);
+//   - a choice made in the app drops what was held (`discardHeldSwitchChoices`); one made on another phone after the
+//     first try here moves a server stamp. Either way it is newer, and stays;
+//   - choices held by a build whose switches were ON by themselves are not his choices: nothing is written from them.
 //
 // A BACKGROUND RECONCILIATION, like the consent link (`consentGateLinkReconciler.ts` - read its header): never rejects,
 // nothing awaits it, it renders nothing. Offline or a failed write leaves the choices held; the next app start (or the
@@ -17,6 +18,7 @@
 import {
     claimHeldSwitchChoices,
     clearHeldSwitchChoices,
+    noteSeenServerState,
     readHeldSwitchChoices,
 } from '../../../infrastructure/storage/HeldSwitchChoicesStore';
 import type {
@@ -37,12 +39,9 @@ export interface SwitchApi {
 
 export type HeldSwitchOutcome = 'nothing-pending' | 'no-account' | 'offline' | 'other-account' | 'applied' | 'deferred';
 
-/** The playback switch was never touched on the server: no choice of his to keep. */
-export const playbackNeverChosen = (c: ConsentStateDto): boolean =>
-    c.fullHistoryJournal === false
-    && !c.fullHistoryJournalWordingVersion
-    && (c.acceptedAtUtc ?? null) === null
-    && (c.revokedAtUtc ?? null) === null;
+/** What the server holds, as a stamp: it changes when a choice is made. */
+const improvementStamp = (d: ImprovementPermissionDto): string => d.chosenAtUtc ?? '';
+const playbackStamp = (c: ConsentStateDto): string => `${c.grantedAtUtc ?? ''}|${c.withdrawnAtUtc ?? ''}`;
 
 let inFlight: Promise<HeldSwitchOutcome> | null = null;
 
@@ -71,9 +70,25 @@ async function run(userId: string | null | undefined, api: SwitchApi, onPlayback
     if (held.claimedByUserId && held.claimedByUserId !== userId) return 'other-account';
     const claimed = (await claimHeldSwitchChoices(userId)) ?? held;
 
+    if (claimed.startedOff !== true) {
+        await clearHeldSwitchChoices(claimed.preRegistrationSessionId);
+        return 'applied';
+    }
+
     try {
         const improvement = await api.getImprovementPermission();
-        if (improvement.chosenAtUtc === null) {
+        const consent = await api.getConsent();
+        const now = { improvement: improvementStamp(improvement), playback: playbackStamp(consent) };
+        const seen = claimed.seen ?? now;
+        if (!claimed.seen) await noteSeenServerState(claimed.preRegistrationSessionId, now);
+
+        // He may be choosing in the app while this runs: then nothing more is written.
+        const stillHeld = async () =>
+            (await readHeldSwitchChoices())?.preRegistrationSessionId === claimed.preRegistrationSessionId;
+
+        const improvementOn = improvement.allowed && improvement.wordingVersion === IMPROVEMENT_WORDING_VERSION;
+        const writeImprovement = claimed.improvement ? !improvementOn : improvement.chosenAtUtc === null;
+        if (writeImprovement && now.improvement === seen.improvement && await stillHeld()) {
             await api.setImprovementPermission({
                 allowed: claimed.improvement,
                 wordingVersion: IMPROVEMENT_WORDING_VERSION,
@@ -81,8 +96,7 @@ async function run(userId: string | null | undefined, api: SwitchApi, onPlayback
             });
         }
 
-        const consent = await api.getConsent();
-        if (claimed.voicePlayback && playbackNeverChosen(consent)) {
+        if (claimed.voicePlayback && !consent.fullHistoryJournal && now.playback === seen.playback && await stillHeld()) {
             await api.updateConsent({
                 fullHistoryJournal: true,
                 languageShown: claimed.language === 'en' ? 'en-IN' : 'mr-IN',

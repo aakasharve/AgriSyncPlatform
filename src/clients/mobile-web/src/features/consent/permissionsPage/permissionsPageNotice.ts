@@ -45,12 +45,15 @@ export function canonicalPermissionsPageText(language: NoticeLanguage): string {
         w.willNotDo.join(' '),
         `${w.rightsWhere} ${w.rights.join(' ')}`,
         `${w.withdrawal} ${w.boardComplaint}`,
-        `${w.switchesOn} ${w.earlierChoiceStays}`,
+        `${w.switchesOff} ${w.earlierChoiceStays}`,
     ];
-    for (const s of w.switches) lines.push(`switch:${s.id}:default-on`, s.title, s.body);
+    for (const s of w.switches) lines.push(`switch:${s.id}:default-off`, s.title, s.body);
     lines.push(w.notNow, w.entityLine, w.termsLink, w.privacyLink, w.acceptanceMeaning, w.statement, w.age, w.noLine);
     // The two buttons: grey until the end ("read to the end"), then the deliberate one; and "No".
     lines.push(w.readFirst, w.go, w.no);
+    // The step that offers the switches (its switch titles and bodies are the ones above).
+    const t = w.turnOn;
+    lines.push(t.back, t.title, t.note, t.records, t.all, t.notNow, t.keepPicked);
     lines.push(`purposes:${NOTICE_PURPOSE_CODES.join(',')}`, `categories:${NOTICE_DATA_CATEGORY_CODES.join(',')}`);
     return lines.join('\n');
 }

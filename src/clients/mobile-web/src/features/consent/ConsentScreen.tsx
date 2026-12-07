@@ -19,6 +19,9 @@
 // de-identified data" switch (crossFarmAggregation) is no longer drawn: D-36 says an ambiguous
 // old switch must not count as the improvement permission, and nothing reads it. Its stored
 // value is left exactly as it is, and "revoke all" still turns it off.
+//
+// Founder, 7 Dec 2026: the phone reminders switch sits under them (`reminders/ReminderSettingToggle`). It is a setting
+// of this phone, not a consent record, so Save and "revoke all" do not touch it.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { agriSyncClient } from '../../infrastructure/api/AgriSyncClient';
@@ -33,8 +36,10 @@ import ConsentAgreement from './ConsentAgreement';
 import ConsentToggle, { type ConsentToggleId } from './ConsentToggle';
 import RevokeAllButton from './RevokeAllButton';
 import { APP_VERSION } from '../../infrastructure/api/transport';
+import { discardHeldSwitchChoices } from '../../infrastructure/storage/HeldSwitchChoicesStore';
 import { PageBar } from '../../shared/components/ui/placeUi';
 import ImprovementPermissionToggle from './improvement/ImprovementPermissionToggle';
+import ReminderSettingToggle from './reminders/ReminderSettingToggle';
 import { publishPlaybackSwitch } from '../logs/components/voiceResult/playbackSwitch';
 import {
     IMPROVEMENT_WORDING_VERSION,
@@ -83,8 +88,8 @@ const ConsentScreen: React.FC<Props> = ({ onBack, forceLocale, embedded = false 
                     crossFarmAggregation: dto.crossFarmAggregation,
                     researchCorpusExport: dto.researchCorpusExport,
                     version: dto.version,
-                    acceptedAtUtc: dto.acceptedAtUtc,
-                    revokedAtUtc: dto.revokedAtUtc,
+                    acceptedAtUtc: dto.grantedAtUtc,
+                    revokedAtUtc: dto.withdrawnAtUtc,
                 });
                 stored.current = { ...stored.current, fullHistoryJournal: dto.fullHistoryJournal };
                 setLoaded(true);
@@ -124,6 +129,7 @@ const ConsentScreen: React.FC<Props> = ({ onBack, forceLocale, embedded = false 
             const forceImprovement = improvementOverride !== undefined;
             const nextImprovement = improvementOverride ?? improvement;
             setSaveStatus('saving');
+            void discardHeldSwitchChoices(); // his choice here is newer than any held from the sign-in page
             try {
                 // D-31: name the words only when the "keep my original voice" choice is being made.
                 const voiceChoiceMade = next.fullHistoryJournal !== stored.current.fullHistoryJournal;
@@ -159,8 +165,8 @@ const ConsentScreen: React.FC<Props> = ({ onBack, forceLocale, embedded = false 
                     crossFarmAggregation: result.crossFarmAggregation,
                     researchCorpusExport: result.researchCorpusExport,
                     version: result.version,
-                    acceptedAtUtc: result.acceptedAtUtc,
-                    revokedAtUtc: result.revokedAtUtc,
+                    acceptedAtUtc: result.grantedAtUtc,
+                    revokedAtUtc: result.withdrawnAtUtc,
                 });
                 setSaveStatus('success');
             } catch {
@@ -286,6 +292,8 @@ const ConsentScreen: React.FC<Props> = ({ onBack, forceLocale, embedded = false 
                     disabled={saveStatus === 'saving'}
                 />
             </div>
+
+            <ReminderSettingToggle language={locale === 'mr-IN' ? 'mr' : 'en'} />
         </div>
     );
 };

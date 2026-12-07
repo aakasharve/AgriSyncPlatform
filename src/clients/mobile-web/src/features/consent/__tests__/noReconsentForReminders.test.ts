@@ -38,7 +38,7 @@ import { useConsentBeforeOtp } from '../gate/useConsentBeforeOtp';
 import { ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT, PAGE_NOTICE_VERSION } from '../gate/consentNotice';
 import { hasCoreConsent, isStillCurrentNoticeVersion, markCoreConsentOnThisDevice } from '../separation/coreConsentGate';
 import { readHeldSwitchChoices } from '../../../infrastructure/storage/HeldSwitchChoicesStore';
-import { reminderWish } from '../../experiments/reminders/reminderPermission';
+import { reminderWish, setReminderWish } from '../../experiments/reminders/reminderPermission';
 import { resetDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { setActiveDatabaseName } from '../../../infrastructure/storage/activeDatabaseName';
 import { LEGACY_DATABASE_NAME, UNIDENTIFIED_DATABASE_NAME } from '../../../infrastructure/storage/userDatabaseName';
@@ -68,7 +68,7 @@ afterEach(async () => {
 // 7 Dec 2026: the reminder switch itself re-asked nobody; naming every company later did (material).
 describe('who is asked again', () => {
     it('a user who accepted the page before the companies were named is asked once; the current page is not asked', async () => {
-        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.2');
+        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.4');
         expect(isStillCurrentNoticeVersion('notice-2026-11-28.2')).toBe(false);
         expect(isStillCurrentNoticeVersion('notice-2026-11-30.1')).toBe(false);
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toContain(PAGE_NOTICE_VERSION);
@@ -81,6 +81,17 @@ describe('who is asked again', () => {
         expect(isStillCurrentNoticeVersion('notice-2026-11-06.1')).toBe(false);
     });
 });
+
+async function acceptOnPage(choices: { voicePlayback: boolean; improvement: boolean; reminders: boolean }): Promise<void> {
+    const { result } = renderHook(() => useConsentBeforeOtp('9876543210'));
+    let call: Promise<void> = Promise.resolve();
+    act(() => { call = result.current.recordIfNeeded(); });
+    await waitFor(() => expect(result.current.pageOpen).toBe(true));
+    await act(async () => {
+        result.current.accept(choices);
+        await call;
+    });
+}
 
 describe('the reminder choice stays on the phone', () => {
     it('reminders choice is not written into held server switches', async () => {
@@ -98,6 +109,20 @@ describe('the reminder choice stays on the phone', () => {
         expect(held).not.toHaveProperty('reminders');
         expect(reminderWish()).toBe(false);
         // No OS prompt from the consent step.
+        expect(h.ask).not.toHaveBeenCalled();
+    });
+
+    // 7 Dec: the page opens with the switch OFF, at every sign-in. An OFF he did not touch is not a "turn it off".
+    it('signing in again and leaving it off keeps the reminders he had on', async () => {
+        setReminderWish(true);
+        await acceptOnPage({ voicePlayback: false, improvement: false, reminders: false });
+        expect(reminderWish()).toBe(true);
+    });
+
+    it('turning it on counts, even after an earlier off', async () => {
+        setReminderWish(false);
+        await acceptOnPage({ voicePlayback: false, improvement: false, reminders: true });
+        expect(reminderWish()).toBe(true);
         expect(h.ask).not.toHaveBeenCalled();
     });
 });

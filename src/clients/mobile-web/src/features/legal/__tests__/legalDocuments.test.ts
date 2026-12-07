@@ -336,3 +336,31 @@ describe('the in-app place the documents send a farmer to (lane OPS-1, F49 / F99
         expect(CONSENT_NOTICE.mr.rights.where).toContain('गोपनीयता व संमती');
     });
 });
+
+describe('7 Dec: nobody is told he ticked a box he never saw', () => {
+    it('Privacy says "before signing in" and "before your phone number was sent"', () => {
+        expect(DOCS.privacyEn).toContain('the five things listed in the notice you agreed to before signing in.');
+        expect(DOCS.privacyEn).not.toContain('ticked the box');
+        expect(DOCS.privacyMr).toContain('साइन-इन करण्याआधी तुम्ही मान्य केलेल्या सूचनेतल्या');
+        expect(DOCS.privacyMr).not.toContain('खूण करताना तुम्ही');
+    });
+
+    it('Privacy says what may be kept after a withdrawal, not only what a law requires', () => {
+        const en = DOCS.privacyEn.replace(/\s+/g, ' ');
+        const mr = DOCS.privacyMr.replace(/\s+/g, ' ');
+        expect(en).toContain('Some information and voice recordings may still be kept; section 6 says what and for how long.');
+        expect(en).not.toContain('where the law requires it');
+        expect(mr).toContain('काही माहिती आणि आवाज त्यानंतरही आमच्याकडे राहू शकतात; काय आणि किती काळ ते §६ मध्ये दिलं आहे.');
+        expect(mr).not.toContain('कायद्याने आवश्यक तेवढी माहिती ठेवावी लागू शकते');
+    });
+
+    it('the Terms name the button he actually presses', () => {
+        expect(DOCS.termsEn).toContain('"I have read this, continue"');
+        expect(DOCS.termsEn.replace(/\s+/g, ' ')).toContain('by ticking the box and tapping "Continue"');
+        expect(DOCS.termsMr.replace(/\s+/g, ' ')).toContain('खूण करून “पुढे” दाबून');
+        expect(DOCS.termsEn).not.toContain('same tick');
+        expect(DOCS.termsMr).toContain('“मी वाचलं, पुढे चला” दाबून');
+        expect(DOCS.termsMr).not.toContain('त्याच खुणेत');
+        expect(DOCS.termsMr).not.toContain('त्याच एका खुणेने');
+    });
+});
