@@ -46,7 +46,7 @@ internal sealed class VsLog
 }
 
 /// <summary>One call a fake provider received: the mime type and the body read as UTF-8 text.</summary>
-internal sealed record VsCall(string Mime, string Text, int Index);
+internal sealed record VsCall(string Mime, string Text, int Index, string Prompt = "");
 
 /// <summary>A scripted <see cref="IRawBlobStore"/>: the PUT can wait, throw, or just succeed.</summary>
 internal sealed class VsBlobStore(Func<byte[], CancellationToken, Task>? onPut = null, VsLog? log = null) : IRawBlobStore
@@ -181,7 +181,7 @@ internal sealed class VsProvider(
     {
         using var copy = new MemoryStream();
         await audioStream.CopyToAsync(copy, ct);
-        var call = new VsCall(mimeType, Encoding.UTF8.GetString(copy.ToArray()), Interlocked.Increment(ref _count));
+        var call = new VsCall(mimeType, Encoding.UTF8.GetString(copy.ToArray()), Interlocked.Increment(ref _count), systemPrompt);
         Calls.Enqueue(call);
         return answer is null ? GoodAnswer() : await answer(call, ct);
     }
@@ -315,7 +315,8 @@ internal sealed record VsRig(
         VsLog? log = null,
         VsProvider? gemini = null,
         VoiceStructurerOptions? structurer = null,
-        VsProvider? openAi = null)
+        VsProvider? openAi = null,
+        IOpenAiNoticeGate? openAiNotice = null)
     {
         log ??= new VsLog();
         config ??= VsConfig.SarvamSarvam();
@@ -337,7 +338,8 @@ internal sealed record VsRig(
             blob,
             index,
             NullLogger<AiOrchestrator>.Instance,
-            structurer is null ? null : Options.Create(structurer));
+            structurer is null ? null : Options.Create(structurer),
+            openAiNotice: openAiNotice);
 
         return new VsRig(orchestrator, jobs, sarvam, gemini, blob, port, index, log);
     }

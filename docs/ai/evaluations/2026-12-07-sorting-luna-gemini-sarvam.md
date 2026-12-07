@@ -120,9 +120,9 @@ water names; the recording date still sent), against two runs of the usual set-u
 - No clear loss: the gap is inside the gap between two identical runs. One run, 108 notes, so a small loss cannot be ruled out.
 - The server decides which plot a row belongs to (`PlaceSaidClassifier`, from the place words and the farm list); the model
   only reports the words. This run did not include that later step.
-- **Not built.** The orchestrator hands one prompt to the sorter and its backup; words only needs its own prompt for OpenAI
-  on both the recording and the typed-words path. A "change this" note would still send the entry being changed. Learned
-  words, wage and machine defaults were not in this test.
+- **Built later on 7 Dec** (`AiOrchestrator.WordsOnlyPrompt`): OpenAI has its own prompt with no farm details, on both the
+  recording and the typed-words path. A "change this" note is not sent to OpenAI at all. Learned words, wage and machine
+  defaults were not in this test.
 
 ## Not measured
 

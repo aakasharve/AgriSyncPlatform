@@ -225,9 +225,17 @@ import { OFF_CONSEQUENCE_EN, OFF_CONSEQUENCE_MR, PROOF_KEPT_EN, PROOF_KEPT_MR } 
  * statement about who reads his data and where), so the accepted list holds the two new versions only: `notice-2026-11-06.1` and
  * the page's `notice-2026-11-27.1` are asked ONCE (the one-time sheet shows this line). No company is named. The Privacy Notice
  * already names the processors and the leg outside India (§4, §5), so `PRIVACY_POLICY_VERSION` and `TERMS_VERSION` do not move.
+ *
+ * `notice-2026-12-07.1` - the NAMED-COMPANIES pass (founder, 7 Dec 2026: OpenAI joins as the first reader of the words and of bill
+ * photos; "mention all providers"). The processors text now names every outside company, one per line, with what each gets and
+ * where it works; it replaces both the "an AI service" sentence and the list of categories. MATERIAL (a new company, and who
+ * reads his data), so the accepted list holds the two new versions only and everyone is asked ONCE. The server sends nothing to
+ * OpenAI for a person whose accepted notice does not name it (`CurrentConsentWording.NamesOpenAi`): add new versions THERE too.
+ * The Privacy Notice moved with it (§4, §5: OpenAI added; the claim that Google receives the recording removed, because no code
+ * path does that; the phone's own speech typing added), so `privacy-2026-12-07.1`. Terms unchanged.
  */
-export const NOTICE_VERSION = 'notice-2026-11-28.1';
-export const PRIVACY_POLICY_VERSION = 'privacy-2026-11-06.1';
+export const NOTICE_VERSION = 'notice-2026-12-07.1';
+export const PRIVACY_POLICY_VERSION = 'privacy-2026-12-07.1';
 export const TERMS_VERSION = 'terms-2026-11-06.1';
 
 /**
@@ -243,6 +251,7 @@ export const TERMS_VERSION = 'terms-2026-11-06.1';
  * evidence copy is always kept / the switch renamed) is material too, so it stands alone: `.11-02.2` is asked once.
  * `notice-2026-11-28.1` (the AI-service line) is material: both editions moved together, and `.11-06.1` and the page's
  * `.11-27.1` are asked once.
+ * `notice-2026-12-07.1` (every company named) is material: the two new editions stand alone, everything earlier is asked once.
  */
 /**
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane JOIN, V6c-A) - the notice as the ONE long permissions
@@ -264,9 +273,10 @@ export const TERMS_VERSION = 'terms-2026-11-06.1';
  * So `notice-2026-11-28.2` still counts and nobody is asked again; `NOTICE_VERSION` is unchanged and no `noticeChanges.ts`
  * line is added. LEGAL CHECK NEEDED before release (the third switch ON by default).
  */
-export const PAGE_NOTICE_VERSION = 'notice-2026-11-30.1';
+// `notice-2026-12-07.2` - the page's text with the named companies (see `notice-2026-12-07.1` above): same commit, same material change.
+export const PAGE_NOTICE_VERSION = 'notice-2026-12-07.2';
 
-export const ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT: readonly string[] = [NOTICE_VERSION, PAGE_NOTICE_VERSION, 'notice-2026-11-28.2'];
+export const ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT: readonly string[] = [NOTICE_VERSION, PAGE_NOTICE_VERSION];
 
 /**
  * The data fiduciary, as registered. One copy, shared by both languages, because a
@@ -325,8 +335,8 @@ export interface NoticeCopy {
     purposeCardsHeading: string;
     cards: PurposeCard[];
     willNotDo: { heading: string; items: string[] };
-    /** Processor CATEGORIES — the founder's own sentence. No processor is named, because
-     *  the list is not settled; naming one we have not confirmed would be a fabrication. */
+    /** Every outside company that handles his information, one per line (founder, 7 Dec 2026). Name a company here only
+     *  when the code really sends it something, and say what. */
     processors: string;
     /**
      * `boardComplaint` is the DPDP §5(1)(c) disclosure — his right to take a complaint
@@ -378,14 +388,39 @@ export interface NoticeCopy {
 }
 
 /**
- * What reads his words and his bill photos, and where (`notice-2026-11-28.1`). The Marathi is the CTO-approved sentence, word
- * for word (28 Nov; the founder may change it); the English is its PROPOSED twin. It leads the processors line in both editions
- * and is the one-time sheet's change line for this version (`reask/noticeChanges.ts`). "AI" appears here because this is the
- * legal notice, not a work screen; no company is named.
+ * Who handles his information (`notice-2026-12-07.1`), one company per line. It IS the processors text of both editions and the
+ * one-time sheet's change line (`reask/noticeChanges.ts`). Each line is a fact of the code: OpenAI gets the words and the date
+ * only (`AiOrchestrator.WordsOnlyPrompt`); our server sends no recording to Google or OpenAI (both providers refuse audio).
+ * "AI" and company names appear here because this is the legal notice, not a work screen. Names stay in Latin letters.
+ * The Marathi is PROPOSED until the founder has read it.
  */
-export const AI_SERVICE_MR = 'तुमचा आवाज आधी मजकूर होतो. मग तो मजकूर आणि बिलाचे फोटो एक AI सेवा वाचते व नोंद तयार करते. ही सेवा भारताबाहेर सर्व्हरवर काम करू शकते. आम्ही फक्त गरजेपुरती माहिती पाठवतो.';
-// PROPOSED (English) rendering of the CTO-approved Marathi sentence above.
-export const AI_SERVICE_EN = 'Your voice is first turned into text. Then an AI service reads that text and your bill photos and prepares the record. This service may run on servers outside India. We send only the information that is needed.';
+export const AI_SERVICE_MR = [
+    'तुमचा आवाज आधी मजकूर होतो. मग तो मजकूर आणि बिलाचे फोटो AI सेवा वाचतात व नोंद तयार करतात. कोणत्या कंपन्या तुमची माहिती हाताळतात:',
+    '• Sarvam AI (भारत): तुमचा आवाज ऐकून त्याचा मजकूर करते. इतर सेवांना जमले नाही तर मजकूर वाचून नोंदही तयार करते.',
+    '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते.',
+    '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते. नोंद दुरुस्त करताना आणि प्रयोग साथी वापरतानाही हीच वाचते.',
+    '• Gemini आणि Sarvam यांना मजकुरासोबत पिके, प्लॉट, मजुरीचे दर अशी तुमच्या शेताची माहितीही जाते.',
+    '• Amazon Web Services (मुंबई): तुमची माहिती आणि फाइल साठवते.',
+    '• MSG91: लॉगिनचा OTP पाठवते.',
+    '• Tomorrow.io (भारताबाहेर): शेताच्या जागेवरून हवामान देते.',
+    '• Google Maps आणि Google Fonts: नकाशा आणि अक्षरे दाखवण्यासाठी.',
+    '• काही ठिकाणी तुमच्या फोनमधील बोलून टाइप करण्याची सेवा वापरली जाते (बहुतेक फोनवर Google). तेव्हा तो आवाज त्या कंपनीकडे जाऊ शकतो.',
+    'आम्ही प्रत्येकाला त्याच्या कामापुरतीच माहिती पाठवतो. त्यांच्याकडे असलेल्या माहितीला त्यांच्या स्वतःच्या अटी लागू होतात.',
+].join('\n');
+// PROPOSED (English) twin of the Marathi above.
+export const AI_SERVICE_EN = [
+    'Your voice is first turned into text. Then AI services read that text and your bill photos and prepare the record. The companies that handle your information:',
+    '• Sarvam AI (India): listens to your voice and turns it into text. If the others cannot, it also reads the text and prepares the record.',
+    '• OpenAI (outside India): reads the text and bill photos first. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name.',
+    '• Google Gemini (outside India): reads the text and photos if OpenAI cannot. It also reads when you correct a record and when you use Prayog Sathi.',
+    '• Gemini and Sarvam also get farm details with the text, such as your crops, plots and wage rates.',
+    '• Amazon Web Services (Mumbai): stores your information and files.',
+    '• MSG91: sends your login OTP.',
+    '• Tomorrow.io (outside India): gives the weather for your field location.',
+    '• Google Maps and Google Fonts: to show the map and the lettering.',
+    "• In some places the app uses your phone's own speech typing (on most phones, Google's). Then that sound may go to its maker.",
+    'We send each of them only what its job needs. Their own terms apply to what they hold.',
+].join('\n');
 
 // ── मराठी ───────────────────────────────────────────────────────────────────────────
 const mr: NoticeCopy = {
@@ -446,8 +481,7 @@ const mr: NoticeCopy = {
             'तुमच्या माहितीवरून कर्ज, विमा किंवा बाजाराचे निर्णय घेणार नाही — त्यासाठी वेगळी स्पष्ट परवानगी मागू.',
         ],
     },
-    // notice-2026-11-28.1: the AI-service sentence first, then every category as before, word for word.
-    processors: AI_SERVICE_MR + ' OTP, सुरक्षित क्लाउड, आवाज समजणे, हवामान, फाइल, सूचना आणि तांत्रिक मदत — या कामांसाठी काही सेवा पुरवठादार मर्यादित माहिती हाताळू शकतात. आम्ही त्यांना त्या कामासाठी लागणारी माहितीच पाठवतो. त्यांच्याकडे असलेल्या माहितीला त्यांच्या स्वतःच्या अटी लागू होतात.',
+    processors: AI_SERVICE_MR,
     rights: {
         heading: 'तुमचे हक्क',
         // lane F99 fix pass 2 (N-7, D-71): the in-app place by its Marathi name; one erasing verb; the 30 days. PROPOSED.
@@ -538,8 +572,7 @@ const en: NoticeCopy = {
             'We will not make lending, insurance or market decisions from your data — that needs separate, specific consent.',
         ],
     },
-    // notice-2026-11-28.1: the AI-service sentence first, then every category as before, word for word.
-    processors: AI_SERVICE_EN + ' Service providers may handle limited information for OTP, secure cloud hosting, speech processing, weather, file storage, notifications and technical support. We send them only what that task needs. Their own terms apply to what they hold.',
+    processors: AI_SERVICE_EN,
     rights: {
         heading: 'Your rights',
         where: 'In Privacy and consent (गोपनीयता व संमती) in the app, or by writing to arvesystems@gmail.com:',

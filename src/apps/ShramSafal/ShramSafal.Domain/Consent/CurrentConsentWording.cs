@@ -35,7 +35,9 @@ public static class CurrentConsentWording
     /// now says his words and bill photos are read by an AI service that may run on servers outside India (the phone's
     /// <c>NOTICE_VERSION</c>; its permissions page edition is <c>notice-2026-11-28.2</c>). MATERIAL: the phone asks everyone once.
     /// Informational here, as before.</para>
-    public const string NoticeVersion = "notice-2026-11-28.1";
+    /// <para>7 Dec 2026: <c>notice-2026-12-07.1</c> - the notice names every company that handles his information, OpenAI
+    /// among them (permissions page edition <c>notice-2026-12-07.2</c>). MATERIAL: the phone asks everyone once.</para>
+    public const string NoticeVersion = "notice-2026-12-07.1";
 
     /// <summary>
     /// The words of the optional improvement switch, "माझ्या अनुभवातून श्रमसफल अधिक सक्षम
@@ -61,6 +63,17 @@ public static class CurrentConsentWording
     /// nobody has to re-confirm. The same pattern as the phone's ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT.
     /// </summary>
     public const string VoiceKeepVersionBeforeRename = "voice-keep-2026-10-30.1";
+
+    /// <summary>
+    /// 7 Dec 2026 - the notices that name OpenAI as a company that reads a person's words and bill photos (the phone's
+    /// <c>NOTICE_VERSION</c> and its permissions page edition). Only someone who accepted one of these is ever sent to
+    /// OpenAI. A later edition that keeps naming it is ADDED here; nothing older ever is.
+    /// </summary>
+    private static readonly string[] NoticesNamingOpenAi = ["notice-2026-12-07.1", "notice-2026-12-07.2"];
+
+    /// <summary>True when the accepted notice <paramref name="noticeVersion"/> names OpenAI.</summary>
+    public static bool NamesOpenAi(string? noticeVersion) =>
+        noticeVersion is not null && NoticesNamingOpenAi.Contains(noticeVersion, StringComparer.Ordinal);
 
     /// <summary>True when an ON recorded against <paramref name="wordingVersion"/> allows playback today (current or pre-rename words).</summary>
     public static bool VoiceKeepWordsAllowPlayback(string? wordingVersion) =>

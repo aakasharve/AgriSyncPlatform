@@ -1,6 +1,6 @@
 # AI model selection: decision record
 
-Last updated: 28 Nov 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
+Last updated: 7 Dec 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
 
 > **Rule: before any change of model for any AI step, re-run the side-by-side test on the golden set and update this file.**
 > A model name or a vendor claim is a perishable fact. A change is made on measured results on our own data, not on brand
@@ -8,17 +8,31 @@ Last updated: 28 Nov 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
 > has to beat that baseline.
 
 > **7 Dec 2026:** the examination now follows [MODEL-EVALUATION-RULE.md](MODEL-EVALUATION-RULE.md). Latest report:
-> [GPT-6 Luna vs Gemini and Sarvam](evaluations/2026-12-07-sorting-luna-gemini-sarvam.md). Luna is now
-> connected (section below); the shipped default has not changed.
+> [GPT-6 Luna vs Gemini and Sarvam](evaluations/2026-12-07-sorting-luna-gemini-sarvam.md).
 
-## Decision (founder, 28 Nov 2026, for the 3 Dec pilot)
+## Decision (founder, 7 Dec 2026, for the 8 Dec pilot)
 
-| Step | Who does it | Model | Setting (where) |
+| Step | First | If that fails, in order | Setting (where) |
 |---|---|---|---|
-| Hearing the voice (speech to text) | Sarvam | `saaras:v4`, codemix, `mr-IN` | `Sarvam:SttModel`, `Sarvam:SttMode`, `Sarvam:SttLanguage` (unchanged) |
-| **Sorting** the Marathi transcript into the structured log (work, labour, water, products with dose, tank, done vs planned) | **Google Gemini** | **`gemini-3.5-flash-lite`** | `Ai:Structurer:Provider` = `Gemini`, model in `Gemini:StructurerModelId` |
-| Backup sorting, once, only if Gemini fails | Sarvam | `sarvam-105b-conversations` | `Ai:Structurer:Fallback` = `Sarvam`, model in `Sarvam:ChatModel` |
-| Bills and sale slips (photos) | Gemini | `gemini-3.5-flash-lite` | `Gemini:OcrModelId` (unchanged) |
+| Hearing the voice (speech to text) | Sarvam `saaras:v4`, codemix, `mr-IN` | none | `Sarvam:SttModel`, `Sarvam:SttMode`, `Sarvam:SttLanguage` (unchanged) |
+| **Sorting** the words into the structured log | **OpenAI `gpt-6-luna`** | Gemini `gemini-3.5-flash-lite`, then Sarvam `sarvam-105b-conversations` | `Ai:Structurer:Provider` = `OpenAI`, `Fallback` = `Gemini,Sarvam`; models in `OpenAI:StructurerModelId`, `Gemini:StructurerModelId`, `Sarvam:ChatModel` |
+| Reading a bill or sale-slip photo | **OpenAI `gpt-6-luna`** | Gemini `gemini-3.5-flash-lite` | `Ai:Documents:Provider` = `OpenAI`, `Fallback` = `Gemini`; model in `Gemini:OcrModelId` |
+
+The founder wants OpenAI's bill reading proven during the pilot. प्रयोग साथी (experiments) still calls Gemini directly.
+
+**Rules that hold for OpenAI**
+
+- **Only after consent.** It is used only for a person whose latest accepted notice names it
+  (`CurrentConsentWording.NamesOpenAi`, `AI/OpenAiNoticeGate.cs`). Anyone else is served by the next company in the order;
+  nothing is refused.
+- **Words only when sorting.** It gets the words and the date, never the crop, plot, motor, water, wage or learned-word
+  lists (`AiOrchestrator.WordsOnlyPrompt`). A correction ("बदला") is never sent to it, because its prompt carries the saved
+  entry.
+- **Never a recording.** It reads text, and bill or slip photos.
+- **No key, no OpenAI.** The key is `OPENAI_API_KEY` on the server; without it the next company does the work.
+
+**To switch OpenAI off** (settings and a restart, no migration): `Ai__Structurer__Provider=Gemini`,
+`Ai__Structurer__Fallback=Sarvam`, `Ai__Documents__Provider=Gemini`, `Ai__Documents__Fallback=None`.
 
 **Gemini never receives audio.** The 23 Nov order ("no Gemini on voice") is reversed for the text-sorting step only.
 Gemini is handed the words Sarvam heard, as plain text, and nothing else. This is enforced three times: the orchestrator asks
@@ -26,41 +40,28 @@ providers a separate question for recordings (`CanHandle`, which Gemini answers 
 (`CanStructureTranscript`, true), the sorting call only ever carries `text/plain`, and `GeminiAiProvider.ParseVoiceAsync`
 refuses any input that is not `text/*` before reading it or contacting Google.
 
-The pilot decision keeps Sarvam for what it is best evidenced for (hearing Indian voices) and moves only the step where its
-4,096-token answer cap forces long talks into blind pieces.
+### How OpenAI is called
 
-## GPT-6 Luna: connected 7 Dec 2026, switched on by setting
+`Integrations/OpenAi/OpenAiAiProvider.cs`, Responses API, `store: false`. Sorting: the app's prompt as a `developer`
+message and the words as the `user` message, reasoning effort `none`, JSON mode (not strict: our rows are open), one call
+per talk, the same answer checks and one retry as the other sorters. One rule, "no work today is a record", is added to
+its copy of the prompt (switch `OpenAI:AddNoWorkRule`); the shared prompt is unchanged. The paid faster lane
+(`OpenAI__ServiceTier=priority`, twice the price per token) is off.
 
-The founder asked for Luna to be connected ("yes, connect Luna"). It is a third transcript sorter beside Gemini and Sarvam
-(`Integrations/OpenAi/OpenAiAiProvider.cs`, model `gpt-6-luna` in `OpenAI:StructurerModelId`).
+### What was measured, and what was not
 
-| To | Set on the server |
-|---|---|
-| Sort with Luna, Sarvam as backup | `OPENAI_API_KEY`, `Ai__Structurer__Provider=OpenAI` (backup stays `Sarvam`) |
-| Go back | `Ai__Structurer__Provider=Gemini` (or `Sarvam`), restart. No migration |
-| Use OpenAI's paid faster lane (off as shipped) | `OpenAI__ServiceTier=priority`. Twice the price per token |
+- On the 20 sentences Luna passed 56 / 60 with that rule (49 without), which **ties the 56 / 60 bar below and does not beat
+  it**. It is first on the founder's word.
+- Inside the app on 108 farm-style logs, with farm details, it matched Gemini on core right (71.3%) with fewer harmful
+  events (3 against 8), at about a third of the price, and was less consistent (80% against 95%). Words only: 73.1%, no
+  clear loss (one run).
+- **It is slower than Gemini**: median 1.9 s against 1.4 s on short notes and 11 s against 4 s on long talks.
+- Bill reading was tried on made-up pictures only (7 Dec), through the app's own routes: every line, number and date of a
+  bill and a sale slip was right, 3 to 6 seconds; one Marathi heading word was misread. **Not yet measured on real,
+  crumpled or handwritten bills**; that is what the pilot is for. The server writes `[document-read] ... read by OpenAI`
+  for each.
 
-**It is not the shipped default, and must not receive real farmers' words yet.** The app's privacy notice
-(`public/legal/privacy_en.md` and `privacy_mr.md`, section 4) is the complete list of outside companies and does not name
-OpenAI. Add it there (and the processing outside India in section 5 and the consent text) with the founder's approval
-first. The test `OpenAi_IsNotAShippedSorter_UntilThePrivacyNoticeNamesIt` holds this.
-
-How Luna is called: the app's sorting prompt as a `developer` message and the transcript as the `user` message (Responses
-API), reasoning effort `none`, JSON mode (not strict: our rows are open), `store: false`, one call per talk, the same answer
-checks and one retry as the other sorters. Text only: it refuses any recording or photo before sending a byte. One rule,
-"no work today is a record", is added to Luna's copy of the prompt (switch `OpenAI:AddNoWorkRule`); the shared prompt is
-unchanged. A refusal by OpenAI (spend limit, bad key, outage) hands the note to Sarvam.
-
-Against the bar below: on the 20 sentences Luna passed 56 / 60 with that rule (49 without), which **ties 56 / 60 and does
-not beat it**. Making Luna the default therefore needs the founder's word. Bill photos and प्रयोग साथी stay on Gemini.
-
-Inside the app on 108 farm-style logs it matched Gemini on core right (71.3%) with fewer harmful events (3 against 8), at
-about a third of the price, and was less consistent (80% against 95%). **It is slower than Gemini**: median 1.9 s against
-1.4 s on short notes and 11 s against 4 s on long talks (the faster lane brought long talks to about 6.7 s). Luna gets the
-words and the same farm details as the other sorters, and is never sent a recording. Details and limits:
-[the 7 Dec report](evaluations/2026-12-07-sorting-luna-gemini-sarvam.md).
-
-## Why Gemini 3.5 Flash-Lite for sorting
+## Why Gemini 3.5 Flash-Lite as the next sorter (28 Nov decision, then first in order)
 
 Sources: web research on 28 Nov 2026 of the official pages
 ([Gemini pricing](https://aistudio.google.com/docs/pricing), [Gemini deprecations](https://aistudio.google.com/docs/deprecations),
@@ -110,14 +111,15 @@ The full comparison note is in the private cofounder repo:
 
 ## How it is wired
 
-- **Choosing the sorter.** `Ai:Structurer:Provider` (`Gemini` or `Sarvam`) decides who sorts the transcript. When it is empty
+- **Choosing the sorter.** `Ai:Structurer:Provider` (`OpenAI`, `Gemini` or `Sarvam`) decides who sorts the transcript, and
+  `Fallback` is a comma-separated order. When it is empty
   the `ssf.ai_provider_configs.structurer_provider` column decides, as before (set to Sarvam by migration
   `20261124090000_SetVoiceProvidersToSarvam`). **No migration is needed for the pilot**: the setting wins over the column, so the
   database row stays `Sarvam / Sarvam` and a rollback is a settings change (`Ai__Structurer__Provider=Sarvam`,
   `Ai__Structurer__Fallback=None`) plus a restart. The admin-page model switch is a post-pilot item and does not override this
   setting.
-- **Backup.** If Gemini times out (60 s), answers 5xx, or still gives an unusable answer after its own one retry, the SAME
-  transcript is sorted once by `Ai:Structurer:Fallback` (Sarvam 105B), text only, so the farmer still gets a result. An unsure
+- **Backup.** If a sorter times out (60 s), answers 5xx, or still gives an unusable answer after its own one retry, the SAME
+  transcript is sorted by the next one in `Ai:Structurer:Fallback`, each tried once, text only, so the farmer still gets a result. An unsure
   (low-confidence) answer is kept and shown with its "not sure" marks, not re-sorted. A refused input is not re-sorted. The admin
   kill switch for fallbacks (`FallbackEnabled`) also switches the backup off. If both fail the note is stored and the phone is
   told to send it again later (HTTP 503). The attempt that answered is on the job (`FallbackSucceeded` when it was the backup).
@@ -184,7 +186,7 @@ schema and no answer check; the pilot settings above are what the baseline now s
 | Seconds per call, median / worst | 0.62 / 2.1 | 1.53 / 2.4 | **1.42 / 2.3** | 8.4 / 36.8 |
 | Rupees per call, median (cached tokens counted at full price) | 0.085 | 0.217 | **0.292** | 0.868 |
 
-**Decision from it.** 3.5 Flash-Lite stays the pilot's sorter: 93% against Sarvam's 73%, as fast as the live model, about a third
+**Decision from it (28 Nov; OpenAI was put in front of it on 7 Dec, above).** 3.5 Flash-Lite was chosen: 93% against Sarvam's 73%, as fast as the live model, about a third
 of the price of 3.8 Flash, which scored 98% but had an 8.4 s median, a 36.8 s worst call and one answer that ran out of room.
 
 **Rule for a change.** A candidate is run the same way (same sentences, 3 passes, byte-identical prompt, the pilot settings) and

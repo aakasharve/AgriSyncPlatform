@@ -93,7 +93,8 @@ public sealed class EvaluationInAppRunTests
                     new VsBlobStore(),
                     new RecordingShramSafalRepository(),
                     NullLogger<AiOrchestrator>.Instance,
-                    Microsoft.Extensions.Options.Options.Create(new VoiceStructurerOptions { Provider = "OpenAI", Fallback = "None" }));
+                    Microsoft.Extensions.Options.Options.Create(new VoiceStructurerOptions { Provider = "OpenAI", Fallback = "None" }),
+                    openAiNotice: Notice.Accepted); // our own made-up test notes
 
                 var watch = Stopwatch.StartNew();
                 // EVAL_NO_FARM=1 tells the model nothing about the farm (no crop, plot, motor or water names).

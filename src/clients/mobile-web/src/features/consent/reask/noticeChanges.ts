@@ -30,9 +30,9 @@ export const NOTICE_CHANGE_LINES: readonly NoticeChangeLine[] = [
         id: 'proof',
         text: (l) => (l === 'en' ? `${PROOF_KEPT_EN} ${OFF_CONSEQUENCE_EN}` : `${PROOF_KEPT_MR} ${OFF_CONSEQUENCE_MR}`),
     },
-    // The AI-service line (CTO-approved Marathi, 28 Nov): the notice's own sentence. It came into both editions at once, so a
-    // farmer who accepted the tick's 11-06.1 or the page's 11-27.1 is shown it (both sort before 11-28.1).
-    { since: 'notice-2026-11-28.1', id: 'ai', text: (l) => (l === 'en' ? AI_SERVICE_EN : AI_SERVICE_MR) },
+    // Who handles his information, every company named (founder, 7 Dec): the notice's own text. It replaced the 28 Nov
+    // "an AI service" sentence, so whoever accepted anything earlier is shown this one.
+    { since: 'notice-2026-12-07.1', id: 'ai', text: (l) => (l === 'en' ? AI_SERVICE_EN : AI_SERVICE_MR) },
 ];
 
 /**

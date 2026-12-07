@@ -213,18 +213,18 @@ describe('one language at a time, and the hash covers exactly what is drawn', ()
     });
 
     it.each([['mr', AI_SERVICE_MR], ['en', AI_SERVICE_EN]] as const)(
-        '28 Nov — [%s] the page says an AI service reads his words and bill photos and may run outside India, and hashes it under the new version',
+        '7 Dec — [%s] the page names every company that handles his information, and hashes it under the new version',
         (language, sentence) => {
             renderPage({ language });
-            expect(screen.getByTestId('permissions-page-text')).toHaveTextContent(sentence);
+            expect(screen.getByTestId('permissions-page-companies').textContent).toBe(sentence);
             const canonical = canonicalPermissionsPageText(language);
             expect(canonical).toContain(sentence);
             expect(canonical).toContain(`notice-version:${PAGE_NOTICE_VERSION}`);
-            expect(PAGE_NOTICE_VERSION).toBe('notice-2026-11-30.1');
-            expect(canonical).not.toContain('notice-2026-11-27.1');
-            // the other categories stay
-            expect(canonical).toContain(language === 'mr' ? 'OTP, सुरक्षित क्लाउड, आवाज समजणे, हवामान, फाइल' : 'OTP, secure cloud hosting, speech processing, weather, file storage');
-            expect(canonical).not.toMatch(/google|gemini|sarvam|गूगल|सर्वम/i);
+            expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.2');
+            expect(canonical).not.toContain('notice-2026-11-30.1');
+            for (const company of ['Sarvam AI', 'OpenAI', 'Google Gemini', 'MSG91', 'Tomorrow.io']) expect(canonical).toContain(company);
+            // one company per line on the screen, not one run-on paragraph
+            expect(screen.getByTestId('permissions-page-companies').className).toContain('whitespace-pre-line');
         });
 
     it('the Terms and the Privacy Policy open in place and come back to the page', async () => {

@@ -31,7 +31,11 @@ internal sealed class AiOrchestrator(
     // old behaviour: the database row decides and there is no text-only backup.
     IOptions<VoiceStructurerOptions>? structurerOptions = null,
     // spec: plr-d10 (register G31 / G67) — whether "text" may be WRITTEN (Provenance:WriteTypedTextSource). Absent or off: not.
-    IOptions<ProvenanceWriteOptions>? provenanceWrites = null) : IAiOrchestrator
+    IOptions<ProvenanceWriteOptions>? provenanceWrites = null,
+    // 7 Dec 2026 (founder: OpenAI in the pilot) — who reads a photo (Ai:Documents), and whether this person accepted a
+    // notice that names OpenAI. Absent: photos are read as before and nothing is ever sent to OpenAI.
+    IOptions<DocumentReaderOptions>? documentOptions = null,
+    IOpenAiNoticeGate? openAiNotice = null) : IAiOrchestrator
 {
     private const int MinProviderAttempts = 1;
     private const int MaxProviderAttempts = 5;
@@ -108,7 +112,10 @@ internal sealed class AiOrchestrator(
         string? requestPayloadHash,
         string clientAppVersion,
         bool fallbackProviderOnly,
-        CancellationToken ct)
+        CancellationToken ct,
+        // The sorting prompt with no farm details, for OpenAI. Null (a caller that only has a finished prompt) = OpenAI is
+        // not used.
+        string? wordsOnlyPrompt = null)
     {
         var key = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey.Trim();
         var existing = await aiJobRepository.GetByIdempotencyKeyAsync(key, ct);
@@ -218,18 +225,31 @@ internal sealed class AiOrchestrator(
         }
 
         // 28 Nov 2026 — a TRANSCRIPT (typed text; nothing to hear) is sorted by the configured sorter and its text-only
-        // backup, exactly like the second stage of the two-stage path. A RECORDING never goes through this choice: it
-        // resolves through CanHandle, which Gemini answers false, so audio cannot reach Gemini from here.
+        // backups, exactly like the second stage of the two-stage path. A RECORDING never goes through this choice: it
+        // resolves through CanHandle, which Gemini and OpenAI answer false for voice, so audio cannot reach them from here.
         var isTranscriptInput = mimeType.StartsWith("text/", StringComparison.OrdinalIgnoreCase);
-        var selection = ResolveStructurerSelection(config);
-        var primary = isTranscriptInput
-            ? ResolveTranscriptStructurer(selection.Provider)
-            : ResolveProvider(config.GetProviderForOperation(AiOperationType.VoiceToStructuredLog), AiOperationType.VoiceToStructuredLog);
-        var fallback = isTranscriptInput
-            ? ResolveTranscriptFallback(selection)
-            : ResolveFallbackProvider(primary?.ProviderType, AiOperationType.VoiceToStructuredLog);
+        List<(IAiProvider? Provider, string Prompt)> order = [];
+        if (isTranscriptInput)
+        {
+            var sorters = await SortingOrderAsync(userId, ResolveStructurerSelection(config), systemPrompt, wordsOnlyPrompt, ct);
+            order.AddRange(sorters.Select(sorter => ((IAiProvider?)sorter.Provider, sorter.Prompt)));
+        }
+        else
+        {
+            var voicePrimary = ResolveProvider(config.GetProviderForOperation(AiOperationType.VoiceToStructuredLog), AiOperationType.VoiceToStructuredLog);
+            order.Add((voicePrimary, systemPrompt));
+            if (ResolveFallbackProvider(voicePrimary?.ProviderType, AiOperationType.VoiceToStructuredLog) is { } voiceFallback)
+            {
+                order.Add((voiceFallback, systemPrompt));
+            }
+        }
 
-        if (fallbackProviderOnly && (!config.FallbackEnabled || fallback is null))
+        if (order.Count == 0)
+        {
+            order.Add((null, systemPrompt)); // fails below as "No AI provider is configured."
+        }
+
+        if (fallbackProviderOnly && (!config.FallbackEnabled || order.Count < 2))
         {
             job.MarkFailed();
             await aiJobRepository.SaveChangesAsync(ct);
@@ -241,87 +261,114 @@ internal sealed class AiOrchestrator(
                     PromptContentHash = promptContentHash
                 },
                 job.Id,
-                primary?.ProviderType ?? AiProviderType.Gemini,
+                order[0].Provider?.ProviderType ?? AiProviderType.Gemini,
                 false);
         }
 
-        if (!fallbackProviderOnly)
-        {
-            var primaryExecution = await ExecuteVoiceAttemptWithRetriesAsync(
-                job,
-                primary,
-                payload,
-                mimeType,
-                languageHint,
-                systemPrompt,
-                config,
-                requestPayloadHash,
-                requestWasWords: isTranscriptInput,
-                ct);
-
-            if (primaryExecution.IsSuccess)
-            {
-                // DATA_PRINCIPLE_SPINE sub-phase 01.4 — stamp the prompt content
-                // hash on the canonical result returned to handlers.
-                var resultWithHash = primaryExecution.Result with { PromptContentHash = promptContentHash };
-                job.UpdateProvenance(primaryExecution.Result.ModelUsed ?? "unknown");
-                job.MarkSucceeded(resultWithHash.NormalizedJson ?? "{}", primaryExecution.Attempt!);
-                await aiJobRepository.SaveChangesAsync(ct);
-                return (resultWithHash, job.Id, primaryExecution.ProviderUsed, false);
-            }
-
-            // PLR lane V-1 fix pass (B005): a long recording's failure is not handed to a fallback that cannot
-            // answer it either (AiErrorMarkers.NoFallback).
-            if (!config.FallbackEnabled ||
-                fallback is null ||
-                !failureClassifier.IsFallbackEligible(primaryExecution.FailureClass) ||
-                AiErrorMarkers.Has(primaryExecution.Result.Error, AiErrorMarkers.NoFallback))
-            {
-                job.MarkFailed();
-                await aiJobRepository.SaveChangesAsync(ct);
-                return (primaryExecution.Result with { PromptContentHash = promptContentHash }, job.Id, primaryExecution.ProviderUsed, false);
-            }
-
-            // Round 12 (the 1,549-log test: 1,700 of 2,267 calls fell to the backup with no warning) - when the SORTER
-            // falls back, ONE warning line with both providers and the reason, and a count for /ai/health.
-            if (isTranscriptInput)
-            {
-                var reason = SortingFallbackMonitor.Record(
-                    primaryExecution.ProviderUsed.ToString(), fallback.ProviderType.ToString(), primaryExecution.Result.Error);
-                logger.LogWarning(
-                    "[sorting-fallback] {Primary} -> {Backup} for job {JobId} (failureClass={FailureClass}): {Reason}",
-                    primaryExecution.ProviderUsed,
-                    fallback.ProviderType,
-                    job.Id,
-                    primaryExecution.FailureClass,
-                    reason);
-            }
-        }
-
-        var fallbackExecution = await ExecuteVoiceAttemptWithRetriesAsync(
+        var (execution, attemptsMade) = await TryInOrderAsync(
             job,
-            fallback,
+            order.Skip(fallbackProviderOnly ? 1 : 0).ToList(),
             payload,
             mimeType,
             languageHint,
-            systemPrompt,
             config,
             requestPayloadHash,
             requestWasWords: isTranscriptInput,
+            isSorting: isTranscriptInput,
             ct);
+        var fallbackUsed = fallbackProviderOnly || attemptsMade > 1;
 
-        if (fallbackExecution.IsSuccess)
+        if (execution.IsSuccess)
         {
-            var resultWithHash = fallbackExecution.Result with { PromptContentHash = promptContentHash };
-            job.UpdateProvenance(fallbackExecution.Result.ModelUsed ?? "unknown");
-            job.MarkFallbackSucceeded(resultWithHash.NormalizedJson ?? "{}", fallbackExecution.Attempt!);
+            // DATA_PRINCIPLE_SPINE sub-phase 01.4 — stamp the prompt content
+            // hash on the canonical result returned to handlers.
+            var resultWithHash = execution.Result with { PromptContentHash = promptContentHash };
+            job.UpdateProvenance(execution.Result.ModelUsed ?? "unknown");
+            if (fallbackUsed)
+            {
+                job.MarkFallbackSucceeded(resultWithHash.NormalizedJson ?? "{}", execution.Attempt!);
+            }
+            else
+            {
+                job.MarkSucceeded(resultWithHash.NormalizedJson ?? "{}", execution.Attempt!);
+            }
+
             await aiJobRepository.SaveChangesAsync(ct);
-            return (resultWithHash, job.Id, fallbackExecution.ProviderUsed, true);
+            return (resultWithHash, job.Id, execution.ProviderUsed, fallbackUsed);
         }
 
         job.MarkFailed();
         await aiJobRepository.SaveChangesAsync(ct);
-        return (fallbackExecution.Result with { PromptContentHash = promptContentHash }, job.Id, fallbackExecution.ProviderUsed, true);
+        return (execution.Result with { PromptContentHash = promptContentHash }, job.Id, execution.ProviderUsed, fallbackUsed);
+    }
+
+    /// <summary>
+    /// Asks each in turn until one answers. The next is asked only when fallbacks are on and the failure is one another
+    /// provider could do better with. <paramref name="order"/> must not be empty.
+    /// </summary>
+    private async Task<(VoiceAttemptExecution Execution, int AttemptsMade)> TryInOrderAsync(
+        AiJob job,
+        IReadOnlyList<(IAiProvider? Provider, string Prompt)> order,
+        byte[] payload,
+        string mimeType,
+        string languageHint,
+        AiProviderConfig config,
+        string? requestPayloadHash,
+        bool requestWasWords,
+        bool isSorting,
+        CancellationToken ct)
+    {
+        VoiceAttemptExecution? execution = null;
+        var made = 0;
+        foreach (var (provider, prompt) in order)
+        {
+            if (execution is not null)
+            {
+                // PLR lane V-1 fix pass (B005): a long recording's failure is not handed to a fallback that cannot
+                // answer it either (AiErrorMarkers.NoFallback).
+                if (!config.FallbackEnabled ||
+                    provider is null ||
+                    !failureClassifier.IsFallbackEligible(execution.FailureClass) ||
+                    AiErrorMarkers.Has(execution.Result.Error, AiErrorMarkers.NoFallback))
+                {
+                    break;
+                }
+
+                // Round 12 (the 1,549-log test: 1,700 of 2,267 calls fell to the backup with no warning) - when the
+                // SORTER falls back, ONE warning line with both providers and the reason, and a count for /ai/health.
+                if (isSorting)
+                {
+                    var reason = SortingFallbackMonitor.Record(
+                        execution.ProviderUsed.ToString(), provider.ProviderType.ToString(), execution.Result.Error);
+                    logger.LogWarning(
+                        "[sorting-fallback] {Primary} -> {Backup} for job {JobId} (failureClass={FailureClass}): {Reason}",
+                        execution.ProviderUsed,
+                        provider.ProviderType,
+                        job.Id,
+                        execution.FailureClass,
+                        reason);
+                }
+            }
+
+            execution = await ExecuteVoiceAttemptWithRetriesAsync(
+                job,
+                provider,
+                payload,
+                mimeType,
+                languageHint,
+                prompt,
+                config,
+                requestPayloadHash,
+                requestWasWords,
+                ct);
+            made++;
+            if (execution.IsSuccess)
+            {
+                break;
+            }
+        }
+
+        return (execution!, made);
     }
 
     // ── SARVAM_PRIMARY_VOICE_PIPELINE_2026-05-21 Task 2.4 ─────────────────
@@ -396,6 +443,7 @@ internal sealed class AiOrchestrator(
     {
         var promptContextWithCapture = promptContext with { CapturedAtUtc = capturedAtUtc };
         var systemPrompt = promptBuilder.BuildVoiceParsingPrompt(promptContextWithCapture);
+        var wordsOnlyPrompt = WordsOnlyPrompt(promptContextWithCapture);
 
         // Resolve provider tuple. If no ITranscriberProvider is registered for the requested transcriber, fall back
         // to the legacy single-call path so the AiJob still lands on the same idempotency row.
@@ -416,7 +464,7 @@ internal sealed class AiOrchestrator(
             mimeType.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
         {
             // No transcriber port is wired (or the input is already text) — delegate to the one-call path.
-            return await ParseVoiceWithFallbackAsync(
+            return await RunVoiceParseAsync(
                 userId,
                 farmId,
                 audioStream,
@@ -429,7 +477,9 @@ internal sealed class AiOrchestrator(
                 segmentMetadataJson,
                 requestPayloadHash,
                 clientAppVersion,
-                ct);
+                fallbackProviderOnly: false,
+                ct,
+                wordsOnlyPrompt);
         }
 
         clock.Path = VoiceStageTimings.TwoStagePath;
@@ -726,8 +776,8 @@ internal sealed class AiOrchestrator(
         // the eval-only ParseVoiceWithOverrideAsync flow on lines 359-428.
         // CanStructureTranscript, not CanHandle: Gemini may sort text but is never given a recording (it answers
         // CanHandle(voice) = false). Nothing but text/plain is handed to a sorter below.
-        var structurer = ResolveTranscriptStructurer(structurerType);
-        if (structurer is null)
+        var sorters = await SortingOrderAsync(userId, selection, systemPrompt, wordsOnlyPrompt, ct);
+        if (sorters.Count == 0)
         {
             logger.LogWarning(
                 "[parse-voice-two-stage] no structurer registered for type {Structurer}; falling back to legacy path for job {JobId}.",
@@ -764,51 +814,23 @@ internal sealed class AiOrchestrator(
 
         var transcriptBytes = Encoding.UTF8.GetBytes(transcribeResult.Transcript!);
         var structStartedAt = Stopwatch.GetTimestamp();
-        var structurerExecution = await ExecuteVoiceAttemptWithRetriesAsync(
+
+        // 28 Nov / 7 Dec 2026 — if a sorter times out, answers 5xx or still gives an unusable answer after its own retry,
+        // the SAME transcript goes to the next one in the order, text only, so the farmer still gets a result. A kept
+        // low-confidence answer is a success, not a failure. The admin switch for fallbacks (FallbackEnabled) switches
+        // this off too.
+        var (structurerExecution, sortersTried) = await TryInOrderAsync(
             job,
-            structurer,
+            sorters.Select(sorter => ((IAiProvider?)sorter.Provider, sorter.Prompt)).ToList(),
             transcriptBytes,
             mimeType: "text/plain",
             languageHint,
-            systemPrompt,
             config,
             requestPayloadHash,
             requestWasWords: false, // the words came out of this request's own recording
+            isSorting: true,
             ct);
-
-        // 28 Nov 2026 — if the first sorter timed out, answered 5xx or still gave an unusable answer after its own retry,
-        // the SAME transcript is sorted ONCE by the backup (Sarvam in the pilot), text only, so the farmer still gets a
-        // result. A kept low-confidence answer is a success, not a failure, and never reaches here. The admin kill switch
-        // for fallbacks (FallbackEnabled) switches this off too.
-        var structurerFallbackUsed = false;
-        if (!structurerExecution.IsSuccess &&
-            config.FallbackEnabled &&
-            failureClassifier.IsFallbackEligible(structurerExecution.FailureClass) &&
-            ResolveTranscriptFallback(selection) is { } backupSorter)
-        {
-            // Round 12 - ONE warning line for every fallback, with both providers and the reason, and a count for /ai/health.
-            var reason = SortingFallbackMonitor.Record(
-                structurerExecution.ProviderUsed.ToString(), backupSorter.ProviderType.ToString(), structurerExecution.Result.Error);
-            logger.LogWarning(
-                "[sorting-fallback] {Primary} -> {Backup} for job {JobId} (failureClass={FailureClass}): {Reason}",
-                structurerExecution.ProviderUsed,
-                backupSorter.ProviderType,
-                job.Id,
-                structurerExecution.FailureClass,
-                reason);
-            structurerExecution = await ExecuteVoiceAttemptWithRetriesAsync(
-                job,
-                backupSorter,
-                transcriptBytes,
-                mimeType: "text/plain",
-                languageHint,
-                systemPrompt,
-                config,
-                requestPayloadHash,
-                requestWasWords: false,
-                ct);
-            structurerFallbackUsed = true;
-        }
+        var structurerFallbackUsed = sortersTried > 1;
 
         clock.Struct = Stopwatch.GetElapsedTime(structStartedAt);
         clock.StructProvider = structurerExecution.ProviderUsed.ToString();
@@ -1428,65 +1450,69 @@ internal sealed class AiOrchestrator(
                 false);
         }
 
-        var primary = ResolveProvider(config.GetProviderForOperation(operation), operation);
-        var fallback = ResolveFallbackProvider(primary?.ProviderType, operation);
+        var readers = await PhotoReadersAsync(userId, config, operation, mimeType, ct);
 
-        var primaryExecution = await ExecuteReceiptAttemptWithRetriesAsync(
-            operation,
-            job,
-            primary,
-            payload,
-            mimeType,
-            systemPrompt,
-            config,
-            requestPayloadHash: null,
-            providerCall,
-            ct);
-
-        if (primaryExecution.IsSuccess)
+        ReceiptAttemptExecution? execution = null;
+        var made = 0;
+        foreach (var reader in readers)
         {
-            // F3 parity for receipt/patti: stamp the real provider model
-            // before MarkSucceeded so Provenance.ModelVersion stops being
-            // "unknown" on the AiJob row. Codex 2026-05-15 MAJOR-2 follow-up.
-            job.UpdateProvenance(primaryExecution.Result.ModelUsed ?? "unknown");
-            job.MarkSucceeded(primaryExecution.Result.NormalizedJson ?? "{}", primaryExecution.Attempt!);
-            await aiJobRepository.SaveChangesAsync(ct);
-            return (primaryExecution.Result, job.Id, primaryExecution.ProviderUsed, false);
+            if (execution is not null &&
+                (!config.FallbackEnabled || !failureClassifier.IsFallbackEligible(execution.FailureClass)))
+            {
+                break;
+            }
+
+            execution = await ExecuteReceiptAttemptWithRetriesAsync(
+                operation,
+                job,
+                reader,
+                payload,
+                mimeType,
+                systemPrompt,
+                config,
+                requestPayloadHash: null,
+                providerCall,
+                ct);
+            made++;
+            if (execution.IsSuccess)
+            {
+                break;
+            }
         }
 
-        if (!config.FallbackEnabled ||
-            fallback is null ||
-            !failureClassifier.IsFallbackEligible(primaryExecution.FailureClass))
+        var result = execution!; // PhotoReadersAsync never returns an empty list
+        var fallbackUsed = made > 1;
+        // Says WHO read the photo, so a test (or a support question) does not have to guess.
+        logger.LogInformation(
+            "[document-read] {Operation} job {JobId} read by {Provider} ({Model}): success={Success} fallbackReader={FallbackReader}.",
+            operation,
+            job.Id,
+            result.ProviderUsed,
+            result.Result.ModelUsed ?? "unknown",
+            result.IsSuccess,
+            fallbackUsed);
+
+        if (!result.IsSuccess)
         {
             job.MarkFailed();
             await aiJobRepository.SaveChangesAsync(ct);
-            return (primaryExecution.Result, job.Id, primaryExecution.ProviderUsed, false);
+            return (result.Result, job.Id, result.ProviderUsed, fallbackUsed);
         }
 
-        var fallbackExecution = await ExecuteReceiptAttemptWithRetriesAsync(
-            operation,
-            job,
-            fallback,
-            payload,
-            mimeType,
-            systemPrompt,
-            config,
-            requestPayloadHash: null,
-            providerCall,
-            ct);
-
-        if (fallbackExecution.IsSuccess)
+        // F3 parity for receipt/patti: stamp the real provider model before MarkSucceeded so Provenance.ModelVersion
+        // stops being "unknown" on the AiJob row. Codex 2026-05-15 MAJOR-2 follow-up.
+        job.UpdateProvenance(result.Result.ModelUsed ?? "unknown");
+        if (fallbackUsed)
         {
-            // F3 parity (fallback path): see primary-path comment above.
-            job.UpdateProvenance(fallbackExecution.Result.ModelUsed ?? "unknown");
-            job.MarkFallbackSucceeded(fallbackExecution.Result.NormalizedJson ?? "{}", fallbackExecution.Attempt!);
-            await aiJobRepository.SaveChangesAsync(ct);
-            return (fallbackExecution.Result, job.Id, fallbackExecution.ProviderUsed, true);
+            job.MarkFallbackSucceeded(result.Result.NormalizedJson ?? "{}", result.Attempt!);
+        }
+        else
+        {
+            job.MarkSucceeded(result.Result.NormalizedJson ?? "{}", result.Attempt!);
         }
 
-        job.MarkFailed();
         await aiJobRepository.SaveChangesAsync(ct);
-        return (fallbackExecution.Result, job.Id, fallbackExecution.ProviderUsed, true);
+        return (result.Result, job.Id, result.ProviderUsed, fallbackUsed);
     }
 
     private async Task<VoiceAttemptExecution> ExecuteVoiceAttemptWithRetriesAsync(
@@ -1883,67 +1909,147 @@ internal sealed class AiOrchestrator(
         }
     }
 
+    // OpenAI is never picked by these two: it is used only through a configured order, after the consent check
+    // (SortingOrderAsync, PhotoReadersAsync).
     private IAiProvider? ResolveProvider(AiProviderType preferredType, AiOperationType operation)
     {
-        if (_providers.TryGetValue(preferredType, out var preferred) && preferred.CanHandle(operation))
+        if (preferredType != AiProviderType.OpenAI &&
+            _providers.TryGetValue(preferredType, out var preferred) && preferred.CanHandle(operation))
         {
             return preferred;
         }
 
-        return _providers.Values.FirstOrDefault(provider => provider.CanHandle(operation));
+        return _providers.Values.FirstOrDefault(provider =>
+            provider.ProviderType != AiProviderType.OpenAI && provider.CanHandle(operation));
     }
 
     private IAiProvider? ResolveVoiceStructurerProvider(AiProviderConfig config)
     {
-        // The streaming parse and the eval parse take TEXT, so they follow the sorting choice (Ai:Structurer:Provider,
-        // else the database row), the same one the second stage of the two-stage path uses. A provider that cannot
-        // stream answers the streaming call with a plain "not supported" error event.
-        return ResolveTranscriptStructurer(ResolveStructurerSelection(config).Provider);
+        // The streaming parse and the eval parse take TEXT, so they follow the sorting choice (Ai:Structurer, else the
+        // database row). OpenAI is left out: these paths have only the full prompt, with the farm's details in it. A
+        // provider that cannot stream answers the streaming call with a plain "not supported" error event.
+        var order = ResolveStructurerSelection(config).Order;
+        return order
+                   .Where(type => type != AiProviderType.OpenAI)
+                   .Select(type => _providers.GetValueOrDefault(type))
+                   .FirstOrDefault(provider => provider?.CanStructureTranscript(AiOperationType.VoiceToStructuredLog) == true)
+               ?? AnySorterButOpenAi();
     }
 
+    private IAiProvider? AnySorterButOpenAi() => _providers.Values.FirstOrDefault(provider =>
+        provider.ProviderType != AiProviderType.OpenAI &&
+        provider.CanStructureTranscript(AiOperationType.VoiceToStructuredLog));
+
     /// <summary>
-    /// 28 Nov 2026 — who sorts the transcript, and who sorts it once if that one fails. <c>Ai:Structurer</c> wins over the
-    /// database row; an unreadable database value reads as Gemini, as it always did. The backup is null when none is
-    /// configured or it would be the same provider.
+    /// 28 Nov / 7 Dec 2026 — who sorts the transcript, then who sorts it if that one fails. <c>Ai:Structurer</c> wins over
+    /// the database row; an unreadable database value reads as Gemini, as it always did.
     /// </summary>
     private StructurerSelection ResolveStructurerSelection(AiProviderConfig config)
     {
         var options = structurerOptions?.Value ?? new VoiceStructurerOptions();
         var provider = options.ResolveProvider(config.StructurerProvider, AiProviderType.Gemini);
-        return new StructurerSelection(provider, options.ResolveFallback(provider));
+        return new StructurerSelection(provider, options.ResolveFallbacks(provider));
     }
 
-    private sealed record StructurerSelection(AiProviderType Provider, AiProviderType? Fallback);
+    private sealed record StructurerSelection(AiProviderType Provider, IReadOnlyList<AiProviderType> Fallbacks)
+    {
+        public IEnumerable<AiProviderType> Order => Fallbacks.Prepend(Provider);
+    }
 
     /// <summary>
-    /// A provider that may sort a transcript. The preferred one when it can; else any that can (so a sorter named in the
-    /// settings but not registered still ends on a working one). Asked through <c>CanStructureTranscript</c>, never
-    /// <c>CanHandle</c>, so the answer says nothing about who may receive a recording.
+    /// The sorting prompt with the words' date and our instructions and nothing about the farm: no crop, plot, motor,
+    /// water source, wage or learned word. Null for a correction ("बदला"), whose prompt must carry the saved entry.
     /// </summary>
-    private IAiProvider? ResolveTranscriptStructurer(AiProviderType preferredType)
+    private string? WordsOnlyPrompt(VoiceParseContext context) =>
+        context.CorrectionOf is not null
+            ? null
+            : promptBuilder.BuildVoiceParsingPrompt(
+                new VoiceParseContext([], new FarmerProfileInfo([], [], [], null), new FarmContextInfo([]), context.FocusCategory, null)
+                {
+                    CapturedAtUtc = context.CapturedAtUtc,
+                }.WithoutNulls());
+
+    private async Task<bool> AllowsOpenAiAsync(Guid userId, CancellationToken ct) =>
+        openAiNotice is not null && await openAiNotice.AllowsOpenAiAsync(userId, ct);
+
+    /// <summary>
+    /// Who sorts THIS person's words, in order, and what each is told. Asked through <c>CanStructureTranscript</c>, never
+    /// <c>CanHandle</c>, so the answer says nothing about who may receive a recording. OpenAI is in the order only when the
+    /// settings name it, there is a prompt for it with no farm details, and the person accepted a notice that names it.
+    /// A sorter named in the settings but not available still ends on a working one.
+    /// </summary>
+    private async Task<List<(IAiProvider Provider, string Prompt)>> SortingOrderAsync(
+        Guid userId, StructurerSelection selection, string systemPrompt, string? wordsOnlyPrompt, CancellationToken ct)
     {
-        if (_providers.TryGetValue(preferredType, out var preferred) &&
-            preferred.CanStructureTranscript(AiOperationType.VoiceToStructuredLog))
+        var order = new List<(IAiProvider Provider, string Prompt)>();
+        foreach (var type in selection.Order)
         {
-            return preferred;
+            if (!_providers.TryGetValue(type, out var provider) ||
+                !provider.CanStructureTranscript(AiOperationType.VoiceToStructuredLog))
+            {
+                continue;
+            }
+
+            if (type != AiProviderType.OpenAI)
+            {
+                order.Add((provider, systemPrompt));
+            }
+            else if (wordsOnlyPrompt is not null && await AllowsOpenAiAsync(userId, ct))
+            {
+                order.Add((provider, wordsOnlyPrompt));
+            }
         }
 
-        return _providers.Values.FirstOrDefault(provider => provider.CanStructureTranscript(AiOperationType.VoiceToStructuredLog));
+        if (order.Count == 0 && AnySorterButOpenAi() is { } any)
+        {
+            order.Add((any, systemPrompt));
+        }
+
+        return order;
     }
 
-    /// <summary>The configured text-only backup sorter, or null (none configured, not registered, or it cannot sort text).</summary>
-    private IAiProvider? ResolveTranscriptFallback(StructurerSelection selection)
+    /// <summary>
+    /// Who reads THIS person's bill or sale-slip photo, in order. With <c>Ai:Documents</c> naming nobody it is the database
+    /// row and then any other, as before (never OpenAI). Never empty: a null reader fails as "no provider".
+    /// </summary>
+    private async Task<List<IAiProvider?>> PhotoReadersAsync(
+        Guid userId, AiProviderConfig config, AiOperationType operation, string mimeType, CancellationToken ct)
     {
-        return selection.Fallback is { } type &&
-               _providers.TryGetValue(type, out var provider) &&
-               provider.CanStructureTranscript(AiOperationType.VoiceToStructuredLog)
-            ? provider
-            : null;
+        var readers = new List<IAiProvider?>();
+        foreach (var type in documentOptions?.Value.ResolveReaders() ?? [])
+        {
+            if (!_providers.TryGetValue(type, out var provider) ||
+                !provider.CanHandle(operation) ||
+                !provider.CanReadImage(mimeType))
+            {
+                continue;
+            }
+
+            if (type != AiProviderType.OpenAI || await AllowsOpenAiAsync(userId, ct))
+            {
+                readers.Add(provider);
+            }
+        }
+
+        if (readers.Count > 0)
+        {
+            return readers;
+        }
+
+        var primary = ResolveProvider(config.GetProviderForOperation(operation), operation);
+        readers.Add(primary);
+        if (ResolveFallbackProvider(primary?.ProviderType, operation) is { } fallback)
+        {
+            readers.Add(fallback);
+        }
+
+        return readers;
     }
 
     private IAiProvider? ResolveFallbackProvider(AiProviderType? primaryType, AiOperationType operation)
     {
         return _providers.Values.FirstOrDefault(provider =>
+            provider.ProviderType != AiProviderType.OpenAI &&
             provider.CanHandle(operation) &&
             (!primaryType.HasValue || provider.ProviderType != primaryType.Value));
     }

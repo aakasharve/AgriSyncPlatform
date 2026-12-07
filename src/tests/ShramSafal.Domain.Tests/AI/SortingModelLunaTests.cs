@@ -94,16 +94,15 @@ public sealed class SortingModelLunaTests
         haystack.Split(needle, StringSplitOptions.None).Length - 1;
 
     [Fact]
-    public void Luna_MaySortTranscripts_ButCanNeverTakeARecordingOrAPhoto()
+    public void Luna_MaySortTranscriptsAndReadPhotos_ButCanNeverTakeARecording()
     {
         var provider = new Wire(_ => Ok(Body(AnswerJson))).Provider;
 
         Assert.Equal(AiProviderType.OpenAI, provider.ProviderType);
         Assert.True(provider.CanStructureTranscript(AiOperationType.VoiceToStructuredLog));
-        foreach (var operation in Enum.GetValues<AiOperationType>())
-        {
-            Assert.False(provider.CanHandle(operation));
-        }
+        Assert.False(provider.CanHandle(AiOperationType.VoiceToStructuredLog));
+        Assert.True(provider.CanHandle(AiOperationType.ReceiptToExpenseItems));
+        Assert.True(provider.CanHandle(AiOperationType.PattiImageToSaleData));
     }
 
     [Theory]
@@ -269,7 +268,7 @@ public sealed class SortingModelLunaTests
     public async Task InTheApp_LunaSortsTheWordsSarvamHeard_AndNeverSeesTheRecording()
     {
         var luna = ScriptedLuna();
-        var rig = VsRig.Create(structurer: Pilot(), openAi: luna);
+        var rig = VsRig.Create(structurer: Pilot(), openAi: luna, openAiNotice: Notice.Accepted);
 
         var (result, jobId, providerUsed, fallbackUsed) = await rig.RunAsync("luna-1");
 
@@ -287,7 +286,7 @@ public sealed class SortingModelLunaTests
     public async Task InTheApp_WhenLunaFails_SarvamSortsOnce_AndGeminiIsNotAsked()
     {
         var luna = ScriptedLuna((_, _) => Task.FromResult(VsProvider.Failed("OpenAI call failed with status 429.")));
-        var rig = VsRig.Create(structurer: Pilot(), openAi: luna);
+        var rig = VsRig.Create(structurer: Pilot(), openAi: luna, openAiNotice: Notice.Accepted);
 
         var (result, _, providerUsed, fallbackUsed) = await rig.RunAsync("luna-2");
 

@@ -74,13 +74,17 @@ public sealed class ShippedModelIdsTests
 
     [Theory]
     [MemberData(nameof(SettingsFiles))]
-    public void ShippedSettings_SortWithGemini_AndSortOnceWithSarvamIfItFails(string file)
+    public void ShippedSettings_SortWithOpenAi_ThenGemini_ThenSarvam_AndReadPhotosWithOpenAi_ThenGemini(string file)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(BootstrapperDirectory(), file)));
         var structurer = doc.RootElement.GetProperty("Ai").GetProperty("Structurer");
 
-        Assert.Equal("Gemini", structurer.GetProperty("Provider").GetString());
-        Assert.Equal("Sarvam", structurer.GetProperty("Fallback").GetString());
+        // 7 Dec 2026, founder: OpenAI first, Gemini the backup, Sarvam third.
+        Assert.Equal("OpenAI", structurer.GetProperty("Provider").GetString());
+        Assert.Equal("Gemini,Sarvam", structurer.GetProperty("Fallback").GetString());
+        var documents = doc.RootElement.GetProperty("Ai").GetProperty("Documents");
+        Assert.Equal("OpenAI", documents.GetProperty("Provider").GetString());
+        Assert.Equal("Gemini", documents.GetProperty("Fallback").GetString());
 
         // Speech-to-text is not part of this choice: it stays Sarvam Saaras v4.
         Assert.Equal("saaras:v4", doc.RootElement.GetProperty("Sarvam").GetProperty("SttModel").GetString());
@@ -98,8 +102,12 @@ public sealed class ShippedModelIdsTests
         configuration.GetSection(VoiceStructurerOptions.SectionName).Bind(options);
 
         Assert.Equal("Ai:Structurer", VoiceStructurerOptions.SectionName);
-        Assert.Equal(AiProviderType.Gemini, options.ResolveProvider("Sarvam", AiProviderType.Sarvam)); // the setting beats the database row
-        Assert.Equal(AiProviderType.Sarvam, options.ResolveFallback(AiProviderType.Gemini));
+        Assert.Equal(AiProviderType.OpenAI, options.ResolveProvider("Sarvam", AiProviderType.Sarvam)); // the setting beats the database row
+        Assert.Equal(new[] { AiProviderType.Gemini, AiProviderType.Sarvam }, options.ResolveFallbacks(AiProviderType.OpenAI));
+
+        var documents = new DocumentReaderOptions();
+        configuration.GetSection(DocumentReaderOptions.SectionName).Bind(documents);
+        Assert.Equal(new[] { AiProviderType.OpenAI, AiProviderType.Gemini }, documents.ResolveReaders());
     }
 
     [Theory]
@@ -118,15 +126,17 @@ public sealed class ShippedModelIdsTests
         Assert.Equal(string.Empty, openAi.GetProperty("ApiKey").GetString());
     }
 
-    /// <summary>The farmer's privacy notice names every company that receives his words. OpenAI cannot ship as sorter or backup before it does.</summary>
+    /// <summary>The farmer's privacy notice names every company that receives his words. OpenAI cannot ship as sorter or reader before it does.</summary>
     [Theory]
     [MemberData(nameof(SettingsFiles))]
-    public void OpenAi_IsNotAShippedSorter_UntilThePrivacyNoticeNamesIt(string file)
+    public void OpenAi_IsShippedOnlyIfThePrivacyNoticeNamesIt(string file)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(BootstrapperDirectory(), file)));
-        var structurer = doc.RootElement.GetProperty("Ai").GetProperty("Structurer");
-        var used = new[] { "Provider", "Fallback" }
-            .Any(name => string.Equals(structurer.GetProperty(name).GetString(), "OpenAI", StringComparison.OrdinalIgnoreCase));
+        var ai = doc.RootElement.GetProperty("Ai");
+        var used = new[] { "Structurer", "Documents" }
+            .Where(section => ai.TryGetProperty(section, out _))
+            .SelectMany(section => new[] { "Provider", "Fallback" }.Select(name => ai.GetProperty(section).GetProperty(name).GetString()!))
+            .Any(value => value.Contains("OpenAI", StringComparison.OrdinalIgnoreCase));
         var legal = Path.Combine(Directory.GetParent(BootstrapperDirectory())!.FullName, "clients", "mobile-web", "public", "legal");
         var named = new[] { "privacy_en.md", "privacy_mr.md" }
             .All(notice => File.ReadAllText(Path.Combine(legal, notice)).Contains("OpenAI", StringComparison.Ordinal));

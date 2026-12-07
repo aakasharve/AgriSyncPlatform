@@ -919,7 +919,7 @@ internal sealed class GeminiAiProvider : IAiProvider
         return null;
     }
 
-    private static JsonElement BuildReceiptResponseSchema()
+    internal static JsonElement BuildReceiptResponseSchema()
     {
         const string schema = """
         {
@@ -995,7 +995,7 @@ internal sealed class GeminiAiProvider : IAiProvider
         return JsonSerializer.Deserialize<JsonElement>(schema);
     }
 
-    private static JsonElement BuildPattiResponseSchema()
+    internal static JsonElement BuildPattiResponseSchema()
     {
         const string schema = """
         {
@@ -1037,7 +1037,7 @@ internal sealed class GeminiAiProvider : IAiProvider
         return JsonSerializer.Deserialize<JsonElement>(schema);
     }
 
-    private static bool LooksMeaningfulReceiptResult(string normalizedJson)
+    internal static bool LooksMeaningfulReceiptResult(string normalizedJson)
     {
         try
         {
@@ -1076,7 +1076,7 @@ internal sealed class GeminiAiProvider : IAiProvider
         }
     }
 
-    private static bool LooksMeaningfulPattiResult(string normalizedJson)
+    internal static bool LooksMeaningfulPattiResult(string normalizedJson)
     {
         try
         {

@@ -181,7 +181,8 @@ const NoticeChangeSheet: React.FC<{ userId: string }> = ({ userId }) => {
                     <p
                         key={line.id}
                         data-testid={line.id === 'improvement' ? 'notice-change-promise' : `notice-change-${line.id === 'erasure' ? 'erasure' : line.id}`}
-                        className="rounded-xl bg-white px-4 py-3 text-[15px] font-semibold leading-snug text-stone-900 ring-1 ring-emerald-200"
+                        // the companies text is a list: one per line, in a lighter weight than the one-sentence changes
+                        className={`whitespace-pre-line rounded-xl bg-white px-4 py-3 leading-snug text-stone-900 ring-1 ring-emerald-200 ${line.id === 'ai' ? 'text-sm font-medium' : 'text-[15px] font-semibold'}`}
                     >
                         {line.text(lang)}
                     </p>

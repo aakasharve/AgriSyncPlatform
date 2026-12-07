@@ -28,7 +28,7 @@ import NoticeChangeSheet from '../NoticeChangeSheet';
 import { agriSyncClient } from '../../../../infrastructure/api/AgriSyncClient';
 import { flushNoticeReacceptance, needsNoticeReacceptance, recordNoticeReacceptance } from '../noticeReacceptance';
 import { IMPROVEMENT_COPY, IMPROVEMENT_WORDING_VERSION } from '../../improvement/improvementPermissionCopy';
-import { AI_SERVICE_EN } from '../../gate/consentNotice';
+import { AI_SERVICE_EN, AI_SERVICE_MR } from '../../gate/consentNotice';
 
 const client = agriSyncClient as unknown as {
     getConsent: ReturnType<typeof vi.fn>;
@@ -40,6 +40,9 @@ const record = vi.mocked(recordNoticeReacceptance);
 const flush = vi.mocked(flushNoticeReacceptance);
 
 const D36_MR = 'तुमच्या स्वतंत्र परवानगीशिवाय तुमच्या आवाजाच्या नोंदी श्रमसफलची भाषा व काम समजण्याची क्षमता सुधारण्यासाठी वापरल्या जाणार नाहीत.';
+
+// Registered company names stay in Latin letters in the Marathi legal notice, like our own company's name.
+const REGISTERED_NAMES = /Sarvam AI|Sarvam|OpenAI|Google Gemini|Google Maps|Google Fonts|Google|Gemini|Amazon Web Services|MSG91|Tomorrow\.io/g;
 
 const improvementDto = (allowed: boolean) => ({
     allowed,
@@ -92,8 +95,8 @@ describe('NoticeChangeSheet', () => {
         expect(screen.getByText(IMPROVEMENT_COPY.mr.title)).toBeInTheDocument();
         expect(screen.getByText(IMPROVEMENT_COPY.mr.body)).toBeInTheDocument();
         expect(screen.getByTestId('notice-change-continue')).toBeDisabled();
-        // Marathi mode shows Marathi only.
-        expect(screen.getByTestId('notice-change-sheet').textContent ?? '').not.toMatch(/[A-Za-z]{4,}/);
+        // Marathi mode shows Marathi only (registered company names apart).
+        expect((screen.getByTestId('notice-change-sheet').textContent ?? '').replace(REGISTERED_NAMES, '')).not.toMatch(/[A-Za-z]{4,}/);
         tick();
         expect(screen.getByTestId('notice-change-continue')).toBeEnabled();
     });
@@ -120,21 +123,28 @@ describe('NoticeChangeSheet', () => {
     });
 
     it.each(['notice-2026-11-06.1', 'notice-2026-11-27.1'])(
-        'someone who accepted %s (the tick or the page before 28 Nov) is shown ONLY the AI-service line, word for word',
+        'someone who accepted %s is shown ONLY the companies text, word for word',
         async (accepted) => {
             await openAskedHaving(accepted);
-            expect(screen.getByTestId('notice-change-ai')).toHaveTextContent(
-                'तुमचा आवाज आधी मजकूर होतो. मग तो मजकूर आणि बिलाचे फोटो एक AI सेवा वाचते व नोंद तयार करते. ही सेवा भारताबाहेर सर्व्हरवर काम करू शकते. आम्ही फक्त गरजेपुरती माहिती पाठवतो.');
+            expect(screen.getByTestId('notice-change-ai').textContent).toBe(AI_SERVICE_MR);
             expect(screen.queryByTestId('notice-change-proof')).toBeNull();
             expect(screen.queryByTestId('notice-change-erasure')).toBeNull();
             expect(screen.queryByTestId('notice-change-promise')).toBeNull();
-            expect(screen.getByTestId('notice-change-sheet').textContent ?? '').not.toMatch(/google|gemini|sarvam/i);
         });
 
-    it('English mode shows the AI-service line in English only', async () => {
+    it.each(['notice-2026-11-28.1', 'notice-2026-11-30.1'])(
+        '7 Dec: someone who accepted %s, before any company was named, is shown the companies one per line',
+        async (accepted) => {
+            await openAskedHaving(accepted);
+            const line = screen.getByTestId('notice-change-ai');
+            expect(line.textContent).toContain('OpenAI');
+            expect(line.className).toContain('whitespace-pre-line');
+        });
+
+    it('English mode shows the companies text in English only', async () => {
         mockLanguage = 'en';
         await openAskedHaving('notice-2026-11-06.1');
-        expect(screen.getByTestId('notice-change-ai')).toHaveTextContent(AI_SERVICE_EN);
+        expect(screen.getByTestId('notice-change-ai').textContent).toBe(AI_SERVICE_EN);
         expect(screen.getByTestId('notice-change-sheet').textContent ?? '').not.toMatch(/[ऀ-ॿ]/);
     });
 

@@ -15,10 +15,12 @@ using ShramSafal.Infrastructure.Persistence;
 namespace ShramSafal.Infrastructure.Integrations.OpenAi;
 
 /// <summary>
-/// 7 Dec 2026 (founder: "connect Luna") — OpenAI's gpt-6-luna as a TRANSCRIPT sorter: the Marathi words Sarvam heard go in,
-/// the structured log comes out. It never receives a recording or a photo (<see cref="CanHandle"/> is false for every
-/// operation; <see cref="ParseVoiceAsync"/> refuses anything that is not text before reading it), so the key and the data it
-/// sees are as small as they can be. The key stays on the server.
+/// 7 Dec 2026 (founder: "connect Luna", then "Integrate OpenAI ... for the OCR") — OpenAI's gpt-6-luna does two jobs: it
+/// SORTS the words Sarvam heard into the structured log, and it READS a bill or sale-slip photo. It never receives a
+/// recording (<see cref="CanHandle"/> is false for voice; <see cref="ParseVoiceAsync"/> refuses anything that is not text
+/// before reading it). Whether a given person's data may reach it at all is the orchestrator's decision
+/// (<see cref="IOpenAiNoticeGate"/>), and so is what the sorting prompt holds: for OpenAI it carries no farm details.
+/// The key stays on the server; without one this provider offers nothing.
 ///
 /// <para>
 /// Same rules as the other sorters: the whole talk in one call (only a cut-off answer is split), every answer checked by
@@ -72,10 +74,21 @@ internal sealed class OpenAiAiProvider : IAiProvider
 
     public AiProviderType ProviderType => AiProviderType.OpenAI;
 
-    // Never a recording, never a photo.
-    public bool CanHandle(AiOperationType operation) => false;
+    // Photos of bills and sale slips; never a recording.
+    public bool CanHandle(AiOperationType operation) =>
+        HasKey && operation is AiOperationType.ReceiptToExpenseItems or AiOperationType.PattiImageToSaleData;
 
-    public bool CanStructureTranscript(AiOperationType operation) => operation is AiOperationType.VoiceToStructuredLog;
+    public bool CanStructureTranscript(AiOperationType operation) =>
+        HasKey && operation is AiOperationType.VoiceToStructuredLog;
+
+    /// <summary>The photo types OpenAI can open. The upload endpoint also allows HEIC and HEIF, which it cannot.</summary>
+    public static bool ReadsImageType(string? mimeType) =>
+        string.IsNullOrWhiteSpace(mimeType) ||
+        mimeType.Trim().ToLowerInvariant() is "image/jpeg" or "image/jpg" or "image/png" or "image/webp";
+
+    public bool CanReadImage(string mimeType) => ReadsImageType(mimeType);
+
+    private bool HasKey => !string.IsNullOrWhiteSpace(_options.ApiKey);
 
     public async Task<bool> HealthCheckAsync(CancellationToken ct = default)
     {
@@ -86,7 +99,7 @@ internal sealed class OpenAiAiProvider : IAiProvider
 
         try
         {
-            var answer = await CreateResponseAsync("Answer in JSON.", "Reply with the JSON {\"ok\": true}", 64, ct);
+            var answer = await CreateResponseAsync("Answer in JSON.", "Reply with the JSON {\"ok\": true}", JsonMode(), 64, ct);
             return answer.Error is null;
         }
         catch (Exception ex)
@@ -137,7 +150,7 @@ internal sealed class OpenAiAiProvider : IAiProvider
                 segmentTokens: int.MaxValue, // the whole talk in one call; only a cut-off answer is split
                 async (segment, segmentCt) =>
                 {
-                    var answer = await CreateResponseAsync(instructions, segment, ResolveMaxOutputTokens(), segmentCt);
+                    var answer = await CreateResponseAsync(instructions, segment, JsonMode(), ResolveMaxOutputTokens(), segmentCt);
                     if (answer.CutOff)
                     {
                         return SegmentAnswer.CutOffAnswer("OpenAI output was truncated at the max token limit.");
@@ -171,7 +184,7 @@ internal sealed class OpenAiAiProvider : IAiProvider
                 serverTranscript: transcript,
                 requireDayOutcome: isSortingPrompt);
 
-            await LogCrossBorderTransferAsync(transcript.Length, ct);
+            await LogCrossBorderTransferAsync("voice_transcript", transcript.Length, ct);
 
             return new VoiceParseCanonicalResult
             {
@@ -192,10 +205,94 @@ internal sealed class OpenAiAiProvider : IAiProvider
     }
 
     public Task<ReceiptExtractCanonicalResult> ExtractReceiptAsync(Stream imageStream, string mimeType, string systemPrompt, CancellationToken ct = default) =>
-        Task.FromResult(new ReceiptExtractCanonicalResult { Success = false, Error = "Unsupported input: OpenAI does not read photos here." });
+        ReadPhotoAsync(
+            imageStream, mimeType, systemPrompt, "farm_receipt", GeminiAiProvider.BuildReceiptResponseSchema(),
+            GeminiAiProvider.LooksMeaningfulReceiptResult, "receipt_ocr", ct);
 
     public Task<ReceiptExtractCanonicalResult> ExtractPattiAsync(Stream imageStream, string mimeType, string systemPrompt, CancellationToken ct = default) =>
-        Task.FromResult(new ReceiptExtractCanonicalResult { Success = false, Error = "Unsupported input: OpenAI does not read photos here." });
+        ReadPhotoAsync(
+            imageStream, mimeType, systemPrompt, "sale_slip", GeminiAiProvider.BuildPattiResponseSchema(),
+            GeminiAiProvider.LooksMeaningfulPattiResult, "patti_ocr", ct);
+
+    /// <summary>
+    /// One photo, the same instructions, answer shape and "is there anything in it" check as the Gemini reader, so the two
+    /// give the app the same thing. Every failure is worded so the next reader is asked.
+    /// </summary>
+    private async Task<ReceiptExtractCanonicalResult> ReadPhotoAsync(
+        Stream imageStream,
+        string mimeType,
+        string systemPrompt,
+        string shapeName,
+        JsonElement shape,
+        Func<string, bool> hasMeaningfulResult,
+        string payloadClass,
+        CancellationToken ct)
+    {
+        const string NoReading = "OpenAI gave no usable reading of the photo.";
+        if (!HasKey)
+        {
+            return new ReceiptExtractCanonicalResult { Success = false, Error = "OpenAI API key is not configured." };
+        }
+
+        if (!ReadsImageType(mimeType))
+        {
+            return new ReceiptExtractCanonicalResult { Success = false, Error = "Unsupported input: OpenAI cannot open this photo type." };
+        }
+
+        try
+        {
+            using var bytes = new MemoryStream();
+            await imageStream.CopyToAsync(bytes, ct);
+            var type = string.IsNullOrWhiteSpace(mimeType) || mimeType.Trim().Equals("image/jpg", StringComparison.OrdinalIgnoreCase)
+                ? "image/jpeg"
+                : mimeType.Trim().ToLowerInvariant();
+            var picture = new JsonArray(new JsonObject
+            {
+                ["type"] = "input_image",
+                ["image_url"] = $"data:{type};base64,{Convert.ToBase64String(bytes.ToArray())}",
+                ["detail"] = "high", // handwriting and small print on a bill
+            });
+            var format = new JsonObject
+            {
+                ["type"] = "json_schema",
+                ["name"] = shapeName,
+                ["schema"] = JsonNode.Parse(shape.GetRawText()),
+                ["strict"] = false,
+            };
+
+            var answer = await CreateResponseAsync(systemPrompt, picture, format, ResolveMaxOutputTokens(), ct);
+            if (answer.Error is not null)
+            {
+                return new ReceiptExtractCanonicalResult { Success = false, Error = answer.Error };
+            }
+
+            if (answer.CutOff)
+            {
+                return new ReceiptExtractCanonicalResult { Success = false, Error = NoReading };
+            }
+
+            var normalized = _responseNormalizer.NormalizeGenericJson(GeminiJsonCleaner.Clean(answer.Text ?? string.Empty));
+            if (!hasMeaningfulResult(normalized))
+            {
+                return new ReceiptExtractCanonicalResult { Success = false, Error = NoReading };
+            }
+
+            await LogCrossBorderTransferAsync(payloadClass, bytes.Length, ct);
+
+            return new ReceiptExtractCanonicalResult
+            {
+                Success = true,
+                ModelUsed = ResolveModelId(),
+                NormalizedJson = normalized,
+                OverallConfidence = TryExtractConfidence(normalized) ?? 0.70m,
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "OpenAI photo reading failed.");
+            return new ReceiptExtractCanonicalResult { Success = false, Error = NoReading };
+        }
+    }
 
     /// <summary>OpenAI's own copy of the sorting prompt: the shared text plus the one rule this model needs.</summary>
     private string Adapt(string systemPrompt, bool isSortingPrompt)
@@ -215,7 +312,10 @@ internal sealed class OpenAiAiProvider : IAiProvider
 
     private sealed record OpenAiAnswer(string? Text, string? Error, bool CutOff);
 
-    private async Task<OpenAiAnswer> CreateResponseAsync(string instructions, string userText, int maxOutputTokens, CancellationToken ct)
+    private static JsonObject JsonMode() => new() { ["type"] = "json_object" };
+
+    private async Task<OpenAiAnswer> CreateResponseAsync(
+        string instructions, JsonNode userContent, JsonObject format, int maxOutputTokens, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(_options.TimeoutSeconds <= 0 ? 60 : _options.TimeoutSeconds));
@@ -226,9 +326,9 @@ internal sealed class OpenAiAiProvider : IAiProvider
             ["model"] = ResolveModelId(),
             ["input"] = new JsonArray(
                 new JsonObject { ["role"] = "developer", ["content"] = instructions },
-                new JsonObject { ["role"] = "user", ["content"] = userText }),
+                new JsonObject { ["role"] = "user", ["content"] = userContent }),
             ["reasoning"] = new JsonObject { ["effort"] = string.IsNullOrWhiteSpace(_options.ReasoningEffort) ? "none" : _options.ReasoningEffort.Trim() },
-            ["text"] = new JsonObject { ["format"] = new JsonObject { ["type"] = "json_object" } },
+            ["text"] = new JsonObject { ["format"] = format },
             ["max_output_tokens"] = maxOutputTokens,
             ["store"] = false,
             ["prompt_cache_key"] = _options.PromptCacheKey,
@@ -311,7 +411,7 @@ internal sealed class OpenAiAiProvider : IAiProvider
         var input = usage.TryGetProperty("input_tokens_details", out var inputDetails) ? inputDetails : default;
         var output = usage.TryGetProperty("output_tokens_details", out var outputDetails) ? outputDetails : default;
         _logger.LogInformation(
-            "OpenAI sorting call, model {Model}: promptTokens={PromptTokens} cachedTokens={CachedTokens} answerTokens={AnswerTokens} thinkingTokens={ThinkingTokens}.",
+            "OpenAI call, model {Model}: promptTokens={PromptTokens} cachedTokens={CachedTokens} answerTokens={AnswerTokens} thinkingTokens={ThinkingTokens}.",
             ResolveModelId(),
             Count(usage, "input_tokens"),
             Count(input, "cached_tokens"),
@@ -366,7 +466,7 @@ internal sealed class OpenAiAiProvider : IAiProvider
     private int ResolveMaxOutputTokens() => _options.MaxOutputTokens <= 0 ? 16_000 : Math.Min(_options.MaxOutputTokens, 128_000);
 
     /// <summary>One row per successful outbound call, best effort: a failed log write never loses the farmer's answer.</summary>
-    private async Task LogCrossBorderTransferAsync(long sizeBytes, CancellationToken ct)
+    private async Task LogCrossBorderTransferAsync(string payloadClass, long sizeBytes, CancellationToken ct)
     {
         try
         {
@@ -374,7 +474,7 @@ internal sealed class OpenAiAiProvider : IAiProvider
             db.CrossBorderTransfers.Add(CrossBorderTransfer.Create(
                 region: DestinationRegion,
                 vendor: DestinationVendor,
-                payloadClass: "voice_transcript",
+                payloadClass: payloadClass,
                 sourceAiJobId: null,
                 farmId: null,
                 consentKid: null,

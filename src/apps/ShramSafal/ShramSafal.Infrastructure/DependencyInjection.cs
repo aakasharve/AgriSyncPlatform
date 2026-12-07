@@ -263,7 +263,11 @@ public static class DependencyInjection
         services.Configure<VoiceStructurerOptions>(
             configuration.GetSection(VoiceStructurerOptions.SectionName));
 
-        // 7 Dec 2026 — OpenAI (gpt-6-luna) as a transcript sorter. The key stays on the server; OPENAI_API_KEY wins.
+        // 7 Dec 2026 — who reads a bill or sale-slip photo, and who reads it if that one fails (Ai:Documents).
+        services.Configure<DocumentReaderOptions>(
+            configuration.GetSection(DocumentReaderOptions.SectionName));
+
+        // 7 Dec 2026 — OpenAI (gpt-6-luna) sorts transcripts and reads photos. The key stays on the server; OPENAI_API_KEY wins.
         services.Configure<OpenAiOptions>(configuration.GetSection(OpenAiOptions.SectionName));
         services.PostConfigure<OpenAiOptions>(options =>
         {
@@ -680,6 +684,8 @@ public static class DependencyInjection
         // not part of the interactive transcribe/structure pipeline.
         services.AddScoped<SarvamVerbatimSttClient>();
 
+        // Only a person who accepted a notice that names OpenAI is ever sent to it.
+        services.AddScoped<IOpenAiNoticeGate, NoticeAcceptanceOpenAiGate>();
         services.AddScoped<IAiOrchestrator, AiOrchestrator>();
         // DISABLED (CTO ops-hardening): ExtractionVerificationWorker threw every cycle
         // in prod — "TenantConnectionInterceptor: no tenant claim set and not in admin
