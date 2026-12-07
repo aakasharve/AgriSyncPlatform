@@ -9,25 +9,30 @@
  *     FIRST item whose `ask` is true — one question on this screen. While a product question holds the slot, the day's other
  *     question waits (`children(holdOtherQuestion)`), so Sathi never asks two things at once.
  *   - WHERE: a slot in the page (`data-slot="sathi-question"`). When it scrolls into view the card opens full screen and the page
- *     stops scrolling under it.
- *   - HOW he answers: a chip (the library's targets for that product, in Marathi, and "माहीत नाही"), or the mic on the card (the
- *     phone's own speech recogniser; only in the installed app, P5 — no mic button that cannot listen).
- *   - LETTING GO: four tries to scroll past it without answering, "नंतर", or the phone's back. A let-go is NEVER sent: the product
- *     stays askable, and the slot keeps "आता सांगतो".
+ *     stops scrolling under it. It never opens on top of another card (a product page, the name check): it waits for that to close.
+ *   - HOW he answers: a chip (the library's targets for that product, in Marathi), or the mic on the card (the phone's own speech
+ *     recogniser; only in the installed app, P5 — no mic button that cannot listen).
+ *   - LETTING GO: "नाही, आठवत नाही", "आत्ता नको, नंतर सांगतो", four tries to scroll past it, or the phone's back. None of them is
+ *     ever sent: the product stays askable, and the slot keeps "आता सांगतो".
  *   - AFTER A REAL ANSWER (200): the meter refetches (`notifyDfesAnswered`, the score moves only on the server), the read is redone,
- *     and the answer shows on the slot and on that product's row (`productPurposeStore`). 409: the answer already stored is shown.
- *     400: read again; a product no longer in the record is not asked. 403 / 404: no card at all.
+ *     the card says thank you and goes back into the slot, and the answer shows there and on that product (`productPurposeStore`).
+ *     409: the answer already stored is shown, with no thank-you. 400: read again; a product no longer in the record is not asked.
+ *     403 / 404: no card at all.
  * Nothing here invents a number or a promise of one (P4): the score is the meter's own.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
-import { Mic } from 'lucide-react';
+import { Check, Mic } from 'lucide-react';
+import { openOverlayCount } from '../../../../core/navigation/backStack';
+import { formatFarmerLogTime } from '../../../../core/navigation/helpers';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { getProduct, type CatalogProduct } from '../../../../domain/inputs/inputCatalog';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { DeviceSpeechRecognizer } from '../../../../infrastructure/voice/DeviceSpeechRecognizer';
+import { BOTTOM_BAR_CLEARANCE } from '../../../../shared/utils/bottomBar';
 import { hapticFeedback } from '../../../../shared/utils/haptics';
+import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
 import type { DailyLog } from '../../../../types';
 import { notifyDfesAnswered } from '../../services/dfesAnswerSignal';
 import { fetchProductPurposes, postProductPurposeAnswer, type ProductPurposeItem } from '../../services/productPurposeApi';
@@ -35,11 +40,14 @@ import { publishProductPurposes } from '../../services/productPurposeStore';
 import { answersOf, identityOf } from '../voiceResult/inputIdentityModel';
 import { productBoxesOf, productName } from '../voiceResult/productModel';
 import { resultCopy } from '../voiceResult/resultCopy';
-import { SathiQuestionCard, type AnswerStatus } from '../voiceResult/SathiQuestionCard';
+import type { AnswerStatus } from '../voiceResult/SathiQuestionCard';
 import { isLogCreateWaiting, useLogSyncState } from '../voiceResult/useRecordingTrust';
+import { buzz, flyInto, land, QUESTION_OPEN_EVENT } from '../voiceFlowV2/resultFeel';
+import { ProductPurposeCard, type Face } from './ProductPurposeCard';
 import { PRODUCT_PURPOSE_MR as W, purposeAnswerText, purposeChips, purposeQuestion } from './productPurposeWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
+const SERIF = "'Noto Serif Devanagari', 'Noto Sans Devanagari', serif";
 
 /** The design: four tries to scroll past without answering and it lets him go. */
 export const LET_GO_AFTER_TRIES = 4;
@@ -47,10 +55,17 @@ export const LET_GO_AFTER_TRIES = 4;
 export const TRY_GAP_MS = 650;
 /** How much of the slot must be on screen before the card opens (the design's 0.55). */
 export const OPEN_AT = 0.55;
+/** Another card is on the screen: look again this much later. */
+const WAIT_FOR_OTHERS_MS = 400;
+/** The card finishes turning in before the phone buzzes (the design's timing). */
+const ARRIVED_MS = 760;
+/** How long the thank-you stays before the card goes back (the design's 2.6 s). */
+export const THANKS_MS = 2600;
+const TOAST_MS = 2600;
 
 type Read = { state: 'loading' } | { state: 'none' } | { state: 'ok'; mayAnswer: boolean; items: readonly ProductPurposeItem[] };
-type Phase = 'waiting' | 'open' | 'later' | 'done';
-type Face = { kind: 'ask' } | { kind: 'listening' } | { kind: 'heard'; words: string } | { kind: 'notHeard' };
+/** 'later' = he put it off; 'no' = he said he does not remember. Neither is sent. */
+type Phase = 'waiting' | 'open' | 'later' | 'no' | 'done';
 type Ref = { inputEventId: string; mixIndex: number };
 
 const same = (a: Ref, b: Ref): boolean => a.inputEventId === b.inputEventId && a.mixIndex === b.mixIndex;
@@ -96,6 +111,10 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
     const [status, setStatus] = useState<AnswerStatus | null>(null);
     const [given, setGiven] = useState<string | null>(null);
     const [nudging, setNudging] = useState(false);
+    const [toast, setToast] = useState<string | null>(null);
+    const [leaving, setLeaving] = useState(false);
+    const [landing, setLanding] = useState(0);
+    const cardRef = useRef<HTMLDivElement>(null);
     const alive = useRef(true);
     const busy = useRef(false);
     const tries = useRef(0);
@@ -174,28 +193,83 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
         setFace({ kind: 'ask' });
         setStatus(null);
         setNudging(false);
+        setToast(null);
+        setLeaving(false);
         setPhase('open');
-        hapticFeedback.medium();
+        window.dispatchEvent(new Event(QUESTION_OPEN_EVENT)); // anything playing stops
     }, []);
+
+    useEffect(() => {
+        if (!open) return;
+        const t = setTimeout(() => buzz('question'), ARRIVED_MS);
+        return () => clearTimeout(t);
+    }, [open]);
+
+    /** The card goes back into its slot; the slot lands. */
+    const goBack = useCallback((next: 'later' | 'no' | 'done', words: string | null) => {
+        setLeaving(true);
+        flyInto(cardRef.current, slotRef.current, () => {
+            if (!alive.current) return;
+            setPhase(next);
+            setFace({ kind: 'ask' });
+            setNudging(false);
+            setLeaving(false);
+            setToast(words);
+            setLanding(n => n + 1);
+        });
+    }, []);
+    useEffect(() => {
+        if (!landing) return;
+        buzz('landed');
+        land(slotRef.current);
+        if (phase === 'done') slotRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    }, [landing]); // eslint-disable-line react-hooks/exhaustive-deps -- once per return, with the phase of that return
+
+    useEffect(() => {
+        if (!toast) return;
+        const t = setTimeout(() => setToast(null), TOAST_MS);
+        return () => clearTimeout(t);
+    }, [toast]);
 
     /** He goes on without answering. Nothing is sent (the server would refuse it, and the product must stay askable). */
     const letGo = useCallback(() => {
         if (busy.current) return; // never while the mic listens or an answer is being kept
-        setPhase('later');
-        setFace({ kind: 'ask' });
-        setNudging(false);
-    }, []);
-    useBackDismiss(open, letGo);
+        goBack('later', W.skipToast);
+    }, [goBack]);
+    const forgot = useCallback(() => {
+        if (busy.current) return;
+        goBack('no', W.noToast);
+    }, [goBack]);
+    /** Back (the phone's) closes: after the thank-you it is already answered. */
+    const dismiss = useCallback(() => {
+        if (face.kind === 'thanks') goBack('done', null);
+        else letGo();
+    }, [face.kind, goBack, letGo]);
+    useBackDismiss(open, dismiss);
+
+    const thanking = open && face.kind === 'thanks';
+    useEffect(() => {
+        if (!thanking) return;
+        const t = setTimeout(() => goBack('done', null), THANKS_MS);
+        return () => clearTimeout(t);
+    }, [thanking, goBack]);
 
     const nudge = useCallback(() => {
+        if (thanking) return;
         const now = Date.now();
         if (now - lastTry.current < TRY_GAP_MS) return;
         lastTry.current = now;
         tries.current += 1;
         if (tries.current >= LET_GO_AFTER_TRIES && !busy.current) { letGo(); return; }
-        hapticFeedback.selection();
+        buzz('nudge');
         setNudging(true);
-    }, [letGo]);
+        const card = cardRef.current;
+        if (card) {
+            card.classList.remove('plr-qflip', 'plr-qbuzz');
+            void card.offsetWidth;
+            card.classList.add('plr-qbuzz');
+        }
+    }, [letGo, thanking]);
     useEffect(() => {
         if (!nudging) return;
         const t = setTimeout(() => setNudging(false), 1800);
@@ -215,9 +289,14 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
     useEffect(() => {
         const el = overlayRef.current;
         if (!open || !el) return;
-        const block = (e: Event) => { e.preventDefault(); nudge(); };
+        // A move inside the card's own scrolling middle, while it has more to show, is reading — not a try to get past.
+        const reading = (e: Event) => {
+            const box = (e.target as Element | null)?.closest?.('[data-pq-scroll]');
+            return !!box && box.scrollHeight > box.clientHeight + 1;
+        };
+        const block = (e: Event) => { if (reading(e)) return; e.preventDefault(); nudge(); };
         let y0: number | null = null;
-        const down = (e: PointerEvent) => { y0 = e.clientY; };
+        const down = (e: PointerEvent) => { y0 = reading(e) ? null : e.clientY; };
         const move = (e: PointerEvent) => { if (y0 !== null && Math.abs(e.clientY - y0) > 18) { y0 = null; nudge(); } };
         const up = () => { y0 = null; };
         el.addEventListener('wheel', block, { passive: false });
@@ -234,16 +313,26 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
         };
     }, [open, nudge]);
 
-    // The card opens when the slot scrolls into view — once; after a let-go only his own "आता सांगतो" opens it again.
+    // The card opens when the slot scrolls into view — once; after a let-go only his own "आता सांगतो" opens it again. While another
+    // card is on the screen (a product page, the name check) it waits for that to close.
     const canObserve = typeof IntersectionObserver !== 'undefined';
     useEffect(() => {
         const el = slotRef.current;
         if (phase !== 'waiting' || !itemKey || !el || !canObserve) return;
+        let inView = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const attempt = () => {
+            clearTimeout(timer);
+            if (!inView) return;
+            if (openOverlayCount() > 0) { timer = setTimeout(attempt, WAIT_FOR_OTHERS_MS); return; }
+            openCard();
+        };
         const io = new IntersectionObserver(entries => {
-            if (entries.some(e => e.isIntersecting && e.intersectionRatio >= OPEN_AT)) openCard();
+            inView = entries.some(e => e.isIntersecting && e.intersectionRatio >= OPEN_AT);
+            attempt();
         }, { threshold: OPEN_AT });
         io.observe(el);
-        return () => io.disconnect();
+        return () => { clearTimeout(timer); io.disconnect(); };
     }, [phase, itemKey, canObserve, openCard]);
 
     const send = async (answer: { mode: 'chip'; code: string; words: string } | { mode: 'voice'; words: string }) => {
@@ -255,12 +344,12 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
         if (!alive.current) return;
         switch (result.kind) {
             case 'stored':
-                hapticFeedback.success();
+                buzz('question');
                 setStatus('kept');
                 setGiven(answer.words);
+                setFace({ kind: 'thanks' }); // the thank-you stays a moment, then the card goes back into its slot
                 notifyDfesAnswered(); // the meter reads its score again: it moves only if the server moved it
                 await load();
-                if (alive.current) setPhase('done');
                 return;
             case 'conflict':
                 // A different answer was already kept: show THAT one (read back), never his new one as if kept.
@@ -292,6 +381,7 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
     const listen = async () => {
         if (busy.current || !canSpeak) return;
         busy.current = true;
+        buzz('mic');
         setStatus(null);
         setFace({ kind: 'listening' });
         const r = await new DeviceSpeechRecognizer().transcribe({ language: 'mr-IN' });
@@ -302,29 +392,39 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
     };
 
     const hold = read.state === 'loading' || !!item;
-    // The same three places either way (slot, the rest, card), so the rest is never remounted when the slot comes or goes.
-    if (!item) return <>{null}{children?.(hold)}{null}</>;
+    // The same four places either way (slot, the rest, card, the little line), so the rest is never remounted when the slot comes or goes.
+    if (!item) return <>{null}{children?.(hold)}{null}{null}</>;
 
     const copy = resultCopy('mr');
     const typeName = product ? copy.typeNames[product.category] : null;
     const answered = item.answer ? purposeAnswerText(item.answer) : given;
+    const box = asked ? productBoxesOf(log).find(b => b.items.some(i => !!i.ref && same({ inputEventId: i.ref.eventId, mixIndex: i.ref.mixIndex }, asked))) : undefined;
+    const time = formatFarmerLogTime(log.meta?.createdAtISO);
+    const where = [box?.kind === 'spray' ? W.inSpray : box?.kind === 'drip' ? W.inDrip : W.inRecord, time ? toDevanagariDigits(time) : ''].filter(Boolean).join(' · ');
+    const done = phase === 'done';
+    const putOff = phase === 'later' || phase === 'no';
 
     const slot = (
         <div ref={slotRef} data-slot="sathi-question" data-testid="pq-slot" data-state={phase} style={{ fontFamily: SANS }}
-            className={`rounded-[22px] border-[1.5px] p-3.5 ${phase === 'done' ? 'border-[#B7E4C7] bg-[#E9F8EE]' : 'border-[#F3D27A] bg-[#FFFBEA]'}`}>
-            {phase === 'done' ? (
-                <>
-                    <small className="block text-[13px] font-extrabold text-[#14532D]">{W.answered}</small>
-                    <b className="block text-[17px] font-extrabold leading-snug text-[#1C1917]" data-testid="pq-slot-answer">{answered ? `${name} · ${answered}` : name}</b>
-                </>
+            className={`rounded-[22px] border-2 p-3.5 ${done ? 'border-[#86EFAC] bg-[#F0FDF4]' : putOff ? 'border-dashed border-[#F3D27A] bg-white' : 'border-[#F3D27A] bg-white shadow-[0_10px_24px_rgba(120,80,0,0.12)]'}`}>
+            {done ? (
+                <div className="flex items-center gap-2.5">
+                    <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-[#1E9E5A] text-white"><Check size={22} strokeWidth={3} aria-hidden="true" /></span>
+                    <span className="min-w-0">
+                        <small className="block text-[12.5px] font-bold text-[#3F5A48]">{W.answered}</small>
+                        <b className="block text-[19px] font-extrabold leading-[1.3] text-[#1C1917]" data-testid="pq-slot-answer">{answered ? `${name} · ${answered}` : name}</b>
+                    </span>
+                </div>
             ) : (
                 <>
-                    <p className="m-0 text-[13px] font-extrabold text-amber-900">{W.head}</p>
-                    <p className="m-0 mt-1 text-[17px] font-extrabold leading-snug text-amber-950" data-testid="pq-slot-question">{question}</p>
-                    {phase === 'later' && <p className="m-0 mt-1 text-[14px] font-bold text-[#5F6B63]" data-testid="pq-slot-later">{W.later}</p>}
-                    {(phase === 'later' || (phase === 'waiting' && !canObserve)) && (
+                    <p className="m-0 flex items-center gap-2 text-[13px] font-extrabold text-[#8A6400]">
+                        <img alt="" src="/images/sathi/sathi-bright.webp" className="h-8 w-8 rounded-full bg-[rgb(255,246,198)] object-cover" />{W.head}
+                    </p>
+                    <p className="m-0 mt-2 text-[22px] font-bold leading-[1.3] text-[#1C1917]" style={{ fontFamily: SERIF }} data-testid="pq-slot-question">{question}</p>
+                    {putOff && <p className="m-0 mt-2 text-[13.5px] font-bold text-[#57534E]" data-testid="pq-slot-later">{phase === 'no' ? W.saidNo : W.later}</p>}
+                    {(putOff || (phase === 'waiting' && !canObserve)) && (
                         <button type="button" onClick={openCard} data-testid="pq-tell-now"
-                            className="mt-2 flex min-h-[48px] items-center gap-2 rounded-2xl bg-emerald-700 px-4 text-[16px] font-extrabold text-white active:scale-[0.98]">
+                            className="mt-2.5 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0F6B3A] text-[17px] font-extrabold text-white active:scale-[0.98]">
                             <Mic size={20} aria-hidden="true" />{W.tellNow}
                         </button>
                     )}
@@ -335,65 +435,27 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
 
     const card = open && typeof document !== 'undefined' ? createPortal(
         <div ref={overlayRef} role="dialog" aria-modal="true" aria-labelledby="pq-question" data-testid="pq-overlay"
-            className="fixed inset-0 z-[60] flex items-stretch justify-center bg-[rgba(6,40,24,0.55)] p-2.5"
-            style={{ touchAction: 'none', fontFamily: SANS, paddingTop: 'calc(0.75rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))', paddingBottom: 'calc(0.75rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }}>
-            <div data-testid="pq-card" className="flex w-full max-w-md flex-col gap-3 overflow-hidden rounded-[28px] border-[2.5px] border-[#F3D27A] bg-[#FFFDF6] p-4 shadow-[0_24px_50px_rgba(0,0,0,0.35)]">
-                <p className="m-0 text-[15px] font-extrabold text-amber-900">{W.head}</p>
-                <div className="flex items-center gap-2" data-testid="pq-product">
-                    <b className="text-[18px] font-extrabold text-[#1C1917]">{name}</b>
-                    {typeName && <em className="rounded-full bg-white px-[9px] py-px text-[12px] font-extrabold not-italic text-stone-700 shadow-[inset_0_0_0_1px_currentColor]">{typeName}</em>}
-                </div>
-                <span id="pq-question" className="sr-only">{question}</span>
-                {face.kind === 'listening' ? (
-                    <div className="flex flex-col items-center gap-3 py-4" data-testid="pq-listening">
-                        <p className="m-0 text-[20px] font-extrabold leading-snug text-amber-950">{question}</p>
-                        <span className="grid h-[120px] w-[120px] place-items-center rounded-full bg-emerald-700 text-white motion-safe:animate-pulse"><Mic size={48} aria-hidden="true" /></span>
-                        <p className="m-0 text-[16px] font-extrabold text-[#0F6B3A]">{W.micListening}</p>
-                    </div>
-                ) : face.kind === 'heard' ? (
-                    <div className="flex flex-col gap-3" data-testid="pq-heard">
-                        <p className="m-0 text-[17px] font-extrabold leading-snug text-amber-950">{question}</p>
-                        <div className="rounded-2xl border-[1.5px] border-[#B7E4C7] bg-[#E9F8EE] px-3 py-2.5">
-                            <small className="block text-[13px] font-extrabold text-[#14532D]">{W.youSaid}</small>
-                            <b className="block text-[18px] font-extrabold leading-snug text-[#1C1917]" data-testid="pq-heard-words">“{face.words}”</b>
-                        </div>
-                        {status && (
-                            <p role="status" data-testid="pq-status" data-state={status}
-                                className={`m-0 text-[15px] font-extrabold ${status === 'failed' ? 'text-red-800' : 'text-emerald-900'}`}>
-                                {{ saving: copy.answerSaving, queued: copy.answerQueued, kept: copy.answerKept, failed: copy.answerNotKept }[status]}
-                            </p>
-                        )}
-                        {status !== 'kept' && (
-                            <div className="flex flex-col gap-2.5">
-                                <button type="button" data-testid="pq-heard-yes" disabled={status === 'saving'} onClick={() => { void send({ mode: 'voice', words: face.words }); }}
-                                    className="min-h-[60px] rounded-[18px] bg-[#0F6B3A] text-[19px] font-extrabold text-white disabled:opacity-60">{W.yesRight}</button>
-                                <button type="button" data-testid="pq-heard-again" disabled={status === 'saving'} onClick={() => { void listen(); }}
-                                    className="flex min-h-[60px] items-center justify-center gap-2 rounded-[18px] border-2 border-[#E5E7E1] bg-white text-[19px] font-extrabold text-[#292524] disabled:opacity-60">
-                                    <Mic size={22} aria-hidden="true" />{W.sayAgain}
-                                </button>
-                            </div>
-                        )}
-                    </div>
-                ) : (
-                    <>
-                        {face.kind === 'notHeard' && <p className="m-0 text-[15px] font-extrabold text-red-800" data-testid="pq-not-heard">{W.nothingHeard}</p>}
-                        <SathiQuestionCard
-                            prompt={question}
-                            options={chips.map(c => ({ value: c.code, labelMr: c.label }))}
-                            onAnswer={o => { void send({ mode: 'chip', code: o.value, words: o.labelMr }); }}
-                            onLater={letGo}
-                            onSpeak={() => { void listen(); }}
-                            speakToo={canSpeak}
-                            answerStatus={status}
-                        />
-                    </>
-                )}
-                <p aria-live="polite" data-testid="pq-nudge" data-on={nudging ? 'yes' : 'no'}
-                    className={`m-0 self-center rounded-full border-[1.5px] border-[#FDBA74] bg-[#FFEDD5] px-3 py-1 text-[14px] font-extrabold text-[#9A3412] transition-opacity ${nudging ? 'opacity-100' : 'opacity-0'}`}>
-                    {W.nudge}
-                </p>
+            className={`fixed inset-0 z-[60] flex items-stretch justify-center p-2.5 backdrop-blur-[3px] transition-colors duration-300 ${leaving ? 'bg-transparent' : 'bg-[rgba(6,40,24,0.55)]'}`}
+            style={{ touchAction: 'none', fontFamily: SANS, paddingTop: 'calc(0.875rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))', paddingBottom: 'calc(0.875rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }}>
+            <div ref={cardRef} data-testid="pq-card" className="plr-qflip flex w-full max-w-md flex-col overflow-hidden rounded-[28px] border-[2.5px] border-[#F3D27A] bg-[#FFFDF6] px-4 pb-3 pt-4 shadow-[0_24px_50px_rgba(0,0,0,0.35)]">
+                <ProductPurposeCard
+                    face={face} name={name} typeName={typeName} where={where} question={question} chips={chips} canSpeak={canSpeak} status={status} nudging={nudging}
+                    onChip={c => { void send({ mode: 'chip', code: c.code, words: c.label }); }}
+                    onMic={() => { void listen(); }}
+                    onHeardYes={words => { void send({ mode: 'voice', words }); }}
+                    onNo={forgot}
+                    onSkip={letGo}
+                />
             </div>
         </div>,
+        document.body,
+    ) : null;
+
+    const line = toast && typeof document !== 'undefined' ? createPortal(
+        <p role="status" data-testid="pq-toast" style={{ fontFamily: SANS, bottom: BOTTOM_BAR_CLEARANCE }}
+            className="plr-toast fixed inset-x-3 z-[60] m-0 mx-auto max-w-md rounded-[14px] bg-[#1C1917] px-3 py-2.5 text-[14px] font-bold text-white shadow-[0_8px_22px_rgba(0,0,0,0.25)]">
+            {toast}
+        </p>,
         document.body,
     ) : null;
 
@@ -402,6 +464,7 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
             {slot}
             {children?.(hold)}
             {card}
+            {line}
         </>
     );
 };

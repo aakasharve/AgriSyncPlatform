@@ -21,7 +21,12 @@ const h = vi.hoisted(() => ({
     notify: vi.fn(),
     lang: 'mr' as 'mr' | 'en',
     observers: [] as Array<{ cb: IntersectionObserverCallback; el: Element | null }>,
+    vib: vi.fn(),
 }));
+vi.mock('../../../../../shared/utils/haptics', () => {
+    const f = { light: vi.fn(), medium: vi.fn(), heavy: vi.fn(), selection: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn() };
+    return { hapticFeedback: f, default: f, vibrate: h.vib };
+});
 
 vi.mock('../../../../../infrastructure/api/apiFetch', () => ({ apiFetch: h.apiFetch }));
 vi.mock('../../voiceResult/useRecordingTrust', () => ({ useLogSyncState: () => h.sync, isLogCreateWaiting: async () => h.waiting }));
@@ -32,7 +37,7 @@ vi.mock('../../../../../i18n/LanguageContext', () => ({ useOptionalLanguage: () 
 
 import { ProductPurposeSlot, LET_GO_AFTER_TRIES } from '../ProductPurposeSlot';
 import { __resetProductPurposeStoreForTests, productPurposeAnswerOf } from '../../../services/productPurposeStore';
-import { __resetBackStackForTests, dismissTopOverlay, openOverlayCount } from '../../../../../core/navigation/backStack';
+import { __resetBackStackForTests, dismissTopOverlay, openOverlayCount, registerBackDismiss } from '../../../../../core/navigation/backStack';
 import type { DailyLog } from '../../../../../types';
 
 const FARM = 'farm-1';
@@ -92,6 +97,7 @@ beforeEach(() => {
     h.apiFetch.mockReset();
     h.transcribe.mockReset();
     h.notify.mockReset();
+    h.vib.mockReset();
     h.sync = 'onServer';
     h.waiting = false;
     h.native = false;
@@ -200,7 +206,7 @@ describe('which product, and whether to ask at all', () => {
 });
 
 describe('the full-screen card', () => {
-    it('opens when the slot scrolls into view, blocks the page\'s scroll, and offers the targets in Marathi and "माहीत नाही"', async () => {
+    it('opens when the slot scrolls into view, blocks the page\'s scroll, and offers the targets in Marathi', async () => {
         serve([reply(200, purposes())]);
         mount();
         await screen.findByTestId('pq-slot');
@@ -211,7 +217,14 @@ describe('the full-screen card', () => {
         expect(document.body.style.overflowY).toBe('hidden');
         expect(screen.getByTestId('vr-question-prompt')).toHaveTextContent(QUESTION);
         const chips = screen.getAllByTestId('vr-answer-option').map(c => c.textContent);
-        expect(chips).toEqual(['ॲन्थ्रॅक्नोज', 'लवकरचा करपा', 'उशिराचा करपा', 'करपा', 'तांबेरा', 'पानांवरील ठिपके', 'माहीत नाही']);
+        expect(chips).toEqual(['ॲन्थ्रॅक्नोज', 'लवकरचा करपा', 'उशिराचा करपा', 'करपा', 'तांबेरा', 'पानांवरील ठिपके']);
+        // The approved design's card: Sathi's face, the product box, the reason, and the two ways out.
+        expect(screen.getByTestId('pq-face').getAttribute('src')).toBe('/images/sathi/sathi-bright.webp');
+        expect(screen.getByTestId('pq-context')).toHaveTextContent('युथेन एम-45');
+        expect(screen.getByTestId('pq-context')).toHaveTextContent('आत्ताच्या नोंदीत');
+        expect(screen.getByTestId('pq-why')).toHaveTextContent('तुम्ही अजून उलगडून सांगितलं तर साथी नीट समजून घेऊ शकेल');
+        expect(screen.getByTestId('pq-no')).toHaveTextContent('नाही, आठवत नाही');
+        expect(screen.getByTestId('vr-later')).toHaveTextContent('आत्ता नको, नंतर सांगतो');
         // Marathi only, no emoji, no "AI".
         const text = screen.getByTestId('pq-card').textContent ?? '';
         expect(text).not.toMatch(/[A-Za-z]{3,}/);
@@ -219,6 +232,45 @@ describe('the full-screen card', () => {
         expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
         // On the web there is no mic button (it could not listen).
         expect(screen.queryByTestId('vr-answer-speak')).toBeNull();
+    });
+
+    it('buzzes as the design does: when the question arrives, on a try to scroll past, and when it goes back', async () => {
+        serve([reply(200, purposes())]);
+        mount();
+        await openTheCard();
+        await waitFor(() => expect(h.vib).toHaveBeenCalledWith([40, 60, 40]), { timeout: 2000 });
+        tryToScroll(1);
+        expect(h.vib).toHaveBeenCalledWith(50);
+        fireEvent.click(screen.getByTestId('vr-later'));
+        expect(h.vib).toHaveBeenCalledWith([20, 40, 30]);
+        expect(screen.getByTestId('pq-toast')).toHaveTextContent('ठीक आहे, नंतर सांगा.');
+    });
+
+    it('never opens on top of something else: it waits until the other card is closed', async () => {
+        serve([reply(200, purposes())]);
+        mount();
+        await screen.findByTestId('pq-slot');
+        await waitFor(() => expect(h.observers.some(o => o.el !== null)).toBe(true));
+        const close = registerBackDismiss(() => undefined); // a product page is open
+        scrollToSlot();
+        await new Promise(r => setTimeout(r, 700));
+        expect(screen.queryByTestId('pq-overlay')).toBeNull();
+        close();
+        expect(await screen.findByTestId('pq-overlay')).toBeInTheDocument();
+    });
+
+    it('"नाही, आठवत नाही": nothing is sent, the slot says so, and he can still tell it', async () => {
+        serve([reply(200, purposes())]);
+        mount();
+        await openTheCard();
+        fireEvent.click(screen.getByTestId('pq-no'));
+        expect(screen.queryByTestId('pq-overlay')).toBeNull();
+        expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'no');
+        expect(screen.getByTestId('pq-slot-later')).toHaveTextContent('“आठवत नाही” असं सांगितलं. आठवलं तर सांगा.');
+        expect(screen.getByTestId('pq-toast')).toHaveTextContent('ठीक आहे. आठवलं तर नंतर सांगा.');
+        expect(posts()).toHaveLength(0);
+        fireEvent.click(screen.getByTestId('pq-tell-now'));
+        expect(screen.getByTestId('pq-overlay')).toBeInTheDocument();
     });
 
     it('a try to scroll past it does not move the page: it says why', async () => {
@@ -275,7 +327,10 @@ describe('a real answer', () => {
         mount();
         await openTheCard();
         fireEvent.click(screen.getByText('उशिराचा करपा'));
-        await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'));
+        expect(await screen.findByTestId('pq-thanks')).toHaveTextContent('धन्यवाद!');
+        expect(screen.getByTestId('pq-thanks')).toHaveTextContent('तुमचं उत्तर ठेवलं आहे.');
+        expect(screen.getByTestId('pq-thanks').textContent).not.toMatch(/गुण|पूर्ण झाली/); // no promised score
+        await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'), { timeout: 4500 });
         expect(screen.queryByTestId('pq-overlay')).toBeNull();
         expect(postBody()).toMatchObject({
             farmId: FARM, dailyLogId: 'log-1', questionKey: 'product.purpose', inputEventId: 'ev-1', mixIndex: 0,
@@ -287,16 +342,6 @@ describe('a real answer', () => {
         expect(screen.getByTestId('pq-slot-answer')).toHaveTextContent('युथेन एम-45 · उशिराचा करपा');
         expect(productPurposeAnswerOf('log-1', 'ev-1', 0)?.answerCode).toBe('lateblight');
         expect(screen.getByTestId('other-question')).toHaveAttribute('data-hold', 'yes'); // still one question on this screen
-    });
-
-    it('"माहीत नाही" is a real answer, sent with the code "unknown"', async () => {
-        serve([reply(200, purposes()), reply(200, purposes({}, [item({ ask: false, answer: stored('unknown', 'माहीत नाही') })]))], [reply(200, { id: 'qe-1' })]);
-        mount();
-        await openTheCard();
-        fireEvent.click(screen.getByText('माहीत नाही'));
-        await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'));
-        expect(postBody()).toMatchObject({ answerMode: 'chip', answerCode: 'unknown', response: 'माहीत नाही' });
-        expect(screen.getByTestId('pq-slot-answer')).toHaveTextContent('युथेन एम-45 · माहीत नाही');
     });
 
     it('a 409 shows the answer ALREADY stored, never his new one as if kept', async () => {
@@ -351,10 +396,30 @@ describe('a real answer', () => {
         expect(h.transcribe).toHaveBeenCalledWith({ language: 'mr-IN' });
         expect(posts()).toHaveLength(0); // nothing is sent until he says it is right
         fireEvent.click(screen.getByTestId('pq-heard-yes'));
-        await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'));
+        await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'), { timeout: 4500 });
         expect(postBody()).toMatchObject({ answerMode: 'voice', answerCode: null, response: 'करप्यासाठी मारलं', skipped: false });
         expect(screen.getByTestId('pq-slot-answer')).toHaveTextContent('युथेन एम-45 · “करप्यासाठी मारलं”');
         expect(h.notify).toHaveBeenCalledTimes(1);
+    });
+
+    it("with the mic the card is the design's own; the list is one tap away, and opens by itself when nothing was heard", async () => {
+        h.native = true;
+        h.transcribe.mockResolvedValue({ error: 'failed' });
+        serve([reply(200, purposes())]);
+        mount();
+        await openTheCard();
+        expect(screen.queryByTestId('vr-answer-option')).toBeNull();
+        fireEvent.click(screen.getByTestId('pq-list-open'));
+        expect(screen.getAllByTestId('vr-answer-option')).toHaveLength(6);
+        cleanup();
+        __resetBackStackForTests();
+        h.observers = [];
+        serve([reply(200, purposes())]);
+        mount();
+        await openTheCard();
+        fireEvent.click(screen.getByTestId('vr-answer-speak'));
+        await screen.findByTestId('pq-not-heard');
+        expect(screen.getAllByTestId('vr-answer-option')).toHaveLength(6);
     });
 
     it('nothing heard: it says so and asks again; no answer is sent', async () => {

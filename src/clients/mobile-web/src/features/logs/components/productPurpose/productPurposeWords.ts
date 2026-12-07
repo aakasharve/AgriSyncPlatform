@@ -70,7 +70,7 @@ export const TARGET_NAMES_MR: Readonly<Record<string, string>> = {
     parthenium: 'गाजर गवत',
 };
 
-/** At most this many target chips (the mic and "माहीत नाही" are always there for anything else). */
+/** At most this many target chips (the mic and "नाही, आठवत नाही" are on the card besides them). */
 export const MAX_TARGET_CHIPS = 6;
 
 export interface PurposeChip {
@@ -80,7 +80,10 @@ export interface PurposeChip {
     label: string;
 }
 
-/** The chips for a product: its library targets that have a name (in library order, each name once), then "माहीत नाही". */
+/**
+ * The chips for a product: its library targets that have a name (in library order, each name once). Not remembering is the card's
+ * own button and sends nothing, so there is no "माहीत नाही" chip beside it.
+ */
 export function purposeChips(targets: readonly string[] | undefined): PurposeChip[] {
     const seen = new Set<string>();
     const chips: PurposeChip[] = [];
@@ -90,7 +93,7 @@ export function purposeChips(targets: readonly string[] | undefined): PurposeChi
         seen.add(label);
         chips.push({ code, label });
     }
-    return [...chips, { code: PURPOSE_UNKNOWN_CODE, label: PRODUCT_PURPOSE_MR.unknown }];
+    return chips;
 }
 
 /** The question: the design's own form for a fungicide ("युथेन एम-45 कोणत्या रोगासाठी मारलं?"), its twins for the other kinds. */
@@ -107,8 +110,25 @@ export function purposeQuestion(name: string, category: ProductCategory | undefi
 export const PRODUCT_PURPOSE_MR = {
     // DESIGN (result-v12-final): the card's and the slot's head
     head: 'साथीचा एक प्रश्न',
-    // PROPOSED (Marathi): the chip for "I do not know" (code "unknown")
+    // PROPOSED (Marathi): how an answer stored with the code "unknown" (an earlier build's chip) reads
     unknown: 'माहीत नाही',
+    // DESIGN (result-v12-final): the two ways out of the card, and what the page says after each
+    noRemember: 'नाही, आठवत नाही',
+    skip: 'आत्ता नको, नंतर सांगतो',
+    saidNo: '“आठवत नाही” असं सांगितलं. आठवलं तर सांगा.',
+    noToast: 'ठीक आहे. आठवलं तर नंतर सांगा.',
+    // The design says "नंतर विचारतो"; nothing asks again by itself, so the line asks him to tell (never a promise).
+    skipToast: 'ठीक आहे, नंतर सांगा.',
+    // DESIGN (result-v12-final): the faces after he has spoken, and after the answer is kept
+    understood: 'साथीला समजलं',
+    thanks: 'धन्यवाद!',
+    micHint: 'दाबलं की लगेच ऐकायला सुरुवात',
+    // PROPOSED (Marathi): opens the answer buttons under the mic
+    openList: 'किंवा यादीतून निवडा',
+    // DESIGN (result-v12-final, qctx): where the product was said; the drip and plain-record forms are PROPOSED (Marathi)
+    inSpray: 'आत्ताच्या फवारणीत',
+    inDrip: 'आत्ताच्या ड्रिपमध्ये',
+    inRecord: 'आत्ताच्या नोंदीत',
     // DESIGN (result-v12-final, NUDGE)
     nudge: 'आधी एवढं सांगा, मग पुढे जाऊया',
     // DESIGN (result-v12-final): the mic, before and while listening

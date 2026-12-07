@@ -78,10 +78,10 @@ describe('the words', () => {
         expect(purposeQuestion('खत', undefined)).toBe('खत कशासाठी दिलं?');
     });
 
-    it('chips: only named pests, diseases and weeds, each name once, at most six, then "माहीत नाही"', () => {
-        expect(purposeChips(['flowering', 'jassids', 'hopper', 'thrips']).map(c => c.label)).toEqual(['तुडतुडे', 'फुलकिडे', 'माहीत नाही']);
-        expect(purposeChips(undefined)).toEqual([{ code: 'unknown', label: 'माहीत नाही' }]);
-        expect(purposeChips(Object.keys(TARGET_NAMES_MR)).length).toBe(7);
+    it('chips: only named pests, diseases and weeds, each name once, at most six (not remembering is a button, not a chip)', () => {
+        expect(purposeChips(['flowering', 'jassids', 'hopper', 'thrips']).map(c => c.label)).toEqual(['तुडतुडे', 'फुलकिडे']);
+        expect(purposeChips(undefined)).toEqual([]); // "नाही, आठवत नाही" is a button of the card, not a chip
+        expect(purposeChips(Object.keys(TARGET_NAMES_MR)).length).toBe(6);
         for (const label of Object.values(TARGET_NAMES_MR)) expect(label).not.toMatch(/[A-Za-z]|\p{Extended_Pictographic}/u);
     });
 

@@ -1,0 +1,58 @@
+/*
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03 final design, result-v12-final) — the movements of the approved
+ * saved screen. None of them run when the phone asks for less motion.
+ */
+.plr-flash {
+    position: fixed;
+    z-index: 70;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(124, 58, 237, 0.45) 0%, rgba(124, 58, 237, 0.18) 45%, rgba(124, 58, 237, 0) 70%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .plr-qflip { animation: plrQFlip 0.75s cubic-bezier(0.2, 1.25, 0.4, 1) both; }
+    .plr-qbuzz { animation: plrQBuzz 0.42s linear; }
+    .plr-spop { animation: plrSPop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+    .plr-breath { animation: plrBreath 1.8s ease-in-out infinite; }
+    .plr-ripple { animation: plrRipple 1.4s ease-out infinite; }
+    .plr-toast { animation: plrToast 0.3s ease both; }
+    [data-land] { animation: plrLand 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+}
+
+@keyframes plrQFlip {
+    0% { transform: perspective(900px) rotateX(75deg) translateY(45%) scale(0.7); opacity: 0; }
+    60% { opacity: 1; }
+    100% { transform: none; opacity: 1; }
+}
+
+@keyframes plrQBuzz {
+    10%, 50%, 90% { transform: translateX(-6px) rotate(-0.6deg); }
+    30%, 70% { transform: translateX(6px) rotate(0.6deg); }
+}
+
+@keyframes plrSPop {
+    0% { transform: scale(0.4); opacity: 0; }
+    100% { transform: none; opacity: 1; }
+}
+
+@keyframes plrBreath {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(23, 163, 74, 0.45), 0 10px 24px rgba(15, 107, 58, 0.4); }
+    50% { box-shadow: 0 0 0 14px rgba(23, 163, 74, 0), 0 10px 24px rgba(15, 107, 58, 0.4); }
+}
+
+@keyframes plrRipple {
+    0% { transform: scale(1); opacity: 0.8; }
+    100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes plrToast {
+    0% { transform: translateY(10px); opacity: 0; }
+    100% { transform: none; opacity: 1; }
+}
+
+@keyframes plrLand {
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.6); }
+    35% { transform: scale(1.045); box-shadow: 0 0 0 8px rgba(124, 58, 237, 0.28); }
+    100% { transform: none; box-shadow: 0 0 0 16px rgba(124, 58, 237, 0); }
+}

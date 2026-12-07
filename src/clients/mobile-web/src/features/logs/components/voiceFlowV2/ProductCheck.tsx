@@ -15,10 +15,12 @@
  *   "मालक तपासतील" state, and the owner finds it in "औषधं तपासा". For someone who checks records that third button is the bottom
  *   card's own "नंतर पाहीन" (the only role wording `ProductCard` already has); the server decides what any answer counts as (D-95).
  *
+ * The card grows out of its row and, once answered or closed, goes back into it (the row lands), with the design's buzzes.
+ *
  * Session memory (this app run only, nothing stored): a check card he closed without answering does not pop by itself again; "शेत
  * मालक बघतील" is remembered for the row.
  */
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Camera, ShieldCheck, UserRound, X } from 'lucide-react';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
@@ -29,6 +31,7 @@ import { answersOf, identityOf, isAnswerable, type ItemAnswers } from '../voiceR
 import { productName, type ProductItem } from '../voiceResult/productModel';
 import { resultCopy } from '../voiceResult/resultCopy';
 import { finalResultWords } from './finalResultWords';
+import { buzz, flyInto, land, prefersReducedMotion } from './resultFeel';
 import { LineGlyph, SANS } from './savedBits';
 
 const SERIF = "'Noto Serif Devanagari', serif";
@@ -85,22 +88,48 @@ export interface CheckCardProps {
     kit: ProductAnswerKit;
     /** His own words for this product (a stretch of his transcript), shown small under the name. */
     heard: readonly string[];
+    /** The row it comes out of and goes back into; absent = it simply pops. */
+    row?: HTMLElement | null;
     /** It answered (or he said the owner will check): the card goes back into its row. */
     onDone: (state: CheckState) => void;
     /** He closed it without answering: it does not pop by itself again this session. */
     onDismiss: () => void;
 }
 
-export const CheckCard: React.FC<CheckCardProps> = ({ item, logId, kit, heard, onDone, onDismiss }) => {
+export const CheckCard: React.FC<CheckCardProps> = ({ item, logId, kit, heard, row, onDone, onDismiss }) => {
     const language = useOptionalLanguage()?.language;
     const F = finalResultWords(language).flash;
     const copy = resultCopy(language);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState<null | 'answer' | 'photo'>(null);
+    const [leaving, setLeaving] = useState(false);
+    const gone = useRef(false);
+    const cardRef = useRef<HTMLDivElement>(null);
+    const grows = useRef(!!row && !prefersReducedMotion()).current;
+    useLayoutEffect(() => {
+        const el = cardRef.current;
+        if (!grows || !el || !row || typeof el.animate !== 'function') return;
+        const a = el.getBoundingClientRect();
+        const b = row.getBoundingClientRect();
+        if (!a.width || !b.width) return;
+        el.animate([
+            { transform: `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px, ${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(${b.width / a.width}, ${b.height / a.height})`, opacity: 0.4 },
+            { transform: 'none', opacity: 1 },
+        ], { duration: 440, easing: 'cubic-bezier(.2,1.25,.35,1)' });
+        const t = window.setTimeout(() => buzz('settled'), 440);
+        return () => window.clearTimeout(t);
+    }, [grows, row]);
+    /** Back into the row it came from; the row lands. */
+    const leave = (then: () => void) => {
+        if (gone.current) return;
+        gone.current = true;
+        setLeaving(true);
+        flyInto(cardRef.current, row ?? null, () => { buzz('landed'); then(); land(row ?? null); });
+    };
     const key = checkKeyOf(logId, item.id);
     const answers = answersOf(kit.logById.get(logId), item.ref);
     const identity = identityOf(item, answers);
-    const dismiss = () => { if (busy) return; DISMISSED.add(key); onDismiss(); };
+    const dismiss = () => { if (busy) return; DISMISSED.add(key); leave(onDismiss); };
     useBackDismiss(true, dismiss);
     if (identity.state !== 'found') return null;
     const product = identity.product;
@@ -108,13 +137,13 @@ export const CheckCard: React.FC<CheckCardProps> = ({ item, logId, kit, heard, o
     const waiting = (verdict: 'confirmed' | 'photo'): boolean => [answers.speaker, answers.check].some(a => a?.pending === true && a.verdict === verdict);
     const run = async (kind: 'answer' | 'photo', state: CheckState, go: () => Promise<void>) => {
         if (busy) return;
+        buzz(state === 'yes' ? 'yes' : 'other');
         setBusy(true);
         setFailed(null);
         try {
             await go();
             OWNER.delete(key);
-            hapticFeedback.success();
-            onDone(state);
+            leave(() => onDone(state));
         } catch {
             hapticFeedback.error();
             setFailed(kind);
@@ -125,15 +154,15 @@ export const CheckCard: React.FC<CheckCardProps> = ({ item, logId, kit, heard, o
         if (busy) return;
         if (kit.canCheck) { dismiss(); return; } // the checker's "नंतर पाहीन": not answered, nothing kept
         OWNER.add(key);
-        hapticFeedback.selection();
-        onDone('owner');
+        buzz('other');
+        leave(() => onDone('owner'));
     };
     const BTN = 'flex min-h-[60px] w-full items-center gap-3 rounded-[18px] border-2 px-4 py-2 text-left text-[19px] font-extrabold disabled:opacity-60';
     return (
         <div className="fixed inset-0 z-[70] flex justify-center" data-testid="vr2-check-card" data-item={item.id} style={{ fontFamily: SANS }}>
-            <button type="button" aria-hidden="true" tabIndex={-1} onClick={dismiss} className="absolute inset-0 bg-[rgba(60,40,0,0.45)]" data-testid="vr2-check-backdrop" />
-            <div role="dialog" aria-modal="true" aria-labelledby="vr2-check-q"
-                className={`relative m-3.5 mt-[calc(0.875rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] flex flex-col gap-3.5 overflow-y-auto rounded-[28px] border-[2.5px] border-[#F3D27A] bg-[#FFFDF6] p-4 pt-5 shadow-[0_24px_50px_rgba(0,0,0,0.35)] motion-safe:animate-plr-pop ${PHONE_COLUMN}`}>
+            <button type="button" aria-hidden="true" tabIndex={-1} onClick={dismiss} className={`absolute inset-0 bg-[rgba(60,40,0,0.45)] transition-opacity duration-300 ${leaving ? 'opacity-0' : 'opacity-100'}`} data-testid="vr2-check-backdrop" />
+            <div ref={cardRef} role="dialog" aria-modal="true" aria-labelledby="vr2-check-q"
+                className={`relative m-3.5 mt-[calc(0.875rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] flex flex-col gap-3.5 overflow-y-auto rounded-[28px] border-[2.5px] border-[#F3D27A] bg-[#FFFDF6] p-4 pt-5 shadow-[0_24px_50px_rgba(0,0,0,0.35)] ${grows ? '' : 'motion-safe:animate-plr-pop'} ${PHONE_COLUMN}`}>
                 <div className="flex items-center gap-2.5 text-[17px] font-extrabold text-[#78350F]">
                     <span className="grid h-[42px] w-[42px] place-items-center rounded-xl bg-[#FEF3C7] text-[#92400E]"><ShieldCheck size={26} aria-hidden="true" /></span>
                     <span className="flex-1">{F.checkRow}</span>

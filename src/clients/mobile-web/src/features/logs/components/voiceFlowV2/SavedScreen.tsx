@@ -26,7 +26,7 @@
  * 120 s of real inactivity (`INACTIVITY_TIMEOUT_MS`; the 5-20 s reading time took the screen away while he was still reading)
  * and says "आजच्या शेतीचा आढावा बघा" (no toast); the self-move and the end button both go to पूर्ण शेतीचा आढावा (the caller's move).
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { FEATURE_FLAGS } from '../../../../app/featureFlags';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
@@ -74,6 +74,7 @@ import { logsOfTalk, partsOfTalk, talkDayOf } from './talkDay';
 import type { TalkRow } from './TalkList';
 import { TalkBody, TalkView } from './TalkView';
 import { HeardSheet } from './TalkVoice';
+import { land, QUESTION_OPEN_EVENT } from './resultFeel';
 import { useHideVoiceLayerTop, useVoiceLayerBottom } from './VoiceLayer';
 
 /** The design's `.hstrip .chip` (the day chip). */
@@ -145,10 +146,25 @@ const plotsOf = (r: RecordingView, RS: ResultStr, language: string | undefined):
 
 const addTo = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => new Set([...set, id]);
 
+/** The row a product page grows out of (it "lands" when the page goes back into it). */
+const rowUnder = (from?: RowRect): HTMLElement | null => (
+    from && typeof document.elementFromPoint === 'function'
+        ? document.elementFromPoint(from.left + from.width / 2, from.top + from.height / 2)?.closest<HTMLElement>('button') ?? null
+        : null
+);
+
 export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const { day } = p;
     const primary: RecordingView | undefined = day.current.find(r => !!r.transcript) ?? day.current[0];
-    const [card, setCard] = useState<{ item: ProductItem; logId: string; from?: RowRect } | null>(null);
+    const [card, setCard] = useState<{ item: ProductItem; logId: string; from?: RowRect; row: HTMLElement | null } | null>(null);
+    // A product page or Sathi's question takes the screen: whatever is playing stops (the design).
+    const playing = useRef({ id: p.playingId, toggle: p.onTogglePlay });
+    useEffect(() => { playing.current = { id: p.playingId, toggle: p.onTogglePlay }; });
+    const stopPlayback = useCallback(() => { const { id, toggle } = playing.current; if (id) toggle(id); }, []);
+    useEffect(() => {
+        window.addEventListener(QUESTION_OPEN_EVENT, stopPlayback);
+        return () => window.removeEventListener(QUESTION_OPEN_EVENT, stopPlayback);
+    }, [stopPlayback]);
     const [openTalk, setOpenTalk] = useState<string | null>(null);
     // Sathi's "heard?" question: asked once per clip that played to its end; "हो, ऐकला" marks the clip.
     const [heardYes, setHeardYes] = useState<ReadonlySet<string>>(() => new Set());
@@ -195,7 +211,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const nowWindow = talkWindowFor(nowLogs, p.viewerUserId);
     const editableNow = nowWindow === 'open';
     const closedNow = nowWindow === 'closed';
-    const openProduct: OpenProduct = kit ? (item, logId, from) => setCard({ item, logId, from }) : () => undefined;
+    const openProduct: OpenProduct = kit ? (item, logId, from) => { stopPlayback(); setCard({ item, logId, from, row: rowUnder(from) }); } : () => undefined;
 
     const redHint = (() => {
         const v = reds[0];
@@ -328,7 +344,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                 // Part 03 B2: a library product opens the flash card, grown out of its row; a product the library does not know keeps the
                 // existing bottom card (its photo and "did you mean" names).
                 const log = kit.logById.get(card.logId);
-                const close = () => setCard(null);
+                const close = () => { setCard(null); land(card.row); };
                 if (identityOf(card.item, answersOf(log, card.item.ref)).state !== 'found') return <SavedProductCard item={card.item} logId={card.logId} kit={kit} onClose={close} />;
                 const box = log ? productBoxesOf(log).find(b => b.items.some(i => i.id === card.item.id)) : undefined;
                 const rec = [...day.current, ...day.earlier].find(r => r.logIds.includes(card.logId));

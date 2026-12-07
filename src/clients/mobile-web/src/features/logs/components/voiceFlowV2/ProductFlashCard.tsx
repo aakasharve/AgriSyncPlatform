@@ -14,12 +14,14 @@
  *   5. what is in it: the ingredient and %, the form, how it is given (the group for a checker);
  *   6. its other names;
  *   7. "तपासायची": when this row comes into view the check card (`CheckCard`) pops up by itself, unless it was answered or he closed
- *      it once this session; the row also opens it on a tap;
+ *      it once this session; the row also opens it on a tap, and the card comes out of that row and goes back into it;
  *   8. where the facts come from, and that the expert's check is pending while it is.
  * The ×, the backdrop and the phone's back send the card back into its row. It never leaves by itself sooner than the inactivity
  * rule (voice repair round 2, founder 4 Dec 2026; the design's 950 ms snap closed it while he was still reading): only after he
  * reached the end ("सगळं पाहिलं") and then did nothing for `INACTIVITY_TIMEOUT_MS`; any touch or scroll starts that wait again.
- * Haptics on the grow and the snap back; with reduced motion the card simply appears and goes (no growing, no snapping).
+ * A long pull down from the top of the page (finger, mouse or wheel) also sends it back. What he told Sathi it was for is marked
+ * on it ("तुम्ही सांगितलं"). The design's buzz patterns on the grow and the way back (`resultFeel`); with reduced motion the card
+ * simply appears and goes (no growing, no snapping).
  *
  * It reads the record and the library only. Products the library does not know keep the existing bottom card (`ProductCard`: its
  * photo and "did you mean" names) — the caller decides.
@@ -27,8 +29,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
+import { targetName } from '../../../../domain/inputs/catalogTermNames';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
-import { hapticFeedback } from '../../../../shared/utils/haptics';
+import { useProductPurposeAnswer } from '../../services/productPurposeStore';
+import { purposeAnswerText } from '../productPurpose/productPurposeWords';
 import { PartIcon } from '../voiceResult/HisWords';
 import { companyLine, type ProductAnswerKit } from '../voiceResult/ProductCard';
 import { answersOf, identityOf, typeKeyOfItem } from '../voiceResult/inputIdentityModel';
@@ -38,6 +42,7 @@ import { partMeta, type DayView, type Who } from '../voiceResult/resultModel';
 import { finalResultWords } from './finalResultWords';
 import { CheckCard, CheckRow, checkKeyOf, checkStateOf, isCheckable, wasCheckDismissed, type CheckState } from './ProductCheck';
 import { howItWorksOf, insideOf, otherNamesOf, targetGroupsOf } from './productFlash';
+import { buzz, flashAt, prefersReducedMotion } from './resultFeel';
 import { SourceMarks } from '../voiceResult/ProductCard';
 import { SaidLine, SANS } from './savedBits';
 import SavedPartsGrid from './SavedPartsGrid';
@@ -50,10 +55,10 @@ const SERIF = "'Noto Serif Devanagari', serif";
 const INPUTS_TINT = partMeta('inputs').tint;
 const GROW_MS = 460;
 const SNAP_MS = 300;
-
-const prefersReducedMotion = (): boolean => {
-    try { return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
-};
+/** A pull down from the top this long (the design's 90 px; the wheel's 150) closes the page. */
+const PULL_CLOSE_PX = 90;
+const WHEEL_CLOSE = 150;
+const HIT_INK = 'bg-[#DCFCE7] text-[#14532D] shadow-[inset_0_0_0_2px_#1E9E5A]';
 
 /** The phone column the card fills (the voice layer's column; the window when there is none), inset as the design insets it. */
 const fullRect = (): RowRect => {
@@ -86,7 +91,7 @@ interface ProductBlockProps {
     /** The card is fully open (the check may pop only then) and no check card is up. */
     canPop: boolean;
     checkStates: Readonly<Record<string, CheckState>>;
-    onOpenCheck: (item: ProductItem) => void;
+    onOpenCheck: (item: ProductItem, row: HTMLElement | null) => void;
     testId: string;
 }
 
@@ -103,7 +108,7 @@ const ProductBlock: React.FC<ProductBlockProps> = ({ item, logId, kit, box, word
     const state = checkStates[key] ?? checkStateOf(answers, key);
     const checkable = isCheckable(item, logId, kit);
     useWhenInView(rowRef, scrollRef, {
-        threshold: 0.85, delayMs: 450, enabled: canPop && checkable && !state && !wasCheckDismissed(key), onFire: () => onOpenCheck(item),
+        threshold: 0.85, delayMs: 450, enabled: canPop && checkable && !state && !wasCheckDismissed(key), onFire: () => onOpenCheck(item, rowRef.current),
     });
     const typeKey = typeKeyOfItem(item, identity);
     const name = productName(item, language) || (item.matchName ?? '');
@@ -122,6 +127,16 @@ const ProductBlock: React.FC<ProductBlockProps> = ({ item, logId, kit, box, word
     const company = found ? companyLine({ state: 'found', product: found }, language) : '';
     const groupTitle: Record<string, string> = { pest: F.forPests, disease: F.forDiseases, weed: F.forWeeds, crop: F.forCrop };
     const insideLabel: Record<string, string> = { ingredient: F.ingredient, form: F.form, method: F.method, group: F.group };
+    // What he told Sathi it was for (the server's last read): that name is lit, and said back under it.
+    const purpose = useProductPurposeAnswer(logId, item.ref);
+    const toldWords = purpose ? purposeAnswerText(purpose) : null;
+    const hit = purpose?.answerMode === 'chip' && purpose.answerCode ? targetName(purpose.answerCode, language) : '';
+    const hitKind = hit ? groups.find(g => g.names.includes(hit))?.kind : undefined;
+    const told = toldWords && (
+        <p className="m-0 text-[15.5px] font-extrabold text-[#14532D]" data-testid={`${testId}-you-told`}>
+            {speaker && !speaker.you ? F.told(toldWords) : F.youTold(toldWords)}
+        </p>
+    );
     return (
         <div className="flex flex-col gap-3" data-testid={testId} data-item={item.id}>
             <div className="flex items-center gap-3">
@@ -147,10 +162,12 @@ const ProductBlock: React.FC<ProductBlockProps> = ({ item, logId, kit, box, word
             {groups.map(g => (
                 <Block key={g.kind} title={groupTitle[g.kind]} testId={`${testId}-for-${g.kind}`}>
                     <div className="flex flex-wrap gap-1.5">
-                        {g.names.map(n => <span key={n} className={`rounded-xl px-2.5 py-1 text-[15.5px] font-extrabold ${CHIP_INK[g.kind]}`}>{n}</span>)}
+                        {g.names.map(n => <span key={n} data-hit={n === hit ? 'yes' : undefined} className={`rounded-xl px-2.5 py-1 text-[15.5px] font-extrabold ${n === hit ? HIT_INK : CHIP_INK[g.kind]}`}>{n}</span>)}
                     </div>
+                    {g.kind === hitKind && told}
                 </Block>
             ))}
+            {!hitKind && told}
 
             {how && (
                 <Block title={F.howItWorks} testId={`${testId}-how`}>
@@ -185,7 +202,7 @@ const ProductBlock: React.FC<ProductBlockProps> = ({ item, logId, kit, box, word
                 </Block>
             )}
 
-            {checkable && <CheckRow ref={rowRef} state={state} onOpen={() => onOpenCheck(item)} testId={`${testId}-check`} />}
+            {checkable && <CheckRow ref={rowRef} state={state} onOpen={() => onOpenCheck(item, rowRef.current)} testId={`${testId}-check`} />}
 
             {found && (
                 <p className="m-0 text-center text-[12.5px] font-semibold text-[#78716C]" data-testid={`${testId}-source`}>
@@ -219,15 +236,21 @@ export const ProductFlashCard: React.FC<ProductFlashCardProps> = ({ item, logId,
     const animated = !!from && !reduce;
     const [phase, setPhase] = useState<'from' | 'open' | 'closing'>(animated ? 'from' : 'open');
     const [target] = useState<RowRect>(fullRect);
-    const [checking, setChecking] = useState<ProductItem | null>(null);
+    const [checking, setChecking] = useState<{ item: ProductItem; row: HTMLElement | null } | null>(null);
     const [checkStates, setCheckStates] = useState<Record<string, CheckState>>({});
     const [scrolled, setScrolled] = useState(false);
     const scrollRef = useRef<HTMLDivElement>(null);
     const endRef = useRef<HTMLDivElement>(null);
+    const dialogRef = useRef<HTMLDivElement>(null);
     const closing = useRef(false);
 
+    useEffect(() => {
+        const t = window.setTimeout(() => buzz('settled'), GROW_MS);
+        return () => window.clearTimeout(t);
+    }, []);
+
     useLayoutEffect(() => {
-        hapticFeedback.medium();
+        buzz('grow');
         if (phase !== 'from') return undefined;
         const id = requestAnimationFrame(() => setPhase('open'));
         return () => cancelAnimationFrame(id);
@@ -238,12 +261,70 @@ export const ProductFlashCard: React.FC<ProductFlashCardProps> = ({ item, logId,
     const snapBack = useCallback(() => {
         if (closing.current) return;
         closing.current = true;
-        hapticFeedback.light();
-        if (!animated) { onClose(); return; }
+        if (dialogRef.current) dialogRef.current.style.transform = '';
+        if (!animated) { buzz('landed'); onClose(); return; }
+        buzz('leave');
         setPhase('closing');
-        window.setTimeout(onClose, SNAP_MS);
+        window.setTimeout(() => { buzz('landed'); onClose(); }, SNAP_MS);
     }, [animated, onClose]);
     useBackDismiss(!checking, snapBack);
+
+    // Pull down from the top of the page to put it away: it follows the finger, springs back from a short pull.
+    useEffect(() => {
+        const el = scrollRef.current;
+        const box = dialogRef.current;
+        if (!el || !box || checking) return undefined;
+        let y0: number | null = null;
+        let pulled = 0;
+        let wheeled = 0;
+        let wheelTimer: number | undefined;
+        const start = (y: number) => { y0 = el.scrollTop <= 0 ? y : null; pulled = 0; };
+        const move = (y: number, e: Event) => {
+            if (y0 === null) return;
+            pulled = y - y0;
+            if (pulled <= 0) { box.style.transform = ''; return; }
+            if (e.cancelable) e.preventDefault();
+            box.style.transform = `translateY(${pulled * 0.55}px) scale(${1 - Math.min(pulled, 240) / 2600})`;
+        };
+        const end = () => {
+            if (y0 === null) return;
+            y0 = null;
+            if (pulled > PULL_CLOSE_PX) { snapBack(); return; }
+            const at = box.style.transform;
+            box.style.transform = '';
+            if (at && !reduce && typeof box.animate === 'function') box.animate([{ transform: at }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,1.25,.4,1)' });
+        };
+        const touchStart = (e: TouchEvent) => { const t = e.touches?.[0]; if (t) start(t.clientY); };
+        const touchMove = (e: TouchEvent) => { const t = e.touches?.[0]; if (t) move(t.clientY, e); };
+        const mouseDown = (e: MouseEvent) => { if (e.button === 0) start(e.clientY); };
+        const mouseMove = (e: MouseEvent) => move(e.clientY, e);
+        const wheel = (e: WheelEvent) => {
+            if (el.scrollTop > 0 || e.deltaY >= 0) { wheeled = 0; return; }
+            wheeled -= e.deltaY;
+            window.clearTimeout(wheelTimer);
+            wheelTimer = window.setTimeout(() => { wheeled = 0; }, 300);
+            if (wheeled > WHEEL_CLOSE) { wheeled = 0; snapBack(); }
+        };
+        el.addEventListener('touchstart', touchStart, { passive: true });
+        el.addEventListener('touchmove', touchMove, { passive: false });
+        el.addEventListener('touchend', end);
+        el.addEventListener('touchcancel', end);
+        el.addEventListener('mousedown', mouseDown);
+        el.addEventListener('wheel', wheel, { passive: true });
+        window.addEventListener('mousemove', mouseMove);
+        window.addEventListener('mouseup', end);
+        return () => {
+            window.clearTimeout(wheelTimer);
+            el.removeEventListener('touchstart', touchStart);
+            el.removeEventListener('touchmove', touchMove);
+            el.removeEventListener('touchend', end);
+            el.removeEventListener('touchcancel', end);
+            el.removeEventListener('mousedown', mouseDown);
+            el.removeEventListener('wheel', wheel);
+            window.removeEventListener('mousemove', mouseMove);
+            window.removeEventListener('mouseup', end);
+        };
+    }, [checking, reduce, snapBack]);
 
     // The end of the page: once he scrolled to it and it stayed in view a moment, the card may go back by itself - after the
     // inactivity wait, never sooner.
@@ -266,13 +347,13 @@ export const ProductFlashCard: React.FC<ProductFlashCardProps> = ({ item, logId,
         borderRadius: phase === 'open' ? 28 : 12,
         transition: animated ? `left ${phase === 'closing' ? SNAP_MS : GROW_MS}ms cubic-bezier(.2,1.1,.35,1), top ${phase === 'closing' ? SNAP_MS : GROW_MS}ms cubic-bezier(.2,1.1,.35,1), width ${phase === 'closing' ? SNAP_MS : GROW_MS}ms cubic-bezier(.2,1.1,.35,1), height ${phase === 'closing' ? SNAP_MS : GROW_MS}ms cubic-bezier(.2,1.1,.35,1), border-radius ${GROW_MS}ms` : 'none',
     };
-    const openCheck = (it: ProductItem) => { if (!checking) { hapticFeedback.medium(); setChecking(it); } };
+    const openCheck = (it: ProductItem, row: HTMLElement | null) => { if (!checking) { buzz('grow'); flashAt(row); setChecking({ item: it, row }); } };
 
     return (
         <div ref={card} className="fixed inset-0 z-[55]" data-testid="vr2-product-flash" data-item={item.id} data-phase={phase} style={{ fontFamily: SANS }}>
             <button type="button" aria-hidden="true" tabIndex={-1} onClick={snapBack} data-testid="vr2-flash-backdrop"
                 className={`absolute inset-0 bg-[rgba(30,16,60,0.45)] ${animated ? 'transition-opacity duration-300' : ''} ${phase === 'open' ? 'opacity-100' : 'opacity-0'}`} />
-            <div role="dialog" aria-modal="true" aria-label={productName(item, language) || item.matchName || F.checkRow}
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={productName(item, language) || item.matchName || F.checkRow}
                 className="absolute flex flex-col overflow-hidden border-2 border-[#C4B5FD] bg-white shadow-[0_24px_50px_rgba(30,16,60,0.35)]" style={style}>
                 <div className="relative flex h-[46px] flex-none items-center justify-center">
                     <span className="h-[5px] w-[46px] rounded-[3px] bg-[#C4B5FD]" aria-hidden="true" />
@@ -280,7 +361,7 @@ export const ProductFlashCard: React.FC<ProductFlashCardProps> = ({ item, logId,
                         className="absolute right-2.5 top-1.5 grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-[#E5E7E1] bg-white text-[#44403C]"><X size={18} aria-hidden="true" /></button>
                 </div>
                 <div ref={scrollRef} data-testid="vr2-flash-scroll"
-                    className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3.5 pb-5 ${animated ? 'transition-opacity duration-200' : ''} ${phase === 'open' ? 'opacity-100' : 'opacity-0'}`}>
+                    className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3.5 pb-5 pt-1.5 ${animated ? 'transition-opacity duration-200' : ''} ${phase === 'open' ? 'opacity-100' : 'opacity-0'}`}>
                     {items.map((it, i) => (
                         <React.Fragment key={it.id}>
                             {i > 0 && <div className="mt-2 flex items-center gap-2 text-[13.5px] font-extrabold text-[#5B21B6] before:h-[1.5px] before:flex-1 before:bg-[#DDD6FE] after:h-[1.5px] after:flex-1 after:bg-[#DDD6FE]" data-testid="vr2-flash-same-tank">{F.sameTank}</div>}
@@ -300,9 +381,9 @@ export const ProductFlashCard: React.FC<ProductFlashCardProps> = ({ item, logId,
                 </div>
             </div>
             {checking && (
-                <CheckCard item={checking} logId={logId} kit={kit} heard={words?.saidOf(checking) ?? []}
+                <CheckCard item={checking.item} logId={logId} kit={kit} heard={words?.saidOf(checking.item) ?? []} row={checking.row}
                     onDismiss={() => setChecking(null)}
-                    onDone={s => { setCheckStates(c => ({ ...c, [checkKeyOf(logId, checking.id)]: s })); setChecking(null); }} />
+                    onDone={s => { setCheckStates(c => ({ ...c, [checkKeyOf(logId, checking.item.id)]: s })); setChecking(null); }} />
             )}
         </div>
     );

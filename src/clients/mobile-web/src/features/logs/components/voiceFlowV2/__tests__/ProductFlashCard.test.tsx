@@ -23,13 +23,15 @@ vi.mock('../../../../../i18n/LanguageContext', async () => {
     return { useLanguage: ctx, useOptionalLanguage: ctx };
 });
 const haptics = vi.hoisted(() => ({ light: vi.fn(), medium: vi.fn(), heavy: vi.fn(), selection: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
-vi.mock('../../../../../shared/utils/haptics', () => ({ hapticFeedback: haptics, default: haptics, vibrate: vi.fn() }));
+const vib = vi.hoisted(() => vi.fn());
+vi.mock('../../../../../shared/utils/haptics', () => ({ hapticFeedback: haptics, default: haptics, vibrate: vib }));
 
 import { __resetBackStackForTests, dismissTopOverlay } from '../../../../../core/navigation/backStack';
 import type { DailyLog } from '../../../../../types';
 import type { ProductAnswerKit } from '../../voiceResult/ProductCard';
 import { productBoxesOf } from '../../voiceResult/productModel';
 import { resetCheckSessionForTests } from '../ProductCheck';
+import { __resetProductPurposeStoreForTests, publishProductPurposes } from '../../../services/productPurposeStore';
 import ProductFlashCard, { type ProductFlashCardProps } from '../ProductFlashCard';
 import type { TankWords } from '../SavedProducts';
 
@@ -88,6 +90,8 @@ beforeEach(() => {
     vi.stubGlobal('IntersectionObserver', FakeIO);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     Object.values(haptics).forEach(f => f.mockClear());
+    vib.mockClear();
+    __resetProductPurposeStoreForTests();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -150,7 +154,7 @@ describe('the check card — by itself, when "तपासायची" is in vi
         expect(screen.getByTestId('vr2-check-name').textContent).toBe('कॉन्फिडॉर');
         expect(screen.getByTestId('vr2-check-ingredient').textContent).toBe('इमिडाक्लोप्रिड १७.८%');
         expect(screen.getByTestId('vr2-check-heard').textContent).toBe('“कॉन्फिडॉर अडीचशे एमएल”');
-        expect(haptics.medium).toHaveBeenCalled();
+        expect(vib).toHaveBeenCalledWith([12, 30, 18]); // the design's buzz as it grows out of its row
     });
 
     it('leaving the view before the moment passes cancels it', () => {
@@ -174,7 +178,8 @@ describe('the check card — by itself, when "तपासायची" is in vi
         expect(screen.queryByTestId('vr2-check-card')).toBeNull();
         expect(row().getAttribute('data-state')).toBe('yes');
         expect(within(row()).getByTestId(`${CARD}-check-title`).textContent).toBe('तपासलं: बरोबर');
-        expect(haptics.success).toHaveBeenCalled();
+        expect(vib).toHaveBeenCalledWith([15, 30, 15]); // on the tap
+        expect(vib).toHaveBeenCalledWith([20, 40, 30]); // when it is back in its row
     });
 
     it('"नाही — फोटो काढा" is the existing photo; nothing else is sent', async () => {
@@ -272,7 +277,7 @@ describe('the flash card — snapping back', () => {
         expect(p.onClose).not.toHaveBeenCalled();
         advance(1500);
         expect(p.onClose).toHaveBeenCalledTimes(1);
-        expect(haptics.light).toHaveBeenCalled();
+        expect(vib).toHaveBeenCalledWith([20, 40, 30]);
     });
 
     it('× closes it; the phone\'s back closes the check card first, then the flash card', () => {
@@ -293,7 +298,7 @@ describe('the flash card — snapping back', () => {
     it('grows out of the row it was opened on (haptic on the grow); with reduced motion it simply opens and closes', () => {
         const from = { left: 20, top: 400, width: 300, height: 64 };
         mount({ from });
-        expect(haptics.medium).toHaveBeenCalledTimes(1);
+        expect(vib).toHaveBeenCalledWith([12, 30, 18]);
         expect(screen.getByTestId('vr2-product-flash').getAttribute('data-phase')).toBe('from');
         cleanup();
         vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
@@ -301,5 +306,50 @@ describe('the flash card — snapping back', () => {
         expect(screen.getByTestId('vr2-product-flash').getAttribute('data-phase')).toBe('open');
         fireEvent.click(screen.getByTestId('vr2-flash-close'));
         expect(reduced.p.onClose).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('pulling the page down, and his answer on it (final design)', () => {
+    const pull = (el: HTMLElement, by: number) => {
+        fireEvent.touchStart(el, { touches: [{ clientY: 100 }] });
+        fireEvent.touchMove(el, { touches: [{ clientY: 100 + by }] });
+        fireEvent.touchEnd(el);
+    };
+
+    it('a long pull down from the top closes it; a short one springs back', () => {
+        const { p } = mount();
+        const scroll = screen.getByTestId('vr2-flash-scroll');
+        act(() => pull(scroll, 40));
+        advance(400);
+        expect(p.onClose).not.toHaveBeenCalled();
+        act(() => pull(scroll, 140));
+        advance(400);
+        expect(p.onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('a pull after he has scrolled down only scrolls', () => {
+        const { p } = mount();
+        const scroll = screen.getByTestId('vr2-flash-scroll');
+        scroll.scrollTop = 120;
+        act(() => pull(scroll, 140));
+        advance(400);
+        expect(p.onClose).not.toHaveBeenCalled();
+    });
+
+    it('what he told Sathi is marked on the page: "तुम्ही सांगितलं" and that name lit', () => {
+        publishProductPurposes('L-NOW', [{
+            inputEventId: 'ev-spray', mixIndex: 0, productName: 'कॉन्फिडॉर', catalogProductId: null, statedReason: null, purposeStated: false, ask: false,
+            answer: { questionEventId: 'qe-1', answerMode: 'chip', response: 'फुलकिडे', responseWithheld: false, answerCode: 'thrips', answeredByUserId: 'u-1', answeredAtUtc: '2026-11-28T10:05:00Z' },
+        } as never]);
+        mount();
+        expect(screen.getByTestId(`${CARD}-you-told`).textContent).toBe('तुम्ही सांगितलं: फुलकिडे');
+        const lit = screen.getByTestId(`${CARD}-for-pest`).querySelectorAll('[data-hit="yes"]');
+        expect([...lit].map(e => e.textContent)).toEqual(['फुलकिडे']);
+    });
+
+    it('with no answer, nothing is marked', () => {
+        mount();
+        expect(screen.queryByTestId(`${CARD}-you-told`)).toBeNull();
+        expect(document.querySelector('[data-hit="yes"]')).toBeNull();
     });
 });

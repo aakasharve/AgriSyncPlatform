@@ -51,6 +51,9 @@ export interface FinalResultWords {
 
 export interface FlashWords {
     gaveYou: string;
+    /** What he told Sathi it was for; the second form when someone else's talk is open. */
+    youTold: (answer: string) => string;
+    told: (answer: string) => string;
     gaveBy: (name: string) => string;
     forPests: string;
     forDiseases: string;
@@ -87,6 +90,8 @@ export interface FlashWords {
 
 const FLASH_MR: FlashWords = {
     gaveYou: 'तुम्ही दिलं', // PROPOSED (Marathi) — the design's own
+    youTold: a => `तुम्ही सांगितलं: ${a}`, // DESIGN (result-v12-final, .pyou)
+    told: a => `सांगितलं: ${a}`, // PROPOSED (Marathi)
     gaveBy: (name: string) => `${name} यांनी दिलं`, // PROPOSED (Marathi)
     forPests: 'या किडींवर काम करतं', // PROPOSED (Marathi) — the design's own
     forDiseases: 'या रोगांवर काम करतं', // PROPOSED (Marathi) — the design's own
@@ -123,6 +128,8 @@ const FLASH_MR: FlashWords = {
 
 const FLASH_EN: FlashWords = {
     gaveYou: 'You gave', // PROPOSED (English)
+    youTold: a => `You said: ${a}`, // PROPOSED (English)
+    told: a => `Said: ${a}`, // PROPOSED (English)
     gaveBy: (name: string) => `${name} gave`, // PROPOSED (English)
     forPests: 'Works on these pests', // PROPOSED (English)
     forDiseases: 'Works on these diseases', // PROPOSED (English)
