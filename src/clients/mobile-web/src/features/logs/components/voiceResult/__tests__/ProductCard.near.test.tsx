@@ -67,7 +67,6 @@ describe('product card: did you mean (lane FACTS-2)', () => {
     });
 
     it('BeforeAnyTap_NothingIsWritten_AndNothingFromTheLibraryAboutTheGuessIsShownButItsBrandAndCompany', () => {
-        vi.stubEnv('VITE_FACTS_SHOW_UNTICKED', '1'); // even the test build, which shows unchecked lines, shows none for a guess
         const log = logWith('Karatay');
         const kit = kitFor(log);
         const { container } = show(log, kit);
@@ -78,7 +77,6 @@ describe('product card: did you mean (lane FACTS-2)', () => {
         }
         // the guess's ingredient (Marathi and English) and its strength appear nowhere on the card
         expect(container.textContent).not.toMatch(/लॅम्बडा|सायहॅलोथ्रिन|Lambda|cyhalothrin|५%/i);
-        vi.unstubAllEnvs();
     });
 
     it('TappingOne_IsTheSameYesThisAnswer_NamingThatProduct_NothingElse', async () => {

@@ -125,7 +125,7 @@ const MR_ONLY = {
     // PROPOSED (new word on the V6c drawing)
     notNow: 'जाहिरातींचे संदेश, आणि कर्ज-विमा देणाऱ्यांसोबत माहिती: आम्ही हे आत्ता करत नाही. कधी करायचं ठरलं तर आधी वेगळी परवानगी मागू.',
     // PROPOSED (this lane; the notice's own "what the tick does" line, said of this page's button)
-    acceptanceMeaning: '“मी वाचलं, पुढे चला” दाबल्यावर (१) वापराच्या अटी मान्य होतात, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला तुम्ही संमती देता. दोन्ही वेगळ्या साठवल्या जातात आणि तितक्याच सोप्या पद्धतीने मागे घेता येतात.',
+    acceptanceMeaning: '“मी वाचलं, पुढे चला” दाबल्यावर (१) वापराच्या अटी मान्य होतात, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला तुम्ही संमती देता. दोन्ही वेगळ्या साठवल्या जातात.',
     // PROPOSED (new word on the V6c drawing)
     statement: 'मी वरील परवानग्या आणि गोपनीयतेची माहिती वाचली आहे, समजून घेतली आहे आणि माझी संमती देतो.',
     age: 'माझे वय १८ वर्षे किंवा त्याहून अधिक आहे.',
@@ -162,7 +162,7 @@ const EN_ONLY: typeof MR_ONLY = {
     // PROPOSED (English)
     earlierChoiceStays: 'If you already made any of these choices in the app before, that earlier choice stays as it is.',
     notNow: 'Promotional messages, and sharing information with lenders or insurers: we do not do this now. If we ever want to, we will first ask for a separate permission.',
-    acceptanceMeaning: 'Tapping “I have read this, continue” means (1) you accept the Terms of Use, and (2) you consent to use of only the data needed for the purposes above. The two are stored separately and can be withdrawn just as easily.',
+    acceptanceMeaning: 'Tapping “I have read this, continue” means (1) you accept the Terms of Use, and (2) you consent to use of only the data needed for the purposes above. The two are stored separately.',
     statement: 'I have read and understood the permissions and privacy information above, and I give my consent.',
     age: 'I am 18 years of age or older.',
     noLine: 'If you tap “No”, nothing is sent or saved.',

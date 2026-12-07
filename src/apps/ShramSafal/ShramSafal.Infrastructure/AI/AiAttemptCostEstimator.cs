@@ -11,7 +11,8 @@ internal sealed class AiAttemptCostEstimator
         int? inputSpeechDurationMs = null,
         int? inputRawDurationMs = null)
     {
-        var providerMultiplier = provider == AiProviderType.Sarvam ? 1.00m : 1.20m;
+        // 7 Dec 2026: gpt-6-luna costs about what Sarvam does per sorted note (docs/ai/evaluations).
+        var providerMultiplier = provider is AiProviderType.Sarvam or AiProviderType.OpenAI ? 1.00m : 1.20m;
         var normalizedPayloadBytes = Math.Max(0, payloadBytes);
         var payloadKb = normalizedPayloadBytes / 1024m;
 

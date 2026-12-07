@@ -10,8 +10,8 @@
  *   1. the product: its name, type and company;
  *   2. what he gave: the amount as HE said it, the release, its water and tank count, and his own words (P8);
  *   3. what it is for: the library's sourced pests / diseases (`productFlash.targetGroupsOf`, named through `catalogTermNames`);
- *   4. how it works: ONLY what the agronomist ticked (D-199 = b), else nothing;
- *   5. what is in it: the ingredient and %, the form, how it is given (the group only when ticked, for a checker);
+ *   4. how it works: the sourced ingredient lines and the library's modes (founder 7 Dec: no agronomist tick), else nothing;
+ *   5. what is in it: the ingredient and %, the form, how it is given (the group for a checker);
  *   6. its other names;
  *   7. "तपासायची": when this row comes into view the check card (`CheckCard`) pops up by itself, unless it was answered or he closed
  *      it once this session; the row also opens it on a tap;
@@ -37,7 +37,8 @@ import { resultCopy } from '../voiceResult/resultCopy';
 import { partMeta, type DayView, type Who } from '../voiceResult/resultModel';
 import { finalResultWords } from './finalResultWords';
 import { CheckCard, CheckRow, checkKeyOf, checkStateOf, isCheckable, wasCheckDismissed, type CheckState } from './ProductCheck';
-import { howItWorksOf, insideOf, librarySourcesChecked, otherNamesOf, targetGroupsOf } from './productFlash';
+import { howItWorksOf, insideOf, otherNamesOf, targetGroupsOf } from './productFlash';
+import { SourceMarks } from '../voiceResult/ProductCard';
 import { SaidLine, SANS } from './savedBits';
 import SavedPartsGrid from './SavedPartsGrid';
 import { releaseWaterOf, type RowRect, type TankWords } from './SavedProducts';
@@ -159,7 +160,7 @@ const ProductBlock: React.FC<ProductBlockProps> = ({ item, logId, kit, box, word
                             {m.say && <p className="m-0 text-[15.5px] font-semibold leading-[1.5] text-[#292524]">{m.say}</p>}
                         </div>
                     ))}
-                    {how.lines.map(l => <p key={l.key} className="m-0 text-[15.5px] font-semibold leading-[1.5] text-[#292524]"><b>{l.label}:</b> {l.does}</p>)}
+                    {how.lines.map(l => <p key={l.key} className="m-0 text-[15.5px] font-semibold leading-[1.5] text-[#292524]"><b>{l.label}:</b> {l.does}<SourceMarks keys={l.sources} lang={language === 'en' ? 'en' : 'mr'} /></p>)}
                 </Block>
             )}
 
@@ -188,7 +189,7 @@ const ProductBlock: React.FC<ProductBlockProps> = ({ item, logId, kit, box, word
 
             {found && (
                 <p className="m-0 text-center text-[12.5px] font-semibold text-[#78716C]" data-testid={`${testId}-source`}>
-                    {librarySourcesChecked(found) ? F.fromLibrary : `${F.fromLibrary} · ${F.libraryPending}`}
+                    {F.fromLibrary}
                 </p>
             )}
         </div>

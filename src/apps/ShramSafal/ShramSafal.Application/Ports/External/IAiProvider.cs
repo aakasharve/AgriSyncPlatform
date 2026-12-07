@@ -47,6 +47,12 @@ public interface IAiProvider
     /// </summary>
     bool CanStructureTranscript(AiOperationType operation) => CanHandle(operation);
 
+    /// <summary>
+    /// False when this provider cannot open a photo of this type, so the orchestrator asks the next reader instead of
+    /// sending it a picture it must refuse. Default: any type the upload endpoint allows.
+    /// </summary>
+    bool CanReadImage(string mimeType) => true;
+
     Task<VoiceParseCanonicalResult> ParseVoiceAsync(
         Stream audioStream,
         string mimeType,

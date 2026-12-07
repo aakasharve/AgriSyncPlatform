@@ -14,6 +14,7 @@ using ShramSafal.Application.UseCases.Corrections;
 using ShramSafal.Infrastructure.AI;
 using ShramSafal.Infrastructure.Auth;
 using ShramSafal.Infrastructure.Integrations.Gemini;
+using ShramSafal.Infrastructure.Integrations.OpenAi;
 using ShramSafal.Infrastructure.Integrations.Sarvam;
 using ShramSafal.Infrastructure.Integrations.Weather;
 using ShramSafal.Infrastructure.Persistence;
@@ -261,6 +262,21 @@ public static class DependencyInjection
         // Absent = the database row decides and there is no backup, as before this setting existed.
         services.Configure<VoiceStructurerOptions>(
             configuration.GetSection(VoiceStructurerOptions.SectionName));
+
+        // 7 Dec 2026 — who reads a bill or sale-slip photo, and who reads it if that one fails (Ai:Documents).
+        services.Configure<DocumentReaderOptions>(
+            configuration.GetSection(DocumentReaderOptions.SectionName));
+
+        // 7 Dec 2026 — OpenAI (gpt-6-luna) sorts transcripts and reads photos. The key stays on the server; OPENAI_API_KEY wins.
+        services.Configure<OpenAiOptions>(configuration.GetSection(OpenAiOptions.SectionName));
+        services.PostConfigure<OpenAiOptions>(options =>
+        {
+            var apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                options.ApiKey = apiKey.Trim();
+            }
+        });
 
         services.PostConfigure<GeminiOptions>(options =>
         {
@@ -653,6 +669,7 @@ public static class DependencyInjection
         services.AddSingleton<IQuestionSourceResolver, AI.Dfes.ScheduleSourceResolver>();
         services.AddScoped<IAiProvider, SarvamAiProvider>();
         services.AddScoped<IAiProvider, GeminiAiProvider>();
+        services.AddScoped<IAiProvider, OpenAiAiProvider>();
 
         // SARVAM_PRIMARY_VOICE_PIPELINE Task 2.1 — SarvamStreamingSttClient
         // implements the single-role ITranscriberProvider port (Task 1.9).
@@ -667,6 +684,8 @@ public static class DependencyInjection
         // not part of the interactive transcribe/structure pipeline.
         services.AddScoped<SarvamVerbatimSttClient>();
 
+        // Only a person who accepted a notice that names OpenAI is ever sent to it.
+        services.AddScoped<IOpenAiNoticeGate, NoticeAcceptanceOpenAiGate>();
         services.AddScoped<IAiOrchestrator, AiOrchestrator>();
         // DISABLED (CTO ops-hardening): ExtractionVerificationWorker threw every cycle
         // in prod — "TenantConnectionInterceptor: no tenant claim set and not in admin
@@ -770,6 +789,13 @@ public static class DependencyInjection
         services.Configure<GoldenSetFeedbackOptions>(
             configuration.GetSection(GoldenSetFeedbackOptions.SectionName));
         services.AddHostedService<GoldenSetFeedbackWorker>();
+
+        services.AddHttpClient("OpenAiAiProvider")
+            .ConfigureHttpClient((sp, client) =>
+            {
+                var openAi = sp.GetRequiredService<IOptions<OpenAiOptions>>().Value;
+                client.Timeout = TimeSpan.FromSeconds((openAi.TimeoutSeconds <= 0 ? 60 : openAi.TimeoutSeconds) + 10);
+            });
 
         services.AddHttpClient("GeminiAiProvider")
             .ConfigureHttpClient((sp, client) =>

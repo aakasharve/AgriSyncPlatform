@@ -9,7 +9,7 @@ namespace ShramSafal.Domain.Inputs;
 /// <c>sync-contract/reference/inputs/ingredient-facts.json</c> by <c>generate.mjs</c>). The server reads from it only the three things
 /// a stored use needs: which facts key a library ingredient name is, that ingredient's IRAC / FRAC group, and the file's version (so a
 /// derived row says which facts it was derived with, doctrine P8). The sourced "what it does" lines are NOT copied into any row: they
-/// stay in the repo (D-97) and reach a farmer only after an agronomist's tick (D-96) on the phone card.
+/// stay in the repo (D-97) and show on the phone card with their sources (founder, 7 Dec 2026).
 /// </summary>
 public static class IngredientFactsReference
 {

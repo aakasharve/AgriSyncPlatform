@@ -113,7 +113,7 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
                             <p className={P}>{permissionsParagraph(w)} {w.permissionsOff}</p>
                             {w.cards.map((line) => <p key={line} className={P}>{line}</p>)}
                             <p className={P}>{w.whoSees.join(' ')}</p>
-                            <p className={P}>{w.processors}</p>
+                            <p className={`${P} whitespace-pre-line`} data-testid="permissions-page-companies">{w.processors}</p>
                             <p className={P}>{w.willNotDo.join(' ')}</p>
                             <p className={P}>{w.rightsWhere} {w.rights.join(' ')}</p>
                             <p className={P}>{w.withdrawal} {w.boardComplaint}</p>

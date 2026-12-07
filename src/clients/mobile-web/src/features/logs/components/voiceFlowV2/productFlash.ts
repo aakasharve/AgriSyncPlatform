@@ -6,16 +6,15 @@
  * final design's order (result-v12-final.html `prodBlock()`): what it is for, how it works, what is in it, and its other names. Pure;
  * it reads the library and the ingredient facts and never what he said (his words and amount come from the record, elsewhere).
  *
- * Founder decision D-199 = b (28 Nov): "how it works" (the mode and each ingredient's own line) and the IRAC / FRAC group are shown
- * ONLY when the farm's agronomist has ticked them; an unticked fact is never shown — not even marked. The test-build switch that shows
- * unticked lines elsewhere (`VITE_FACTS_SHOW_UNTICKED`) does not reach this card. The list of pests and diseases is the library's own
- * sourced list and is shown either way, with the library named as its source and its check said to be pending until it is done.
+ * Founder, 7 Dec 2026 (replaces D-199 = b): published product information needs no agronomist tick. The sourced ingredient lines, the
+ * group and the pests and diseases show as they are, and each ingredient line carries its sources. The library's own "modes" are not
+ * published information: they come from one unpublished dosage guide that calls 74 products both contact and systemic. They show only
+ * once that source is checked by a person (`CATALOG_SOURCES[].checkedBy`).
  *
  *   - What it is for: the product's target codes, named through the one Marathi table (`catalogTermNames`), grouped by kind (किडी,
  *     रोग, तण, what a fertiliser is used for); a code the table does not know is left out, never shown as English.
- *   - How it works: a ticked ingredient line (`ingredientFacts`, `checkedBy`) and the library's modes ONLY when every source the
- *     product came from has been checked by a person (`CATALOG_SOURCES[].checkedBy`). Neither = no block.
- *   - What is in it: the ingredient and its %, the form, how it is given; the group only from a ticked fact, and only for someone who
+ *   - How it works: the sourced ingredient lines, and the library's modes when its source is checked. Neither = no block.
+ *   - What is in it: the ingredient and its %, the form, how it is given; the group only from a sourced fact, and only for someone who
  *     checks records (the facts file: "shown to the owner, not to the farmer").
  *   - Other names: the product's other brands and the brands of every other library product with exactly the same ingredients and form.
  *     Language strict: in Marathi mode only names the library spells in Marathi.
@@ -24,9 +23,10 @@ import { CATALOG_PRODUCTS, CATALOG_SOURCES, type CatalogBrand, type CatalogProdu
 import { ingredientFactsFor, type FactsLanguage, type ShownFact } from '../../../../domain/inputs/ingredientFacts';
 import { methodName, modeName, modeSay, TARGET_NAMES, targetName, type TargetKind } from '../../../../domain/inputs/catalogTermNames';
 import { formLine, ingredientLine } from '../voiceResult/ProductCard';
+import { digitsFor } from '../../../../shared/utils/marathiDigits';
 
 export interface TargetGroup { kind: TargetKind; names: string[] }
-export interface HowItWorks { modes: Array<{ name: string; say: string }>; lines: Array<{ key: string; label: string; does: string }> }
+export interface HowItWorks { modes: Array<{ name: string; say: string }>; lines: Array<{ key: string; label: string; does: string; sources: string[] }> }
 export interface InsideRow { key: 'ingredient' | 'form' | 'method' | 'group'; value: string }
 
 /** Every source the product came from has been checked by a person. A product with no source reference is not checked. */
@@ -37,6 +37,10 @@ export function librarySourcesChecked(product: CatalogProduct, sources = CATALOG
         return !!(s?.checkedBy && s.checkedBy.trim());
     });
 }
+
+/** Marathi mode holds no English letters: "IRAC 4A" reads "आयआरएसी ४ए". */
+const GROUP_MR: Readonly<Record<string, string>> = { IRAC: 'आयआरएसी', FRAC: 'एफआरएसी', A: 'ए', B: 'बी', M: 'एम' };
+const groupInMarathi = (group: string): string => digitsFor(group.replace(/IRAC|FRAC|[ABM]/g, w => GROUP_MR[w] ?? w), 'mr');
 
 const KIND_ORDER: readonly TargetKind[] = ['pest', 'disease', 'weed', 'crop'];
 
@@ -54,27 +58,23 @@ export function targetGroupsOf(product: CatalogProduct, language: string | null 
     return KIND_ORDER.filter(k => groups.has(k)).map(kind => ({ kind, names: groups.get(kind) ?? [] }));
 }
 
-/** The ticked ingredient lines only (D-199 = b: never an unticked one, whatever the build). */
-export const tickedFactsOf = (product: CatalogProduct, language: FactsLanguage): ShownFact[] =>
-    ingredientFactsFor(product, language, false).filter(f => f.ticked);
-
 export interface FlashDeps {
-    /** The ticked facts of a product (a test seam; the real ones by default). */
+    /** The facts of a product (a test seam; the real ones by default). */
     factsOf?: (product: CatalogProduct, language: FactsLanguage) => ShownFact[];
     /** Whether the library's own facts for a product (its modes) were checked by a person. */
     sourcesChecked?: (product: CatalogProduct) => boolean;
 }
 
-/** "कसं काम करतं": only what an agronomist ticked; null = nothing ticked, no block at all. */
+/** "कसं काम करतं": the sourced ingredient lines, and the library's modes once checked; null = neither, no block at all. */
 export function howItWorksOf(product: CatalogProduct, language: string | null | undefined, deps: FlashDeps = {}): HowItWorks | null {
     const lang: FactsLanguage = language === 'en' ? 'en' : 'mr';
-    const lines = (deps.factsOf ?? tickedFactsOf)(product, lang).map(f => ({ key: f.key, label: f.label, does: f.does }));
+    const lines = (deps.factsOf ?? ingredientFactsFor)(product, lang).map(f => ({ key: f.key, label: f.label, does: f.does, sources: f.sources }));
     const modesChecked = (deps.sourcesChecked ?? librarySourcesChecked)(product);
     const modes = modesChecked ? product.modes.map(m => ({ name: modeName(m, language), say: modeSay(m, language) })).filter(m => m.name) : [];
     return lines.length > 0 || modes.length > 0 ? { modes, lines } : null;
 }
 
-/** "यात काय आहे": the ingredient and %, the form, how it is given, and (ticked, for a checker only) the group. */
+/** "यात काय आहे": the ingredient and %, the form, how it is given, and (for a checker only) the group. */
 export function insideOf(product: CatalogProduct, language: string | null | undefined, opts: { showGroup: boolean } & FlashDeps): InsideRow[] {
     const identity = { state: 'found' as const, product };
     const rows: InsideRow[] = [];
@@ -86,8 +86,8 @@ export function insideOf(product: CatalogProduct, language: string | null | unde
     if (methods.length > 0) rows.push({ key: 'method', value: methods.join(', ') });
     if (opts.showGroup) {
         const lang: FactsLanguage = language === 'en' ? 'en' : 'mr';
-        const groups = [...new Set((opts.factsOf ?? tickedFactsOf)(product, lang).map(f => f.group).filter((g): g is string => !!g && !!g.trim()))];
-        if (groups.length > 0) rows.push({ key: 'group', value: groups.join(', ') });
+        const groups = [...new Set((opts.factsOf ?? ingredientFactsFor)(product, lang).map(f => f.group).filter((g): g is string => !!g && !!g.trim()))];
+        if (groups.length > 0) rows.push({ key: 'group', value: groups.map(g => (lang === 'en' ? g : groupInMarathi(g))).join(', ') });
     }
     return rows;
 }

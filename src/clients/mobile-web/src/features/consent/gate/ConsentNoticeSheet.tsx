@@ -149,7 +149,7 @@ const ConsentNoticeSheet: React.FC<Props> = ({ open, onClose }) => {
                                 <ul className="list-disc space-y-1.5 pl-5">
                                     {n.willNotDo.items.map((line) => <li key={line} className={body}>{line}</li>)}
                                 </ul>
-                                <p className={`${fine} mt-3`}>{n.processors}</p>
+                                <p className={`${fine} mt-3 whitespace-pre-line`}>{n.processors}</p>
                             </Card>
 
                             <Card heading={n.rights.heading} headingFont={headingFont} testId="consent-notice-rights">

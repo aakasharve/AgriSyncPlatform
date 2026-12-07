@@ -92,6 +92,7 @@ const NAMED_PROCESSORS = [
     'Amazon Web Services',
     'Sarvam AI',
     'Gemini',
+    'OpenAI',
     'Tomorrow.io',
     'MSG91',
     'Google Maps Platform',
@@ -203,12 +204,23 @@ describe('processors, and the leg outside India', () => {
         }
     });
 
-    it('states plainly that voice may be processed outside India', () => {
-        // Verified in code: GeminiAiProvider base64-encodes the AUDIO STREAM into
-        // inline_data on the voice-fallback path — it is not only the transcript that
-        // leaves. The registry records Gemini at us-central1.
+    it('states plainly what is processed outside India', () => {
         expect(DOCS.privacyEn).toContain('processed outside India');
         expect(DOCS.privacyMr).toContain('भारताबाहेर जाऊ शकतो');
+    });
+
+    it('never says our server sends the voice recording to Google or OpenAI (both refuse audio in code)', () => {
+        // GeminiAiProvider and OpenAiAiProvider refuse any non-text voice input before reading it.
+        expect(DOCS.privacyEn).not.toContain('the voice recording itself');
+        expect(DOCS.privacyMr).not.toContain('आवाज-रेकॉर्डिंग स्वतः');
+        expect(DOCS.privacyMr).not.toContain('ते रेकॉर्डिंगच');
+        expect(DOCS.privacyEn).toContain('never sends your voice recording to Google or OpenAI');
+        expect(DOCS.privacyMr).toContain('तुमचं आवाज-रेकॉर्डिंग Google किंवा OpenAI कडे कधीही पाठवत नाही');
+    });
+
+    it("admits the phone's own speech typing, which may send that sound to its maker", () => {
+        expect(DOCS.privacyEn).toContain("phone's own speech typing");
+        expect(DOCS.privacyMr).toContain('बोलून टाइप करण्याची सेवा');
     });
 
     it('admits the processor contracts are not signed yet', () => {

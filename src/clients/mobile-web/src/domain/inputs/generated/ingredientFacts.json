@@ -1,6 +1,6 @@
 {
-  "version": "facts-2026-11-19.1",
-  "note": "Ingredient facts for the farmer product card (lane FACTS-1). Every line carries its sources and ships UNTICKED. A line shows to a farmer only after an agronomist sets checkedBy (D-96). Written once per ingredient, by ingredient and not by brand. Source summaries were read via search; the agronomist opens each source before ticking. Doctrine P4: no source, no line.",
+  "version": "facts-2026-12-07.1",
+  "note": "Ingredient facts for the product card (lane FACTS-1). Founder 7 Dec 2026: these lines repeat published information and show without an agronomist tick. Every line names its source and was compared with it on 7 Dec 2026; the lines describe and never judge his timing or dose. Written once per ingredient, not per brand. Doctrine P4: no source, no line.",
   "sources": {
     "LIB": {
       "short": "लायब्ररी",
@@ -14,169 +14,125 @@
       "retrievedOn": "2026-11-19"
     },
     "IRAC": {
-      "short": "IRAC",
+      "short": "आयआरएसी",
       "shortEn": "IRAC",
-      "title": "IRAC mode-of-action classification of insecticides (brochure and CropLife Australia list)",
-      "url": "https://irac-online.org/documents/moa-brochure",
-      "url2": null,
+      "title": "IRAC mode-of-action classification of insecticides",
+      "url": "https://irac-online.org/documents/moa-classification",
+      "url2": "https://irac-online.org/documents/moa-brochure",
       "kind": "industry body",
       "strength": "strong",
-      "note": "Group numbers for beta-cyfluthrin (3A) was not individually opened; the others were seen in search summaries",
-      "retrievedOn": "2026-11-19"
+      "note": null,
+      "retrievedOn": "2026-12-07"
     },
     "FRAC": {
-      "short": "FRAC",
+      "short": "एफआरएसी",
       "shortEn": "FRAC",
-      "title": "Fungicide activity groups: CropLife 2026 table and UC IPM grape fungicide table",
-      "url": "https://media.croplife.org.au/2026/07/CropLife_2026-FungicideActivityGroupTable.pdf",
+      "title": "FRAC Code List (2019 copy on ppqs.gov.in) and UC IPM grape fungicide table",
+      "url": "https://ppqs.gov.in/sites/default/files/frac-code-list-2019.pdf",
       "url2": "https://ipm.ucanr.edu/agriculture/grape/General-Properties-of-Fungicides-Used-in-Grapes",
       "kind": "industry body / university",
       "strength": "strong",
       "note": null,
-      "retrievedOn": "2026-11-19"
+      "retrievedOn": "2026-12-07"
     },
     "NHB": {
-      "short": "NHB",
+      "short": "एनएचबी",
       "shortEn": "NHB",
-      "title": "National Horticulture Board, grape production note (hydrogen cyanamide within 48 hours of pruning)",
+      "title": "National Horticulture Board grape production note (hydrogen cyanamide, bud break)",
       "url": "https://nhb.gov.in/pdf/fruits/grape/gra005.pdf",
       "url2": null,
       "kind": "government",
       "strength": "strong",
       "note": null,
-      "retrievedOn": "2026-11-19"
+      "retrievedOn": "2026-12-07"
     },
     "NRCG": {
-      "short": "ICAR-NRC Grapes",
+      "short": "आयसीएआर द्राक्ष केंद्र",
       "shortEn": "ICAR-NRC Grapes",
-      "title": "ICAR-National Research Centre for Grapes: Technical Bulletin 18 and the weekly advisory (no nitrogen just before flowering)",
-      "url": "https://krishi.icar.gov.in/jspui/bitstream/123456789/76845/1/ICAR_Technical%20Bulletin%2018_FULL.pdf",
-      "url2": "https://nrcgrapes.icar.gov.in/sites/default/files/Advisory%20/English%20Advisory%2009-1%20-2025-%2015-1-2025.pdf",
+      "title": "ICAR-National Research Centre for Grapes weekly advisory (nitrogen between flowering and setting)",
+      "url": "https://nrcgrapes.icar.gov.in/archives-Weekly%20Advisory/weather_data_for_the_prevailing%2016%20Dec.%202021%20-%2022%20Dec.%202021.htm",
+      "url2": null,
       "kind": "ICAR",
       "strength": "strong",
-      "note": "advisory is dated to a 2025 pruning cycle",
-      "retrievedOn": "2026-11-19"
+      "note": "read from search results; the ICAR site did not open from the build machine",
+      "retrievedOn": "2026-12-07"
     },
     "UC": {
-      "short": "UC विद्यापीठ",
+      "short": "विद्यापीठ",
       "shortEn": "UC extension",
-      "title": "University of California Cooperative Extension papers on CPPU in table grapes, plus a Farm Progress trial report",
-      "url": "https://ucanr.edu/sites/default/files/2010-07/27755.pdf",
-      "url2": "https://farmprogress.com/grapes/cppu-shows-virtues-vices-in-table-grape-trials",
+      "title": "University of California Cooperative Extension paper on CPPU in table grapes",
+      "url": "https://ucanr.edu/sites/default/files/2010-07/27461.pdf",
+      "url2": null,
       "kind": "university (foreign)",
       "strength": "ok",
-      "note": "Thompson Seedless in California; Indian practice must be checked",
-      "retrievedOn": "2026-11-19"
+      "note": "California table grapes",
+      "retrievedOn": "2026-12-07"
     },
     "CA": {
       "short": "संशोधन",
       "shortEn": "research",
-      "title": "Effect of CaCl2 sprays at different fruit stages on grape berry cracking (Frontiers/PMC) and a Yara table-grape firmness guide",
-      "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9234641/",
-      "url2": "https://english-master.yara.co.uk/crop-nutrition-master/table-grapes/improving-table-grape-skin-strengthfirmness/",
-      "kind": "journal / company",
+      "title": "Effect of calcium chloride sprays at different fruit stages on grape berry cracking (Frontiers)",
+      "url": "https://www.frontiersin.org/journals/plant-science/articles/10.3389/fpls.2022.870959/full",
+      "url2": null,
+      "kind": "journal",
       "strength": "ok",
-      "note": "best single spray window is not settled in the sources",
-      "retrievedOn": "2026-11-19"
-    },
-    "ZN": {
-      "short": "संशोधन",
-      "shortEn": "research",
-      "title": "Foliar Zn, Fe, Mn EDTA on grapevine (Zanjan 2022, DOAJ) and a chelated-micronutrient maker's page (Haifa)",
-      "url": "https://doaj.org/article/47d026f145704bcd99ff6b528cb2de2d",
-      "url2": "https://www.haifa-group.com/node/608",
-      "kind": "journal / manufacturer",
-      "strength": "weak",
-      "note": "role of each nutrient only; manufacturer text is marketing",
-      "retrievedOn": "2026-11-19"
+      "note": null,
+      "retrievedOn": "2026-12-07"
     },
     "SWE": {
       "short": "संशोधन",
       "shortEn": "research",
-      "title": "Foliar seaweed extracts and abiotic stress: Reviews in Agricultural Science 2024 and a PMC review",
+      "title": "Foliar seaweed extracts and abiotic stress (Reviews in Agricultural Science 2024)",
       "url": "https://www.jstage.jst.go.jp/article/ras/12/0/12_295/_article",
-      "url2": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8000310",
+      "url2": null,
       "kind": "journal review",
       "strength": "ok",
       "note": "mechanisms largely unknown; not a Sargassum-only study",
-      "retrievedOn": "2026-11-19"
-    },
-    "KMB": {
-      "short": "ICAR",
-      "shortEn": "ICAR",
-      "title": "ICAR-CTRI trials of the potassium-mobilising bacterium Frateuria aurantia (tobacco)",
-      "url": "https://krishi.icar.gov.in/jspui/handle/123456789/9603",
-      "url2": null,
-      "kind": "ICAR",
-      "strength": "ok",
-      "note": "evidence is mainly tobacco; response needs potash to be added",
-      "retrievedOn": "2026-11-19"
+      "retrievedOn": "2026-12-07"
     },
     "PH": {
       "short": "संशोधन",
       "shortEn": "research",
-      "title": "Biostimulant properties of protein hydrolysates (Colla et al. and a 2023 review, PMC)",
-      "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10253749/",
+      "title": "Biostimulant properties of protein hydrolysates (2023 review)",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10253749/",
       "url2": null,
       "kind": "journal review",
       "strength": "ok",
       "note": "mode of action not fully drawn",
-      "retrievedOn": "2026-11-19"
-    },
-    "POLY": {
-      "short": "विद्यापीठ",
-      "shortEn": "university",
-      "title": "Polyoxin D zinc salt: WSU grape chemical guide (label extract) and an Indian Thompson Seedless powdery-mildew trial",
-      "url": "https://cpg.wine.wsu.edu/chemical/polyoxin-d-zinc-salt/",
-      "url2": "https://agris.fao.org/search/en/records/65df0afe0f3e94b9e5d4550c",
-      "kind": "university / trial",
-      "strength": "ok",
-      "note": "rates and timing are a US label; Indian label must be checked",
-      "retrievedOn": "2026-11-19"
-    },
-    "AT": {
-      "short": "विद्यापीठ",
-      "shortEn": "university",
-      "title": "WSU Extension note on antitranspirants (fatty-alcohol claims often unsupported) and an MDPI review",
-      "url": "https://Puyallup.WSU.edu/wp-content/uploads/sites/403/2015/03/antitranspirants.pdf",
-      "url2": "https://mdpi.com/2071-1050/15/12/9165",
-      "kind": "university",
-      "strength": "ok",
-      "note": null,
-      "retrievedOn": "2026-11-19"
+      "retrievedOn": "2026-12-07"
     },
     "KSP": {
       "short": "संशोधन",
       "shortEn": "research",
       "title": "Foliar potassium from veraison to harvest on Thompson Seedless (ISHS Acta Horticulturae 640)",
-      "url": "https://ishs.org/ishs-article/640_18/",
+      "url": "https://www.actahort.org/books/640/640_18.htm",
       "url2": null,
       "kind": "journal",
       "strength": "weak",
       "note": "one cultivar, one trial",
-      "retrievedOn": "2026-11-19"
+      "retrievedOn": "2026-12-07"
     },
     "UF": {
-      "short": "UF/IFAS",
+      "short": "विद्यापीठ",
       "shortEn": "UF/IFAS",
-      "title": "University of Florida IFAS Extension: nitrogen in plants (EDIS SS580) and a PMC review on nitrogen starvation and leaf yellowing",
-      "url": "https://edis.ifas.ufl.edu/publication/SS580/pdf",
-      "url2": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9538721",
+      "title": "University of Florida IFAS Extension: nitrogen (EDIS SS580)",
+      "url": "https://ask.ifas.ufl.edu/publication/SS580/pdf",
+      "url2": null,
       "kind": "university (foreign) / journal",
       "strength": "strong",
       "note": "general plant biology, citrus-based sheet",
-      "retrievedOn": "2026-11-19"
+      "retrievedOn": "2026-12-07"
     },
     "UFM": {
-      "short": "UF/IFAS",
-      "shortEn": "UF/IFAS",
-      "title": "University of Florida IFAS EDIS fact sheets and a Mississippi State info sheet on boron, copper and molybdenum",
-      "url": "https://edis.ifas.ufl.edu/publication/SS422/pdf",
+      "short": "विद्यापीठ",
+      "shortEn": "university",
+      "title": "University of Florida IFAS EDIS SS422 (fruit drop) with Mississippi State P3726 (cell walls)",
+      "url": "https://ask.ifas.ufl.edu/publication/SS422/pdf",
       "url2": "https://extension.msstate.edu/sites/default/files/document/2026-05/P3726_web.pdf",
       "kind": "university (foreign)",
       "strength": "ok",
       "note": "citrus-based fact sheets; general plant roles",
-      "retrievedOn": "2026-11-19"
+      "retrievedOn": "2026-12-07"
     },
     "PKT": {
       "short": "पॅकेट",
@@ -188,6 +144,17 @@
       "strength": "claim",
       "note": null,
       "retrievedOn": "2026-11-19"
+    },
+    "MSU": {
+      "short": "विद्यापीठ",
+      "shortEn": "university",
+      "title": "Mississippi State University Extension P3726: what each plant nutrient does",
+      "url": "https://extension.msstate.edu/sites/default/files/document/2026-05/P3726_web.pdf",
+      "url2": null,
+      "kind": "university (foreign)",
+      "strength": "ok",
+      "note": "general plant roles",
+      "retrievedOn": "2026-12-07"
     }
   },
   "ingredients": [
@@ -199,13 +166,12 @@
         "lambdacyhalothrin"
       ],
       "does": {
-        "mr": "किडीच्या नसांवर परिणाम करून तिला लगेच पाडतं. स्पर्श आणि पोटात गेल्यावर.",
-        "en": "Acts on the pest's nerves and knocks it down fast, by contact and when eaten."
+        "mr": "किडीच्या नसांवर परिणाम करून तिला लगेच पाडतं.",
+        "en": "Acts on the pest's nerves and knocks it down fast."
       },
       "group": "IRAC 3A",
       "sources": [
-        "IRAC",
-        "LIB"
+        "IRAC"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -216,8 +182,8 @@
         "spirotetramat"
       ],
       "does": {
-        "mr": "किडीच्या शरीरात चरबी तयार होऊ देत नाही, त्यामुळे पिल्लं वाढत नाहीत. पानातून वर आणि खाली दोन्हीकडे पसरतं (पॅकेटवर ‘2-way systemic’).",
-        "en": "Stops the pest building body fat, so the young stages cannot grow. Moves both up and down inside the leaf (packet: 2-way systemic)."
+        "mr": "किडीच्या शरीरात चरबी तयार होऊ देत नाही, त्यामुळे कीड मरते. असर हळू होतो.",
+        "en": "Stops the pest building body fat, which kills it. Acts slowly."
       },
       "group": "IRAC 23",
       "sources": [
@@ -232,8 +198,8 @@
         "imidacloprid"
       ],
       "does": {
-        "mr": "किडीच्या नसांना सतत उत्तेजित करून तिला मारतं. रस शोषणाऱ्या किडींवर.",
-        "en": "Over-excites the pest's nerves until it dies. For sucking pests."
+        "mr": "किडीच्या नसा बिघडवून तिला लुळं पाडू शकतं. रस शोषणाऱ्या किडींवर.",
+        "en": "Disturbs the pest's nerves, up to paralysis. For sucking pests."
       },
       "group": "IRAC 4A",
       "sources": [
@@ -266,13 +232,12 @@
         "chlorpyrifos"
       ],
       "does": {
-        "mr": "किडीच्या मज्जातंतूतील एक एन्झाइम बंद करून तिला मारतं. स्पर्श आणि पोटात गेल्यावर.",
-        "en": "Blocks an enzyme in the pest's nerves and kills it, by contact and when eaten."
+        "mr": "किडीच्या मज्जातंतूतील एक एन्झाइम बंद करून नसा अति उत्तेजित करतं.",
+        "en": "Blocks an enzyme in the pest's nerves, which over-excites them."
       },
       "group": "IRAC 1B",
       "sources": [
-        "IRAC",
-        "LIB"
+        "IRAC"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -284,8 +249,8 @@
         "emamectin-benzoate"
       ],
       "does": {
-        "mr": "किडीच्या मज्जातंतूंना सुन्न करून तिचं खाणं थांबवतं. कीड काही दिवसांत मरते.",
-        "en": "Numbs the pest's nerves so it stops feeding. The pest dies in a few days."
+        "mr": "किडीच्या मज्जातंतूंवर परिणाम करून तिला लुळं पाडतं.",
+        "en": "Acts on the pest's nerves and paralyses it."
       },
       "group": "IRAC 6",
       "sources": [
@@ -300,8 +265,8 @@
         "ziram"
       ],
       "does": {
-        "mr": "पानावर संरक्षक थर करून बुरशी आधीच अडवतं. बुरशीच्या अनेक ठिकाणी परिणाम करतं, म्हणून बुरशी औषधाला दाद न देण्याची शक्यता कमी.",
-        "en": "Makes a protective coat on the leaf and stops the fungus before it starts. Works at many sites of the fungus, so resistance is less likely."
+        "mr": "स्पर्शजन्य बुरशीनाशक. अनेक ठिकाणी काम करतं, म्हणून दाद न देण्याचा धोका कमी.",
+        "en": "A contact fungicide. Hits the fungus at many sites, so resistance risk is low."
       },
       "group": "FRAC M3",
       "sources": [
@@ -316,8 +281,8 @@
         "propineb"
       ],
       "does": {
-        "mr": "पानावर संरक्षक थर करून बुरशी आधीच अडवतं. अनेक ठिकाणी परिणाम करतं, म्हणून बुरशी दाद न देण्याची शक्यता कमी.",
-        "en": "Makes a protective coat on the leaf and stops the fungus before it starts. Works at many sites of the fungus, so resistance is less likely."
+        "mr": "बुरशीवर अनेक ठिकाणी काम करतं, म्हणून दाद न देण्याचा धोका कमी.",
+        "en": "Hits the fungus at many sites, so resistance risk is low."
       },
       "group": "FRAC M3",
       "sources": [
@@ -332,8 +297,8 @@
         "mancozeb"
       ],
       "does": {
-        "mr": "पानावर संरक्षक थर करून बुरशी आधीच अडवतं.",
-        "en": "Makes a protective coat on the leaf and stops the fungus before it starts."
+        "mr": "स्पर्शजन्य; बुरशीवर अनेक जागी काम करतं.",
+        "en": "A contact fungicide that hits the fungus at many sites."
       },
       "group": "FRAC M3",
       "sources": [
@@ -348,8 +313,8 @@
         "cymoxanil"
       ],
       "does": {
-        "mr": "पानात शिरून रोग थांबवतं. हे नेमकं कसं काम करतं ते पक्कं माहीत नाही (गट २७).",
-        "en": "Enters the leaf and stops the disease. Exactly how it works is not firmly known (group 27)."
+        "mr": "बुरशीवर हे नेमकं कसं काम करतं ते माहीत नाही (गट २७).",
+        "en": "How it works on the fungus is not known (group 27)."
       },
       "group": "FRAC 27",
       "sources": [
@@ -364,19 +329,18 @@
         "dimethomorph"
       ],
       "does": {
-        "mr": "केवड्याची बुरशी पानात शिरून थांबवतं. पानाच्या आतही पसरतं.",
-        "en": "Enters the leaf and stops the downy mildew fungus. Spreads inside the leaf."
+        "mr": "केवड्याच्या बुरशीची पेशीभिंत बनू देत नाही.",
+        "en": "Stops the downy mildew fungus building its cell wall."
       },
       "group": "FRAC 40",
       "sources": [
-        "FRAC",
-        "LIB"
+        "FRAC"
       ],
       "checkedBy": null,
       "checkedOn": null,
       "caution": {
-        "mr": "द्राक्षाच्या केवड्यात या गटाच्या औषधाला दाद न देणारी बुरशी आढळली आहे. एकाच गटाचं औषध सतत वापरू नका.",
-        "en": "Fungus that no longer responds to this group has been found in grape downy mildew. Do not use one group again and again.",
+        "mr": "द्राक्षाच्या केवड्यात या गटाच्या औषधाला दाद न देणारी बुरशी आढळली आहे.",
+        "en": "Fungus that no longer responds to this group has been found in grape downy mildew.",
         "sources": [
           "FRAC"
         ],
@@ -394,8 +358,7 @@
       },
       "group": "FRAC 3",
       "sources": [
-        "FRAC",
-        "LIB"
+        "FRAC"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -406,7 +369,7 @@
         "trifloxystrobin"
       ],
       "does": {
-        "mr": "बुरशीच्या श्वसनातली (ऊर्जा) साखळी बंद करतं. या गटाला दाद न देण्याचा धोका जास्त आहे, म्हणून सतत वापरू नका.",
+        "mr": "बुरशीच्या श्वसनातली (ऊर्जा) साखळी बंद करतं.",
         "en": "Shuts down the energy chain of the fungus."
       },
       "group": "FRAC 11",
@@ -416,8 +379,8 @@
       "checkedBy": null,
       "checkedOn": null,
       "caution": {
-        "mr": "या गटाला दाद न देण्याचा धोका जास्त आहे, म्हणून सतत वापरू नका.",
-        "en": "The risk that the fungus stops responding to this group is high, so do not use it repeatedly.",
+        "mr": "या गटाला दाद न देण्याचा धोका जास्त आहे.",
+        "en": "The risk that the fungus stops responding to this group is high.",
         "sources": [
           "FRAC"
         ],
@@ -431,13 +394,12 @@
         "polyoxin d"
       ],
       "does": {
-        "mr": "बुरशीच्या पेशीभिंतीला लागणारा घटक (कायटिन) तयार होऊ देत नाही. जिवाणूपासून बनवलेलं औषध.",
-        "en": "Stops the fungus building the chitin of its cell wall. Made from bacteria."
+        "mr": "बुरशीच्या पेशीभिंतीला लागणारा घटक (कायटिन) तयार होऊ देत नाही.",
+        "en": "Stops the fungus building the chitin of its cell wall."
       },
       "group": "FRAC 19",
       "sources": [
-        "FRAC",
-        "POLY"
+        "FRAC"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -449,13 +411,12 @@
         "hydrogencyanamide"
       ],
       "does": {
-        "mr": "द्राक्षाच्या डोळ्यांची सुप्तावस्था (झोप) तोडून फूट एकसारखी आणि लवकर आणतं.",
-        "en": "Breaks the sleep of grape buds so they sprout evenly and early."
+        "mr": "द्राक्षाच्या डोळ्यांची फूट एकसारखी येण्यास मदत करतं.",
+        "en": "Helps grape buds sprout evenly."
       },
       "group": null,
       "sources": [
-        "NHB",
-        "NRCG"
+        "NHB"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -467,8 +428,8 @@
         "cppu"
       ],
       "does": {
-        "mr": "पेशींची संख्या व वाढ वाढवणारं वाढ नियंत्रक. मण्याचा आकार वाढतो, पण साखर आणि रंग यायला थोडा उशीर होऊ शकतो.",
-        "en": "A growth regulator that increases the number and growth of cells. Berry size goes up, but sugar and colour can come a little late."
+        "mr": "पेशी वाढवणारं वाढ नियंत्रक. फळधारणेवेळी दिल्यास मणी मोठे होतात; साखर व रंग उशिरा येऊ शकतो.",
+        "en": "A growth regulator for cell division and growth. Given near fruit set, berries get bigger; sugar and colour can be late."
       },
       "group": null,
       "sources": [
@@ -495,31 +456,11 @@
       "checkedOn": null
     },
     {
-      "key": "auxinsvitamins",
-      "names": [
-        "auxins vitamins",
-        "auxins and vitamins",
-        "auxins & vitamins"
-      ],
-      "does": {
-        "mr": "ऑक्सिनसारखा परिणाम असल्याचा अंदाज आहे; पक्कं नाही.",
-        "en": "Likely an auxin-like effect, but this is not certain."
-      },
-      "group": null,
-      "sources": [
-        "PH"
-      ],
-      "checkedBy": null,
-      "checkedOn": null
-    },
-    {
       "key": "seaweedextract",
       "names": [
         "seaweed extract",
         "sargassum wightii",
-        "seaweed (sargassum wightii) extract",
-        "blue green alga",
-        "arthrospira platensis"
+        "seaweed (sargassum wightii) extract"
       ],
       "does": {
         "mr": "ताण (उष्णता, पाण्याचा) सहन करण्यास मदत करणारा नैसर्गिक अर्क. पण तो नेमकं कसं काम करतो ते अजून पूर्ण समजलेलं नाही.",
@@ -541,12 +482,12 @@
         "zn"
       ],
       "does": {
-        "mr": "प्रथिनं बनण्यास आणि झाडाच्या वाढीस मदत. कमी पडलं तर पानं ठिपकेदार दिसतात.",
-        "en": "Helps the plant make proteins and grow. If it is short, leaves look blotchy."
+        "mr": "प्रथिनं बनण्यास व वाढीस मदत. कमी पडलं तर शिरांमधलं पान पिवळं पडतं.",
+        "en": "Helps make proteins and aids growth. If short, leaves yellow between veins."
       },
       "group": null,
       "sources": [
-        "ZN"
+        "MSU"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -566,7 +507,7 @@
       },
       "group": null,
       "sources": [
-        "ZN"
+        "MSU"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -584,7 +525,7 @@
       },
       "group": null,
       "sources": [
-        "ZN"
+        "MSU"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -596,12 +537,12 @@
         "cu"
       ],
       "does": {
-        "mr": "कार्बोदकं आणि नत्राच्या वापरासाठी लागतं; पेशीभिंत मजबूत ठेवण्यास मदत.",
-        "en": "Needed for the use of carbohydrates and nitrogen; helps keep cell walls strong."
+        "mr": "कार्बन व नत्राच्या वापरासाठी आणि पेशीभिंत बनण्यासाठी लागतं.",
+        "en": "Needed to use carbon and nitrogen, and to build cell walls."
       },
       "group": null,
       "sources": [
-        "UFM"
+        "MSU"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -613,8 +554,8 @@
         "b"
       ],
       "does": {
-        "mr": "पेशीभिंत बनण्यास आणि परागकण व फुलं टिकण्यास मदत.",
-        "en": "Helps cell walls form, and helps pollen and flowers to stay."
+        "mr": "पेशीभिंतीत असतं; कमी पडलं तर कोवळी फळं गळतात.",
+        "en": "Mostly in cell walls; if short, young fruit can drop."
       },
       "group": null,
       "sources": [
@@ -635,7 +576,7 @@
       },
       "group": null,
       "sources": [
-        "UFM"
+        "MSU"
       ],
       "checkedBy": null,
       "checkedOn": null
@@ -693,41 +634,6 @@
       ],
       "checkedBy": null,
       "checkedOn": null
-    },
-    {
-      "key": "potassiummobilisingbacteria",
-      "names": [
-        "potassium mobilising bacteria",
-        "potassium mobilizing bacteria",
-        "potassium solubilizing bacteria"
-      ],
-      "does": {
-        "mr": "मातीत अडकलेलं पालाश झाडाला घेता येईल अशा रूपात आणतात. पालाश खत घातलं असेल तरच चांगला परिणाम. पुरावा मुख्यतः तंबाखूवर.",
-        "en": "Bring potash that is stuck in the soil into a form the plant can take. Works best when potash fertiliser is also given. Evidence is mainly on tobacco."
-      },
-      "group": null,
-      "sources": [
-        "KMB"
-      ],
-      "checkedBy": null,
-      "checkedOn": null
-    },
-    {
-      "key": "fattyalcohol",
-      "names": [
-        "fatty alcohol"
-      ],
-      "does": {
-        "mr": "पॅकेटवर ‘ताण कमी करणारं’ असं लिहिलं आहे. पानांवर थर करून पाण्याची गळती कमी करणाऱ्या फवारण्यांचे अभ्यास आहेत, पण फॅटी अल्कोहोलच्या दाव्यांना पुरावा नाही, असं अमेरिकन विद्यापीठ सांगतं.",
-        "en": "The packet calls it a stress reducer. Sprays that form a film to cut water loss have been studied, but a US university says fatty-alcohol claims are often unsupported."
-      },
-      "group": null,
-      "sources": [
-        "PKT",
-        "AT"
-      ],
-      "checkedBy": null,
-      "checkedOn": null
     }
   ],
   "stage": [
@@ -736,25 +642,16 @@
       "ingredient": "hydrogencyanamide",
       "crop": "grapes",
       "ref": "PRUNING",
-      "window": {
-        "fromDay": 0,
-        "toDay": 2
+      "showDays": {
+        "from": 0,
+        "to": 2
       },
       "text": {
         "mr": "छाटणीनंतर ४८ तासांच्या आत डोळ्यांवर लावतात. उद्देश एकसारखी फूट.",
         "en": "Applied to the buds within 48 hours of pruning. The aim is even bud break."
       },
-      "within": {
-        "mr": "तुम्ही दिवस {day} ला लावलं: सल्ल्याच्या वेळेत.",
-        "en": "You applied it on day {day}: within the advised time."
-      },
-      "outside": {
-        "mr": "तुम्ही दिवस {day} ला लावलं. सल्ल्याची वेळ छाटणीनंतर ४८ तासांच्या आत आहे.",
-        "en": "You applied it on day {day}. The advised time is within 48 hours of pruning."
-      },
       "sources": [
-        "NHB",
-        "NRCG"
+        "NHB"
       ],
       "checkedBy": null
     },
@@ -769,8 +666,8 @@
       ],
       "lookAheadDays": 5,
       "text": {
-        "mr": "फुलोऱ्याच्या अगदी आधी ते फळधारणेपर्यंत नत्रयुक्त खत देऊ नका. फुलोरा करपण्याचा (कूज) धोका.",
-        "en": "Do not give nitrogen fertiliser from just before flowering to fruit set. Risk of flower-cluster necrosis (kooj)."
+        "mr": "फुलोऱ्याच्या अगदी आधी ते फळधारणेपर्यंत नत्र खतामुळे कूजचा धोका असतो.",
+        "en": "Nitrogen fertiliser from just before flowering to fruit set carries a risk of kooj (flower-cluster necrosis)."
       },
       "warn": true,
       "sources": [

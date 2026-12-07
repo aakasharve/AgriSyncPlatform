@@ -22,7 +22,7 @@ you can say yes to one and no to another. You can revoke at any time.
 
 **Security:** Files in our cloud storage are kept encrypted. On your phone, recordings stay in the app's own storage.
 **Storage in India:** Your data is stored in India (Mumbai).
-**Cross-border transfer notice:** If our Indian speech service cannot handle a recording, the voice is sent to Google Gemini (outside India) to be understood. Only text comes back to us. We cannot tell you how long Google keeps it.
+**Cross-border transfer notice:** For speech recognition our server sends your recording only to Sarvam AI in India. The text made from it, and your bill photos, are read by OpenAI or Google Gemini outside India. Where the app uses your phone's own speech typing, that sound may leave India.
 **Your rights:** In **Privacy and consent** (in the app: **गोपनीयता व संमती**) you can review your consent and ask us to erase your data or give you a copy.
 
-To revoke: **Privacy and consent** (in the app: **गोपनीयता व संमती**) → "Revoke all"
+To revoke: **Privacy and consent** (in the app: **गोपनीयता व संमती**) → "Revoke all" turns off these three permissions only. To withdraw your main consent, write to arvesystems@gmail.com or ask to delete your account.

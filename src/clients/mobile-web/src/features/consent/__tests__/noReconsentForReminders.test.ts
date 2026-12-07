@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-// spec: FIS R1 (D-207) - adding the reminder switch to the permissions page is a page EDITION, not a material change:
-// nobody who accepted the previous page is asked again, and his reminder choice never joins the held server switches.
+// spec: FIS R1 (D-207) - the reminder switch is the person's wish kept on the phone: it never joins the held server
+// switches. (Who is asked again is decided by the notice versions, checked here too.)
 
 import React from 'react';
 import Dexie from 'dexie';
@@ -65,12 +65,14 @@ afterEach(async () => {
     await wipe();
 });
 
-describe('no re-consent for the reminder switch', () => {
-    it('a user who accepted notice-2026-11-28.2 is not asked again', async () => {
-        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-11-30.1');
-        expect(isStillCurrentNoticeVersion('notice-2026-11-28.2')).toBe(true);
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toContain('notice-2026-11-28.2');
-        await markCoreConsentOnThisDevice('notice-2026-11-28.2');
+// 7 Dec 2026: the reminder switch itself re-asked nobody; naming every company later did (material).
+describe('who is asked again', () => {
+    it('a user who accepted the page before the companies were named is asked once; the current page is not asked', async () => {
+        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.2');
+        expect(isStillCurrentNoticeVersion('notice-2026-11-28.2')).toBe(false);
+        expect(isStillCurrentNoticeVersion('notice-2026-11-30.1')).toBe(false);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toContain(PAGE_NOTICE_VERSION);
+        await markCoreConsentOnThisDevice(PAGE_NOTICE_VERSION);
         expect(await hasCoreConsent()).toBe(true);
     });
 

@@ -67,14 +67,14 @@ const RETIRED_COPY: Record<NoticeLanguage, { cta: string; declineLabel: string; 
         declineLabel: 'मान्य नाही',
         declineConsequence: 'या संमतीशिवाय श्रम सफल वापरता येणार नाही. तुमची कोणतीही माहिती साठवली गेलेली नाही. विचार बदलल्यास वरची खूण करून पुढे चला.',
         ctaDisabledHint: 'पुढे जाण्यासाठी वरची खूण करा.',
-        acceptanceMeaning: '‘मान्य आहे — पुढे चला’ म्हणजे (१) वापराच्या अटी मान्य, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला स्वतंत्र संमती. दोन्ही वेगळ्या साठवल्या जातात आणि तितक्याच सोप्या पद्धतीने मागे घेता येतात.',
+        acceptanceMeaning: '‘मान्य आहे — पुढे चला’ म्हणजे (१) वापराच्या अटी मान्य, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला स्वतंत्र संमती. दोन्ही वेगळ्या साठवल्या जातात.',
     },
     en: {
         cta: 'Agree and Continue',
         declineLabel: 'I do not agree',
         declineConsequence: 'Shram Safal cannot be used without this consent. Nothing about you has been saved. If you change your mind, tick the box above and continue.',
         ctaDisabledHint: 'Tick the box above to continue.',
-        acceptanceMeaning: 'Choosing ‘Agree and Continue’ means (1) you accept the Terms of Use, and (2) you separately consent to use of only the data needed for the purposes above. The two are stored separately and can be withdrawn just as easily.',
+        acceptanceMeaning: 'Choosing ‘Agree and Continue’ means (1) you accept the Terms of Use, and (2) you separately consent to use of only the data needed for the purposes above. The two are stored separately.',
     },
 };
 
@@ -82,10 +82,9 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
     it('is a new version, never the one the old full-screen gate recorded', () => {
         expect(NOTICE_VERSION).not.toBe('notice-2026-10-13.2');
         // D-36 replaced the voice promise: a material change, so the version moved again.
-        // 28 Nov: the AI-service line (CTO-approved) is material too, so it moved once more, and the page moved with it.
-        expect(NOTICE_VERSION).toBe('notice-2026-11-28.1');
-        // FIS R1 (D-207): the page gained its third switch (reminders) - a page EDITION, not material.
-        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-11-30.1');
+        // 7 Dec (founder: name every company; OpenAI added): material, so both editions moved together.
+        expect(NOTICE_VERSION).toBe('notice-2026-12-07.1');
+        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.2');
         expect(NOTICE_VERSION).not.toBe(PAGE_NOTICE_VERSION);
         expect(NOTICE_VERSION).not.toBe('notice-2026-11-06.1');
         expect(PAGE_NOTICE_VERSION).not.toBe('notice-2026-11-27.1');
@@ -99,10 +98,12 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         // version stands alone and a farmer who accepted notice-2026-11-02.2 is asked once.
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane JOIN, V6c-A): the permissions page is a second EDITION
         // (its own version and hashed text), not a change to this one - it counts beside it and re-asks nobody.
-        // FIS R1 (D-207): the reminder switch is not material, so the page's previous edition still counts.
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION, 'notice-2026-11-28.2']);
-        // 28 Nov, the AI-service line (material): both editions' earlier versions are asked once.
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-11-28.1', 'notice-2026-11-30.1', 'notice-2026-11-28.2']);
+        // 7 Dec, every company named (material): only the two new editions count; whoever accepted an earlier one is asked once.
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION]);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.1', 'notice-2026-12-07.2']);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-28.1');
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-28.2');
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-30.1');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-06.1');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-27.1');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-02.2');
@@ -113,7 +114,8 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
     it('AC18 — the Terms and Privacy versions move too (the documents were reworded for the tick)', () => {
         expect(TERMS_VERSION).toBe('terms-2026-11-06.1');
         // D-36: the Privacy Notice's §3 and §7 described the old absolute promise.
-        expect(PRIVACY_POLICY_VERSION).toBe('privacy-2026-11-06.1');
+        // 7 Dec: the Privacy Notice's company table and §5 moved (OpenAI added; Google never gets the recording).
+        expect(PRIVACY_POLICY_VERSION).toBe('privacy-2026-12-07.1');
         expect(TERMS_VERSION).not.toBe('terms-2026-08-17.1');
         expect(PRIVACY_POLICY_VERSION).not.toBe('privacy-2026-10-13.2');
     });
@@ -284,7 +286,8 @@ describe('canonicalNoticeText — exactly what can be displayed (AC9)', () => {
         const c = CONSENT_NOTICE[language];
         const METADATA = /^(notice-version|terms-version|privacy-version|language|card|purposes|categories):/;
         const squash = (s: string) => s.replace(/\s+/g, '');
-        const copy = new Set(stringLeaves(c).map(({ text }) => text));
+        // A copy string may be a list of lines (the companies, 7 Dec): each of its lines is displayed copy too.
+        const copy = new Set(stringLeaves(c).flatMap(({ text }) => [text, ...text.split('\n')]));
         const contactLine = `${c.entity.contactLabel}:${DATA_FIDUCIARY.contact}`;
         // The tick label may be serialised as one line (it is displayed as one label).
         const tickLabel = squash(`${c.tick.lead}${c.tick.link}${c.tick.tail}`);
@@ -332,10 +335,10 @@ describe('notice content invariants carried over from the deleted gate test', ()
         }
     });
 
-    it("carries no नोंद in the Marathi copy except the founder's own D-36 sentence and the CTO-approved AI-service sentence (founder decision 13)", () => {
+    it("carries no नोंद in the Marathi copy except the founder's own D-36 sentence and the companies text (founder decision 13)", () => {
         // D-36 (2026-10-27) gave this one sentence verbatim and it says "आवाजाच्या नोंदी".
-        // The later, specific ruling is used as written. 28 Nov: the CTO-approved AI-service sentence says "नोंद तयार करते" and
-        // is used exactly as approved (parked for the founder). Nothing else may use the word.
+        // The later, specific ruling is used as written. The companies text (28 Nov, widened 7 Dec) says "नोंद तयार करतात":
+        // it is shown to the founder word for word. Nothing else may use the word.
         const d36 = 'तुमच्या स्वतंत्र परवानगीशिवाय तुमच्या आवाजाच्या नोंदी श्रमसफलची भाषा व काम समजण्याची क्षमता सुधारण्यासाठी वापरल्या जाणार नाहीत.';
         const text = canonicalNoticeText('mr');
         expect(text).toContain(d36);
@@ -343,28 +346,52 @@ describe('notice content invariants carried over from the deleted gate test', ()
         expect(text.split(d36).join('').split(AI_SERVICE_MR).join('')).not.toContain('नोंद');
     });
 
-    it('28 Nov — the processors line says an AI service reads his words and bill photos and may run outside India, word for word', () => {
-        expect(AI_SERVICE_MR).toBe(
-            'तुमचा आवाज आधी मजकूर होतो. मग तो मजकूर आणि बिलाचे फोटो एक AI सेवा वाचते व नोंद तयार करते. ही सेवा भारताबाहेर सर्व्हरवर काम करू शकते. आम्ही फक्त गरजेपुरती माहिती पाठवतो.',
-        );
-        expect(CONSENT_NOTICE.mr.processors.startsWith(`${AI_SERVICE_MR} `)).toBe(true);
-        expect(CONSENT_NOTICE.en.processors.startsWith(`${AI_SERVICE_EN} `)).toBe(true);
-        expect(AI_SERVICE_EN).toMatch(/AI service/);
-        expect(AI_SERVICE_EN).toMatch(/bill photos/);
-        expect(AI_SERVICE_EN).toMatch(/outside India/);
+    it('7 Dec — the companies text, word for word, in both languages (this is what the founder was shown)', () => {
+        expect(AI_SERVICE_MR).toBe([
+            'तुमचा आवाज आधी मजकूर होतो. मग तो मजकूर आणि बिलाचे फोटो AI सेवा वाचतात व नोंद तयार करतात. कोणत्या कंपन्या तुमची माहिती हाताळतात:',
+            '• Sarvam AI (भारत): तुमचा आवाज ऐकून त्याचा मजकूर करते. इतर सेवांना जमले नाही तर मजकूर वाचून नोंदही तयार करते.',
+            '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते.',
+            '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते. नोंद दुरुस्त करताना आणि प्रयोग साथी वापरतानाही हीच वाचते.',
+            '• Gemini आणि Sarvam यांना मजकुरासोबत पिके, प्लॉट, मजुरीचे दर अशी तुमच्या शेताची माहितीही जाते.',
+            '• या मजकुरात तुम्ही बोललेली माणसांची नावं आणि रकमाही असतात.',
+            '• Amazon Web Services (मुंबई): तुमची माहिती आणि फाइल साठवते.',
+            '• MSG91: लॉगिनचा OTP पाठवते.',
+            '• Tomorrow.io (भारताबाहेर): शेताच्या जागेवरून हवामान देते.',
+            '• Google Maps आणि Google Fonts: नकाशा आणि अक्षरे दाखवण्यासाठी.',
+            '• काही ठिकाणी तुमच्या फोनमधील बोलून टाइप करण्याची सेवा वापरली जाते (बहुतेक फोनवर Google). तेव्हा तो आवाज त्या कंपनीकडे जाऊ शकतो.',
+            'आम्ही प्रत्येकाला त्याच्या कामापुरतीच माहिती पाठवतो. त्यांच्याकडे असलेल्या माहितीला त्यांच्या स्वतःच्या अटी लागू होतात.',
+        ].join('\n'));
+        expect(AI_SERVICE_EN).toBe([
+            'Your voice is first turned into text. Then AI services read that text and your bill photos and prepare the record. The companies that handle your information:',
+            '• Sarvam AI (India): listens to your voice and turns it into text. If the others cannot, it also reads the text and prepares the record.',
+            '• OpenAI (outside India): reads the text and bill photos first. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name.',
+            '• Google Gemini (outside India): reads the text and photos if OpenAI cannot. It also reads when you correct a record and when you use Prayog Sathi.',
+            '• Gemini and Sarvam also get farm details with the text, such as your crops, plots and wage rates.',
+            '• That text includes any names of people and amounts you said.',
+            '• Amazon Web Services (Mumbai): stores your information and files.',
+            '• MSG91: sends your login OTP.',
+            '• Tomorrow.io (outside India): gives the weather for your field location.',
+            '• Google Maps and Google Fonts: to show the map and the lettering.',
+            "• In some places the app uses your phone's own speech typing (on most phones, Google's). Then that sound may go to its maker.",
+            'We send each of them only what its job needs. Their own terms apply to what they hold.',
+        ].join('\n'));
         expect(AI_SERVICE_EN).not.toMatch(/[ऀ-ॿ]/);
-        // The other categories stay, word for word.
-        expect(CONSENT_NOTICE.mr.processors).toContain('OTP, सुरक्षित क्लाउड, आवाज समजणे, हवामान, फाइल, सूचना आणि तांत्रिक मदत');
-        expect(CONSENT_NOTICE.en.processors).toContain('OTP, secure cloud hosting, speech processing, weather, file storage, notifications and technical support');
         for (const language of LANGUAGES) {
             expect(canonicalNoticeText(language)).toContain(CONSENT_NOTICE[language].processors);
         }
+        expect(CONSENT_NOTICE.mr.processors).toBe(AI_SERVICE_MR);
+        expect(CONSENT_NOTICE.en.processors).toBe(AI_SERVICE_EN);
     });
 
-    it('names no company behind the AI service, in either language', () => {
-        for (const language of LANGUAGES) {
-            expect(canonicalNoticeText(language)).not.toMatch(/google|gemini|sarvam|गूगल|सर्वम/i);
+    it('7 Dec — names every outside company the app uses, in both languages', () => {
+        for (const text of [AI_SERVICE_MR, AI_SERVICE_EN]) {
+            for (const company of ['Sarvam AI', 'OpenAI', 'Google Gemini', 'Amazon Web Services', 'MSG91', 'Tomorrow.io', 'Google Maps', 'Google Fonts']) {
+                expect(text).toContain(company);
+            }
         }
+        // What OpenAI is NOT given is part of the promise (the server enforces it: OpenAiPilotTests).
+        expect(AI_SERVICE_EN).toContain('it does not get your voice or your other farm details');
+        expect(AI_SERVICE_MR).toContain('आवाज आणि शेताची इतर माहिती जात नाही');
     });
 
     it('still has the five purposes, the Board-complaint right and the one AI promise', () => {
