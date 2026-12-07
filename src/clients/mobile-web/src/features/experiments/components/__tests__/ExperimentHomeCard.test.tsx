@@ -65,6 +65,36 @@ describe('ExperimentHomeCard', () => {
         expect(text).not.toMatch(/[ऀ-ॿ]/);
     });
 
+    it('carries the motivating line and the three steps', () => {
+        render(<ExperimentHomeCard running={0} dueToday={false} onOpen={() => {}} />);
+        const card = screen.getByTestId('home-experiments');
+        expect(card).toHaveTextContent('नियोजनबद्ध शेतकरी तर व्हाच —');
+        expect(card).toHaveTextContent('प्रयोगसिद्ध शेतकरीही व्हा.');
+        expect(card).toHaveTextContent('कल्पना सांगा');
+        expect(card).toHaveTextContent('निरीक्षण नोंदवा');
+        expect(card).toHaveTextContent('निकाल बघा');
+    });
+
+    it('offers "+ नवीन प्रयोग" only to someone who may start one while none runs', () => {
+        const onOpen = vi.fn();
+        const onNew = vi.fn();
+        render(<ExperimentHomeCard running={0} dueToday={false} mayStart onOpen={onOpen} onNew={onNew} />);
+        expect(screen.getByTestId('home-experiments-cta')).toHaveTextContent('+ नवीन प्रयोग');
+        fireEvent.click(screen.getByTestId('home-experiments-cta'));
+        expect(onNew).toHaveBeenCalledTimes(1);
+        expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    it.each([['may not start', 0, false], ['one is running', 1, true]] as const)('says "प्रयोग बघा" when %s', (_why, running, mayStart) => {
+        const onOpen = vi.fn();
+        const onNew = vi.fn();
+        render(<ExperimentHomeCard running={running} dueToday={false} mayStart={mayStart} onOpen={onOpen} onNew={onNew} />);
+        expect(screen.getByTestId('home-experiments-cta')).toHaveTextContent('प्रयोग बघा');
+        fireEvent.click(screen.getByTestId('home-experiments-cta'));
+        expect(onOpen).toHaveBeenCalledTimes(1);
+        expect(onNew).not.toHaveBeenCalled();
+    });
+
     it('counts running and due-today from the experiments', () => {
         const e = (status: string, due: string | null) => ({ status, nextDue: due ? { date: due } : null }) as unknown as LocalExperiment;
         expect(experimentCardState([e('running', '2026-11-30'), e('running', null), e('done', null)], '2026-11-30')).toEqual({ running: 2, dueToday: true });

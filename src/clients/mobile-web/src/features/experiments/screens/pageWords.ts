@@ -7,7 +7,11 @@ export interface PageWords {
     num: (n: number) => string;
     /** A local calendar day (YYYY-MM-DD) as "7 Dec" / "७ डिसें". */
     date: (ymd: string) => string;
-    card: { title: string; sub: string; dueToday: string; running: (n: number) => string; fresh: string };
+    card: {
+        title: string; sub: string; dueToday: string; running: (n: number) => string; fresh: string;
+        /** The Home section (founder, 7 Dec 2026): the heading apart from daily work, the motivating line, three steps, the open button. */
+        beyond: string; lineLead: string; lineMain: string; steps: [string, string, string]; see: string;
+    };
     list: {
         title: string;
         no: (n: number) => string;
@@ -144,6 +148,11 @@ const mr: PageWords = {
         dueToday: 'आज निरीक्षण',
         running: n => `${mrNum(n)} चालू`,
         fresh: 'नवीन',
+        beyond: 'रोजच्या कामाच्या पुढे', // PROPOSED (Marathi)
+        lineLead: 'नियोजनबद्ध शेतकरी तर व्हाच —', // FOUNDER (7 Dec 2026), smoothed
+        lineMain: 'प्रयोगसिद्ध शेतकरीही व्हा.', // FOUNDER (7 Dec 2026), smoothed
+        steps: ['कल्पना सांगा', 'निरीक्षण नोंदवा', 'निकाल बघा'], // PROPOSED (Marathi)
+        see: 'प्रयोग बघा', // PROPOSED (Marathi)
     },
     list: {
         title: 'माझे प्रयोग',
@@ -283,6 +292,11 @@ const en: PageWords = {
         dueToday: 'Observation today',
         running: n => `${n} running`,
         fresh: 'New',
+        beyond: 'Beyond the daily work',
+        lineLead: 'Be a farmer who plans —',
+        lineMain: 'and one who has tested it.',
+        steps: ['Tell your idea', 'Record what you see', 'See the result'],
+        see: 'See experiments',
     },
     list: {
         title: 'My experiments',

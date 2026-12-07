@@ -299,7 +299,8 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             // money (PLR-D9 §6: "कामगार — … no money"), and neither does a role the
                             // server has not told this phone yet (unknown stays closed, I12-V1-m6).
                             cost={!mayShowFarmMoney(ctx.farmRole, ctx.maySeeMoney) ? undefined : {
-                                today: costSnapshot.today, yesterday: yesterdayCost, soFar: costSnapshot.cropSoFar, scopeLabel: costSnapshot.scopeLabel,
+                                today: costSnapshot.today, yesterday: yesterdayCost, week: costSnapshot.week, soFar: costSnapshot.cropSoFar, scopeLabel: costSnapshot.scopeLabel,
+                                onOpen: () => setCurrentRoute('finance-manager'),
                             }}
                             // Repair R1-g Part 2 - the day-3 / 7 / 14 / 18 card of the open farm, under the doors (`farmDayCardSlot.tsx`).
                             dayCard={farmDayCardFor(ctx)}
@@ -309,9 +310,9 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             planDoor={ctx.activeFarmId
                                 ? { kind: ctx.mayOpenPlanner ? 'plan' : 'mine', farmId: ctx.activeFarmId, userId: ctx.meUserId ?? null, onOpen: () => setCurrentRoute('plan-work') }
                                 : undefined}
-                            // FIS (D-150, Task P5) - the white "शेतीतील प्रयोग" card under the plan door; switch on and a farm open only. Opens the route
+                            // FIS (D-150, Task P5; founder 7 Dec 2026) - the "शेतीतील प्रयोग" section after the daily work; switch on and a farm open only. Opens the route
                             // 'experiments' (the list once any exists, else the crop and plot pick).
-                            experimentCard={experimentCardSlot(FEATURE_FLAGS.fisExperiments === true, ctx.activeFarmId, () => setCurrentRoute('experiments'))}
+                            experimentCard={experimentCardSlot(FEATURE_FLAGS.fisExperiments === true, ctx.activeFarmId, () => setCurrentRoute('experiments'), ctx.farmRole)}
                             // wave-3.7, founder decision 3 — the question stays VISIBLE while he answers it.
                             // Read straight from the stash, so it survives a reload.
                             pinnedQuestion={mode === 'voice' ? readPendingQuestionAnswer()?.selected.resolvedPromptMr ?? null : null}

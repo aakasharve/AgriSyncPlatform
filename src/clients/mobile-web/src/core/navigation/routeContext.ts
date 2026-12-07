@@ -56,8 +56,10 @@ export interface DayStateSnapshot {
 export interface CostSnapshot {
     today: number;
     cropSoFar: number;
+    /** Monday to today (the Home money card's "या आठवड्यात"). */
+    week: number;
     unverifiedToday: number;
-    /** What the three figures cover: a plot's name, a crop's name, or "संपूर्ण शेत". */
+    /** What the figures cover: a plot's name, a crop's name, or "संपूर्ण शेत". */
     scopeLabel: string;
 }
 

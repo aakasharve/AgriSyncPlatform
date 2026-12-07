@@ -150,6 +150,8 @@ export const COST_WORDS = {
     title: 'खर्च',
     // PROPOSED (Marathi) - the picture's own word ("आजपर्यंत"; the three-box card said "आतापर्यंत")
     untilToday: 'आजपर्यंत',
+    // FOUNDER (picture, 7 Dec 2026) - the third box: Monday to today.
+    week: 'या आठवड्यात',
 } as const;
 
 // PROPOSED (Marathi) — what the farmer is asked to say again when one part of a log is re-recorded.

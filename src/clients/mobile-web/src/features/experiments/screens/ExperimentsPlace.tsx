@@ -14,13 +14,13 @@ import type { CropProfile } from '../../../types';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { PageBar, SANS } from '../../../shared/components/ui/placeUi';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
-import { fisMayStartKey } from '../../sync/pull/reconcilers/experimentsReconciler';
 import { getLocalExperiments, getWaitingIdeas, localToday, type LocalExperiment, type WaitingIdea } from '../data/experimentsLocal';
 import { FIS_WAITING_WORK_EVENT } from '../data/fisPendingWorker';
 import { EXPERIMENTS_OPEN_EVENT, takeExperimentsRequest, type ExperimentsRequest } from '../experimentsNav';
 import { ExperimentList } from './ExperimentList';
 import { ExperimentPlaceStep } from './ExperimentPlaceStep';
 import { pageWords } from './pageWords';
+import { readMayStart } from '../data/mayStart';
 
 /** Lane P-b's creation deck (Task P6) takes these. */
 export interface CreationDeckSlotProps {
@@ -77,18 +77,6 @@ type View =
     | { k: 'create'; plotId: string; cropCycleId: string | null; resume?: { id: string; from: 'list' | 'page' } }
     | { k: 'page'; id: string }
     | { k: 'observe'; id: string };
-
-const OWNER_TIERS = new Set(['PrimaryOwner', 'SecondaryOwner']);
-
-async function readMayStart(farmId: string, farmRole: string | null | undefined): Promise<boolean> {
-    try {
-        const entry = await getDatabase().appMeta.get(fisMayStartKey(farmId));
-        if (entry && typeof entry.value === 'boolean') return entry.value;
-    } catch {
-        // falls to the role below
-    }
-    return OWNER_TIERS.has(farmRole ?? '');
-}
 
 /** Where the place opens, from the request and what this phone holds. */
 export function openingView(request: ExperimentsRequest | null, list: readonly LocalExperiment[], mayStart: boolean, waitingIdeas = 0): View {

@@ -130,7 +130,7 @@ function makeLogViewCtx(overrides: Partial<AppRouterContext> = {}): AppRouterCon
         operatorNameById: new Map(),
         getLogContextSnapshot: vi.fn(),
         handleEditLog: vi.fn(),
-        costSnapshot: { today: 1200, cropSoFar: 45000, unverifiedToday: 3, scopeLabel: 'संपूर्ण शेत' },
+        costSnapshot: { today: 1200, cropSoFar: 45000, week: 5200, unverifiedToday: 3, scopeLabel: 'संपूर्ण शेत' },
         yesterdayCost: 900,
         setRecordingSegment: vi.fn(),
         lastSavedLogSummary: [],
@@ -199,7 +199,7 @@ describe('renderLogView — the आजची कामे tab opens on the work 
         expect(allText).not.toContain('Cost may be inaccurate');
 
         // Running Cost's ambient numbers are NOT gone — the flow draws them on its work home.
-        expect(flowOf(tree)!.props.cost).toEqual({ today: 1200, yesterday: 900, soFar: 45000, scopeLabel: 'संपूर्ण शेत' });
+        expect(flowOf(tree)!.props.cost).toEqual({ today: 1200, yesterday: 900, week: 5200, soFar: 45000, scopeLabel: 'संपूर्ण शेत', onOpen: expect.any(Function) });
     });
 
     // PLR-D10 I20 / N7 (founder D-22, D-26): only the PRIMARY account holder (the farm's creator)

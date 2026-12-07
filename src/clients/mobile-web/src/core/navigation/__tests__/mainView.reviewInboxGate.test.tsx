@@ -168,7 +168,7 @@ function makeCtx(overrides: Partial<AppRouterContext> = {}): AppRouterContext {
         todayLogs: [],
         operatorNameById: new Map(),
         getLogContextSnapshot: () => ({ cropName: '', plotName: '' }),
-        costSnapshot: { today: 0, cropSoFar: 0, unverifiedToday: 0 },
+        costSnapshot: { today: 0, cropSoFar: 0, week: 0, unverifiedToday: 0 },
         yesterdayCost: 0,
         setRecordingSegment: () => {},
         lastSavedLogSummary: [],
@@ -208,7 +208,7 @@ describe('renderLogView — the log view offers no route into the review inbox, 
             // The real-world reproduction: an ordinary day with recorded
             // expenses (finance trustStatus 'Unverified' until manually
             // corrected) but NOTHING actually awaiting review.
-            costSnapshot: { today: 500, cropSoFar: 5000, unverifiedToday: 4, scopeLabel: 'संपूर्ण शेत' },
+            costSnapshot: { today: 500, cropSoFar: 5000, week: 0, unverifiedToday: 4, scopeLabel: 'संपूर्ण शेत' },
         });
         render(<>{renderLogView(ctx)}</>);
 
@@ -249,7 +249,7 @@ describe('renderLogView — the log view offers no route into the review inbox, 
                 closurePercent: 70, isClosed: false, hasStarted: true,
                 completedCount: 0, plannedCount: 0, pendingCount: 0, unverifiedCount: 1,
             },
-            costSnapshot: { today: 500, cropSoFar: 5000, unverifiedToday: 1, scopeLabel: 'संपूर्ण शेत' },
+            costSnapshot: { today: 500, cropSoFar: 5000, week: 0, unverifiedToday: 1, scopeLabel: 'संपूर्ण शेत' },
         });
         render(<>{renderLogView(ctx)}</>);
 

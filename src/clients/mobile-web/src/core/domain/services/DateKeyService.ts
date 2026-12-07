@@ -160,6 +160,14 @@ export function getDateKeyDaysAgo(daysAgo: number): string {
     return getDateKey(target);
 }
 
+/** The Monday of the week that holds this date key. Weeks run Monday to Sunday, like the हजेरी week. */
+export function getWeekStartKey(dateKey: string): string {
+    const [year, month, day] = dateKey.split('-').map(Number);
+    const noon = new Date(Date.UTC(year, month - 1, day, 12));
+    noon.setUTCDate(noon.getUTCDate() - ((noon.getUTCDay() + 6) % 7));
+    return noon.toISOString().slice(0, 10);
+}
+
 /**
  * Compare two date keys chronologically.
  *

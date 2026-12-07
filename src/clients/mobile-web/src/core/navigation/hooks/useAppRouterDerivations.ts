@@ -14,7 +14,7 @@ import type { CropProfile, DailyLog, FarmerProfile } from '../../../types';
 import { financeSelectors } from '../../../features/finance/financeSelectors';
 import { useCorrectionsVersion } from '../../../features/finance/useCorrectionsVersion';
 import { computeDayState } from '../../../shared/utils/dayState';
-import { getDateKey } from '../../domain/services/DateKeyService';
+import { getDateKey, getWeekStartKey } from '../../domain/services/DateKeyService';
 
 interface DerivationsInput {
     farmerProfile: FarmerProfile;
@@ -35,7 +35,7 @@ export interface AppRouterDerivations {
     todayLogs: DailyLog[];
     todayDayState: ReturnType<typeof computeDayState>;
     yesterdayDayState: ReturnType<typeof computeDayState>;
-    costSnapshot: { today: number; cropSoFar: number; unverifiedToday: number; scopeLabel: string };
+    costSnapshot: { today: number; cropSoFar: number; week: number; unverifiedToday: number; scopeLabel: string };
     yesterdayCost: number;
     getLogContextSnapshot: (
         log: DailyLog,
@@ -167,6 +167,11 @@ export function useAppRouterDerivations({
             toDate: todayDateKey,
         });
         const cropSoFar = financeSelectors.getTotalCost(baseFinanceFilters);
+        const week = financeSelectors.getTotalCost({
+            ...baseFinanceFilters,
+            fromDate: getWeekStartKey(todayDateKey),
+            toDate: todayDateKey,
+        });
         // spec: plr-d10 lane G-MONEY - the same cache the totals above have just asked for (`getTotalCost` starts the read).
         const unverifiedToday = financeSelectors
             .peekBreakdown({
@@ -175,7 +180,7 @@ export function useAppRouterDerivations({
                 toDate: todayDateKey,
             })
             .lines.filter(line => line.trustStatus === 'Unverified').length;
-        return { today, cropSoFar, unverifiedToday, scopeLabel: costScope.label };
+        return { today, cropSoFar, week, unverifiedToday, scopeLabel: costScope.label };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [baseFinanceFilters, costScope.label, todayDateKey, history.length, corrections]);
 

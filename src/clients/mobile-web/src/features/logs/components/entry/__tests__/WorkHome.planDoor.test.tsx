@@ -98,7 +98,7 @@ vi.mock('../../../../../core/navigation/hooks/useAppRouterDerivations', () => ({
         ownerDisplayName: 'Owner', operatorNameById: new Map(), todayDateKey: '2026-11-08', yesterdayDate: '2026-11-07', todayLogs: [],
         todayDayState: { closurePercent: 0, isClosed: false, hasStarted: false, completedCount: 0, plannedCount: 0, pendingCount: 0, unverifiedCount: 0 },
         yesterdayDayState: { closurePercent: 0, isClosed: false, hasStarted: false, completedCount: 0, plannedCount: 0, pendingCount: 0, unverifiedCount: 0 },
-        costSnapshot: { today: 0, cropSoFar: 0, unverifiedToday: 0, scopeLabel: '' }, yesterdayCost: 0, getLogContextSnapshot: () => ({ cropName: '', plotName: '' }),
+        costSnapshot: { today: 0, cropSoFar: 0, week: 0, unverifiedToday: 0, scopeLabel: '' }, yesterdayCost: 0, getLogContextSnapshot: () => ({ cropName: '', plotName: '' }),
     }),
 }));
 vi.mock('../../../../../core/session/FarmContext', () => ({

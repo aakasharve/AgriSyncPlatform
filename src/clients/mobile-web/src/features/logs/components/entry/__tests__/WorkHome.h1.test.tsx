@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * spec: plr-d10-redesign-real-integration-2026-10-25 (lane UI-6; founder D-150, notes 1.2 and 2.4) - the Home is the approved picture H1:
- * two big doors (solid green record door, solid blue plan door under it), the हजेरी card only when a head count was said, and the
- * money as a full-width dark card. The WorkHome is drawn alone here, with its real children (`PlanDoor`, `TodayAttendanceCard`,
+ * two big doors (solid green record door, solid blue plan door under it), the हजेरी book under them (founder 7 Dec 2026:
+ * quieter than the doors, `WorkHome.quiet.test.tsx`), and the money as a deep green card that opens the money page. The WorkHome is drawn alone here, with its real children (`PlanDoor`, `TodayAttendanceCard`,
  * `RunningCostCard`); only the language, the update card and the planned-work store are stubbed.
  */
 import React from 'react';
@@ -42,7 +42,7 @@ const full = (over: Partial<WorkHomeProps> = {}): WorkHomeProps => ({
     onAttendance: vi.fn(),
     attendance: WORK_AND_COUNT,
     onAttendanceNames: vi.fn(),
-    cost: { today: 0, yesterday: 0, soFar: 132455, scopeLabel: 'संपूर्ण शेत' },
+    cost: { today: 0, yesterday: 0, week: 0, soFar: 132455, scopeLabel: 'संपूर्ण शेत', onOpen: vi.fn() },
     planDoor: { kind: 'plan', farmId: 'f', userId: 'u', onOpen: vi.fn() },
     ...over,
 });
@@ -171,17 +171,16 @@ describe('the हजेरी card only when a head count was said (founder D-15
         expect(screen.getByTestId('attendance-card-tell')).toHaveTextContent('आधी आजचं काम सांगा');
     });
 
-    it('work was logged but NO head count: no big card; a small note that echoes the work, says the head count comes next, and taps into the same step as the green door', () => {
+    it('work was logged but NO head count: the note echoes the work, says the head count comes next, and taps into the same step as the green door', () => {
         const onTell = vi.fn();
         const onAttendance = vi.fn();
         render(<WorkHome {...full({ attendance: WORK_NO_COUNT, onTell, onAttendance })} />);
         expect(screen.queryByTestId('attendance-card')).toBeNull();
-        expect(screen.queryByTestId('attendance-card-register')).toBeNull();
         const wrap = screen.getByTestId('home-attendance');
         expect(wrap).toHaveAttribute('data-shape', 'ask');
-        expect(within(wrap).getAllByRole('button')).toHaveLength(1);
+        expect(within(wrap).getAllByRole('button')).toHaveLength(2);
         const note = screen.getByTestId('home-attendance-ask');
-        expect(note).toHaveTextContent('आजची हजेरी');
+        expect(note).toHaveTextContent('हजेरी वही');
         expect(screen.getByTestId('home-attendance-told')).toHaveTextContent('काम सांगितलं — खुरपणी');
         expect(note).toHaveTextContent('किती जण होते ते सांगितल्यानंतर तुम्ही हजेरी घेऊ शकता — कोण आले, कोण नाही आणि त्यांचा पगार पक्का करू शकता.');
         expect(note).toHaveTextContent('किती जण होते ते सांगा');
@@ -191,7 +190,7 @@ describe('the हजेरी card only when a head count was said (founder D-15
         expect(onAttendance).not.toHaveBeenCalled();
     });
 
-    it('nothing told yet: the हजेरी part is NOT gone - a small note says it works only after the work is told (which crop, which plot), no tap of its own', () => {
+    it('nothing told yet: the हजेरी part is NOT gone - the note says it works only after the work is told (which crop, which plot); "हजेरी घ्या" waits', () => {
         const onTell = vi.fn();
         render(<WorkHome {...full({ attendance: NOTHING, onTell })} />);
         expect(screen.queryByTestId('attendance-card')).toBeNull();
@@ -199,12 +198,14 @@ describe('the हजेरी card only when a head count was said (founder D-15
         const wrap = screen.getByTestId('home-attendance');
         expect(wrap).toHaveAttribute('data-shape', 'rule');
         const note = screen.getByTestId('home-attendance-rule');
-        expect(note).toHaveTextContent('आजची हजेरी');
+        expect(note).toHaveTextContent('हजेरी वही');
         expect(note.textContent).toContain('झालेलं काम सांगितल्यानंतरच तुम्ही हजेरी घेऊ शकता — कोण आले, कोण नाही आणि त्यांचा पगार पक्का करू शकता.');
         expect(note.textContent).toContain('आधी कोणत्या पिकावर, कोणत्या प्लॉटवर काम झालं ते सांगा.');
         expect(note.className).toContain('border-dashed');
-        // plain text: the green door above is the way in, so the note adds no second button
-        expect(within(wrap).queryAllByRole('button')).toHaveLength(0);
+        // the green door above is the way in: "हजेरी घ्या" is greyed, and a tap on the note tells nothing
+        expect(within(wrap).getByTestId('attendance-card-take')).toBeDisabled();
+        fireEvent.click(note);
+        expect(onTell).not.toHaveBeenCalled();
         // it is quiet next to the two doors: small text, and placed under the blue door and above the money
         expect(follows(screen.getByTestId('home-plan'), wrap)).toBe(true);
         expect(follows(wrap, screen.getByTestId('running-cost-card'))).toBe(true);
@@ -256,39 +257,29 @@ describe('the हजेरी card only when a head count was said (founder D-15
     });
 });
 
-describe('the money as a full-width white card (founder D-150 note 1.2, colour M2 of 2026-11-19)', () => {
-    it('is white with dark text, a 44 px amber circle with the rupee at left, and the label, the big amount and the small line', () => {
-        render(<WorkHome {...full({ cost: { today: 1200, yesterday: 0, soFar: 45000, scopeLabel: 'संपूर्ण शेत' } })} />);
+describe('the money as a deep green card (founder, 7 Dec 2026: colour A, mint rupee circle, white boxes)', () => {
+    it('has the mint rupee circle, the label, the total and the three boxes', () => {
+        render(<WorkHome {...full({ cost: { today: 1200, yesterday: 0, week: 1500, soFar: 45000, scopeLabel: 'संपूर्ण शेत', onOpen: vi.fn() } })} />);
         const card = screen.getByTestId('running-cost-card');
-        expect(card.className).toContain('bg-white');
-        expect(card.className).toContain('text-stone-900');
+        expect(card.className).toContain('bg-[#0f4d2a]');
         expect(card.className).toContain('w-full');
-        expect(card.className).not.toContain('bg-stone-900');
-        const circle = card.querySelector('span.rounded-full') as HTMLElement;
-        expect(circle.className).toContain('bg-amber-500');
-        expect(circle.className).toContain('h-11');
-        expect(circle.className).toContain('w-11');
+        const circle = within(card).getByTestId('running-cost-badge');
+        expect(circle.className).toContain('bg-[#d1fae5]');
         expect(circle.querySelector('svg')).not.toBeNull();
         expect(within(card).getByTestId('running-cost-scope').textContent).toBe('खर्च — संपूर्ण शेत · आजपर्यंत');
-        expect(within(card).getByTestId('running-cost-scope').className).toContain('text-[11.5px]');
-        const amount = within(card).getByTestId('running-cost-so-far');
-        expect(amount).toHaveTextContent('₹ 45,000');
-        expect(amount.className).toContain('text-[26px]');
-        expect(amount.className).toContain('font-extrabold');
-        expect(amount.className).toContain('text-stone-900');
-        // the small line carries the real figures; nothing recorded is the app's own "—", never "₹ 0"
-        expect(within(card).getByTestId('running-cost-recent').textContent).toBe('आज ₹ 1,200 · काल —');
+        expect(within(card).getByTestId('running-cost-so-far')).toHaveTextContent('₹ 45,000');
+        // nothing recorded is the app's own "—", never "₹ 0"
         expect(within(card).getByTestId('running-cost-today')).toHaveTextContent('₹ 1,200');
-        expect(within(card).getByTestId('running-cost-yesterday')).toHaveTextContent('—');
+        expect(within(card).getByTestId('running-cost-yesterday').textContent).toBe('—');
+        expect(within(card).getByTestId('running-cost-week')).toHaveTextContent('₹ 1,500');
         expect(card.textContent).not.toContain('₹ 0');
     });
 
     it('a plot or crop name goes in the label; no name says just "खर्च · आजपर्यंत"; no total shows "—" in the big place', () => {
-        const { rerender } = render(<WorkHome {...full({ cost: { today: 0, yesterday: 0, soFar: 0, scopeLabel: 'द्राक्ष G1' } })} />);
+        const { rerender } = render(<WorkHome {...full({ cost: { today: 0, yesterday: 0, week: 0, soFar: 0, scopeLabel: 'द्राक्ष G1' } })} />);
         expect(screen.getByTestId('running-cost-scope').textContent).toBe('खर्च — द्राक्ष G1 · आजपर्यंत');
         expect(screen.getByTestId('running-cost-so-far').textContent).toBe('—');
-        expect(screen.getByTestId('running-cost-recent').textContent).toBe('आज — · काल —');
-        rerender(<WorkHome {...full({ cost: { today: 0, yesterday: 0, soFar: 10, scopeLabel: '' } })} />);
+        rerender(<WorkHome {...full({ cost: { today: 0, yesterday: 0, week: 0, soFar: 10, scopeLabel: '' } })} />);
         expect(screen.getByTestId('running-cost-scope').textContent).toBe('खर्च · आजपर्यंत');
     });
 
@@ -296,19 +287,11 @@ describe('the money as a full-width white card (founder D-150 note 1.2, colour M
         render(<WorkHome {...full({ cost: undefined })} />);
         expect(screen.queryByTestId('running-cost-card')).toBeNull();
     });
-
-    it('has no tap and no button of its own (the old card had none; no chevron promises a place nobody wired)', () => {
-        render(<WorkHome {...full()} />);
-        const card = screen.getByTestId('running-cost-card');
-        expect(within(card).queryAllByRole('button')).toHaveLength(0);
-        expect(card.tagName).toBe('SECTION');
-    });
 });
 
 describe('contrast (WCAG AA, 4.5 : 1 for the small lines) of the text the picture puts on solid colours', () => {
     const HEX: Record<string, string> = {
-        'text-white': '#ffffff', 'text-stone-200': '#e7e5e4', 'text-stone-600': '#57534e', 'text-amber-300': '#fcd34d', 'text-emerald-50': '#ecfdf5',
-        'bg-stone-900': '#1c1917', 'bg-emerald-700': '#047857', 'bg-[#1448E6]': '#1448e6', 'bg-amber-500': '#f59e0b', 'text-stone-900': '#1c1917',
+        'text-white': '#ffffff', 'text-emerald-50': '#ecfdf5', 'bg-emerald-700': '#047857', 'bg-[#1448E6]': '#1448e6',
     };
     const lin = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
     const lum = (hex: string) => { const n = parseInt(hex.slice(1), 16); return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
@@ -317,16 +300,14 @@ describe('contrast (WCAG AA, 4.5 : 1 for the small lines) of the text the pictur
     // text/90 on a solid: the picture's own "opacity .9" white, mixed into the blue
     const white90OnBlue = () => { const f = [255, 255, 255].map((c, i) => Math.round(0.9 * c + 0.1 * [20, 72, 230][i])); return '#' + f.map(c => c.toString(16).padStart(2, '0')).join(''); };
 
-    it('the money card (founder pick M2): the label, the small line and the figure are dark text on white, with the amber rupee badge', () => {
+    it('the money card: white and pale green on the deep green, dark on the white boxes and the mint circle', () => {
         render(<WorkHome {...full()} />);
-        for (const id of ['running-cost-scope', 'running-cost-recent', 'running-cost-so-far']) {
-            const cls = textClass(screen.getByTestId(id));
-            expect(cls, `${id} must use a colour this table knows`).toBeTruthy();
-            expect(ratio(HEX[cls as string], '#ffffff')).toBeGreaterThanOrEqual(4.5);
-        }
-        const card = screen.getByTestId('running-cost-card');
-        expect(card.className).toContain('bg-white');
-        expect(card.className).not.toContain('bg-stone-900');
+        expect(ratio('#ffffff', '#0f4d2a')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#d1fae5', '#0f4d2a')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#47594d', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#0b2813', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#065f46', '#d1fae5')).toBeGreaterThanOrEqual(4.5);
+        expect(screen.getByTestId('running-cost-card').className).toContain('text-white');
     });
 
     it('the हजेरी note: stone-700 and emerald-700 text on its white', () => {
@@ -346,7 +327,5 @@ describe('contrast (WCAG AA, 4.5 : 1 for the small lines) of the text the pictur
         expect(ratio(white90OnBlue(), HEX['bg-[#1448E6]'])).toBeGreaterThanOrEqual(4.5);
         // the pill is blue on white
         expect(ratio(HEX['bg-[#1448E6]'], HEX['text-white'])).toBeGreaterThanOrEqual(4.5);
-        // the rupee on its amber circle
-        expect(ratio(HEX['text-stone-900'], HEX['bg-amber-500'])).toBeGreaterThanOrEqual(4.5);
     });
 });

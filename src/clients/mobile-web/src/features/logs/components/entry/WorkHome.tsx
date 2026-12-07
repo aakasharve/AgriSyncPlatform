@@ -25,15 +25,12 @@
  * "झालेले काम सांगा" step (crop → plot → mic, rule CTX-1). Once both are told it opens the names. The old door's way to
  * the हजेरी place (वही, आढावा, people) stays as the card's small "हजेरी वही बघा" link. Same people as before.
  *
- * Lane UI-6 (founder D-150, notes 1.2 and 2.4; the approved picture H1): the Home is TWO big doors and nothing louder. Top to
- * bottom: the update card; the question "काय करायचं आहे?" as one small line (the big Sathi banner is gone - the picture has none);
- * the solid green record door (the biggest block); the solid blue "नियोजन करा" door under it (`PlanDoor`); the हजेरी card, only
- * when a head count was said - and until then a small note that says when हजेरी works (work first, then the head count),
- * never nothing (founder follow-up 2026-11-19); the money as a full-width light card (not dark: founder 2026-11-19).
- *
- * FIS (spec farmer-experiments-fis-2026-11-30, Task P5; founder D-150 kept): the two big doors stay exactly as they are. "शेतीतील प्रयोग" is a
- * smaller WHITE third card drawn right under the plan door (`ExperimentHomeDoor`), only when the caller hands `experimentCard` (switch
- * VITE_FIS_EXPERIMENTS on and a farm open).
+ * Lane UI-6 (founder D-150): the Home is TWO big doors and nothing louder. Founder, 7 Dec 2026: "झालेले काम सांगा" and
+ * "नियोजन करा" are the core of the product. Top to bottom: the update card; the question "काय करायचं आहे?"; the green record door;
+ * the blue plan door; the हजेरी book (`HomeAttendanceCard`: quieter, its two parts side by side; the same notes until work and
+ * head count are told); the day card; the money (deep green, opens the money page); then, apart from the daily work, "शेतीतील
+ * प्रयोग" as its own section (`ExperimentHomeDoor`), only when the caller hands `experimentCard` (switch VITE_FIS_EXPERIMENTS on
+ * and a farm open).
  */
 import React from 'react';
 import { ChevronRight, Mic, Users } from 'lucide-react';
@@ -42,7 +39,7 @@ import { SANS, Tap } from '../../../../shared/components/ui/placeUi';
 import { AppUpdateCard } from '../../../appUpdate/AppUpdateCard';
 import { HOME_WORDS } from './entryWords';
 import { RunningCostCard, type RunningCost } from './RunningCostCard';
-import { TodayAttendanceCard, workText } from './TodayAttendanceCard';
+import { HomeAttendanceCard } from './HomeAttendanceCard';
 import { attendanceCardWords } from './attendanceCardWords';
 import { homeAttendanceShape } from './homeAttendanceShape';
 import { PlanDoor, type PlanDoorProps } from '../../../plannedWork/components/PlanDoor';
@@ -66,50 +63,9 @@ export interface WorkHomeProps {
      * हजेरी part, above the money card: never louder than the doors (lane UI-6), never over anything. Absent = nothing in its place.
      */
     dayCard?: React.ReactNode;
-    /** FIS (D-150) - the white third card "शेतीतील प्रयोग" under the plan door; absent = not drawn (switch off, or no farm). */
+    /** FIS - the "शेतीतील प्रयोग" section after the daily work; absent = not drawn (switch off, or no farm). */
     experimentCard?: ExperimentHomeDoorProps;
 }
-
-/**
- * Lane UI-6 (founder D-150, and his follow-up of 2026-11-19: "do not remove the हजेरी part - say when it works"): where the big
- * हजेरी card is NOT drawn (no head count said yet) a small dashed note stands in its place and says the rule, so the feature is
- * never hidden:
- *   'rule' - nothing told yet: "झालेलं काम सांगितल्यानंतरच तुम्ही हजेरी घेऊ शकता ... आधी कोणत्या पिकावर, कोणत्या प्लॉटवर काम झालं ते सांगा."
- *            Plain text, no tap (the green door right above is the way in).
- *   'ask'  - the work is told, the head count is not: the same note, echoing what was told, and ONE tap ("किती जण होते ते सांगा")
- *            that opens the same crop -> plot -> mic step as the green door (the card's old button).
- * Words are the card's own file (`attendanceCardWords.ts`), one language at a time.
- */
-const AttendanceNote: React.FC<{ shape: 'rule' | 'ask'; state: TodayAttendance; onTap: () => void }> = ({ shape, state, onTap }) => {
-    const language = useOptionalLanguage()?.language;
-    const W = attendanceCardWords(language);
-    const look = 'block w-full rounded-[16px] border-2 border-dashed border-stone-300 bg-white px-3.5 py-3 text-left';
-    const head = (
-        <span className="flex items-center gap-2 text-[14px] font-extrabold leading-snug text-stone-700">
-            <Users size={18} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />{W.title}
-        </span>
-    );
-    if (shape === 'rule') {
-        return (
-            <div data-testid="home-attendance-rule" className={look}>
-                {head}
-                <span className="mt-1.5 block text-[13px] font-semibold leading-snug text-stone-700">{W.homeRuleWork}</span>
-            </div>
-        );
-    }
-    const what = state.work ? workText(state.work, language) : '';
-    return (
-        <button type="button" onClick={onTap} data-testid="home-attendance-ask" className={look}>
-            {head}
-            <span data-testid="home-attendance-told" className="mt-1.5 block text-[13px] font-bold leading-snug text-emerald-700">{W.workTold(what)}</span>
-            <span className="mt-1 block text-[13px] font-semibold leading-snug text-stone-700">{W.homeRuleCount}</span>
-            <span className="mt-1 flex min-h-[44px] items-center justify-between gap-2 text-[14.5px] font-extrabold leading-snug text-emerald-700">
-                <span className="min-w-0">{W.tellCount}</span>
-                <ChevronRight size={18} className="shrink-0" aria-hidden="true" />
-            </span>
-        </button>
-    );
-};
 
 /** A declared rest day (D-62): the card's own one sentence as ONE small line, opening the हजेरी place (its वही). */
 const RestDayLine: React.FC<{ onTap: () => void }> = ({ onTap }) => {
@@ -144,19 +100,19 @@ export const WorkHome: React.FC<WorkHomeProps> = ({ onTell, onAttendance, attend
 
             {planDoor && <PlanDoor {...planDoor} />}
 
-            {experimentCard && <ExperimentHomeDoor {...experimentCard} />}
-
             {onAttendance && attendance && shape && (
                 <div data-testid="home-attendance" data-shape={shape}>
-                    {shape === 'card' && <TodayAttendanceCard state={attendance} onTell={onTell} onOpenNames={onAttendanceNames} onOpenRegister={onAttendance} />}
-                    {(shape === 'rule' || shape === 'ask') && <AttendanceNote shape={shape} state={attendance} onTap={onTell} />}
-                    {shape === 'rest' && <RestDayLine onTap={onAttendance} />}
+                    {shape === 'rest'
+                        ? <RestDayLine onTap={onAttendance} />
+                        : <HomeAttendanceCard shape={shape} state={attendance} onTell={onTell} onOpenNames={onAttendanceNames} onOpenRegister={onAttendance} />}
                 </div>
             )}
 
             {dayCard}
 
             {cost && <RunningCostCard cost={cost} />}
+
+            {experimentCard && <ExperimentHomeDoor {...experimentCard} />}
         </div>
     );
 };

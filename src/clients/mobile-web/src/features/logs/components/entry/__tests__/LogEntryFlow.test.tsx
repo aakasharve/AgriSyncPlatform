@@ -49,7 +49,7 @@ const Harness: React.FC<HarnessProps> = ({ initialScope = EMPTY, role = 'Primary
                 recordingSegment={null} onCancelSegment={vi.fn()}
                 onOpenAttendance={mayOpenAttendanceFromHome(role, cachedGrant) ? vi.fn() : undefined}
                 attendance={mayOpenAttendanceFromHome(role, cachedGrant) ? NOTHING_TOLD : undefined}
-                cost={isWorkerRole(role) ? undefined : { today: 1200, yesterday: 0, soFar: 45000, scopeLabel: 'संपूर्ण शेत' }}
+                cost={isWorkerRole(role) ? undefined : { today: 1200, yesterday: 0, week: 1200, soFar: 45000, scopeLabel: 'संपूर्ण शेत' }}
                 renderRecorder={hooks => <FakeRecorder hooks={hooks} />}
                 {...over}
             />
@@ -79,11 +79,12 @@ describe('work home — the tab opens on the doors (H08, H10)', () => {
         expect(onOpenAttendance).toHaveBeenCalledTimes(1);
     });
 
-    it('lane UI-6 (D-150): nothing told today = no हजेरी card but the rule note (work first: which crop, which plot), only the door as a button; work told without a head count = a note that opens the same step', () => {
+    it('lane UI-6 (D-150): nothing told today = no हजेरी card but the rule note (work first: which crop, which plot), the door and the register the only live buttons; work told without a head count = a note that opens the same step', () => {
         render(<Harness role="PrimaryOwner" />);
         expect(screen.queryByTestId('attendance-card')).toBeNull();
         expect(screen.getByTestId('home-attendance-rule')).toHaveTextContent('झालेलं काम सांगितल्यानंतरच तुम्ही हजेरी घेऊ शकता');
-        expect(screen.getAllByRole('button')).toHaveLength(1);
+        expect(screen.getAllByRole('button').filter(button => !(button as HTMLButtonElement).disabled).map(button => button.getAttribute('data-testid')))
+            .toEqual(['home-tell', 'attendance-card-register']);
         cleanup();
         render(<Harness role="PrimaryOwner" attendance={WORK_NO_COUNT} />);
         expect(screen.queryByTestId('attendance-card')).toBeNull();
@@ -133,7 +134,7 @@ describe('work home — the tab opens on the doors (H08, H10)', () => {
 
     it('the running-cost card is re-homed here, names what it covers, and shows "—" (never ₹ 0) for nothing recorded', () => {
         render(<Harness />);
-        // lane UI-6 (D-150, picture H1): the card is the full-width dark one; its label reads "खर्च — <scope> · आजपर्यंत"
+        // lane UI-6 (D-150, picture H1): its label reads "खर्च — <scope> · आजपर्यंत"
         expect(screen.getByTestId('running-cost-scope')).toHaveTextContent('खर्च — संपूर्ण शेत · आजपर्यंत');
         expect(screen.getByTestId('running-cost-today')).toHaveTextContent('₹ 1,200');
         expect(screen.getByTestId('running-cost-yesterday')).toHaveTextContent('—');

@@ -42,6 +42,10 @@ export interface AttendanceCardWords {
      */
     homeRuleWork: string;
     homeRuleCount: string;
+    /** The Home's हजेरी book (founder, 7 Dec 2026): its name, "today's record", and its small line. */
+    bookTitle: string;
+    bookToday: string;
+    bookSub: string;
 }
 
 const mr: AttendanceCardWords = {
@@ -64,6 +68,9 @@ const mr: AttendanceCardWords = {
     homeRuleWork: 'झालेलं काम सांगितल्यानंतरच तुम्ही हजेरी घेऊ शकता — कोण आले, कोण नाही आणि त्यांचा पगार पक्का करू शकता. आधी कोणत्या पिकावर, कोणत्या प्लॉटवर काम झालं ते सांगा.',
     // PROPOSED (Marathi) — the same sentence for the second step (the head count)
     homeRuleCount: 'किती जण होते ते सांगितल्यानंतर तुम्ही हजेरी घेऊ शकता — कोण आले, कोण नाही आणि त्यांचा पगार पक्का करू शकता.',
+    bookTitle: 'हजेरी वही', // FOUNDER (picture, 7 Dec 2026)
+    bookToday: 'आजची नोंद', // FOUNDER (picture, 7 Dec 2026)
+    bookSub: 'शेतातील मजूर, कामे आणि उपस्थितीची नोंद येथे ठेवा.', // FOUNDER (picture, 7 Dec 2026)
 };
 
 const en: AttendanceCardWords = {
@@ -84,6 +91,9 @@ const en: AttendanceCardWords = {
     wholeFarm: 'Whole farm', // PROPOSED (English) — the ONE mic's own English for it
     homeRuleWork: 'You can take attendance only after you tell the work done — then you can confirm who came, who did not and their pay. First tell which crop and which plot the work was on.', // PROPOSED (English)
     homeRuleCount: 'Once you tell how many people worked, you can take attendance — confirm who came, who did not and their pay.', // PROPOSED (English)
+    bookTitle: 'Attendance register', // PROPOSED (English)
+    bookToday: "today's record", // PROPOSED (English)
+    bookSub: 'Keep the record of workers, work and attendance here.', // PROPOSED (English)
 };
 
 export const attendanceCardWords = (language: string | null | undefined): AttendanceCardWords => (language === 'en' ? en : mr);

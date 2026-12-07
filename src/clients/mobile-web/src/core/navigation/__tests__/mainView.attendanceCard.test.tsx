@@ -180,18 +180,20 @@ describe('ATT-LOG on the result screen after he speaks', { timeout: 60_000 }, ()
     });
 });
 
-describe('the money card on the work home (lane UI-6, founder D-150: the full-width card, white since pick M2 of 2026-11-19; who sees it is unchanged)', { timeout: 60_000 }, () => {
-    const COST = { costSnapshot: { today: 1200, cropSoFar: 45000, unverifiedToday: 0, scopeLabel: 'संपूर्ण शेत' }, yesterdayCost: 300 };
+describe('the money card on the work home (deep green and opening the money page since the founder\'s change of 7 Dec 2026; who sees it is unchanged)', { timeout: 60_000 }, () => {
+    const COST = { costSnapshot: { today: 1200, cropSoFar: 45000, week: 1500, unverifiedToday: 0, scopeLabel: 'संपूर्ण शेत' }, yesterdayCost: 300 };
 
-    it('the owner sees it, white, with the real figures', async () => {
+    it('the owner sees it with the real figures, and a tap opens the money page', async () => {
         const { renderLogView } = await load();
-        render(<>{renderLogView(ctx({ ...COST } as Partial<AppRouterContext>))}</>);
-        const card = screen.getByTestId('running-cost-card');
-        expect(card.className).toContain('bg-white');
-        expect(card.className).not.toContain('bg-stone-900');
+        const setCurrentRoute = vi.fn();
+        render(<>{renderLogView(ctx({ ...COST, setCurrentRoute } as Partial<AppRouterContext>))}</>);
         expect(screen.getByTestId('running-cost-scope')).toHaveTextContent('खर्च — संपूर्ण शेत · आजपर्यंत');
         expect(screen.getByTestId('running-cost-so-far')).toHaveTextContent('₹ 45,000');
-        expect(screen.getByTestId('running-cost-recent')).toHaveTextContent('आज ₹ 1,200 · काल ₹ 300');
+        expect(screen.getByTestId('running-cost-today')).toHaveTextContent('₹ 1,200');
+        expect(screen.getByTestId('running-cost-yesterday')).toHaveTextContent('₹ 300');
+        expect(screen.getByTestId('running-cost-week')).toHaveTextContent('₹ 1,500');
+        fireEvent.click(screen.getByTestId('running-cost-card'));
+        expect(setCurrentRoute).toHaveBeenCalledWith('finance-manager');
     });
 
     it('a worker, and a seat the server says may not see money, see no card at all', async () => {

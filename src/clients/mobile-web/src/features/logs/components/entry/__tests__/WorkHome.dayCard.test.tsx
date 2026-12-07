@@ -22,7 +22,7 @@ describe('Home: the day card slot', () => {
     it('sits under the two doors and the हजेरी part, above the money card', () => {
         render(
             <WorkHome onTell={vi.fn()} onAttendance={vi.fn()} attendance={{ work: null, headcount: null, provisional: false }}
-                cost={{ today: 0, yesterday: 0, soFar: 500 }}
+                cost={{ today: 0, yesterday: 0, week: 0, soFar: 500 }}
                 planDoor={{ kind: 'plan', farmId: 'f1', userId: 'u1', onOpen: vi.fn() }}
                 dayCard={<div data-testid="day-card-slot" />} />,
         );
