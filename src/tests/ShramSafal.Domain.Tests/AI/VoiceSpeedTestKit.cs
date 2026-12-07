@@ -314,7 +314,8 @@ internal sealed record VsRig(
         bool geminiTakesVoice = false,
         VsLog? log = null,
         VsProvider? gemini = null,
-        VoiceStructurerOptions? structurer = null)
+        VoiceStructurerOptions? structurer = null,
+        VsProvider? openAi = null)
     {
         log ??= new VsLog();
         config ??= VsConfig.SarvamSarvam();
@@ -326,7 +327,7 @@ internal sealed record VsRig(
         var port = registerTranscriber ? transcriber ?? new VsTranscriber(log: log) : null;
 
         var orchestrator = new AiOrchestrator(
-            [sarvam, gemini],
+            openAi is null ? [sarvam, gemini] : [sarvam, gemini, openAi],
             port is null ? [] : [port],
             jobs,
             new AiCircuitBreakerRegistry(),

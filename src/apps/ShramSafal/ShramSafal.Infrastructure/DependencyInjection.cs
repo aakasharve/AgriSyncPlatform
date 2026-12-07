@@ -14,6 +14,7 @@ using ShramSafal.Application.UseCases.Corrections;
 using ShramSafal.Infrastructure.AI;
 using ShramSafal.Infrastructure.Auth;
 using ShramSafal.Infrastructure.Integrations.Gemini;
+using ShramSafal.Infrastructure.Integrations.OpenAi;
 using ShramSafal.Infrastructure.Integrations.Sarvam;
 using ShramSafal.Infrastructure.Integrations.Weather;
 using ShramSafal.Infrastructure.Persistence;
@@ -261,6 +262,17 @@ public static class DependencyInjection
         // Absent = the database row decides and there is no backup, as before this setting existed.
         services.Configure<VoiceStructurerOptions>(
             configuration.GetSection(VoiceStructurerOptions.SectionName));
+
+        // 7 Dec 2026 — OpenAI (gpt-6-luna) as a transcript sorter. The key stays on the server; OPENAI_API_KEY wins.
+        services.Configure<OpenAiOptions>(configuration.GetSection(OpenAiOptions.SectionName));
+        services.PostConfigure<OpenAiOptions>(options =>
+        {
+            var apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                options.ApiKey = apiKey.Trim();
+            }
+        });
 
         services.PostConfigure<GeminiOptions>(options =>
         {
@@ -653,6 +665,7 @@ public static class DependencyInjection
         services.AddSingleton<IQuestionSourceResolver, AI.Dfes.ScheduleSourceResolver>();
         services.AddScoped<IAiProvider, SarvamAiProvider>();
         services.AddScoped<IAiProvider, GeminiAiProvider>();
+        services.AddScoped<IAiProvider, OpenAiAiProvider>();
 
         // SARVAM_PRIMARY_VOICE_PIPELINE Task 2.1 — SarvamStreamingSttClient
         // implements the single-role ITranscriberProvider port (Task 1.9).
@@ -770,6 +783,13 @@ public static class DependencyInjection
         services.Configure<GoldenSetFeedbackOptions>(
             configuration.GetSection(GoldenSetFeedbackOptions.SectionName));
         services.AddHostedService<GoldenSetFeedbackWorker>();
+
+        services.AddHttpClient("OpenAiAiProvider")
+            .ConfigureHttpClient((sp, client) =>
+            {
+                var openAi = sp.GetRequiredService<IOptions<OpenAiOptions>>().Value;
+                client.Timeout = TimeSpan.FromSeconds((openAi.TimeoutSeconds <= 0 ? 60 : openAi.TimeoutSeconds) + 10);
+            });
 
         services.AddHttpClient("GeminiAiProvider")
             .ConfigureHttpClient((sp, client) =>

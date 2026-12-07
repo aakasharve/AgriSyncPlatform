@@ -8,7 +8,8 @@ Last updated: 28 Nov 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
 > has to beat that baseline.
 
 > **7 Dec 2026:** the examination now follows [MODEL-EVALUATION-RULE.md](MODEL-EVALUATION-RULE.md). Latest report:
-> [GPT-6 Luna vs Gemini and Sarvam](evaluations/2026-12-07-sorting-luna-gemini-sarvam.md). No model has been changed.
+> [GPT-6 Luna vs Gemini and Sarvam](evaluations/2026-12-07-sorting-luna-gemini-sarvam.md). Luna is now
+> connected (section below); the shipped default has not changed.
 
 ## Decision (founder, 28 Nov 2026, for the 3 Dec pilot)
 
@@ -27,6 +28,34 @@ refuses any input that is not `text/*` before reading it or contacting Google.
 
 The pilot decision keeps Sarvam for what it is best evidenced for (hearing Indian voices) and moves only the step where its
 4,096-token answer cap forces long talks into blind pieces.
+
+## GPT-6 Luna: connected 7 Dec 2026, switched on by setting
+
+The founder asked for Luna to be connected ("yes, connect Luna"). It is a third transcript sorter beside Gemini and Sarvam
+(`Integrations/OpenAi/OpenAiAiProvider.cs`, model `gpt-6-luna` in `OpenAI:StructurerModelId`).
+
+| To | Set on the server |
+|---|---|
+| Sort with Luna, Sarvam as backup | `OPENAI_API_KEY`, `Ai__Structurer__Provider=OpenAI` (backup stays `Sarvam`) |
+| Go back | `Ai__Structurer__Provider=Gemini` (or `Sarvam`), restart. No migration |
+
+**It is not the shipped default, and must not receive real farmers' words yet.** The app's privacy notice
+(`public/legal/privacy_en.md` and `privacy_mr.md`, section 4) is the complete list of outside companies and does not name
+OpenAI. Add it there (and the processing outside India in section 5 and the consent text) with the founder's approval
+first. The test `OpenAi_IsNotAShippedSorter_UntilThePrivacyNoticeNamesIt` holds this.
+
+How Luna is called: the app's sorting prompt as a `developer` message and the transcript as the `user` message (Responses
+API), reasoning effort `none`, JSON mode (not strict: our rows are open), `store: false`, one call per talk, the same answer
+checks and one retry as the other sorters. Text only: it refuses any recording or photo before sending a byte. One rule,
+"no work today is a record", is added to Luna's copy of the prompt (switch `OpenAI:AddNoWorkRule`); the shared prompt is
+unchanged. A refusal by OpenAI (spend limit, bad key, outage) hands the note to Sarvam.
+
+Against the bar below: on the 20 sentences Luna passed 56 / 60 with that rule (49 without), which **ties 56 / 60 and does
+not beat it**. Making Luna the default therefore needs the founder's word. Bill photos and प्रयोग साथी stay on Gemini.
+
+Inside the app on 108 farm-style logs it matched Gemini on core right (71.3%) with fewer harmful events (3 against 8), at
+about a third of the price, and was less consistent (80% against 95%). Details and limits:
+[the 7 Dec report](evaluations/2026-12-07-sorting-luna-gemini-sarvam.md).
 
 ## Why Gemini 3.5 Flash-Lite for sorting
 

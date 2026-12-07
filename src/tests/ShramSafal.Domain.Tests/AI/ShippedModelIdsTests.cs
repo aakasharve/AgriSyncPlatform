@@ -1,5 +1,5 @@
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder's order 23 Nov 2026: Saaras v4; 28 Nov 2026: the sorting model
-// is gemini-3.5-flash-lite, Sarvam is the backup - docs/ai/MODEL-SELECTION.md).
+// moved to Gemini; 7 Dec 2026: gpt-6-luna is connected and ready to switch on - docs/ai/MODEL-SELECTION.md).
 //
 // A model id is a perishable fact, and it lives in four appsettings files as well as in the code defaults. This test keeps
 // the shipped files and the code defaults saying the same thing, so one cannot be changed and the other forgotten.
@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using ShramSafal.Domain.AI;
 using ShramSafal.Infrastructure.AI;
 using ShramSafal.Infrastructure.Integrations.Gemini;
+using ShramSafal.Infrastructure.Integrations.OpenAi;
 using ShramSafal.Infrastructure.Integrations.Sarvam;
 using Xunit;
 
@@ -101,6 +102,38 @@ public sealed class ShippedModelIdsTests
         Assert.Equal(AiProviderType.Sarvam, options.ResolveFallback(AiProviderType.Gemini));
     }
 
+    [Theory]
+    [MemberData(nameof(SettingsFiles))]
+    public void ShippedSettings_CarryLunaReadyToSwitchOn_WithNoKeyInGit(string file)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(BootstrapperDirectory(), file)));
+        var openAi = doc.RootElement.GetProperty("OpenAI");
+
+        Assert.Equal("gpt-6-luna", OpenAiOptions.DefaultStructurerModelId);
+        Assert.Equal(OpenAiOptions.DefaultStructurerModelId, openAi.GetProperty("StructurerModelId").GetString());
+        Assert.Equal("none", openAi.GetProperty("ReasoningEffort").GetString());
+        Assert.True(openAi.GetProperty("AddNoWorkRule").GetBoolean());
+        Assert.Contains("docs/ai/MODEL-SELECTION.md", openAi.GetProperty("_note_StructurerModelId").GetString(), StringComparison.Ordinal);
+        // the key comes from the server's environment, never from a file in git
+        Assert.Equal(string.Empty, openAi.GetProperty("ApiKey").GetString());
+    }
+
+    /// <summary>The farmer's privacy notice names every company that receives his words. OpenAI cannot ship as sorter or backup before it does.</summary>
+    [Theory]
+    [MemberData(nameof(SettingsFiles))]
+    public void OpenAi_IsNotAShippedSorter_UntilThePrivacyNoticeNamesIt(string file)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(BootstrapperDirectory(), file)));
+        var structurer = doc.RootElement.GetProperty("Ai").GetProperty("Structurer");
+        var used = new[] { "Provider", "Fallback" }
+            .Any(name => string.Equals(structurer.GetProperty(name).GetString(), "OpenAI", StringComparison.OrdinalIgnoreCase));
+        var legal = Path.Combine(Directory.GetParent(BootstrapperDirectory())!.FullName, "clients", "mobile-web", "public", "legal");
+        var named = new[] { "privacy_en.md", "privacy_mr.md" }
+            .All(notice => File.ReadAllText(Path.Combine(legal, notice)).Contains("OpenAI", StringComparison.Ordinal));
+
+        Assert.True(!used || named, $"{file} sorts with OpenAI, but the privacy notice does not name OpenAI.");
+    }
+
     [Fact]
     public void TheDecisionRecord_Exists_AndStatesTheRuleForChangingAModel()
     {
@@ -108,6 +141,7 @@ public sealed class ShippedModelIdsTests
         var record = File.ReadAllText(Path.Combine(repoRoot, "docs", "ai", "MODEL-SELECTION.md"));
 
         Assert.Contains("gemini-3.5-flash-lite", record, StringComparison.Ordinal);
+        Assert.Contains("gpt-6-luna", record, StringComparison.Ordinal);
         Assert.Contains(
             "before any change of model for any AI step, re-run the side-by-side test on the golden set and update this file",
             record,

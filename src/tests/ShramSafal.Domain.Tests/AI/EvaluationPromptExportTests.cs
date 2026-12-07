@@ -21,18 +21,6 @@ namespace ShramSafal.Domain.Tests.AI;
 
 public sealed class EvaluationPromptExportTests
 {
-    // Crop -> plot names, as spoken on the test farm.
-    private static readonly (string Crop, string[] Plots)[] Farm =
-    [
-        ("Grape", ["माणिक चमन", "सुपर सोनाका"]),
-        ("Pomegranate", ["डाळिंब 1", "डाळिंब 2"]),
-        ("Banana", ["केळी"]),
-        ("Guava", ["पेरू"]),
-        ("Maize", ["मका"]),
-        ("Bajra", ["बाजरी"]),
-        ("Wheat", ["गहू"]),
-    ];
-
     [Fact]
     public void Export_the_live_sorting_prompt_for_every_evaluation_case()
     {
@@ -43,17 +31,6 @@ public sealed class EvaluationPromptExportTests
             return; // not an evaluation run
         }
 
-        var crops = Farm
-            .Select((c, i) => new CropInfo(
-                $"crop-{i}",
-                c.Crop,
-                c.Plots.Select((p, j) => new PlotInfo($"plot-{i}-{j}", p, null, null)).ToList()))
-            .ToList();
-        var profile = new FarmerProfileInfo(
-            [new MotorInfo("motor-1", "विहीर मोटर", 7.5m, "water-1"), new MotorInfo("motor-2", "बोअर मोटर", 5m, "water-2")],
-            [new WaterResourceInfo("water-1", "विहीर"), new WaterResourceInfo("water-2", "बोअरवेल"), new WaterResourceInfo("water-3", "शेततळं")],
-            [],
-            null);
         var builder = new AiPromptBuilder();
         var written = 0;
         using var writer = new StreamWriter(outPath, append: false, new UTF8Encoding(false));
@@ -66,22 +43,7 @@ public sealed class EvaluationPromptExportTests
 
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
-            var selected = root.TryGetProperty("selected", out var s) && s.ValueKind == JsonValueKind.Array
-                ? s.EnumerateArray().Select(e => e.GetString()!).ToList()
-                : [];
-            var selection = crops
-                .Select(c => new SelectedCropContext(
-                    c.Id,
-                    c.Name,
-                    c.Plots.Where(p => selected.Contains(p.Name)).Select(p => p.Id).ToList(),
-                    c.Plots.Where(p => selected.Contains(p.Name)).Select(p => p.Name).ToList()))
-                .Where(c => c.SelectedPlotIds.Count > 0)
-                .ToList();
-            var date = DateOnly.ParseExact(root.GetProperty("date").GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var context = new VoiceParseContext(crops, profile, new FarmContextInfo(selection), null, null)
-            {
-                CapturedAtUtc = date.ToDateTime(new TimeOnly(12, 30), DateTimeKind.Utc),
-            }.WithoutNulls();
+            var context = EvaluationFarm.ContextFor(root);
 
             writer.WriteLine(JsonSerializer.Serialize(new
             {
@@ -93,5 +55,53 @@ public sealed class EvaluationPromptExportTests
         }
 
         Assert.True(written > 0);
+    }
+}
+
+/// <summary>The fixed fictional test farm of the corpus, shared by the prompt export and the in-app run.</summary>
+internal static class EvaluationFarm
+{
+    // Crop -> plot names, as spoken on the test farm.
+    private static readonly (string Crop, string[] Plots)[] Farm =
+    [
+        ("Grape", ["माणिक चमन", "सुपर सोनाका"]),
+        ("Pomegranate", ["डाळिंब 1", "डाळिंब 2"]),
+        ("Banana", ["केळी"]),
+        ("Guava", ["पेरू"]),
+        ("Maize", ["मका"]),
+        ("Bajra", ["बाजरी"]),
+        ("Wheat", ["गहू"]),
+    ];
+
+    /// <summary>One case line {"date": "yyyy-MM-dd", "selected": ["plot name"]} as the context the app would build.</summary>
+    public static VoiceParseContext ContextFor(JsonElement root)
+    {
+        var crops = Farm
+            .Select((c, i) => new CropInfo(
+                $"crop-{i}",
+                c.Crop,
+                c.Plots.Select((p, j) => new PlotInfo($"plot-{i}-{j}", p, null, null)).ToList()))
+            .ToList();
+        var profile = new FarmerProfileInfo(
+            [new MotorInfo("motor-1", "विहीर मोटर", 7.5m, "water-1"), new MotorInfo("motor-2", "बोअर मोटर", 5m, "water-2")],
+            [new WaterResourceInfo("water-1", "विहीर"), new WaterResourceInfo("water-2", "बोअरवेल"), new WaterResourceInfo("water-3", "शेततळं")],
+            [],
+            null);
+        var selected = root.TryGetProperty("selected", out var s) && s.ValueKind == JsonValueKind.Array
+            ? s.EnumerateArray().Select(e => e.GetString()!).ToList()
+            : [];
+        var selection = crops
+            .Select(c => new SelectedCropContext(
+                c.Id,
+                c.Name,
+                c.Plots.Where(p => selected.Contains(p.Name)).Select(p => p.Id).ToList(),
+                c.Plots.Where(p => selected.Contains(p.Name)).Select(p => p.Name).ToList()))
+            .Where(c => c.SelectedPlotIds.Count > 0)
+            .ToList();
+        var date = DateOnly.ParseExact(root.GetProperty("date").GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return new VoiceParseContext(crops, profile, new FarmContextInfo(selection), null, null)
+        {
+            CapturedAtUtc = date.ToDateTime(new TimeOnly(12, 30), DateTimeKind.Utc),
+        }.WithoutNulls();
     }
 }

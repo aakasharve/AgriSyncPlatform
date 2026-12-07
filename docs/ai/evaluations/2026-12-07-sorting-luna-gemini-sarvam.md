@@ -55,13 +55,41 @@ a full field list first.
   $0.03, $2.50; Sarvam Rs 10 in, Rs 25 out. Rs 96 = $1. Rs per note assumes 12,000 tokens in and nothing cached.
 - Cost of today's examination: about Rs 79 (Luna Rs 34, Sarvam Rs 45).
 
+## Inside the app (same day, after Luna was connected)
+
+The 349 hard cases were sent through the app's own sorting path: the orchestrator, the real OpenAI connection, today's server
+prompt (plus Luna's one rule) and the server's safety rules (`EvaluationInAppRunTests`; the words stand in for
+speech-to-text, nothing is stored, and the request handler's later place marks are not applied). All 349 were answered.
+
+| | Core right | Harm-free | Harmful events | Core: non / semi / literate |
+|---|---|---|---|---|
+| Luna, all 349 | 73.4% | 96.3% | 14 | 75.8 / 66.1 / 78.8 |
+
+Against Gemini on the 108 cases it answered on 30 Nov, with today's safety rules re-applied to its saved answers (the app's
+`_meta` bookkeeping set aside for all):
+
+| | ShramSafal score | Core right | Harm-free | Harmful events | Consistency | Rs per note | 95th percentile |
+|---|---|---|---|---|---|---|---|
+| **GPT-6 Luna** | **82.4** | 71.3% | 97.2% | 3 | 80% | 0.13 | 3.2 s |
+| Gemini 3.5 Flash-Lite | **80.5** | 71.3% | 94.4% | 8 | 95% | 0.41 | 1.7 s |
+
+- As saved on 30 Nov, Gemini scored 69.4% core and 91.7% harm-free: today's rules removed three of its harmful events.
+  Quoting that older figure against Luna's would flatter Luna.
+- Still not exact: Gemini answered the 30 Nov instructions. Consistency and speed are from the 20 sentences, model call only.
+- Luna's harm in all 349: a head count made from names 9, a plan stored as done or the reverse 2, bought stored as applied 2,
+  wrong money or count 1.
+- Cost of the run Rs 10 (12,106 tokens in, 272 out per note, 96% from cache; Rs 0.03 a note as run, 0.13 uncached).
+  Whole call through the app: median 1.9 s, 95th percentile 3.9 s, worst 27 s.
+- **Gates:** Luna still misses gate 1 (no invented count) and gate 2, as every sorter tested does. It misses them least.
+
 ## Not measured
 
 - Gemini on today's prompt, on all 349 cases, or with the new rule (no credit). About Rs 150.
-- Luna inside the full app (there is no OpenAI connection yet); real recordings (typed text only); dates ("काल", "परवा").
+- The phone and the request handler with Luna; real recordings (typed text only); dates ("काल", "परवा").
 - No locked set exists yet; the rule was written from the 20 sentences (the farm cases were not used for it).
 
 ## Recommendation
 
-Connect Luna (about half a day), run these logs through the whole app with it, and switch the sorter only if the gates of
-`MODEL-EVALUATION-RULE.md` hold. Keep Gemini or Sarvam as the backup. Photos and प्रयोग साथी stay on Gemini until examined.
+Luna is connected and has been run through the app. Sort with it, Sarvam as backup: no sorter holds the gates today, and Luna
+breaks them least and costs least. Before real farmers' words go to it, the privacy notice must name OpenAI (founder's
+decision). Photos and प्रयोग साथी stay on Gemini until examined.
