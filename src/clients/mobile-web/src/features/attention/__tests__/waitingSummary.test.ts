@@ -62,6 +62,7 @@ describe('buildWaitingSummary: the one number', () => {
         expect(out.rows.map(r => [r.key, r.title, r.hint])).toEqual([
             ['first', 'चुकीचं मिश्रण', 'आधी हे पाहा'],
             ['needsYou', 'कामे अडकली आहेत — मी मदत करतो', 'उघडून पाहा'],
+            ['unsendable', 'श्रम सफल पर्यन्त पोहचू शकले नाहीत', 'उघडून पाहा'],
             ['approvals', 'मंजुरी बाकी', 'नोंदी तपासून मंजूर करा'],
             ['late', 'कामे आणि आठवणी उशिराच्या', 'वेळ निघून गेली'],
             ['today', 'आज करायचे', 'आजची कामे आणि आठवणी'],
@@ -71,10 +72,14 @@ describe('buildWaitingSummary: the one number', () => {
     });
 
     // P5 (finding F6, founder's own words of 24 Aug): nothing will ever send these records, so no promise of help.
-    it('records nothing will send, on their own, keep their own words and promise no retry', () => {
-        const row = (needsYou: WaitingInput['needsYou']) => buildWaitingSummary(input({ needsYou })).rows.find(r => r.key === 'needsYou');
-        expect(row(stuck(0, 2))).toMatchObject({ count: 2, title: 'श्रम सफल पर्यन्त पोहचू शकले नाहीत' });
-        expect(row(stuck(2, 1))).toMatchObject({ count: 3, title: 'कामे अडकली आहेत — मी मदत करतो' });
+    it('records nothing will send keep their own row and count; the promise of help never covers them', () => {
+        const rows = (needsYou: WaitingInput['needsYou']) => buildWaitingSummary(input({ needsYou })).rows
+            .filter(r => r.key === 'needsYou' || r.key === 'unsendable').map(r => [r.key, r.count, r.title]);
+        expect(rows(stuck(0, 2))).toEqual([['unsendable', 2, 'श्रम सफल पर्यन्त पोहचू शकले नाहीत']]);
+        expect(rows(stuck(1, 5))).toEqual([
+            ['needsYou', 1, 'कामे अडकली आहेत — मी मदत करतो'],
+            ['unsendable', 5, 'श्रम सफल पर्यन्त पोहचू शकले नाहीत'],
+        ]);
     });
 
     it('names late work by what it is, one or many', () => {

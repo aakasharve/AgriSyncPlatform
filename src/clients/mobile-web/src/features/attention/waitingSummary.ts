@@ -14,7 +14,7 @@ import { resolveOversightString } from '../../i18n/oversightTranslations';
 import { approvalWords } from '../approval/approvalWords';
 import type { AttentionCounts } from './attentionItems';
 
-export type WaitingKey = 'first' | 'needsYou' | 'approvals' | 'late' | 'today' | 'decide';
+export type WaitingKey = 'first' | 'needsYou' | 'unsendable' | 'approvals' | 'late' | 'today' | 'decide';
 
 export interface WaitingRow {
     key: WaitingKey;
@@ -74,9 +74,10 @@ export function buildWaitingSummary({ attention, boardRead, needsYou, approvals 
     // The page is Marathi, so are its rows.
     const first = attention.firstAlerts ?? 0;
     add('first', first, first === 1 ? 'चुकीचं मिश्रण' : 'चुकीची मिश्रणं', 'आधी हे पाहा');
-    // "मी मदत करतो" promises a retry, which is untrue when all there is are records nothing will send (P5).
-    const stuckWords = resolveOversightString('mr', needsYou && needsYou.failed === 0 ? 'unsendableRecordsLine' : 'failedSends');
-    add('needsYou', needsYou ? needsYou.failed + needsYou.unsendable : 0, stuckWords.replace('{count}', '').trim(), 'उघडून पाहा');
+    // Two rows, never one: "मी मदत करतो" promises a retry, which is untrue of records nothing will ever send (P5).
+    const stuckWords = (key: 'failedSends' | 'unsendableRecordsLine') => resolveOversightString('mr', key).replace('{count}', '').trim();
+    add('needsYou', needsYou?.failed ?? 0, stuckWords('failedSends'), 'उघडून पाहा');
+    add('unsendable', needsYou?.unsendable ?? 0, stuckWords('unsendableRecordsLine'), 'उघडून पाहा');
     add('approvals', approvals.mayConfirm ? approvals.count ?? 0 : 0, approvalWords('mr').approvalTileTitle, 'नोंदी तपासून मंजूर करा');
     add('late', attention.lateSteps + attention.lateReminders, lateTitle(attention), 'वेळ निघून गेली');
     add('today', attention.todaySteps + attention.todayReminders, 'आज करायचे', 'आजची कामे आणि आठवणी');

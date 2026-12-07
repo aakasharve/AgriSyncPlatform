@@ -67,7 +67,8 @@ const StripSignals: React.FC<StripSignalsProps> = ({ language, farmId, waiting, 
         );
     }
 
-    if (waiting.state === 'unknown') {
+    // What this phone itself knows (a held मंजूर, records not yet sent) is said before "cannot check".
+    if (waiting.state === 'unknown' && heldApprovals === 0 && unsent === 0) {
         return (
             <div data-testid="strip-signals" className="w-full">
                 <button {...line(words.listUnknown)}

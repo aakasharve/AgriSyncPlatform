@@ -122,10 +122,11 @@ describe('the red box: one number, one row for each kind', () => {
         render(<Page />);
         await settled();
         // Records nothing will ever send keep their own words: no promise of a retry (P5).
-        expect(screen.getByTestId('waiting-row-needsYou')).toHaveTextContent('२श्रम सफल पर्यन्त पोहचू शकले नाहीत');
+        expect(screen.getByTestId('waiting-row-unsendable')).toHaveTextContent('२श्रम सफल पर्यन्त पोहचू शकले नाहीत');
+        expect(screen.queryByTestId('waiting-row-needsYou')).toBeNull();
         fireEvent.click(screen.getByTestId('waiting-row-approvals'));
         expect(review).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByTestId('waiting-row-needsYou'));
+        fireEvent.click(screen.getByTestId('waiting-row-unsendable'));
         expect(sync).toHaveBeenCalledTimes(1);
     });
 

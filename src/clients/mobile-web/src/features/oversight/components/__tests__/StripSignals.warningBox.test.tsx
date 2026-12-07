@@ -102,9 +102,25 @@ describe('nothing waits: the calm line', () => {
 });
 
 describe('cannot be checked: the dashed line', () => {
-    it('without internet says so and why, never "nothing waiting", and still opens लक्ष द्या', () => {
+    // Offline is exactly when records wait on the phone: that is known, so it is said (review, 7 Dec).
+    it('records still on this phone, or a held मंजूर, are said before "cannot check"', () => {
         state.online = false;
         state.unsent = 2;
+        draw(unknown);
+        expect(screen.getByTestId('strip-rest')).toHaveTextContent('पाठवणे बाकी');
+        expect(line().className).not.toContain('border-dashed');
+        expect(document.body.textContent).not.toContain('मंजुरीसाठी नोंदी बाकी नाहीत');
+        cleanup();
+
+        state.held = 1;
+        draw(unknown);
+        expect(line().className).not.toContain('border-dashed');
+        expect(screen.getByTestId('strip-rest')).not.toHaveTextContent('यादी आत्ता दिसत नाही');
+        expect(screen.getByTestId('strip-rest')).not.toHaveTextContent('पाठवणे बाकी');
+    });
+
+    it('without internet says so and why, never "nothing waiting", and still opens लक्ष द्या', () => {
+        state.online = false;
         const props = draw(unknown);
         const rest = screen.getByTestId('strip-rest');
         expect(rest).toHaveTextContent('यादी आत्ता दिसत नाही');
