@@ -18,7 +18,7 @@ import { notKeptNoConsentMessage } from './voiceMessages';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import type { PendingLadderLevel } from './continuity/pendingInterpretation';
 import { PendingInterpretationStore } from './continuity/PendingInterpretationStore'; import { nothingHeardError, noWorkError } from './noWorkAnswer';
-import { DeviceSpeechRecognizer } from '../../infrastructure/voice/DeviceSpeechRecognizer'; import { bindDraftSuggestion } from './draftFacts';
+import { bindDraftSuggestion } from './draftFacts';
 import { yieldToPaint, hasSuccessfulIrrigation, bindDraftProvenance, typedRecordingRef, liveEncodedUpload, watchKeptInput, pendingWords, joinAnswer, type UseVoiceRecorderProps, type PreprocessedAudioResult, type VoiceRecordingRef, type ParseInput, type PendingWords } from './useVoiceRecorder.types';
 
 export const useVoiceRecorder = ({
@@ -66,10 +66,6 @@ export const useVoiceRecorder = ({
     // dfes-companion Phase 4 — voice-continuity ladder outcome + last durable capture.
     const [continuityLevel, setContinuityLevel] = useState<ContinuityLevel | null>(null);
     const [savedPendingCaptureId, setSavedPendingCaptureId] = useState<string | null>(null);
-    const deviceRecognizerRef = useRef<DeviceSpeechRecognizer | null>(null);
-    if (!deviceRecognizerRef.current) {
-        deviceRecognizerRef.current = new DeviceSpeechRecognizer();
-    }
     const lastVoiceSessionMetadataRef = useRef<VoiceSessionMetadata | null>(null);
     const lastVoiceIdempotencySeedRef = useRef<string | null>(null);
     const lastRecordingRef = useRef<VoiceRecordingRef | null>(null); // PLR-D10 I13 (L6b: `typed` for the typed sheet)
@@ -315,8 +311,10 @@ export const useVoiceRecorder = ({
     };
 
     // dfes-companion Phase 4 — persist a durable capture when the online
-    // pipeline could not structure the recording. Tries device ASR to salvage
-    // a transcript (L3 transcript-only); otherwise persists audio-only (L4).
+    // pipeline could not structure the recording: the server's words if it sent
+    // any (L3 transcript-only), otherwise the recording itself (L4).
+    // The mic is NEVER opened here (founder, 7 Dec 2026): the phone's speech typing
+    // only hears what is said NOW, not the recording, and it replaced the recording.
     // No aggregate is written, so the day stays UnaccountedDay (NEUTRAL per the
     // Phase-3 fold) and the streak is preserved until the capture is
     // re-interpreted. Called ONLY when FEATURE_FLAGS.voiceContinuity is on and
@@ -326,17 +324,9 @@ export const useVoiceRecorder = ({
         recordedAtUtc: string,
         sarvamTranscript: string | null,
     ): Promise<void> => {
-        let transcript = sarvamTranscript && sarvamTranscript.trim().length > 0
+        const transcript = sarvamTranscript && sarvamTranscript.trim().length > 0
             ? sarvamTranscript.trim()
             : null;
-        let deviceAsrUsed = false;
-        if (!transcript) {
-            const device = await deviceRecognizerRef.current!.transcribe({ language: 'mr-IN' });
-            if ('transcript' in device) {
-                transcript = device.transcript;
-                deviceAsrUsed = true;
-            }
-        }
         const canonical = buildCanonicalVoiceInput({
             farmId: resolveFarmId(),
             logScope,
@@ -344,7 +334,6 @@ export const useVoiceRecorder = ({
             audioBase64: preprocessed.base64,
             audioMimeType: preprocessed.mimeType,
             transcript,
-            deviceAsrUsed,
         });
         // Parse already failed, so the level is decided purely by whether we
         // salvaged any words: transcript-only (L3) vs audio-only (L4).
@@ -484,8 +473,7 @@ export const useVoiceRecorder = ({
 
         const committed = await runBatchAudioPath();
         if (!committed && FEATURE_FLAGS.voiceContinuity) {
-            // No live-caption transcript on this path — salvage via device ASR
-            // if the platform has it (L3), else audio-only (L4). Nothing is lost.
+            // No server words on this path: keep the recording itself (L4).
             await persistDegradedCapture(
                 { base64: preprocessed.base64, mimeType: preprocessed.mimeType },
                 recordedAtUtc,

@@ -8,9 +8,10 @@ vi.mock('../../../app/featureFlags', async (orig) => {
     const actual = await orig<typeof import('../../../app/featureFlags')>();
     return { ...actual, FEATURE_FLAGS: { ...actual.FEATURE_FLAGS, voiceContinuity: true } };
 });
-// Device ASR unavailable (web) → forces the audio-only level.
+// A phone whose own speech typing WOULD hear something if it were opened.
+const phoneMic = vi.hoisted(() => ({ transcribe: vi.fn(async () => ({ transcript: 'शेजारी बोललेले शब्द' })) }));
 vi.mock('../../../infrastructure/voice/DeviceSpeechRecognizer', () => ({
-    DeviceSpeechRecognizer: class { transcribe = vi.fn(async () => ({ error: 'unavailable' as const })); },
+    DeviceSpeechRecognizer: class { transcribe = phoneMic.transcribe; },
 }));
 // Keep the live-caption transcribe consumer inert (batch path).
 vi.mock('../../../infrastructure/ai/TranscribeStreamConsumer', () => ({
@@ -71,7 +72,21 @@ describe('useVoiceRecorder voice-continuity (flag ON)', () => {
         await getDatabase().uiPrefs.put({ key: ACCEPTED_NOTICE_PREF_KEY, value: NOTICE_VERSION });
     });
 
-    it('persists an audio-only pending capture when batch parse fails and device ASR is unavailable (streak preserved: no dead-end error)', async () => {
+    // Founder, 7 Dec 2026: the mic is used only when the farmer starts it. A failed note used to open the phone's own
+    // speech typing with no tap, and whatever it heard then was saved INSTEAD of the recording.
+    it('never opens the mic by itself after a failed note: the recording is kept, not later talk', async () => {
+        phoneMic.transcribe.mockClear();
+        const { result } = renderHook(() => useVoiceRecorder(props(failingParser(), preprocessorOk())));
+        await act(async () => { await result.current.handleAudioReady(FAKE_AUDIO); });
+
+        expect(phoneMic.transcribe).not.toHaveBeenCalled();
+        const pending = await PendingInterpretationStore.getInstance().listPending();
+        expect(pending).toHaveLength(1);
+        expect(pending[0].audioBase64).toBe('AQIDBA==');
+        expect(pending[0].transcript).toBeNull();
+    });
+
+    it('persists an audio-only pending capture when batch parse fails (streak preserved: no dead-end error)', async () => {
         const { result } = renderHook(() => useVoiceRecorder(props(failingParser(), preprocessorOk())));
         await act(async () => { await result.current.handleAudioReady(FAKE_AUDIO); });
 
