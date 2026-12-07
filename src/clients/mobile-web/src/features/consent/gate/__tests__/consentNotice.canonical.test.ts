@@ -84,8 +84,8 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         // D-36 replaced the voice promise: a material change, so the version moved again.
         // 7 Dec (founder: name every company; OpenAI added): material, so both editions moved together.
         // 7 Dec evening (legal re-check): the withdrawal sentence and the page's words moved, so both editions moved.
-        expect(NOTICE_VERSION).toBe('notice-2026-12-07.3');
-        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.4');
+        expect(NOTICE_VERSION).toBe('notice-2026-12-07.5');
+        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.6');
         expect(NOTICE_VERSION).not.toBe(PAGE_NOTICE_VERSION);
         expect(NOTICE_VERSION).not.toBe('notice-2026-11-06.1');
         expect(PAGE_NOTICE_VERSION).not.toBe('notice-2026-11-27.1');
@@ -101,7 +101,7 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         // (its own version and hashed text), not a change to this one - it counts beside it and re-asks nobody.
         // 7 Dec, every company named (material): only the two new editions count; whoever accepted an earlier one is asked once.
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION]);
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.3', 'notice-2026-12-07.4']);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.5', 'notice-2026-12-07.6']);
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-28.1');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-28.2');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-30.1');
@@ -122,7 +122,7 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         expect(TERMS_VERSION).toBe('terms-2026-12-07.1');
         // D-36: the Privacy Notice's §3 and §7 described the old absolute promise.
         // 7 Dec: the Privacy Notice's company table and §5 moved (OpenAI added; Google never gets the recording).
-        expect(PRIVACY_POLICY_VERSION).toBe('privacy-2026-12-07.2');
+        expect(PRIVACY_POLICY_VERSION).toBe('privacy-2026-12-07.3');
         expect(TERMS_VERSION).not.toBe('terms-2026-08-17.1');
         expect(PRIVACY_POLICY_VERSION).not.toBe('privacy-2026-10-13.2');
     });
@@ -357,8 +357,8 @@ describe('notice content invariants carried over from the deleted gate test', ()
         expect(AI_SERVICE_MR).toBe([
             'तुमचा आवाज आधी मजकूर होतो. मग तो मजकूर आणि बिलाचे फोटो AI सेवा वाचतात व नोंद तयार करतात. कोणत्या कंपन्या तुमची माहिती हाताळतात:',
             '• Sarvam AI (भारत): तुमचा आवाज ऐकून त्याचा मजकूर करते. इतर सेवांना जमले नाही तर मजकूर वाचून नोंदही तयार करते.',
-            '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते.',
-            '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते. नोंद दुरुस्त करताना आणि प्रयोग साथी वापरतानाही हीच वाचते.',
+            '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते, आणि प्रयोग साथीतही आधी हीच उत्तर देते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते. प्रयोग साथीत त्या प्रयोगाचे प्रश्न आणि योजनाही जातात.',
+            '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते आणि प्रयोग साथीत उत्तर देते. नोंद दुरुस्त करतानाही हीच वाचते.',
             '• Gemini आणि Sarvam यांना मजकुरासोबत पिके, प्लॉट, मजुरीचे दर अशी तुमच्या शेताची माहितीही जाते.',
             '• या मजकुरात तुम्ही बोललेली माणसांची नावं आणि रकमाही असतात.',
             '• Amazon Web Services (मुंबई): तुमची माहिती आणि फाइल साठवते.',
@@ -371,8 +371,8 @@ describe('notice content invariants carried over from the deleted gate test', ()
         expect(AI_SERVICE_EN).toBe([
             'Your voice is first turned into text. Then AI services read that text and your bill photos and prepare the record. The companies that handle your information:',
             '• Sarvam AI (India): listens to your voice and turns it into text. If the others cannot, it also reads the text and prepares the record.',
-            '• OpenAI (outside India): reads the text and bill photos first. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name.',
-            '• Google Gemini (outside India): reads the text and photos if OpenAI cannot. It also reads when you correct a record and when you use Prayog Sathi.',
+            '• OpenAI (outside India): reads the text and bill photos first, and answers first in Prayog Sathi. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name. In Prayog Sathi it also gets that experiment’s questions and plan.',
+            '• Google Gemini (outside India): reads the text and photos, and answers in Prayog Sathi, if OpenAI cannot. It also reads when you correct a record.',
             '• Gemini and Sarvam also get farm details with the text, such as your crops, plots and wage rates.',
             '• That text includes any names of people and amounts you said.',
             '• Amazon Web Services (Mumbai): stores your information and files.',

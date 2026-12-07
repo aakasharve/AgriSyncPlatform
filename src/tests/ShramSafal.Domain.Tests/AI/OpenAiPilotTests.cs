@@ -22,7 +22,7 @@ using Xunit;
 namespace ShramSafal.Domain.Tests.AI;
 
 /// <summary>A consent answer for tests: whether this farmer accepted a notice that names OpenAI, and who was asked about.</summary>
-internal sealed class Notice(bool accepted) : IOpenAiNoticeGate
+internal sealed class Notice(bool accepted, bool? forSathi = null) : IOpenAiNoticeGate
 {
     public ConcurrentQueue<Guid> Asked { get; } = new();
 
@@ -34,6 +34,12 @@ internal sealed class Notice(bool accepted) : IOpenAiNoticeGate
     {
         Asked.Enqueue(userId);
         return Task.FromResult(accepted);
+    }
+
+    public Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct)
+    {
+        Asked.Enqueue(userId);
+        return Task.FromResult(forSathi ?? accepted);
     }
 }
 
@@ -453,6 +459,11 @@ public sealed class OpenAiPilotTests
         Assert.All(versions, version => Assert.True(CurrentConsentWording.NamesOpenAi(version), $"server does not accept {version}"));
         Assert.Equal(CurrentConsentWording.NoticeVersion, versions[0]);
         Assert.Contains("OpenAI", notice, StringComparison.Ordinal);
+        // प्रयोग साथी: only the notices that say OpenAI answers there. The earlier ones named it for sorting and photos only.
+        Assert.All(versions, version => Assert.True(CurrentConsentWording.NamesOpenAiForSathi(version), $"server does not accept {version} for Sathi"));
+        Assert.True(CurrentConsentWording.NamesOpenAi("notice-2026-12-07.3"));
+        Assert.False(CurrentConsentWording.NamesOpenAiForSathi("notice-2026-12-07.3"));
+        Assert.False(CurrentConsentWording.NamesOpenAiForSathi("notice-2026-12-07.4"));
         Assert.False(CurrentConsentWording.NamesOpenAi("notice-2026-11-28.1")); // the notice on phones today
         Assert.False(CurrentConsentWording.NamesOpenAi("notice-2026-11-30.1"));
         Assert.False(CurrentConsentWording.NamesOpenAi(null));

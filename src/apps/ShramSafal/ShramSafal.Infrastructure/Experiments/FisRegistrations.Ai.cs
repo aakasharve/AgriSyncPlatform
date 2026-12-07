@@ -19,6 +19,7 @@ public static partial class FisRegistrations
         services.AddSingleton<FisPromptSet>();
         services.AddSingleton<FisQuestionBank>();
         services.AddScoped<FisModelCaller>();
+        services.AddScoped<FisAnswerers>();
         services.AddScoped<FisAudit>();
         services.AddScoped<FisContextBuilder>();
         services.AddScoped<FisNormaliser>();

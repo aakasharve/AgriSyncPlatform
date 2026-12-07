@@ -18,7 +18,7 @@
 
 # Privacy Notice — Shram Safal
 
-**Version `privacy-2026-12-07.2` · revised 7 December 2026**
+**Version `privacy-2026-12-07.3` · revised 7 December 2026**
 
 > **This is a founder-authored draft. It has not been reviewed by a lawyer.**
 > It is published so that nobody is asked to accept a document that does not exist. It
@@ -107,8 +107,8 @@ These are the outside companies the app actually calls. This is the complete lis
 |---|---|---|
 | **Amazon Web Services (AWS)** | Hosting, the database, your uploaded files, encryption keys | Mumbai, India (`ap-south-1`) |
 | **Sarvam AI** | Your voice recording, to turn it into text. If the other two cannot, also that text and your farm details (such as crops, plots, wage rates), to prepare the record | India |
-| **OpenAI** | First reader of your words: the words you spoke or typed and the date, **not your recording and not your other farm details**. First reader of your bill and sale-slip photos; with a sale slip, also the crop's name | **Outside India — see §5** |
-| **Google (Gemini API)** | If OpenAI cannot, your words with your farm details, and your bill and sale-slip photos. Also your words when you correct a record, and what you tell the experiment helper (Prayog Sathi), with details of your crop and plot. **Never your recording** | **Outside India — see §5** |
+| **OpenAI** | First reader of your words: the words you spoke or typed and the date, **not your recording and not your other farm details**. First reader of your bill and sale-slip photos; with a sale slip, also the crop's name. First to answer in the experiment helper (Prayog Sathi): your idea, answers and observations, with that experiment's questions and plan | **Outside India — see §5** |
+| **Google (Gemini API)** | If OpenAI cannot, your words with your farm details, your bill and sale-slip photos, and what you tell the experiment helper (Prayog Sathi), with details of your crop and plot. Also your words when you correct a record. **Never your recording** | **Outside India — see §5** |
 | **Tomorrow.io** | Your farm's coordinates, to return that field's weather | Outside India (United States) |
 | **MSG91** | Your mobile number, to send your login OTP by SMS | India |
 | **Google Maps Platform** | Your device's network address and the map area you are viewing, when you draw a farm boundary | Google's network |

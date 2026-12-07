@@ -32,7 +32,7 @@ export const NOTICE_CHANGE_LINES: readonly NoticeChangeLine[] = [
     },
     // Who handles his information, every company named (founder, 7 Dec): the notice's own text. It replaced the 28 Nov
     // "an AI service" sentence, so whoever accepted anything earlier is shown this one.
-    { since: 'notice-2026-12-07.1', id: 'ai', text: (l) => (l === 'en' ? AI_SERVICE_EN : AI_SERVICE_MR) },
+    { since: 'notice-2026-12-07.5', id: 'ai', text: (l) => (l === 'en' ? AI_SERVICE_EN : AI_SERVICE_MR) },
     // What may still be kept after he withdraws (legal re-check, 7 Dec): the notice's own paragraph.
     { since: 'notice-2026-12-07.3', id: 'kept', text: (l) => CONSENT_NOTICE[l].rights.withdrawal },
 ];

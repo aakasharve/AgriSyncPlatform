@@ -399,7 +399,7 @@ public sealed class FisAiServiceTests
         var jobs = new FakeJobs(disabled);
         var bank = new FisQuestionBank();
         var service = new FisAiService(
-            new FisModelCaller(new FakeFactory(http), Options.Create(o)),
+            new FisAnswerers(new FisModelCaller(new FakeFactory(http), Options.Create(o))),
             new FisAudit(jobs),
             new FisNormaliser(bank),
             new FisPromptSet(),

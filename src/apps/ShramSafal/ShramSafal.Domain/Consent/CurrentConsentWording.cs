@@ -79,6 +79,9 @@ public static class CurrentConsentWording
     public static bool NamesOpenAi(string? noticeVersion) =>
         noticeVersion is not null && NoticesNamingOpenAi.Contains(noticeVersion, StringComparer.Ordinal);
 
+    /// <summary>True when the accepted notice also says OpenAI answers in प्रयोग साथी. Tests first: nobody yet.</summary>
+    public static bool NamesOpenAiForSathi(string? noticeVersion) => noticeVersion is "never";
+
     /// <summary>True when an ON recorded against <paramref name="wordingVersion"/> allows playback today (current or pre-rename words).</summary>
     public static bool VoiceKeepWordsAllowPlayback(string? wordingVersion) =>
         string.Equals(wordingVersion, VoiceKeepVersion, StringComparison.Ordinal)

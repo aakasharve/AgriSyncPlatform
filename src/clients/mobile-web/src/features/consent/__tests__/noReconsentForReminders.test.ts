@@ -68,7 +68,7 @@ afterEach(async () => {
 // 7 Dec 2026: the reminder switch itself re-asked nobody; naming every company later did (material).
 describe('who is asked again', () => {
     it('a user who accepted the page before the companies were named is asked once; the current page is not asked', async () => {
-        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.4');
+        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.6');
         expect(isStillCurrentNoticeVersion('notice-2026-11-28.2')).toBe(false);
         expect(isStillCurrentNoticeVersion('notice-2026-11-30.1')).toBe(false);
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toContain(PAGE_NOTICE_VERSION);

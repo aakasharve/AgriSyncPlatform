@@ -17,7 +17,7 @@ public sealed class FisUnavailable(string message) : Exception(message);
 /// <see cref="FisUnavailable"/> so its worker retries.
 /// </summary>
 internal sealed class FisAiService(
-    FisModelCaller caller,
+    FisAnswerers answerers,
     FisAudit audit,
     FisNormaliser normaliser,
     FisPromptSet prompts,
@@ -25,6 +25,8 @@ internal sealed class FisAiService(
     FisContextBuilder context) : IFisAiService
 {
     public const int DraftRetryAfterSeconds = 60;
+
+    private readonly FisModelCaller caller = answerers.Gemini;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

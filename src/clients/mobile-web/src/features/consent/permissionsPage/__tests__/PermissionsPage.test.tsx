@@ -352,7 +352,7 @@ describe('one language at a time, and the hash covers exactly what is drawn', ()
             const canonical = canonicalPermissionsPageText(language);
             expect(canonical).toContain(sentence);
             expect(canonical).toContain(`notice-version:${PAGE_NOTICE_VERSION}`);
-            expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.4');
+            expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.6');
             expect(canonical).not.toContain('notice-2026-11-30.1');
             for (const company of ['Sarvam AI', 'OpenAI', 'Google Gemini', 'MSG91', 'Tomorrow.io']) expect(canonical).toContain(company);
             // one company per line on the screen, not one run-on paragraph

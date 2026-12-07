@@ -354,6 +354,13 @@ describe('7 Dec: nobody is told he ticked a box he never saw', () => {
         expect(mr).not.toContain('कायद्याने आवश्यक तेवढी माहिती ठेवावी लागू शकते');
     });
 
+    it('the Privacy Notice says OpenAI answers first in Prayog Sathi, and Gemini only if it cannot', () => {
+        expect(DOCS.privacyEn).toContain('First to answer in the experiment helper (Prayog Sathi)');
+        expect(DOCS.privacyMr).toContain('प्रयोग साथीत आधी हीच उत्तर देते');
+        // The old row left Prayog Sathi to Gemini alone.
+        expect(DOCS.privacyEn).not.toContain('when you correct a record, and what you tell');
+    });
+
     it('the Terms name the button he actually presses', () => {
         expect(DOCS.termsEn).toContain('"I have read this, continue"');
         expect(DOCS.termsEn.replace(/\s+/g, ' ')).toContain('by ticking the box and tapping "Continue"');
