@@ -27,6 +27,11 @@ interface UseAttentionBoardResult {
     asOf: string | null;
     isLoading: boolean;
     /**
+     * One whole read (cards, queued acks, step list) has finished. Unlike `isLoading` it stays true through the re-reads,
+     * so the one number (`waitingSummary.ts`) is never worked out from a half-read board.
+     */
+    hasLoaded: boolean;
+    /**
      * TASK 8 (spec: 2026-08-28-labour-v2-release-1, P4/P5, Ruling R8) — true
      * when this device has NEVER completed a sync pull, so `db.attentionCards`
      * has never been written and its emptiness is evidence of nothing.
@@ -63,6 +68,7 @@ export function useAttentionBoard(): UseAttentionBoardResult {
     const [loadFailed, setLoadFailed] = useState(false);
     const [scheduledWork, setScheduledWork] = useState<StoredScheduledWork | null>(null);
     const [queuedAcks, setQueuedAcks] = useState<ReadonlySet<string>>(() => new Set<string>());
+    const [hasLoaded, setHasLoaded] = useState(false);
 
     const load = useCallback(async () => {
         setIsLoading(true);
@@ -111,6 +117,7 @@ export function useAttentionBoard(): UseAttentionBoardResult {
         } catch {
             setScheduledWork(null);
         }
+        setHasLoaded(true);
     }, []);
 
     useEffect(() => { void load(); }, [load]);
@@ -152,5 +159,5 @@ export function useAttentionBoard(): UseAttentionBoardResult {
         })();
     }, [load]);
 
-    return { cards, asOf, isLoading, loadFailed, scheduledWork, queuedAcks, refresh };
+    return { cards, asOf, isLoading, hasLoaded, loadFailed, scheduledWork, queuedAcks, refresh };
 }
