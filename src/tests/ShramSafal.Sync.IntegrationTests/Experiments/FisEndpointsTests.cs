@@ -535,6 +535,7 @@ public sealed class FisEndpointsTests
             builder.Services.AddSingleton<FisPromptSet>();
             builder.Services.AddSingleton<FisQuestionBank>();
             builder.Services.AddScoped<FisModelCaller>();
+            builder.Services.AddScoped<FisAnswerers>(); // with no OpenAI or notice gate here, Gemini alone answers
             builder.Services.AddScoped<FisAudit>();
             builder.Services.AddScoped<FisContextBuilder>();
             builder.Services.AddScoped<FisNormaliser>();
