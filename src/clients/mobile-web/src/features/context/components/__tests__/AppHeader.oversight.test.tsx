@@ -358,6 +358,9 @@ describe('AppHeader — NEEDS_FIX still reaches the farmer (Ruling 4)', () => {
 
         // `SyncStatusDrawer` opens...
         expect(screen.getByTestId('sync-status-drawer-stub')).toBeInTheDocument();
+        // ...outside the sticky header: the header's blur makes it the box of any `position: fixed` child, and on
+        // लक्ष द्या that box is one row high, so a sheet left inside it would be pushed off the screen.
+        expect(document.querySelector('header')!.contains(screen.getByTestId('sync-status-drawer-stub'))).toBe(false);
         // ...and the waiting sheet gets out of its way, or the farmer lands
         // on the retry surface behind a black overlay (same rule the
         // existing `onOpenConflicts` comment already states for this drawer).

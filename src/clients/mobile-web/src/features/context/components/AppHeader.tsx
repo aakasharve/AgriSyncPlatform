@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { User2 } from 'lucide-react';
 import SetupHubIcon from './SetupHubIcon';
 import { useWaitingVoiceNotes } from '../../voiceDiary/waiting/useWaitingVoiceNotes';
@@ -583,17 +584,22 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         lastSyncAt={queueStatus.lastSyncAt}
       />
 
-      <SyncStatusDrawer
-        isOpen={isSyncDrawerOpen}
-        onClose={() => setIsSyncDrawerOpen(false)}
-        onOpenConflicts={() => {
-          // A durable rejection cannot be re-sent unchanged; the only surface
-          // that can clear it is OfflineConflictPage. Close the sheet first, or
-          // the farmer lands on the fix screen behind a black overlay.
-          setIsSyncDrawerOpen(false);
-          onNavigate('offline-conflicts');
-        }}
-      />
+      {/* Portaled like the sheet above: the header's blur would otherwise be the box of this `position: fixed`
+          sheet, and on लक्ष द्या (which opens it) the header is one row high. */}
+      {createPortal(
+        <SyncStatusDrawer
+          isOpen={isSyncDrawerOpen}
+          onClose={() => setIsSyncDrawerOpen(false)}
+          onOpenConflicts={() => {
+            // A durable rejection cannot be re-sent unchanged; the only surface
+            // that can clear it is OfflineConflictPage. Close the sheet first, or
+            // the farmer lands on the fix screen behind a black overlay.
+            setIsSyncDrawerOpen(false);
+            onNavigate('offline-conflicts');
+          }}
+        />,
+        document.body,
+      )}
     </header>
   );
 };
