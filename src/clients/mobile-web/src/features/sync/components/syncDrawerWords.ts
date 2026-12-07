@@ -159,6 +159,8 @@ const MUTATION_LABEL: Record<string, { mr: string; en: string }> = {
     [SyncMutationName.AssertInputIdentity]: { mr: 'औषधाबद्दलचं उत्तर', en: 'Answer about a product' },
     // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT5, Task 1) - his पाहिलं on a wrong-mix alert. PROPOSED.
     [SyncMutationName.ComplianceAcknowledge]: { mr: 'चुकीच्या मिश्रणाचं पाहिलं', en: 'Wrong-mix alert seen' },
+    // spec: plr-d10 (plot boundary measured in the field). PROPOSED.
+    [SyncMutationName.SetPlotBoundary]: { mr: 'प्लॉटची हद्द', en: 'Plot boundary' },
 };
 
 export function mutationLabel(mutationType: string, language: Language | null | undefined): string {
