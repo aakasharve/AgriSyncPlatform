@@ -149,3 +149,9 @@ body[data-mic-open='yes'] [data-mic-exit] {
 body[data-mic-open='yes'] main.page-content {
   padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) !important;
 }
+
+/* Full-screen trial (7 Dec): a page's own sticking title stops under whatever of the top menu is showing, not behind it.
+   Not inside a fixed sheet, which scrolls on its own. */
+main.page-content[data-top-away] .sticky.top-0:not(.fixed .sticky) {
+  top: var(--top-shown, 0px);
+}
