@@ -22,12 +22,14 @@
  *   used to make the chip most visible, not just when there is nothing to
  *   show.
  *
- *   the_failed_send_row_can_still_open_the_sync_status_drawer — Ruling 4
+ *   the_sync_status_drawer_still_opens_when_laksha_dya_asks_for_it — Ruling 4
  *   (plan ledger): removing the chip orphans AppHeader's only opener of
- *   `SyncStatusDrawer`, so the waiting drawer's `failedSend` decision row is
- *   wired to open it instead. `SyncStatusDrawer` itself is stubbed (its own
- *   suite already covers its internals) so this test asserts ONLY the hop:
- *   tapping the row opens the real drawer instance AppHeader owns.
+ *   `SyncStatusDrawer`. Since one place for warnings (founder, 7 Dec 2026;
+ *   plr-d10-schedule-mechanism-pilot-2026-11-22) the waiting drawer has no
+ *   decision rows; लक्ष द्या's stuck row asks for the sheet over a window
+ *   event. `SyncStatusDrawer` itself is stubbed (its own suite already covers
+ *   its internals) so this test asserts ONLY the hop: the ask opens the real
+ *   drawer instance AppHeader owns.
  *
  * MOCKING STRATEGY
  * -----------------
@@ -56,15 +58,12 @@ import { SYNC_HONESTY_I18N_KEYS } from '../../../sync/status/syncHonestyState';
 import type { DailyLog } from '../../../../domain/types/log.types';
 import type { DetailedWeather } from '../../../../types';
 import { oversightTranslations } from '../../../../i18n/oversightTranslations';
-// Findings F2/F3 — the two cross-tree hops the drawer's rows and the
-// "Close Day" affordances depend on. See that module's header.
+// Findings F2/F3 — the cross-tree hops: लक्ष द्या asking for the sync sheet, and the
+// "Close Day" affordances asking for the waiting drawer. See that module's header.
 import {
-    OPEN_REVIEW_INBOX_EVENT,
+    requestOpenSyncDrawer,
     requestOpenWaitingDrawer,
 } from '../../../oversight/oversightNavigationEvents';
-import type { OversightDecision } from '../../../oversight/oversightSelectors';
-
-type OversightDecisionKind = OversightDecision['kind'];
 
 const queueRef: { current: SyncQueueStatus } = {
     current: {
@@ -127,6 +126,7 @@ const RETIRED_ALL_CLEAR = 'आज पर्यन्त सर्व काम�
 const EMPTY_LIST_LINE = 'मंजुरीसाठी नोंदी बाकी नाहीत';
 import { publishApprovalQueue, resetApprovalQueueForTests } from '../../../approval/approvalQueue';
 import { EMPTY_LABOUR_DATA } from '../../../labour/labourMock';
+import { WithWaiting } from '../../../attention/__tests__/withWaiting';
 
 /** lane L4b (D-40 §1) — the drawer's approval row is the ONE server count for the farm: publish it as the server would. */
 const serverListOf = (n: number) => ({
@@ -196,6 +196,28 @@ function renderHeader(overrides: Partial<React.ComponentProps<typeof AppHeader>>
     );
 }
 
+/** The header fed the REAL one number for farm-1, as `AppContent` feeds it (one place for warnings, 7 Dec 2026). */
+function renderHeaderWithNumber(overrides: Partial<React.ComponentProps<typeof AppHeader>>) {
+    return render(
+        <WithWaiting farmId="farm-1">
+            {(waiting) => (
+                <AppHeader
+                    currentRoute="main"
+                    currentView="log"
+                    onNavigate={vi.fn()}
+                    onViewChange={vi.fn()}
+                    farmContext={farmContext}
+                    {...overrides}
+                    oversightData={overrides.oversightData && { ...overrides.oversightData, waiting }}
+                />
+            )}
+        </WithWaiting>,
+    );
+}
+
+/** The drawer is opened from लक्ष द्या and from "Close Day", both over this event. */
+const openDrawer = () => act(async () => { requestOpenWaitingDrawer(); });
+
 beforeEach(() => {
     localStorage.clear();
 });
@@ -233,7 +255,7 @@ describe('AppHeader — the canonical strip renders on the log desk only', () =>
         });
 
         expect(screen.getByTestId('farm-nameboard')).toBeInTheDocument();
-        expect(screen.getByTestId('canonical-strip-waiting-button')).toBeInTheDocument();
+        expect(screen.getByTestId('strip-line')).toBeInTheDocument();
         // The nameboard carries the real farm name from `farmContext` — proves
         // row 1 is reading real data, not a static shell. `FarmIdentityElement`
         // used to answer this; the founder's 2026-08-30 ruling replaced it with
@@ -256,7 +278,7 @@ describe('AppHeader — the oversight tray is off every non-log surface', () => 
             renderHeader({ currentRoute: route, currentView: view });
         });
 
-        expect(screen.queryByTestId('canonical-strip-waiting-button')).toBeNull();
+        expect(screen.queryByTestId('strip-line')).toBeNull();
         // ...but the farm identity element is a SEPARATE mount and must survive,
         // so the farmer never loses sight of which farm he is looking at (now
         // `FarmNameBoard`, formerly the farm chip — 2026-08-30 nameboard ruling).
@@ -279,12 +301,9 @@ describe('AppHeader — the sync chip is gone', () => {
         });
 
         expect(screen.queryByTestId('sync-status-indicator')).not.toBeInTheDocument();
-        // The strip itself survives, and the SAME evidence now reaches the
-        // waiting button instead — one waiting KIND (failedSend), never a
-        // fabricated literal.
-        expect(screen.getByTestId('canonical-strip-waiting-button')).toBeInTheDocument();
-        // lane L4b (D-40 §2) — what needs him is its own signal, with the failure words, never a bare ring number.
-        expect(screen.getByTestId('strip-needs-you')).toBeInTheDocument();
+        // The strip itself survives. Since 7 Dec 2026 the same evidence is in its one number (`useWaitingSummary`) and
+        // is a row on लक्ष द्या with the failure words.
+        expect(screen.getByTestId('strip-line')).toBeInTheDocument();
 
         // Ruling 12 fix-round: the retired `AppHeader.claim.test.tsx` also
         // asserted none of the three sync-honesty labels "leak in by another
@@ -325,37 +344,23 @@ describe('AppHeader — the sync chip is gone', () => {
 });
 
 describe('AppHeader — NEEDS_FIX still reaches the farmer (Ruling 4)', () => {
-    it('the_failed_send_row_can_still_open_the_sync_status_drawer', async () => {
-        // Ruling 12 fix-round: BOTH terms set (not just `failedCount`),
-        // exactly like the retired `AppHeader.claim.test.tsx`'s "the chip
-        // carries the number it is standing beside" — restores that test's
-        // arithmetic proof (`failedCount + failedUploads`, not just one of
-        // the two summands) at its new destination, the waiting row.
-        queueRef.current = {
-            ...queueRef.current,
-            failedCount: 2,
-            failedUploads: 1,
-        };
-
+    it('the_sync_status_drawer_still_opens_when_laksha_dya_asks_for_it', async () => {
         await act(async () => {
             renderHeader();
         });
 
-        // 1. Open the waiting drawer via the strip.
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
         expect(screen.getByTestId('waiting-drawer-sheet')).toBeInTheDocument();
-
-        const failedSendRow = screen.getByTestId('waiting-drawer-decision-failedSend');
-        // The row carries the REAL sum from `useSyncQueueStatus`
-        // (2 + 1 = 3), not a literal and not just one of the two terms.
-        expect(failedSendRow).toHaveTextContent('3');
         expect(screen.queryByTestId('sync-status-drawer-stub')).not.toBeInTheDocument();
 
-        // 2. Tap it — Ruling 4's wiring.
-        fireEvent.click(failedSendRow);
+        // लक्ष द्या's stuck row and its unsent line ask for it over this event.
+        await act(async () => { requestOpenSyncDrawer(); });
 
-        // 3. `SyncStatusDrawer` opens...
+        // `SyncStatusDrawer` opens...
         expect(screen.getByTestId('sync-status-drawer-stub')).toBeInTheDocument();
+        // ...outside the sticky header: the header's blur makes it the box of any `position: fixed` child, and on
+        // लक्ष द्या that box is one row high, so a sheet left inside it would be pushed off the screen.
+        expect(document.querySelector('header')!.contains(screen.getByTestId('sync-status-drawer-stub'))).toBe(false);
         // ...and the waiting sheet gets out of its way, or the farmer lands
         // on the retry surface behind a black overlay (same rule the
         // existing `onOpenConflicts` comment already states for this drawer).
@@ -421,7 +426,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
         // supplied), and opening the drawer proves the briefing itself —
         // not just that a prop was passed — is populated.
         // lane L4b (D-3 / D-40): the strip has no ring number and never an all-clear; the drawer below carries the data.
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
 
         expect(screen.getByTestId('waiting-drawer-tally-people')).toHaveTextContent('1');
         expect(screen.getByTestId('waiting-drawer-tally-records')).toHaveTextContent('2');
@@ -492,7 +497,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
         //    real — the unattributed row, holding both records, with the
         //    people tally still honestly 0 (spec §P-F: "records with no
         //    person" is not a person, and F8 does not change that).
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
         const unattributedRow = screen.getByTestId('waiting-drawer-unattributed-row');
         expect(unattributedRow).toHaveTextContent(oversightTranslations.mr.unknown);
         expect(unattributedRow).toHaveTextContent('2');
@@ -558,7 +563,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
         };
 
         // (a) the list was never read for this farm.
-        await act(async () => { renderHeader({ oversightData: resolvedZeros }); });
+        await act(async () => { renderHeaderWithNumber({ oversightData: resolvedZeros }); });
         expect(screen.getByTestId('strip-rest')).toHaveTextContent('यादी आत्ता दिसत नाही');
         expect(screen.queryByText(EMPTY_LIST_LINE)).not.toBeInTheDocument();
         expect(screen.queryByText(RETIRED_ALL_CLEAR)).not.toBeInTheDocument();
@@ -566,7 +571,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
 
         // (b) another farm's list was read empty: it says nothing about this one.
         publishApprovalQueue('farm-2', serverListOf(0));
-        await act(async () => { renderHeader({ oversightData: resolvedZeros }); });
+        await act(async () => { renderHeaderWithNumber({ oversightData: resolvedZeros }); });
         expect(screen.getByTestId('strip-rest')).toHaveTextContent('यादी आत्ता दिसत नाही');
         expect(screen.queryByText(EMPTY_LIST_LINE)).not.toBeInTheDocument();
         cleanup();
@@ -575,7 +580,7 @@ describe('AppHeader — real oversight data populates a non-empty briefing (Ruli
         // the retired all-clear. Without this the assertions above would pass against a strip that had lost its rest
         // line altogether.
         publishApprovalQueue('farm-1', serverListOf(0));
-        await act(async () => { renderHeader({ oversightData: resolvedZeros }); });
+        await act(async () => { renderHeaderWithNumber({ oversightData: resolvedZeros }); });
         expect(screen.getByTestId('strip-rest')).toHaveTextContent(EMPTY_LIST_LINE);
         expect(screen.queryByText(RETIRED_ALL_CLEAR)).not.toBeInTheDocument();
     });
@@ -601,7 +606,7 @@ describe('AppHeader — the waiting drawer backdrop is not trapped by the sticky
             renderHeader();
         });
 
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
+        await openDrawer();
         const sheet = screen.getByTestId('waiting-drawer-sheet');
         const header = document.querySelector('header');
 
@@ -657,8 +662,8 @@ describe('AppHeader — row 1 (task-11 founder restructure)', () => {
     it('the_nameboard_and_the_setup_hub_share_row_1_ahead_of_the_row_2_waiting_strip', async () => {
         // Structural proof of the founder's locked layout, carried across the
         // 2026-08-30 nameboard ruling: row 1's identity element (now
-        // `FarmNameBoard`, formerly the farm chip) appears BEFORE the waiting
-        // button's row-2 wrapper in document order.
+        // `FarmNameBoard`, formerly the farm chip) appears BEFORE the home
+        // line's row-2 wrapper in document order.
         await act(async () => {
             renderHeader();
         });
@@ -667,7 +672,7 @@ describe('AppHeader — row 1 (task-11 founder restructure)', () => {
         expect(header).not.toBeNull();
 
         const nameboard = screen.getByTestId('farm-nameboard');
-        const waitingButton = screen.getByTestId('canonical-strip-waiting-button');
+        const waitingButton = screen.getByTestId('strip-line');
         // The Setup Hub shares the row with it, on the left.
         expect(screen.getByTestId('header-setup-hub')).toBeInTheDocument();
 
@@ -857,7 +862,7 @@ describe('AppHeader — the farm element is contextual on the real farm list (Ta
         publishApprovalQueue('farm-1', serverListOf(0));
         for (const context of [singleFarmContext, multiFarmContext]) {
             await act(async () => {
-                renderHeader({ farmContext: context, oversightData: resolvedNothingOutstanding });
+                renderHeaderWithNumber({ farmContext: context, oversightData: resolvedNothingOutstanding });
             });
             expect(screen.getByTestId('strip-rest')).toHaveTextContent(EMPTY_LIST_LINE);
             expect(screen.queryByText(RETIRED_ALL_CLEAR)).not.toBeInTheDocument();
@@ -934,50 +939,18 @@ describe('AppHeader — the farm element is contextual on the real farm list (Ta
 });
 
 // ---------------------------------------------------------------------------
-// FINDING F2 — every decision row the drawer renders as tappable must land on
-// a real destination, and FINDING F3 — the waiting drawer is now the "Close
-// Day" destination, so something outside this component must be able to open
-// it.
-//
-// The comment these tests replace claimed `failedSend` was the only kind that
-// could ever be non-empty here "because the two inputs above are always
-// 0/false". Ruling 12 made that false: `AppContent.tsx` fills
-// `oversightData.yesterdayNotClosed` from real records, and (lane L4b) the approval row is the farm's server count.
-// The `approval` and `dayNotClosed` rows therefore rendered as `<button>`s
-// with a chevron and did nothing on tap. These fixtures reproduce exactly
-// that data shape.
+// One place for warnings (founder, 7 Dec 2026; plr-d10-schedule-mechanism-pilot-2026-11-22). Findings F2/F6 gave
+// every decision row of the drawer a destination; the rows are gone now. What they named is a row on लक्ष द्या
+// (its taps, and the honest words for records nothing will send, are proven in AttentionPage.oneNumber.test.tsx
+// and waitingSummary.test.ts), so nothing is said twice.
 // ---------------------------------------------------------------------------
-describe('AppHeader — every tappable decision row has a destination (F2)', () => {
-    /** One case per `OversightDecision['kind']`. Typed as a total `Record`
-     * over the union DELIBERATELY: adding a fourth decision kind to
-     * `oversightSelectors.ts` without giving it a destination breaks `tsc`
-     * here, so this list can never silently fall behind the union it claims
-     * to cover. */
-    const DESTINATION_CASES: Record<
-        OversightDecisionKind,
-        {
-            arrange: () => Partial<React.ComponentProps<typeof AppHeader>>;
-            expectLanded: (spies: { onNavigate: ReturnType<typeof vi.fn>; onViewChange: ReturnType<typeof vi.fn>; reviewInboxRequests: () => number }) => void;
-        }
-    > = {
-        approval: {
-            arrange: () => (publishApprovalQueue('farm-1', serverListOf(6)), {
-                oversightData: {
-                    logs: [],
-                    operatorNameById: {},
-                    plotCount: 4,
-                    yesterdayNotClosed: false,
-                    approvalHolderName: null,
-                },
-            }),
-            // `ReviewInboxSheet` — the app's existing batch approve/dispute
-            // surface — is mounted by `AppRouter`, outside this component's
-            // tree, so the hop is observed exactly as production observes
-            // it: the window event `AppRouter` listens for.
-            expectLanded: ({ reviewInboxRequests }) => expect(reviewInboxRequests()).toBe(1),
-        },
-        dayNotClosed: {
-            arrange: () => ({
+describe('AppHeader — the waiting drawer is information only', () => {
+    it('whatever waits, it has no decision rows; it is titled "शेतात काय चाललं" and keeps "मी हे पाहिलं"', async () => {
+        publishApprovalQueue('farm-1', serverListOf(6));
+        queueRef.current = { ...queueRef.current, failedCount: 2, failedUploads: 1 };
+        unqueueableRef.current = 2;
+        await act(async () => {
+            renderHeader({
                 oversightData: {
                     logs: [],
                     operatorNameById: {},
@@ -985,152 +958,15 @@ describe('AppHeader — every tappable decision row has a destination (F2)', () 
                     yesterdayNotClosed: true,
                     approvalHolderName: null,
                 },
-            }),
-            // The Reflect view: the one screen showing (and able to resolve)
-            // both terms `dayState.ts` derives `isClosed` from — pending
-            // planned tasks and unverified entries.
-            expectLanded: ({ onViewChange }) => expect(onViewChange).toHaveBeenCalledWith('reflect'),
-        },
-        failedSend: {
-            arrange: () => {
-                queueRef.current = { ...queueRef.current, failedCount: 2, failedUploads: 1 };
-                return {};
-            },
-            expectLanded: () => expect(screen.getByTestId('sync-status-drawer-stub')).toBeInTheDocument(),
-        },
-        // FINDING F6 — the SAME sheet, reached for a different reason.
-        // `SyncStatusDrawer` has rendered an honest block about exactly
-        // these records since finding F-2 ("N records will not reach your
-        // farm records / Saved on this phone. Nothing will send it."), and
-        // that block had no reachable opener at all: the sync chip that used
-        // to open the sheet on `ON_PHONE` is deleted (spec §4.1), and these
-        // records never raise `NEEDS_FIX`, so they produce no `failedSend`
-        // row either. Note the queue is left at ALL ZEROES on purpose —
-        // that is the whole point of the finding. A dropped record leaves no
-        // Dexie row, so every `SyncQueueStatus` count reads 0 and only
-        // `useUnqueueableLogCount` knows.
-        unqueueable: {
-            arrange: () => {
-                unqueueableRef.current = 2;
-                return {};
-            },
-            expectLanded: () => expect(screen.getByTestId('sync-status-drawer-stub')).toBeInTheDocument(),
-        },
-    };
-
-    let reviewInboxRequestCount = 0;
-    const countReviewInboxRequest = () => { reviewInboxRequestCount += 1; };
-
-    beforeEach(() => {
-        reviewInboxRequestCount = 0;
-        window.addEventListener(OPEN_REVIEW_INBOX_EVENT, countReviewInboxRequest);
-    });
-
-    afterEach(() => {
-        window.removeEventListener(OPEN_REVIEW_INBOX_EVENT, countReviewInboxRequest);
-        resetApprovalQueueForTests();
-    });
-
-    it.each(Object.keys(DESTINATION_CASES) as OversightDecisionKind[])(
-        'every_tappable_decision_row_lands_on_a_real_destination (%s)',
-        async (kind) => {
-            const testCase = DESTINATION_CASES[kind];
-            const onNavigate = vi.fn();
-            const onViewChange = vi.fn();
-
-            await act(async () => {
-                renderHeader({ onNavigate, onViewChange, ...testCase.arrange() });
-            });
-
-            fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
-            const row = screen.getByTestId(`waiting-drawer-decision-${kind}`);
-
-            // It PRESENTS as tappable — a real <button>, which is the promise
-            // this finding is about.
-            expect(row.tagName).toBe('BUTTON');
-
-            fireEvent.click(row);
-
-            // ...and the promise is kept.
-            testCase.expectLanded({ onNavigate, onViewChange, reviewInboxRequests: () => reviewInboxRequestCount });
-
-            // Every destination is a different surface, so the drawer gets
-            // out of its way — the same rule the `onOpenConflicts` comment
-            // already states for this header's other sheet hop.
-            expect(screen.queryByTestId('waiting-drawer-sheet')).not.toBeInTheDocument();
-        },
-    );
-
-    it('a_delegated_approval_row_is_still_not_tappable_at_all', async () => {
-        // Spec §3's delegated case: same row, same position, NO action
-        // affordance. This is the one shape that legitimately has no
-        // destination, and it must not look like it has one.
-        publishApprovalQueue('farm-1', serverListOf(6));
-        await act(async () => {
-            renderHeader({
-                oversightData: {
-                    logs: [],
-                    operatorNameById: {},
-                    plotCount: 4,
-                    yesterdayNotClosed: false,
-                    approvalHolderName: 'Ganesh Mukadam',
-                },
             });
         });
 
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
-        const row = screen.getByTestId('waiting-drawer-decision-approval');
-        expect(row.tagName).not.toBe('BUTTON');
-
-        fireEvent.click(row);
-        expect(screen.getByTestId('waiting-drawer-sheet')).toBeInTheDocument();
-    });
-
-    it('the_unqueueable_row_is_absent_when_no_record_was_dropped', async () => {
-        // Founder ruling 2026-08-24: "if there is nothing the user must
-        // know, do not show it." `unqueueableRef` is 0 here (the suite
-        // default), and a row saying "0 records will not reach your farm
-        // records" is plumbing, not a task.
-        await act(async () => {
-            renderHeader();
-        });
-
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
-        expect(screen.queryByTestId('waiting-drawer-decision-unqueueable')).not.toBeInTheDocument();
-    });
-
-    it('the_unqueueable_row_never_borrows_the_failed_send_promise_of_a_retry', async () => {
-        // The register this row must NOT use. `failedSends` reads
-        // "{count} कामे अडकली आहेत — मी मदत करतो" ("stuck — I will help"),
-        // which promises a retry. Nothing will ever send an unqueueable
-        // record, so that promise would be false (`P5`).
-        //
-        // `unsendableRecordsLine` shipped `mr: ''` and resolved through to
-        // English; the founder supplied his own Marathi for it on
-        // 2026-08-24 and this suite renders in Marathi, so the row now
-        // carries HIS words — and, critically, the real count substituted
-        // into them. He wrote the token as `{counts }`, which
-        // `formatOversightTemplate` (a literal `{count}` split) would not
-        // have matched: the farmer would have read the characters
-        // `{counts }` where the 2 is below. This assertion is the end-to-end
-        // proof that the corrected token substitutes, rendered from a real
-        // model rather than checked against the string constant.
-        unqueueableRef.current = 2;
-
-        await act(async () => {
-            renderHeader();
-        });
-
-        fireEvent.click(screen.getByTestId('canonical-strip-waiting-button'));
-        const row = screen.getByTestId('waiting-drawer-decision-unqueueable');
-
-        expect(row).toHaveTextContent('2 श्रम सफल पर्यन्त पोहचू शकले नाहीत');
-        expect(row.textContent ?? '').not.toContain('{count');
-        expect(row.textContent ?? '').not.toContain('अडकली');
-        expect(row.textContent ?? '').not.toContain('मी मदत करतो');
-        // And it is a genuinely separate row, not a relabelled failedSend:
-        // the queue is empty, so no failedSend row exists at all here.
-        expect(screen.queryByTestId('waiting-drawer-decision-failedSend')).not.toBeInTheDocument();
+        await openDrawer();
+        const sheet = screen.getByTestId('waiting-drawer-sheet');
+        expect(screen.queryByTestId(/^waiting-drawer-decision-/)).not.toBeInTheDocument();
+        expect(sheet).toHaveTextContent('शेतात काय चाललं');
+        expect(sheet).not.toHaveTextContent('अडकली');
+        expect(screen.getByTestId('waiting-drawer-seen-button')).toHaveTextContent(oversightTranslations.mr.seenControl);
     });
 });
 

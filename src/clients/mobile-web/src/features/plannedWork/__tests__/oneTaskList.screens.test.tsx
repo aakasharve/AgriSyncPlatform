@@ -11,6 +11,8 @@
  *   - "झाले" on any of them is a `plannedwork.complete` with NO log (D-1) and clears the reminder from all three at once;
  *   - one tap removes a reminder made from what he said (a cancel, never a delete);
  *   - another farm's tasks never appear; the reminder made from the log he just saved shows at once on all three, as "kept on the phone".
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (one place for warnings): on लक्ष द्या the late reminder is behind the
+ * "उशिराची" row of the red box, opened here the way he opens it.
  */
 import 'fake-indexeddb/auto';
 import React from 'react';
@@ -39,7 +41,12 @@ vi.mock('../../../shared/hooks/useUiPref', () => ({ useUiPref: () => [true, vi.f
 vi.mock('../components/PlanMic', () => ({ PlanMic: () => null }));
 vi.mock('../data/plannedWorkAssignees', () => ({ loadAssignees: async () => ({ assignees: [], source: 'server', receivedAtUtc: 'x' }) }));
 vi.mock('../../attention/hooks/useAttentionBoard', () => ({
-    useAttentionBoard: () => ({ cards: [], asOf: null, isLoading: false, loadFailed: false, scheduledWork: null, refresh: vi.fn() }),
+    useAttentionBoard: () => ({ cards: [], asOf: null, isLoading: false, loadFailed: false, hasLoaded: true, scheduledWork: null, refresh: vi.fn() }),
+}));
+// लक्ष द्या asks for the farm's approval list; there is no server here.
+vi.mock('../../labour/data/labourClient', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../labour/data/labourClient')>()),
+    fetchLabourData: async () => { throw new Error('offline'); },
 }));
 
 import { renderAttentionRoute, renderPlanWorkRoute } from '../../../core/navigation/simpleRoutes';
@@ -52,6 +59,7 @@ import { useOneTaskList } from '../data/useOneTaskList';
 import { mirrorSpokenReminders } from '../data/spokenMirror';
 import { spokenTaskId } from '../data/plannedWorkIds';
 import { useAttentionModel } from '../../attention/hooks/useAttentionModel';
+import { openWaitingList } from '../../attention/__tests__/openWaitingList';
 
 const FARM = '55555555-5555-4555-8555-555555555551';
 const OTHER_FARM = '55555555-5555-4555-8555-555555555552';
@@ -142,6 +150,7 @@ describe('ONE list on three screens', () => {
 
         await waitFor(() => expect(inTodos(LATE)).toHaveLength(1));
         expect(inPlan(LATE)).toHaveLength(1);
+        await openWaitingList('late');
         expect(within(screen.getByTestId('surface-attention')).getAllByTestId(`attention-reminder-${LATE}`)).toHaveLength(1);
 
         // undated: on the to-do list and the plan list, never in the late group, never counted late
@@ -159,6 +168,7 @@ describe('ONE list on three screens', () => {
     it('"झाले" on करायची कामे is a complete with NO log and clears the reminder from all three at once', async () => {
         await open([row(LATE, { plannedDate: '2026-11-05' })]);
         await waitFor(() => expect(inTodos(LATE)).toHaveLength(1));
+        expect(await within(screen.getByTestId('surface-attention')).findByTestId('waiting-row-late')).toBeInTheDocument();
 
         await act(async () => { fireEvent.click(screen.getByTestId(`todo-tick-${LATE}`)); });
 
@@ -166,7 +176,7 @@ describe('ONE list on three screens', () => {
         const [sent] = await queued(SyncMutationName.PlannedworkComplete);
         expect(sent.payload).toEqual({ plannedWorkId: LATE, farmId: FARM, plotIds: [], dailyLogIds: [], somethingLeft: false });
         // gone from the late groups and from the count; on the plan list it is closed, not open
-        await waitFor(() => expect(within(screen.getByTestId('surface-attention')).queryAllByTestId(`attention-reminder-${LATE}`)).toHaveLength(0));
+        await waitFor(() => expect(within(screen.getByTestId('surface-attention')).queryByTestId('waiting-row-late')).toBeNull());
         expect(screen.getByTestId('attention-total')).toHaveTextContent('0');
         await waitFor(() => expect(within(screen.getByTestId('surface-todos')).getByTestId('todo-all-done')).toBeInTheDocument());
         // the plan list reads the store on its own change event: it follows, a moment later under load
@@ -175,6 +185,7 @@ describe('ONE list on three screens', () => {
 
     it('"झाले" on लक्ष द्या clears the same reminder from करायची कामे and the plan list too', async () => {
         await open([row(LATE, { plannedDate: '2026-11-05' })]);
+        await openWaitingList('late');
         const onAttention = await within(screen.getByTestId('surface-attention')).findByTestId(`attention-reminder-${LATE}`);
         await act(async () => { fireEvent.click(within(onAttention).getByTestId(`attention-done-${LATE}`)); });
 

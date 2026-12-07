@@ -56,6 +56,27 @@ vi.mock('../../../../infrastructure/sync/BackgroundSyncWorker', () => ({
     backgroundSyncWorker: { triggerNow: () => triggerNow() },
 }));
 
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - the all-clear is said only when EVERYTHING was read: here this
+// phone's queue is read (nothing stuck) and the person may not confirm, so no approval list is owed.
+vi.mock('../../../sync', async (importActual) => ({
+    ...(await importActual<typeof import('../../../sync')>()),
+    useSyncQueueStatus: () => ({ hasLoaded: true, failedCount: 0, failedUploads: 0 }),
+    useUnqueueableLogCount: () => 0,
+}));
+vi.mock('../../../approval/unsentRecords', async (importActual) => ({
+    ...(await importActual<typeof import('../../../approval/unsentRecords')>()),
+    useUnsentRecordCount: () => 0,
+    useHeldApprovalCount: () => 0,
+}));
+vi.mock('../../../labour/data/labourClient', async (importActual) => ({
+    ...(await importActual<typeof import('../../../labour/data/labourClient')>()),
+    fetchLabourData: async () => { throw new Error('offline'); },
+}));
+vi.mock('../../../../core/session/FarmContext', async (importActual) => ({
+    ...(await importActual<typeof import('../../../../core/session/FarmContext')>()),
+    useOptionalFarmContext: () => ({ currentFarmId: 'f1', currentFarm: { farmId: 'f1', role: 'Worker', authorities: [] } }),
+}));
+
 const fakeDb = {
     // Genuinely zero cards — this is the SAME shape as "board is genuinely
     // empty" in the sibling test. What differs is only how stale that answer

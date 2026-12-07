@@ -39,6 +39,9 @@
  *
  * These are plain `Event`s with no payload: "open X" carries no data, and a
  * `CustomEvent` detail would invite one to grow.
+ *
+ * One place for warnings (founder, 7 Dec 2026): a third hop, from लक्ष द्या's rows
+ * (inside `AppRouter`) to the sync sheet that `AppHeader` owns.
  */
 
 /** Asks whoever owns the waiting drawer (`AppHeader`) to open it. */
@@ -46,6 +49,15 @@ export const OPEN_WAITING_DRAWER_EVENT = 'agrisync:open-waiting-drawer';
 
 /** Asks whoever owns the review inbox (`AppRouter`) to open it. */
 export const OPEN_REVIEW_INBOX_EVENT = 'agrisync:open-review-inbox';
+
+/** Asks whoever owns the sync sheet (`AppHeader`) to open it. */
+export const OPEN_SYNC_DRAWER_EVENT = 'agrisync:open-sync-drawer';
+
+/** Dispatches {@link OPEN_SYNC_DRAWER_EVENT}. */
+export function requestOpenSyncDrawer(): void {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new Event(OPEN_SYNC_DRAWER_EVENT));
+}
 
 /** Dispatches {@link OPEN_WAITING_DRAWER_EVENT}. Safe anywhere, including
  * SSR (no-ops without `window`). */

@@ -6,7 +6,7 @@
  * spec: plr-d10-redesign-real-integration-2026-10-25 (I14 — H14, H15 / T3, H16)
  *
  * लक्ष द्या in the app's common look, on the REAL server board and the REAL task store:
- *   H14  — Marathi only: one title bar with the big "← मागे", a plain intro line, glass cards; no "Attention",
+ *   H14  — Marathi only: one title bar with the big "← मागे", glass cards; no "Attention",
  *          no "Critical / Needs Attention / Watch" bands, no "as of", no English twin lines, no "Loading...";
  *   H16  — every card's button leads where it can be done (tests / तुलना / शेड्यूल / आढावा / sync retry), and a
  *          card whose action has nowhere to go (a dispute; तुलना for a worker) draws NO button;
@@ -15,7 +15,11 @@
  *   I22 (founder D-1) — three groups (वेळ निघून गेली / आज करायचे / निर्णय घ्यायचा) from ONE list: reminders
  *          (झाले / वेळ बदला), the server's scheduled steps (काम नोंदवा / पुढे ठरवा), the plot cards; disputes
  *          stay in मंजुरी; a step clears only on the server's word or a confirmed move.
- * Only the edges are mocked: Dexie (the board), the sync worker, the HTTP call.
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (one place for warnings, founder 7 Dec 2026): the page opens on a summary
+ * (the red box, one row for each kind) with no intro sentence; each group is its own list behind its row, opened here
+ * the way the farmer opens it. The approvals row and the one number are proven in AttentionPage.oneNumber.test.tsx.
+ * Only the edges are mocked: Dexie (the board), the sync worker, the HTTP calls, this phone's queue counts and the
+ * seat (a person who may not confirm).
  */
 import React, { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,8 +41,27 @@ vi.mock('../../../../infrastructure/storage/DexieDatabase', () => ({
 }));
 vi.mock('../../../../infrastructure/sync/BackgroundSyncWorker', () => ({ backgroundSyncWorker: { triggerNow: () => triggerNow() } }));
 vi.mock('../../../../infrastructure/api/apiFetch', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
+vi.mock('../../../labour/data/labourClient', async (importActual) => ({
+    ...(await importActual<typeof import('../../../labour/data/labourClient')>()),
+    fetchLabourData: async () => { throw new Error('offline'); },
+}));
+vi.mock('../../../sync', async (importActual) => ({
+    ...(await importActual<typeof import('../../../sync')>()),
+    useSyncQueueStatus: () => ({ hasLoaded: true, failedCount: 0, failedUploads: 0 }),
+    useUnqueueableLogCount: () => 0,
+}));
+vi.mock('../../../approval/unsentRecords', async (importActual) => ({
+    ...(await importActual<typeof import('../../../approval/unsentRecords')>()),
+    useUnsentRecordCount: () => 0,
+    useHeldApprovalCount: () => 0,
+}));
+vi.mock('../../../../core/session/FarmContext', async (importActual) => ({
+    ...(await importActual<typeof import('../../../../core/session/FarmContext')>()),
+    useOptionalFarmContext: () => ({ currentFarmId: 'f1', currentFarm: { farmId: 'f1', role: 'Worker', authorities: [] } }),
+}));
 
 import AttentionPage from '../AttentionPage';
+import { backToSummary, openWaitingList } from '../../__tests__/openWaitingList';
 import { SCHEDULED_WORK_META_KEY, clearRescheduledForTests } from '../../scheduledWork';
 import { TodoSection } from '../../../reflect/overview/TodoSection';
 import { buildTodoList, toggledTask } from '../../../reflect/overview/todoModel';
@@ -74,19 +97,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('लक्ष द्या — Marathi page in the common look (H14)', () => {
-    it('one title bar with the big "मागे" that goes back; a plain intro; no English at all', async () => {
+    it('one title bar with the big "मागे" that goes back; no intro sentence; no English at all', async () => {
         const onBack = vi.fn();
         render(<AttentionPage onBack={onBack} onGo={vi.fn()} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक test')).toBeInTheDocument());
+        await screen.findByTestId('waiting-row-decide');
         expect(screen.getByTestId('page-title')).toHaveTextContent('लक्ष द्या');
         fireEvent.click(screen.getByTestId('page-back'));
         expect(onBack).toHaveBeenCalledTimes(1);
-        expect(screen.getByText('आज ज्याकडे पाहायला हवं, ते इथे. एक-एक करून पूर्ण करा.')).toBeInTheDocument();
+        expect(screen.queryByText(/आज ज्याकडे पाहायला हवं/)).toBeNull();
+        expect(screen.getByTestId('attention-page').textContent ?? '').not.toMatch(ENGLISH);
+        await openWaitingList('decide');
         const text = screen.getByTestId('attention-page').textContent ?? '';
         expect(text).not.toMatch(ENGLISH);
         // the server's Marathi, and Marathi rank words, Marathi chips (the one Critical card was a dispute: not here, D-1)
         expect(screen.queryByText('गंभीर')).toBeNull();
-        expect(screen.getAllByText('लक्ष द्या').length).toBeGreaterThan(1);
+        expect(screen.getAllByText('लक्ष द्या').length).toBeGreaterThan(0);
         expect(screen.getByText('४ कामं बाकी')).toBeInTheDocument();
         expect(screen.getByText('पिकाच्या स्थितीकडे लक्ष द्या')).toBeInTheDocument();
         expect(screen.getByTestId('attention-as-of')).toHaveTextContent('आज सकाळी ९:०० पर्यंतची माहिती');
@@ -94,7 +119,7 @@ describe('लक्ष द्या — Marathi page in the common look (H14)', 
 
     it('most serious first', async () => {
         render(<AttentionPage onGo={vi.fn()} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक test')).toBeInTheDocument());
+        await openWaitingList('decide');
         const order = Array.from(document.querySelectorAll('[data-testid^="attention-card-"]')).map(e => e.getAttribute('data-testid'));
         expect(order.slice(0, 3).sort()).toEqual(['attention-card-compare', 'attention-card-owed', 'attention-card-test']);
         expect(order.slice(-2)).toEqual(['attention-card-watch', 'attention-card-sync']);
@@ -110,7 +135,7 @@ describe('लक्ष द्या — every button leads where it can be done,
     it('maps each server action to a real place', async () => {
         const onGo = vi.fn();
         render(<AttentionPage onGo={onGo} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक test')).toBeInTheDocument());
+        await openWaitingList('decide');
 
         fireEvent.click(screen.getByTestId('attention-go-test'));
         expect(onGo).toHaveBeenLastCalledWith({ kind: 'tests' }, expect.objectContaining({ cardId: 'test' }));
@@ -130,9 +155,11 @@ describe('लक्ष द्या — every button leads where it can be done,
         expect(onGo).toHaveBeenCalledTimes(4);
     });
 
-    it('a disputed record stays in मंजुरी (D-1): its card is not on लक्ष द्या at all, and nothing links to मंजुरी', async () => {
+    it('a disputed record stays in मंजुरी (D-1): its card is not on लक्ष द्या, and a person who may not confirm sees no मंजुरी', async () => {
         render(<AttentionPage onGo={vi.fn()} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक test')).toBeInTheDocument());
+        await screen.findByTestId('waiting-row-decide');
+        expect(screen.getByTestId('attention-page')).not.toHaveTextContent('मंजुरी');
+        await openWaitingList('decide');
         expect(screen.queryByTestId('attention-card-dispute')).toBeNull();
         expect(screen.queryByText('मराठी शीर्षक dispute')).toBeNull();
         expect(screen.getByTestId('attention-page')).not.toHaveTextContent('मंजुरी');
@@ -140,14 +167,15 @@ describe('लक्ष द्या — every button leads where it can be done,
 
     it('a worker (तुलना hidden) gets no "टप्पा तुलना पहा" button', async () => {
         render(<AttentionPage onGo={vi.fn()} hiddenViews={['compare']} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक compare')).toBeInTheDocument());
+        await openWaitingList('decide');
+        expect(screen.getByText('मराठी शीर्षक compare')).toBeInTheDocument();
         expect(screen.queryByTestId('attention-go-compare')).toBeNull();
         expect(screen.getByTestId('attention-go-test')).toBeInTheDocument();
     });
 
     it('with nowhere to go at all (no navigation given), no card draws a dead button — only the sync retry runs here', async () => {
         render(<AttentionPage />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक test')).toBeInTheDocument());
+        await openWaitingList('decide');
         expect(screen.queryByTestId('attention-go-test')).toBeNull();
         expect(screen.getByTestId('attention-go-sync')).toBeInTheDocument();
     });
@@ -175,7 +203,7 @@ describe('लक्ष द्या — on the server\'s REAL wire format (numbe
     it('every card with somewhere to go draws its button; each leads to its real place', async () => {
         const onGo = vi.fn();
         render(<AttentionPage onGo={onGo} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक w-test')).toBeInTheDocument());
+        await openWaitingList('decide');
         fireEvent.click(screen.getByTestId('attention-go-w-test'));
         expect(onGo).toHaveBeenLastCalledWith({ kind: 'tests' }, expect.objectContaining({ cardId: 'w-test' }));
         fireEvent.click(screen.getByTestId('attention-go-w-compare'));
@@ -199,7 +227,7 @@ describe('लक्ष द्या — on the server\'s REAL wire format (numbe
 
     it('a Critical card (0) says "गंभीर" with the red edge — never "नजर ठेवा"; most serious first', async () => {
         render(<AttentionPage onGo={vi.fn()} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक w-signal')).toBeInTheDocument());
+        await openWaitingList('decide');
         const critical = screen.getByTestId('attention-card-w-signal');
         expect(within(critical).getByTestId('attention-rank')).toHaveTextContent('गंभीर');
         expect(critical.className).toContain('border-l-rose-500');
@@ -213,7 +241,7 @@ describe('लक्ष द्या — on the server\'s REAL wire format (numbe
 
     it('the server\'s English stage names are said in Marathi; "unstated" / "Unknown" / an unknown name show no stage', async () => {
         render(<AttentionPage onGo={vi.fn()} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक w-test')).toBeInTheDocument());
+        await openWaitingList('decide');
         const stageOf = (id: string) => within(screen.getByTestId(`attention-card-${id}`)).queryByTestId('attention-stage');
         expect(stageOf('w-test')).toHaveTextContent('कांदा पोसणे');
         expect(stageOf('w-owed')).toHaveTextContent('झाडाची वाढ');
@@ -243,7 +271,7 @@ describe('लक्ष द्या — compliance-signal cards go where their a
     it('each opens its action\'s real place, labelled with that place; none opens चेतावण्या', async () => {
         const onGo = vi.fn();
         render(<AttentionPage onGo={onGo} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक w-sigtest')).toBeInTheDocument());
+        await openWaitingList('decide');
         const go = (id: string) => screen.getByTestId(`attention-go-${id}`);
 
         expect(go('w-sigtest')).toHaveTextContent('चाचण्या नियुक्त करा');
@@ -270,7 +298,8 @@ describe('लक्ष द्या — compliance-signal cards go where their a
 
     it('a worker (तुलना hidden) gets no button on a signal card that maps to तुलना', async () => {
         render(<AttentionPage onGo={vi.fn()} hiddenViews={['compare']} />);
-        await waitFor(() => expect(screen.getByText('मराठी शीर्षक w-sigcompare')).toBeInTheDocument());
+        await openWaitingList('decide');
+        expect(screen.getByText('मराठी शीर्षक w-sigcompare')).toBeInTheDocument();
         expect(screen.queryByTestId('attention-go-w-sigcompare')).toBeNull();
         expect(screen.getByTestId('attention-go-w-sigtest')).toBeInTheDocument();
     });
@@ -301,30 +330,38 @@ describe('लक्ष द्या — founder D-1: three groups from one list 
     it('late, today and decide groups, most urgent first; the step list replaces the late-work cards; a dispute never shows', async () => {
         withSteps();
         render(<AttentionPage onGo={vi.fn()} tasks={TASKS} crops={CROPS} onUpdateTask={vi.fn()} />);
-        await waitFor(() => expect(screen.getByTestId('attention-group-decide')).toBeInTheDocument());
+        await screen.findByTestId('waiting-row-decide');
+        const noEnglishSteps = () => expect(screen.getByTestId('attention-page').textContent ?? '').not.toMatch(/Foliar|Drip|Pruning/);
 
+        // the schedule's English is said in Marathi, with when - in each list
+        await openWaitingList('late');
         expect(groupText('late')).toHaveTextContent('वेळ निघून गेली (२)');
         expect(rowIds('late')).toEqual(['attention-reminder-late', 'attention-step-s-late']); // 2 days late, then 1
+        expect(screen.getByTestId('attention-step-s-late')).toHaveTextContent('फवारणी');
+        expect(screen.getByTestId('attention-step-s-late')).toHaveTextContent('काल');
+        noEnglishSteps();
+        backToSummary();
+        await openWaitingList('today');
         expect(groupText('today')).toHaveTextContent('आज करायचे (२)');
         expect(rowIds('today')).toEqual(['attention-step-s-today', 'attention-reminder-today']);
+        expect(screen.getByTestId('attention-step-s-today')).toHaveTextContent('ठिबकने पाणी');
+        noEnglishSteps();
+        backToSummary();
+        await openWaitingList('decide');
         expect(groupText('decide')).toHaveTextContent('निर्णय घ्यायचा');
         expect(rowIds('decide')[0]).toBe('attention-step-s-missed');
         // the overdue-count card is itemised by the steps now; the dispute stays in मंजुरी
         expect(screen.queryByTestId('attention-card-owed')).toBeNull();
         expect(screen.queryByTestId('attention-card-dispute')).toBeNull();
         expect(screen.getByTestId('attention-card-test')).toBeInTheDocument();
-
-        // the schedule's English is said in Marathi, with when
-        expect(screen.getByTestId('attention-step-s-late')).toHaveTextContent('फवारणी');
-        expect(screen.getByTestId('attention-step-s-late')).toHaveTextContent('काल');
-        expect(screen.getByTestId('attention-step-s-today')).toHaveTextContent('ठिबकने पाणी');
         expect(screen.getByTestId('attention-step-s-missed')).toHaveTextContent('६ दिवस उशीर');
-        expect((screen.getByTestId('attention-page').textContent ?? '')).not.toMatch(/Foliar|Drip|Pruning/);
+        noEnglishSteps();
     });
 
     it('a server that sends no step list (older server): the late-work card keeps its place, nothing is guessed', async () => {
         render(<AttentionPage onGo={vi.fn()} />);
-        await waitFor(() => expect(screen.getByTestId('attention-card-owed')).toBeInTheDocument());
+        await openWaitingList('decide');
+        expect(screen.getByTestId('attention-card-owed')).toBeInTheDocument();
         expect(screen.queryByTestId(/^attention-step-/)).toBeNull();
     });
 
@@ -342,7 +379,9 @@ describe('लक्ष द्या — founder D-1: three groups from one list 
         render(<AttentionPage tasks={TASKS} crops={CROPS} onUpdateTask={vi.fn()} />);
         await waitFor(() => expect(screen.queryByTestId('attention-loading')).toBeNull());
         expect(screen.queryByTestId('attention-all-clear')).toBeNull();
+        await openWaitingList('late');
         expect(screen.getByTestId('attention-reminder-late')).toBeInTheDocument();
+        expect(screen.queryByTestId('attention-all-clear')).toBeNull();
     });
 
     it('the farm on screen only: a step or a card of another farm is not listed', async () => {
@@ -374,6 +413,7 @@ describe('लक्ष द्या — a reminder: झाले / वेळ ब
         const todoPage = () => screen.getByTestId('todo-page');
         expect(within(todoPage()).getByTestId('todo-group-late')).toHaveTextContent('ठिबकची नळी तपासायची');
 
+        await openWaitingList('late');
         fireEvent.click(screen.getByTestId('attention-done-late'));
         expect(screen.queryByTestId('attention-reminder-late')).toBeNull();
         expect(within(todoPage()).queryByTestId('todo-group-late')).toBeNull();
@@ -381,6 +421,7 @@ describe('लक्ष द्या — a reminder: झाले / वेळ ब
         // re-open it in करायची कामे → back on लक्ष द्या; tick it there → gone here
         fireEvent.click(within(todoPage()).getByTestId('todo-done-toggle'));
         fireEvent.click(within(todoPage()).getByTestId('todo-tick-late'));
+        await openWaitingList('late');
         expect(screen.getByTestId('attention-reminder-late')).toHaveTextContent('ठिबकची नळी तपासायची');
         fireEvent.click(within(within(todoPage()).getByTestId('todo-group-late')).getByTestId('todo-tick-late'));
         expect(screen.queryByTestId('attention-reminder-late')).toBeNull();
@@ -390,6 +431,7 @@ describe('लक्ष द्या — a reminder: झाले / वेळ ब
     it('वेळ बदला moves the SAME task to the day he picks (उद्या), in the same store; nothing else changes', async () => {
         const onUpdateTask = vi.fn();
         render(<AttentionPage tasks={TASKS} crops={CROPS} onUpdateTask={onUpdateTask} />);
+        await openWaitingList('late');
         fireEvent.click(screen.getByTestId('attention-move-late'));
         fireEvent.click(screen.getByTestId('attention-move-choices-late-tomorrow'));
         expect(onUpdateTask).toHaveBeenCalledWith({ ...TASKS[0], dueDate: '2026-10-27' });
@@ -399,6 +441,7 @@ describe('लक्ष द्या — a reminder: झाले / वेळ ब
     it('"सगळी करायची कामं पाहा" opens the list', async () => {
         const onOpenTodos = vi.fn();
         render(<AttentionPage tasks={TASKS} crops={CROPS} onUpdateTask={vi.fn()} onOpenTodos={onOpenTodos} />);
+        await openWaitingList('late');
         fireEvent.click(screen.getByTestId('attention-open-todos'));
         expect(onOpenTodos).toHaveBeenCalled();
         await waitFor(() => expect(screen.queryByTestId('attention-loading')).toBeNull());
@@ -410,7 +453,7 @@ describe('लक्ष द्या — a scheduled step: काम नोंद
         withSteps();
         const onRecordWork = vi.fn();
         render(<AttentionPage onRecordWork={onRecordWork} />);
-        await waitFor(() => expect(screen.getByTestId('attention-step-s-late')).toBeInTheDocument());
+        await openWaitingList('late');
         fireEvent.click(screen.getByTestId('attention-record-s-late'));
         expect(onRecordWork).toHaveBeenCalledWith(expect.objectContaining({ plannedActivityId: 's-late', plotId: 'g1' }));
         expect(screen.getByTestId('attention-step-s-late')).toBeInTheDocument();
@@ -419,7 +462,8 @@ describe('लक्ष द्या — a scheduled step: काम नोंद
     it('no "पुढे ठरवा" for a person the farm has not given planning to; no "काम नोंदवा" without a recorder (P5)', async () => {
         withSteps();
         render(<AttentionPage />);
-        await waitFor(() => expect(screen.getByTestId('attention-step-s-late')).toBeInTheDocument());
+        await openWaitingList('late');
+        expect(screen.getByTestId('attention-step-s-late')).toBeInTheDocument();
         expect(screen.queryByTestId('attention-later-s-late')).toBeNull();
         expect(screen.queryByTestId('attention-record-s-late')).toBeNull();
     });
@@ -428,7 +472,7 @@ describe('लक्ष द्या — a scheduled step: काम नोंद
         withSteps();
         apiFetch.mockResolvedValue({ ok: true, status: 200 });
         render(<AttentionPage canReschedule />);
-        await waitFor(() => expect(screen.getByTestId('attention-step-s-late')).toBeInTheDocument());
+        await openWaitingList('late');
         fireEvent.click(screen.getByTestId('attention-later-s-late'));
         fireEvent.click(screen.getByTestId('attention-later-choices-s-late-day_after'));
         await waitFor(() => expect(screen.queryByTestId('attention-step-s-late')).toBeNull());
@@ -436,6 +480,8 @@ describe('लक्ष द्या — a scheduled step: काम नोंद
         expect(path).toBe('/shramsafal/planned-activities/s-late/override');
         expect(JSON.parse(String(init.body))).toEqual(expect.objectContaining({ farmId: 'f1', newPlannedDate: '2026-10-28', reason: expect.any(String) }));
         await waitFor(() => expect(triggerNow).toHaveBeenCalled()); // the server's own answer comes with the next pull
+        expect(screen.queryByTestId('waiting-row-late')).toBeNull(); // it was the only late one
+        await openWaitingList('today');
         expect(screen.getByTestId('attention-step-s-today')).toBeInTheDocument();
     });
 
@@ -443,7 +489,7 @@ describe('लक्ष द्या — a scheduled step: काम नोंद
         withSteps();
         apiFetch.mockResolvedValue({ ok: false, status: 503 });
         render(<AttentionPage canReschedule />);
-        await waitFor(() => expect(screen.getByTestId('attention-step-s-late')).toBeInTheDocument());
+        await openWaitingList('late');
         fireEvent.click(screen.getByTestId('attention-later-s-late'));
         fireEvent.click(screen.getByTestId('attention-later-choices-s-late-tomorrow'));
         await waitFor(() => expect(screen.getByTestId('attention-later-failed-s-late')).toBeInTheDocument());

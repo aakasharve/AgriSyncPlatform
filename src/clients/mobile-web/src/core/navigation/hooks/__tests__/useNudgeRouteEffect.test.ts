@@ -12,11 +12,10 @@
 // These tests pin the two destinations, so a future edit that re-points them
 // at another dead flag fails a NAMED test rather than a code review:
 //
-//   close_day_nudge_opens_the_waiting_drawer
+//   close_day_nudge_opens_lakshya_dya
 //   review_summary_nudge_opens_the_reflect_view
 //
-// The waiting drawer is owned by `AppHeader`, outside this provider tree, so
-// "opens it" is observable here exactly as production observes it: the
+// Neither nudge opens the waiting drawer any more; that is observed through the
 // `OPEN_WAITING_DRAWER_EVENT` window event `AppHeader` listens for
 // (`features/oversight/oversightNavigationEvents.ts`).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -47,15 +46,14 @@ afterEach(() => {
 });
 
 describe('useNudgeRouteEffect — every nudge lands somewhere real (F3)', () => {
-    it('close_day_nudge_opens_the_waiting_drawer', () => {
+    it('close_day_nudge_opens_lakshya_dya', () => {
         const { setCurrentRoute, setMainView } = renderWithSearch('?nudge=close-day');
 
-        // Spec §4.2 routes the whole Daily Closure card into the waiting
-        // drawer, so that is the destination — asserted by the request the
-        // drawer's owner actually listens for, not by an internal flag.
-        expect(drawerRequests).toBe(1);
-        expect(setCurrentRoute).toHaveBeenCalledWith('main');
+        // What is left of a day is on लक्ष द्या (founder, 7 Dec 2026), not in
+        // the drawer. The main view is still set to the log screen underneath.
+        expect(setCurrentRoute).toHaveBeenLastCalledWith('attention');
         expect(setMainView).toHaveBeenCalledWith('log');
+        expect(drawerRequests).toBe(0);
     });
 
     it('review_summary_nudge_opens_the_reflect_view', () => {
@@ -107,7 +105,7 @@ describe('useNudgeRouteEffect — every nudge lands somewhere real (F3)', () => 
     // parameters finding F3 removed from this hook's input entirely, so they
     // could not be ported, only re-pointed at where the behaviour went:
     //
-    //   close-day lands somewhere real  -> close_day_nudge_opens_the_waiting_drawer (above)
+    //   close-day lands somewhere real  -> close_day_nudge_opens_lakshya_dya (above)
     //   a pending log reaches the owner -> oversightSelectors.ts emits the
     //       `approval` decision when `unverifiedCount > 0`
     //       (oversightSelectors.test.ts, WaitingDrawer.test.tsx), the drawer

@@ -11,8 +11,9 @@
  *   - where you are: the icon sits in a soft green pill (it pops in when chosen) and its label turns bold green; the rest stays a quiet grey;
  *   - शेड्यूल is the one raised button: a bold green circle with a white calendar, sitting in a white "cradle" that the bar lifts around it, so
  *     the page behind never shows through or crowds it (it used to float half over the page content).
- *   - spec: plr-d10 (I22, founder D-1) — लक्ष द्या carries a small count: how many items its page lists for the farm on screen
- *     (`attentionItems.ts` — the same list the page and the आढावा strip read). No count when there is none or none is known (P4).
+ *   - लक्ष द्या carries the ONE number of what waits (`waitingSummary.ts`, one place for warnings, founder 7 Dec 2026): the
+ *     same number as the home line and the page. It is not drawn where one of those already shows it; a plain dot, no
+ *     number, when something waits and not all could be read (P4).
  *   - spec: plr-d10 lane MU-1 (MU design §6, role-shaped doors) - a door this seat cannot use is not drawn: a worker's bar is
  *     लक्ष द्या and शेड्यूल only (no खरेदी / उत्पन्न / चाचण्या); the columns share the width and शेड्यूल keeps its raised place
  *     (`doors`, read from the seat's authorities by `core/session/seatDoors.ts`; absent = every door, as before).
@@ -28,6 +29,9 @@ import { hapticFeedback } from '../../../shared/utils/haptics';
 import { useLanguage } from '../../../i18n/LanguageContext';
 import { useOverlayOverBar } from '../../../shared/hooks/useOverlayOverBar';
 import { BOTTOM_BAR_ROW_PX } from '../../../shared/utils/bottomBar';
+import { resolveOversightString } from '../../../i18n/oversightTranslations';
+import { numberIn } from '../../approval/approvalWords';
+import { showsWaitingLine, type WaitingSummary } from '../../attention/waitingSummary';
 import type { SeatDoors } from '../../../core/session/seatDoors';
 
 /** One column per place drawn (2 to 5): whole class names, so the style sheet keeps them. */
@@ -35,7 +39,7 @@ const BAR_COLUMNS: Record<number, string> = { 2: 'grid-cols-2', 3: 'grid-cols-3'
 
 interface BottomNavigationProps {
     currentRoute: AppRoute;
-    /** Not used by the bar; kept so callers need not change. */
+    /** Which home page is open: two of them show the home line, so the badge stays off them. */
     currentView?: PageView;
     onNavigate: (route: AppRoute) => void;
     /** Not used by the bar; kept so callers need not change. */
@@ -43,15 +47,21 @@ interface BottomNavigationProps {
     hidden?: boolean;
     /** The Attention place's label. Founder-approved name (2026-10-25): "लक्ष द्या". */
     attentionLabel?: string;
-    /** Items on लक्ष द्या right now (`useAttentionModel().total`). Absent or 0 → no badge. */
-    attentionCount?: number;
+    /** The one number of what waits (`useWaitingSummary`). Absent → no badge. */
+    waiting?: Pick<WaitingSummary, 'total' | 'state'>;
     /** MU-1 - which doors this seat is shown. Absent = all (the seat is not known yet, or a test). */
     doors?: SeatDoors;
 }
 
-const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentRoute, onNavigate, hidden = false, attentionLabel = 'लक्ष द्या', attentionCount, doors }) => {
+const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentRoute, currentView, onNavigate, hidden = false, attentionLabel = 'लक्ष द्या', waiting, doors }) => {
     const show: SeatDoors = doors ?? { procurement: true, money: true, tests: true };
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
+    // Already on screen as the home line or the लक्ष द्या page: never a second time here.
+    const said = currentRoute === 'attention' || showsWaitingLine(currentRoute, currentView) ? undefined : waiting;
+    const count = said?.total ? numberIn(said.total, language) : null;
+    const dot = said?.state === 'waiting' && said.total === null;
+    const attentionAria = count ? `${attentionLabel}, ${count}`
+        : dot ? `${attentionLabel}, ${resolveOversightString(language, 'waitingLabel')}` : undefined;
     const navRef = useRef<HTMLElement>(null);
     // FOOT-1 — a sheet or pop-up is open: the bar steps away so nothing of it sits under the bar.
     const overlayOpen = useOverlayOverBar(navRef);
@@ -60,18 +70,13 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentRoute, onNav
     const on = (route: AppRoute) => currentRoute === route;
 
     // a plain function (not a component defined inside render, which React would remount on every render)
-    const side = (route: AppRoute, Icon: LucideIcon, iconName: string, label: string, testId?: string, aria?: string, badge?: number) => (
+    const side = (route: AppRoute, Icon: LucideIcon, iconName: string, label: string, testId?: string, aria?: string, badge?: React.ReactNode) => (
         <button key={route} type="button" onClick={() => go(route)} data-testid={testId ?? `nav-${route}`} aria-label={aria} aria-current={on(route) ? 'page' : undefined}
             className="relative z-[1] flex flex-col items-center justify-end gap-1 pb-2 transition-transform duration-150 active:scale-90">
             <span key={on(route) ? 'on' : 'off'}
                 className={`relative grid h-9 w-16 place-items-center rounded-full ${on(route) ? 'animate-plr-pop bg-emerald-100 text-emerald-800' : 'text-stone-600'}`}>
                 <Icon size={27} strokeWidth={on(route) ? 2.4 : 2} aria-hidden="true" data-nav-icon={iconName} />
-                {badge !== undefined && badge > 0 && (
-                    <span data-testid={`nav-${route}-count`} aria-hidden="true" style={{ fontFamily: "'DM Sans', sans-serif" }}
-                        className="absolute -right-0.5 -top-1 grid h-[19px] min-w-[19px] place-items-center rounded-full bg-rose-600 px-1 text-[11.5px] font-extrabold leading-none text-white ring-2 ring-white">
-                        {badge > 99 ? '99+' : badge}
-                    </span>
-                )}
+                {badge}
             </span>
             <span className={`text-[12.5px] leading-none ${on(route) ? 'font-extrabold text-emerald-900' : 'font-semibold text-stone-600'}`}>{label}</span>
         </button>
@@ -83,8 +88,15 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentRoute, onNav
             <div aria-hidden="true" className="pointer-events-none absolute -top-8 left-0 right-0 h-8 bg-gradient-to-b from-transparent to-[rgba(250,250,249,0.92)]" />
             {/* the cradle: a white half-disc the bar lifts around the raised button (it covers the bar's top line inside it) */}
             <div className={`page-content pl-safe-area pr-safe-area relative grid items-end ${BAR_COLUMNS[2 + (show.procurement ? 1 : 0) + (show.money ? 1 : 0) + (show.tests ? 1 : 0)]}`} data-testid="nav-row" style={{ height: BOTTOM_BAR_ROW_PX }}>
-                {side('attention', CircleAlert, 'attention', attentionLabel, undefined,
-                    attentionCount ? `${attentionLabel}, ${attentionCount}` : undefined, attentionCount)}
+                {side('attention', CircleAlert, 'attention', attentionLabel, undefined, attentionAria, count ? (
+                    <span data-testid="nav-attention-count" aria-hidden="true"
+                        style={{ fontFamily: language === 'mr' ? "'Noto Sans Devanagari', sans-serif" : "'DM Sans', sans-serif" }}
+                        className="absolute -right-0.5 -top-1 grid h-[19px] min-w-[19px] place-items-center rounded-full bg-rose-600 px-1 text-[11.5px] font-extrabold leading-none text-white ring-2 ring-white">
+                        {count}
+                    </span>
+                ) : dot ? (
+                    <span data-testid="nav-attention-dot" aria-hidden="true" className="absolute right-3 top-0.5 h-3 w-3 rounded-full bg-rose-600 ring-2 ring-white" />
+                ) : null)}
                 {show.procurement && side('procurement', ShoppingBag, 'procure', t('nav.procure'), 'procurement-nav-btn')}
 
                 {/* the one raised button: शेड्यूल */}

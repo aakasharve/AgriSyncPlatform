@@ -56,6 +56,7 @@ import { approvalWords } from '../approvalWords';
 import { countHeldApprovals, unsentRecordCount } from '../unsentRecords';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
 import StripSignals from '../../oversight/components/StripSignals';
+import { WithWaiting } from '../../attention/__tests__/withWaiting';
 import { OPEN_REVIEW_INBOX_EVENT } from '../../oversight/oversightNavigationEvents';
 import { EMPTY_LABOUR_DATA } from '../../labour/labourMock';
 import type { LabourData, ReviewItem } from '../../labour/labourMock';
@@ -196,11 +197,17 @@ describe('M-3 — a मंजूर held by an expired trial', () => {
 
         h.held.n = 1;
         publishApprovalQueue(FARM, list([]));
-        // Fix round 2 (re-review 2 N-2, ruling): a plain line, no button, until the trial lane gives it a real action.
-        render(<StripSignals language="mr" farmId={FARM} needsYouCount={0} onOpenSync={vi.fn()} onOpenWaiting={vi.fn()} lastSyncAt={null} />);
-        const line = screen.getByTestId('strip-held-approvals');
-        expect(line).toHaveTextContent('मंजुरीसाठी सदस्यता सुरू असावी लागते');
-        expect(line.tagName).not.toBe('BUTTON');
+        // Fix round 2 (re-review 2 N-2, ruling): never a way to a screen that cannot act. Since 7 Dec 2026 the calm line
+        // itself opens लक्ष द्या (where the same sentence stands with no button), and nothing else.
+        const onOpenAttention = vi.fn();
+        render(
+            <WithWaiting farmId={FARM}>
+                {(waiting) => <StripSignals language="mr" farmId={FARM} waiting={waiting} onOpenAttention={onOpenAttention} />}
+            </WithWaiting>,
+        );
+        expect(screen.getByTestId('strip-rest')).toHaveTextContent('मंजुरीसाठी सदस्यता सुरू असावी लागते');
+        fireEvent.click(screen.getByTestId('strip-line'));
+        expect(onOpenAttention).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -235,10 +242,14 @@ describe('L-6 / L-10 — the strip\'s digits and its honesty about old reads', (
         publishApprovalQueue(FARM, list([]));
         h.fetchLabourData.mockRejectedValue(new Error('offline'));
         await refreshApprovalQueue(FARM);
-        render(<StripSignals language="mr" farmId={FARM} needsYouCount={0} onOpenSync={vi.fn()} onOpenWaiting={vi.fn()} lastSyncAt={null} />);
+        render(
+            <WithWaiting farmId={FARM}>
+                {(waiting) => <StripSignals language="mr" farmId={FARM} waiting={waiting} onOpenAttention={vi.fn()} lastSyncAt={null} />}
+            </WithWaiting>,
+        );
         expect(screen.getByTestId('strip-rest')).toHaveTextContent('यादी आत्ता दिसत नाही');
         expect(screen.getByTestId('strip-rest')).not.toHaveTextContent('मंजुरीसाठी नोंदी बाकी नाहीत');
-        expect(screen.getByTestId('canonical-strip-waiting-button').getAttribute('aria-label'))
+        expect(screen.getByTestId('strip-line').getAttribute('aria-label'))
             .toContain(resolveDataFreshnessString('mr', 'showingWorkUpToUnknown'));
     });
 });

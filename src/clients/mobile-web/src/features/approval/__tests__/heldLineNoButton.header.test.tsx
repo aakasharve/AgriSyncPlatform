@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 /**
  * spec: plr-d10 (I28, lane L4b fix round 2; re-review 2 N-2, orchestrator ruling) — the strip's trial line
- * "मंजुरीसाठी सदस्यता सुरू असावी लागते" is a plain line with NO button, even for the primary account holder, until the
- * billing / trial lane gives it a real action. The billing page it used to open is English-only and its "Renew" only
- * pops an alert, so a button there would be a button that cannot work (doctrine P5).
+ * "मंजुरीसाठी सदस्यता सुरू असावी लागते" never leads to billing, even for the primary account holder, until the billing /
+ * trial lane gives it a real action: that page is English-only and its "Renew" only pops an alert (doctrine P5).
+ * Since 7 Dec 2026 (one place for warnings) the calm home line it sits on opens लक्ष द्या, where the sentence has no
+ * button.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { t as translate, type Language } from '../../../i18n/translations';
 import type { SyncQueueStatus } from '../../sync/hooks/useSyncQueueStatus';
 
@@ -40,7 +41,7 @@ import { EMPTY_LABOUR_DATA } from '../../labour/labourMock';
 afterEach(() => { cleanup(); resetApprovalQueueForTests(); localStorage.clear(); });
 
 describe('the trial line on the header strip', () => {
-    it('is a plain line for the primary account holder too: no button, no way to a screen that cannot act yet', async () => {
+    it('leads only to लक्ष द्या for the primary account holder too, never to a screen that cannot act yet', async () => {
         publishApprovalQueue('farm-1', { ...EMPTY_LABOUR_DATA, review: [], canConfirm: true });
         const onNavigate = vi.fn();
         await act(async () => {
@@ -57,13 +58,16 @@ describe('the trial line on the header strip', () => {
                         onCreateFarm: vi.fn(),
                         onJoinViaQr: vi.fn(),
                     } as never}
+                    oversightData={{
+                        logs: [], operatorNameById: {}, plotCount: 0, yesterdayNotClosed: false, approvalHolderName: null,
+                        waiting: { rows: [], total: 0, state: 'quiet' },
+                    }}
                 />,
             );
         });
-        const line = screen.getByTestId('strip-held-approvals');
-        expect(line).toHaveTextContent('मंजुरीसाठी सदस्यता सुरू असावी लागते');
-        expect(line.tagName).not.toBe('BUTTON');
-        expect(line.closest('button')).toBeNull();
+        expect(screen.getByTestId('strip-rest')).toHaveTextContent('मंजुरीसाठी सदस्यता सुरू असावी लागते');
         expect(onNavigate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByTestId('strip-line'));
+        expect(onNavigate.mock.calls).toEqual([['attention']]);
     });
 });

@@ -43,7 +43,6 @@ import {
 } from './lazyComponents';
 // Finding F3 — SchedulerPage's "Close Day" destination. See that module's
 // header for why this hop is a window event and not a prop path.
-import { requestOpenWaitingDrawer } from '../../features/oversight/oversightNavigationEvents';
 // Lane FX-1 — the ONE call for the day's हजेरी anchor (the log page's हजेरी card makes the same call).
 import { todaysLabourAnchor } from '../../features/logs/components/entry/todayAttendance';
 import { buildNoWorkDayPayload } from './noWorkDay';
@@ -291,16 +290,9 @@ export const renderScheduleRoute = (ctx: AppRouterContext): React.ReactNode => {
                 userResources={ctx.userResources}
                 onAddResource={(resource) => ctx.setUserResources(prev => [...prev, resource])}
                 onOpenTaskCreator={() => ctx.setShowTaskCreationSheet(true)}
-                // FINDING F3 — this button used to route to the log screen
-                // and set `showCloseDaySummary`, a flag whose only readers
-                // commit `0e4ad118` deleted: it navigated and then did
-                // nothing. Spec §4.2 moved the whole Daily Closure card into
-                // the waiting drawer, so that is where "Close Day" goes now.
-                // It stays ON this page (an overlay, not a route change —
-                // `OversightOverlay.tsx`), so the scheduler underneath is
-                // never unmounted and there is nothing to navigate back
-                // from.
-                onCloseDay={() => requestOpenWaitingDrawer()}
+                // FINDING F3 — this button once set a flag nothing read. What is left of a day is on लक्ष द्या since
+                // "one place for warnings" (founder, 7 Dec 2026), so that is where "Close Day" goes.
+                onCloseDay={() => (ctx.openPlace ? ctx.openPlace('attention') : ctx.setCurrentRoute('attention'))}
                 // spec: plr-d10 (I15) — the redesigned शेड्यूल has one page bar with one big "← मागे".
                 onBack={() => ctx.goBackOr('main')}
                 // spec: plr-d10 lane SCH-OWN-b (Q1 = 1) — "स्वतःचं शेड्यूल बनवा" is live for a seat that may make, and ONLY takes him to planning,

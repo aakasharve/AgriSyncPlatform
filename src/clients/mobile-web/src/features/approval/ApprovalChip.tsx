@@ -5,34 +5,26 @@
  * spec: plr-d10 (I28, lane L4b; founder D-40 §2-3) — "मंजुरीसाठी N": the records awaiting THIS person's मंजूर on the
  * selected farm, from the server (`approvalQueue`). One tap opens the one review sheet. Drawn only when there is a
  * number to act on: never for someone who may not confirm, never for an unread list, never as an all-clear.
+ * A full-width row. The top area does not use it: its one line opens लक्ष द्या, whose "मंजुरी बाकी" row is the door
+ * (plr-d10-schedule-mechanism-pilot-2026-11-22).
  */
 import React from 'react';
 import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import type { Language } from '../../i18n/language';
-import { approvalWords, numberIn } from './approvalWords';
+import { approvalWords } from './approvalWords';
 import { openApprovalReview } from './openApprovalReview';
-import { WarningTile } from '../../shared/components/ui/WarningTile';
 import { useApprovalQueue } from './useApprovalQueue';
 
 export interface ApprovalChipProps {
     farmId: string | null | undefined;
     language: Language;
-    /** `tile` is one button of the top area's red box; `block` is a full-width row on a page (आढावा). Never on लक्ष द्या (D-1). */
-    variant?: 'tile' | 'block';
     'data-testid'?: string;
 }
 
-export const ApprovalChip: React.FC<ApprovalChipProps> = ({ farmId, language, variant = 'block', 'data-testid': testId = 'approval-chip' }) => {
+export const ApprovalChip: React.FC<ApprovalChipProps> = ({ farmId, language, 'data-testid': testId = 'approval-chip' }) => {
     const { count } = useApprovalQueue(farmId);
     if (count === null || count === 0) return null;
-    const words = approvalWords(language);
-    if (variant === 'tile') {
-        return (
-            <WarningTile count={numberIn(count, language)} title={words.approvalTileTitle} hint={words.tileHint}
-                ink="#9A3412" onClick={() => openApprovalReview()} data-testid={testId} />
-        );
-    }
-    const label = words.approvalChip(count);
+    const label = approvalWords(language).approvalChip(count);
     return (
         <button type="button" onClick={() => openApprovalReview()} data-testid={testId}
             className="flex min-h-[56px] w-full items-center gap-3 rounded-[22px] bg-amber-50 px-3.5 py-2.5 text-left ring-1 ring-amber-200">

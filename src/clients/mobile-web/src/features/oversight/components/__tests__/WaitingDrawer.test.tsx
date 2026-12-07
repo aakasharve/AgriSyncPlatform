@@ -11,13 +11,16 @@
  * proven here — the two rules this component exists to enforce:
  *
  *   RULE 1 (spec §P-A) — Seeing is never approving. Pinned by
- *   `acknowledging_does_not_change_any_decision_row`: clicking Seen must
- *   call ONLY `onAcknowledge`, must never mutate the `model` object, and
- *   every decision row rendered before the click must still be rendered,
- *   byte-identical, after it.
+ *   `acknowledging_only_writes_the_checkpoint`: clicking Seen must call ONLY
+ *   `onAcknowledge`, must never mutate the `model` object, and what is shown
+ *   before the click is shown, byte-identical, after it.
  *
  *   RULE 2 (spec §P-G) — The Seen control is never emerald. Pinned by
  *   `the_seen_control_is_not_emerald`.
+ *
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (one place for warnings, founder 7 Dec 2026): the drawer is
+ * information only. Its decision rows are gone (what they named is a row on लक्ष द्या), even when the model still
+ * works decisions out.
  */
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -69,46 +72,44 @@ function baseProps(overrides: Partial<WaitingDrawerProps> = {}): WaitingDrawerPr
 }
 
 describe('WaitingDrawer', () => {
-    it('acknowledging_does_not_change_any_decision_row', () => {
-        // Spec §P-A: "Seeing must never change decision state." This is the
-        // single most important behaviour in the feature. A hand-built
-        // model with all three decision kinds present is rendered, its
-        // decision-row text is captured, Seen is clicked, and every row
-        // must still be there, unchanged — proven, not inspected.
-        const decisions: OversightDecision[] = [
-            { kind: 'approval', count: 6, holderName: null },
-            { kind: 'dayNotClosed', count: 1, holderName: null },
-            { kind: 'failedSend', count: 2, holderName: null },
-        ];
-        const model = baseModel({ decisions, waitingCount: 3 });
+    it('acknowledging_only_writes_the_checkpoint', () => {
+        // Spec §P-A: "Seeing must never change decision state." Seen is
+        // clicked; only the checkpoint writer is called, the model is not
+        // touched and what he read stays as it was.
+        const model = baseModel({
+            people: [makePerson()], totalRecords: 6, totalPlots: 3,
+            decisions: [{ kind: 'approval', count: 6, holderName: null }], waitingCount: 1,
+        });
         const modelSnapshotBefore = JSON.stringify(model);
 
         const onAcknowledge = vi.fn();
-        const onOpenDecision = vi.fn();
         const onOpenPerson = vi.fn();
+        render(<WaitingDrawer {...baseProps({ model, onAcknowledge, onOpenPerson })} />);
 
-        render(
-            <WaitingDrawer
-                {...baseProps({ model, onAcknowledge, onOpenDecision, onOpenPerson })}
-            />,
-        );
-
-        const rowsBefore = screen.getAllByTestId(/^waiting-drawer-decision-/).map((el) => el.textContent);
-        expect(rowsBefore).toHaveLength(3);
-
+        const briefingBefore = screen.getByTestId('waiting-drawer').textContent;
         fireEvent.click(screen.getByTestId('waiting-drawer-seen-button'));
 
-        // ONLY onAcknowledge fires — nothing that could touch a decision.
         expect(onAcknowledge).toHaveBeenCalledTimes(1);
-        expect(onOpenDecision).not.toHaveBeenCalled();
         expect(onOpenPerson).not.toHaveBeenCalled();
-
-        // The model object itself was never mutated as a side effect.
         expect(JSON.stringify(model)).toBe(modelSnapshotBefore);
+        expect(screen.getByTestId('waiting-drawer').textContent).toBe(briefingBefore);
+    });
 
-        // Every decision row is still rendered, byte-identical.
-        const rowsAfter = screen.getAllByTestId(/^waiting-drawer-decision-/).map((el) => el.textContent);
-        expect(rowsAfter).toEqual(rowsBefore);
+    it('the_drawer_holds_no_decision_rows_even_when_the_model_carries_some', () => {
+        // One place for warnings: approvals and stuck records are rows on लक्ष द्या, so they are not said again here.
+        const decisions: OversightDecision[] = [
+            { kind: 'approval', count: 6, holderName: null },
+            { kind: 'dayNotClosed', count: 1, holderName: null },
+            { kind: 'unqueueable', count: 2, holderName: null },
+            { kind: 'failedSend', count: 2, holderName: null },
+        ];
+        render(<WaitingDrawer {...baseProps({ model: baseModel({ decisions, waitingCount: 4 }) })} />);
+
+        expect(screen.queryByTestId(/^waiting-drawer-decision-/)).not.toBeInTheDocument();
+        // (the Seen hint itself says seeing is not approving, so only the stuck words are ruled out by text)
+        expect(screen.getByTestId('waiting-drawer')).not.toHaveTextContent('अडकली');
+        // The one control of the sheet is "मी हे पाहिलं".
+        expect(screen.getAllByRole('button')).toEqual([screen.getByTestId('waiting-drawer-seen-button')]);
     });
 
     it('the_seen_control_is_not_emerald', () => {
@@ -122,75 +123,6 @@ describe('WaitingDrawer', () => {
         expect(seenButton.className).not.toContain('emerald');
         expect(seenButton.className).toMatch(/border-stone-400/);
         expect(seenButton.className).toMatch(/bg-white/);
-    });
-
-    it('a_delegated_decision_renders_no_action_and_names_the_holder', () => {
-        // Spec §3: "same row, same position, no action affordance — it
-        // names who holds the authority instead."
-        const decisions: OversightDecision[] = [
-            { kind: 'approval', count: 6, holderName: 'Ganesh Mukadam' },
-        ];
-        const onOpenDecision = vi.fn();
-        render(<WaitingDrawer {...baseProps({ model: baseModel({ decisions }), onOpenDecision })} />);
-
-        const row = screen.getByTestId('waiting-drawer-decision-approval');
-
-        // No action affordance: not a button, and clicking it does nothing.
-        expect(row.tagName).not.toBe('BUTTON');
-        fireEvent.click(row);
-        expect(onOpenDecision).not.toHaveBeenCalled();
-
-        // The owner keeps full visibility: the holder's name is named.
-        expect(row).toHaveTextContent('Ganesh Mukadam');
-    });
-
-    it('a_non_delegated_decision_renders_an_action_affordance', () => {
-        // Control case for the test above: a decision with NO holderName
-        // renders as an interactive row that calls onOpenDecision.
-        const decisions: OversightDecision[] = [
-            { kind: 'approval', count: 6, holderName: null },
-        ];
-        const onOpenDecision = vi.fn();
-        render(<WaitingDrawer {...baseProps({ model: baseModel({ decisions }), onOpenDecision })} />);
-
-        const row = screen.getByTestId('waiting-drawer-decision-approval');
-        expect(row.tagName).toBe('BUTTON');
-
-        fireEvent.click(row);
-        expect(onOpenDecision).toHaveBeenCalledTimes(1);
-        expect(onOpenDecision).toHaveBeenCalledWith(decisions[0]);
-    });
-
-    it('the_unsendable_row_icon_is_a_concrete_object_not_a_cloud', () => {
-        // CHANGE 5. `CloudOff` said nothing to the reader this row exists
-        // for: a smallholder farmer has no mental model in which a cloud
-        // holds his records, and at this row's 14px its thin
-        // slash-over-cloud collapses into a smudge. `FileX` — a written page
-        // with a cross through it — names two things he can name, and
-        // matches the app's own metaphor for the destination (the farm book,
-        // शेतनोंद / `farmBookOpen`), which is what
-        // `unsendableRecordsLine` describes in words.
-        //
-        // Asserted through lucide's own per-icon class, which is the only
-        // thing distinguishing one rendered <svg> from another here.
-        const decisions: OversightDecision[] = [
-            { kind: 'unqueueable', count: 2, holderName: null },
-            { kind: 'failedSend', count: 1, holderName: null },
-        ];
-        render(<WaitingDrawer {...baseProps({ model: baseModel({ decisions }) })} />);
-
-        const row = screen.getByTestId('waiting-drawer-decision-unqueueable');
-        const icon = row.querySelector('svg');
-        expect(icon).not.toBeNull();
-        expect(icon!.getAttribute('class') ?? '').not.toContain('cloud');
-        expect(icon!.getAttribute('class') ?? '').toContain('lucide-file-x');
-
-        // Finding F6's own constraint, re-proven rather than assumed: this
-        // row must NOT share the "act on me" glyph `failedSend` owns, or the
-        // owner reads two different facts as one thing said twice.
-        const failedIcon = screen.getByTestId('waiting-drawer-decision-failedSend').querySelector('svg');
-        expect(failedIcon!.getAttribute('class')).not.toEqual(icon!.getAttribute('class'));
-        expect(icon!.getAttribute('class') ?? '').not.toContain('triangle');
     });
 
     it('the_unattributed_row_renders_and_is_excluded_from_the_people_tally', () => {
@@ -256,12 +188,6 @@ describe('WaitingDrawer', () => {
 
         rerender(<WaitingDrawer {...baseProps({ status: 'idle' })} />);
         expect(screen.getByTestId('waiting-drawer-seen-button')).not.toBeDisabled();
-    });
-
-    it('zero_decisions_renders_no_decision_band', () => {
-        // Spec: "the drawer holds only what is unresolved and actionable."
-        render(<WaitingDrawer {...baseProps({ model: baseModel({ decisions: [] }) })} />);
-        expect(screen.queryByTestId(/^waiting-drawer-decision-/)).not.toBeInTheDocument();
     });
 
     // TRIPWIRE, UPDATED — NOT DELETED, AND NOT LOOSENED.

@@ -66,10 +66,13 @@ describe('OversightOverlay — a distinct surface, not inline AppHeader JSX', ()
         expect(document.body.contains(sheet)).toBe(true);
     });
 
-    it('shows the founder-approved waiting title and the real WaitingDrawer content', () => {
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - the sheet is information only now, so it is no longer
+    // headed "तुमच्यासाठी बाकी" (that is the one number's name, on the home line and लक्ष द्या).
+    it('is titled "शेतात काय चाललं" and shows the real WaitingDrawer content', () => {
         render(<OversightOverlay {...baseProps()} />);
 
-        expect(screen.getAllByText(oversightTranslations.mr.waitingLabel).length).toBeGreaterThan(0);
+        expect(screen.getByText('शेतात काय चाललं')).toBeInTheDocument();
+        expect(screen.queryByText(oversightTranslations.mr.waitingLabel)).not.toBeInTheDocument();
         expect(screen.getByTestId('waiting-drawer')).toBeInTheDocument();
     });
 

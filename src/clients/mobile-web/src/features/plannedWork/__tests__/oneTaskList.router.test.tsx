@@ -39,7 +39,12 @@ vi.mock('../../logs/components/voiceResult/VoiceResultContainer', () => ({ Voice
 vi.mock('../components/PlanMic', () => ({ PlanMic: () => <button type="button" data-testid="plan-mic">mic</button> }));
 vi.mock('../data/plannedWorkAssignees', () => ({ loadAssignees: async () => ({ assignees: [], source: 'server', receivedAtUtc: 'x' }) }));
 vi.mock('../../attention/hooks/useAttentionBoard', () => ({
-    useAttentionBoard: () => ({ cards: [], asOf: null, isLoading: false, loadFailed: false, scheduledWork: null, refresh: vi.fn() }),
+    useAttentionBoard: () => ({ cards: [], asOf: null, isLoading: false, loadFailed: false, hasLoaded: true, scheduledWork: null, refresh: vi.fn() }),
+}));
+// लक्ष द्या asks for the farm's approval list; there is no server here.
+vi.mock('../../labour/data/labourClient', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../labour/data/labourClient')>()),
+    fetchLabourData: async () => { throw new Error('offline'); },
 }));
 vi.mock('../../../i18n/LanguageContext', () => ({
     useLanguage: () => ({ language: h.language, setLanguage: () => {}, t: (k: string) => k }),
@@ -124,6 +129,7 @@ import AppRouter from '../../../core/navigation/AppRouter';
 import { reconcileSyncPull } from '../../sync/pull/SyncPullReconciler';
 import { getDatabase, resetDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
+import { openWaitingList } from '../../attention/__tests__/openWaitingList';
 
 const FARM = '55555555-5555-4555-8555-555555555551';
 const OTHER_FARM = '55555555-5555-4555-8555-555555555552';
@@ -188,6 +194,8 @@ describe('ONE list through the real AppRouter', () => {
             row(ELSEWHERE, { farmId: OTHER_FARM, plannedDate: '2026-11-01', title: 'दुसऱ्या शेताचं' }),
         ]);
 
+        // one place for warnings (7 Dec 2026): the late reminder is behind the "उशिराची" row of the red box
+        await openWaitingList('late');
         const late = await screen.findByTestId(`attention-reminder-${LATE}`);
         expect(screen.getAllByTestId(`attention-reminder-${LATE}`)).toHaveLength(1);
         expect(screen.queryByTestId(`attention-reminder-${UNDATED}`)).toBeNull();

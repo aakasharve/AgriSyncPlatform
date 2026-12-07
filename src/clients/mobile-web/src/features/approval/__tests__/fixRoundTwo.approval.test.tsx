@@ -163,18 +163,18 @@ describe("N-1 — a read that lands first keeps the sheet read's own facts", () 
     });
 });
 
-describe('N-2 — the trial line has no button until the trial lane gives it a real action', () => {
+describe('N-2 — the trial line is never a billing button until the trial lane gives it a real action', () => {
     it.each([
         ['mr' as const, 'मंजुरीसाठी सदस्यता सुरू असावी लागते'],
         ['en' as const, 'Approvals need an active subscription'],
-    ])('%s: the line, never a button', (language, words) => {
+    ])('%s: the line, whose only way is लक्ष द्या', (language, words) => {
         h.held.n = 1;
         publishApprovalQueue(FARM, list([]));
-        render(<StripSignals language={language} farmId={FARM} needsYouCount={0} onOpenSync={vi.fn()} onOpenWaiting={vi.fn()} lastSyncAt={null} />);
-        const line = screen.getByTestId('strip-held-approvals');
-        expect(line).toHaveTextContent(words);
-        expect(line.tagName).not.toBe('BUTTON');
-        expect(line.closest('button')).toBeNull();
+        const onOpenAttention = vi.fn();
+        render(<StripSignals language={language} farmId={FARM} waiting={{ rows: [], total: 0, state: 'quiet' }} onOpenAttention={onOpenAttention} />);
+        expect(screen.getByTestId('strip-rest')).toHaveTextContent(words);
+        fireEvent.click(screen.getByTestId('strip-line'));
+        expect(onOpenAttention).toHaveBeenCalledTimes(1);
     });
 });
 

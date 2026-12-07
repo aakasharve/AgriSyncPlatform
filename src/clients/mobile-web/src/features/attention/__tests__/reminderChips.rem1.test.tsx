@@ -33,6 +33,7 @@ vi.mock('../../logs/components/originalVoice/OriginalVoiceButton', () => ({
 }));
 
 import AttentionPage from '../pages/AttentionPage';
+import { openWaitingList } from './openWaitingList';
 import { clearSeenSignalsForTests } from '../seenSignals';
 import { clearRescheduledForTests } from '../scheduledWork';
 
@@ -63,7 +64,8 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe('लक्ष द्या - the reminder chips (D-79)', () => {
     it('shows the four chips with their counts and filters the late reminders by source', async () => {
         render(<AttentionPage onGo={vi.fn()} tasks={[SPOKEN, LEFT, PLAN]} crops={[]} onUpdateTask={vi.fn()} />);
-        const chips = await screen.findByTestId('attention-chips');
+        await openWaitingList('late'); // two sources (नोंदीतून, नियोजनातून), so this list has the chips
+        const chips = screen.getByTestId('attention-chips');
         expect(within(chips).getByTestId('attention-chips-all')).toHaveTextContent('सगळ्या (३)');
         expect(within(chips).getByTestId('attention-chips-planning')).toHaveTextContent('नियोजनातून (१)');
         expect(within(chips).getByTestId('attention-chips-schedule')).toHaveTextContent('शेड्यूलमधून (०)');
@@ -85,7 +87,7 @@ describe('लक्ष द्या - the reminder chips (D-79)', () => {
 
     it('each card says who made it and when, where it came from, "ऐका" only when allowed, and the owner\'s setting line', async () => {
         render(<AttentionPage onGo={vi.fn()} tasks={[SPOKEN, LEFT, PLAN]} crops={[]} onUpdateTask={vi.fn()} />);
-        await screen.findByTestId('attention-chips');
+        await openWaitingList('late');
         expect(screen.getByTestId('attention-byline-r-spoken').textContent).toMatch(/^राजू · /);
         expect(screen.getByTestId('attention-byline-r-plan').textContent).toMatch(/^सीमा · /);
         expect(screen.getByTestId('attention-source-r-spoken')).toHaveTextContent('बोलण्यातून');

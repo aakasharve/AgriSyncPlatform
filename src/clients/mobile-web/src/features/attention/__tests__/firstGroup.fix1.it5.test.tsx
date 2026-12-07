@@ -24,6 +24,7 @@ vi.mock('../../../core/session/FarmContext', async (importActual) => ({
 }));
 
 import AttentionPage from '../pages/AttentionPage';
+import { openWaitingList } from './openWaitingList';
 import MixAlertCard from '../components/MixAlertCard';
 import { AttentionStrip } from '../components/AttentionStrip';
 import { useAttentionModel } from '../hooks/useAttentionModel';
@@ -140,7 +141,8 @@ describe('F2 - "पाहिलं" only for a seat that may confirm records', (
         farm.current = worker;
         await putBoard([mixCard()]);
         render(<Surfaces />);
-        await waitFor(() => expect(screen.getByTestId('attention-group-first')).toBeInTheDocument());
+        await openWaitingList('first');
+        expect(screen.getByTestId('attention-group-first')).toBeInTheDocument();
         expect(screen.queryByTestId('attention-first-seen-mix')).toBeNull();
         expect(screen.getByTestId('bottom-total')).toHaveTextContent('1');
     });
@@ -153,8 +155,10 @@ describe('F4 - while the acknowledge is only queued, the card stays away', () =>
         await waitFor(() => expect(screen.getByTestId('attention-strip-total')).toHaveTextContent('१'));
         expect(screen.getByTestId('bottom-total')).toHaveTextContent('1');
 
+        await openWaitingList('first');
         await act(async () => { fireEvent.click(screen.getByTestId('attention-first-seen-mix')); });
         await waitFor(() => expect(screen.queryByTestId('attention-card-mix')).toBeNull());
+        expect(screen.queryByTestId('waiting-row-first')).toBeNull();
         expect(screen.queryByTestId('attention-strip')).toBeNull();
         expect(screen.getByTestId('bottom-total')).toHaveTextContent('0');
         expect(await rowsOf()).toHaveLength(1);
@@ -167,14 +171,16 @@ describe('F4 - while the acknowledge is only queued, the card stays away', () =>
         render(<Surfaces />);
         await waitFor(() => expect(screen.getByTestId('bottom-total')).toHaveTextContent('0'));
         await new Promise(r => setTimeout(r, 20));
-        expect(screen.queryByTestId('attention-card-mix')).toBeNull();
+        await screen.findByTestId('attention-as-of'); // the page has read the board
+        expect(screen.queryByTestId('waiting-row-first')).toBeNull();
         expect(screen.queryByTestId('attention-strip')).toBeNull();
     });
 
     it('(c) a pull lands before the push drains: the board is newer than the tap, the request is still queued, the card stays hidden', async () => {
         await putBoard([mixCard()]);
         render(<Surfaces />);
-        await waitFor(() => expect(screen.getByTestId('attention-card-mix')).toBeInTheDocument());
+        await openWaitingList('first');
+        expect(screen.getByTestId('attention-card-mix')).toBeInTheDocument();
         await act(async () => { fireEvent.click(screen.getByTestId('attention-first-seen-mix')); });
         await waitFor(() => expect(screen.queryByTestId('attention-card-mix')).toBeNull());
 
@@ -182,7 +188,7 @@ describe('F4 - while the acknowledge is only queued, the card stays away', () =>
         await putBoard([mixCard({ computedAtUtc: '2026-11-09T06:30:00.000Z' })]);
         await act(async () => { window.dispatchEvent(new CustomEvent('agrisync:sync-reconciled')); });
         await new Promise(r => setTimeout(r, 30));
-        expect(screen.queryByTestId('attention-card-mix')).toBeNull();
+        expect(screen.queryByTestId('waiting-row-first')).toBeNull();
         expect(screen.getByTestId('bottom-total')).toHaveTextContent('0');
     });
 
@@ -192,7 +198,8 @@ describe('F4 - while the acknowledge is only queued, the card stays away', () =>
         await putBoard([mixCard({ computedAtUtc: '2026-11-09T03:30:00.000Z' })]);
         render(<Surfaces />);
         await new Promise(r => setTimeout(r, 30));
-        expect(screen.queryByTestId('attention-card-mix')).toBeNull();
+        await screen.findByTestId('attention-as-of'); // the page has read the board
+        expect(screen.queryByTestId('waiting-row-first')).toBeNull();
     });
 
     it('once the request is refused for good the card comes back (the server\'s word wins); a request still retrying keeps it hidden', async () => {
@@ -203,10 +210,12 @@ describe('F4 - while the acknowledge is only queued, the card stays away', () =>
         await putBoard([mixCard()]);
         render(<Surfaces />);
         await new Promise(r => setTimeout(r, 30));
-        expect(screen.queryByTestId('attention-card-mix')).toBeNull();
+        await screen.findByTestId('attention-as-of'); // the page has read the board
+        expect(screen.queryByTestId('waiting-row-first')).toBeNull();
 
         await getDatabase().mutationQueue.update(row.id!, { status: 'REJECTED_USER_REVIEW', errorCode: 'ShramSafal.Forbidden' });
         await act(async () => { window.dispatchEvent(new CustomEvent('agrisync:sync-reconciled')); });
-        await waitFor(() => expect(screen.getByTestId('attention-card-mix')).toBeInTheDocument());
+        await openWaitingList('first');
+        expect(screen.getByTestId('attention-card-mix')).toBeInTheDocument();
     });
 });
