@@ -17,7 +17,7 @@ public sealed class InputLibrarySeedSqlTests
     private static readonly Regex Tuple = new(@"^\(", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
     [Fact]
-    public void Seed_Statements_AreIdempotent_AndCoverSource1()
+    public void Seed_Statements_AreIdempotent_AndCoverBothSources()
     {
         var statements = InputLibrarySeedSql.ForEmbeddedSeed();
 
@@ -27,13 +27,17 @@ public sealed class InputLibrarySeedSqlTests
         var refs = statements.Where(s => s.StartsWith("INSERT INTO ssf.input_library_source_refs", StringComparison.Ordinal)).ToList();
         var meta = statements.Where(s => s.StartsWith("INSERT INTO ssf.input_library_meta", StringComparison.Ordinal)).ToList();
 
-        Assert.Single(sources);
+        // Source 1, the guide (297 products), and source 2, the CIB&RC register (744 more, and a serial on 193 of the guide's).
+        var sourceStatement = Assert.Single(sources);
+        Assert.Equal(2, Tuple.Matches(sourceStatement).Count);
         Assert.Single(meta);
-        Assert.Equal(297, products.Sum(s => Tuple.Matches(s).Count));
-        Assert.Equal(297, refs.Sum(s => Tuple.Matches(s).Count));
-        Assert.Equal(3, products.Count); // batched, so no statement is a 12,000-line literal
+        Assert.Equal(1041, products.Sum(s => Tuple.Matches(s).Count));
+        Assert.Equal(1272, refs.Sum(s => Tuple.Matches(s).Count)); // 297 guide lines + 197 serials on them + 778 on the new
+        Assert.Equal(11, products.Count); // batched, so no statement is a 40,000-line literal
         Assert.DoesNotContain(statements, s => s.Contains("'draft'", StringComparison.Ordinal));
         Assert.Contains("'agro-dosage-guide-en'", sources[0], StringComparison.Ordinal);
+        Assert.Contains("'cibrc-registered-2026-03-31'", sources[0], StringComparison.Ordinal);
+        Assert.Contains("'register'", sources[0], StringComparison.Ordinal);
         Assert.Contains("'inputs-2'", meta[0], StringComparison.Ordinal);
         // The statements for the five tables are the only ones: no policy, no grant, nothing for another table.
         Assert.All(statements, s => Assert.StartsWith("INSERT INTO ssf.input_library_", s, StringComparison.Ordinal));

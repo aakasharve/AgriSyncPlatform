@@ -31,6 +31,10 @@ interface Product {
     company?: string | null;
     companyMr?: string | null;
     npkGrade: string | null;
+    modes: string[];
+    methods: string[];
+    stages: string[];
+    targets: string[];
     tags: string[];
     aliases: string[];
     sourceRefs: Array<{ source: string; ref: string; entry?: string }>;
@@ -62,7 +66,7 @@ describe('reference/inputs/catalog.json', () => {
     it('Catalog_SourceRef_PointsAtAListedSource', () => {
         const listed = new Set((catalog.sources ?? []).map(s => s.id));
         expect(listed.size).toBeGreaterThan(0);
-        for (const s of catalog.sources) expect(['guide', 'company-list', 'university', 'label']).toContain(s.kind);
+        for (const s of catalog.sources) expect(['guide', 'company-list', 'university', 'label', 'register']).toContain(s.kind);
         for (const p of catalog.products) {
             for (const r of p.sourceRefs ?? []) {
                 expect(listed.has(r.source), p.id).toBe(true);
@@ -89,8 +93,9 @@ describe('reference/inputs/catalog.json', () => {
     // on his record (review B002). Each still carries its brand, so it can be found by name.
     const NO_INGREDIENT_IN_GUIDE = ['p-brand-dhaman-bio-303', 'p-brand-orondis-ultra', 'p-brand-diamore-combine', 'p-brand-mc-extra', 'p-brand-ralligold'];
 
-    it('catalog has 297 products, unique ids, every product has >=1 activeIngredient (except the guide\'s brand-only five)', () => {
-        expect(catalog.products).toHaveLength(297);
+    it('catalog has 1,041 products (297 from the guide, 744 from the register), unique ids, every product has >=1 activeIngredient (except the guide\'s brand-only five)', () => {
+        expect(catalog.products).toHaveLength(1041);
+        expect(catalog.products.filter(p => p.sourceRefs.some(r => r.source === 'agro-dosage-guide-en'))).toHaveLength(297);
         const ids = catalog.products.map(p => p.id);
         expect(new Set(ids).size).toBe(ids.length);
         for (const p of catalog.products) {
@@ -102,6 +107,29 @@ describe('reference/inputs/catalog.json', () => {
             expect(p.activeIngredients.length, p.id).toBeGreaterThanOrEqual(1);
             for (const a of p.activeIngredients) expect((a.en ?? '').trim().length, p.id).toBeGreaterThan(0);
         }
+    });
+
+    it('the register (source 2): every reference names its serial; its own products carry facts only', () => {
+        // Founder 7 Dec 2026 ("All 808 now"): the CIB&RC list of registered formulations (31.03.2026) joins as source 2. Facts only:
+        // ingredients, %, form and kind; no brand, use or dose is taken from it, so its own products carry none.
+        expect(catalog.sources.map(s => s.id)).toEqual(['agro-dosage-guide-en', 'cibrc-registered-2026-03-31']);
+        expect(catalog.sources[1].kind).toBe('register');
+        expect(catalog.sources[1].checkedBy).toBeNull();
+        for (const p of catalog.products) {
+            for (const r of p.sourceRefs.filter(x => x.source === 'cibrc-registered-2026-03-31')) expect(r.ref, p.id).toMatch(/^serial [1-9][0-9]*$/);
+            if (p.sourceRefs[0].source !== 'cibrc-registered-2026-03-31') continue;
+            expect(p.sourceRefs.every(r => r.source === 'cibrc-registered-2026-03-31'), p.id).toBe(true);
+            expect([p.brands, p.modes, p.methods, p.stages, p.targets, p.benefits], p.id).toEqual([[], [], [], [], [], []]);
+            expect(['insecticide', 'fungicide', 'herbicide', 'pgr'], p.id).toContain(p.category);
+        }
+        expect(catalog.products.filter(p => p.sourceRefs.some(r => r.source === 'cibrc-registered-2026-03-31'))).toHaveLength(937);
+    });
+
+    it('the banned Paraquat stays (an old record still reads it) but carries no register reference', () => {
+        // Paraquat dichloride: banned by S.O. 5234(E) of 22.09.2026. A farmer who sprayed it is still recorded truthfully.
+        const paraquat = catalog.products.filter(p => p.activeIngredients.some(a => /paraquat/i.test(a.en ?? '')));
+        expect(paraquat.map(p => p.id)).toEqual(['p-paraquat-dichloride-24-sl']);
+        expect(paraquat[0].sourceRefs.map(r => r.source)).toEqual(['agro-dosage-guide-en']);
     });
 
     it('a strength that is a bare number is only one the guide itself prints without a unit', () => {

@@ -410,6 +410,11 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    and grants SELECT, INSERT, UPDATE on that table alone to the app role (revoking DELETE and TRUNCATE there): no ledger asserted here is touched. Down()
         //    refuses while any boundary row exists (this proof makes none) and otherwise drops the table and its trigger function.
         "20261207094705_AddPlotBoundaries",
+        // ── Reviewed 2026-12-07 by its author (spec: dfes-input-truth-and-mix-check-2026-11-06, lane LIB-REGISTER); Up() and Down() read in full:
+        //    Up() drops and re-adds ONE check constraint, ck_input_library_sources_kind on ssf.input_library_sources, with the value 'register'
+        //    added. It grants and revokes nothing and touches no ledger asserted here. Down() changes nothing (the constraint goes with its table
+        //    when AddInputLibrary is reverted). Safe to revert and re-apply mid-proof.
+        "20261207160000_AllowRegisterLibrarySource",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

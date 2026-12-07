@@ -66,7 +66,9 @@ public sealed class InputLibraryShapeTests
             ["line 3149"] = "p-npk-19-19-19",
             ["line 3227"] = "p-calcium-nitrate",
         };
+        // Keyed by the guide's line: the register (source 2) prints a few serials twice, and its refs are not this pin's subject.
         var byRef = Catalog.GetProperty("products").EnumerateArray()
+            .Where(p => p.GetProperty("sourceRefs")[0].GetProperty("source").GetString() == "agro-dosage-guide-en")
             .ToDictionary(p => p.GetProperty("sourceRefs")[0].GetProperty("ref").GetString()!, p => p.GetProperty("id").GetString()!);
         foreach (var (line, id) in pinned)
         {
@@ -78,11 +80,19 @@ public sealed class InputLibraryShapeTests
     public void Catalog_Loaded_ExposesVersionSourcesAndSourceRefs()
     {
         Assert.Equal("inputs-2", InputCatalog.Version);
-        var guide = Assert.Single(InputCatalog.Sources);
+        Assert.Equal(2, InputCatalog.Sources.Count);
+        var guide = InputCatalog.Sources[0];
         Assert.Equal("agro-dosage-guide-en", guide.Id);
         Assert.Equal("guide", guide.Kind);
+        var register = InputCatalog.Sources[1];
+        Assert.Equal("cibrc-registered-2026-03-31", register.Id);
+        Assert.Equal("register", register.Kind);
+        Assert.Null(register.CheckedBy);
         var p = InputCatalog.Get("p-abamectin-1-9-ec")!;
         Assert.Equal("agro-dosage-guide-en", p.SourceRefs[0].Source);
         Assert.Equal("line 38", p.SourceRefs[0].Ref);
+        // The register prints the same strength and form: its serial is the product's second ref.
+        Assert.Equal("cibrc-registered-2026-03-31", p.SourceRefs[1].Source);
+        Assert.Matches("^serial [1-9][0-9]*$", p.SourceRefs[1].Ref);
     }
 }

@@ -1528,6 +1528,11 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         // UPDATE for the app role. It never touches ssf.audit_events, its policies or its grants. Down() refuses while any boundary row exists (this proof
         // makes none) and otherwise drops the table and its trigger function. Safe mid-proof.
         "20261207094705_AddPlotBoundaries",
+        // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane LIB-REGISTER) - Up() and Down() read in full (by their author): Up() drops and
+        // re-adds ONE check constraint, ck_input_library_sources_kind on ssf.input_library_sources, with the value 'register' added. It never
+        // touches ssf.audit_events, its policies or its grants. Down() changes nothing (the constraint goes with its table when AddInputLibrary is
+        // reverted). Safe mid-proof.
+        "20261207160000_AllowRegisterLibrarySource",
     ];
 
     /// <summary>

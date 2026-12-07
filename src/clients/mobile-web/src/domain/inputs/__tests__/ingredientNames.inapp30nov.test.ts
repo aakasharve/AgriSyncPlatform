@@ -7,7 +7,7 @@
  * the SAME ingredient rule as before (several holders = ambiguous: he is asked which, nothing is picked for him).
  */
 import { describe, expect, it } from 'vitest';
-import { ingredientNamesOf, matchProduct } from '../inputCatalog';
+import { getProduct, ingredientNamesOf, matchProduct } from '../inputCatalog';
 
 const SULPHUR_PRODUCTS = ['p-sulphur-55-16-sc', 'p-sulphur-80-wdg', 'p-sulphur-80-wp'];
 const SULPHUR_MIXTURE = 'p-tebuconazole-10-sulphur-65-wg';
@@ -31,10 +31,11 @@ describe('the names an ingredient is known by', () => {
 describe('matchProduct - the sulphur names', () => {
     const printed = matchProduct('Sulphur');
 
-    it('"Sulphur" itself is unchanged: ambiguous, the three sulphur products and the one mixture that holds sulphur', () => {
+    it('"Sulphur" itself is unchanged: ambiguous; the three sulphur products and the one mixture from the guide first, then those from the register', () => {
         expect(printed.state).toBe('ambiguous');
         expect(printed.productId).toBeNull();
-        expect(printed.candidateIds).toEqual([...SULPHUR_PRODUCTS, SULPHUR_MIXTURE]);
+        expect(printed.candidateIds.slice(0, 4)).toEqual([...SULPHUR_PRODUCTS, SULPHUR_MIXTURE]);
+        for (const id of printed.candidateIds) expect(getProduct(id)?.activeIngredients.some(a => a.en === 'Sulphur'), id).toBe(true);
     });
 
     it.each(['Sulfur', 'sulfur', 'सल्फर', 'गंधक', 'सल्फर (गंधक)'])('"%s" answers exactly as "Sulphur" does, with the 3 sulphur products among its candidates', (name) => {

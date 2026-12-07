@@ -67,7 +67,8 @@ export interface CatalogBenefit {
 export interface CatalogSource {
     id: string;
     title: string;
-    kind: 'guide' | 'company-list' | 'university' | 'label';
+    /** 'register': a government list of registered products (the CIB&RC list, source 2). */
+    kind: 'guide' | 'company-list' | 'university' | 'label' | 'register';
     receivedOn: string;
     checkedBy: string | null;
 }

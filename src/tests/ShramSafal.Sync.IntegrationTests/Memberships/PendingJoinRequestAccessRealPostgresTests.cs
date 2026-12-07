@@ -754,6 +754,10 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // creates ONE new table, ssf.plot_boundaries, whose p_user_select_* policy is written ALREADY narrowed (m.status = 3). It alters no existing policy,
         // seat or join request. Down() refuses while any boundary row exists (this proof makes none) and otherwise drops the table with its policies.
         "20261207094705_AddPlotBoundaries",
+        // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane LIB-REGISTER) - Up() and Down() read in full (by their author): Up() drops and
+        // re-adds ONE check constraint, ck_input_library_sources_kind on ssf.input_library_sources, with the value 'register' added. It creates
+        // and alters no policy, seat or join request. Down() changes nothing (the constraint goes with its table when AddInputLibrary is reverted).
+        "20261207160000_AllowRegisterLibrarySource",
     ];
 
     /// <summary>

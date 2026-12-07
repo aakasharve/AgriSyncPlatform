@@ -14,7 +14,8 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
     /// <c>input_library_meta</c>). None has a farm column: every farm reads the same library.
     ///
     /// <para><b>The seed (source 1).</b> The founder's dosage guide reaches the database from the <c>catalog.json</c> the build
-    /// embeds, read by C# code (<see cref="InputLibrarySeedSql"/>) when this migration runs: 1 source, 297 published products,
+    /// embeds, read by C# code (<see cref="InputLibrarySeedSql"/>) when this migration runs: its sources (since 7 Dec 2026 the guide
+    /// and the CIB&amp;RC register: 1,041 published products),
     /// their source refs and the library's meta row (published version 1). No data is written into this file. Every seed
     /// statement ends in <c>ON CONFLICT DO NOTHING</c>, so it adds nothing over rows that are already there. A fresh database
     /// seeds whatever <c>catalog.json</c> holds when it is migrated; a database already migrated keeps what it was given and
@@ -170,7 +171,9 @@ END $$;
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_input_library_sources", x => x.id);
-                    table.CheckConstraint("ck_input_library_sources_kind", "kind IN ('guide','company-list','university','label')");
+                    // 'register' joined on 7 Dec 2026 (20261207160000_AllowRegisterLibrarySource): the seed below now carries the
+                    // CIB&RC register as source 2, so a database migrated from empty needs it here, before the seed runs.
+                    table.CheckConstraint("ck_input_library_sources_kind", "kind IN ('guide','company-list','university','label','register')");
                     table.CheckConstraint("ck_input_library_sources_status", "status IN ('draft','published')");
                 });
 

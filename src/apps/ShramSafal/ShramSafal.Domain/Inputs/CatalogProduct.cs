@@ -38,7 +38,8 @@ public sealed record CatalogProduct(
 public sealed record CatalogDifferingUse(string Field, int SourcePosition, string LabelMr, string LabelEn, IReadOnlyList<string> Value);
 
 /// <summary>A source the library lists (<c>agro-dosage-guide-en</c> is source 1). <see cref="Kind"/> is
-/// <c>guide</c>, <c>company-list</c>, <c>university</c> or <c>label</c>; <see cref="CheckedBy"/> is null until
+/// <c>guide</c>, <c>company-list</c>, <c>university</c>, <c>label</c> or <c>register</c> (a government list of registered
+/// products, such as the CIB&amp;RC list); <see cref="CheckedBy"/> is null until
 /// someone has checked the source.</summary>
 public sealed record CatalogSource(string Id, string Title, string Kind, string ReceivedOn, string? CheckedBy);
 

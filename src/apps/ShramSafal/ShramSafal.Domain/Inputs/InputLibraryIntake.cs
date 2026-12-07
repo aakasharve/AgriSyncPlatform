@@ -577,9 +577,9 @@ public static class InputLibraryIntake
         }
 
         var kind = StringOf(o["kind"]) ?? string.Empty;
-        if (kind is not ("guide" or "company-list" or "university" or "label"))
+        if (kind is not ("guide" or "company-list" or "university" or "label" or "register"))
         {
-            throw new InputLibraryIntakeException("The source kind must be guide, company-list, university or label.");
+            throw new InputLibraryIntakeException("The source kind must be guide, company-list, university, label or register.");
         }
 
         if (!DateOnly.TryParseExact(StringOf(o["receivedOn"]), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var receivedOn))

@@ -5621,7 +5621,7 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
 
                     b.ToTable("input_library_sources", "ssf", t =>
                         {
-                            t.HasCheckConstraint("ck_input_library_sources_kind", "kind IN ('guide','company-list','university','label')");
+                            t.HasCheckConstraint("ck_input_library_sources_kind", "kind IN ('guide','company-list','university','label','register')");
 
                             t.HasCheckConstraint("ck_input_library_sources_status", "status IN ('draft','published')");
                         });

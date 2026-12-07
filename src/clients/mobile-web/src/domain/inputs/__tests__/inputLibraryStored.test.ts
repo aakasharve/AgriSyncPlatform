@@ -64,8 +64,8 @@ describe('the stored copy through the loader seam (lane IT1c Task 4)', () => {
         // ... and both equal what the shared case files say.
         expect(matchAnswers()).toEqual(MATCH_CASES.map(c => c.expect));
         expect(verdictAnswers()).toEqual(VERDICT_CASES.map(c => ({ state: c.expect, ruleId: c.ruleId, pairProductIds: c.pairProductIds })));
-        expect(CATALOG_PRODUCTS).toHaveLength(297);
-        expect(CATALOG_SOURCES.map(s => s.id)).toEqual(['agro-dosage-guide-en']);
+        expect(CATALOG_PRODUCTS).toHaveLength(1041);
+        expect(CATALOG_SOURCES.map(s => s.id)).toEqual(['agro-dosage-guide-en', 'cibrc-registered-2026-03-31']);
     });
 
     it('a stored copy that differs really is what is read', () => {

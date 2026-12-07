@@ -48,9 +48,14 @@ describe('published information shows without any tick (founder, 7 Dec 2026)', (
     it("the library's modes show only once its source is checked by a person", () => {
         const checked = howItWorksOf(CONFIDOR, 'mr', { factsOf: () => [], sourcesChecked: () => true });
         expect(checked?.modes).toEqual([{ name: 'आंतरप्रवाही', say: 'फवारल्यावर झाडात भिनतं आणि आतून काम करतं.' }]);
-        const sources: CatalogSource[] = [{ id: 'agro-dosage-guide-en', title: 't', kind: 'guide', receivedOn: 'x', checkedBy: null }];
+        const sources: CatalogSource[] = [
+            { id: 'agro-dosage-guide-en', title: 't', kind: 'guide', receivedOn: 'x', checkedBy: null },
+            { id: 'cibrc-registered-2026-03-31', title: 'r', kind: 'register', receivedOn: 'x', checkedBy: null },
+        ];
         expect(librarySourcesChecked(CONFIDOR, sources)).toBe(false);
-        expect(librarySourcesChecked(CONFIDOR, [{ ...sources[0], checkedBy: 'agronomist-1' }])).toBe(true);
+        // Confidor's strength and form are also in the register (source 2): every source it came from must be checked.
+        expect(librarySourcesChecked(CONFIDOR, [{ ...sources[0], checkedBy: 'agronomist-1' }, sources[1]])).toBe(false);
+        expect(librarySourcesChecked(CONFIDOR, sources.map(s => ({ ...s, checkedBy: 'agronomist-1' })))).toBe(true);
         expect(librarySourcesChecked(product({ sourceRefs: [] }), [{ ...sources[0], checkedBy: 'agronomist-1' }])).toBe(false);
     });
 

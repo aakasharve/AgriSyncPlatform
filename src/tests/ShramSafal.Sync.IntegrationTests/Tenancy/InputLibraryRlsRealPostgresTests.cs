@@ -1,13 +1,13 @@
 // spec: dfes-input-truth-and-mix-check-2026-11-06 - lane IT1c (D-107 B, D-108 3).
 //
-// Migration 20261107080000_AddInputLibrary creates the five ssf.input_library_* tables, seeds source 1 (297 products) from the
-// embedded catalog.json, and puts them under ENABLE + FORCE RLS in the cost_categories shape: a global read policy
+// Migration 20261107080000_AddInputLibrary creates the five ssf.input_library_* tables, seeds sources 1 and 2 (the guide's 297
+// products and the CIB&RC register's 744, 1,041 in all) from the embedded catalog.json, and puts them under ENABLE + FORCE RLS in the cost_categories shape: a global read policy
 // (SELECT USING true) and a deny-write policy for agrisync_app (FOR ALL TO agrisync_app USING false WITH CHECK false).
 // Proven here as agrisync_app, E3 first (neither superuser nor BYPASSRLS):
 //   1. reads work with no farm scope, under a farm's scope and under a user's scope, and see every row;
 //   2. insert is refused (42501) and update / delete touch nothing, on all five tables, under every scope;
 //   3. every table is ENABLEd + FORCEd and carries both policies;
-//   4. source 1 is seeded: 1 source, 297 published products, a ref each, the meta row at version 1, and the rows give back
+//   4. sources 1 and 2 are seeded: 2 sources, 1,041 published products, 1,272 refs (one or more each), the meta row at version 1, and the rows give back
 //      catalog.json field for field when read as agrisync_app;
 //   5. the intake, written through the ADMIN connection (a superuser here), reaches a farm only once published: a draft is
 //      invisible to agrisync_app's published read, publish is refused while a conflict is open, and the settled difference
@@ -105,14 +105,14 @@ public sealed class InputLibraryRlsRealPostgresTests(ITestOutputHelper output) :
     }
 
     [Fact]
-    public async Task Source_one_is_seeded_with_297_published_products_and_reads_back_as_catalog_json_as_agrisync_app()
+    public async Task Sources_one_and_two_are_seeded_with_1041_published_products_and_read_back_as_catalog_json_as_agrisync_app()
     {
         await AssertAppRoleIsNotVacuousAsync();
 
-        (await CountAsAppAsync(null, null, "input_library_sources")).Should().Be(1);
-        (await CountAsAppAsync(null, null, "input_library_products")).Should().Be(297);
-        (await CountAsAppAsync(null, null, "input_library_products", "status = 'published'")).Should().Be(297, "the seeded source 1 has 297 published products");
-        (await CountAsAppAsync(null, null, "input_library_source_refs")).Should().Be(297);
+        (await CountAsAppAsync(null, null, "input_library_sources")).Should().Be(2);
+        (await CountAsAppAsync(null, null, "input_library_products")).Should().Be(1041);
+        (await CountAsAppAsync(null, null, "input_library_products", "status = 'published'")).Should().Be(1041, "the seeded guide and register have 1,041 published products");
+        (await CountAsAppAsync(null, null, "input_library_source_refs")).Should().Be(1272, "297 guide lines, 197 register serials on them, 778 on the register's own");
         (await CountAsAppAsync(null, null, "input_library_conflicts")).Should().Be(0);
         (await CountAsAppAsync(null, null, "input_library_meta", "published_version = 1 AND shape_version = 'inputs-2'")).Should().Be(1);
 
@@ -173,12 +173,12 @@ public sealed class InputLibraryRlsRealPostgresTests(ITestOutputHelper output) :
         var copy = (await InputLibraryRows.LoadPublishedAsync(app, default))!.BuildPublished();
         copy.Version.Should().Be("inputs-2.2");
         var served = JsonNode.Parse(copy.Json)!.AsObject();
-        served["sources"]!.AsArray().Should().HaveCount(2);
-        served["products"]!.AsArray().Should().HaveCount(298);
+        served["sources"]!.AsArray().Should().HaveCount(3);
+        served["products"]!.AsArray().Should().HaveCount(1042);
         var abamectin = served["products"]!.AsArray().Select(p => p!.AsObject()).Single(p => p["id"]!.GetValue<string>() == "p-abamectin-1-9-ec");
         abamectin["differingUses"]!.AsArray().Should().HaveCount(2);
-        abamectin["differingUses"]![1]!["labelMr"]!.GetValue<string>().Should().Be("स्रोत 2");
-        abamectin["sourceRefs"]!.AsArray().Should().HaveCount(2);
+        abamectin["differingUses"]![1]!["labelMr"]!.GetValue<string>().Should().Be("स्रोत 3", "the list joined after the guide and the register");
+        abamectin["sourceRefs"]!.AsArray().Should().HaveCount(3, "the guide's line, the register's serial, the list's page");
 
         // The same conflict cannot be re-ruled once published, and the app role still cannot touch the rows.
         (await ExecAsAppAsync(null, null, $"UPDATE ssf.input_library_conflicts SET status = 'error' WHERE id = '{conflictId}'")).Should().Be(0);
@@ -195,8 +195,8 @@ public sealed class InputLibraryRlsRealPostgresTests(ITestOutputHelper output) :
         var copy = (await InputLibraryRows.LoadPublishedAsync(app, default))!.BuildPublished();
         copy.Version.Should().Be(version);
         var served = JsonNode.Parse(copy.Json)!.AsObject();
-        served["sources"]!.AsArray().Should().HaveCount(1, "a draft source is never served");
-        served["products"]!.AsArray().Should().HaveCount(297, "a draft product is never served");
+        served["sources"]!.AsArray().Should().HaveCount(2, "a draft source is never served");
+        served["products"]!.AsArray().Should().HaveCount(1041, "a draft product is never served");
         copy.Json.Should().NotBeEmpty();
         System.Text.Encoding.UTF8.GetString(copy.Json).Should().NotContain("zzpest").And.NotContain(SecondSource);
     }

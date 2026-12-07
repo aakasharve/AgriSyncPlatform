@@ -52,7 +52,12 @@ describe('matchProduct — pinned behaviour', () => {
         const m = matchProduct('ga3');
         expect(m.state).toBe('ambiguous');
         expect(m.productId).toBeNull();
-        expect(m.candidateIds).toEqual(['p-gibberellic-acid-technical-90', 'p-gibberellic-acid-40-wsg', 'p-gibberellic-acid-0-001']);
+        // The guide's three, then the register's five (7 Dec 2026): ga3 sits on every gibberellic acid product.
+        expect(m.candidateIds).toEqual([
+            'p-gibberellic-acid-technical-90', 'p-gibberellic-acid-40-wsg', 'p-gibberellic-acid-0-001',
+            'p-gibberellic-acid-0-001-l', 'p-gibberellic-acid-0-1-gr', 'p-gibberellic-acid-0-186-sp', 'p-gibberellic-acid-0-45-sl',
+            'p-gibberellic-acid-1-8-6-benzyladenine-1-8-l',
+        ]);
     });
 
     it('npkGrade wins over the name', () => {
@@ -89,7 +94,7 @@ describe('catalogue access', () => {
     });
 
     it('the library lists its sources, and every product points at one', () => {
-        expect(CATALOG_SOURCES.map(s => s.id)).toEqual(['agro-dosage-guide-en']);
+        expect(CATALOG_SOURCES.map(s => s.id)).toEqual(['agro-dosage-guide-en', 'cibrc-registered-2026-03-31']);
         expect(getProduct('p-abamectin-1-9-ec')?.sourceRefs[0]).toMatchObject({ source: 'agro-dosage-guide-en', ref: 'line 38' });
     });
 

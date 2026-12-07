@@ -35,7 +35,9 @@ public sealed class ExperimentMigrationRealPostgresTests(ITestOutputHelper outpu
     // refuses while any farm has it on (this proof turns none on) and otherwise drops the column.
     // 20261207094705_AddPlotBoundaries (plr-d10 plot boundary): one new table ssf.plot_boundaries; nothing of the experiments. Down() refuses while any boundary
     // row exists (this proof makes none) and otherwise drops the table.
-    private static readonly string[] ReviewedLaterMigrations = ["20261207094705_AddPlotBoundaries", "20261204225411_AddDailyLogPlotEntries", "20261206005239_AddAuditEventsFarmActionIndex", "20261206010521_AddTestSampleSent", "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields", "20261206091706_AddFarmRatePurpose"];
+    // 20261207160000_AllowRegisterLibrarySource (dfes-input-truth-and-mix-check lane LIB-REGISTER): drops and re-adds ONE check constraint on
+    // ssf.input_library_sources, with 'register' added; nothing of the experiments. Down() changes nothing (the constraint goes with its table).
+    private static readonly string[] ReviewedLaterMigrations = ["20261207160000_AllowRegisterLibrarySource", "20261207094705_AddPlotBoundaries", "20261204225411_AddDailyLogPlotEntries", "20261206005239_AddAuditEventsFarmActionIndex", "20261206010521_AddTestSampleSent", "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields", "20261206091706_AddFarmRatePurpose"];
     private const string AppRole = TestRoleCredentials.AppRoleUser;
 
     private static readonly string[] AppendOnly =

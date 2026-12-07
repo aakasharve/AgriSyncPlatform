@@ -16,6 +16,11 @@ public sealed class InputLibraryIntakeTests
 {
     private const string Guide = "agro-dosage-guide-en";
     private const string Second = "company-list-2026";
+    private const string Register = "cibrc-registered-2026-03-31";
+
+    // The seed: the guide (source 1) and the CIB&RC register (source 2); 297 guide products and 744 the register added.
+    private const int SeedSources = 2;
+    private const int SeedProducts = 1041;
 
     private static InputLibraryWorkspace Library() => InputLibraryWorkspace.FromEmbeddedSeed();
 
@@ -80,7 +85,7 @@ public sealed class InputLibraryIntakeTests
         Assert.Equal("inputs-2.2", outcome.NewVersion);
         Assert.Equal("inputs-2.2", w.PublishedVersion);
         var product = ServedProduct(w, "p-abamectin-1-9-ec");
-        Assert.Equal(2, product["sourceRefs"]!.AsArray().Count);
+        Assert.Equal(3, product["sourceRefs"]!.AsArray().Count); // the guide's line, the register's serial, the new source's page
         Assert.Null(product["differingUses"]);
         Assert.Null(JsonNode.Parse(w.BuildPublished().Json)!["products"]!.AsArray().FirstOrDefault(p => p!["id"]!.GetValue<string>() == "p-abamectin-1-9-ec-copy"));
     }
@@ -133,8 +138,9 @@ public sealed class InputLibraryIntakeTests
         Assert.Equal("स्रोत 1", uses[0]["labelMr"]!.GetValue<string>());
         Assert.Equal("Source 1", uses[0]["labelEn"]!.GetValue<string>());
         Assert.Equal(["mites", "leafminer"], uses[0]["value"]!.AsArray().Select(x => x!.GetValue<string>()));
-        Assert.Equal(2, uses[1]["sourcePosition"]!.GetValue<int>());
-        Assert.Equal("स्रोत 2", uses[1]["labelMr"]!.GetValue<string>());
+        // The incoming source joined third (after the guide and the register): its side is labelled by that position.
+        Assert.Equal(3, uses[1]["sourcePosition"]!.GetValue<int>());
+        Assert.Equal("स्रोत 3", uses[1]["labelMr"]!.GetValue<string>());
         Assert.Equal(["mites", "zzpest"], uses[1]["value"]!.AsArray().Select(x => x!.GetValue<string>()));
         // A source's own name never shows on a use (2026-11-06 rule): the labels are positions.
         Assert.DoesNotContain("the title a farm must never see", product["differingUses"]!.ToJsonString(), StringComparison.Ordinal);
@@ -178,16 +184,16 @@ public sealed class InputLibraryIntakeTests
         Assert.DoesNotContain("p-abamectin-2-ec", before, StringComparison.Ordinal);
         Assert.DoesNotContain("Newbrand", before, StringComparison.Ordinal);
         Assert.DoesNotContain("flowering", ServedProduct(w, "p-acephate-75-sp")["stages"]!.ToJsonString(), StringComparison.Ordinal);
-        Assert.Single(JsonNode.Parse(w.BuildPublished().Json)!["sources"]!.AsArray());
-        Assert.Equal(297, JsonNode.Parse(w.BuildPublished().Json)!["products"]!.AsArray().Count);
-        Assert.Single(ServedProduct(w, "p-acephate-75-sp")["sourceRefs"]!.AsArray());
+        Assert.Equal(SeedSources, JsonNode.Parse(w.BuildPublished().Json)!["sources"]!.AsArray().Count);
+        Assert.Equal(SeedProducts, JsonNode.Parse(w.BuildPublished().Json)!["products"]!.AsArray().Count);
+        Assert.Equal([Guide, Register], ServedProduct(w, "p-acephate-75-sp")["sourceRefs"]!.AsArray().Select(r => r!["source"]!.GetValue<string>()));
 
         InputLibraryIntake.Decide(w, report.Conflicts[0].Id, InputLibraryConflictStatus.RealDifference, "agronomist", Now);
         Assert.True(InputLibraryIntake.Publish(w).Published);
 
         var after = JsonNode.Parse(w.BuildPublished().Json)!;
-        Assert.Equal(298, after["products"]!.AsArray().Count);
-        Assert.Equal(2, after["sources"]!.AsArray().Count);
+        Assert.Equal(SeedProducts + 1, after["products"]!.AsArray().Count);
+        Assert.Equal(SeedSources + 1, after["sources"]!.AsArray().Count);
         Assert.Contains("p-abamectin-2-ec", after.ToJsonString(), StringComparison.Ordinal);
     }
 
@@ -260,7 +266,7 @@ public sealed class InputLibraryIntakeTests
         InputLibraryIntake.Decide(w, conflict.Id, InputLibraryConflictStatus.Error, "agronomist", Now);
         Assert.True(InputLibraryIntake.Publish(w).Published);
         Assert.DoesNotContain("p-fenobucarb-50-ec-unknown-brand", Served(w), StringComparison.Ordinal);
-        Assert.Equal(297, w.Products.Count);
+        Assert.Equal(SeedProducts, w.Products.Count);
 
         var w2 = Library();
         var report2 = InputLibraryIntake.Load(w2, File_(Unknown()));
@@ -335,9 +341,9 @@ public sealed class InputLibraryIntakeTests
         var ex = Assert.Throws<InputLibraryIntakeException>(() => InputLibraryIntake.Load(w, file));
 
         Assert.Contains("more than once", ex.Message, StringComparison.Ordinal);
-        Assert.Single(w.Sources);
+        Assert.Equal(SeedSources, w.Sources.Count);
         Assert.Empty(w.Conflicts);
-        Assert.Equal(297, w.Products.Count);
+        Assert.Equal(SeedProducts, w.Products.Count);
     }
 
     [Fact]
@@ -348,7 +354,7 @@ public sealed class InputLibraryIntakeTests
             p["activeIngredients"] = new JsonArray(new JsonObject { ["en"] = "Abamectin", ["mr"] = null, ["pct"] = "9%" }));
 
         Assert.Throws<InputLibraryIntakeException>(() => InputLibraryIntake.Load(w, File_(entry)));
-        Assert.Single(w.Sources);
+        Assert.Equal(SeedSources, w.Sources.Count);
     }
 
     [Theory]
@@ -380,7 +386,7 @@ public sealed class InputLibraryIntakeTests
         }
 
         Assert.Throws<InputLibraryIntakeException>(() => InputLibraryIntake.Load(w, file));
-        Assert.Single(w.Sources);
+        Assert.Equal(SeedSources, w.Sources.Count);
         Assert.Empty(w.Conflicts);
     }
 
@@ -448,10 +454,10 @@ public sealed class InputLibraryIntakeTests
 
         Assert.Null(w.DraftSource);
         Assert.Equal(before, Served(w));
-        Assert.Single(w.Sources);
-        Assert.Equal(297, w.Products.Count);
+        Assert.Equal(SeedSources, w.Sources.Count);
+        Assert.Equal(SeedProducts, w.Products.Count);
         Assert.Empty(w.Conflicts);
-        Assert.All(w.SourceRefs, r => Assert.Equal(Guide, r.SourceId));
+        Assert.DoesNotContain(w.SourceRefs, r => r.SourceId == Second);
         Assert.NotEmpty(w.Removed);
     }
 
@@ -465,8 +471,8 @@ public sealed class InputLibraryIntakeTests
         var w = Library();
         var served = JsonNode.Parse(w.BuildPublished().Json)!.AsObject();
 
-        Assert.Single(w.Sources);
-        Assert.Equal(297, w.Products.Count);
+        Assert.Equal(SeedSources, w.Sources.Count);
+        Assert.Equal(SeedProducts, w.Products.Count);
         Assert.All(w.Products, p => Assert.Equal(InputLibraryStatus.Published, p.Status));
         Assert.Equal("inputs-2.1", served["version"]!.GetValue<string>());
         Assert.Equal("inputs-2", w.Meta.ShapeVersion);
@@ -502,7 +508,7 @@ public sealed class InputLibraryIntakeTests
 
         Assert.Equal("inputs-2.1", served.Version);
         Assert.Equal("inputs-2.1", data!.Version);
-        Assert.Equal(297, data.Products.Count);
+        Assert.Equal(SeedProducts, data.Products.Count);
     }
 
     // -------------------------------------------------------------- every differing field opens a conflict (fix pass 1, B001)
@@ -756,7 +762,7 @@ public sealed class InputLibraryIntakeTests
         });
 
         Assert.Throws<InputLibraryIntakeException>(() => InputLibraryIntake.Load(w, File_(entry)));
-        Assert.Single(w.Sources);
+        Assert.Equal(SeedSources, w.Sources.Count);
         Assert.Empty(w.Conflicts);
     }
 
@@ -800,9 +806,9 @@ public sealed class InputLibraryIntakeTests
         var ex = Assert.Throws<InputLibraryIntakeException>(() => InputLibraryIntake.Load(w, File_(entry)));
 
         Assert.Contains("p-abamectin-1-9-ec-copy", ex.Message, StringComparison.Ordinal);
-        Assert.Single(w.Sources);
+        Assert.Equal(SeedSources, w.Sources.Count);
         Assert.Empty(w.Conflicts);
-        Assert.Equal(297, w.Products.Count);
+        Assert.Equal(SeedProducts, w.Products.Count);
     }
 
     private static JsonObject Benefit(JsonNode? url = null, JsonNode? checkedBy = null) => new()
@@ -880,7 +886,7 @@ public sealed class InputLibraryIntakeTests
         var ex = Assert.Throws<InputLibraryIntakeException>(() => InputLibraryIntake.Load(w, File_(entry)));
 
         Assert.Contains($"'{key}'", ex.Message, StringComparison.Ordinal);
-        Assert.Single(w.Sources);
+        Assert.Equal(SeedSources, w.Sources.Count);
     }
 
     [Fact]

@@ -74,7 +74,15 @@ public sealed class InputCatalogMatchTests
 
         Assert.Equal(MatchState.Ambiguous, match.State);
         Assert.Null(match.ProductId);
-        Assert.Equal(["p-gibberellic-acid-technical-90", "p-gibberellic-acid-40-wsg", "p-gibberellic-acid-0-001"], match.CandidateIds);
+        // The guide's three, then the register's five (7 Dec 2026): ga3 sits on every gibberellic acid product. Same list as
+        // the phone's inputCatalog.test.ts.
+        Assert.Equal(
+            [
+                "p-gibberellic-acid-technical-90", "p-gibberellic-acid-40-wsg", "p-gibberellic-acid-0-001",
+                "p-gibberellic-acid-0-001-l", "p-gibberellic-acid-0-1-gr", "p-gibberellic-acid-0-186-sp", "p-gibberellic-acid-0-45-sl",
+                "p-gibberellic-acid-1-8-6-benzyladenine-1-8-l",
+            ],
+            match.CandidateIds);
     }
 
     [Fact]
@@ -108,7 +116,7 @@ public sealed class InputCatalogMatchTests
     public void Version_And_Get_ReadTheEmbeddedCatalogue()
     {
         Assert.Equal("inputs-2", InputCatalog.Version);
-        Assert.Equal(297, InputCatalog.Products.Count);
+        Assert.Equal(1041, InputCatalog.Products.Count);
 
         var p = InputCatalog.Get("p-hexaconazole-5-sc");
         Assert.NotNull(p);

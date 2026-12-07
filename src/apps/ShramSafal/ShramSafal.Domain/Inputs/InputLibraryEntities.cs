@@ -58,7 +58,7 @@ public static class InputLibraryConflictField
 /// <summary>One source the library lists (<c>ssf.input_library_sources</c>). Reference data: no farm column.</summary>
 public sealed class InputLibrarySource
 {
-    private static readonly string[] Kinds = ["guide", "company-list", "university", "label"];
+    private static readonly string[] Kinds = ["guide", "company-list", "university", "label", "register"];
 
     private InputLibrarySource()
     {

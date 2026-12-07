@@ -81,7 +81,7 @@ public sealed class InputLibraryServingTests
         Assert.False(first.NotModified);
         Assert.Equal("inputs-2.1", first.Version);
         var served = JsonNode.Parse(first.Json!)!;
-        Assert.Equal(297, served["products"]!.AsArray().Count);
+        Assert.Equal(1041, served["products"]!.AsArray().Count); // the guide's 297 and the register's 744
         Assert.True(again.NotModified);
     }
 
@@ -250,7 +250,8 @@ public sealed class InputLibraryServingTests
         var product = published.Get("p-abamectin-1-9-ec")!;
         var uses = ((System.Collections.IEnumerable)product.GetType().GetProperty("DifferingUses")!.GetValue(product)!).Cast<object>().ToList();
         Assert.Equal(2, uses.Count);
-        Assert.Equal("स्रोत 2", (string)uses[1].GetType().GetProperty("LabelMr")!.GetValue(uses[1])!);
+        // The incoming list joined third, after the guide and the register.
+        Assert.Equal("स्रोत 3", (string)uses[1].GetType().GetProperty("LabelMr")!.GetValue(uses[1])!);
         // The embedded matcher in this process still has no differing uses: the field is optional in the seed.
         Assert.Null(InputCatalog.Get("p-abamectin-1-9-ec")!.DifferingUses);
     }
@@ -261,7 +262,7 @@ public sealed class InputLibraryServingTests
         using var isolated = new IsolatedDomain();
 
         Assert.Equal("inputs-2", isolated.Version);
-        Assert.Equal(297, isolated.ProductCount);
+        Assert.Equal(1041, isolated.ProductCount);
     }
 
     [Theory]
@@ -314,7 +315,7 @@ public sealed class InputLibraryServingTests
         Assert.NotEmpty(reason);
         // Not vacuous: the matcher is intact and still answers from the embedded seed.
         Assert.Equal("inputs-2", isolated.Version);
-        Assert.Equal(297, isolated.ProductCount);
+        Assert.Equal(1041, isolated.ProductCount);
         Assert.Equal("Found", isolated.Match("Abacin", null).State);
     }
 
