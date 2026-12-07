@@ -13,8 +13,9 @@
  *   scene -> `end()`                       it was taken down
  *
  * The hook (`features/voice/useHeldStatus.ts`) keeps the app on the brain screen from `answerArrived` until `full` (or `end`, or a
- * hard stop of its own). Where the scene is not animating - motion switched off, the canvas failed, another screen - `isShown()` is
- * false and nothing is held: the answer is never delayed for a picture nobody can see.
+ * hard stop of its own). Where the scene is not animating - the canvas failed, another screen - `isShown()` is false and nothing is
+ * held: the answer is never delayed for a picture nobody can see. (The brain scene animates even where the device asks for less motion,
+ * founder 7 Dec 2026.)
  */
 let shownAt: number | null = null;
 let flowEnd = 0;

@@ -16,6 +16,7 @@
  * remain unless and until the auto bucketing part is being done"). Founder 7 Dec 2026: the brain's flow also plays to its end, so an
  * answer that comes sooner waits for it (`features/voice/useHeldStatus`). Then the router replaces it (the result screen lights the
  * parts he told, `RingReveal`), or the existing failure / offline paths take over at once. It never lights a part by itself.
+ * Founder 7 Dec 2026: this screen moves even where the device asks for less motion (his PC has Windows animations off).
  *
  * Register S8 (4 Dec 2026), to the approved drawing (result-v12-final, screen 4): its panel edge to edge, its sizes, the pale brain, and
  * after the pop a small "जतन झालं ✓" in the top right (`SavedMark`). Both are shown ONLY on this input's 'kept', which the AI layer sends
@@ -63,13 +64,13 @@ export const BrandLine: React.FC<{ brand: string; rest: string; testId: string }
 
 /** The design's `.svov` / `.svcard`: a green tick and "जतन झालं ✓" over the screen. */
 const SavedPop: React.FC<{ title: string; onDone: () => void }> = ({ title, onDone }) => (
-    <div className="fixed inset-0 z-[55] grid place-items-center bg-[rgba(250,250,247,0.86)] motion-safe:[animation:rwFade_.25s_ease_both]"
+    <div className="fixed inset-0 z-[55] grid place-items-center bg-[rgba(250,250,247,0.86)] [animation:rwFade_.25s_ease_both]"
         data-testid="saved-pop" role="status" onClick={onDone} style={{ fontFamily: SANS }}>
-        <div className="flex w-[268px] max-w-[86vw] flex-col items-center gap-1.5 rounded-[26px] border-2 border-[#9FD9B5] bg-white px-4 pb-4 pt-5 text-center shadow-[0_16px_40px_rgba(15,107,58,0.22)] motion-safe:[animation:rwPop_.5s_cubic-bezier(.3,1.6,.5,1)_both]">
+        <div className="flex w-[268px] max-w-[86vw] flex-col items-center gap-1.5 rounded-[26px] border-2 border-[#9FD9B5] bg-white px-4 pb-4 pt-5 text-center shadow-[0_16px_40px_rgba(15,107,58,0.22)] [animation:rwPop_.5s_cubic-bezier(.3,1.6,.5,1)_both]">
             <span className="grid h-[76px] w-[76px] place-items-center rounded-full bg-[#1E9E5A] shadow-[0_0_0_8px_#E3F5EA]" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="42" height="42">
                     <path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round"
-                        strokeDasharray="24" className="motion-safe:[stroke-dashoffset:24] motion-safe:[animation:rwDraw_.45s_.25s_ease_forwards]" />
+                        strokeDasharray="24" className="[stroke-dashoffset:24] [animation:rwDraw_.45s_.25s_ease_forwards]" />
                 </svg>
             </span>
             <b className="mt-1.5 text-[30px] font-bold leading-[1.2] text-[#0F6B3A]" style={{ fontFamily: SERIF }} data-testid="saved-pop-title">{title}</b>
@@ -150,7 +151,7 @@ export const RingWaitScreen: React.FC = () => {
             <p className="m-0 mt-auto flex w-full items-center justify-center gap-2 pt-2 text-center text-[13.5px] font-extrabold text-[#3F5A48]" style={{ paddingBottom: `calc(14px + ${SAFE_BOTTOM})` }} role="status" data-testid="ring-wait-line">
                 <span className="inline-flex gap-[3px]" aria-hidden="true" data-testid="ring-wait-dots">
                     {[0, 1, 2].map(i => (
-                        <i key={i} className="h-1.5 w-1.5 rounded-full bg-[#1E9E5A] motion-safe:[animation:rwDot_1.2s_ease-in-out_infinite]" style={{ animationDelay: `${i * 0.15}s` }} />
+                        <i key={i} className="h-1.5 w-1.5 rounded-full bg-[#1E9E5A] [animation:rwDot_1.2s_ease-in-out_infinite]" style={{ animationDelay: `${i * 0.15}s` }} />
                     ))}
                 </span>
                 <span>{`${language === 'en' ? W.brand : DRAWN_BRAND_MR} ${W.understandingRest}`}</span>

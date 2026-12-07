@@ -15,10 +15,12 @@
  *     sentence: one soft ring pulse.
  *   - `reveal` (once the real answer is back): `told` icons light in their colour with a tick, `missed` icons are gently marked; the
  *     ring stands still. The caller decides both sets from the real records; this draws only what it is given (P5).
- * Motion runs in one animation frame loop writing styles straight to the nodes (React does not re-render 60 times a second). Reduced
- * motion: the ring, the halo and the dots stand still and the icons hold one soft tint (the page's calm still version).
+ * Motion runs in one animation frame loop writing styles straight to the nodes (React does not re-render 60 times a second).
+ * Founder 7 Dec 2026: while he records, the ring and its blue-green colours move even where the device asks for less motion (his PC
+ * has Windows animations off and saw a still screen): the movement is how he knows the app is listening. Under reduced motion only the
+ * `reveal` ring keeps its CSS motion off.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { CategoryIcon } from '../shramsathi/understandingRing/CategoryIcon';
 import { CATEGORY_META, type CategoryId, type Tone } from '../shramsathi/understandingRing/categories';
 import { GRAIN } from '../shramsathi/chalkBoard';
@@ -32,9 +34,6 @@ const R = SIZE * 0.3;
 const TAU = Math.PI * 2;
 /** One full turn of the ring every ~31 s; the dotted circle the other way at 1.5x. */
 const TURN_RAD_PER_S = 0.2;
-/** Reduced motion: every icon holds this soft tint while it is in use. */
-const STILL_TINT = 0.3;
-
 const TONE: Readonly<Record<Tone, string>> = { g: '#1E9E5A', b: '#2D7FF9', o: '#EA580C' };
 /** 10% of the tone on white, pre-mixed (old Android WebViews have no `color-mix`). */
 const TINT: Readonly<Record<Tone, string>> = { g: '#E9F5EE', b: '#EAF2FE', o: '#FDEEE6' };
@@ -66,7 +65,6 @@ const at = (k: number, th: number): string => {
 const RING_CSS = `
 @keyframes srSpin{to{transform:rotate(360deg)}}
 @keyframes srPulse{0%{transform:scale(.96);opacity:.65}100%{transform:scale(1.5);opacity:0}}
-@keyframes srPulseStill{0%{opacity:.55;transform:scale(1.2)}100%{opacity:0;transform:scale(1.2)}}
 @keyframes srG1{0%,100%{opacity:.2;transform:scale(.85)}45%{opacity:.85;transform:scale(1.12)}}
 @keyframes srG2{0%,100%{opacity:.2;transform:scale(.92)}55%{opacity:.9;transform:scale(1.16)}}
 @keyframes srIn{0%{transform:scale(.88);opacity:.35}100%{transform:none;opacity:1}}
@@ -107,25 +105,9 @@ const RING_CSS = `
 .sr-orb{position:absolute;inset:6px;border-radius:50%;overflow:hidden;background:rgb(255,246,198);box-shadow:0 4px 16px rgba(0,0,0,.07),0 0 20px rgba(16,185,129,.18);border:3px solid #CDEBD7}
 .sr-orb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
 @media (prefers-reduced-motion: reduce){
-  .sr-aura .c,.sr-glow,.sr-nb,.sr-hues-turn{animation:none!important}
-  .sr-pz{animation:srPulseStill .7s steps(1,end) forwards}
+  .sr-box[data-mode="reveal"] .sr-aura .c,.sr-box[data-mode="reveal"] .sr-glow,.sr-box[data-mode="reveal"] .sr-nb{animation:none!important}
 }
 `;
-
-/** True while the phone asks for reduced motion (follows the setting live). */
-export function useReducedMotion(): boolean {
-    const query = '(prefers-reduced-motion: reduce)';
-    const read = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
-    const [reduced, setReduced] = useState(read);
-    useEffect(() => {
-        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-        const mq = window.matchMedia(query);
-        const on = () => setReduced(mq.matches);
-        mq.addEventListener?.('change', on);
-        return () => mq.removeEventListener?.('change', on);
-    }, []);
-    return reduced;
-}
 
 export type RingMode = 'listen' | 'reveal';
 
@@ -144,14 +126,12 @@ export interface SathiRingProps {
 const EMPTY: ReadonlySet<CategoryId> = new Set();
 
 const SathiRingView: React.FC<SathiRingProps> = ({ mode, levelRef, pulse = 0, told = EMPTY, missed = EMPTY }) => {
-    const reduced = useReducedMotion();
     const ring = useRef<HTMLDivElement>(null);
     const aura = useRef<HTMLDivElement>(null);
     const hues = useRef<HTMLDivElement>(null);
     const track = useRef<SVGSVGElement>(null);
     const nodes = useRef<(HTMLDivElement | null)[]>([]);
-    const moving = mode !== 'reveal' && !reduced;
-    const still = mode !== 'reveal' && reduced ? STILL_TINT : 0;
+    const moving = mode !== 'reveal';
 
     useEffect(() => {
         if (!moving || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return undefined;
@@ -220,8 +200,8 @@ const SathiRingView: React.FC<SathiRingProps> = ({ mode, levelRef, pulse = 0, to
     return (
         <>
         <style>{RING_CSS}</style>
-        <div className="sr-box" data-testid="sathi-ring" data-mode={mode} data-lit={mode === 'reveal' ? told.size : 0} data-still={reduced ? 'yes' : 'no'} aria-hidden="true">
-            <div className="sr-ring" ref={ring} style={reduced && mode !== 'reveal' ? ({ '--wave': '#1E9E7A' } as React.CSSProperties) : undefined}>
+        <div className="sr-box" data-testid="sathi-ring" data-mode={mode} data-lit={mode === 'reveal' ? told.size : 0} aria-hidden="true">
+            <div className="sr-ring" ref={ring}>
                 <div className="sr-aura" ref={aura} data-testid="sathi-ring-halo"><i className="c" /><i className="g" /></div>
                 <svg className="sr-track" ref={track} viewBox={`0 0 ${SIZE} ${SIZE}`} data-testid="sathi-ring-dots">
                     {Array.from({ length: DOTS }, (_, k) => {
@@ -239,11 +219,11 @@ const SathiRingView: React.FC<SathiRingProps> = ({ mode, levelRef, pulse = 0, to
                         <div key={id} className="sr-node" data-testid={`sathi-ring-${id}`} data-state={state}
                             ref={el => { nodes.current[k] = el; }}
                             style={{ transform: at(k, 0), '--tone': TONE[meta.tone], '--tint': TINT[meta.tone], '--d': `${delay}ms` } as React.CSSProperties}>
-                            <span className="sr-hl" style={still ? { opacity: still * 0.8 } : undefined} />
+                            <span className="sr-hl" />
                             <div className="sr-nb">
-                                <span className="sr-tint" style={still ? { opacity: still * 0.14 } : undefined} />
+                                <span className="sr-tint" />
                                 <CategoryIcon name={meta.icon} size={25} className="sr-g" />
-                                <CategoryIcon name={meta.icon} size={25} className="sr-c" style={still ? { opacity: still * 0.85 } : undefined} />
+                                <CategoryIcon name={meta.icon} size={25} className="sr-c" />
                                 {state !== 'quiet' && (
                                     <span className="sr-badge">
                                         <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">

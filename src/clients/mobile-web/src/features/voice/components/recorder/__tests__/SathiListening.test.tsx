@@ -171,13 +171,23 @@ describe('A3 — the final recording screen', () => {
         expect(body).toContainElement(screen.getByTestId('chalk-board'));
     });
 
-    it('reduced motion: the calm still version (the icons hold one soft tint, nothing turns)', () => {
+    it('device asks for less motion: the ring still turns and its colours stay while he records (founder 7 Dec)', () => {
         const mm = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
         vi.stubGlobal('matchMedia', mm);
+        const frames: FrameRequestCallback[] = [];
+        vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+        vi.stubGlobal('cancelAnimationFrame', vi.fn());
         face();
-        expect(screen.getByTestId('sathi-ring')).toHaveAttribute('data-still', 'yes');
-        const hl = screen.getByTestId('sathi-ring-work').querySelector<HTMLElement>('.sr-hl');
-        expect(Number(hl?.style.opacity)).toBeCloseTo(0.24, 5);
+        const node = screen.getByTestId('sathi-ring-work');
+        const before = node.style.transform;
+        let now = 0;
+        for (let i = 0; i < 20; i++) { now += 50; frames.splice(0).forEach(cb => cb(now)); }
+        expect(node.style.transform).not.toBe(before);
+        expect(screen.getByTestId('sathi-ring-hues')).toBeInTheDocument();
+        // the CSS that switches motion off is held back from the recording ring
+        const css = Array.from(document.querySelectorAll('style')).map(s => s.textContent ?? '').join('\n');
+        const off = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+        expect(off).not.toContain('.sr-hues-turn');
         vi.unstubAllGlobals();
     });
 

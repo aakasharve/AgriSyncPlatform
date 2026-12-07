@@ -9,7 +9,7 @@
  * `useHeldStatus` gives the app the status it should DRAW: when an answer arrives while the brain scene is animating, it stays
  * 'processing' until the scene says it has finished and filled (`shared/utils/brainWait`). An answer is a saved record ('success',
  * 'confirming') or an 'idle' the voice hook marked with `answerArrived()` first: the check-and-save screen, and Sathi's own question.
- * A failure, a cancel or a new recording is never delayed, and nothing is held when no scene is animating (motion off, another screen,
+ * A failure, a cancel or a new recording is never delayed, and nothing is held when no scene is animating (no canvas, another screen,
  * tests).
  */
 import { useEffect, useRef, useState } from 'react';

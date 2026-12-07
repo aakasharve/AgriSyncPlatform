@@ -34,6 +34,9 @@ export function BrainWaiting({ nodes, coreWord, className }: BrainWaitingProps):
     try {
       const scene = mountCinematicRing(el, { nodes: latest.current, score: 0, total: latest.current.length }, {
         waiting: true, coreWord, sound: false, waitSignal: brainWait,
+        // Founder 7 Dec 2026: it moves even where the device asks for less motion (his PC has Windows animations off and saw a
+        // still picture). The moving dots are how he knows the app is working. The result screen's ring already does the same.
+        ignoreReducedMotion: true,
         // the app's own haptics (native on the installed app): soft as dots reach the brain, the success feel when it is full
         haptics: (kind) => { if (kind === 'lock') hapticFeedback.success(); else hapticFeedback.light(); },
       });
