@@ -148,8 +148,8 @@ describe('one approval path — no second sheet, no second write', () => {
 
     it('every door goes through the one opener', () => {
         const doors = [
-            'features/context/components/AppHeader.tsx', // the waiting drawer's approval row
-            // (7 Dec 2026, one place for warnings: the home line opens लक्ष द्या; the approvals row there is the door)
+            // 7 Dec 2026, one place for warnings: the home line opens लक्ष द्या and the drawer holds no decision rows
+            'features/attention/pages/AttentionPage.tsx', // लक्ष द्या's "मंजुरी बाकी" row
             'features/labour/components/LabourFeature.tsx', // हजेरी तपासा + the dashboard's तपासायचं
             'features/work/pages/JobCardDetailPage.tsx', // a task card's linked record
         ];

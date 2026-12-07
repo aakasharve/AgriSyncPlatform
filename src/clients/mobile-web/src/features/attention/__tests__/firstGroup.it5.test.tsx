@@ -35,6 +35,7 @@ vi.mock('../../../core/session/FarmContext', async (importActual) => ({
 }));
 
 import AttentionPage from '../pages/AttentionPage';
+import { backToSummary, openWaitingList } from './openWaitingList';
 import MixAlertCard from '../components/MixAlertCard';
 import { AttentionStrip } from '../components/AttentionStrip';
 import { useAttentionModel } from '../hooks/useAttentionModel';
@@ -95,20 +96,24 @@ describe('लक्ष द्या - "आधी हे पाहा" (IT5 Task 
     it('MixCard_InFirstGroup_AboveLate: a wrong-mix card is in its own group, drawn before the late work', async () => {
         board.cards = [mixCard(), card('test')];
         render(<AttentionPage onGo={vi.fn()} tasks={[task('r-late', 'पंप दुरुस्ती', '2026-11-05')]} crops={[]} onUpdateTask={vi.fn()} />);
-        await waitFor(() => expect(screen.getByTestId('attention-group-first')).toBeInTheDocument());
+        // one row for each kind in the red box, the wrong mix's row above the late work and the decisions
+        await screen.findByTestId('waiting-row-first');
+        await screen.findByTestId('waiting-row-decide');
+        const rows = Array.from(document.querySelectorAll('[data-testid^="waiting-row-"]')).map(e => e.getAttribute('data-testid'));
+        expect(rows).toEqual(['waiting-row-first', 'waiting-row-late', 'waiting-row-decide']);
 
+        await openWaitingList('first');
         const first = screen.getByTestId('attention-group-first');
         expect(first).toHaveTextContent('आधी हे पाहा (१)');
         expect(within(first).getByTestId('attention-card-mix')).toBeInTheDocument();
         expect(within(first).getByTestId('attention-first-badge')).toHaveTextContent('चुकीचं मिश्रण');
-        // the other card is NOT in the first group, and the group sits above the late group in the page
+        // the other card is NOT in the first list
         expect(within(first).queryByTestId('attention-card-test')).toBeNull();
-        const groups = Array.from(document.querySelectorAll('[data-testid^="attention-group-"]')).map(e => e.getAttribute('data-testid'));
-        expect(groups.indexOf('attention-group-first')).toBeGreaterThanOrEqual(0);
-        expect(groups.indexOf('attention-group-first')).toBeLessThan(groups.indexOf('attention-group-late'));
-        expect(groups.indexOf('attention-group-late')).toBeLessThan(groups.indexOf('attention-group-decide'));
-        // and it is on the page once, not also under "निर्णय घ्यायचा"
         expect(screen.getAllByTestId('attention-card-mix')).toHaveLength(1);
+        // and it is in one list only, not also under "निर्णय घ्यायचा"
+        backToSummary();
+        await openWaitingList('decide');
+        expect(screen.queryByTestId('attention-card-mix')).toBeNull();
         expect(screen.getByTestId('attention-card-test')).toBeInTheDocument();
     });
 
@@ -134,7 +139,8 @@ describe('लक्ष द्या - "आधी हे पाहा" (IT5 Task 
     it('with no reviewed rule for the card (production today, D-96) no advice is made up: the server\'s words stay and there is no "काय करायचं"', async () => {
         board.cards = [mixCard()];
         render(<AttentionPage onGo={vi.fn()} />);
-        await waitFor(() => expect(screen.getByTestId('attention-card-mix')).toBeInTheDocument());
+        await openWaitingList('first');
+        expect(screen.getByTestId('attention-card-mix')).toBeInTheDocument();
         expect(screen.queryByTestId('attention-first-what-mix')).toBeNull();
         expect(screen.getByTestId('attention-first-why-mix')).toHaveTextContent(REVIEWED_RULE.nextTime.mr); // the server's full words
         expect(screen.getByTestId('attention-first-seen-mix')).toHaveTextContent('पाहिलं'); // seeing it is still possible (P9)
@@ -147,7 +153,7 @@ describe('लक्ष द्या - "आधी हे पाहा" (IT5 Task 
         // the page, the आढावा strip and the bottom-bar count are three views of ONE list
         const BottomTotal: React.FC = () => <span data-testid="bottom-total">{useAttentionModel([], []).total}</span>;
         render(<><AttentionPage onGo={vi.fn()} /><AttentionStrip tasks={[]} crops={[]} onOpen={vi.fn()} /><BottomTotal /></>);
-        await waitFor(() => expect(screen.getByTestId('attention-first-seen-mix')).toBeInTheDocument());
+        await openWaitingList('first');
         expect(screen.getByTestId('attention-strip-total')).toHaveTextContent('२');
         expect(screen.getByTestId('bottom-total')).toHaveTextContent('2');
 
@@ -163,8 +169,10 @@ describe('लक्ष द्या - "आधी हे पाहा" (IT5 Task 
         expect(payload).toEqual({ signalId: SIGNAL }); // nothing about the record, the products or the dose (P7)
         expect(options.clientRequestId).toBe(acknowledgeRequestId(SIGNAL)); // the same tap again is the same request
         expect(validatePayload(SyncMutationName.ComplianceAcknowledge, payload)).toEqual({ ok: true });
-        // the group is gone with its last card, and the other card is untouched
+        // the list closes with its last card, its row is gone, and the other card is untouched
         expect(screen.queryByTestId('attention-group-first')).toBeNull();
+        expect(screen.queryByTestId('waiting-row-first')).toBeNull();
+        await openWaitingList('decide');
         expect(screen.getByTestId('attention-card-test')).toBeInTheDocument();
     });
 
@@ -172,7 +180,7 @@ describe('लक्ष द्या - "आधी हे पाहा" (IT5 Task 
         enqueue.mockRejectedValue(new Error('disk full'));
         board.cards = [mixCard()];
         render(<AttentionPage onGo={vi.fn()} />);
-        await waitFor(() => expect(screen.getByTestId('attention-first-seen-mix')).toBeInTheDocument());
+        await openWaitingList('first');
         fireEvent.click(screen.getByTestId('attention-first-seen-mix'));
         await waitFor(() => expect(screen.getByTestId('attention-first-seen-failed')).toBeInTheDocument());
         expect(screen.getByTestId('attention-card-mix')).toBeInTheDocument();

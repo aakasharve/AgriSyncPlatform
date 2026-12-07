@@ -2,17 +2,19 @@
  * spec: plr-d10-redesign-real-integration-2026-10-25 (I14 — H14, H16; I22 — founder D-1)
  *
  * लक्ष द्या — the farmer's permanent action page (founder D-1, 26 Oct): "The permanent 'लक्ष द्या' footer page
- * should let the farmer resolve what needs attention." A bottom-bar PLACE in the app's common look: one title
- * bar with the big "← मागे", a plain intro line, glass cards, Marathi only.
+ * should let the farmer resolve what needs attention." A bottom-bar PLACE in the app's common look, Marathi only.
  *
- * What is on it — ONE list (`attentionItems.ts`), the same one the bottom-bar count and the आढावा strip read,
- * ordered by urgency in the founder's three groups (lane IT5: and, above them, "आधी हे पाहा" - a wrong mix in one tank,
- * `MixAlertCard`: काय करायचं / पाहिलं):
- *   1. वेळ निघून गेली — late reminders (झाले / वेळ बदला) and late scheduled steps (काम नोंदवा / पुढे ठरवा);
- *   2. आज करायचे      — today's reminders and today's scheduled steps;
- *   3. निर्णय घ्यायचा  — steps past their on-time window, and the server's plot cards (each card's button
- *                        leads where the thing can be done, or is not drawn — `attentionActions.ts`).
- * Not on it (D-1): approvals and disputed records (मंजुरी keeps them; no shortcut here).
+ * One place for warnings (founder, 7 Dec 2026, choice 1; plr-d10-schedule-mechanism-pilot-2026-11-22): the page is
+ * where the one number "तुमच्यासाठी बाकी" is broken down. The summary is a red box with one row for each kind that
+ * waits (`waitingSummary.ts`, the same answer the home line and the bottom badge show); approvals are a row for a person
+ * who may confirm (this replaces D-1's "no approvals here"), and it opens the one review sheet. A row for work opens
+ * its list inside this page, in the founder's groups (`attentionItems.ts`):
+ *   - आधी हे पाहा      — a wrong mix in one tank (lane IT5, `MixAlertCard`: काय करायचं / पाहिलं);
+ *   - वेळ निघून गेली — late reminders (झाले / वेळ बदला) and late scheduled steps (काम नोंदवा / पुढे ठरवा);
+ *   - आज करायचे      — today's reminders and today's scheduled steps;
+ *   - निर्णय घ्यायचा  — steps past their on-time window, and the server's plot cards (each card's button leads where
+ *                       the thing can be done, or is not drawn — `attentionActions.ts`).
+ * Not on it (D-1): disputed records (मंजुरी keeps them).
  *
  * Clearing (D-1): a reminder marked झाले clears from every surface (one store). A scheduled step clears only
  * when the server matches recorded work to it or it is moved to a new day; opening it clears nothing.
@@ -21,9 +23,19 @@
  * retry that re-runs the sync — never the all-clear; the all-clear says when it is from, and says only that
  * nothing needs attention now: "सध्या लक्ष देण्यासारखे काही नाही." — never that the farm is fine (D-1).
  */
-import React, { useCallback, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CheckCircle2, ChevronRight, CloudOff, CloudUpload, CreditCard } from 'lucide-react';
 import { useAttentionModel } from '../hooks/useAttentionModel';
+import { useNeedsYou, useWaitingSummary } from '../hooks/useWaitingSummary';
+import type { WaitingKey } from '../waitingSummary';
+import WaitingBox from '../components/WaitingBox';
+import { useOptionalFarmContext } from '../../../core/session/FarmContext';
+import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
+import { approvalWords } from '../../approval/approvalWords';
+import { openApprovalReview } from '../../approval/openApprovalReview';
+import { useHeldApprovalCount, useUnsentRecordCount } from '../../approval/unsentRecords';
+import { useOnline } from '../../compare/useOnline';
+import { requestOpenSyncDrawer, requestOpenWaitingDrawer } from '../../oversight/oversightNavigationEvents';
 import AttentionCard from '../components/AttentionCard';
 import MixAlertCard from '../components/MixAlertCard';
 import { ReminderRow, StepRow } from '../components/AttentionItemRow';
@@ -90,23 +102,43 @@ const GROUPS: readonly { key: AttentionGroupKey; title: string; tone: string }[]
     { key: 'decide', title: 'निर्णय घ्यायचा', tone: 'text-stone-800' },
 ];
 
+/** The chip an item belongs to; the health cards are not reminders and have none. */
+const chipOfItem = (item: AttentionItem): Exclude<ReminderChip, 'all'> | null =>
+    item.kind === 'reminder' ? chipOf(item.todo.task) : item.kind === 'step' ? 'schedule' : null;
+
+/** The page is Marathi only. */
+const words = approvalWords('mr');
+
 const AttentionPage: React.FC<AttentionPageProps> = ({ onBack, onGo, hiddenViews, tasks, crops, onUpdateTask, onOpenTodos, onRecordWork, canReschedule, onOpenSchedule }) => {
     const model = useAttentionModel(tasks, crops);
     const { board, todayKey } = model;
-    // Lane REM-1 (D-79): the same chips as करायची कामे, over this page's reminders (and the schedule's steps under शेड्यूलमधून). The
-    // health cards are not reminders: they show under सगळ्या only.
-    const [chip, setChip] = useState<ReminderChip>('all');
-    const chipOfItem = (item: AttentionItem): Exclude<ReminderChip, 'all'> | null =>
-        item.kind === 'reminder' ? chipOf(item.todo.task) : item.kind === 'step' ? 'schedule' : null;
-    const shown = (items: readonly AttentionItem[]): AttentionItem[] => (chip === 'all' ? [...items] : items.filter(i => chipOfItem(i) === chip));
-    const allItems: AttentionItem[] = [...model.late, ...model.today, ...model.decide];
-    const chipCountsOf: Record<ReminderChip, number> = {
-        all: allItems.length,
-        planning: allItems.filter(i => chipOfItem(i) === 'planning').length,
-        schedule: allItems.filter(i => chipOfItem(i) === 'schedule').length,
-        logs: allItems.filter(i => chipOfItem(i) === 'logs').length,
-    };
+    const farmId = useOptionalFarmContext()?.currentFarmId ?? null;
+    const waiting = useWaitingSummary(model, farmId, useNeedsYou());
+    const held = useHeldApprovalCount(farmId);
+    const unsent = useUnsentRecordCount();
+    const online = useOnline();
     const { asOf, isLoading, loadFailed, refresh } = board;
+
+    // The list that is open inside the page; null = the summary. Lane REM-1 (D-79): its chips are करायची कामे's.
+    const [openList, setOpenList] = useState<AttentionGroupKey | null>(null);
+    const [chip, setChip] = useState<ReminderChip>('all');
+    const list = openList && model[openList].length > 0 ? openList : null;
+    // A list whose last item is gone closes for good (it must not spring open again on the next pull).
+    useEffect(() => { if (openList && !list) setOpenList(null); }, [openList, list]);
+    useBackDismiss(list !== null, () => setOpenList(null));
+    // A list (and the summary on the way back) opens at its top.
+    const pageRef = useRef<HTMLDivElement>(null);
+    const lastList = useRef(list);
+    useLayoutEffect(() => {
+        if (lastList.current === list) return;
+        lastList.current = list;
+        pageRef.current?.scrollIntoView?.({ block: 'start' });
+    }, [list]);
+    const openRow = (key: WaitingKey) => {
+        if (key === 'approvals') openApprovalReview();
+        else if (key === 'needsYou') requestOpenSyncDrawer();
+        else { setChip('all'); setOpenList(key); }
+    };
 
     const done = useCallback((t: TodoItem) => { if (t.canToggle) onUpdateTask?.(toggledTask(t.task)); }, [onUpdateTask]);
     const moveReminder = useCallback((t: TodoItem, when: TodoWhen) => {
@@ -151,9 +183,43 @@ const AttentionPage: React.FC<AttentionPageProps> = ({ onBack, onGo, hiddenViews
     };
 
     const stamp = asOfLabelMr(asOf, todayKey);
-    const hasReminders = model.counts.lateReminders + model.counts.todayReminders > 0;
+    const stampLine = stamp ? <p className="m-0 px-1 text-[13px] font-semibold text-stone-500" data-testid="attention-as-of">{stamp}</p> : null;
+
+    if (list) {
+        const group = GROUPS.find(g => g.key === list)!;
+        const items = model[list];
+        // Chips only when the list's reminders and steps come from two or more sources.
+        const mixed = new Set(items.map(chipOfItem).filter(Boolean)).size > 1;
+        const filter: ReminderChip = mixed ? chip : 'all';
+        const shown = filter === 'all' ? items : items.filter(i => chipOfItem(i) === filter);
+        const countOf = (c: Exclude<ReminderChip, 'all'>) => items.filter(i => chipOfItem(i) === c).length;
+        const hasReminders = (list === 'late' || list === 'today') && items.some(i => i.kind === 'reminder');
+        return (
+            <div ref={pageRef} className="mx-auto max-w-4xl space-y-3 px-4 pb-24 sm:px-6" style={{ fontFamily: SANS }} data-testid="attention-page">
+                <PageBar title={waiting.rows.find(r => r.key === list)?.title ?? group.title} onBack={() => setOpenList(null)} />
+                {stampLine}
+                {mixed && (
+                    <ReminderChips value={filter} onChange={setChip} testId="attention-chips"
+                        counts={{ all: items.length, planning: countOf('planning'), schedule: countOf('schedule'), logs: countOf('logs') }} />
+                )}
+                {shown.length > 0 && (
+                    <section className="space-y-2" data-testid={`attention-group-${list}`}>
+                        <p className={`m-0 px-1 text-[15px] font-extrabold ${group.tone}`}>{group.title} ({toDevanagariDigits(shown.length)})</p>
+                        {shown.map(item => renderItem(item))}
+                    </section>
+                )}
+                {onOpenTodos && hasReminders && (
+                    <Tap onClick={onOpenTodos} data-testid="attention-open-todos"
+                        className="flex min-h-[46px] w-full items-center justify-center rounded-full border-2 border-emerald-600 bg-white text-[15px] font-extrabold text-emerald-800">
+                        सगळी करायची कामं पाहा
+                    </Tap>
+                )}
+            </div>
+        );
+    }
 
     let status: React.ReactNode = null;
+    let allClear = false;
     if (isLoading && model.total === 0) {
         // PROPOSED (Marathi) — was "Loading..."
         status = <p className="m-0 px-1 text-center text-[14px] font-bold text-stone-500" data-testid="attention-loading">माहिती आणत आहोत…</p>;
@@ -164,7 +230,16 @@ const AttentionPage: React.FC<AttentionPageProps> = ({ onBack, onGo, hiddenViews
          * `loadFailed` (no sync cursor), NEVER on the item count. This phone's own reminders still show below.
          */
         status = <LoadErrorBanner onRetry={refresh} compact />;
-    } else if (model.total === 0) {
+    } else if (waiting.state === 'unknown') {
+        // Nothing is known to wait, but not everything could be read: never the all-clear.
+        status = (
+            <p className="m-0 flex items-start gap-2.5 rounded-xl border-[1.5px] border-dashed border-stone-400 bg-stone-100 px-3 py-2.5 text-[14px] font-extrabold text-stone-800" data-testid="attention-unknown">
+                <CloudOff size={20} aria-hidden="true" className="shrink-0 text-stone-600" />
+                <span>{words.listUnknown}{!online && <span className="block text-[12px] font-bold text-stone-600">{words.listUnknownHint}</span>}</span>
+            </p>
+        );
+    } else if (waiting.state === 'quiet') {
+        allClear = true;
         status = (
             <GlassCard testId="attention-all-clear">
                 <p className="m-0 flex items-center gap-2 text-[16px] font-extrabold text-emerald-800">
@@ -174,35 +249,38 @@ const AttentionPage: React.FC<AttentionPageProps> = ({ onBack, onGo, hiddenViews
                 {stamp && <p className="m-0 mt-1 text-[13px] font-semibold text-stone-500" data-testid="attention-as-of">{stamp}</p>}
             </GlassCard>
         );
-    } else if (stamp) {
-        status = <p className="m-0 px-1 text-[13px] font-semibold text-stone-500" data-testid="attention-as-of">{stamp}</p>;
     }
 
     return (
-        <div className="mx-auto max-w-4xl space-y-3 px-4 pb-24 sm:px-6" style={{ fontFamily: SANS }} data-testid="attention-page">
+        <div ref={pageRef} className="mx-auto max-w-4xl space-y-3 px-4 pb-24 sm:px-6" style={{ fontFamily: SANS }} data-testid="attention-page">
             <PageBar title="लक्ष द्या" onBack={onBack} />
-            <p className="m-0 px-1 text-[14px] font-semibold leading-snug text-stone-700">आज ज्याकडे पाहायला हवं, ते इथे. एक-एक करून पूर्ण करा.</p>
             {status}
+            {waiting.rows.length > 0 && <WaitingBox rows={waiting.rows} total={waiting.total} onOpen={openRow} />}
+            {held > 0 && (
+                <p className="m-0 flex items-center gap-2 rounded-[14px] border border-stone-200 bg-white px-3.5 py-2.5 text-[13.5px] font-bold text-stone-700" data-testid="attention-held">
+                    <CreditCard size={18} aria-hidden="true" className="shrink-0 text-violet-900" />{words.heldApprovals}
+                </p>
+            )}
+            {unsent > 0 && (
+                <Tap onClick={requestOpenSyncDrawer} data-testid="attention-unsent"
+                    className="flex min-h-[48px] w-full items-center gap-2 rounded-[14px] border border-stone-200 bg-white px-3.5 py-2.5 text-left">
+                    <CloudUpload size={18} aria-hidden="true" className="shrink-0 text-sky-900" />
+                    <span className="min-w-0 flex-1 text-[13.5px] font-bold text-stone-700">{words.unsentChip(unsent)}</span>
+                    <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-stone-500" />
+                </Tap>
+            )}
+            <Tap onClick={requestOpenWaitingDrawer} data-testid="attention-farm-work"
+                className="flex min-h-[58px] w-full items-center gap-2 rounded-[14px] border border-stone-200 bg-white px-3.5 py-2 text-left">
+                <span className="min-w-0 flex-1">
+                    <span className="block text-[15.5px] font-extrabold leading-snug text-[#166534]">{words.whatHappened}</span>
+                    <span className="block text-[12.5px] font-semibold leading-snug text-stone-600">कोणी काय काम केलं (फक्त माहिती)</span>
+                </span>
+                <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-stone-500" />
+            </Tap>
             {/* MU-1: self-contained and drawn only for the farm's primary account holder (nothing for anyone else). */}
             <JoinRequestsAttention />
             <KeptWorkAttention />
-            {allItems.some(i => chipOfItem(i) !== null) && <ReminderChips value={chip} onChange={setChip} counts={chipCountsOf} testId="attention-chips" />}
-            {GROUPS.map(g => {
-                const items = shown(model[g.key]);
-                if (items.length === 0) return null;
-                return (
-                    <section key={g.key} className="space-y-2" data-testid={`attention-group-${g.key}`}>
-                        <p className={`m-0 px-1 text-[15px] font-extrabold ${g.tone}`}>{g.title} ({toDevanagariDigits(items.length)})</p>
-                        {items.map(item => renderItem(item))}
-                    </section>
-                );
-            })}
-            {onOpenTodos && hasReminders && (
-                <Tap onClick={onOpenTodos} data-testid="attention-open-todos"
-                    className="flex min-h-[46px] w-full items-center justify-center rounded-full border-2 border-emerald-600 bg-white text-[15px] font-extrabold text-emerald-800">
-                    सगळी करायची कामं पाहा
-                </Tap>
-            )}
+            {!allClear && stampLine}
         </div>
     );
 };

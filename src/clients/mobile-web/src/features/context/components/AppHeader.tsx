@@ -36,7 +36,6 @@ import type { WeatherStatus } from '../../weather/useWeatherMonitor';
 // lane L4b (founder D-3 / D-40) — the strip is now three separate signals (`StripSignals`), not one ring.
 import StripSignals from '../../oversight/components/StripSignals';
 import { useApprovalQueue } from '../../approval/useApprovalQueue';
-import { openApprovalReview } from '../../approval/openApprovalReview';
 import FarmNameBoard from './FarmNameBoard';
 import CompactWeatherChip from '../../oversight/components/CompactWeatherChip';
 // Task 14, change 9 — the waiting-drawer sheet's OWN chrome (backdrop,
@@ -54,10 +53,10 @@ import OversightOverlay from '../../oversight/components/OversightOverlay';
 import OversightNavCards from '../../oversight/components/OversightNavCards';
 import { useStoredAccessScopes } from '../../../core/session/storedFarmScope';
 import { scopeForFarm } from '../../../infrastructure/storage/accessScopeStore';
-import { buildOversightModel, type OversightDecision } from '../../oversight/oversightSelectors';
+import { buildOversightModel } from '../../oversight/oversightSelectors';
 // Findings F2/F3 — the two cross-tree "open this surface" hops. See that
 // module's header for why a window event and not a prop path.
-import { OPEN_WAITING_DRAWER_EVENT } from '../../oversight/oversightNavigationEvents';
+import { OPEN_SYNC_DRAWER_EVENT, OPEN_WAITING_DRAWER_EVENT } from '../../oversight/oversightNavigationEvents';
 import { useOpenSurfaceRequest } from '../../oversight/useOpenSurfaceRequest';
 import { useOversightAcknowledgement } from '../../oversight/useOversightAcknowledgement';
 import { LocalOversightAcknowledgementStore } from '../../../infrastructure/storage/LocalOversightAcknowledgementStore';
@@ -208,6 +207,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   // on the other side of `AppContent.tsx`'s provider boundary, with no prop
   // path to this component's local `isWaitingDrawerOpen` — hence the event.
   useOpenSurfaceRequest(OPEN_WAITING_DRAWER_EVENT, () => setIsWaitingDrawerOpen(true));
+  // One place for warnings (7 Dec 2026): लक्ष द्या's "records that need him" and "still being sent" rows open the sync
+  // sheet this header owns. It is the only door to the records nothing will send (finding F6).
+  useOpenSurfaceRequest(OPEN_SYNC_DRAWER_EVENT, () => { setIsWaitingDrawerOpen(false); setIsSyncDrawerOpen(true); });
 
   const [hubTap, setHubTap] = React.useState(0);
   const { notes: waitingVoice } = useWaitingVoiceNotes();
@@ -285,8 +287,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     checkpointISO,
     nowISO: systemClock.nowISO(),
     operatorNameById: oversightData?.operatorNameById ?? {},
-    // lane L4b (D-40 §1) — the drawer's "N कामे तपासायची आहेत" is the ONE server count for this farm (the strip's
-    // "मंजुरीसाठी N"), never the phone's own unscoped tally; nothing when he may not confirm or it is unread.
+    // lane L4b (D-40 §1) — the ONE server count for this farm, never the phone's own unscoped tally. Since 7 Dec 2026
+    // the drawer draws no decision rows (they are on लक्ष द्या); the model's `decisions` have no renderer.
     unverifiedCount: approvalCount ?? 0,
     yesterdayNotClosed: oversightData?.yesterdayNotClosed ?? false,
     failedSendCount,
@@ -301,79 +303,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
   // lane L4b — the strip no longer claims "all work is complete" from anything (D-3 / D-40): the F7(a) gate that
   // decided when it might is gone with the claim. Each signal states only what it read.
-
-  // FINDING F2 — EVERY TAPPABLE DECISION ROW LANDS SOMEWHERE REAL.
-  //
-  // What used to stand here claimed `failedSend` was "the one decision kind
-  // that can ever be non-empty from AppHeader's reachable data (the two
-  // inputs above are always 0/false)". That was true only before Ruling 12.
-  // It is false now, and provably so twenty lines up: `buildOversightModel`
-  // is fed the farm's server approval count (lane L4b) and
-  // `oversightData.yesterdayNotClosed`, which `AppContent.tsx` fills from
-  // `buildOversightHeaderInputs(...)` off `data.history`/`data.crops`/`data.plannedTasks`. So
-  // `oversightSelectors.ts` really does push `approval` and `dayNotClosed`
-  // rows, `WaitingDrawer` really does render them as `<button>`s with a
-  // chevron, and this handler used to ignore both. An owner saw
-  // "६ कामे तपासायची आहेत", tapped the chevron, and nothing happened.
-  //
-  // Spec §3: "Tapping any row opens the existing filtered detail view."
-  // All four kinds now do — none is invented for this fix, each is a
-  // surface that already exists and already works:
-  //
-  //   failedSend   -> `SyncStatusDrawer`, this header's own sheet. Deleting
-  //                   the sync chip (spec §4.1) orphaned its only opener;
-  //                   this row is it (Ruling 4). Unchanged by F2 and by F6.
-  //   unqueueable  -> the same sheet, whose unqueueable block was the OTHER
-  //                   thing the deleted chip used to reach (finding F6).
-  //   approval     -> `ReviewInboxSheet` — the app's existing batch
-  //                   approve/dispute surface, mounted by `AppRouter`
-  //                   (`core/navigation/globalSheets.tsx`). `AppHeader`
-  //                   renders OUTSIDE that provider tree, so the hop goes
-  //                   through `requestOpenReviewInbox()`; see
-  //                   `oversightNavigationEvents.ts` for why a window event
-  //                   and not a prop. Approving happens THERE — this header
-  //                   never approves (spec §P-A / §3).
-  //   dayNotClosed -> the Reflect view. `dayState.ts:380` derives
-  //                   `isClosed` from exactly two terms (pending planned
-  //                   tasks, unverified entries) and `ReflectPage` is the
-  //                   one screen that shows and can resolve both
-  //                   (`onUpdateTask`, see `core/navigation/mainView.tsx`'s
-  //                   `renderReflectView`; approvals go to the one review sheet, lane L4b).
-  //                   It is also the destination the deleted "Yesterday not
-  //                   fully closed" block's own "Review summary" button used
-  //                   before commit 0e4ad118 — not a new idea, the same one.
-  //
-  // A DELEGATED approval never reaches this function at all: `WaitingDrawer`
-  // renders that row as a plain <div> with no affordance (spec §3), so there
-  // is no kind left that renders tappable without a destination.
-  const handleOpenDecision = (decision: OversightDecision) => {
-    setIsWaitingDrawerOpen(false);
-    switch (decision.kind) {
-      case 'failedSend':
-        setIsSyncDrawerOpen(true);
-        return;
-      case 'unqueueable':
-        // FINDING F6 — the SAME sheet, for a different reason, and this row
-        // is now its only other opener. `SyncStatusDrawer` already renders a
-        // dedicated block for exactly this class of record ("N records will
-        // not reach your farm records / Saved on this phone. Nothing will
-        // send it.") — that block has been correct since finding F-2 and was
-        // simply unreachable: the chip that used to open the sheet on
-        // `ON_PHONE` is deleted (spec §4.1), and these records raise no
-        // `NEEDS_FIX`, so they never produced a `failedSend` row either. A
-        // farmer whose records were dropped could not reach the one screen
-        // that says so. This is that route.
-        setIsSyncDrawerOpen(true);
-        return;
-      case 'approval':
-        openApprovalReview();
-        return;
-      case 'dayNotClosed':
-        onViewChange('reflect');
-        if (currentRoute !== 'main') onNavigate('main');
-        return;
-    }
-  };
 
   // Weather's own "add location" / "set boundary" affordances (Task 11) —
   // the same single-handoff pattern `mainView.tsx`'s now-removed local
@@ -647,7 +576,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         model={oversightModel}
         status={acknowledgementStatus}
         onAcknowledge={() => { void acknowledge(); }}
-        onOpenDecision={handleOpenDecision}
         onClose={() => setIsWaitingDrawerOpen(false)}
         // The freshness sentence moved OFF the strip and into this overlay
         // (founder ruling 2026-08-29 — the bar is two lines). Same source the

@@ -46,12 +46,12 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type { Language } from '../../../i18n/language';
-import { resolveOversightString } from '../../../i18n/oversightTranslations';
 import { freshnessLine } from '../freshnessLine';
+import { approvalWords } from '../../approval/approvalWords';
 import { useOnline } from '../../compare/useOnline';
 import WaitingDrawer from './WaitingDrawer';
 import type { OversightAcknowledgementStatus } from '../useOversightAcknowledgement';
-import type { OversightDecision, OversightModel } from '../oversightSelectors';
+import type { OversightModel } from '../oversightSelectors';
 
 const DEVANAGARI_PATTERN = /[ऀ-ॿ]/;
 const MARATHI_BODY_FONT = { fontFamily: "'Noto Sans Devanagari', sans-serif" } as const;
@@ -73,9 +73,6 @@ export interface OversightOverlayProps {
     status: OversightAcknowledgementStatus;
     /** Writes ONLY the awareness checkpoint (spec §P-A). Never approves. */
     onAcknowledge: () => void;
-    /** Tapping a (non-delegated) decision row opens the existing filtered
-     * detail view. Omit to render non-navigating rows. */
-    onOpenDecision?: (decision: OversightDecision) => void;
     /** The one back control — always the top-right `X`, plus the backdrop. */
     onClose: () => void;
     /** ISO cursor for the freshness line under the title — the same
@@ -95,7 +92,6 @@ const OversightOverlay: React.FC<OversightOverlayProps> = ({
     model,
     status,
     onAcknowledge,
-    onOpenDecision,
     onClose,
     lastSyncAt = null,
 }) => {
@@ -103,7 +99,8 @@ const OversightOverlay: React.FC<OversightOverlayProps> = ({
     const online = useOnline();
     if (!isOpen || typeof document === 'undefined') return null;
 
-    const titleText = resolveOversightString(language, 'waitingLabel');
+    // One place for warnings (founder, 7 Dec 2026): "तुमच्यासाठी बाकी" is the number on home and लक्ष द्या; this sheet only tells.
+    const titleText = approvalWords(language).whatHappened;
 
     // See `lastSyncAt`'s prop doc. Derived exactly as `CanonicalStrip` derives
     // it — same helper, same two forms — so the sentence a farmer reads here
@@ -158,7 +155,6 @@ const OversightOverlay: React.FC<OversightOverlayProps> = ({
                     model={model}
                     status={status}
                     onAcknowledge={onAcknowledge}
-                    onOpenDecision={onOpenDecision}
                 />
             </div>
         </div>,

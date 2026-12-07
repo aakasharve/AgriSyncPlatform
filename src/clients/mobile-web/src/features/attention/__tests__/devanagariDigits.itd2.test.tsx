@@ -8,6 +8,9 @@
  * the step rows' "N दिवस उशीर", and the wrong-mix card's numbered advice. The whole page and the strip are rendered with data that
  * makes every one of those numbers appear, and the scan fails on any Latin digit.
  *
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (one place for warnings): the page is a summary (the red box with the one
+ * number and a row for each kind) and one list for each work row; the summary and every list are scanned.
+ *
  * Fix round (review M1): the page is rendered as the farm's PRIMARY account holder too, with people waiting to join, work the server kept
  * for him and a late reminder, so the cards only he sees are scanned. The earlier named exceptions (reminder due text, the board's
  * plot card "N कामं बाकी", the "... पर्यंतची माहिती" stamp) are fixed and gone.
@@ -52,8 +55,26 @@ vi.mock('../../invitations/personalInvitationClient', async (importActual) => ({
     listInvitations: (...a: unknown[]) => listInvitations(...a),
 }));
 vi.mock('../../relationships/keptWorkClient', () => ({ fetchKeptWork: (...a: unknown[]) => fetchKeptWork(...a) }));
+// The summary's other numbers: this phone's stuck and unsent records, and the approvals read before (the re-read here fails).
+vi.mock('../../sync', async (importActual) => ({
+    ...(await importActual<typeof import('../../sync')>()),
+    useSyncQueueStatus: () => ({ hasLoaded: true, failedCount: 2, failedUploads: 0 }),
+    useUnqueueableLogCount: () => 0,
+}));
+vi.mock('../../approval/unsentRecords', async (importActual) => ({
+    ...(await importActual<typeof import('../../approval/unsentRecords')>()),
+    useUnsentRecordCount: () => 3,
+    useHeldApprovalCount: () => 0,
+}));
+vi.mock('../../labour/data/labourClient', async (importActual) => ({
+    ...(await importActual<typeof import('../../labour/data/labourClient')>()),
+    fetchLabourData: async () => { throw new Error('offline'); },
+}));
 
 import AttentionPage from '../pages/AttentionPage';
+import { backToSummary, openWaitingList } from './openWaitingList';
+import { publishApprovalQueue, resetApprovalQueueForTests } from '../../approval/approvalQueue';
+import { EMPTY_LABOUR_DATA } from '../../labour/labourMock';
 import MixAlertCard from '../components/MixAlertCard';
 import { AttentionStrip } from '../components/AttentionStrip';
 import { attentionSummaryMr, buildAttentionModel, INPUT_MIX_RULE_CODE } from '../attentionItems';
@@ -121,7 +142,16 @@ beforeEach(() => {
         { id: 'k3', kind: 'cap_reached', what: 'RefusedSyncMutation', why: null, whoUserId: 'g', whoName: null, atUtc: '2026-11-06T10:00:00Z', authorityEndedAtUtc: null },
     ]);
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); resetApprovalQueueForTests(); });
+
+/** Twelve records waiting for his मंजूर. */
+const approvalsWaiting = () => publishApprovalQueue('f1', {
+    ...EMPTY_LABOUR_DATA,
+    canConfirm: true,
+    review: Array.from({ length: 12 }, (_, i) => ({ id: `r${i}`, who: 'क', initial: 'क', tone: 'or' as const, detail: '', status: 'Draft' as const, points: {} })),
+});
+
+const noLatinDigit = (allowed: string[]) => expect(latinDigitFindings(screen.getByTestId('attention-page'), allowed)).toEqual([]);
 
 const TASKS = [reminder('r-late', 'पंप दुरुस्ती', '2026-11-05'), reminder('r-today', 'खत आणणे', '2026-11-09')];
 
@@ -129,27 +159,44 @@ const TASKS = [reminder('r-late', 'पंप दुरुस्ती', '2026-11
 const PHONE_SUFFIX = ['4321', '8765'];
 
 describe('IT-D2 - लक्ष द्या shows no Latin digit (Marathi only)', () => {
-    it('the page: four group headers with counts, step rows, the wrong-mix cards with their advice open', async () => {
+    it('the page: the red box and its rows, then each list with its header count, step rows and cards', async () => {
+        approvalsWaiting();
         render(<AttentionPage onGo={vi.fn()} tasks={TASKS} crops={[]} onUpdateTask={vi.fn()} />);
-        await waitFor(() => expect(screen.getByTestId('attention-group-first')).toBeInTheDocument());
         await screen.findByTestId('attention-requests');
         await screen.findByTestId('kept-work');
-        for (const id of ['first', 'late', 'today', 'decide']) expect(screen.getByTestId(`attention-group-${id}`)).toBeInTheDocument();
-        // The numbers really are on the page: each header's count and a step's days late. (The advice opens only with a reviewed rule, none today: its own test below.)
-        expect(screen.getByTestId('attention-group-first')).toHaveTextContent('आधी हे पाहा (२)');
-        expect(screen.getByTestId('attention-group-late')).toHaveTextContent('वेळ निघून गेली (३)');
-        expect(screen.getByTestId('attention-group-today')).toHaveTextContent('आज करायचे (२)');
-        expect(screen.getByTestId('attention-group-decide')).toHaveTextContent('निर्णय घ्यायचा (२)');
-        expect(screen.getByTestId('attention-step-s-late5')).toHaveTextContent('५ दिवस उशीर');
-        expect(screen.getByTestId('attention-step-s-missed')).toHaveTextContent('१२ दिवस उशीर');
-        // The primary holder's cards, the reminders, the board's plot card and the "as of" stamp are on the page and in the scan.
+        const allowed = ['Test source title', ...PHONE_SUFFIX];
+        // The summary: the one number, each row's number, this phone's line, the primary holder's cards and the "as of" stamp.
+        await waitFor(() => expect(screen.getByTestId('waiting-total')).toHaveTextContent('२३'));
+        for (const [row, count] of [['first', '२'], ['needsYou', '२'], ['approvals', '१२'], ['late', '३'], ['today', '२'], ['decide', '२']]) {
+            expect(screen.getByTestId(`waiting-row-${row}`).textContent?.startsWith(count), row).toBe(true);
+        }
+        expect(screen.getByTestId('attention-unsent')).toHaveTextContent('३');
         expect(screen.getByTestId('attention-requests')).toHaveTextContent('२ जण आत येऊ इच्छितात');
         expect(screen.getByTestId('kept-work')).toHaveTextContent('तुमच्यासाठी ठेवलेलं काम (३)');
-        expect(screen.getByTestId('attention-reminder-r-late')).toHaveTextContent('४ दिवस उशीर');
-        expect(screen.getByTestId('attention-card-decide')).toHaveTextContent('३ कामं बाकी');
         expect(screen.getByTestId('attention-as-of').textContent).toMatch(/[०-९]/);
-        expect(screen.getByTestId('attention-page').querySelectorAll('[data-testid^="attention-reminder-"]').length).toBe(2);
-        expect(latinDigitFindings(screen.getByTestId('attention-page'), ['Test source title', ...PHONE_SUFFIX])).toEqual([]);
+        noLatinDigit(allowed);
+
+        // The numbers really are in each list: the header's count and a step's days late. (The advice opens only with a reviewed rule, none today: its own test below.)
+        await openWaitingList('first');
+        expect(screen.getByTestId('attention-group-first')).toHaveTextContent('आधी हे पाहा (२)');
+        noLatinDigit(allowed);
+        backToSummary();
+        await openWaitingList('late');
+        expect(screen.getByTestId('attention-group-late')).toHaveTextContent('वेळ निघून गेली (३)');
+        expect(screen.getByTestId('attention-step-s-late5')).toHaveTextContent('५ दिवस उशीर');
+        expect(screen.getByTestId('attention-reminder-r-late')).toHaveTextContent('४ दिवस उशीर');
+        noLatinDigit(allowed);
+        backToSummary();
+        await openWaitingList('today');
+        expect(screen.getByTestId('attention-group-today')).toHaveTextContent('आज करायचे (२)');
+        expect(screen.getByTestId('attention-reminder-r-today')).toBeInTheDocument();
+        noLatinDigit(allowed);
+        backToSummary();
+        await openWaitingList('decide');
+        expect(screen.getByTestId('attention-group-decide')).toHaveTextContent('निर्णय घ्यायचा (२)');
+        expect(screen.getByTestId('attention-step-s-missed')).toHaveTextContent('१२ दिवस उशीर');
+        expect(screen.getByTestId('attention-card-decide')).toHaveTextContent('३ कामं बाकी');
+        noLatinDigit(allowed);
     });
 
     it('the strip: the count line and the total badge', async () => {
@@ -208,9 +255,14 @@ describe('IT-D2 - the page for a seat that is not the primary holder', () => {
     it('a सहमालक sees no join-request or kept-work card, and the rest of the page is still free of Latin digits', async () => {
         seat.current = { farmId: 'f1', role: 'SecondaryOwner', authorities: [{ name: 'ConfirmRecords' }] };
         render(<AttentionPage onGo={vi.fn()} tasks={TASKS} crops={[]} onUpdateTask={vi.fn()} />);
-        await waitFor(() => expect(screen.getByTestId('attention-group-first')).toBeInTheDocument());
+        await screen.findByTestId('waiting-row-first');
         expect(screen.queryByTestId('attention-requests')).toBeNull();
         expect(screen.queryByTestId('kept-work')).toBeNull();
-        expect(latinDigitFindings(screen.getByTestId('attention-page'), ['Test source title'])).toEqual([]);
+        noLatinDigit(['Test source title']);
+        for (const key of ['first', 'late', 'today', 'decide'] as const) {
+            await openWaitingList(key);
+            noLatinDigit(['Test source title']);
+            backToSummary();
+        }
     });
 });
