@@ -42,6 +42,8 @@ export interface BoundaryScreenProps {
     /** The plot's area on record, in acres. */
     recordedAreaAcres?: number | null;
     offerUseAsPlotArea?: boolean;
+    /** Whether closing now would lose corners taken or moved. */
+    onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 type Way = 'walk' | 'draw' | 'edit';
@@ -55,7 +57,7 @@ const mapPoint = (p: LatLng): BoundaryPoint => ({
 });
 
 export const BoundaryScreen: React.FC<BoundaryScreenProps> = ({
-    existingGeoData, onPlotComplete, isReadOnly = false, onDone, recordedAreaAcres = null, offerUseAsPlotArea = false,
+    existingGeoData, onPlotComplete, isReadOnly = false, onDone, recordedAreaAcres = null, offerUseAsPlotArea = false, onUnsavedChange,
 }) => {
     const lang = boundaryLanguageOf(useOptionalLanguage()?.language);
     const words = boundaryWords(lang);
@@ -83,6 +85,8 @@ export const BoundaryScreen: React.FC<BoundaryScreenProps> = ({
     const shown = step === 'choose' ? saved : corners;
     const measured = useMemo(() => measureBoundary(shown), [shown]);
     const savedAcres = saved.length >= 3 ? existingGeoData!.calculatedAreaAcres : null;
+    const unsaved = step === 'review' || (step === 'edit' ? moved : step !== 'choose' && corners.length > 0);
+    useEffect(() => { onUnsavedChange?.(unsaved); }, [unsaved, onUnsavedChange]);
 
     const leave = () => {
         setStep('choose');

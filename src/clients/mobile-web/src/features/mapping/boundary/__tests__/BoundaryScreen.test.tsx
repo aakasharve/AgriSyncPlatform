@@ -164,6 +164,15 @@ describe('walking', () => {
         expect(screen.getByTestId('boundary-count')).toHaveTextContent(words.corners(0));
     });
 
+    it('tells its host when closing would lose corners', async () => {
+        const onUnsavedChange = vi.fn();
+        render(<BoundaryScreen onPlotComplete={vi.fn()} onUnsavedChange={onUnsavedChange} />);
+        expect(onUnsavedChange).toHaveBeenLastCalledWith(false);
+        fireEvent.click(screen.getByTestId('boundary-walk'));
+        await walkTo(CORNERS[0]);
+        expect(onUnsavedChange).toHaveBeenLastCalledWith(true);
+    });
+
     it('takes back the last corner', async () => {
         render(<BoundaryScreen onPlotComplete={vi.fn()} />);
         await walkTheField();
