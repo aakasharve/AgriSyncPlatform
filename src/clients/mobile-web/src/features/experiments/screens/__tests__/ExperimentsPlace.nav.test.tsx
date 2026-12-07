@@ -59,7 +59,7 @@ const pickPlot = (id: string) => {
     fireEvent.click(screen.getByTestId(`flow-plot-${id}`));
 };
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 beforeEach(async () => {
     h.language = 'mr';
     takeExperimentsRequest();
@@ -189,6 +189,9 @@ describe('entry into शेतीतील प्रयोग (D-211c)', () => {
     });
 
     it('second visit with one experiment: card -> list, no crop/plot picker rendered', async () => {
+        // The sample experiment's last planned day is 7 Dec 2026: without a pinned date this fails from 8 Dec on.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(AT));
         await seedOne();
         place();
         await screen.findByTestId('experiment-list');
