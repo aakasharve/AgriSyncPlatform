@@ -7,6 +7,7 @@ import { getWeatherForLocation } from '../../application/usecases/AttachWeatherS
 import { idGenerator } from '../../core/domain/services/IdGenerator';
 import { systemClock } from '../../core/domain/services/Clock';
 import { makeFarmId } from '../../domain/farmGeography/types';
+import { measuredPlotFor } from '../../domain/plotBoundary/plotBoundaryOnPlot';
 import { isFarmCentreMissing } from '../../infrastructure/weather/WeatherFetchError';
 
 /**
@@ -19,13 +20,13 @@ import { isFarmCentreMissing } from '../../infrastructure/weather/WeatherFetchEr
 export type WeatherStatus = 'loading' | 'ready' | 'no-location' | 'error';
 
 /** Where the shown weather is anchored. 'device'/'profile' => boundary not drawn. */
-export type WeatherSource = 'farm-centre' | 'profile' | 'device' | null;
+export type WeatherSource = 'farm-centre' | 'plot-centre' | 'profile' | 'device' | null;
 
 interface CoordFallback {
     lat: number;
     lon: number;
     label: string;
-    source: 'profile' | 'device';
+    source: 'plot-centre' | 'profile' | 'device';
 }
 
 /** Build the legacy DetailedWeather UI shape from a stamp + forecast (shared by the farm and coord paths). */
@@ -101,7 +102,8 @@ export const useWeatherMonitor = ({
     const [refetchNonce, setRefetchNonce] = useState(0);
 
     // Init Weather (Header Widget). Resolution order: farm centre (weather
-    // truth) → saved profile location → consent-gated device GPS → no-location.
+    // truth) → a plot measured in the field → saved profile location →
+    // consent-gated device GPS → no-location.
     useEffect(() => {
         // Stale-response guard: if the effect re-runs (farm switch / retry)
         // before this fetch resolves, the cleanup flips `cancelled` so the
@@ -127,7 +129,7 @@ export const useWeatherMonitor = ({
             // (farm centre). A transient device/profile-location stamp must NOT be
             // diffed against the farm-id-keyed cache — that produces spurious
             // cross-location weather-change events.
-            if (source !== 'farm-centre') return;
+            if (source !== 'farm-centre' && source !== 'plot-centre') return;
             try {
                 const weatherContextId = activePlotId || activeFarmId || 'farm_center';
                 const prev = lastWeatherStamps[weatherContextId];
@@ -143,8 +145,13 @@ export const useWeatherMonitor = ({
             }
         };
 
-        // No farm centre: try the saved profile location, then (consent-gated) device GPS.
+        // No farm centre: a measured plot's centre (the farm's own ground), then the saved profile location, then
+        // (consent-gated) device GPS.
         const resolveCoordFallback = async (): Promise<CoordFallback | null> => {
+            const measured = measuredPlotFor(crops.flatMap(c => c.plots), activePlotId);
+            if (measured) {
+                return { lat: measured.geo.lat, lon: measured.geo.lon, label: measured.name, source: 'plot-centre' };
+            }
             const pLat = farmerProfile.location?.lat;
             const pLon = farmerProfile.location?.lon;
             if (typeof pLat === 'number' && typeof pLon === 'number' && !(pLat === 0 && pLon === 0)) {
@@ -203,7 +210,7 @@ export const useWeatherMonitor = ({
                 return;
             }
 
-            // 2. No farm centre → boundary not drawn.
+            // 2. No farm centre → a measured plot, else the places that say no boundary is drawn.
             await fetchCoordFallback();
         };
 
@@ -219,11 +226,11 @@ export const useWeatherMonitor = ({
                         provider.getCurrentWeatherByCoords(fallback.lat, fallback.lon),
                     ]);
                     if (cancelled) return;
-                    renderFetched(stamp, forecast, fallback.lat, fallback.lon, fallback.label, fallback.source, true);
+                    renderFetched(stamp, forecast, fallback.lat, fallback.lon, fallback.label, fallback.source, fallback.source !== 'plot-centre');
                 } catch (err) {
                     if (cancelled) return;
                     console.error('Device weather fetch failed', err);
-                    setBoundaryUnset(true);
+                    setBoundaryUnset(fallback.source !== 'plot-centre');
                     setWeatherStatus('error');
                 }
                 return;

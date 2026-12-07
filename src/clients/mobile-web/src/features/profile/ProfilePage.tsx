@@ -27,6 +27,9 @@ import MachinesSection from './sections/MachinesSection';
 import HealthSection from './sections/HealthSection';
 import AddPlotWizard from './components/AddPlotWizard';
 import { BoundaryMapModal } from './components/BoundaryMapModal';
+import { boundaryWords } from '../mapping/boundary/boundaryWords';
+import { cropNameIn } from '../../shared/names/namesIn';
+import { areaInAcres } from '../sync/plots/plotArea';
 import { SetupHubMenu, type HubMenuItem } from './components/SetupHubMenu';
 import { useCropPlotState } from './hooks/useCropPlotState';
 import { useFarmAdminState } from './hooks/useFarmAdminState';
@@ -367,22 +370,27 @@ const ProfilePage: React.FC<ProfilePageProps> = ({
             {cropPlot.mappingPlotId && (() => {
                 const activeCrop = crops.find(c => c.id === cropPlot.mappingPlotId!.cropId);
                 const activePlot = activeCrop?.plots.find(p => p.id === cropPlot.mappingPlotId!.plotId);
+                const words = boundaryWords(lang);
+                const cropName = cropNameIn(activeCrop?.name, lang, activeCrop?.masterId);
                 return (
                     <BoundaryMapModal
-                        headerCaption={`${activeCrop?.name || 'पीक'} · ${activePlot?.name || 'प्लॉट'}`}
-                        headerTitle="प्लॉटची हद्द आखा"
+                        headerCaption={`${cropName || words.cropFallback} · ${activePlot?.name || words.plotFallback}`}
+                        headerTitle={words.plotTitle}
                         onClose={() => cropPlot.setMappingPlotId(null)}
-                        onPlotComplete={(geoData) => cropPlot.handleSaveMap(cropPlot.mappingPlotId!.cropId, cropPlot.mappingPlotId!.plotId, geoData)}
+                        onPlotComplete={(geoData, choice) => cropPlot.handleSaveMap(cropPlot.mappingPlotId!.cropId, cropPlot.mappingPlotId!.plotId, geoData, choice)}
                         onDone={() => cropPlot.setMappingPlotId(null)}
                         existingGeoData={activePlot?.geoData}
+                        recordedAreaAcres={areaInAcres(activePlot?.baseline?.totalArea, activePlot?.baseline?.unit) || null}
+                        offerUseAsPlotArea
+                        isReadOnly={!canEditFarmSetup}
                     />
                 );
             })()}
 
             {farmAdmin.showFarmBoundary && farmAdmin.myFarm && (
                 <BoundaryMapModal
-                    headerCaption={`शेत · ${farmAdmin.myFarm.name}`}
-                    headerTitle="शेताची हद्द आखा"
+                    headerCaption={`${boundaryWords(lang).farmCaption} · ${farmAdmin.myFarm.name}`}
+                    headerTitle={boundaryWords(lang).farmTitle}
                     onClose={() => { farmAdmin.setShowFarmBoundary(false); farmAdmin.setBoundaryError(null); }}
                     onPlotComplete={farmAdmin.handleSaveFarmBoundary}
                     onDone={farmAdmin.handleFinishFarmBoundary}

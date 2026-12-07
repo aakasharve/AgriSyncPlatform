@@ -82,6 +82,7 @@ export const SYNC_MUTATION_TYPES = [
   "experiment.observation.structure",
   "experiment.observation.review",
   "experiment.close",
+  "set_plot_boundary",
 ] as const;
 
 export type SyncMutationType = typeof SYNC_MUTATION_TYPES[number];
@@ -174,6 +175,7 @@ export const SYNC_MUTATION_CATALOG: Readonly<Record<SyncMutationType, SyncMutati
   "experiment.observation.structure": { name: "experiment.observation.structure", ownerAggregate: "Experiment", sinceVersion: "1.0.18", payloadSchema: "ExperimentObservationStructure" },
   "experiment.observation.review": { name: "experiment.observation.review", ownerAggregate: "Experiment", sinceVersion: "1.0.18", payloadSchema: "ExperimentObservationReview" },
   "experiment.close": { name: "experiment.close", ownerAggregate: "Experiment", sinceVersion: "1.0.18", payloadSchema: "ExperimentClose" },
+  "set_plot_boundary": { name: "set_plot_boundary", ownerAggregate: "PlotBoundary", sinceVersion: "1.0.18", payloadSchema: "SetPlotBoundary" },
 });
 
 export function isSyncMutationType(value: string): value is SyncMutationType {
@@ -266,4 +268,5 @@ export const SyncMutationName = {
   ExperimentObservationStructure: "experiment.observation.structure",
   ExperimentObservationReview: "experiment.observation.review",
   ExperimentClose: "experiment.close",
+  SetPlotBoundary: "set_plot_boundary",
 } as const satisfies Record<string, SyncMutationType>;

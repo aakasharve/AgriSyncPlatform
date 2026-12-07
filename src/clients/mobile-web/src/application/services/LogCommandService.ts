@@ -332,12 +332,13 @@ export class LogCommandServiceImpl implements LogCommandService {
      * closed; naming all three is impossible in one slot, and repeating the
      * reading per plot would need a `DailyLog` shape change, a payload change
      * and a server command change to store N identical readings — because the
-     * production provider is `FarmAnchoredWeatherService`, which resolves EVERY
-     * request to the same farm centre. There is no per-plot reading to preserve.
+     * production provider is `FarmAnchoredWeatherService`, which resolves a
+     * request to the same farm centre unless the plot was measured in the field
+     * (then its own centre). A set of plots has no one reading to preserve.
      *
      * SO THE STAMP CLAIMS NOTHING IT WAS NOT TOLD. `plotId` here has always
      * meant "the plot this reading is recorded against", never "the coordinates
-     * it was measured at" — the anchor service has been overriding the requested
+     * it was measured at" — the anchor service overrides an unmeasured plot's
      * geo with the farm centre on the single-plot path too. This change does not
      * add a provenance claim, and it does not remove one: the stamp carries no
      * lat/lon field to preserve, so none is invented (`P8`).

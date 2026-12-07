@@ -35,10 +35,14 @@ export interface GeoPoint {
     lng: number;
 }
 
+/** How a boundary was made: corners taken on foot, or tapped on the map. */
+export type PlotBoundarySource = 'gps_walk' | 'map_drawn';
+
 export interface PlotGeo {
     lat: number;
     lon: number;
-    source: 'google_maps' | 'manual' | 'approx';
+    /** `measured_boundary` = the middle of this plot's own measured corners. */
+    source: 'google_maps' | 'manual' | 'approx' | 'measured_boundary';
     accuracyMeters?: number;
     updatedAt?: string;
     centroidLat?: number;
@@ -50,6 +54,15 @@ export interface PlotGeoData {
     center: GeoPoint;     // Centroid for marker placement
     calculatedAreaAcres: number;
     drawnAt: string;      // ISO String
+    source?: PlotBoundarySource;
+    /** The least accurate corner taken on foot, in metres. Absent for a boundary drawn on the map. */
+    accuracyMeters?: number;
+    /** The server's row version. Absent while only this phone holds this shape. */
+    serverVersion?: number;
+    /** The queued save this shape came from, until the server's own row replaces it. */
+    clientRequestId?: string;
+    /** This plot has no server identity, so the shape cannot be sent. */
+    localOnly?: boolean;
 }
 
 // =============================================================================

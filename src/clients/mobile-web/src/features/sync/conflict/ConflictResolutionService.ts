@@ -27,6 +27,7 @@ import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatal
 import { ownScheduleRefusalWords } from '../../scheduler/ownSchedule/ownScheduleWords';
 import { farmSetupWords } from '../../profile/farmSetup/farmSetupWords';
 import { refusalKindOf } from '../../profile/farmSetup/refusalKind';
+import { boundaryWords } from '../../mapping/boundary/boundaryWords';
 import { refusalHintForRow, refusalReasonOf } from '../../logs/components/correction/refusedRevision';
 import { applyPendingWithdrawals } from '../pull/reconcilers/withdrawnRecordsReconciler';
 import { recordIdsOf, requestLogsRebuild } from '../pull/logsRebuildMarker';
@@ -317,6 +318,11 @@ export class ConflictResolutionService {
         // spec: repair D-9 (P11) - a refused farm-setup change, in its own words (contract §5.4), by the code's kind. PROPOSED (Marathi / English)
         if (mutationType && FARM_SETUP_TYPES.has(mutationType)) {
             return farmSetupWords(lang).refused[refusalKindOf(errorCode ?? reason)];
+        }
+        // spec: plr-d10 (plot boundary measured in the field) - a refused boundary, in words. PROPOSED (Marathi / English)
+        if (mutationType === SyncMutationName.SetPlotBoundary) {
+            const words = boundaryWords(lang);
+            return refusalKindOf(errorCode ?? reason) === 'forbidden' ? words.refusedForbidden : words.refusedInvalid;
         }
         // spec: pre-launch-repair L2b (R-1) — the server holds this money entry's id on ANOTHER farm or for
         // another person, so it refused the entry instead of saving it twice. Re-sending cannot change that.

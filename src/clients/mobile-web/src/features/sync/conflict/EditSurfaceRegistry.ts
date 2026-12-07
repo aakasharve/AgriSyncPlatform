@@ -174,6 +174,8 @@ function registerDefaultEditSurfaces(): void {
     registerEditSurface(SyncMutationName.CreateFarm, makeRouteHandler('profile'));
     registerEditSurface(SyncMutationName.CreatePlot, makeRouteHandler('profile'));
     registerEditSurface(SyncMutationName.CreateCropCycle, makeRouteHandler('profile'));
+    // spec: plr-d10 (plot boundary measured in the field) - a refused boundary is measured again from the plot's card.
+    registerEditSurface(SyncMutationName.SetPlotBoundary, makeRouteHandler('profile'));
 
     // Schedule authoring flows.
     registerEditSurface(SyncMutationName.SchedulePublish, makeRouteHandler('schedule'));

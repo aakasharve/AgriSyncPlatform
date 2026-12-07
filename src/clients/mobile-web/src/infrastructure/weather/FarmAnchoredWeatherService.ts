@@ -1,9 +1,13 @@
 import type { WeatherPort } from '../../application/ports/WeatherPort';
 import type { FarmGeographyPort } from '../../application/ports/FarmGeographyPort';
 import { makeFarmId } from '../../domain/farmGeography/types';
+import { isMeasuredPlotPlace } from '../../domain/plotBoundary/plotBoundaryOnPlot';
 import type { PlotGeo } from '../../domain/types';
 import type { DailyForecast, WeatherStamp } from '../../features/weather/weather.types';
 import type { WeatherEvent } from '../../types';
+
+/** As many days as the farm route is asked for. */
+const FORECAST_DAYS = 7;
 
 export class FarmAnchoredWeatherService implements WeatherPort {
     constructor(
@@ -12,11 +16,19 @@ export class FarmAnchoredWeatherService implements WeatherPort {
         private readonly getActiveFarmId: () => string | null | undefined,
     ) { }
 
+    // spec: plr-d10 (plot boundary measured in the field) - a plot measured in the field has its own centre, so its weather is
+    // asked for THERE. It must go by coordinates: the inner client's farm route answers for the farm centre whatever it is given.
     async getCurrentWeather(geo: PlotGeo): Promise<WeatherStamp> {
+        if (isMeasuredPlotPlace(geo) && this.inner.getCurrentWeatherByCoords) {
+            return this.inner.getCurrentWeatherByCoords(geo.lat, geo.lon);
+        }
         return this.inner.getCurrentWeather(await this.resolveFarmGeo(geo));
     }
 
     async getForecast(geo: PlotGeo): Promise<DailyForecast[]> {
+        if (isMeasuredPlotPlace(geo) && this.inner.getForecastByCoords) {
+            return this.inner.getForecastByCoords(geo.lat, geo.lon, FORECAST_DAYS);
+        }
         return this.inner.getForecast(await this.resolveFarmGeo(geo));
     }
 

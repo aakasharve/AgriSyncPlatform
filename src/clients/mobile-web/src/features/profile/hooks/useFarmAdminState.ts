@@ -62,7 +62,8 @@ export interface UseFarmAdminStateResult {
     showInviteQr: boolean;
     setShowInviteQr: React.Dispatch<React.SetStateAction<boolean>>;
     handleOpenInviteQr: () => Promise<void>;
-    handleSaveFarmBoundary: (geoData: PlotGeoData) => Promise<void>;
+    /** `false`: not saved (the boundary screen stays open and says so). */
+    handleSaveFarmBoundary: (geoData: PlotGeoData) => Promise<boolean>;
     handleFinishFarmBoundary: () => void;
     handleConnectWeather: () => Promise<void>;
     handleExitMembership: (farmId: string, _farmName: string) => Promise<void>;
@@ -150,7 +151,7 @@ export function useFarmAdminState(appFarmId: string | null): UseFarmAdminStateRe
     }, [myFarm, appFarmId]);
 
     const handleSaveFarmBoundary = React.useCallback(async (geoData: PlotGeoData) => {
-        if (!myFarm?.farmId || savingBoundary) return;
+        if (!myFarm?.farmId || savingBoundary) return false;
         setSavingBoundary(true);
         setBoundaryError(null);
         try {
@@ -160,11 +161,13 @@ export function useFarmAdminState(appFarmId: string | null): UseFarmAdminStateRe
                 areaAcres: Number(geoData.calculatedAreaAcres.toFixed(4)),
             });
             setFarmDetails(updated);
+            return true;
         } catch (err) {
             const message = err instanceof Error ? err.message
                 : (typeof err === 'object' && err && 'message' in err) ? String((err as { message: unknown }).message)
                 : 'Could not save farm boundary.';
             setBoundaryError(message);
+            return false;
         } finally {
             setSavingBoundary(false);
         }

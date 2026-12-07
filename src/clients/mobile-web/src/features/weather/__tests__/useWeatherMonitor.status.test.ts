@@ -97,3 +97,28 @@ describe('useWeatherMonitor status', () => {
         expect(typeof result.current.refetchWeather).toBe('function');
     });
 });
+
+describe('useWeatherMonitor and a plot measured in the field', () => {
+    const crops = [{ id: 'c', plots: [{ id: 'p', name: 'P1', geo: { lat: 19.5, lon: 74.2, source: 'measured_boundary' } }] }] as unknown as Props['crops'];
+
+    it('uses the measured plot\'s centre when the farm has none, ahead of the profile place, with no caution', async () => {
+        const provider = okProvider();
+        const { result } = renderHook(() => useWeatherMonitor(props({
+            crops, provider, farmerProfile: baseProfile({ lat: 20.1, lon: 73.7 }),
+        })));
+        await waitFor(() => expect(result.current.weatherStatus).toBe('ready'));
+        expect(provider.getCurrentWeatherByCoords).toHaveBeenCalledWith(19.5, 74.2);
+        expect(result.current.boundaryUnset).toBe(false);
+        expect(result.current.weatherData?.locationName).toBe('P1');
+    });
+
+    it('keeps the farm centre first', async () => {
+        const provider = okProvider();
+        const { result } = renderHook(() => useWeatherMonitor(props({
+            crops, provider, farmGeography: farmGeoWithCentre(), activeFarmId: FARM_ID,
+        })));
+        await waitFor(() => expect(result.current.weatherStatus).toBe('ready'));
+        expect(provider.getCurrentWeather).toHaveBeenCalledWith(expect.objectContaining({ lat: 20.1, lon: 73.7 }));
+        expect(provider.getCurrentWeatherByCoords).not.toHaveBeenCalled();
+    });
+});
