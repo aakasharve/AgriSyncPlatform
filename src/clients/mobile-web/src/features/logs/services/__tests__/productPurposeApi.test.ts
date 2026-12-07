@@ -5,6 +5,8 @@
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03, row B4) — the product-purpose client against the server contract: what
  * is read, what is sent, how every reply ends, and that a blank answer or a let-go has no way to be sent.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ apiFetch: vi.fn() }));
@@ -63,10 +65,15 @@ describe('postProductPurposeAnswer', () => {
             questionKey: 'product.purpose', dailyLogId: 'log-1', inputEventId: 'ev-1', mixIndex: 2, answerMode: 'chip', answerCode: 'lateblight',
             response: 'उशिराचा करपा', skipped: false, marathiApproved: true, promptOrigin: 'pattern', promptText: chip.promptText, lookLineIds: [],
         });
-        // everything else is null
-        for (const key of ['plotId', 'crop', 'shownAtUtc', 'bankVersion', 'questionEngineVersion', 'answerObservationId', 'photoAttachmentId', 'deviationReasonCode']) {
+        // nothing of another question rides along
+        for (const key of ['plotId', 'shownAtUtc', 'answerObservationId', 'photoAttachmentId', 'deviationReasonCode']) {
             expect(body[key], key).toBeNull();
         }
+    });
+
+    it('is, field for field, the message the server test reads (src/tests/Fixtures): no required number or word left empty', () => {
+        const wire = JSON.parse(readFileSync(path.resolve(process.cwd(), '../../tests/Fixtures/product-purpose-answer.request.json'), 'utf8'));
+        expect(productPurposeBody({ ...chip, farmId: wire.farmId, dailyLogId: wire.dailyLogId })).toEqual(wire);
     });
 
     it('a spoken answer carries his words and no code; the limits are kept', async () => {

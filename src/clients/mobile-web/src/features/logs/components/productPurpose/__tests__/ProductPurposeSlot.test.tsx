@@ -281,7 +281,7 @@ describe('a real answer', () => {
             farmId: FARM, dailyLogId: 'log-1', questionKey: 'product.purpose', inputEventId: 'ev-1', mixIndex: 0,
             answerMode: 'chip', answerCode: 'lateblight', response: 'उशिराचा करपा', skipped: false,
             marathiApproved: true, promptOrigin: 'pattern', promptText: QUESTION, lookLineIds: [],
-            plotId: null, shownAtUtc: null, bankVersion: null, deviationReasonCode: null,
+            plotId: null, shownAtUtc: null, bankVersion: 'dfes-bank-1', depthLevel: 1, deviationReasonCode: null,
         });
         expect(h.notify).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('pq-slot-answer')).toHaveTextContent('युथेन एम-45 · उशिराचा करपा');

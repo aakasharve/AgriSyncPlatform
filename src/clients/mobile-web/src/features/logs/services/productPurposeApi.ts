@@ -17,6 +17,7 @@
  */
 import { z } from 'zod';
 import { apiFetch } from '../../../infrastructure/api/apiFetch';
+import { BANK_VERSION, QUESTION_ENGINE_VERSION } from './dfesQuestionBank';
 
 export const PRODUCT_PURPOSE_QUESTION_KEY = 'product.purpose';
 /** The server's limits on what an answer carries. */
@@ -125,10 +126,13 @@ export function productPurposeBody(input: ProductPurposeAnswerInput): Record<str
         promptOrigin: 'pattern',
         promptText: input.promptText.trim().slice(0, PRODUCT_PURPOSE_PROMPT_MAX),
         lookLineIds: [],
+        // The endpoint cannot read an empty number or yes/no, and the table refuses an empty word: these say what this question is.
+        // (7 Dec 2026: they were sent as null and every answer was refused. Both sides are pinned by one shared test file.)
+        crop: '*', anchorDateType: 'log_date', triggerType: 'Gap', questionType: 'gap_fill', lens: 'Execution',
+        depthLevel: 1, priority: 1, cooldown: 0, answerModes: 'chip,voice', safetyClass: 'informational', agronomistApproved: false,
+        bankVersion: BANK_VERSION, questionEngineVersion: QUESTION_ENGINE_VERSION,
         // Everything else the endpoint knows is null for this question.
-        crop: null, expectedStage: null, actualStageApplicability: null, anchorDateType: null, triggerType: null, questionType: null,
-        lens: null, depthLevel: null, priority: null, cooldown: null, answerModes: null, safetyClass: null, agronomistApproved: null,
-        bankVersion: null, questionEngineVersion: null, answerObservationId: null, shownAtUtc: null, triggerReason: null,
+        expectedStage: null, actualStageApplicability: null, answerObservationId: null, shownAtUtc: null, triggerReason: null,
         weatherContext: null, stageConfirmed: null, photoSubmitted: null, scheduleCardRef: null, deviationReasonCode: null,
         deviationChallenge: null, photoAttachmentId: null,
     };
