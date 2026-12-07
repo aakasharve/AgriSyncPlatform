@@ -170,16 +170,16 @@ describe('WORD-1 (founder D-109) - "don\'t use recording but understanding": the
     it('a pure wording change does not move the notice version (that would ask every farmer again)', () => {
         // WORD-1 itself did not move it (it stayed notice-2026-11-06.1). It moved later only for a MATERIAL change: the AI-service
         // line (28 Nov) and the named companies (7 Dec), both editions at once each time.
-        expect(NOTICE_VERSION).toBe('notice-2026-12-07.3');
+        expect(NOTICE_VERSION).toBe('notice-2026-12-07.5');
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane JOIN, V6c-A): the permissions page is a SECOND edition
         // with its own version and text; it counts beside this one.
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.3', 'notice-2026-12-07.4']);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.5', 'notice-2026-12-07.6']);
     });
 });
 
 describe('D-50 - material: the notice version moved and the one-time sheet asks once', () => {
     it('the notice version moved and only it (and, since lane JOIN V6c-A, the permissions page edition) counts as accepted', () => {
-        expect(NOTICE_VERSION).toBe('notice-2026-12-07.3');
+        expect(NOTICE_VERSION).toBe('notice-2026-12-07.5');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION]);
     });
 

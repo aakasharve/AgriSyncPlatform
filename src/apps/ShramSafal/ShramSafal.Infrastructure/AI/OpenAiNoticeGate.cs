@@ -12,6 +12,9 @@ namespace ShramSafal.Infrastructure.AI;
 internal interface IOpenAiNoticeGate
 {
     Task<bool> AllowsOpenAiAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>प्रयोग साथी: only after a notice that says OpenAI answers there. An earlier one that named it for sorting does not count.</summary>
+    Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct);
 }
 
 /// <summary>Reads the person's own acceptance record (their row only: row level security on <c>agrisync.user_id</c>).</summary>
@@ -21,5 +24,11 @@ internal sealed class NoticeAcceptanceOpenAiGate(IShramSafalRepository repositor
     {
         var acceptance = await repository.GetLatestNoticeAcceptanceAsync(userId, ct);
         return CurrentConsentWording.NamesOpenAi(acceptance?.NoticeVersion);
+    }
+
+    public async Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct)
+    {
+        var acceptance = await repository.GetLatestNoticeAcceptanceAsync(userId, ct);
+        return CurrentConsentWording.NamesOpenAiForSathi(acceptance?.NoticeVersion);
     }
 }

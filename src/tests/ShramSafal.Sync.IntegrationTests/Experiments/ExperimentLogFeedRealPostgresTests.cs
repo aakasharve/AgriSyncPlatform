@@ -24,6 +24,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using ShramSafal.Application.Ports;
 using ShramSafal.Domain.AI;
+using ShramSafal.Domain.Consent;
 using ShramSafal.Domain.Experiments;
 using ShramSafal.Domain.Finance;
 using ShramSafal.Domain.Logs;
@@ -32,6 +33,7 @@ using ShramSafal.Infrastructure;
 using ShramSafal.Infrastructure.AI.Fis;
 using ShramSafal.Infrastructure.Experiments;
 using ShramSafal.Infrastructure.Integrations.Gemini;
+using ShramSafal.Infrastructure.Integrations.OpenAi;
 using Xunit;
 using static ShramSafal.Sync.IntegrationTests.Planning.ScheduleTaskDb;
 
@@ -463,6 +465,85 @@ public sealed class ExperimentLogFeedRealPostgresTests : IAsyncLifetime
         }
     }
 
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder, 7 Dec 2026: OpenAI for प्रयोग साथी). The worker runs as the farm, and a consent
+    // record can be read only as the person it belongs to: only the real database shows that the operator's own choice is the one that counts.
+    [Theory]
+    [InlineData("notice-2026-12-07.5", true)]
+    [InlineData("notice-2026-12-07.3", false)] // named OpenAI for sorting and photos, not for प्रयोग साथी
+    [InlineData(null, false)]
+    public async Task The_log_words_go_to_OpenAi_only_when_the_operator_accepted_a_notice_naming_it_for_this(string? notice, bool toOpenAi)
+    {
+        if (notice is not null)
+        {
+            await using var seed = _db.SuperContext();
+            seed.TermsAcceptanceEvents.Add(TermsAcceptanceEvent.LinkToUser(Guid.NewGuid(), new ConsentLedgerFacts(
+                UserId: Worker1,
+                PreRegistrationSessionId: "feed-session",
+                NoticeVersion: notice,
+                PrivacyPolicyVersion: "privacy-2026-12-07.3",
+                TermsVersion: "terms-2026-12-07.1",
+                DisplayedLanguage: "mr",
+                AcceptedPurposeCodes: "ACCOUNT_AUTHENTICATION",
+                DataCategoryCodes: "IDENTITY_AND_CONTACT",
+                Source: ConsentRecordSource.App,
+                AppVersion: "1.0.18",
+                NoticeHash: "sha256:abc"), Now));
+            await seed.SaveChangesAsync();
+        }
+
+        await SeedLogAsync(Plot, Cycle, Worker1, DateOnly.FromDateTime(Now.AddDays(-2)), "Spray", "पानांवर डाग कमी दिसले.");
+        const string answer = """{"relevant":true,"clauses":[{"text":"पानांवर डाग कमी दिसले","role":"seen","measurement":null}]}""";
+        var gemini = new SwitchModel { Text = answer };
+        var openAi = new OpenAiModel { Text = answer };
+        await using var provider = BuildProvider(services =>
+        {
+            services.AddSingleton<IClock, SystemClock>();
+            services.AddSingleton<IHttpClientFactory>(new ByNameFactory(name => name == "OpenAiAiProvider" ? openAi : gemini));
+            services.PostConfigure<GeminiOptions>(o => o.ApiKey = "test-key");
+            services.PostConfigure<OpenAiOptions>(o =>
+            {
+                o.ApiKey = "test-key";
+                o.BaseUrl = "https://unit.test/v1";
+            });
+            services.Configure<FisSathiOptions>(o =>
+            {
+                o.Provider = "OpenAI";
+                o.Fallback = "Gemini";
+            });
+        });
+
+        (await PassAsync(Worker(provider))).Should().Be(1);
+
+        openAi.Calls.Should().Be(toOpenAi ? 1 : 0);
+        gemini.Calls.Should().Be(toOpenAi ? 0 : 1);
+        await using var db = _db.SuperContext();
+        var job = await db.AiJobs.AsNoTracking().Include(j => j.Attempts).SingleAsync(j => j.OperationType == AiOperationType.FisSathi);
+        job.Attempts.Should().ContainSingle().Which.Provider.Should().Be(toOpenAi ? AiProviderType.OpenAI : AiProviderType.Gemini);
+    }
+
+    private sealed class ByNameFactory(Func<string, HttpMessageHandler> pick) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(pick(name), disposeHandler: false);
+    }
+
+    private sealed class OpenAiModel : HttpMessageHandler
+    {
+        public string Text { get; set; } = "{}";
+
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            var body = JsonSerializer.Serialize(new
+            {
+                status = "completed",
+                output = new object[] { new { type = "message", content = new[] { new { type = "output_text", text = Text } } } },
+            });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
+        }
+    }
+
     private static ExperimentLogFeedWorker Worker(ServiceProvider provider) => new(
         provider.GetRequiredService<IServiceScopeFactory>(), Options.Create(new ExperimentLogFeedOptions()), NullLogger<ExperimentLogFeedWorker>.Instance);
 
@@ -522,8 +603,11 @@ public sealed class ExperimentLogFeedRealPostgresTests : IAsyncLifetime
 
         public string Text { get; set; } = "{}";
 
+        public int Calls { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Calls++;
             var body = JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = Text } } }, finishReason = "STOP" } } });
             return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
         }

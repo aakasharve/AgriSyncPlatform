@@ -17,8 +17,11 @@ Last updated: 7 Dec 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
 | Hearing the voice (speech to text) | Sarvam `saaras:v4`, codemix, `mr-IN` | none | `Sarvam:SttModel`, `Sarvam:SttMode`, `Sarvam:SttLanguage` (unchanged) |
 | **Sorting** the words into the structured log | **OpenAI `gpt-6-luna`** | Gemini `gemini-3.5-flash-lite`, then Sarvam `sarvam-105b-conversations` | `Ai:Structurer:Provider` = `OpenAI`, `Fallback` = `Gemini,Sarvam`; models in `OpenAI:StructurerModelId`, `Gemini:StructurerModelId`, `Sarvam:ChatModel` |
 | Reading a bill or sale-slip photo | **OpenAI `gpt-6-luna`** | Gemini `gemini-3.5-flash-lite` | `Ai:Documents:Provider` = `OpenAI`, `Fallback` = `Gemini`; model in `Gemini:OcrModelId` |
+| **प्रयोग साथी** (experiment helper: questions, draft, observation, log feed) | **OpenAI `gpt-6-luna`** | Gemini `gemini-3.5-flash-lite`; questions then fall back to the fixed bank, a draft or reading waits | `Ai:Sathi:Provider` = `OpenAI`, `Fallback` = `Gemini`; models in `OpenAI:StructurerModelId`, `Gemini:StructurerModelId` |
 
-The founder wants OpenAI's bill reading proven during the pilot. प्रयोग साथी (experiments) still calls Gemini directly.
+The founder wants OpenAI's bill reading proven during the pilot. प्रयोग साथी moved to OpenAI on his word the same day
+("change the model for prayog sathi as well"), **without a side-by-side test first**: its golden set
+(`src/tests/ai-eval/fis/`) has not been run on either model. That run is owed.
 
 **Rules that hold for OpenAI**
 
@@ -28,11 +31,19 @@ The founder wants OpenAI's bill reading proven during the pilot. प्रयो
 - **Words only when sorting.** It gets the words and the date, never the crop, plot, motor, water, wage or learned-word
   lists (`AiOrchestrator.WordsOnlyPrompt`). A correction ("बदला") is never sent to it, because its prompt carries the saved
   entry.
+- **प्रयोग साथी, same rules.** OpenAI is asked only after a notice that says it answers there
+  (`CurrentConsentWording.NamesOpenAiForSathi`; the earlier notices do not count), and it never gets the plot and crop
+  details the app holds or the plot's other experiments (`AI/Fis/FisAnswerers.cs`). So it cannot spot that a new idea
+  repeats a running experiment: the answer then says the check was not made (`matchChecked: false`). For a reading or
+  the log feed it does get that experiment's own title, criteria and plan, because the words cannot be read without them.
+  The log feed runs by itself on new work records while an experiment is running, and the notice says so. A draft,
+  reading or log-feed answer of the wrong shape counts as no answer: the backup is asked and nothing wrong is kept.
 - **Never a recording.** It reads text, and bill or slip photos.
 - **No key, no OpenAI.** The key is `OPENAI_API_KEY` on the server; without it the next company does the work.
 
 **To switch OpenAI off** (settings and a restart, no migration): `Ai__Structurer__Provider=Gemini`,
-`Ai__Structurer__Fallback=Sarvam`, `Ai__Documents__Provider=Gemini`, `Ai__Documents__Fallback=None`.
+`Ai__Structurer__Fallback=Sarvam`, `Ai__Documents__Provider=Gemini`, `Ai__Documents__Fallback=None`,
+`Ai__Sathi__Provider=Gemini`.
 
 **Gemini never receives audio.** The 23 Nov order ("no Gemini on voice") is reversed for the text-sorting step only.
 Gemini is handed the words Sarvam heard, as plain text, and nothing else. This is enforced three times: the orchestrator asks
@@ -49,6 +60,12 @@ its copy of the prompt (switch `OpenAI:AddNoWorkRule`); the shared prompt is unc
 (`OpenAI__ServiceTier=priority`, twice the price per token) is off.
 
 ### What was measured, and what was not
+
+- **प्रयोग साथी (7 Dec, a smoke check, not the golden run).** The four prompts on `gpt-6-luna`, sent as the app sends them
+  (words only), on the golden set's made-up ideas: 34 of 34 calls gave a JSON object the app can read; 6 or 7 questions
+  each time; the experiment type matched in 19 of 20; one line in the unsafe-dose case broke the `dose` rule (the server
+  strips such lines). Questions and drafts took about 7 s (4.7 to 10.6), readings and log lines 1 to 2 s. No Gemini
+  comparison: the key had no credit. The 26-case golden run on the test server is still owed.
 
 - On the 20 sentences Luna passed 56 / 60 with that rule (49 without), which **ties the 56 / 60 bar below and does not beat
   it**. It is first on the founder's word.

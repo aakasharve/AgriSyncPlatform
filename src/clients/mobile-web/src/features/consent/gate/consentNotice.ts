@@ -237,9 +237,13 @@ import { OFF_CONSEQUENCE_EN, OFF_CONSEQUENCE_MR, PROOF_KEPT_EN, PROOF_KEPT_MR } 
  * `notice-2026-12-07.3` (legal re-check, same day) - the withdrawal sentence now says that some information and voice
  * recordings may still be kept (it had said "where the law requires it"). The Privacy Notice (§2, §9) and the Terms
  * (§1, §2) stop speaking of a ticked box a new person never sees. Material: a line in `reask/noticeChanges.ts`.
+ *
+ * `notice-2026-12-07.5` (founder, same night: "change the model for prayog sathi as well") - OpenAI answers first in
+ * Prayog Sathi, Gemini if it cannot. Material. The server sends Prayog Sathi to OpenAI only for a person who accepted
+ * this edition or a later one (`CurrentConsentWording.NamesOpenAiForSathi`): add new versions THERE too.
  */
-export const NOTICE_VERSION = 'notice-2026-12-07.3';
-export const PRIVACY_POLICY_VERSION = 'privacy-2026-12-07.2';
+export const NOTICE_VERSION = 'notice-2026-12-07.5';
+export const PRIVACY_POLICY_VERSION = 'privacy-2026-12-07.3';
 export const TERMS_VERSION = 'terms-2026-12-07.1';
 
 /**
@@ -279,7 +283,8 @@ export const TERMS_VERSION = 'terms-2026-12-07.1';
  */
 // `notice-2026-12-07.4` - the page with its switches OFF, the turn-on step and the corrected withdrawal sentence
 // (`.2` named the companies with the switches ON; one version names exactly one text).
-export const PAGE_NOTICE_VERSION = 'notice-2026-12-07.4';
+// `notice-2026-12-07.6` - the same page with Prayog Sathi's reader changed to OpenAI.
+export const PAGE_NOTICE_VERSION = 'notice-2026-12-07.6';
 
 export const ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT: readonly string[] = [NOTICE_VERSION, PAGE_NOTICE_VERSION];
 
@@ -402,8 +407,8 @@ export interface NoticeCopy {
 export const AI_SERVICE_MR = [
     'तुमचा आवाज आधी मजकूर होतो. मग तो मजकूर आणि बिलाचे फोटो AI सेवा वाचतात व नोंद तयार करतात. कोणत्या कंपन्या तुमची माहिती हाताळतात:',
     '• Sarvam AI (भारत): तुमचा आवाज ऐकून त्याचा मजकूर करते. इतर सेवांना जमले नाही तर मजकूर वाचून नोंदही तयार करते.',
-    '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते.',
-    '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते. नोंद दुरुस्त करताना आणि प्रयोग साथी वापरतानाही हीच वाचते.',
+    '• OpenAI (भारताबाहेर): मजकूर आणि बिलाचे फोटो आधी ही वाचते, आणि प्रयोग साथीतही आधी हीच उत्तर देते. तिला तुमचे बोललेले किंवा लिहिलेले शब्द आणि तारीख जाते; आवाज आणि शेताची इतर माहिती जात नाही. विक्री पट्टीच्या फोटोसोबत पिकाचे नावही जाते. प्रयोग साथीत त्या प्रयोगाचे नाव, प्रश्न, काय मोजायचे ते आणि योजनाही जातात. एखाद्या प्लॉटवर प्रयोग चालू असताना त्या प्लॉटच्या नव्या कामाच्या नोंदीतले शब्द (कामाचा प्रकार, टिपा आणि बोललेल्याचा मजकूर) प्रयोगाशी काय संबंधित आहे ते पाहण्यासाठी आपोआप पाठवले जातात, तुम्ही प्रयोग साथी वापरत नसलात तरी.',
+    '• Google Gemini (भारताबाहेर): OpenAI ला जमले नाही तर मजकूर आणि फोटो वाचते, प्रयोग साथीत उत्तर देते आणि कामाच्या नोंदीतले वरील शब्दही वाचते. नोंद दुरुस्त करतानाही हीच वाचते.',
     '• Gemini आणि Sarvam यांना मजकुरासोबत पिके, प्लॉट, मजुरीचे दर अशी तुमच्या शेताची माहितीही जाते.',
     '• या मजकुरात तुम्ही बोललेली माणसांची नावं आणि रकमाही असतात.',
     '• Amazon Web Services (मुंबई): तुमची माहिती आणि फाइल साठवते.',
@@ -417,8 +422,8 @@ export const AI_SERVICE_MR = [
 export const AI_SERVICE_EN = [
     'Your voice is first turned into text. Then AI services read that text and your bill photos and prepare the record. The companies that handle your information:',
     '• Sarvam AI (India): listens to your voice and turns it into text. If the others cannot, it also reads the text and prepares the record.',
-    '• OpenAI (outside India): reads the text and bill photos first. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name.',
-    '• Google Gemini (outside India): reads the text and photos if OpenAI cannot. It also reads when you correct a record and when you use Prayog Sathi.',
+    '• OpenAI (outside India): reads the text and bill photos first, and answers first in Prayog Sathi. It gets the words you spoke or typed and the date; it does not get your voice or your other farm details. With a sale-slip photo it also gets the crop name. In Prayog Sathi it also gets that experiment’s name, questions, what you are measuring and the plan. While an experiment is running on a plot, the words of new work records for that plot (the type of work, notes and the text of what was said) are also sent automatically, to find what belongs to the experiment, even if you are not using Prayog Sathi.',
+    '• Google Gemini (outside India): reads the text and photos, answers in Prayog Sathi and reads the work-record words above, if OpenAI cannot. It also reads when you correct a record.',
     '• Gemini and Sarvam also get farm details with the text, such as your crops, plots and wage rates.',
     '• That text includes any names of people and amounts you said.',
     '• Amazon Web Services (Mumbai): stores your information and files.',

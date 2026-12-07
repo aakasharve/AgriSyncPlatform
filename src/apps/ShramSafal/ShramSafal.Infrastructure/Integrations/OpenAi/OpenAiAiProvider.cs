@@ -90,6 +90,47 @@ internal sealed class OpenAiAiProvider : IAiProvider
 
     private bool HasKey => !string.IsNullOrWhiteSpace(_options.ApiKey);
 
+    /// <summary>Is a key configured? Without one nothing is offered.</summary>
+    internal bool IsConfigured => HasKey;
+
+    internal string ModelId => ResolveModelId();
+
+    /// <summary>
+    /// 7 Dec 2026 (founder: "change the model for prayog sathi as well") - one instruction and the words, answered as one JSON
+    /// object, for प्रयोग साथी. Who may be sent here, and with what, is the caller's decision (<see cref="IOpenAiNoticeGate"/>).
+    /// Never throws for a provider failure: it answers not-ok with a reason, so the next company can be asked.
+    /// </summary>
+    internal async Task<(bool Ok, string? Json, string? Error)> AnswerTextAsync(string instructions, string words, CancellationToken ct)
+    {
+        if (!HasKey)
+        {
+            return (false, null, "OpenAI API key is not configured.");
+        }
+
+        try
+        {
+            var answer = await CreateResponseAsync(
+                Adapt(instructions, isSortingPrompt: false), words, JsonMode(), ResolveMaxOutputTokens(), ct);
+            if (answer.CutOff)
+            {
+                return (false, null, "OpenAI output was truncated at the max token limit.");
+            }
+
+            if (answer.Error is not null)
+            {
+                return (false, null, answer.Error);
+            }
+
+            await LogCrossBorderTransferAsync("experiment_text", words.Length, ct);
+            return (true, GeminiJsonCleaner.Clean(answer.Text ?? string.Empty), null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "OpenAI text answer failed.");
+            return (false, null, "OpenAI call failed or timed out.");
+        }
+    }
+
     public async Task<bool> HealthCheckAsync(CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey))

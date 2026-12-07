@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// spec: farmer-experiments-fis-2026-11-30 (Task P6) - D-209a: one experiment per idea. The match card says "this is your running experiment".
+// spec: farmer-experiments-fis-2026-11-30 (Task P6) - D-209a: one experiment per idea. The card states "this is your running
+// experiment" only when Sathi compared; when nobody did (no reason), it asks instead (founder, 7 Dec).
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -26,9 +27,11 @@ describe('MatchCard', () => {
         expect(onNew).toHaveBeenCalledTimes(1);
     });
 
-    it('offline: lists every running title, with no Sathi line', () => {
+    it('nobody compared: lists every running title, asks instead of stating, no Sathi line', () => {
         const onJoin = vi.fn();
         render(<MatchCard matches={[{ experimentId: EXP, title: 'पहिला' }, { experimentId: EXP2, title: 'दुसरा' }]} reason={null} onJoin={onJoin} onNew={vi.fn()} />);
+        expect(screen.getByText('हे चालू प्रयोगातच जोडायचे का?')).toBeInTheDocument();
+        expect(screen.queryByText('हा तुमचा चालू प्रयोग आहे')).toBeNull();
         expect(screen.getByText('पहिला')).toBeInTheDocument();
         expect(screen.getByText('दुसरा')).toBeInTheDocument();
         expect(screen.queryByText('साथीने मांडलं')).toBeNull();
