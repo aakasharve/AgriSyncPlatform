@@ -65,6 +65,20 @@ public interface IShramSafalRepository
     Task AddFarmBoundaryAsync(FarmBoundary boundary, CancellationToken ct = default);
     Task<FarmBoundary?> GetActiveFarmBoundaryAsync(Guid farmId, CancellationToken ct = default)
         => Task.FromResult<FarmBoundary?>(null);
+
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field). Defaults so the in-tree doubles
+    // keep compiling; a store that cannot hold a boundary REFUSES the write (never a silent no-op).
+    Task AddPlotBoundaryAsync(PlotBoundary boundary, CancellationToken ct = default)
+        => throw new NotSupportedException("This store cannot hold a plot's boundary.");
+
+    /// <summary>The plot's one active boundary, tracked so it can be archived, or null.</summary>
+    Task<PlotBoundary?> GetActivePlotBoundaryAsync(Guid plotId, CancellationToken ct = default)
+        => Task.FromResult<PlotBoundary?>(null);
+
+    /// <summary>The pull: the ACTIVE boundaries of these farms' plots saved after <paramref name="sinceUtc"/>, oldest first.</summary>
+    Task<List<PlotBoundary>> GetPlotBoundariesChangedSinceAsync(IEnumerable<Guid> farmIds, DateTime sinceUtc, CancellationToken ct = default)
+        => Task.FromResult(new List<PlotBoundary>());
+
     Task<Farm?> GetFarmByIdAsync(Guid farmId, CancellationToken ct = default);
     Task AddFarmMembershipAsync(FarmMembership membership, CancellationToken ct = default);
 

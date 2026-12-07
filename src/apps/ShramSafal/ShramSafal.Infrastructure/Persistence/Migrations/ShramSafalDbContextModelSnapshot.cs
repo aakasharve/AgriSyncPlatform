@@ -4158,6 +4158,81 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.ToTable("plots", "ssf");
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.Farms.PlotBoundary", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("ArchivedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at_utc");
+
+                    b.Property<decimal>("AreaAcres")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("area_acres");
+
+                    b.Property<double>("CentreLat")
+                        .HasColumnType("double precision")
+                        .HasColumnName("centre_lat");
+
+                    b.Property<double>("CentreLng")
+                        .HasColumnType("double precision")
+                        .HasColumnName("centre_lng");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("OwnerAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_account_id");
+
+                    b.Property<Guid>("PlotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plot_id");
+
+                    b.Property<string>("PointsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("points_json");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("source");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlotId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_plot_boundaries_active_plot_id")
+                        .HasFilter("is_active = TRUE");
+
+                    b.HasIndex("FarmId", "CreatedAtUtc")
+                        .HasDatabaseName("ix_plot_boundaries_farm_id_created_at_utc");
+
+                    b.ToTable("plot_boundaries", "ssf");
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.Farms.PlotWaterLink", b =>
                 {
                     b.Property<Guid>("Id")

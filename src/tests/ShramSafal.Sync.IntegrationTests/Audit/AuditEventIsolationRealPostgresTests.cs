@@ -1523,6 +1523,11 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         // ask_packet_photo_every_time; it touches no audit object. Down() refuses while any farm has it on (this proof turns none on) and otherwise
         // drops that column. Safe mid-proof.
         "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields", "20261206091706_AddFarmRatePurpose",
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field) - Up() and Down() read in full (by their author):
+        // Up() creates ONE new table, ssf.plot_boundaries (two indexes, a place trigger, no foreign key), with forced row security and SELECT, INSERT,
+        // UPDATE for the app role. It never touches ssf.audit_events, its policies or its grants. Down() refuses while any boundary row exists (this proof
+        // makes none) and otherwise drops the table and its trigger function. Safe mid-proof.
+        "20261207094705_AddPlotBoundaries",
     ];
 
     /// <summary>

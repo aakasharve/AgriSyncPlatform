@@ -659,6 +659,15 @@
 //     untouched.
 //     KEEP - conscious gate-4 disposition. No scrub action.
 //
+//   - ssf.plot_boundaries (plr-d10 plot boundary measured in the field; migration AddPlotBoundaries) — the SAME treatment as ssf.farm_boundaries:
+//     no erasure step and no export. One row is the measured edge of ONE plot of a farm: the farm, owner-account and plot ids, the corner
+//     positions (each with the phone's accuracy and time when it had them), the area and centre the server measured, walked or drawn, the
+//     version, and one person column, created_by_user_id, an opaque id with no name beside it. No free words. The edge describes the FARM's
+//     ground; doctrine P6: anonymise the person, never the work. The app role cannot delete a row. DISCLOSED, not decided here: the positions
+//     are exact places and capture times show when someone stood there; ssf.farm_boundaries has no DPDP disposition yet either (it is on the
+//     pending baseline of ErasureManifestCoverageTests), and the two must be ruled together.
+//     KEEP, as ssf.farm_boundaries. No scrub action.
+//
 //   - ssf.pictures (plr-d10 lane SCH-ID-S, founder D-146) — DELETE, an ACTION (DeletePicturesOfUserAsync), not a disposition. One row is the
 //     current picture of a PERSON (his own face or chosen image; subject = his user id), of ONE schedule (SCHEDULE; set_by = the owner who chose
 //     it) or of an outside schedule's institution (INSTITUTION). The erased person's PERSON row and every SCHEDULE row he set are DELETED with

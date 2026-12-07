@@ -82,6 +82,28 @@ public sealed class Plot : Entity<Guid>
         return true;
     }
 
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field). Takes the measured area as the
+    /// plot's area, ONLY when the person chose it. Returns whether it changed anything; a change bumps
+    /// <see cref="ModifiedAtUtc"/> so every phone receives it.
+    /// </summary>
+    public bool SetMeasuredArea(decimal areaInAcres, DateTime nowUtc)
+    {
+        if (areaInAcres <= 0)
+        {
+            throw new ArgumentException("Plot area must be greater than zero.", nameof(areaInAcres));
+        }
+
+        if (AreaInAcres == areaInAcres)
+        {
+            return false;
+        }
+
+        AreaInAcres = areaInAcres;
+        ModifiedAtUtc = nowUtc;
+        return true;
+    }
+
     public static Plot Create(
         Guid id,
         FarmId farmId,

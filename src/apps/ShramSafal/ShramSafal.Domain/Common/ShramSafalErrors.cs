@@ -333,6 +333,13 @@ public static class ShramSafalErrors
     public static readonly Error MissingVoiceTranscript = Error.Validation("ShramSafal.MissingVoiceTranscript", "Text transcript is required for AI parsing.");
     public static readonly Error InvalidCommand = Error.Validation("ShramSafal.InvalidCommand", "Request is invalid.");
 
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field). Each ends ".InvalidCommand" so a
+    // phone PARKS the change: the same ring sent again can never succeed.
+    public static readonly Error PlotBoundaryPoints = Error.Validation("ShramSafal.PlotBoundaryPoints.InvalidCommand", "A plot boundary needs 3 to 200 corner points, at least 3 of them different.");
+    public static readonly Error PlotBoundaryPosition = Error.Validation("ShramSafal.PlotBoundaryPosition.InvalidCommand", "A boundary point is not a real position.");
+    public static readonly Error PlotBoundaryCrosses = Error.Validation("ShramSafal.PlotBoundaryCrosses.InvalidCommand", "The boundary line crosses or touches itself.");
+    public static readonly Error PlotBoundaryArea = Error.Validation("ShramSafal.PlotBoundaryArea.InvalidCommand", "The measured area must be from 0.01 to 5000 acres.");
+
     /// <summary>
     /// spec: D-184 / security audit F04 — one /sync/push carried more changes than the server takes in a single batch
     /// (<c>PushSyncBatchHandler.MaxMutationsPerBatch</c>). Nothing in the batch was read or applied. The endpoint answers 413.

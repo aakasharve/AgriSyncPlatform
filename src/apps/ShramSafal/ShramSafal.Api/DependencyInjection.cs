@@ -131,6 +131,8 @@ public static class DependencyInjection
         services.AddScoped<UpdateFarmBoundaryHandler>();
         services.AddScoped<CreatePlotHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Farms.SetPlotGroup.SetPlotGroupHandler>();
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field): reached by sync push only.
+        services.AddScoped<ShramSafal.Application.UseCases.Farms.SetPlotBoundary.SetPlotBoundaryHandler>();
         services.AddScoped<CreateCropCycleHandler>();
 
         // AI Intelligence Plan WP-2c — confirm-time Track-B ledger derivation

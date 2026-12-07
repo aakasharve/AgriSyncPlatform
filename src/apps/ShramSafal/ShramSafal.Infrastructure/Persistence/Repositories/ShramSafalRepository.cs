@@ -51,6 +51,35 @@ internal sealed partial class ShramSafalRepository(
             .FirstOrDefaultAsync(boundary => boundary.FarmId == typedFarmId && boundary.IsActive, ct);
     }
 
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field)
+    public async Task AddPlotBoundaryAsync(PlotBoundary boundary, CancellationToken ct = default)
+    {
+        await db.PlotBoundaries.AddAsync(boundary, ct);
+    }
+
+    public async Task<PlotBoundary?> GetActivePlotBoundaryAsync(Guid plotId, CancellationToken ct = default)
+    {
+        return await db.PlotBoundaries
+            .FirstOrDefaultAsync(boundary => boundary.PlotId == plotId && boundary.IsActive, ct);
+    }
+
+    public async Task<List<PlotBoundary>> GetPlotBoundariesChangedSinceAsync(
+        IEnumerable<Guid> farmIds, DateTime sinceUtc, CancellationToken ct = default)
+    {
+        var ids = NormalizeFarmIds(farmIds);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.PlotBoundaries
+            .AsNoTracking()
+            .Where(b => ids.Contains((Guid)b.FarmId) && b.IsActive && b.CreatedAtUtc > sinceUtc)
+            .OrderBy(b => b.CreatedAtUtc)
+            .ThenBy(b => b.Id)
+            .ToListAsync(ct);
+    }
+
     public async Task<Farm?> GetFarmByIdAsync(Guid farmId, CancellationToken ct = default)
     {
         var typedFarmId = new FarmId(farmId);

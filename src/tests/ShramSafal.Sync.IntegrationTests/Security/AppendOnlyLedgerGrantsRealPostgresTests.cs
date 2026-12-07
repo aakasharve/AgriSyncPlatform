@@ -406,6 +406,10 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    ask_packet_photo_every_time, and nothing else: it grants and revokes nothing and touches no ledger asserted here. Down() refuses while any farm
         //    has it on (this proof turns none on) and otherwise drops that column.
         "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields", "20261206091706_AddFarmRatePurpose",
+        // ── Reviewed 2026-12-07 by its author (plot boundary measured in the field); Up() and Down() read in full: Up() creates ONE new table, ssf.plot_boundaries,
+        //    and grants SELECT, INSERT, UPDATE on that table alone to the app role (revoking DELETE and TRUNCATE there): no ledger asserted here is touched. Down()
+        //    refuses while any boundary row exists (this proof makes none) and otherwise drops the table and its trigger function.
+        "20261207094705_AddPlotBoundaries",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

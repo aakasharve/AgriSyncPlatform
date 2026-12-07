@@ -28,6 +28,8 @@ public sealed class ShramSafalDbContext(DbContextOptions<ShramSafalDbContext> op
 {
     public DbSet<Farm> Farms => Set<Farm>();
     public DbSet<FarmBoundary> FarmBoundaries => Set<FarmBoundary>();
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - each plot's measured edge (ssf.plot_boundaries).
+    public DbSet<PlotBoundary> PlotBoundaries => Set<PlotBoundary>();
     public DbSet<FarmMembership> FarmMemberships => Set<FarmMembership>();
     public DbSet<FarmInvitation> FarmInvitations => Set<FarmInvitation>();
     public DbSet<FarmJoinToken> FarmJoinTokens => Set<FarmJoinToken>();

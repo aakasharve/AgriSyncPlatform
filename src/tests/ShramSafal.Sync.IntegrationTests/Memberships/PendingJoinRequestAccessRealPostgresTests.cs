@@ -750,6 +750,10 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // ask_packet_photo_every_time. It creates and alters no policy, seat or join request. Down() refuses while any farm has it on (this proof turns
         // none on) and otherwise drops that column.
         "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields", "20261206091706_AddFarmRatePurpose",
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field) - Up() and Down() read in full (by their author): Up()
+        // creates ONE new table, ssf.plot_boundaries, whose p_user_select_* policy is written ALREADY narrowed (m.status = 3). It alters no existing policy,
+        // seat or join request. Down() refuses while any boundary row exists (this proof makes none) and otherwise drops the table with its policies.
+        "20261207094705_AddPlotBoundaries",
     ];
 
     /// <summary>
@@ -823,6 +827,9 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S4 slice 2) - 20261204225411_AddDailyLogPlotEntries creates ssf.daily_log_plot_entries with this
         // policy ALREADY narrowed (m.status = 3). Down() drops the table with it.
         "p_user_select_daily_log_plot_entries",
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary) - 20261207094705_AddPlotBoundaries creates ssf.plot_boundaries with this policy
+        // ALREADY narrowed (m.status = 3). Down() drops the table with it.
+        "p_user_select_plot_boundaries",
     ];
 
     /// <summary>(user-scoped DATA policies still testing NOT IN (5,6), those testing status = 3) —
