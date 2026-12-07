@@ -6,10 +6,10 @@
 // when spec §4.2 moved the Daily Closure card into the waiting drawer. The
 // button navigated away from the scheduler and then rendered nothing.
 //
-// `scheduler_close_day_opens_the_waiting_drawer` pins its real destination.
-// The drawer is owned by `AppHeader` (a sibling of `<AppFeatureProviders>` in
-// `AppContent.tsx`), so "opens it" is observed here the same way production
-// observes it: the `OPEN_WAITING_DRAWER_EVENT` window event.
+// `scheduler_close_day_opens_lakshya_dya` pins its real destination. One place
+// for warnings (founder, 7 Dec 2026) moved what is left of a day - approvals,
+// late work, decisions - from the drawer to the लक्ष द्या page, so "Close Day"
+// goes there; the drawer now only tells what happened.
 //
 // Same technique as `settings-migration-routes.test.tsx` beside this file —
 // call the route render function and invoke the prop off the returned
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe('SchedulerPage "Close Day" (F3)', () => {
-    it('scheduler_close_day_opens_the_waiting_drawer', () => {
+    it('scheduler_close_day_opens_lakshya_dya', () => {
         const setCurrentRoute = vi.fn();
         const setMainView = vi.fn();
         const ctx = {
@@ -57,11 +57,8 @@ describe('SchedulerPage "Close Day" (F3)', () => {
 
         node.props.children.props.onCloseDay();
 
-        expect(drawerRequests).toBe(1);
-        // ...and it stays on the scheduler. The drawer is an overlay, not a
-        // route change (`OversightOverlay.tsx`), so the page underneath is
-        // never unmounted and there is nothing to navigate back from.
-        expect(setCurrentRoute).not.toHaveBeenCalled();
+        expect(setCurrentRoute).toHaveBeenCalledWith('attention');
+        expect(drawerRequests).toBe(0);
         expect(setMainView).not.toHaveBeenCalled();
     });
 });

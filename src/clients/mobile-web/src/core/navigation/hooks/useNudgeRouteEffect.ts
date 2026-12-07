@@ -23,23 +23,17 @@
  * waiting drawer (spec §4.2's own table). Tapping the notification therefore
  * routed the farmer to the log screen and did nothing else.
  *
- *   close-day      -> the waiting drawer. Spec §4.2 routes the whole Daily
- *                     Closure card ("Day Not Closed", Close Day, task
- *                     counts, "Pending approvals: N") there, and the drawer
- *                     already renders those as real rows off real data.
- *                     Dispatched, not called: the drawer is owned by
- *                     `AppHeader`, outside this provider tree — see
- *                     `features/oversight/oversightNavigationEvents.ts`.
+ *   close-day      -> लक्ष द्या. What is left of a day (approvals, late work,
+ *                     decisions) is listed there since "one place for
+ *                     warnings" (founder, 7 Dec 2026); before that it sat in
+ *                     the waiting drawer, which now only tells what happened.
  *   review-summary -> the Reflect view. That is exactly where the deleted
  *                     block's own "Review summary" button went
  *                     (`setMainView('reflect')`, `mainView.tsx` before
  *                     `0e4ad118`) — the same destination, not a new one.
  *
- * `close-day` no longer force-opens the review inbox on top of the log
- * screen. The approvals count reaches the owner as the drawer's `approval`
- * row instead, which opens that same inbox on tap — one surface, in the
- * spec's own "decisions above information" order, rather than two overlays
- * racing to the front.
+ * `close-day` does not force-open the review inbox on top of the screen: the
+ * approvals count is a row on लक्ष द्या, which opens that same inbox on tap.
  *
  * Any other nudge value (e.g. `open-today`, also produced by `sw.js`) keeps
  * the pre-existing behaviour: route to the log screen and nothing more.
@@ -47,7 +41,6 @@
 
 import React from 'react';
 import type { AppRoute, PageView } from '../../../types';
-import { requestOpenWaitingDrawer } from '../../../features/oversight/oversightNavigationEvents';
 
 interface UseNudgeRouteEffectInput {
     setCurrentRoute: (route: AppRoute) => void;
@@ -68,7 +61,7 @@ export function useNudgeRouteEffect({
         setMainView(nudge === 'review-summary' ? 'reflect' : 'log');
 
         if (nudge === 'close-day') {
-            requestOpenWaitingDrawer();
+            setCurrentRoute('attention');
         }
 
         if (nudge === 'open-today') {
