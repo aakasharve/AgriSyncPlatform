@@ -109,6 +109,9 @@ const MR = {
     cardRefused: 'सर्व्हरने ही हद्द घेतली नाही. पुन्हा मोजा.',
     cardLocalOnly: 'ही हद्द फक्त या फोनवर आहे.',
     cardSee: 'हद्द बघा',
+    cardAdd: 'नकाशावर हद्द आखा',
+    cardRedo: 'हद्द पुन्हा आखा',
+    cardGaveUp: 'हद्द सर्व्हरवर पाठवता आली नाही. पुन्हा मोजून जतन करा.',
 
     refusedForbidden: 'या शेताची हद्द बदलण्याची परवानगी तुम्हाला नाही.',
     refusedInvalid: 'ही हद्द सर्व्हरने घेतली नाही. पुन्हा मोजा.',
@@ -197,6 +200,9 @@ const EN: BoundaryWords = {
     cardRefused: 'The server did not take this boundary. Measure again.',
     cardLocalOnly: 'This boundary is on this phone only.',
     cardSee: 'See boundary',
+    cardAdd: 'Add boundary',
+    cardRedo: 'Redo boundary',
+    cardGaveUp: 'The boundary could not be sent. Measure and save it again.',
 
     refusedForbidden: 'You may not change the boundaries of this farm.',
     refusedInvalid: 'The server did not take this boundary. Measure it again.',

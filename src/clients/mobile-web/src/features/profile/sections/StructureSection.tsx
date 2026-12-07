@@ -47,6 +47,9 @@ import type { LocalFarmSetup } from '../farmSetup/farmSetupLocal';
 import { PlotWaterCard } from '../farmSetup/PlotWaterCard';
 import { CropGroups } from '../../plotGroups/components/CropGroups';
 import { plotWaterPendingFor } from '../farmSetup/hubFacts';
+import { PlotBoundaryChip, PlotBoundaryStatus } from '../components/PlotBoundaryLines';
+import { boundaryWords } from '../../mapping/boundary/boundaryWords';
+import { usePlotBoundarySendStates } from '../../sync/plots/usePlotBoundarySendStates';
 
 /**
  * Repair FIX-1 item 5 (founder's word: RED) - the small red mark on a plot that still misses a link: the app's danger colour
@@ -140,10 +143,12 @@ const StructureSection: React.FC<StructureSectionProps> = ({
     const [openPlotByCrop, setOpenPlotByCrop] = useState<Record<string, string | null>>({});
     // What each plot follows, live (the schedule tab reads the same); the schedule sentence is counted from it, never from the crop-level field.
     const scheduleChoices = usePlotScheduleChoices();
+    const boundaryStates = usePlotBoundarySendStates();
     const todayKey = getDateKey();
 
     const language = useOptionalLanguage()?.language ?? 'mr';
     const lineLanguage: 'mr' | 'en' = language === 'en' ? 'en' : 'mr';
+    const mapWords = boundaryWords(lineLanguage);
     const words = language === 'en' ? FORM_WORDS.en : FORM_WORDS.mr;
     // The crops already on this farm, as crop master ids and as names: neither can be chosen again.
     const onFarm = useMemo(() => new Set(crops.map(c => cropMasterIdOf(c)).filter((id): id is string => !!id)), [crops]);
@@ -189,8 +194,9 @@ const StructureSection: React.FC<StructureSectionProps> = ({
                     <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold text-stone-600">
                         <span>{digitsFor(p.baseline.totalArea ?? '', language)} {LAND_UNIT_LABEL[p.baseline.unit] ?? p.baseline.unit}</span>
                         {irrigation && <span>· {irrigation}</span>}
-                        {p.geoData && <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[12px] font-extrabold text-emerald-800"><MapPin size={12} aria-hidden="true" />नकाशावर आखलेला</span>}
+                        {p.geoData && <PlotBoundaryChip geoData={p.geoData} lang={lineLanguage} />}
                     </p>
+                    <PlotBoundaryStatus geoData={p.geoData} state={boundaryStates.get(p.id)} lang={lineLanguage} />
                 </div>
                 {/* only a plot the phone knows is this farm's (FIX-2 is not this lane: another farm's plot gets no water door) */}
                 {farmSet?.farmPlotIds.has(p.id) && <PlotWaterCard plotId={p.id} farmSetup={farmSet} canEdit={canEditWater ?? canAddPlot} language={lineLanguage} onOpenWaterPage={onOpenWaterPage} />}
@@ -205,10 +211,13 @@ const StructureSection: React.FC<StructureSectionProps> = ({
                     </div>
                 ) : (
                     <div className="flex gap-2">
-                        <Tap onClick={() => setMappingPlotId({ cropId: crop.id, plotId: p.id })} data-testid={`plot-map-${p.id}`}
-                            className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full text-[14px] font-extrabold ${p.geoData ? 'bg-white text-emerald-800 ring-1 ring-emerald-300' : 'bg-emerald-700 text-white'}`}>
-                            <MapPin size={16} aria-hidden="true" />{p.geoData ? 'हद्द पुन्हा आखा' : 'नकाशावर हद्द आखा'}
-                        </Tap>
+                        {/* A seat that may not change the farm's setup can look at a boundary, never make one. */}
+                        {(canAddPlot || p.geoData) ? (
+                            <Tap onClick={() => setMappingPlotId({ cropId: crop.id, plotId: p.id })} data-testid={`plot-map-${p.id}`}
+                                className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full text-[14px] font-extrabold ${p.geoData ? 'bg-white text-emerald-800 ring-1 ring-emerald-300' : 'bg-emerald-700 text-white'}`}>
+                                <MapPin size={16} aria-hidden="true" />{!canAddPlot ? mapWords.cardSee : p.geoData ? mapWords.cardRedo : mapWords.cardAdd}
+                            </Tap>
+                        ) : <span className="flex-1" />}
                         <Tap onClick={() => setConfirmPlot(p.id)} aria-label="प्लॉट काढा" data-testid={`plot-remove-${p.id}`}
                             className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-rose-600 ring-1 ring-rose-200"><Trash2 size={18} aria-hidden="true" /></Tap>
                     </div>
