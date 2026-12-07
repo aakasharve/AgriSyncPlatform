@@ -274,6 +274,76 @@ public sealed class FisSathiOpenAiTests
 
     // ---- builders ------------------------------------------------------------------------------------------------------------------------------------
 
+    // A JSON object that is not the thing asked for is no answer: the backup is asked, and it is never kept as the answer.
+    [Fact]
+    public async Task A_draft_OpenAi_cannot_shape_is_asked_of_Gemini()
+    {
+        var rig = Rig.Create(openAiText: """{"title":"x","criteria":[],"plan":[]}""");
+        rig.Gemini.Respond(FisAiServiceTests.DraftJson());
+
+        var result = await rig.Service.DraftAsync(DraftInput());
+
+        result.Source.Should().Be("sathi");
+        result.Stamp!.Model.Should().Be("gemini-3.5-flash-lite");
+        rig.Jobs.Jobs.Single().Status.Should().Be(AiJobStatus.FallbackSucceeded);
+    }
+
+    [Fact]
+    public async Task A_draft_nobody_can_shape_is_not_kept_so_the_next_try_asks_again()
+    {
+        var rig = Rig.Create(openAiText: "{}");
+        rig.Gemini.Respond("{}");
+
+        var first = await rig.Service.DraftAsync(DraftInput());
+        var second = await rig.Service.DraftAsync(DraftInput());
+
+        first.Source.Should().Be("pending");
+        second.Source.Should().Be("pending");
+        rig.OpenAi.Calls.Should().Be(2);
+        rig.Gemini.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_reading_or_work_log_answer_with_none_of_its_keys_is_asked_of_Gemini()
+    {
+        var rig = Rig.Create(openAiText: """{"note":"ok"}""");
+        rig.Gemini.Respond(Reading);
+        var observation = await rig.Service.ObservationAsync(ObservationInput());
+        rig.Gemini.Respond(Feed);
+        var feed = await rig.Service.LogFeedAsync(LogFeedInput());
+
+        rig.OpenAi.Calls.Should().Be(2);
+        observation.Stamp!.Model.Should().Be("gemini-3.5-flash-lite");
+        feed.Relevant.Should().BeTrue();
+        feed.Stamp.Model.Should().Be("gemini-3.5-flash-lite");
+    }
+
+    [Fact]
+    public async Task Nothing_relevant_in_a_work_log_is_an_answer_and_Gemini_is_not_asked()
+    {
+        var rig = Rig.Create(openAiText: """{"relevant":false,"clauses":[]}""");
+
+        var feed = await rig.Service.LogFeedAsync(LogFeedInput());
+
+        feed.Relevant.Should().BeFalse();
+        feed.Stamp.Model.Should().Be("gpt-6-luna");
+        rig.Gemini.Calls.Should().Be(0);
+    }
+
+    private static FisDraftInput DraftInput() => new(
+        Farm, Plot, Cycle, ExperimentId, Caller, Idea, "now", "nutrition", new FisQuestionBank().For("nutrition"),
+        [new FisAnswer("change", "आंबवलेलं सोयाबीन ठिबकने", "voice")], "mr");
+
+    private static FisObservationInput ObservationInput() => new(
+        Farm, ExperimentId, Guid.NewGuid(), Caller, "पानं ठीक आहेत.", "voice",
+        new FisPlanItem("p2", 7, null, "१०० मण्यांचं वजन", "तोला", "ग्रॅम", ["meas"], ["C1"], false),
+        [new FisCriterion("C1", "मण्यांचं वजन")], "comparative", null, "mr");
+
+    private static FisLogFeedInput LogFeedInput() => new(
+        Farm, ExperimentId, Guid.NewGuid(), Caller, "सोयाबीन प्रयोग", [new FisCriterion("C1", "पानांवरचे डाग")],
+        [new FisPlanItem("p1", 7, null, "डाग", "मोजा", "पाने", ["meas"], ["C1"], false)],
+        ["फवारणी"], ["पानांवर डाग कमी दिसले"], null, "mr");
+
     private static TermsAcceptanceEvent Acceptance(string notice) =>
         TermsAcceptanceEvent.LinkToUser(Guid.NewGuid(), new ConsentLedgerFacts(
             UserId: Caller,

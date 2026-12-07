@@ -472,7 +472,7 @@ public sealed class FisAiServiceTests
 
     private static string LogFeedAnswer(string json) => json;
 
-    private static string DraftJson(
+    internal static string DraftJson(
         string title = "सोयाबीन आणि द्राक्ष",
         string science = "सोयाबीनमध्ये प्रथिने असतात.",
         string watch = "मण्यांचं वजन · पानांचा रंग",
