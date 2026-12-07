@@ -2,7 +2,7 @@
 //
 // Drives the permissions page the way a person does: the page is read to its end (the scroll box given a real size
 // and scrolled to the bottom - jsdom lays nothing out, so a box with no height counts as nothing read) and the green
-// button is tapped; or "नको" is tapped.
+// button is tapped, and the step that offers the switches is answered "not now"; or "नको" is tapped.
 
 import { fireEvent, screen } from '@testing-library/react';
 
@@ -16,10 +16,11 @@ export async function readPermissionsPageToEnd(): Promise<HTMLElement> {
     return box;
 }
 
-/** Reads the page to its end and taps "मी वाचलं, पुढे चला" once. */
+/** Reads the page to its end, taps "मी वाचलं, पुढे चला", then "आत्ता नको" on the step: one acceptance. */
 export async function acceptPermissionsPage(): Promise<void> {
     await readPermissionsPageToEnd();
     fireEvent.click(screen.getByTestId('permissions-page-go'));
+    fireEvent.click(screen.getByTestId('permissions-turn-on-skip'));
 }
 
 /** Taps "नको". */

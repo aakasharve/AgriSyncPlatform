@@ -46,9 +46,11 @@ interface Props {
      * is true only before sign-in, so that sheet hides it and says its own line.
      */
     showHint?: boolean;
+    /** False where the whole notice is already on the same scroll: the words are then plain, with nothing to open. */
+    showLink?: boolean;
 }
 
-const ConsentTick: React.FC<Props> = ({ consent, disabled = false, showHint = true }) => {
+const ConsentTick: React.FC<Props> = ({ consent, disabled = false, showHint = true, showLink = true }) => {
     if (consent.status !== 'required') return null;
     const n = CONSENT_NOTICE[consent.language];
     const held = disabled || consent.recording;
@@ -74,6 +76,7 @@ const ConsentTick: React.FC<Props> = ({ consent, disabled = false, showHint = tr
                 />
                 <span id="consent-tick-sentence" className="text-[14px] font-semibold leading-snug text-stone-800">
                     {n.tick.lead}
+                    {!showLink ? n.tick.link : (
                     <button
                         type="button"
                         data-testid="consent-open-notice"
@@ -89,6 +92,7 @@ const ConsentTick: React.FC<Props> = ({ consent, disabled = false, showHint = tr
                     >
                         {n.tick.link}
                     </button>
+                    )}
                     {n.tick.tail}
                 </span>
             </label>
@@ -97,7 +101,7 @@ const ConsentTick: React.FC<Props> = ({ consent, disabled = false, showHint = tr
                     {n.ctaDisabledHint}
                 </p>
             )}
-            <ConsentNoticeSheet open={consent.noticeOpen} onClose={() => consent.setNoticeOpen(false)} />
+            {showLink && <ConsentNoticeSheet open={consent.noticeOpen} onClose={() => consent.setNoticeOpen(false)} />}
         </div>
     );
 };

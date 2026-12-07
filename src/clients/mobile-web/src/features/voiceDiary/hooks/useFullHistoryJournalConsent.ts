@@ -46,8 +46,8 @@ export function useFullHistoryJournalConsent(): UseFullHistoryJournalConsentResu
                 crossFarmAggregation: dto.crossFarmAggregation,
                 researchCorpusExport: dto.researchCorpusExport,
                 version: dto.version,
-                acceptedAtUtc: dto.acceptedAtUtc,
-                revokedAtUtc: dto.revokedAtUtc,
+                acceptedAtUtc: dto.grantedAtUtc,
+                revokedAtUtc: dto.withdrawnAtUtc,
             });
         } catch {
             // No prior consent or endpoint unavailable — default to false. A later

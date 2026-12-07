@@ -83,8 +83,9 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         expect(NOTICE_VERSION).not.toBe('notice-2026-10-13.2');
         // D-36 replaced the voice promise: a material change, so the version moved again.
         // 7 Dec (founder: name every company; OpenAI added): material, so both editions moved together.
-        expect(NOTICE_VERSION).toBe('notice-2026-12-07.1');
-        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.2');
+        // 7 Dec evening (legal re-check): the withdrawal sentence and the page's words moved, so both editions moved.
+        expect(NOTICE_VERSION).toBe('notice-2026-12-07.3');
+        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.4');
         expect(NOTICE_VERSION).not.toBe(PAGE_NOTICE_VERSION);
         expect(NOTICE_VERSION).not.toBe('notice-2026-11-06.1');
         expect(PAGE_NOTICE_VERSION).not.toBe('notice-2026-11-27.1');
@@ -100,7 +101,7 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         // (its own version and hashed text), not a change to this one - it counts beside it and re-asks nobody.
         // 7 Dec, every company named (material): only the two new editions count; whoever accepted an earlier one is asked once.
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION]);
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.1', 'notice-2026-12-07.2']);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.3', 'notice-2026-12-07.4']);
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-28.1');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-28.2');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-30.1');
@@ -111,11 +112,17 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-10-25.1');
     });
 
+    it('what is still kept after withdrawal is said as the Privacy Notice has it (legal re-check, 7 Dec)', () => {
+        expect(CONSENT_NOTICE.en.rights.withdrawal).toContain('Some information and voice recordings may still be kept; the Privacy Notice says what and for how long.');
+        expect(CONSENT_NOTICE.mr.rights.withdrawal).toContain('काही माहिती आणि आवाज त्यानंतरही आमच्याकडे राहू शकतात; काय आणि किती काळ ते गोपनीयता सूचनेत दिलं आहे.');
+        expect(CONSENT_NOTICE.en.rights.withdrawal).not.toContain('where the law requires it');
+    });
+
     it('AC18 — the Terms and Privacy versions move too (the documents were reworded for the tick)', () => {
-        expect(TERMS_VERSION).toBe('terms-2026-11-06.1');
+        expect(TERMS_VERSION).toBe('terms-2026-12-07.1');
         // D-36: the Privacy Notice's §3 and §7 described the old absolute promise.
         // 7 Dec: the Privacy Notice's company table and §5 moved (OpenAI added; Google never gets the recording).
-        expect(PRIVACY_POLICY_VERSION).toBe('privacy-2026-12-07.1');
+        expect(PRIVACY_POLICY_VERSION).toBe('privacy-2026-12-07.2');
         expect(TERMS_VERSION).not.toBe('terms-2026-08-17.1');
         expect(PRIVACY_POLICY_VERSION).not.toBe('privacy-2026-10-13.2');
     });

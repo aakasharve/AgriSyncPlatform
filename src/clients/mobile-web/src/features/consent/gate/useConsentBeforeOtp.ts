@@ -18,12 +18,12 @@
 // while the page is open gets the same pending promise.
 //
 // THE TWO SWITCHES are held on the phone with the acceptance (`HeldSwitchChoicesStore`) and written after sign-in,
-// each to its own record and never over an earlier choice (`permissionsPage/heldSwitchChoices.ts`). They are not part
-// of the two records written here.
+// each to its own record (`permissionsPage/heldSwitchChoices.ts`). They are not part of the two records written here.
 //
 // FIS R1 (D-207): THE THIRD SWITCH, reminders, is split off: the held server switches stay `{voicePlayback, improvement}`,
 // and `reminders` is kept on the phone as his wish (`setReminderWish`). No OS prompt here - the phone's permission is
-// asked later, in the experiment flow.
+// asked later, in the experiment flow. The switches open OFF (7 Dec), so an OFF he left alone never turns off a wish
+// already on this phone.
 
 import { useRef, useState } from 'react';
 import { useLanguage } from '../../../i18n/LanguageContext';
@@ -35,7 +35,7 @@ import { PAGE_NOTICE_VERSION, type NoticeLanguage } from './consentNotice';
 import { buildPermissionsPageAcceptance } from '../permissionsPage/permissionsPageNotice';
 import type { SwitchChoices } from '../permissionsPage/PermissionsPage';
 import { saveHeldSwitchChoices } from '../../../infrastructure/storage/HeldSwitchChoicesStore';
-import { setReminderWish } from '../../experiments/reminders/reminderPermission';
+import { reminderWish, setReminderWish } from '../../experiments/reminders/reminderPermission';
 
 /** He tapped "नको" on the permissions page: nothing was sent or saved. Not a failure to report. */
 export class PermissionsDeclinedError extends Error {
@@ -132,8 +132,8 @@ export function useConsentBeforeOtp(phone = ''): ConsentBeforeOtp {
                 // assert a consent that does not exist). Not awaited - a wedged IndexedDB must not hold him here.
                 void rememberConsentGateAcceptanceForLinking(acceptance, sessionId);
                 const { reminders, voicePlayback, improvement } = choices;
-                void saveHeldSwitchChoices({ voicePlayback, improvement, language: displayed, preRegistrationSessionId: sessionId });
-                setReminderWish(reminders);
+                void saveHeldSwitchChoices({ voicePlayback, improvement, language: displayed, preRegistrationSessionId: sessionId, startedOff: true });
+                if (reminders || reminderWish() === null) setReminderWish(reminders);
                 await Promise.race([
                     markCoreConsentOnThisDevice(PAGE_NOTICE_VERSION),
                     new Promise<void>((resolve) => setTimeout(resolve, MARK_WRITE_LIMIT_MS)),

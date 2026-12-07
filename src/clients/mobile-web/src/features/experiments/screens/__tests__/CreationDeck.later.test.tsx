@@ -16,6 +16,7 @@ vi.mock('../../../../i18n/LanguageContext', () => ({
 vi.mock('../../../../shared/utils/haptics', () => ({ hapticFeedback: { light: vi.fn(), medium: vi.fn(), heavy: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
 import { getDatabase, resetDatabase } from '../../../../infrastructure/storage/DexieDatabase';
+import { setReminderWish } from '../../../../infrastructure/storage/ReminderWishStore';
 import { SyncMutationName } from '../../../../infrastructure/sync/SyncMutationCatalog';
 import type { FisQuestionsResponseType } from '../../../../../../../../sync-contract/schemas/fis-api.zod';
 import { runFisPending, type FisPendingApi } from '../../data/fisPendingWorker';
@@ -182,6 +183,34 @@ describe('the review card', () => {
         await click('creation-reminders');
         expect(toggle()).toHaveAttribute('aria-checked', 'true');
         expect(deps.askReminderPermission).toHaveBeenCalledTimes(1);
+    });
+
+    it('he switched reminders off on this phone: the card starts off, and confirming asks nothing', async () => {
+        setReminderWish(false);
+        const deps = makeDeps();
+        mount(deps);
+        await toReview();
+        expect(screen.getByTestId('creation-reminders')).toHaveAttribute('aria-checked', 'false');
+        await click('creation-confirm');
+        await waitFor(async () => expect(await queued(SyncMutationName.ExperimentConfirm)).toHaveLength(1));
+        expect(deps.askReminderPermission).not.toHaveBeenCalled();
+        localStorage.clear();
+    });
+
+    it('a card saved before he switched reminders off opens with them off, and confirming turns nothing back on', async () => {
+        mount(makeDeps());
+        await toReview();
+        expect(screen.getByTestId('creation-reminders')).toHaveAttribute('aria-checked', 'true');
+        await act(async () => { await new Promise(r => setTimeout(r, 250)); });
+        cleanup();
+        setReminderWish(false);
+        const deps = makeDeps();
+        mount(deps);
+        await waitFor(() => expect(screen.getByTestId('creation-reminders')).toHaveAttribute('aria-checked', 'false'));
+        await click('creation-confirm');
+        await waitFor(async () => expect(await queued(SyncMutationName.ExperimentConfirm)).toHaveLength(1));
+        expect(deps.askReminderPermission).not.toHaveBeenCalled();
+        localStorage.clear();
     });
 
     it('he adds and removes plan points, and version 1 is confirmed with exactly those', async () => {

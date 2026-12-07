@@ -37,7 +37,10 @@ public static class CurrentConsentWording
     /// Informational here, as before.</para>
     /// <para>7 Dec 2026: <c>notice-2026-12-07.1</c> - the notice names every company that handles his information, OpenAI
     /// among them (permissions page edition <c>notice-2026-12-07.2</c>). MATERIAL: the phone asks everyone once.</para>
-    public const string NoticeVersion = "notice-2026-12-07.1";
+    /// <para>7 Dec 2026, after the legal re-check: <c>notice-2026-12-07.3</c> - the withdrawal sentence says some
+    /// information and voice recordings may still be kept (permissions page edition <c>notice-2026-12-07.4</c>, its
+    /// optional switches OFF).</para>
+    public const string NoticeVersion = "notice-2026-12-07.3";
 
     /// <summary>
     /// The words of the optional improvement switch, "माझ्या अनुभवातून श्रमसफल अधिक सक्षम
@@ -69,7 +72,8 @@ public static class CurrentConsentWording
     /// <c>NOTICE_VERSION</c> and its permissions page edition). Only someone who accepted one of these is ever sent to
     /// OpenAI. A later edition that keeps naming it is ADDED here; nothing older ever is.
     /// </summary>
-    private static readonly string[] NoticesNamingOpenAi = ["notice-2026-12-07.1", "notice-2026-12-07.2"];
+    private static readonly string[] NoticesNamingOpenAi =
+        ["notice-2026-12-07.1", "notice-2026-12-07.2", "notice-2026-12-07.3", "notice-2026-12-07.4"];
 
     /// <summary>True when the accepted notice <paramref name="noticeVersion"/> names OpenAI.</summary>
     public static bool NamesOpenAi(string? noticeVersion) =>

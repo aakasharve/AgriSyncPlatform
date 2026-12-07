@@ -10,8 +10,8 @@ const base: ConsentStateDto = {
     crossFarmAggregation: false,
     researchCorpusExport: false,
     version: 1,
-    acceptedAtUtc: null,
-    revokedAtUtc: null,
+    grantedAtUtc: null,
+    withdrawnAtUtc: null,
 };
 
 describe('consent DTO mapping', () => {

@@ -3,7 +3,8 @@
 // THE ONE LONG PERMISSIONS AND PRIVACY PAGE, opened when he taps "OTP पाठवा" (and the password sign-in, and the QR join
 // page) - BEFORE his number leaves the phone. Founder V6c-A:
 //   - one plain text, no section titles, in his language (मराठी / English at the top);
-//   - the two optional switches ON when the page opens, and the words say so;
+//   - the three optional switches OFF when the page opens, and the words say so (founder, 7 Dec 2026); after the green
+//     button one step (`TurnOnStep`) offers to turn them on, with a plain "no" of the same size;
 //   - a vertical bar on the right fills with a glow as he scrolls, a small sprout moving down it - no percentage;
 //   - a grey button stays at the bottom ("शेवटपर्यंत वाचा": a tap scrolls on) and turns green, "मी वाचलं, पुढे चला",
 //     only once the end has been on screen. Reaching the end records nothing; only his tap does.
@@ -19,9 +20,11 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { ArrowLeft, ChevronDown, ChevronRight, Sprout } from 'lucide-react';
 import LegalDocumentView, { type LegalDocument } from '../../legal/LegalDocumentView';
+import PageSwitchCard from './PageSwitchCard';
+import TurnOnStep from './TurnOnStep';
 import type { NoticeLanguage } from '../gate/consentNotice';
 import { permissionsPageWords, permissionsParagraph } from './permissionsPageWords';
-import { useReadToEnd } from './useReadToEnd';
+import { scrollOn, useReadToEnd } from './useReadToEnd';
 
 export interface SwitchChoices {
     voicePlayback: boolean;
@@ -40,6 +43,9 @@ export interface PermissionsPageProps {
 }
 
 const P = 'm-0 mt-3 text-[15.5px] font-medium leading-[1.7] text-stone-800';
+
+const ALL_OFF: SwitchChoices = { voicePlayback: false, improvement: false, reminders: false };
+const ALL_ON: SwitchChoices = { voicePlayback: true, improvement: true, reminders: true };
 
 /** Android hardware Back on this page = "नको" (the number screens have no other Back handler before sign-in). */
 function useHardwareBack(onBack: () => void): void {
@@ -61,27 +67,41 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
     const w = permissionsPageWords(language);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const [view, setView] = useState<'page' | LegalDocument>('page');
-    const [choices, setChoices] = useState<SwitchChoices>({ voicePlayback: true, improvement: true, reminders: true });
-    const { progress, reachedEnd } = useReadToEnd(scrollRef, `${language}:${view}`);
-    useHardwareBack(() => (view === 'page' ? onDecline() : setView('page')));
+    const [choices, setChoices] = useState<SwitchChoices>(ALL_OFF);
+    const [offering, setOffering] = useState(false);
+    const { progress, reachedEnd } = useReadToEnd(scrollRef, `${language}:${view}:${offering}`);
+    useHardwareBack(() => {
+        if (offering) setOffering(false);
+        else if (view === 'page') onDecline();
+        else setView('page');
+    });
 
     const goOn = () => {
         if (!reachedEnd) {
-            const el = scrollRef.current;
-            if (!el) return;
-            const by = Math.max(240, el.clientHeight * 0.8);
-            if (typeof el.scrollBy === 'function') el.scrollBy({ top: by, behavior: 'smooth' });
-            else el.scrollTop += by;
+            scrollOn(scrollRef.current);
             return;
         }
-        if (!recording) onAccept(choices);
+        if (recording) return;
+        // All three already on by his own taps: nothing left to offer.
+        if (choices.voicePlayback && choices.improvement && choices.reminders) onAccept(choices);
+        else setOffering(true);
+    };
+
+    const turnAllOn = () => {
+        setChoices(ALL_ON);
+        onAccept(ALL_ON);
     };
 
     const flip = (id: keyof SwitchChoices) => setChoices((c) => ({ ...c, [id]: !c[id] }));
 
     return createPortal(
-        <div role="dialog" aria-modal="true" aria-labelledby="permissions-page-title" data-testid="permissions-page"
-            lang={language} className="fixed inset-0 z-[120] flex flex-col bg-[#FAFAF9] font-sans">
+        <div role="dialog" aria-modal="true" aria-labelledby={offering ? 'permissions-turn-on-title' : 'permissions-page-title'}
+            data-testid="permissions-page" lang={language} className="fixed inset-0 z-[120] flex flex-col bg-[#FAFAF9] font-sans">
+            {offering ? (
+                <TurnOnStep words={w} note={w.turnOn.note} choices={choices} onFlip={flip} recording={recording}
+                    onTurnAllOn={turnAllOn} onContinue={() => onAccept(choices)} onBack={() => setOffering(false)} />
+            ) : (
+            <>
             <div ref={scrollRef} data-testid="permissions-page-scroll"
                 className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pl-4 pr-10 pt-[calc(0.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]">
                 <div className="mx-auto max-w-[560px] pb-6">
@@ -117,19 +137,9 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
                             <p className={P}>{w.willNotDo.join(' ')}</p>
                             <p className={P}>{w.rightsWhere} {w.rights.join(' ')}</p>
                             <p className={P}>{w.withdrawal} {w.boardComplaint}</p>
-                            <p className={`${P} font-bold`} data-testid="permissions-page-switches-on">{w.switchesOn} {w.earlierChoiceStays}</p>
+                            <p className={`${P} font-bold`} data-testid="permissions-page-switches-off">{w.switchesOff} {w.earlierChoiceStays}</p>
                             {w.switches.map((s) => (
-                                <div key={s.id} className="mt-2 rounded-2xl bg-white p-3 ring-1 ring-stone-200">
-                                    <div className="flex items-center gap-3">
-                                        <span id={`permissions-switch-${s.id}-title`} className="flex-1 text-[15px] font-extrabold leading-snug text-stone-900">{s.title}</span>
-                                        <button type="button" role="switch" aria-checked={choices[s.id]} aria-labelledby={`permissions-switch-${s.id}-title`}
-                                            data-testid={`permissions-switch-${s.id}`} onClick={() => flip(s.id)} disabled={recording}
-                                            className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${choices[s.id] ? 'bg-emerald-600' : 'bg-stone-300'}`}>
-                                            <span aria-hidden="true" className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-[left] ${choices[s.id] ? 'left-7' : 'left-1'}`} />
-                                        </button>
-                                    </div>
-                                    <p className="m-0 mt-1 text-[13.5px] leading-relaxed text-stone-700">{s.body}</p>
-                                </div>
+                                <PageSwitchCard key={s.id} item={s} on={choices[s.id]} onFlip={() => flip(s.id)} disabled={recording} />
                             ))}
                             <p className={P}>{w.notNow}</p>
                             <p className={P}>{w.entityLine}</p>
@@ -176,6 +186,8 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
                     </button>
                 </div>
             </footer>
+            </>
+            )}
         </div>,
         document.body,
     );

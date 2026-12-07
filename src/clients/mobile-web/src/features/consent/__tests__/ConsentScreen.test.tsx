@@ -73,6 +73,13 @@ describe('ConsentScreen', () => {
         cleanup();
     });
 
+    it('carries the phone reminders switch, which needs no server answer (7 Dec)', () => {
+        mockedClient.getConsent.mockReturnValue(new Promise(() => undefined));
+        mockedClient.getImprovementPermission.mockReturnValue(new Promise(() => undefined));
+        render(<ConsentScreen forceLocale="en-IN" />);
+        expect(screen.getByTestId('reminder-setting-checkbox')).toBeInTheDocument();
+    });
+
     it('renders all three toggles OFF when there is no prior consent', async () => {
         // No prior state — backend returns a "no consent yet" 404 / reject.
         mockedClient.getConsent.mockRejectedValue(new Error('no consent'));

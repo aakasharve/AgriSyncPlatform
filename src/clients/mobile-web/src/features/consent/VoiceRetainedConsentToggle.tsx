@@ -26,6 +26,7 @@ import {
     tVoiceDiary,
 } from '../../i18n/voiceDiaryTranslations';
 import { APP_VERSION } from '../../infrastructure/api/transport';
+import { discardHeldSwitchChoices } from '../../infrastructure/storage/HeldSwitchChoicesStore';
 import { VOICE_RETENTION_WORDING_VERSION } from './improvement/improvementPermissionCopy';
 import {
     useFullHistoryJournalConsent,
@@ -72,6 +73,7 @@ export const VoiceRetainedConsentToggleView: React.FC<Props & {
     const persistConsent = useCallback(
         async (nextValue: boolean) => {
             setSaving(true);
+            void discardHeldSwitchChoices(); // his choice here is newer than any held from the sign-in page
             try {
                 const saved = await agriSyncClient.updateConsent({
                     fullHistoryJournal: nextValue,

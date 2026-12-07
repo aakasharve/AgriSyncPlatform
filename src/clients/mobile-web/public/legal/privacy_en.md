@@ -18,7 +18,7 @@
 
 # Privacy Notice — Shram Safal
 
-**Version `privacy-2026-12-07.1` · revised 7 December 2026**
+**Version `privacy-2026-12-07.2` · revised 7 December 2026**
 
 > **This is a founder-authored draft. It has not been reviewed by a lawyer.**
 > It is published so that nobody is asked to accept a document that does not exist. It
@@ -51,7 +51,7 @@ that would bounce.
 ## 2. What we collect, and why
 
 Everything in this table is collected because the app cannot do the job without it. Each
-row is one of the five things listed in the notice you agreed to when you ticked the box.
+row is one of the five things listed in the notice you agreed to before signing in.
 
 | What | Specifically | Why |
 |---|---|---|
@@ -211,8 +211,8 @@ In **Privacy and consent** (in the app: **गोपनीयता व संम
 - Raise a grievance with us, or nominate someone to exercise these rights for you.
 
 Withdrawing essential consent may disable some or all of the app. It does not undo
-processing already lawfully done, and some information may have to be kept where the law
-requires it.
+processing already lawfully done. Some information and voice recordings may still be kept;
+section 6 says what and for how long.
 
 If we do not resolve your grievance, you have the right to complain to the
 **Data Protection Board of India.** We deliberately do not print an address or a form for
@@ -223,8 +223,8 @@ and sending you to an invented channel would be worse than sending you to none.
 
 ## 9. Children
 
-**Shram Safal is not for anyone under 18.** You confirmed you were 18 or older when you
-ticked the box — the app does not send your phone number without it.
+**Shram Safal is not for anyone under 18.** You confirmed you were 18 or older before your
+phone number was sent; the app does not send it without that.
 
 We do not yet store that confirmation alongside your consent record. The app enforces the
 rule but does not yet keep the proof; that is owed and is being added. We would rather say

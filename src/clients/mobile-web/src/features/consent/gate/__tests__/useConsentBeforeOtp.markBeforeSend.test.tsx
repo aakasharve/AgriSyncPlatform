@@ -315,7 +315,7 @@ describe('(s) the two switches are held with the acceptance', () => {
         await act(async () => { landAccept(IDS); await call; });
         await waitFor(async () => expect(await readHeldSwitchChoices()).not.toBeNull());
         const held = await readHeldSwitchChoices();
-        expect(held).toMatchObject({ voicePlayback: false, improvement: true, language: 'mr' });
+        expect(held).toMatchObject({ voicePlayback: false, improvement: true, language: 'mr', startedOff: true });
         expect(held?.preRegistrationSessionId).toBe(h.record.mock.calls[0][1]);
     });
 });

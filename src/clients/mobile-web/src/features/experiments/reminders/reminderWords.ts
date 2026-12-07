@@ -1,7 +1,7 @@
 // spec: FIS R1 (D-207) - the words of the reminder switch on the permissions page, in both languages.
 //
 // The Marathi title is the plan's (FIS-BUILD-PLAN Task R1); the body is PROPOSED Marathi; the English is the twin.
-// LEGAL CHECK NEEDED before release: the switch is ON when the page opens, like the two before it.
+// The switch is OFF when the page opens, like the two before it (founder, 7 Dec 2026).
 // One language at a time. No emoji and no AI wording: the helper is never named here at all.
 
 import { toDevanagariDigits } from '../../../shared/utils/marathiDigits';
@@ -22,6 +22,31 @@ export const REMINDER_SWITCH_WORDS: Record<'mr' | 'en', ReminderSwitchWords> = {
         title: 'A reminder on the phone on observation days',
         // PROPOSED (English)
         body: 'On the day an observation of your experiment is due, the phone reminds you at 8 in the morning. The phone will ask for its own permission for this later.',
+    },
+};
+
+// The same switch in "गोपनीयता व संमती" (founder, 7 Dec 2026). PROPOSED, both languages.
+export interface ReminderSettingWords {
+    heading: string;
+    body: string;
+    /** The phone was never asked for its own permission. */
+    allow: string;
+    /** The phone refuses notifications. */
+    blocked: string;
+}
+
+export const REMINDER_SETTING_WORDS: Record<'mr' | 'en', ReminderSettingWords> = {
+    mr: {
+        heading: 'फोनवरच्या आठवणी',
+        body: 'तुमच्या प्रयोगाचं निरीक्षण ज्या दिवशी करायचं आहे, त्या दिवशी सकाळी ८ वाजता फोनवर आठवण येईल. इथला बदल लगेच होतो.',
+        allow: 'या फोनवर परवानगी द्या',
+        blocked: 'फोनने आठवणी रोखल्या आहेत. फोनच्या सेटिंगमधून परवानगी द्या.',
+    },
+    en: {
+        heading: 'Phone reminders',
+        body: 'On the day an observation of your experiment is due, the phone reminds you at 8 in the morning. A change here takes effect at once.',
+        allow: 'Allow on this phone',
+        blocked: 'The phone is blocking reminders. Allow them in the phone settings.',
     },
 };
 
