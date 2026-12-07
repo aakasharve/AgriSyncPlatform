@@ -75,6 +75,12 @@ describe('ExperimentHomeCard', () => {
         expect(card).toHaveTextContent('निकाल बघा');
     });
 
+    it('wears the brighter violets the founder approved (7 Dec 2026): band violet-800, button violet-600', () => {
+        render(<ExperimentHomeCard running={0} dueToday={false} onOpen={() => {}} />);
+        expect(screen.getByTestId('home-experiments').firstElementChild?.className).toContain('bg-violet-800');
+        expect(screen.getByTestId('home-experiments-cta').className).toContain('bg-violet-600');
+    });
+
     it('offers "+ नवीन प्रयोग" only to someone who may start one while none runs', () => {
         const onOpen = vi.fn();
         const onNew = vi.fn();

@@ -7,7 +7,8 @@
  * derives — nothing is computed here.
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder, 7 Dec 2026: the founder's picture, colour "A", mint rupee circle with
- * white boxes) — a deep green card: the label, the total so far, then आज / काल / या आठवड्यात (Monday to today) in three white boxes.
+ * white boxes; greens a shade brighter, approved the same day) — a deep green card: the label, the total so far, then
+ * आज / काल / या आठवड्यात (Monday to today) in three white boxes.
  * A tap opens the money page; with nowhere to open, it is not a button and draws no chevron. Its text stays smaller than the
  * two doors' titles. Who sees it is unchanged (the caller hands in `cost` only to a person who may see the farm's money).
  *
@@ -49,11 +50,11 @@ const Box: React.FC<{ label: string; value: number; testId: string }> = ({ label
 );
 
 export const RunningCostCard: React.FC<{ cost: RunningCost }> = ({ cost }) => {
-    const look = 'block w-full rounded-[20px] bg-[#0f4d2a] p-3 text-left text-white shadow-[0_4px_12px_rgba(15,77,42,0.22)]';
+    const look = 'block w-full rounded-[20px] bg-[#0b6a39] p-3 text-left text-white shadow-[0_4px_12px_rgba(15,77,42,0.22)]';
     const inside = (
         <>
             <span className="flex items-center gap-3">
-                <span data-testid="running-cost-badge" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#d1fae5] text-[#065f46]"><IndianRupee size={22} strokeWidth={2.4} aria-hidden="true" /></span>
+                <span data-testid="running-cost-badge" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#a7f3d0] text-[#065f46]"><IndianRupee size={22} strokeWidth={2.4} aria-hidden="true" /></span>
                 <span className="min-w-0 flex-1">
                     <span data-testid="running-cost-scope" className="block text-[11.5px] font-semibold leading-snug text-emerald-100">{labelOf(cost.scopeLabel)}</span>
                     <span data-testid="running-cost-so-far" className="block text-[22px] font-extrabold leading-[1.2] text-white">{money(cost.soFar)}</span>

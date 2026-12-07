@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder, 7 Dec 2026) - the Home's हजेरी book. Drawn the way the two doors
- * are (round icon, title, small line) but white and with smaller text, because "झालेले काम सांगा" and "नियोजन करा" are the core
- * of the product. Its two parts sit side by side: the हजेरी action, and "हजेरी वही बघा".
+ * are (round icon, title, small line) but on a light warm card with smaller text, because "झालेले काम सांगा" and "नियोजन करा" are
+ * the core of the product. Its two parts sit side by side: the हजेरी action (solid amber), and "हजेरी वही बघा" (green outline).
+ * Colours: the brighter picture the founder approved the same day.
  *
  * What it says and where each tap goes is unchanged (`homeAttendanceShape`, the ATT-LOG words):
  *   'rule' - nothing told: the rule note; "हजेरी घ्या" waits greyed.
@@ -120,27 +121,27 @@ export const HomeAttendanceCard: React.FC<HomeAttendanceCardProps> = ({ shape, s
 
     return (
         <section data-testid={testId} data-state={dataState} onClick={cardTap} style={{ fontFamily: SANS }}
-            className={`w-full rounded-[20px] bg-white p-3 text-left ${dashed ? 'border-2 border-dashed border-stone-300' : 'border border-amber-200 shadow-[0_1px_3px_rgba(28,25,23,0.08)]'}`}>
+            className={`w-full rounded-[20px] bg-[#fffaf0] p-3 text-left ${dashed ? 'border-2 border-dashed border-amber-400' : 'border border-amber-400 shadow-[0_1px_3px_rgba(28,25,23,0.08)]'}`}>
             <div className="flex items-center gap-3">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-800"><ClipboardCheck size={22} strokeWidth={2.2} aria-hidden="true" /></span>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#ea8a04] text-white"><ClipboardCheck size={22} strokeWidth={2.2} aria-hidden="true" /></span>
                 <span className="min-w-0 flex-1">
-                    <span className="block text-[18px] font-extrabold leading-tight text-stone-900">
+                    <span className="block text-[18px] font-extrabold leading-tight text-[#0f3b20]">
                         {W.bookTitle}<span className="text-[13px] font-bold text-stone-600"> — {W.bookToday}</span>
                     </span>
                     <span className="mt-0.5 block text-[12px] font-semibold leading-snug text-stone-600">{W.bookSub}</span>
                 </span>
             </div>
-            <div className={`mt-2.5 rounded-[12px] px-3 py-2 ${dashed ? 'bg-stone-50' : 'bg-amber-50'}`}>{note}</div>
+            <div className="mt-2.5 rounded-[12px] bg-[#fff0d1] px-3 py-2">{note}</div>
             <div data-testid="attendance-parts" className={`mt-2.5 grid gap-2 ${primary ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 {primary && (
                     <button type="button" data-testid={primary.testId} disabled={!primary.onClick}
                         onClick={primary.onClick ? only(primary.onClick) : undefined}
-                        className={`${button} ${primary.onClick ? 'border border-amber-400 bg-amber-100 text-amber-950 active:scale-[0.98]' : 'border border-stone-200 bg-stone-100 text-stone-400'}`}>
+                        className={`${button} ${primary.onClick ? 'border border-[#fbb615] bg-[#fbb615] text-stone-900 active:scale-[0.98]' : 'border border-stone-200 bg-stone-100 text-stone-400'}`}>
                         {primary.label}
                     </button>
                 )}
                 <button type="button" data-testid="attendance-card-register" onClick={only(onOpenRegister)}
-                    className={`${button} border border-stone-300 bg-white text-stone-800 active:scale-[0.98]`}>
+                    className={`${button} border-[1.5px] border-[#14532d] bg-white text-[#14532d] active:scale-[0.98]`}>
                     {W.register}
                 </button>
             </div>

@@ -39,7 +39,7 @@ export const ExperimentHomeCard: React.FC<ExperimentHomeCardProps> = ({ running,
     return (
         <div className="overflow-hidden rounded-[20px] border border-violet-200 bg-white shadow-[0_1px_3px_rgba(76,29,149,0.10)]" style={{ fontFamily: SANS }}>
             <Tap onClick={onOpen} data-testid="home-experiments" rippleColor="rgba(109,40,217,0.18)" className="block w-full bg-white text-left">
-                <span className="flex items-center gap-3 bg-violet-900 px-3 py-3 text-white">
+                <span className="flex items-center gap-3 bg-violet-800 px-3 py-3 text-white">
                     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20"><Sprout size={22} strokeWidth={2.2} aria-hidden="true" /></span>
                     <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-semibold leading-snug text-violet-100">{W.lineLead}</span>
@@ -59,7 +59,7 @@ export const ExperimentHomeCard: React.FC<ExperimentHomeCardProps> = ({ running,
                 <span className="grid grid-cols-3 gap-1 px-3 pb-1 pt-2.5">
                     {W.steps.map((step, i) => (
                         <span key={step} className="flex flex-col items-center gap-1 text-center text-[11.5px] font-bold leading-snug text-stone-700">
-                            <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full bg-violet-100 text-[12px] font-extrabold text-violet-800">{numbers[i]}</span>
+                            <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full bg-violet-200 text-[12px] font-extrabold text-violet-900">{numbers[i]}</span>
                             {step}
                         </span>
                     ))}
@@ -67,7 +67,7 @@ export const ExperimentHomeCard: React.FC<ExperimentHomeCardProps> = ({ running,
             </Tap>
             <div className="px-3 pb-3 pt-2">
                 <Tap onClick={offerNew ? onNew : onOpen} data-testid="home-experiments-cta" rippleColor="rgba(255,255,255,0.3)"
-                    className="block min-h-[44px] w-full rounded-[14px] bg-violet-700 px-3 py-2 text-center text-[14px] font-extrabold text-white">
+                    className="block min-h-[44px] w-full rounded-[14px] bg-violet-600 px-3 py-2 text-center text-[14px] font-extrabold text-white">
                     {offerNew ? words.list.newOne : W.see}
                 </Tap>
             </div>

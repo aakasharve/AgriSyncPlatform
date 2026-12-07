@@ -261,10 +261,10 @@ describe('the money as a deep green card (founder, 7 Dec 2026: colour A, mint ru
     it('has the mint rupee circle, the label, the total and the three boxes', () => {
         render(<WorkHome {...full({ cost: { today: 1200, yesterday: 0, week: 1500, soFar: 45000, scopeLabel: 'संपूर्ण शेत', onOpen: vi.fn() } })} />);
         const card = screen.getByTestId('running-cost-card');
-        expect(card.className).toContain('bg-[#0f4d2a]');
+        expect(card.className).toContain('bg-[#0b6a39]');
         expect(card.className).toContain('w-full');
         const circle = within(card).getByTestId('running-cost-badge');
-        expect(circle.className).toContain('bg-[#d1fae5]');
+        expect(circle.className).toContain('bg-[#a7f3d0]');
         expect(circle.querySelector('svg')).not.toBeNull();
         expect(within(card).getByTestId('running-cost-scope').textContent).toBe('खर्च — संपूर्ण शेत · आजपर्यंत');
         expect(within(card).getByTestId('running-cost-so-far')).toHaveTextContent('₹ 45,000');
@@ -302,19 +302,33 @@ describe('contrast (WCAG AA, 4.5 : 1 for the small lines) of the text the pictur
 
     it('the money card: white and pale green on the deep green, dark on the white boxes and the mint circle', () => {
         render(<WorkHome {...full()} />);
-        expect(ratio('#ffffff', '#0f4d2a')).toBeGreaterThanOrEqual(4.5);
-        expect(ratio('#d1fae5', '#0f4d2a')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#ffffff', '#0b6a39')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#d1fae5', '#0b6a39')).toBeGreaterThanOrEqual(4.5);
         expect(ratio('#47594d', '#ffffff')).toBeGreaterThanOrEqual(4.5);
         expect(ratio('#0b2813', '#ffffff')).toBeGreaterThanOrEqual(4.5);
-        expect(ratio('#065f46', '#d1fae5')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#065f46', '#a7f3d0')).toBeGreaterThanOrEqual(4.5);
         expect(screen.getByTestId('running-cost-card').className).toContain('text-white');
     });
 
-    it('the हजेरी note: stone-700 and emerald-700 text on its white', () => {
+    it('the हजेरी note: stone-700 and emerald-700 text on its warm box', () => {
         render(<WorkHome {...full({ attendance: WORK_NO_COUNT })} />);
         expect(screen.getByTestId('home-attendance-told').className).toContain('text-emerald-700');
-        expect(ratio('#047857', '#ffffff')).toBeGreaterThanOrEqual(4.5);
-        expect(ratio('#44403c', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#047857', '#fff0d1')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#44403c', '#fff0d1')).toBeGreaterThanOrEqual(4.5);
+        // the one thing to do on this card is the amber part, in every state that has one
+        expect(screen.getByTestId('home-attendance-tell').className).toContain('bg-[#fbb615]');
+    });
+
+    it('the हजेरी card in the brighter colours the founder approved (7 Dec 2026): warm card, amber part, green outline', () => {
+        render(<WorkHome {...full()} />);
+        const card = screen.getByTestId('attendance-card');
+        expect(card.className).toContain('bg-[#fffaf0]');
+        expect(card.className).toContain('border-amber-400');
+        expect(screen.getByTestId('attendance-card-take').className).toContain('bg-[#fbb615]');
+        expect(screen.getByTestId('attendance-card-register').className).toContain('border-[#14532d]');
+        expect(ratio('#1c1917', '#fbb615')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#14532d', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#0f3b20', '#fffaf0')).toBeGreaterThanOrEqual(4.5);
     });
 
     it('the green door: title and line on emerald-700; the blue door: title, line and pill on #1448E6', () => {
