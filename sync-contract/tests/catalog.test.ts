@@ -55,14 +55,15 @@ describe('mutation-types.json', () => {
   // .observation.add / .observation.structure / .observation.review / .close, each with its own request id; NEW names (1.0.18); 1.19.0 -> 1.20.0.
   // 76 -> 77 on 2026-12-06 (test app register G15): farm.packet_photo_ask.set (the owner's "ask for the product packet photo every time" switch);
   // a NEW name (1.0.18).
-  it('declares 77 mutations', () => {
-    expect(json.mutationTypes).toHaveLength(77);
+  // 77 -> 78 on 2026-12-07 (plot boundary measured in the field): set_plot_boundary; a NEW name (1.0.18).
+  it('declares 78 mutations', () => {
+    expect(json.mutationTypes).toHaveLength(78);
   });
 
   it('is contract version 1.20.0 and names the own-schedule, feed and experiment mutations as new', () => {
     expect(json.version).toBe('1.20.0');
     expect(json.mutationTypes.map((m) => m.name)).toContain('logreason.set');
-    for (const name of ['ownschedule.item.save', 'ownschedule.item.remove', 'ownschedule.make_main', 'ownschedule.item.plan', 'schedule.task_event', 'schedule.take_task', 'ownschedule.carry_forward', 'schedule.owner_message.heard', 'schedule.owner_message.decide', 'schedule.owner_message.answer', 'farmsetup.water_source.save', 'farmsetup.water_source.remove', 'farmsetup.power_times.set', 'farmsetup.machine.save', 'farmsetup.machine.remove', 'farmsetup.plot_water.set', 'farm.own_bill_approval.set', 'farm.money_private.set', 'farm.packet_photo_ask.set', 'experiment.create', 'experiment.answer.save', 'experiment.confirm', 'experiment.plan.update', 'experiment.objective.add', 'experiment.observation.add', 'experiment.observation.structure', 'experiment.observation.review', 'experiment.close']) {
+    for (const name of ['ownschedule.item.save', 'ownschedule.item.remove', 'ownschedule.make_main', 'ownschedule.item.plan', 'schedule.task_event', 'schedule.take_task', 'ownschedule.carry_forward', 'schedule.owner_message.heard', 'schedule.owner_message.decide', 'schedule.owner_message.answer', 'farmsetup.water_source.save', 'farmsetup.water_source.remove', 'farmsetup.power_times.set', 'farmsetup.machine.save', 'farmsetup.machine.remove', 'farmsetup.plot_water.set', 'farm.own_bill_approval.set', 'farm.money_private.set', 'farm.packet_photo_ask.set', 'experiment.create', 'experiment.answer.save', 'experiment.confirm', 'experiment.plan.update', 'experiment.objective.add', 'experiment.observation.add', 'experiment.observation.structure', 'experiment.observation.review', 'experiment.close', 'set_plot_boundary']) {
       const entry = json.mutationTypes.find((m) => m.name === name);
       expect(entry, name).toBeDefined();
       expect(entry!.sinceVersion).toBe('1.0.18');

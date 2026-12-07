@@ -1535,3 +1535,37 @@ describe('test app register G15 - FarmPacketPhotoAskSetPayload', () => {
         }
     });
 });
+
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field) - set_plot_boundary: an open ring of 3 to 200 corners, how it
+// was made, and the person's own choice about the plot's area. The phone sends no area.
+describe('plot boundary - SetPlotBoundaryPayload', () => {
+    const corner = (lat: number, lng: number) => ({ lat, lng });
+    const ring = [corner(19.99, 73.78), corner(19.99, 73.781), corner(19.991, 73.781)];
+    const base = { farmId: VALID_GUID_A, plotId: VALID_GUID_B, boundary: ring, source: 'gps_walk' };
+    const accepts = (value: unknown) => payloads.SetPlotBoundaryPayload.safeParse(value).success;
+
+    it('accepts both sources, the optional choice and a corner with or without accuracy and time', () => {
+        expect(accepts(base)).toBe(true);
+        expect(accepts({ ...base, source: 'map_drawn', useAsPlotArea: true })).toBe(true);
+        expect(accepts({ ...base, boundary: [{ ...ring[0], accuracyMeters: 4.5, capturedAtUtc: VALID_ISO }, ring[1], ring[2]] })).toBe(true);
+        expect(accepts({ ...base, boundary: [{ ...ring[0], accuracyMeters: null, capturedAtUtc: null }, ring[1], ring[2]] })).toBe(true);
+    });
+
+    it('refuses fewer than 3 or more than 200 corners', () => {
+        expect(accepts({ ...base, boundary: ring.slice(0, 2) })).toBe(false);
+        expect(accepts({ ...base, boundary: Array.from({ length: 200 }, () => ring[0]) })).toBe(true);
+        expect(accepts({ ...base, boundary: Array.from({ length: 201 }, () => ring[0]) })).toBe(false);
+    });
+
+    it('refuses an area or any other extra key, a position out of range, a missing half and an unknown source', () => {
+        expect(accepts({ ...base, areaAcres: 2 })).toBe(false);
+        expect(accepts({ ...base, boundary: [{ ...ring[0], altitude: 3 }, ring[1], ring[2]] })).toBe(false);
+        expect(accepts({ ...base, boundary: [corner(91, 73.78), ring[1], ring[2]] })).toBe(false);
+        expect(accepts({ ...base, boundary: [corner(19.99, 181), ring[1], ring[2]] })).toBe(false);
+        expect(accepts({ ...base, boundary: [{ lat: 19.99 }, ring[1], ring[2]] })).toBe(false);
+        expect(accepts({ ...base, boundary: [{ ...ring[0], accuracyMeters: -1 }, ring[1], ring[2]] })).toBe(false);
+        expect(accepts({ ...base, source: 'guessed' })).toBe(false);
+        expect(accepts({ ...base, useAsPlotArea: 'yes' })).toBe(false);
+        expect(accepts({ farmId: VALID_GUID_A, boundary: ring, source: 'gps_walk' })).toBe(false);
+    });
+});

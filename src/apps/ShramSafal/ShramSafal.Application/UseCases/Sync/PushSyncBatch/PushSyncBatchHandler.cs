@@ -234,7 +234,9 @@ public sealed class PushSyncBatchHandler(
     FisCases.StructureExperimentObservationHandler structureExperimentObservationHandler,
     FisCases.ReviewExperimentObservationHandler reviewExperimentObservationHandler,
     FisCases.CloseExperimentHandler closeExperimentHandler,
-    IExperimentStore experimentStore)
+    IExperimentStore experimentStore,
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - a plot's boundary measured in the field.
+    ShramSafal.Application.UseCases.Farms.SetPlotBoundary.SetPlotBoundaryHandler setPlotBoundaryHandler)
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -1028,7 +1030,7 @@ public sealed class PushSyncBatchHandler(
 
             var responsePayloadJson = JsonSerializer.Serialize(
                 execution.Data,
-                mutationType is "move_daily_log" or "revise_log_content" ? MoveAnswerOptions : SerializerOptions);
+                mutationType is "move_daily_log" or "revise_log_content" or "set_plot_boundary" ? MoveAnswerOptions : SerializerOptions);
             // spec: plr-d10 register S4 slice 2 (CTO ruling 5 Dec, R007) - the change is made. From here to its commit nothing listens to
             // the caller: a phone that gave up waiting (the work that follows a season or schedule change takes time) must not take it
             // back. It reads the stored answer when it sends again.
@@ -1350,6 +1352,9 @@ public sealed class PushSyncBatchHandler(
             // spec: plr-d10 test app register G15 - the farm's packet-photo ask.
             case "farm.packet_photo_ask.set":
                 return await HandleFarmPacketPhotoAskSetAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - a plot's measured boundary.
+            case "set_plot_boundary":
+                return await HandleSetPlotBoundaryAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
             // spec: farmer-experiments-fis-2026-11-30 (Task S4) - शेतीतील प्रयोग. NEW names for EVERY farm; each change carries its own id (FIS_REQUEST_ID_KEY).
             case "experiment.create":
                 return await HandleExperimentCreateAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
@@ -4077,6 +4082,55 @@ public sealed class PushSyncBatchHandler(
             ct);
         return ToOutcome(result);
     }
+
+    // ── spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field). A NEW name. Who may and what a ring must be are the
+    // handler's rules. A farm the sender is no Active member of is refused here with no farm GUC ever set; a chosen-plots seat naming another plot was
+    // already refused above (RefuseOutsidePlotScopeAsync). The allow-list is one line: allowlist-parity.test.ts parses it.
+    private async Task<MutationExecutionOutcome> HandleSetPlotBoundaryAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "farmId", "plotId", "boundary", "source", "useAsPlotArea"))
+        {
+            return MutationExecutionOutcome.Failure("ShramSafal.SyncInvalidPayload", "set_plot_boundary payload contains unsupported fields.");
+        }
+
+        // Every corner carries its own lat and lng: a missing one is never read as 0.
+        if (!PayloadHasAll(payload, "farmId", "plotId", "boundary", "source")
+            || PayloadValue(payload, "boundary") is not { ValueKind: JsonValueKind.Array } corners
+            || !corners.EnumerateArray().All(IsPlotBoundaryCorner)
+            || !TryDeserializeSchedulePayload<SetPlotBoundaryPayload>(payload, out var request) || request is null
+            || request.FarmId == Guid.Empty || request.PlotId == Guid.Empty)
+        {
+            return MutationExecutionOutcome.Failure("ShramSafal.SyncInvalidPayload", "Invalid payload for set_plot_boundary.");
+        }
+
+        var (isMember, _) = await EstablishFarmScopeForDerivationAsync(request.FarmId, actorUserId, ct);
+        if (!isMember)
+        {
+            return MutationExecutionOutcome.Failure(Domain.Common.ShramSafalErrors.Forbidden.Code, "User is not a member of the target farm.");
+        }
+
+        var result = await setPlotBoundaryHandler.HandleAsync(
+            new ShramSafal.Application.UseCases.Farms.SetPlotBoundary.SetPlotBoundaryCommand(
+                request.FarmId,
+                request.PlotId,
+                request.Boundary
+                    .Select(c => new Domain.Farms.PlotBoundaryPoint(c.Lat, c.Lng, c.AccuracyMeters, c.CapturedAtUtc?.UtcDateTime))
+                    .ToList(),
+                request.Source,
+                request.UseAsPlotArea ?? false,
+                actorUserId,
+                ClientCommandId: clientRequestId,
+                ClientAppVersion: string.IsNullOrWhiteSpace(appVersion) ? "unknown" : appVersion,
+                AuditDeviceId: deviceId),
+            ct);
+        return ToOutcome(result);
+    }
+
+    private static bool IsPlotBoundaryCorner(JsonElement corner) =>
+        PayloadHasOnly(corner, "lat", "lng", "accuracyMeters", "capturedAtUtc")
+        && PayloadValue(corner, "lat") is { ValueKind: JsonValueKind.Number }
+        && PayloadValue(corner, "lng") is { ValueKind: JsonValueKind.Number };
 
     // ── spec: farmer-experiments-fis-2026-11-30 (Task S4) - the nine experiment.* doors ──────────────────────────────────────────────────────────
     // Each: its allow-list (exactly the 0a keys; one line each, allowlist-parity.test.ts parses them), its required keys and words, then the farm's

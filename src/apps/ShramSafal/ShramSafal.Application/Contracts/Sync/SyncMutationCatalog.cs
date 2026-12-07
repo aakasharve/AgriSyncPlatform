@@ -92,6 +92,7 @@ public static class SyncMutationCatalog
     public const string ExperimentObservationStructure = "experiment.observation.structure";
     public const string ExperimentObservationReview = "experiment.observation.review";
     public const string ExperimentClose = "experiment.close";
+    public const string SetPlotBoundary = "set_plot_boundary";
 
     public static readonly ImmutableArray<SyncMutationDescriptor> All = ImmutableArray.Create(
         new SyncMutationDescriptor(Name: "create_farm", OwnerAggregate: "Farm", SinceVersion: "0.1.0", PayloadSchema: "CreateFarm"),
@@ -170,7 +171,8 @@ public static class SyncMutationCatalog
         new SyncMutationDescriptor(Name: "experiment.observation.add", OwnerAggregate: "Experiment", SinceVersion: "1.0.18", PayloadSchema: "ExperimentObservationAdd"),
         new SyncMutationDescriptor(Name: "experiment.observation.structure", OwnerAggregate: "Experiment", SinceVersion: "1.0.18", PayloadSchema: "ExperimentObservationStructure"),
         new SyncMutationDescriptor(Name: "experiment.observation.review", OwnerAggregate: "Experiment", SinceVersion: "1.0.18", PayloadSchema: "ExperimentObservationReview"),
-        new SyncMutationDescriptor(Name: "experiment.close", OwnerAggregate: "Experiment", SinceVersion: "1.0.18", PayloadSchema: "ExperimentClose")
+        new SyncMutationDescriptor(Name: "experiment.close", OwnerAggregate: "Experiment", SinceVersion: "1.0.18", PayloadSchema: "ExperimentClose"),
+        new SyncMutationDescriptor(Name: "set_plot_boundary", OwnerAggregate: "PlotBoundary", SinceVersion: "1.0.18", PayloadSchema: "SetPlotBoundary")
     );
 
     public static readonly ImmutableHashSet<string> Names =

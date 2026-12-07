@@ -71,7 +71,8 @@ const HANDLER_PATH = resolve(
 // 53 -> 54 on 2026-11-27 (pilot lane PERM): farm.money_private.set, its own PayloadHasOnly.
 // 54 -> 63 on 2026-11-30 (FIS Task S4, farmer-experiments-fis-2026-11-30): the nine experiment.* names, each its own PayloadHasOnly.
 // 63 -> 64 on 2026-12-06 (test app register G15): farm.packet_photo_ask.set, its own PayloadHasOnly.
-const EXPECTED_ALLOWLIST_COUNT = 64;
+// 64 -> 65 on 2026-12-07 (plot boundary measured in the field): set_plot_boundary, its own PayloadHasOnly.
+const EXPECTED_ALLOWLIST_COUNT = 65;
 
 // The mutations that carry a server allow-list today. A mutation dispatched
 // to a handler with no `PayloadHasOnly` guard (jobcard.*, compliance.*) is
@@ -154,6 +155,8 @@ const EXPECTED_GUARDED_MUTATIONS = [
     'farm.money_private.set',
     // test app register G15 - the farm's packet-photo ask, the owner's alone.
     'farm.packet_photo_ask.set',
+    // plot boundary measured in the field.
+    'set_plot_boundary',
     // FIS Task S4 - शेतीतील प्रयोग: the nine experiment mutations, each its own allow-list (the 0a keys).
     'experiment.create',
     'experiment.answer.save',
