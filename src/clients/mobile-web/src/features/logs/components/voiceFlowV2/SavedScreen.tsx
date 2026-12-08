@@ -213,7 +213,11 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const inLayer = useVoiceLayerBottom() !== undefined;
     const streak = useStreakWeek(p.history, p.farmId);
     const openProduct: OpenProduct = kit
-        ? (item, logId, from) => { markProductPopped(p.recordingKey); stopPlayback(); setCard({ item, logId, from, row: rowUnder(from) }); }
+        ? (item, logId, from) => {
+            // Only the page with what is in it uses up the pop-out: the "which one?" card for an unknown name does not.
+            if (identityOf(item, answersOf(kit.logById.get(logId), item.ref)).state === 'found') markProductPopped(p.recordingKey);
+            stopPlayback(); setCard({ item, logId, from, row: rowUnder(from) });
+        }
         : () => undefined;
     // Draft v13 (founder 8 Dec): when he scrolls to the product, its page comes out by itself, once for this recording.
     const popFirst = primary ? firstLibraryProduct(day, kit, language) : null;

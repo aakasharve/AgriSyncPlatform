@@ -93,6 +93,17 @@ describe('the words', () => {
         for (const label of Object.values(TARGET_NAMES_MR)) expect(label).not.toMatch(/[A-Za-z]|\p{Extended_Pictographic}/u);
     });
 
+    // Founder 8 Dec: voice first AND tap. A fertiliser has no pest or disease, so its library uses are the choices.
+    it('a product with no pest, disease or weed offers its library uses to tap', () => {
+        expect(purposeChips(['yield', 'greenness', 'tillers'])).toEqual([
+            { code: 'yield', label: 'उत्पादन वाढ' },
+            { code: 'greenness', label: 'हिरवेपणा' },
+            { code: 'tillers', label: 'फुटवे' },
+        ]);
+        expect(purposeChips(['no-such-code'])).toEqual([]);
+        expect(purposeAnswerText({ answerMode: 'chip', response: null, responseWithheld: false, answerCode: 'greenness' })).toBe('हिरवेपणा');
+    });
+
     it('"माहीत नाही" reads as itself; a chip without its words falls back to the table', () => {
         expect(purposeAnswerText({ answerMode: 'chip', response: null, responseWithheld: false, answerCode: 'unknown' })).toBe('माहीत नाही');
         expect(purposeAnswerText({ answerMode: 'chip', response: null, responseWithheld: false, answerCode: 'powdery' })).toBe('भुरी');

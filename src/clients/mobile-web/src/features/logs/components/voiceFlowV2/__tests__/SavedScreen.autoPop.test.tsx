@@ -163,6 +163,21 @@ describe('the product page comes out by itself', () => {
         expect(screen.queryByTestId('vr2-products-hint')).toBeNull();
     });
 
+    // Seen in the running app: a product he had to pick by name never showed what is in it. Opening the "which one?" card
+    // is not seeing the page, so after his pick it still comes out.
+    it('opening the "which one?" card does not use it up: once the name is known the page comes out', () => {
+        const unknown = logOf('गावठी अर्क');
+        const view = render(<SavedScreen {...props(unknown)} />);
+        fireEvent.click(row());
+        expect(card()).toBeNull();
+        fireEvent.click(screen.getByTestId('vr-card-close'));
+        view.rerender(<SavedScreen {...props(logOf())} />);
+        scrollPage();
+        seeRow();
+        advance(1000);
+        expect(card()?.getAttribute('data-item')).toBe('m-1');
+    });
+
     it('the line under the products says the name can be pressed again', () => {
         render(<SavedScreen {...props()} />);
         expect(screen.getByTestId('vr2-products-hint').textContent).toBe('नावावर दाबा — आत काय आहे ते पुन्हा बघा');

@@ -11,6 +11,7 @@
  * against). Every name is PROPOSED (Marathi) for the founder; replace this table with B2's when both are merged.
  */
 import type { ProductCategory } from '../../../../domain/inputs/inputCatalog';
+import { TARGET_NAMES } from '../../../../domain/inputs/catalogTermNames';
 import { PURPOSE_UNKNOWN_CODE } from '../../services/productPurposeApi';
 
 // PROPOSED (Marathi) — every entry.
@@ -81,14 +82,22 @@ export interface PurposeChip {
 }
 
 /**
- * The chips for a product: its library targets that have a name (in library order, each name once). Not remembering is the card's
- * own button and sends nothing, so there is no "माहीत नाही" chip beside it.
+ * The chips for a product: its library targets that have a name (in library order, each name once). A fertiliser or a growth
+ * regulator has no pest, disease or weed, so its library uses are what he can tap (founder 8 Dec: voice first AND tap). Not
+ * remembering is the card's own button and sends nothing, so there is no "माहीत नाही" chip beside it.
  */
 export function purposeChips(targets: readonly string[] | undefined): PurposeChip[] {
+    const named = chipsNamed(targets, code => TARGET_NAMES_MR[code]);
+    return named.length > 0 ? named : chipsNamed(targets, code => cropUseName(code));
+}
+
+const cropUseName = (code: string): string | undefined => (TARGET_NAMES[code]?.kind === 'crop' ? TARGET_NAMES[code].mr : undefined);
+
+function chipsNamed(targets: readonly string[] | undefined, nameOf: (code: string) => string | undefined): PurposeChip[] {
     const seen = new Set<string>();
     const chips: PurposeChip[] = [];
     for (const code of targets ?? []) {
-        const label = TARGET_NAMES_MR[code];
+        const label = nameOf(code);
         if (!label || seen.has(label) || chips.length >= MAX_TARGET_CHIPS) continue;
         seen.add(label);
         chips.push({ code, label });
@@ -173,5 +182,5 @@ export function purposeAnswerText(answer: { answerMode: string; response: string
         return `“${answer.response.trim()}”`;
     }
     if (answer.answerCode === PURPOSE_UNKNOWN_CODE) return PRODUCT_PURPOSE_MR.unknown;
-    return answer.response?.trim() || (answer.answerCode ? TARGET_NAMES_MR[answer.answerCode] ?? null : null);
+    return answer.response?.trim() || (answer.answerCode ? TARGET_NAMES_MR[answer.answerCode] ?? cropUseName(answer.answerCode) ?? null : null);
 }
