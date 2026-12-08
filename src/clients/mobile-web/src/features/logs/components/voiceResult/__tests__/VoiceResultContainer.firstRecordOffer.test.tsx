@@ -117,9 +117,9 @@ describe('R1-g 1b — the FIRST record\'s saved screen offers the setup hub', ()
         const above = screen.queryByTestId('vr2-saved-card') ?? screen.getByTestId('vr2-head');
         expect(above.nextElementSibling).toBe(offer);
         expect(!!(offer.compareDocumentPosition(screen.getByTestId('vr2-talk')) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-        expect(screen.getByTestId('vr2-add-another')).toBeTruthy();
+        expect(screen.getByTestId('vr2-finish')).toBeTruthy();
         // No self-close while the line shows.
-        await waitFor(() => expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-state')).toBe('off'), DB_WAIT);
+        await waitFor(() => expect(screen.getByTestId('vr2-idle-clock').getAttribute('data-state')).toBe('off'), DB_WAIT);
         await act(async () => { await Promise.resolve(); });
         act(() => { vi.advanceTimersByTime(120_000); });
         expect(p.onAutoClose).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe('R1-g 1b — the FIRST record\'s saved screen offers the setup hub', ()
         expect(screen.getByTestId('vr2-talk')).toBeTruthy();
         expect(p.onOpenSetupHub).not.toHaveBeenCalled();
         await waitFor(async () => expect(await offerMark()).toBe('done'), DB_WAIT);
-        expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-state')).toBe('running');
+        expect(screen.getByTestId('vr2-idle-clock').getAttribute('data-state')).toBe('running');
         await act(async () => { await Promise.resolve(); });
         act(() => { vi.advanceTimersByTime(INACTIVITY_TIMEOUT_MS + MOVE_NOTE_MS + 600); });
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
@@ -165,7 +165,7 @@ describe('R1-g 1b — the FIRST record\'s saved screen offers the setup hub', ()
         mount(props());
         await settle();
         expect(screen.queryByTestId('vr2-first-record-offer')).toBeNull();
-        expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-state')).toBe('running');
+        expect(screen.getByTestId('vr2-idle-clock').getAttribute('data-state')).toBe('running');
     });
 
     it('a second record on this farm: the screen as today (and the farm\'s mark is closed for good)', async () => {
@@ -177,7 +177,7 @@ describe('R1-g 1b — the FIRST record\'s saved screen offers the setup hub', ()
         mount(p);
         await waitFor(async () => expect(await offerMark()).toBe('done'), DB_WAIT);
         expect(screen.queryByTestId('vr2-first-record-offer')).toBeNull();
-        expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-state')).toBe('running');
+        expect(screen.getByTestId('vr2-idle-clock').getAttribute('data-state')).toBe('running');
         await act(async () => { await Promise.resolve(); });
         act(() => { vi.advanceTimersByTime(INACTIVITY_TIMEOUT_MS + MOVE_NOTE_MS + 600); });
         expect(p.onAutoClose).toHaveBeenCalledTimes(1);
@@ -198,7 +198,7 @@ describe('R1-g 1b — the FIRST record\'s saved screen offers the setup hub', ()
         mount(props());
         await settle();
         expect(screen.queryByTestId('vr2-first-record-offer')).toBeNull();
-        expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-state')).toBe('running');
+        expect(screen.getByTestId('vr2-idle-clock').getAttribute('data-state')).toBe('running');
         expect(await offerMark()).toBeUndefined();
     });
 

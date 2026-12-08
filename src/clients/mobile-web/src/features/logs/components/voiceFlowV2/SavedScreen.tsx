@@ -19,8 +19,9 @@
  *      parse's, else his words', else none), "बदला — पुन्हा बोला" and "हे दिसतं";
  *   5. Sathi's question slot, the extras, "आजची बोलणी" (a tap opens the whole talk, `TalkView`), the 24-hour line, and the end button
  *      "झालं — पूर्ण शेतीचा आढावा बघा" (`SavedScreenLower`);
- *   6. the bottom bar: the big mic and the self-close (`IdleCloseBar`, unchanged here), held while a clip plays, the product card, the
- *      day sheet, a talk or Sathi's "heard?" question is open (the last two are overlays on the app's back stack).
+ *   6. the self-close (`IdleClose`, nothing on screen), held while a clip plays, the product card, the day sheet, a talk or Sathi's
+ *      "heard?" question is open (the last two are overlays on the app's back stack). Founder 8 Dec 2026: no mic bar at the foot ("आणखी
+ *      सांगा" removed); the end button is the last thing on the screen.
  * No "पक्कं आहे" here, no projected number, no save call.
  * spec plr-d10 (part 03, B6; merged into x1 29 Nov), changed by test-build repair 05 (founder 4 Dec 2026): the self-move waits
  * 120 s of real inactivity (`INACTIVITY_TIMEOUT_MS`; the 5-20 s reading time took the screen away while he was still reading)
@@ -58,7 +59,7 @@ import type { LogSyncState } from '../voiceResult/useRecordingTrust';
 import { talkWindowFor } from './editWindow';
 import { correctionWords } from '../correction/correctionWords';
 import { finalResultWords } from './finalResultWords';
-import IdleCloseBar from './IdleCloseBar';
+import IdleClose from './IdleClose';
 import ResultHead from './ResultHead';
 import { Bd, LineGlyph, SANS } from './savedBits';
 import { savedWords } from './savedCopy';
@@ -104,7 +105,6 @@ export interface SavedScreenProps {
     /** register G60 (F2) - why a confirm of this talk did not go; empty or absent = none to say. */
     confirmNotSent?: readonly string[];
     onEdit: (logId: string) => void;
-    onAddAnother: () => void;
     onTellMore: (part: PartKey) => void;
     /** The day chip opens the calendar (the container's existing move-day); absent = the day is shown, not offered. */
     onChangeDay?: () => void;
@@ -375,11 +375,10 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
             <SavedScreenLower onDay={onDay} questionPanel={p.questionPanel} extras={p.extras} talks={talks} onOpenTalk={setOpenTalk}
                 editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
 
-            <IdleCloseBar key={p.recordingKey} rootRef={root} waitMs={INACTIVITY_TIMEOUT_MS} pauseReason={pauseReason} overlayOpen={overlayOpen} offReason={p.autoCloseOff}
-                onClose={p.onAutoClose} onAddAnother={p.onAddAnother} />
-            {/* Room under the sticky bar: at the very end of the page the bar rests here, so the end button and the last rows scroll
-                fully above it and above the app's bottom bar. */}
-            <div aria-hidden="true" data-testid="vr2-end-room" style={{ height: inLayer ? 8 : BOTTOM_BAR_CLEARANCE }} />
+            <IdleClose key={p.recordingKey} rootRef={root} waitMs={INACTIVITY_TIMEOUT_MS} pauseReason={pauseReason} overlayOpen={overlayOpen} offReason={p.autoCloseOff}
+                onClose={p.onAutoClose} />
+            {/* Room under the end button: the phone's own safe area inside the voice layer, the app's bottom bar outside it. */}
+            <div aria-hidden="true" data-testid="vr2-end-room" style={{ height: inLayer ? 'calc(8px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' : BOTTOM_BAR_CLEARANCE }} />
             {opened && (
                 <TalkView recs={opened.recs} primary={opened.rec} now={opened.now} talk={opened.now ? nowTalk : talkDayOf(opened.recs, openedLogs)}
                     editable={talkWindowFor(openedLogs, p.viewerUserId) === 'open'} unclear={opened.now ? nowUnclear : keptUnclear(opened.recs, openedLogs)} clip={p.clips.get(opened.rec.id)}

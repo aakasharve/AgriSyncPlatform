@@ -104,7 +104,8 @@ export function MeterDisplay({
         return null;
     }
 
-    const gaps = score ? rankMeterGaps(score) : [];
+    // The raw placeholder gaps belong to the plain look only. The result screen's red "सांगितलं नाही" boxes already say what is untold.
+    const gaps = score && look !== 'sathi' ? rankMeterGaps(score) : [];
     // The server-folded engagement projection is the arrival source of truth
     // when present; otherwise fall back to the client-side computeMeterArrival
     // gate over the local logs.
@@ -169,6 +170,9 @@ export function MeterDisplay({
             </div>
         );
     }
+
+    // Founder 8 Dec: on the result screen, with no question to ask (none today, or another holds the slot) nothing is drawn.
+    if (look === 'sathi' && !combinedQuestion && FEATURE_FLAGS.unlockCounterPaused) return null;
 
     return (
         <div data-testid="meter-display" className="mt-6 rounded-2xl border border-dashed border-stone-300 p-4 text-left">

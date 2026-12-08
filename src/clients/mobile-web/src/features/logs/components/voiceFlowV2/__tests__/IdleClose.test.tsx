@@ -3,8 +3,8 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * spec: voice-flow-v2-2026-11-23 (Task 10, amendment M4) — the saved screen's bottom bar: the big round mic ("आणखी सांगा"), its clock
- * ticking in THIS leaf only (the screen above it is not re-rendered by it).
+ * spec: voice-flow-v2-2026-11-23 (Task 10, amendment M4) — the saved screen's inactivity clock, ticking in THIS leaf only (the screen
+ * above it is not re-rendered by it). Founder 8 Dec 2026: the bottom mic ("आणखी सांगा") is gone, so the leaf draws nothing on the screen.
  * spec: plr-d10 (part 03, B6; the founder's final design, 28 Nov) — it waits `waitMs` (120 s since test-build repair 05, 4 Dec;
  * the cases here use short waits for their arithmetic), the wait is not drawn on the phone, and when the wait runs out the note "आजच्या शेतीचा आढावा बघा" stays 2.4 s before `onClose`; a touch or a scroll starts the
  * wait again.
@@ -21,30 +21,31 @@ vi.mock('../../../../../i18n/LanguageContext', async () => {
     return { useLanguage: ctx, useOptionalLanguage: ctx };
 });
 
-import IdleCloseBar, { type IdleCloseBarProps } from '../IdleCloseBar';
+import IdleClose, { type IdleCloseProps } from '../IdleClose';
 import { MOVE_NOTE_MS } from '../../../../voice/voiceTimeouts';
 
-const Host: React.FC<Omit<IdleCloseBarProps, 'rootRef'> & { onRender?: () => void }> = ({ onRender, ...p }) => {
+const Host: React.FC<Omit<IdleCloseProps, 'rootRef'> & { onRender?: () => void }> = ({ onRender, ...p }) => {
     const root = useRef<HTMLDivElement>(null);
     onRender?.();
-    return <div ref={root} data-testid="host"><IdleCloseBar {...p} rootRef={root} /></div>;
+    return <div ref={root} data-testid="host"><IdleClose {...p} rootRef={root} /></div>;
 };
 
-const base = (over: Partial<IdleCloseBarProps> = {}): Omit<IdleCloseBarProps, 'rootRef'> =>
-    ({ waitMs: 8000, pauseReason: null, offReason: null, onClose: vi.fn(), onAddAnother: vi.fn(), ...over });
+const base = (over: Partial<IdleCloseProps> = {}): Omit<IdleCloseProps, 'rootRef'> =>
+    ({ waitMs: 8000, pauseReason: null, offReason: null, onClose: vi.fn(), ...over });
 const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
-const state = () => screen.getByTestId('vr2-idle-bar').getAttribute('data-state');
+const state = () => screen.getByTestId('vr2-idle-clock').getAttribute('data-state');
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-23T10:00:00.000Z')); });
 afterEach(() => { cleanup(); vi.useRealTimers(); lng.v = 'mr'; });
 
-describe('IdleCloseBar — the inactivity move', () => {
-    it('draws no countdown on the phone: only the mic', () => {
+describe('IdleClose — the inactivity move', () => {
+    it('draws nothing on the phone: no mic, no bar, no countdown', () => {
         render(<Host {...base()} />);
         expect(state()).toBe('running');
         expect(screen.queryByTestId('vr2-idle-left')).toBeNull();
-        expect(screen.getByTestId('vr2-idle-bar').textContent).toBe('आणखी सांगा');
-        expect(screen.getByTestId('vr2-idle-bar').textContent).not.toMatch(/सेकंद/);
+        expect(screen.getByTestId('vr2-idle-clock')).not.toBeVisible();
+        expect(screen.queryByRole('button')).toBeNull();
+        expect(screen.getByTestId('host').textContent).toBe('');
     });
 
     it('after the wait, the note "आजच्या शेतीचा आढावा बघा" stays 2.4 s, then it closes once', () => {
@@ -116,15 +117,6 @@ describe('IdleCloseBar — the inactivity move', () => {
         expect(p.onClose).not.toHaveBeenCalled();
     });
 
-    it('the big mic calls onAddAnother', () => {
-        const p = base();
-        render(<Host {...p} />);
-        const mic = screen.getByTestId('vr2-add-another');
-        expect(mic.getAttribute('aria-label')).toBe('आणखी सांगा');
-        fireEvent.click(mic);
-        expect(p.onAddAnother).toHaveBeenCalledTimes(1);
-    });
-
     it('the screen above it is not re-rendered by the clock', () => {
         const p = base();
         const onRender = vi.fn();
@@ -135,14 +127,13 @@ describe('IdleCloseBar — the inactivity move', () => {
         expect(onRender.mock.calls.length).toBe(renders);
     });
 
-    it('off (a reason given): no move, no note, the mic stays', () => {
+    it('off (a reason given): no move and no note', () => {
         const p = base({ offReason: 'not_queued' });
         render(<Host {...p} />);
         advance(120_000);
         expect(p.onClose).not.toHaveBeenCalled();
         expect(screen.queryByTestId('vr2-move-note')).toBeNull();
         expect(state()).toBe('off');
-        expect(screen.getByTestId('vr2-add-another')).toBeTruthy();
     });
 
     it('turned off during the note: the move does not happen', () => {

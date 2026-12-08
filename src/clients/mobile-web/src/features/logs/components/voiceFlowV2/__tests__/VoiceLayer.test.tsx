@@ -5,9 +5,9 @@
  *
  * spec: voice-flow-v2-2026-11-23 (F2, F3) - the voice journey's full-screen layer: one fixed layer over the whole screen, the app's
  * chrome steps away while it is open, the place chip is drawn only when there is a place, the right-hand chip only when the caller
- * holds a number (never invented), and the saved screen's "आणखी सांगा" bar is the layer's BOTTOM bar, outside the scrolling body.
+ * holds a number (never invented).
  */
-import React, { useRef } from 'react';
+import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
@@ -21,7 +21,6 @@ vi.mock('../../../../../i18n/LanguageContext', async () => {
 import { getDatabase, resetDatabase } from '../../../../../infrastructure/storage/DexieDatabase';
 import { getDateKey } from '../../../../../core/domain/services/DateKeyService';
 import type { DailyLog } from '../../../../../types';
-import IdleCloseBar from '../IdleCloseBar';
 import { VoiceLayer } from '../VoiceLayer';
 import { useVoiceLayerOpen } from '../voiceLayerSignal';
 
@@ -57,19 +56,6 @@ describe('VoiceLayer', () => {
     it('keeps the back control it is given in the top row', () => {
         render(<VoiceLayer step="saved" back={<button data-testid="b">मागे</button>} placeLabel="द्राक्ष"><p>x</p></VoiceLayer>);
         expect(screen.getByTestId('voice-layer-top').contains(screen.getByTestId('b'))).toBe(true);
-    });
-
-    it('F3: the "आणखी सांगा" bar is drawn in the layer\'s bottom slot, not inside the scrolling body', () => {
-        const Saved: React.FC = () => {
-            const root = useRef<HTMLDivElement>(null);
-            return <div ref={root}><IdleCloseBar rootRef={root} waitMs={5000} pauseReason={null} offReason={null} onClose={() => undefined} onAddAnother={() => undefined} /></div>;
-        };
-        render(<VoiceLayer step="saved"><Saved /></VoiceLayer>);
-        const bar = screen.getByTestId('vr2-idle-bar');
-        expect(bar.getAttribute('data-placed')).toBe('bottom');
-        expect(screen.getByTestId('voice-layer-bottom').contains(bar)).toBe(true);
-        expect(screen.getByTestId('voice-layer-body').contains(bar)).toBe(false);
-        expect(bar.className).not.toContain('sticky');
     });
 });
 

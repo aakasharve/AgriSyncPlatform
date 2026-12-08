@@ -112,7 +112,7 @@ export const SavedMeterGauge: React.FC<SavedMeterGaugeProps> = ({ farmId, dayDat
                 {score == null && <span className="sr-only" data-testid="vr2-meter-pending">{noWork ? RS.noWorkDay : RS.meterPending}</span>}
             </div>
             {noWork && <p className="m-0 text-center text-[13px] font-bold text-stone-700">{RS.noWorkDay}</p>}
-            {/* Founder 2026-11-23: no second mic here — the ONE mic is the bottom bar's "आणखी सांगा". The question stays as plain words. */}
+            {/* Founder 2026-11-23: no mic here; the question stays as plain words. (8 Dec 2026: the bottom bar's mic is gone too.) */}
             {ask && (
                 <p className="m-0 w-full rounded-2xl border-2 border-[#F3D27A] bg-[#FFFDF3] px-3 py-2 text-[14.5px] font-extrabold leading-[1.3] text-[#1C1917]"
                     data-testid="vr2-meter-next" data-part={serverLine ? undefined : next} data-source={serverLine ? 'server' : 'untold-part'}>

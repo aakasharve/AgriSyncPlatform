@@ -92,7 +92,7 @@ const props = (over: Partial<SavedScreenProps> = {}): SavedScreenProps => ({
     recordingKey: 'clip-now|T', placeLabel: 'द्राक्ष · प्लॉट १', farmId: 'farm-1', nodes: [], unclear: ['मागच्या बाजूचं उद्या बघू'],
     clips: new Map([[NOW.id, clipRow(NOW.id)]]), playingId: null, progress: 0, lengthOf: () => 4, onTogglePlay: vi.fn(),
     sync: 'onPhone', syncQueuedOf: () => true, confirmed: false,
-    onEdit: vi.fn(), onAddAnother: vi.fn(), onTellMore: vi.fn(),
+    onEdit: vi.fn(), onTellMore: vi.fn(),
     questionPanel: <div data-testid="question-panel" />, extras: <div data-testid="extras-slot" />,
     answerKit: kitOf([NOW, EARLIER], false),
     autoCloseOff: null, onOpenDetail: vi.fn(), onAutoClose: vi.fn(), onFinish: vi.fn(),
@@ -110,8 +110,17 @@ describe('SavedScreen — what he sees first', () => {
         render(<SavedScreen {...props()} />);
         // Founder 28 Nov (result-v12-final.html): his words, his voice, "यातून काय समजलं" (products first), the question, "आजची बोलणी", "झालं".
         const order = ['vr2-head', 'vr2-speakers', 'vr2-speaker-done', 'vr2-talk', 'vr2-words', 'vr2-listen', 'vr2-understood', 'vr2-given', 'vr2-parts',
-            'vr2-edit', 'vr2-question', 'extras-slot', 'vr2-talks', 'vr2-finish', 'vr2-idle-bar'];
+            'vr2-edit', 'vr2-question', 'extras-slot', 'vr2-talks', 'vr2-finish', 'vr2-end-room'];
         for (let i = 1; i < order.length; i++) expect(before(order[i - 1], order[i]), `${order[i - 1]} before ${order[i]}`).toBe(true);
+    });
+
+    // Founder 8 Dec (his picture of the foot of the screen): "remove this आणखी सांगा mic".
+    it('no mic floats at the foot of the screen: the end button is the last thing he can press', () => {
+        render(<SavedScreen {...props()} />);
+        expect(screen.queryByTestId('vr2-add-another')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'आणखी सांगा' })).toBeNull();
+        const buttons = [...screen.getByTestId('vr2-saved').querySelectorAll('button')];
+        expect(buttons.at(-1)).toBe(screen.getByTestId('vr2-finish'));
     });
 
     it('a wrong mix (a reviewed rule, test only) puts the red banner first', () => {
@@ -252,7 +261,7 @@ describe('SavedScreen — what he sees first', () => {
 describe('SavedScreen — the inactivity move (B6; 120 s since repair 05, 4 Dec)', () => {
     beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] }); vi.setSystemTime(new Date('2026-10-26T10:01:00.000Z')); });
     const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
-    const state = () => screen.getByTestId('vr2-idle-bar').getAttribute('data-state');
+    const state = () => screen.getByTestId('vr2-idle-clock').getAttribute('data-state');
     const WAIT = INACTIVITY_TIMEOUT_MS;
 
     it('waits 120 s of inactivity, whatever the length of his talk', () => {
@@ -261,7 +270,7 @@ describe('SavedScreen — the inactivity move (B6; 120 s since repair 05, 4 Dec)
         const long = log('L-NOW', { ...NOW, fullTranscript: Array.from({ length: 150 }, () => 'शब्द').join(' ') });
         for (const talk of [short, long]) {
             render(<SavedScreen {...props({ day: dayOf([talk], [talk, EARLIER]) })} />);
-            expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-wait-ms')).toBe('120000');
+            expect(screen.getByTestId('vr2-idle-clock').getAttribute('data-wait-ms')).toBe('120000');
             cleanup();
         }
     });

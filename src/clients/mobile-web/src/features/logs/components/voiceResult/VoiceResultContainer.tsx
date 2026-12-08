@@ -319,7 +319,6 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 confirmed={confirmed}
                 confirmNotSent={trust.notSent}
                 onEdit={onEditOne}
-                onAddAnother={leave(onAddAnother)}
                 onTellMore={onTellPart}
                 onChangeDay={moveDay ? () => setPickingDay(true) : undefined}
                 pickingDay={pickingDay}
@@ -335,7 +334,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 }}
                 onAutoClose={leave(() => {
                     logger.info('voice_v2.saved.auto_close', { component: 'SavedScreen', action: 'auto_close', sync, logCount: current.length });
-                    // B6 — the screen's own note "आजच्या शेतीचा आढावा बघा" (IdleCloseBar) has just said where it goes: no toast after it.
+                    // B6 — the screen's own note "आजच्या शेतीचा आढावा बघा" (IdleClose) has just said where it goes: no toast after it.
                     (onAutoClose ?? onBack)();
                 })}
                 // Part 03 B1 + B6 — the final design's end button ("झालं — पूर्ण शेतीचा आढावा बघा"): the route's finish (पूर्ण शेतीचा

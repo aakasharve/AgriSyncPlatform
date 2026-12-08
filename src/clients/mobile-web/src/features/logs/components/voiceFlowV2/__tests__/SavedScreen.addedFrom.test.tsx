@@ -45,7 +45,7 @@ const props = (now: DailyLog, all: DailyLog[]): SavedScreenProps => ({
     recordingKey: `clip|${now.id}`, placeLabel: 'द्राक्ष · प्लॉट १', farmId: 'farm-1', nodes: [], unclear: [],
     clips: new Map(), playingId: null, progress: 0, lengthOf: () => null, onTogglePlay: vi.fn(),
     sync: 'onPhone', syncQueuedOf: () => true, confirmed: false,
-    onEdit: vi.fn(), onAddAnother: vi.fn(), onTellMore: vi.fn(), autoCloseOff: 'test', onOpenDetail: vi.fn(), onAutoClose: vi.fn(),
+    onEdit: vi.fn(), onTellMore: vi.fn(), autoCloseOff: 'test', onOpenDetail: vi.fn(), onAutoClose: vi.fn(),
 });
 
 beforeEach(async () => {

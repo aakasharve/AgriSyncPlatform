@@ -126,12 +126,6 @@ describe('FOOT-1 — every page\'s last line can scroll clear of the bar', () =>
         expect(app).toContain('hidden={isKeyboardOpen || voiceFull || micOpen}');
     });
 
-    it("F3: the saved screen's bottom bar is the voice layer's bottom slot, not a sticky footer in the page flow, while a layer is open", () => {
-        const bar = readFileSync(resolve(SRC, 'features/logs/components/voiceFlowV2/IdleCloseBar.tsx'), 'utf-8');
-        expect(bar).toContain('useVoiceLayerBottom()');
-        expect(bar).toContain('createPortal(bar, slot)');
-    });
-
     it('the bar draws its row at the same height the room is counted from', () => {
         const nav = readFileSync(resolve(SRC, 'features/context/components/BottomNavigation.tsx'), 'utf-8');
         expect(nav).toContain('style={{ height: BOTTOM_BAR_ROW_PX }}');

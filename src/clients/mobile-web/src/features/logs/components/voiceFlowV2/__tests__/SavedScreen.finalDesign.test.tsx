@@ -88,7 +88,7 @@ const props = (current: DailyLog = NOW, over: Partial<SavedScreenProps> = {}): S
     recordingKey: 'clip-now|T', placeLabel: 'द्राक्ष · प्लॉट १', farmId: 'farm-1', nodes: [], unclear: [],
     clips: new Map([[current.id, clipRow(current.id)]]), playingId: null, progress: 0, lengthOf: () => 4, onTogglePlay: vi.fn(),
     sync: 'onPhone', syncQueuedOf: () => true, confirmed: false,
-    onEdit: vi.fn(), onAddAnother: vi.fn(), onTellMore: vi.fn(),
+    onEdit: vi.fn(), onTellMore: vi.fn(),
     questionPanel: <div data-testid="question-panel">प्रश्न</div>, extras: <div data-testid="extras-slot" />,
     answerKit: kitOf([current, EARLIER]),
     autoCloseOff: null, onOpenDetail: vi.fn(), onAutoClose: vi.fn(), onFinish: vi.fn(),
@@ -108,7 +108,7 @@ describe('the final design — the order of the sections', () => {
     it('top card, his words, his voice, यातून काय समजलं (products first), the question, आजची बोलणी, the 24-hour line, the end button', () => {
         render(<SavedScreen {...props(nowLog({ editableUntilUtc: FUTURE }), { viewerUserId: ME })} />);
         const order = ['vr2-head', 'vr2-talk', 'vr2-words', 'vr2-listen', 'vr2-understood', 'vr2-given', 'vr2-parts', 'vr2-edit',
-            'vr2-question', 'extras-slot', 'vr2-talks', 'vr2-end-note', 'vr2-finish', 'vr2-idle-bar'];
+            'vr2-question', 'extras-slot', 'vr2-talks', 'vr2-end-note', 'vr2-finish', 'vr2-end-room'];
         for (let i = 1; i < order.length; i++) expect(before(order[i - 1], order[i]), `${order[i - 1]} before ${order[i]}`).toBe(true);
         // each section says what the design says
         expect(screen.getByTestId('vr2-words-title').textContent).toBe('तुमचं बोलणं');

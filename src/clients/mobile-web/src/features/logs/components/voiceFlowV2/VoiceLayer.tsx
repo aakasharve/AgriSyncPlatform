@@ -9,7 +9,7 @@
  *
  * Frame, as the approved design draws the phone: a top row (the place chip on the left, "मागे" when the caller gives one; the
  * right-hand chip only when the caller really holds that number - never invented), a body that scrolls, and a bottom slot that
- * never scrolls (the saved screen's "आणखी सांगा" bar is drawn into it, `useVoiceLayerBottom`). Safe areas are respected top and bottom.
+ * never scrolls (the mic page's and the recorder's bottom bars are drawn into it, `useVoiceLayerBottom`). Safe areas are respected top and bottom.
  * Drawn through a portal into the body: the app's scroll area can neither clip it nor move it. z-45: over the bottom bar (z-40), under
  * every sheet and pop-up the journey opens (z-50 and above).
  *

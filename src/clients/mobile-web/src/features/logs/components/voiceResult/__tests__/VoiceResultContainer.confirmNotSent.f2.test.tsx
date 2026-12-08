@@ -143,6 +143,6 @@ describe('F2 - the result screen after a confirm that did not go', () => {
         render(<VoiceResultContainer {...props()} />);
         await waitFor(() => expect(screen.getByTestId('vr2-confirm-not-sent').textContent).toBe(NOT_TAKEN));
         expect(screen.getByTestId('vr2-not-confirmed-badge')).toBeTruthy();
-        expect(screen.getByTestId('vr2-idle-bar').getAttribute('data-state')).toBe('off');
+        expect(screen.getByTestId('vr2-idle-clock').getAttribute('data-state')).toBe('off');
     });
 });

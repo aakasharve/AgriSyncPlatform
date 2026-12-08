@@ -2,35 +2,31 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * spec: voice-flow-v2-2026-11-23 (Task 10; amendment M4; design-fidelity pass F3) — the saved screen's bottom bar: the big round green mic
- * ("आणखी सांगा", the existing next recording), drawn as the approved design draws it (`.rbar2`, `.bigmic`).
- * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (part 03, B6; the founder's final design, 28 Nov) — the screen's self-move:
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (part 03, B6; the founder's final design, 28 Nov) — the saved screen's self-move:
  *   - it waits `waitMs` of real inactivity: 120 s since test-build repair 05 (founder 4 Dec 2026, `voiceTimeouts`), which replaced
  *     the 5-20 s reading time that moved the screen while he was still reading it;
- *   - the wait is not drawn on the phone, so the old "३० सेकंदात बंद होईल" line and its draining bar are gone; the bar keeps the mic;
+ *   - the wait is not drawn on the phone;
  *   - when the wait runs out, a short note "आजच्या शेतीचा आढावा बघा" stays 2.4 s over the screen (the design's `.idlepop`), then
  *     `onClose` (the caller moves to पूर्ण शेतीचा आढावा).
- * The clock lives in THIS leaf (`useIdleClose`), so the screen above is never re-rendered by it. Its state is on the bar's `data-state`
- * (running / paused / moving / off). When the caller turns the move off (`offReason`), there is no move at all — only the mic.
+ * Founder 8 Dec 2026: the bottom bar with its mic ("आणखी सांगा") is removed, so this draws nothing on the screen but that note.
+ * The clock lives in THIS leaf (`useIdleClose`), so the screen above is never re-rendered by it. Its state is on a hidden mark's
+ * `data-state` (running / paused / moving / off). When the caller turns the move off (`offReason`), there is no move at all.
  */
 import React, { useEffect, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { logger } from '../../../../infrastructure/observability/Logger';
-import { BOTTOM_BAR_CLEARANCE } from '../../../../shared/utils/bottomBar';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
-import { useResultStr } from '../voiceResult/resultStrings';
 import { MOVE_NOTE_MS } from '../../../voice/voiceTimeouts';
-import { MicGlyph, SANS } from './savedBits';
+import { SANS } from './savedBits';
 import { useIdleClose } from './useIdleClose';
-import { useVoiceLayerBottom } from './VoiceLayer';
 
 const SERIF = "'Noto Serif Devanagari', serif";
 const SATHI = '/images/sathi/sathi-points-down-both.png';
 /** The design's `fade` and `spop` for the note. */
 const NOTE_CSS = '@keyframes vfNoteFade{0%{opacity:0}100%{opacity:1}}@keyframes vfNotePop{0%{transform:scale(.7);opacity:0}100%{transform:none;opacity:1}}';
 
-export interface IdleCloseBarProps {
+export interface IdleCloseProps {
     rootRef: RefObject<HTMLElement | null>;
     /** How long the screen waits without any activity from him before it moves (`INACTIVITY_TIMEOUT_MS`). */
     waitMs: number;
@@ -41,7 +37,6 @@ export interface IdleCloseBarProps {
     /** Why there is no self-move at all; null = it moves by itself. */
     offReason: string | null;
     onClose: () => void;
-    onAddAnother: () => void;
 }
 
 /** The design's `.idlepop`: Sathi and "आजच्या शेतीचा आढावा बघा", over the whole screen, just before the move. */
@@ -63,40 +58,19 @@ const MoveNote: React.FC = () => {
     );
 };
 
-export const IdleCloseBar: React.FC<IdleCloseBarProps> = ({ rootRef, waitMs, pauseReason, overlayOpen, offReason, onClose, onAddAnother }) => {
-    const RS = useResultStr();
+export const IdleClose: React.FC<IdleCloseProps> = ({ rootRef, waitMs, pauseReason, overlayOpen, offReason, onClose }) => {
     const off = offReason !== null;
     const { paused, noting } = useIdleClose({ totalMs: waitMs, noteMs: MOVE_NOTE_MS, pauseReason, overlayOpen, disabled: off, onClose, rootRef });
     useEffect(() => {
         if (offReason) logger.info('voice_v2.saved.auto_close_off', { component: 'SavedScreen', action: 'idle_close_off', reason: offReason });
     }, [offReason]);
-    // F3: inside the voice layer the bar is the layer's BOTTOM bar (outside the scrolling body, as in shots 07-12), never drawn
-    // over the saved card. Outside a layer it keeps its sticky place in the page.
-    const slot = useVoiceLayerBottom();
-    const inLayer = slot !== undefined;
-    const bar = (
-        <div data-testid="vr2-idle-bar" data-state={off ? 'off' : noting ? 'moving' : paused ? 'paused' : 'running'} data-placed={inLayer ? 'bottom' : 'flow'}
-            data-wait-ms={off ? undefined : waitMs}
-            className={inLayer
-                ? 'flex items-center gap-3 border-t border-[#DDE3DA] bg-white px-3.5 pt-2.5'
-                : 'sticky z-20 -mx-4 mt-3 flex items-center gap-3 border-t border-[#DDE3DA] bg-white px-3.5 pb-3.5 pt-2.5'}
-            style={inLayer
-                ? { fontFamily: SANS, paddingBottom: 'calc(0.875rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }
-                : { bottom: BOTTOM_BAR_CLEARANCE, fontFamily: SANS }}>
-            <button type="button" onClick={onAddAnother} data-testid="vr2-add-another" aria-label={RS.addAnother}
-                className="flex flex-none flex-col items-center gap-[3px] active:scale-95">
-                <span className="grid h-[58px] w-[58px] place-items-center rounded-full text-white shadow-[0_6px_16px_rgba(15,107,58,0.35)]"
-                    style={{ background: 'radial-gradient(circle at 35% 30%,#3ccf78,#0F6B3A)' }}><MicGlyph size={26} /></span>
-                <span className="whitespace-nowrap text-[11.5px] font-extrabold text-[#0F6B3A]" aria-hidden="true">{RS.addAnother}</span>
-            </button>
-        </div>
-    );
     return (
         <>
             {noting && !off && <MoveNote />}
-            {!inLayer ? bar : slot ? createPortal(bar, slot) : null}
+            <span hidden data-testid="vr2-idle-clock" data-state={off ? 'off' : noting ? 'moving' : paused ? 'paused' : 'running'}
+                data-wait-ms={off ? undefined : waitMs} />
         </>
     );
 };
 
-export default IdleCloseBar;
+export default IdleClose;

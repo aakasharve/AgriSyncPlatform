@@ -66,12 +66,13 @@ function makeScore(
  * longer calls it. If someone re-introduces that call, the real hook would fire
  * a network request under jsdom and the "no score block" test below fails.
  */
-async function loadComponent(understandingMeter: boolean, stageQuestions = false) {
+async function loadComponent(understandingMeter: boolean, stageQuestions = false, unlockCounterPaused = false) {
     vi.resetModules();
     vi.doMock('../../../../app/featureFlags', () => ({
         FEATURE_FLAGS: {
             understandingMeter,
             stageQuestions,
+            unlockCounterPaused,
             DwcChip: false,
         },
         isFarmGeographyV2Enabled: () => false,
@@ -345,6 +346,15 @@ describe('MeterDisplay — look="sathi" (the designed question card)', () => {
         expect(onAnswer).toHaveBeenCalledWith(high);
         expect(queryByTestId('vr-answer-speak')).toBeNull();
         expect(queryByTestId('vr-later')).toBeTruthy();
+    });
+
+    // Founder 8 Dec: under Sathi's question a faint dashed box asked "आज काय काम केलं? … कोणत्या प्लॉटवर?" of a man who had just told
+    // both. With no question of its own (none today, or another one holds the slot) the result screen draws nothing here.
+    it('with no question to ask it draws nothing: no box of placeholder questions', async () => {
+        const { MeterDisplay } = await loadComponent(true, true, true);
+        const score = makeScore(40, 'SCORED', [makeDim('WHAT', true, 0, 20), makeDim('COST', true, 0, 12), makeDim('SCOPE', true, 0, 12)]);
+        const { container } = render(<MeterDisplay look="sathi" score={score} allLogs={[]} />);
+        expect(container.firstChild).toBeNull();
     });
 
     it('an open question with no route to the microphone keeps the old card (never a dead mic button, P5)', async () => {
