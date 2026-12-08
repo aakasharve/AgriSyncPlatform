@@ -29,9 +29,17 @@ internal sealed class SarvamLiveWordsTranscriber(
 {
     public bool Enabled => options.Value.LiveWordsEnabled;
 
-    public async Task<LiveWordsResult> TranscribeAsync(byte[] wav, string? languageHint, CancellationToken ct)
+    public bool AnswersEnabled => options.Value.AnswerWordsEnabled;
+
+    public Task<LiveWordsResult> TranscribeAsync(byte[] wav, string? languageHint, CancellationToken ct) =>
+        HearAsync(Enabled, wav, languageHint, ct);
+
+    public Task<LiveWordsResult> TranscribeAnswerAsync(byte[] wav, string? languageHint, CancellationToken ct) =>
+        HearAsync(AnswersEnabled, wav, languageHint, ct);
+
+    private async Task<LiveWordsResult> HearAsync(bool open, byte[] wav, string? languageHint, CancellationToken ct)
     {
-        if (!Enabled)
+        if (!open)
         {
             return LiveWordsResult.Of(LiveWordsOutcome.Unavailable);
         }

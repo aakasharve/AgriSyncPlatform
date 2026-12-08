@@ -8,6 +8,8 @@
  * plot; a recording kept before lane OF knows only its first plot), and the recording itself (so the save names and links
  * it). Pure.
  */
+import { addedFromOf } from '../../../domain/logs/addedFrom';
+import { bindDraftAddedFrom } from '../../voice/draftFacts';
 import type { AgriLogResponse, CropProfile, LogScope } from '../../../types';
 import type { LogProvenance } from '../../../domain/ai/LogProvenance';
 import type { VoiceRecordingRef } from '../../voice/useVoiceRecorder.types';
@@ -60,6 +62,7 @@ export function voiceNoteDraft(job: UnreviewedAiResult, crops: readonly CropProf
     const draft = nothingHeardInJob(job) ? null : parsedLogOf(job); // S7: nothing heard is nothing to save
     if (!draft) return null;
     const chosenDay = job.context.dateKey;
+    bindDraftAddedFrom(draft, addedFromOf(job.context.addedFrom)); // founder 8 Dec 2026: the checked save reads it off the parse
     return {
         draft,
         provenance: provenanceOf(job, draft),

@@ -15,7 +15,8 @@
  *   - the place chip and the DAY chip (rule TAP-1: the same calendar) on every case that can be saved.
  */
 import React from 'react';
-import { AlertTriangle, CalendarDays, ChevronDown, HelpCircle, MapPin, Mic, Pencil } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChevronDown, HelpCircle, MapPin, Pencil } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE } from '../../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { AddedRow, BlockerRow, TypedTag } from '../voiceResult/DayParts';
 import type { BlockerEntry, PartEntry } from '../voiceResult/resultModel';
@@ -128,7 +129,7 @@ export const CheckSaveScreen: React.FC<CheckSaveScreenProps> = (p) => {
                     )}
                     <div className="pt-1 text-center">
                         <button type="button" onClick={p.onSayAgain} aria-label={w.sayAgain} data-testid="check-say-again"
-                            className="mx-auto grid h-[104px] w-[104px] place-items-center rounded-full bg-emerald-700 text-white shadow-[0_8px_24px_rgba(4,120,87,0.35)] active:scale-95">
+                            className={`mx-auto grid h-[104px] w-[104px] place-items-center rounded-full ${MIC_ORB_IDLE} text-white active:scale-95`}>
                             <Mic size={46} strokeWidth={2.25} aria-hidden="true" />
                         </button>
                         <p className="m-0 mt-1.5 text-[17px] font-extrabold text-stone-900">{w.sayAgain}</p>

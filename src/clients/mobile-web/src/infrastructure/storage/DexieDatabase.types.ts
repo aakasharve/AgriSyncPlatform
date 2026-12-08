@@ -218,6 +218,7 @@ export interface PendingAiJobContext {
     // `recorded_at` — not the queue-drain wall clock.
     recordedAtUtc?: string;
     scopeCropIds?: string[]; scopePlotIds?: string[]; dateKey?: string; // lane OF (D-59/D-60): all he picked + his past day (non-indexed)
+    addedFrom?: import('../../domain/logs/addedFrom').AddedFrom; // founder 8 Dec 2026: added later, from what (non-indexed)
 }
 
 export interface PendingAiJobRecord {

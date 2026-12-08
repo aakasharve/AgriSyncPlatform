@@ -16,6 +16,7 @@
  *
  * spec: 2026-08-14-founder-decisions-launch-cohort-and-scope — fix round 3.
  */
+import type { AddedFrom } from '../../domain/logs/addedFrom';
 import type { AgriLogResponse, DailyLog, LogScope } from '../../types';
 import type { LogProvenance } from '../../domain/ai/LogProvenance';
 import type { LogCommandServiceImpl } from '../../application/services/LogCommandService';
@@ -79,6 +80,8 @@ export interface AutoSaveOptions {
     voiceClipId?: string;
     /** Lane L6b — he typed it to Sathi: the logs are marked typed ("लिहिलेलं"), with no recording behind them. */
     typedEntry?: boolean;
+    /** founder 8 Dec 2026 — added later, and from what: marked on every log this recording writes. */
+    addedFrom?: AddedFrom;
     /**
      * Runs right after the DURABLE phone write and before the screen turns to 'success', so whatever it
      * records (the clip link, the result-screen state) is in place when that screen first reads it.

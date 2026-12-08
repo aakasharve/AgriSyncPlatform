@@ -160,6 +160,58 @@ public sealed class LiveWordsRealPostgresTests(TrialSafetyDatabase db) : IClassF
         (await response.Content.ReadAsStringAsync()).Should().Contain("ShramSafal.LiveWordsOff");
     }
 
+    /// <summary>
+    /// Founder, 8 Dec 2026: Sathi's question has a mic. The short spoken answer has its own route and its own switch: heard while
+    /// the live words stay off (28 Nov), through the same gate, written nowhere.
+    /// </summary>
+    [Fact]
+    public async Task A_spoken_answer_is_heard_while_live_words_stay_off()
+    {
+        await db.AssertAppRoleIsNotVacuousAsync();
+        var (farm, account, owner) = await SeedExpiredFarmAsync();
+        var fake = new FakeLiveWords { IsEnabled = false, Reply = new LiveWordsResult(LiveWordsOutcome.Words, "करप्यासाठी मारलं", 300) };
+        await using var app = await db.BuildHostAsync(configureServices: s => s.AddScoped<ILiveWordsTranscriber>(_ => fake));
+        using var client = app.GetTestClient();
+
+        using (var expired = await PostAsync(client, owner, farm, Wav(3), route: AnswerRoute))
+        {
+            expired.StatusCode.Should().Be(HttpStatusCode.Forbidden, "an answer passes the same trial / plan gate");
+        }
+
+        await db.SeedExtensionAsync(account, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddDays(10));
+        using (var heard = await PostAsync(client, owner, farm, Wav(3), route: AnswerRoute))
+        {
+            var body = await heard.Content.ReadAsStringAsync();
+            heard.StatusCode.Should().Be(HttpStatusCode.OK, body);
+            JsonDocument.Parse(body).RootElement.GetProperty("text").GetString().Should().Be("करप्यासाठी मारलं");
+        }
+
+        using (var preview = await PostAsync(client, owner, farm, Wav(3)))
+        {
+            preview.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            (await preview.Content.ReadAsStringAsync()).Should().Contain("ShramSafal.LiveWordsOff");
+        }
+
+        fake.AnswerCalls.Should().Be(1);
+        fake.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task With_spoken_answers_switched_off_the_answer_route_says_so()
+    {
+        await db.AssertAppRoleIsNotVacuousAsync();
+        var (farm, _, owner) = await SeedExpiredFarmAsync();
+        var fake = new FakeLiveWords { AnswersOn = false };
+        await using var app = await db.BuildHostAsync(configureServices: s => s.AddScoped<ILiveWordsTranscriber>(_ => fake));
+        using var client = app.GetTestClient();
+
+        using var response = await PostAsync(client, owner, farm, Wav(2), route: AnswerRoute);
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("ShramSafal.AnswerWordsOff");
+        fake.AnswerCalls.Should().Be(0);
+    }
+
     [Fact]
     public async Task Nobody_signed_in_is_refused()
     {
@@ -186,7 +238,9 @@ public sealed class LiveWordsRealPostgresTests(TrialSafetyDatabase db) : IClassF
         return (farm, account, owner);
     }
 
-    private static Task<HttpResponseMessage> PostAsync(HttpClient client, Guid who, Guid? farm, byte[]? audio, int seq = 1)
+    private const string AnswerRoute = "/shramsafal/ai/answer-words";
+
+    private static Task<HttpResponseMessage> PostAsync(HttpClient client, Guid who, Guid? farm, byte[]? audio, int seq = 1, string route = "/shramsafal/ai/live-words")
     {
         var form = new MultipartFormDataContent { { new StringContent("mr-IN"), "language_hint" }, { new StringContent(seq.ToString()), "seq" } };
         if (farm is { } id)
@@ -201,7 +255,7 @@ public sealed class LiveWordsRealPostgresTests(TrialSafetyDatabase db) : IClassF
             form.Add(file, "audio", "phrase.wav");
         }
 
-        return TrialSafetyDatabase.SendAsync(client, HttpMethod.Post, "/shramsafal/ai/live-words", who, content: form);
+        return TrialSafetyDatabase.SendAsync(client, HttpMethod.Post, route, who, content: form);
     }
 
     private static byte[] Wav(double seconds, int rate = 16000)
@@ -232,9 +286,20 @@ public sealed class LiveWordsRealPostgresTests(TrialSafetyDatabase db) : IClassF
 
         public bool Enabled => IsEnabled;
 
+        public bool AnswersOn { get; init; } = true;
+        public bool AnswersEnabled => AnswersOn;
+        public int AnswerCalls;
+
         public Task<LiveWordsResult> TranscribeAsync(byte[] wav, string? languageHint, CancellationToken ct)
         {
             Interlocked.Increment(ref Calls);
+            LastWavBytes = wav.Length;
+            return Task.FromResult(Reply);
+        }
+
+        public Task<LiveWordsResult> TranscribeAnswerAsync(byte[] wav, string? languageHint, CancellationToken ct)
+        {
+            Interlocked.Increment(ref AnswerCalls);
             LastWavBytes = wav.Length;
             return Task.FromResult(Reply);
         }

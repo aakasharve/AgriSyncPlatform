@@ -132,7 +132,7 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
         <div className="space-y-3">
             {attendance && (
                 // No place given: the ONE mic asks the crop, then the plot, then listens (CTX-1) — never the mic directly.
-                <TodayAttendanceCard state={attendance} onTell={() => speakHere({ purpose: 'fillPart', context: { part: 'labour' } })} />
+                <TodayAttendanceCard state={attendance} onTell={() => speakHere({ purpose: 'fillPart', context: { part: 'labour', addedFrom: { kind: 'part', part: 'labour' } } })} />
             )}
             {/* H1 (HONESTY-1, P4): the count is drawn only when it stands on a real plan - never on a stand-in or an unchecked default. */}
             {FEATURE_FLAGS.dailyLoop && ctx.todayDayState.planIsReal === true && <DailyLoopClarity done={ctx.todayDayState.completedCount} left={ctx.todayDayState.pendingCount} />}
@@ -178,8 +178,8 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
                         ctx.setLogScope(WORK_HOME_SCOPE);
                         if (ctx.openPlace) ctx.openPlace('profile'); else ctx.setCurrentRoute('profile');
                     }}
-                    onAddAnother={() => speakHere({ purpose: 'addToDay', context: { place: 'current' } })}
-                    onTellMore={part => speakHere({ purpose: 'fillPart', context: { place: 'current', part } })}
+                    onAddAnother={() => speakHere({ purpose: 'addToDay', context: { place: 'current', addedFrom: { kind: 'more' } } })}
+                    onTellMore={part => speakHere({ purpose: 'fillPart', context: { place: 'current', part, addedFrom: { kind: 'part', part } } })}
                     questionPanel={placedSaved ? (
                         // Part 03 B4 — Sathi's product question ("… कोणत्या रोगासाठी मारलं?") takes the ONE question slot when the
                         // server asks about a product of this record; the day's question waits meanwhile (same question switch).
@@ -201,13 +201,13 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
                             // Lane DFES-Q (founder D-D, D-H) - "why wasn't this done?" only for a person who plans the work, and its
                             // "केलं, पण नोंद केली नाही" opens that day's "त्या दिवसाचं काम सांगा" on the ONE mic.
                             mayPlanWork={ctx.mayPlanWork ?? ctx.farmRole === 'PrimaryOwner'}
-                            onTellPastDay={dateKey => speakHere({ purpose: 'addToDay', context: { date: dateKey } })}
+                            onTellPastDay={dateKey => speakHere({ purpose: 'addToDay', context: { date: dateKey, addedFrom: { kind: 'question' } } })}
                             // wave-3.7, founder decision 3 — the tap writes nothing; it stashes the answer and hands
                             // him the SAME microphone (no second recording surface) — lane MIC-1: the ONE mic, with
                             // the question kept in sight; the next result screen settles the answer.
                             onAnswerBySpeaking={(pending) => {
                                 stashPendingQuestionAnswer(pending);
-                                speakHere({ purpose: 'answerQuestion', context: { place: 'current', question: pending.selected.resolvedPromptMr } });
+                                speakHere({ purpose: 'answerQuestion', context: { place: 'current', question: pending.selected.resolvedPromptMr, addedFrom: { kind: 'question' } } });
                             }}
                         />
                         )}

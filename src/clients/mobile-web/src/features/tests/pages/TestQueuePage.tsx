@@ -28,7 +28,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mic } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { getDatabase, type DexieTestInstance, type DexieTestProtocol } from '../../../infrastructure/storage/DexieDatabase';
 import { TestInstanceStatus } from '../../../domain/tests/TestInstance';
 import { useFarmContext } from '../../../core/session/FarmContext';

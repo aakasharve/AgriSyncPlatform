@@ -106,9 +106,10 @@ internal static class ProductDay
         string productName = FoundName,
         Guid? by = null,
         DateTime? at = null,
-        Guid? farm = null) =>
+        Guid? farm = null,
+        int revision = 1) =>
         QuestionEvent.Create(
-            Guid.NewGuid(), log.Id, farm ?? (Guid)log.FarmId, log.PlotId, ProductPurpose.KeyFor(eventId, slot), "grapes", null, null,
+            Guid.NewGuid(), log.Id, farm ?? (Guid)log.FarmId, log.PlotId, ProductPurpose.KeyFor(eventId, slot, revision), "grapes", null, null,
             "log_date", "Product", "product_purpose", "Execution", 1, 1, 0, "chip,voice", "informational",
             false, true, "dfes-bank-test", "dfes-qengine-test", null, at ?? NoonOn(log.LogDate), null, null,
             response, null, null, false, at ?? NoonOn(log.LogDate),

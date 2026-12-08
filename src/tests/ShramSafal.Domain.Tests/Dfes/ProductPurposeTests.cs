@@ -37,7 +37,22 @@ public sealed class ProductPurposeTests
         parsedSlot.Should().Be(slot);
     }
 
+    [Fact]
+    public void ACorrectionsKey_NamesItsRevision_AndReadsBackTheSameSlot()
+    {
+        ProductPurpose.KeyFor("a:b", 3, revision: 2).Should().Be("product.purpose:3~2:a:b");
+
+        ProductPurpose.TryParseKey("product.purpose:3~2:a:b", out var eventId, out var slot, out var revision).Should().BeTrue();
+        (eventId, slot, revision).Should().Be(("a:b", 3, 2));
+        ProductPurpose.TryParseKey("product.purpose:3:a:b", out _, out _, out var first).Should().BeTrue();
+        first.Should().Be(1);
+    }
+
     [Theory]
+    [InlineData("product.purpose:0~:e1")]
+    [InlineData("product.purpose:0~1:e1")]
+    [InlineData("product.purpose:0~x:e1")]
+    [InlineData("product.purpose:~2:e1")]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("product.purpose")]
@@ -186,6 +201,16 @@ public sealed class ProductPurposeTests
         var later = PurposeAnswer(log, "भुरी", at: NoonOn(Day).AddHours(1));
 
         ProductPurpose.Judge(Item(reason: null), Answers(later, first)).Answer!.Response.Should().Be("करपा");
+    }
+
+    [Fact]
+    public void Judge_TheLatestCorrectionStands()
+    {
+        var log = SprayLog();
+        var first = PurposeAnswer(log, "करपा", at: NoonOn(Day));
+        var corrected = PurposeAnswer(log, "भुरी", at: NoonOn(Day).AddHours(1), revision: 2);
+
+        ProductPurpose.Judge(Item(reason: null), Answers(first, corrected)).Answer!.Response.Should().Be("भुरी");
     }
 
     [Theory]

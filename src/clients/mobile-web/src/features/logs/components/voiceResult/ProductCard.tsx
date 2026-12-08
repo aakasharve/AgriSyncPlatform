@@ -86,14 +86,16 @@ const inLanguage = (text: string | null | undefined, language: string | undefine
     return language !== 'en' && isLatinOnly(s) ? '' : s;
 };
 
+/** Each ingredient's name and percentage as this screen's language shows them ('' for what the library has no such spelling of). */
+export const ingredientParts = (product: CatalogProduct, language: string | undefined): Array<{ name: string; pct: string }> => {
+    const en = language === 'en';
+    // The percentage is a number: its digits follow the screen's language (IT-D2). The ingredient's name is a name and is left as the library has it.
+    return product.activeIngredients.map(i => ({ name: inLanguage(en ? i.en : i.mr, language), pct: digitsFor(inLanguage(en ? i.pct : (i.pctMr ?? i.pct), language), language) }));
+};
+
 export function ingredientLine(identity: ItemIdentity, language: string | undefined): string {
     if (identity.state !== 'found') return '';
-    const en = language === 'en';
-    return identity.product.activeIngredients
-        // The percentage is a number: its digits follow the screen's language (IT-D2). The ingredient's name is a name and is left as the library has it.
-        .map(i => [inLanguage(en ? i.en : i.mr, language), digitsFor(inLanguage(en ? i.pct : (i.pctMr ?? i.pct), language), language)].filter(Boolean).join(' '))
-        .filter(Boolean)
-        .join(' + ');
+    return ingredientParts(identity.product, language).map(p => [p.name, p.pct].filter(Boolean).join(' ')).filter(Boolean).join(' + ');
 }
 
 export function formLine(identity: ItemIdentity, language: string | undefined): string {

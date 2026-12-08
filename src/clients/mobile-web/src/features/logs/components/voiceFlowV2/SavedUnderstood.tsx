@@ -32,9 +32,11 @@ export interface SavedUnderstoodProps {
     /** Opens the ONE mic for an untold part; absent = untold parts are not drawn. */
     onTellMore?: (part: PartKey) => void;
     testId?: string;
+    /** The line under the products ("press the name to see inside again"); absent = none. */
+    productsHint?: string;
 }
 
-export const SavedUnderstood: React.FC<SavedUnderstoodProps> = ({ talk, kit, verdicts, onOpenProduct, onTellMore, testId = 'vr2-understood' }) => {
+export const SavedUnderstood: React.FC<SavedUnderstoodProps> = ({ talk, kit, verdicts, onOpenProduct, onTellMore, testId = 'vr2-understood', productsHint }) => {
     const language = useOptionalLanguage()?.language;
     const FW = finalResultWords(language);
     const lines = dayLinesOf(talk, language, 'now');
@@ -45,6 +47,7 @@ export const SavedUnderstood: React.FC<SavedUnderstoodProps> = ({ talk, kit, ver
         <div className="flex flex-col gap-2" data-testid={testId}>
             <div className="text-[12px] font-extrabold leading-[18px] text-[#065F46]">{FW.understood}</div>
             <SavedGiven day={talk} kit={kit} verdicts={verdicts} onOpen={onOpenProduct} look="row" />
+            {productsHint && <span className="self-start text-[13px] font-extrabold text-[#5B21B6]" data-testid="vr2-products-hint">{productsHint}</span>}
             <SavedPartsGrid day={talk} onTellMore={onTellMore} look="rows" skip={skip} />
         </div>
     );

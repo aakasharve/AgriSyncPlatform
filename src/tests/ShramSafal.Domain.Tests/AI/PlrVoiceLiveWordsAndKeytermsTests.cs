@@ -336,6 +336,36 @@ public sealed class PlrVoiceLiveWordsAndKeytermsTests(Xunit.Abstractions.ITestOu
     }
 
     [Fact]
+    public async Task AnswerWords_AreHeardByDefault_WhileLiveWordsStayOff() // founder 8 Dec: Sathi's question has a mic
+    {
+        var calls = 0;
+        var transcriber = Transcriber(new SarvamOptions { ApiSubscriptionKey = "k", SttEndpoint = "https://unit.test/stt" },
+            _ => { calls++; return Answer("{\"transcript\":\"karpa\"}"); });
+
+        Assert.False(transcriber.Enabled);
+        Assert.True(transcriber.AnswersEnabled);
+        var heard = await transcriber.TranscribeAnswerAsync(Wav(seconds: 2), null, CancellationToken.None);
+
+        Assert.Equal(LiveWordsOutcome.Words, heard.Outcome);
+        Assert.Equal("karpa", heard.Text);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task AnswerWords_WhenSwitchedOff_NoRequestIsMade()
+    {
+        var calls = 0;
+        var transcriber = Transcriber(new SarvamOptions { ApiSubscriptionKey = "k", SttEndpoint = "https://unit.test/stt", AnswerWordsEnabled = false },
+            _ => { calls++; return Answer("{\"transcript\":\"x\"}"); });
+
+        var result = await transcriber.TranscribeAnswerAsync(Wav(seconds: 2), null, CancellationToken.None);
+
+        Assert.False(transcriber.AnswersEnabled);
+        Assert.Equal(LiveWordsOutcome.Unavailable, result.Outcome);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
     public async Task LiveWords_ALostConnection_IsAnAnswerNotAnException()
     {
         var transcriber = Transcriber(LiveWordsOn(), _ => throw new HttpRequestException("network down"));

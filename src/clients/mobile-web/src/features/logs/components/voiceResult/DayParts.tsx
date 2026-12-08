@@ -23,6 +23,7 @@
  * spec: plr-d10-s4p-5dec (D-205, A6): a page that shows one plot may pass `noteOf`, a mark beside a value that is not
  * that plot's own (a record over several plots). The result screen passes none and is unchanged.
  */
+import { AddedFromMark } from './AddedFromMark';
 import React, { useState } from 'react';
 import { ChevronDown, HelpCircle, Keyboard, User } from 'lucide-react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
@@ -145,6 +146,7 @@ export const DayEntries: React.FC<{
                             {rec && <TimePill label={rec.timeLabel} strong={isNew} />}
                             {rec && showWho && <WhoChip who={rec.who} />}
                             {rec?.typed && <TypedTag />}
+                            <AddedFromMark rec={rec} testId={`vr-day-added-${e.id}`} />
                             {noteOf?.(e.logId)}
                         </div>
                         {rec?.legacyPartial && <LegacyNote testId={`vr-day-legacy-${e.id}`} />}

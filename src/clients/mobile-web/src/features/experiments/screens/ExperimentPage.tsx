@@ -11,7 +11,8 @@
 // conclusion or a new objective - which he may finish choosing, or say again.
 // The finish deck opens over the page. Every count here comes from `readinessOf` (reviewed observations only, P1).
 import React, { useState } from 'react';
-import { BookOpen, Lock, Mic } from 'lucide-react';
+import { BookOpen, Lock } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE } from '../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { BigButton, Chip, GlassCard, PageBar, SANS, SectionHead, Tap } from '../../../shared/components/ui/placeUi';
 import CollapsibleBlock from '../../../shared/components/ui/CollapsibleBlock';
@@ -128,7 +129,7 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
             {e.status === 'running' && (
                 <Tap onClick={onObserve} data-testid="experiment-observe" rippleColor="rgba(255,255,255,0.35)"
                     className="flex min-h-[88px] w-full items-center gap-3 rounded-[20px] bg-emerald-700 px-4 py-4 text-left text-white shadow-[0_8px_20px_rgba(4,120,87,0.28)]">
-                    <span className="grid h-[48px] w-[48px] shrink-0 place-items-center rounded-full bg-white/20"><Mic size={26} aria-hidden="true" /></span>
+                    <span className={`grid h-[48px] w-[48px] shrink-0 place-items-center rounded-full ring-2 ring-white/70 ${MIC_ORB_IDLE}`}><Mic size={26} aria-hidden="true" /></span>
                     <span className="min-w-0 flex-1">
                         <span className="block text-[20px] font-extrabold leading-tight">{W.page.observeNow}</span>
                         <span className="mt-0.5 block text-[13px] font-semibold text-emerald-50">

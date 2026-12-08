@@ -12,7 +12,8 @@
  * Tapping a day opens its day sheet.
  */
 import React, { useState } from 'react';
-import { ChevronRight, Mic } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { dayDateLabel, shownScheduleDay } from './scheduleDates';
 import { SC, mrNum } from './scheduleCopy';
 import { PART_LABEL, PARTS, dayVerdict, extrasOn, type ScheduleDay, type Tally, type Part } from './scheduleModel';

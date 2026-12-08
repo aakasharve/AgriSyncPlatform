@@ -45,6 +45,8 @@ export interface FinalResultWords {
     weekdays: readonly string[];
     /** "३ टाक्या" / "१ टाकी" — only for a count the record or his words hold. */
     tanks: (n: number) => string;
+    /** Under the products of the talk just made: the name opens what is inside again. */
+    productsHint: string;
     /** B2 — the product flash card and the check card (result-v12-final.html `prodBlock()`, `openCheck()`). */
     flash: FlashWords;
 }
@@ -61,10 +63,6 @@ export interface FlashWords {
     forCrop: string;
     howItWorks: string;
     inside: string;
-    ingredient: string;
-    form: string;
-    method: string;
-    group: string;
     otherNames: (kind: string) => string;
     kindMedicine: string;
     kindFertiliser: string;
@@ -99,17 +97,13 @@ const FLASH_MR: FlashWords = {
     forCrop: 'यासाठी वापरतात', // PROPOSED (Marathi)
     howItWorks: 'कसं काम करतं', // PROPOSED (Marathi) — the design's own
     inside: 'यात काय आहे', // PROPOSED (Marathi) — the design's own
-    ingredient: 'घटक', // PROPOSED (Marathi) — the design's own
-    form: 'प्रकार', // PROPOSED (Marathi) — the design's own
-    method: 'कसं देतात', // PROPOSED (Marathi) — the design's own
-    group: 'गट', // PROPOSED (Marathi) — the design's own
     otherNames: (kind: string) => `हेच ${kind} दुसऱ्या नावाने`, // PROPOSED (Marathi) — the design's own
     kindMedicine: 'औषध', // PROPOSED (Marathi)
     kindFertiliser: 'खत', // PROPOSED (Marathi)
     sameTank: 'याच टाकीत', // PROPOSED (Marathi) — the design's own
     restOfTalk: 'या बोलण्यातले बाकी भाग', // PROPOSED (Marathi) — the design's own
     endTitle: 'सगळं पाहिलं', // PROPOSED (Marathi) — the design's own
-    endSub: 'बंद करायला × दाबा', // PROPOSED (Marathi) — round 2: the card no longer leaves at once, so the design's "going back" would be untrue
+    endSub: 'आणखी एकदा वर सरका — पुढे जाऊया', // DESIGN (result-v13-draft, approved 8 Dec)
     fromLibrary: 'माहिती: श्रमसफल लायब्ररी', // PROPOSED (Marathi) — the design's own
     notInLibrary: 'हे नाव लायब्ररीत सापडलं नाही', // PROPOSED (Marathi)
     close: 'बंद करा', // EXISTING (resultCopy.close)
@@ -137,17 +131,13 @@ const FLASH_EN: FlashWords = {
     forCrop: 'Used for', // PROPOSED (English)
     howItWorks: 'How it works', // PROPOSED (English)
     inside: 'What is in it', // PROPOSED (English)
-    ingredient: 'Ingredient', // PROPOSED (English)
-    form: 'Form', // PROPOSED (English)
-    method: 'How it is given', // PROPOSED (English)
-    group: 'Group', // PROPOSED (English)
     otherNames: (kind: string) => `The same ${kind} by other names`, // PROPOSED (English)
     kindMedicine: 'product', // PROPOSED (English)
     kindFertiliser: 'fertiliser', // PROPOSED (English)
     sameTank: 'In the same tank', // PROPOSED (English)
     restOfTalk: 'The rest of this talk', // PROPOSED (English)
     endTitle: 'Seen it all', // PROPOSED (English)
-    endSub: 'Press × to close', // PROPOSED (English)
+    endSub: 'Swipe up once more to carry on', // PROPOSED (English)
     fromLibrary: 'Information: ShramSafal library', // PROPOSED (English)
     notInLibrary: 'This name was not found in the library', // PROPOSED (English)
     close: 'Close', // EXISTING (resultCopy.close)
@@ -192,6 +182,7 @@ export const FINAL_MR: FinalResultWords = {
     streakSub: 'भरलेले = बोललेले दिवस', // PROPOSED (Marathi)
     weekdays: ['र', 'सो', 'मं', 'बु', 'गु', 'शु', 'श'], // PROPOSED (Marathi) — रविवार … शनिवार
     tanks: (n: number) => `${digitsFor(String(n), 'mr')} ${n === 1 ? 'टाकी' : 'टाक्या'}`, // PROPOSED (Marathi)
+    productsHint: 'नावावर दाबा — आत काय आहे ते पुन्हा बघा', // DESIGN (result-v13-draft, approved 8 Dec)
     flash: FLASH_MR,
 };
 
@@ -223,6 +214,7 @@ export const FINAL_EN: FinalResultWords = {
     streakSub: 'Filled = days you talked', // PROPOSED (English)
     weekdays: ['S', 'M', 'T', 'W', 'T', 'F', 'S'], // PROPOSED (English)
     tanks: (n: number) => `${n} ${n === 1 ? 'tank' : 'tanks'}`, // PROPOSED (English)
+    productsHint: 'Tap a name to see what is inside again', // PROPOSED (English)
     flash: FLASH_EN,
 };
 

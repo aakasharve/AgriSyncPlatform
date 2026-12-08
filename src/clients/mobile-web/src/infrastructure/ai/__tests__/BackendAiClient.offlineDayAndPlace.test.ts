@@ -17,7 +17,12 @@ vi.mock('../BackendAiClient.helpers', async importOriginal => ({
 }));
 
 import { BackendAiClient } from '../BackendAiClient';
-import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_SAVED_MESSAGE, setOfflineVoiceDayProvider } from '../offlineVoiceQueue';
+import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_SAVED_MESSAGE, setOfflineVoiceDayProvider, setOfflineVoiceSourceProvider } from '../offlineVoiceQueue';
+import { keepHeldVoiceNote } from '../../sync/heldVoiceNote';
+import { voiceNoteDraft } from '../../../features/voiceDiary/waiting/voiceNoteDraft';
+import { draftAddedFrom } from '../../../features/voice/draftFacts';
+import type { UnreviewedAiResult } from '../../sync/PendingAiResultsReader';
+import type { AgriLogResponse } from '../../../types';
 import { readableError } from '../../../features/voice/components/recorder/recorderWords';
 import { getDatabase, resetDatabase } from '../../storage/DexieDatabase';
 import { VOICE_NOTES_CHANGED } from '../../sync/waitingVoiceNotes';
@@ -35,7 +40,23 @@ describe('offline: the place and the day travel with the words', () => {
         context = vi.spyOn(BackendAiClient.prototype as unknown as { buildContext: () => unknown }, 'buildContext').mockReturnValue({});
         online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     });
-    afterEach(() => { online.mockRestore(); context.mockRestore(); setOfflineVoiceDayProvider(() => undefined); });
+    afterEach(() => { online.mockRestore(); context.mockRestore(); setOfflineVoiceDayProvider(() => undefined); setOfflineVoiceSourceProvider(() => undefined); });
+
+    it('founder 8 Dec: words kept offline remember that they add later, from a question', async () => {
+        setOfflineVoiceSourceProvider(() => ({ kind: 'question' }));
+        await new BackendAiClient().parseInput({ type: 'text', content: 'पाणी दिलं' }, TWO_PLOTS, [] as CropProfile[], PROFILE);
+        const [job] = await getDatabase().pendingAiJobs.toArray();
+        expect(job.context.addedFrom).toEqual({ kind: 'question' });
+    });
+
+    it('founder 8 Dec: a parse held for his check keeps it, and the note hands it to the save', async () => {
+        const draft = { cropActivities: [{ id: 'a', title: 'छाटणी' }], fullTranscript: 'छाटणी केली', dayOutcome: 'WORK_RECORDED' } as unknown as AgriLogResponse;
+        await keepHeldVoiceNote({ draft, recording: { recordedAtUtc: '2026-12-08T04:00:00.000Z', typed: true }, farmId: 'farm-1', addedFrom: { kind: 'part', part: 'labour' } });
+        const [job] = await getDatabase().pendingAiJobs.toArray();
+        expect(job.context.addedFrom).toEqual({ kind: 'part', part: 'labour' });
+        const note = voiceNoteDraft(job as unknown as UnreviewedAiResult, []);
+        expect(draftAddedFrom(note!.draft)).toEqual({ kind: 'part', part: 'labour' });
+    });
 
     it('every plot he picked and the past day he chose are kept on the job; the number is told', async () => {
         setOfflineVoiceDayProvider(() => '2026-10-28');

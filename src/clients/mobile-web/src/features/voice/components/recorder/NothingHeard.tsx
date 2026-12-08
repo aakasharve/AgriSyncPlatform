@@ -12,7 +12,8 @@
  * waited in the queue). It was sent, so there is no "not sent" line and no second "send".
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Send } from 'lucide-react';
+import { Send } from 'lucide-react';
+import { Mic } from '../../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { findClipForRecording, readClipAudio, type RecordingRef } from '../../../../infrastructure/voice/clipLogLink';
 import { logger } from '../../../../infrastructure/observability/Logger';

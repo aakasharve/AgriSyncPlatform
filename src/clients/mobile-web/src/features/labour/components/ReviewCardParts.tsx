@@ -13,7 +13,8 @@
  *  - `BulkConfirmPanel` (D-40 §4): the number is shown before a bulk मंजूर goes.
  */
 import React, { useState } from 'react';
-import { Users, Sprout, MapPin, Wallet, Mic, AlertTriangle } from 'lucide-react';
+import { Users, Sprout, MapPin, Wallet, AlertTriangle } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { Capacitor } from '@capacitor/core';
 import type { ReviewItem } from '../labour.types';
 import { inr } from '../labour.types';

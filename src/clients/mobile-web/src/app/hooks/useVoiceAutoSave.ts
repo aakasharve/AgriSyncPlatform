@@ -45,10 +45,10 @@ import { logger } from '../../infrastructure/observability/Logger';
 import { noteVoiceJourney, type VoiceJourneyEvent } from '../../infrastructure/voice/voiceJourneySignal';
 import { emitClosureSubmitted } from '../../core/telemetry/eventEmitters';
 import { isAutoSavableVoiceDraft, primaryLogOf } from '../helpers/autoSavedVoiceLog';
-import { bindDraftDecline, bindDraftHeld, draftDay, draftDecline, draftHeld, draftSuggestion, type HeldVoiceNote } from '../../features/voice/draftFacts';
+import { bindDraftAddedFrom, bindDraftDecline, bindDraftHeld, draftAddedFrom, draftDay, draftDecline, draftHeld, draftSuggestion, type HeldVoiceNote } from '../../features/voice/draftFacts';
 import { holdsForCheck } from '../helpers/suggestedActionGate';
 import { takeHeldToReplace } from '../../features/voice/heldNoteReplace';
-import { speakState } from '../../core/speak/speakStore';
+import { speakAddedFromNow, speakState } from '../../core/speak/speakStore';
 import { keepHeldVoiceNote } from '../../infrastructure/sync/heldVoiceNote';
 import { putDownSavedVoiceNote } from '../../infrastructure/sync/waitingVoiceNotes';
 import type { UseLogCommandsResult } from './useLogCommands.types';
@@ -159,6 +159,7 @@ export function useVoiceAutoSave({
             try {
                 held = await keepHeld({
                     draft, provenance, recording, farmId, scope: logScope ?? null, dateKey: draftDay(draft), suggestedAction: draftSuggestion(draft),
+                    addedFrom: draftAddedFrom(draft),
                 });
                 heldByRecording.current.set(key, held);
             } catch (error) {
@@ -177,6 +178,8 @@ export function useVoiceAutoSave({
     const sink: VoiceDraftSink = useCallback(async (draft: AgriLogResponse, provenance: LogProvenance | undefined, recording: VoiceRecordingRef) => {
         if (logIntent === 'labour') return false;
         say({ kind: 'understood', draft });
+        // founder 8 Dec 2026 — read NOW (the request ends on landing) and kept with the parse, whichever way it is saved.
+        bindDraftAddedFrom(draft, speakAddedFromNow());
         // Lane OF (D-58) — handed back, the screen that shows it says why (his words and what was understood stay).
         if (!isAutoSavableVoiceDraft(draft)) { say({ kind: 'placeChecked', result: 'unclear' }); bindDraftDecline(draft, 'unclear', recording); return false; }
         if (movesThePlot(draft)) { say({ kind: 'placeChecked', result: 'otherPlot' }); bindDraftDecline(draft, 'otherPlot', recording); return false; }
@@ -220,8 +223,10 @@ export function useVoiceAutoSave({
             // PLR-D10 I27 — name the recording on the create, so a reviewer allowed to check THIS record can hear it.
             const voiceClipId = typed ? undefined : await archiveIdOf(recording).catch(() => undefined);
             const dateKey = draftDay(draft);
+            const addedFrom = draftAddedFrom(draft);
             const saved = await handleAutoSave(draft, provenance, {
                 autoSavedFromVoice: true,
+                ...(addedFrom && { addedFrom }),
                 onNotWritten: (error) => { notWrittenBecause = error; },
                 ...(typed && { typedEntry: true }),
                 ...(voiceClipId && { voiceClipId }),
@@ -288,8 +293,10 @@ export function useVoiceAutoSave({
             // once-key (a save of it from there, too, writes nothing again), and the note is put down below.
             const heldNote = draftHeld(draft);
             const onceKey = how.onceKey ?? heldNote?.onceKey;
+            const addedFrom = draftAddedFrom(draft);
             const saved = await handleAutoSave(chosen as AgriLogResponse, provenance, {
                 autoSavedFromVoice: true,
+                ...(addedFrom && { addedFrom }),
                 ...(typed && { typedEntry: true }),
                 ...(voiceClipId && { voiceClipId }),
                 scope: how.scope,

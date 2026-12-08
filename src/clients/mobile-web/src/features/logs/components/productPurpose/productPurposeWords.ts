@@ -123,8 +123,19 @@ export const PRODUCT_PURPOSE_MR = {
     understood: 'साथीला समजलं',
     thanks: 'धन्यवाद!',
     micHint: 'दाबलं की लगेच ऐकायला सुरुवात',
-    // PROPOSED (Marathi): opens the answer buttons under the mic
-    openList: 'किंवा यादीतून निवडा',
+    // DESIGN (draft v13, 8 Dec): between the mic and the answer buttons
+    or: 'किंवा दाबून निवडा',
+    // PROPOSED (Marathi): he stops it himself; then the words are being heard
+    micStopHint: 'बोलून झालं की माइक दाबा',
+    hearing: 'ऐकून घेतोय…',
+    // PROPOSED (Marathi): the two other ways speaking can fail
+    micRefused: 'माइक सुरू करता आला नाही. खालून दाबून निवडा.',
+    notSent: 'आवाज पाठवता आला नाही. परत सांगा किंवा खालून निवडा.',
+    // DESIGN (draft v13): the thank-you's second line
+    addedToRecord: 'उत्तर नोंदीला जोडलं',
+    // PROPOSED (Marathi): speaking again — the way out that keeps what is stored, and what is said when another answer is already there
+    keepOld: 'आधीचंच राहू द्या',
+    alreadyKept: 'आधीच एक उत्तर नोंदलेलं आहे — तेच वर दिसतं.',
     // DESIGN (result-v12-final, qctx): where the product was said; the drip and plain-record forms are PROPOSED (Marathi)
     inSpray: 'आत्ताच्या फवारणीत',
     inDrip: 'आत्ताच्या ड्रिपमध्ये',
@@ -143,8 +154,9 @@ export const PRODUCT_PURPOSE_MR = {
     // DESIGN (result-v12-final, qslot): the slot after he let it go, and the way back
     later: 'नंतर सांगायचं ठेवलं.',
     tellNow: 'आता सांगतो',
-    // DESIGN (result-v12-final, qslot done)
-    answered: 'साथीचा प्रश्न · उत्तर दिलं',
+    // DESIGN (draft v13, qslot done): the answer itself is on the product above, said once
+    answered: 'साथीचा प्रश्न',
+    answerAbove: 'उत्तर वर औषधाजवळ जोडलं',
     // PROPOSED (Marathi): the line on the product row
     rowLabel: 'कशासाठी',
     // PROPOSED (Marathi): a spoken answer whose words this person may not hear

@@ -127,6 +127,7 @@ POST /shramsafal/admin/breach/report
 POST /shramsafal/admin/erasure/request
 POST /shramsafal/admin/pii-review/{id:guid}/approve
 POST /shramsafal/admin/pii-review/{id:guid}/reject
+POST /shramsafal/ai/answer-words
 POST /shramsafal/ai/cove-reverify
 POST /shramsafal/ai/document-sessions/patti
 POST /shramsafal/ai/document-sessions/receipt

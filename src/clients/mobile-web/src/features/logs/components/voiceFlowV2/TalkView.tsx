@@ -12,6 +12,7 @@
  *
  * Everything is the talk's own record as this phone holds it; a talk opened from the list asks for nothing (no "सांगितलं नाही" buttons).
  */
+import { AddedFromMark } from '../voiceResult/AddedFromMark';
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
@@ -66,6 +67,8 @@ export interface TalkBodyProps {
     onTellMore?: (part: PartKey) => void;
     /** 'vr2' on the saved screen (its testids as before), 'vr2-tv' in the talk view. */
     idPrefix: string;
+    /** The line under the products ("press the name to see inside again"); absent = none. */
+    productsHint?: string;
 }
 
 export const TalkBody: React.FC<TalkBodyProps> = (p) => {
@@ -84,7 +87,7 @@ export const TalkBody: React.FC<TalkBodyProps> = (p) => {
             </div>
             {primary.legacyPartial && <LegacyNote testId={`${p.idPrefix}-legacy-note`} />}
             <SavedUnderstood talk={p.talk} kit={p.kit} verdicts={p.verdicts} onOpenProduct={p.onOpenProduct} onTellMore={p.onTellMore}
-                testId={`${p.idPrefix}-understood`} />
+                testId={`${p.idPrefix}-understood`} productsHint={p.productsHint} />
         </>
     );
 };
@@ -113,7 +116,8 @@ export const TalkView: React.FC<TalkViewProps> = ({ now, onClose, unclear = [], 
                     </button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-6" data-testid="vr2-talk-view-body">
-                    <section className="flex flex-col gap-2.5 rounded-2xl border-2 border-[#059669] bg-white p-3.5">
+                    <section className={`flex flex-col gap-2.5 rounded-2xl border-2 p-3.5 ${primary.addedFrom ? 'border-dashed border-[#7C3AED] bg-[#F5F3FF]' : 'border-[#059669] bg-white'}`}>
+                        <AddedFromMark rec={primary} testId="vr2-tv-added" />
                         <div className="flex items-center gap-2.5">
                             <span className="grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[19px] font-extrabold text-white"
                                 style={{ background: primary.who.you ? '#0F6B3A' : '#1D4ED8' }} aria-hidden="true">{initialOf(primary.who.name)}</span>

@@ -18,7 +18,8 @@
  * note under the count (with this plot's own row) and a mark beside each of its values and its time.
  */
 import React, { useEffect, useMemo } from 'react';
-import { ArrowLeft, Map as MapIcon, Mic } from 'lucide-react';
+import { ArrowLeft, Map as MapIcon } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { useFarmContext } from '../../../core/session/FarmContext';
 import { emitClosureSummaryViewed } from '../../../core/telemetry/eventEmitters';
 import type { DailyLog } from '../../../types';

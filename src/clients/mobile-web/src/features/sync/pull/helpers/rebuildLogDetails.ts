@@ -26,12 +26,13 @@ import type { DailyLog } from '../../../../types';
 import type { DailyLogDto, LogContentDto } from '../../../../infrastructure/api/AgriSyncClient';
 import { normalizeMojibakeText } from '../../../../shared/utils/textEncoding';
 import { unclearSegmentsFrom } from '../../../../domain/logs/unclearSegments';
+import { addedFromOf } from '../../../../domain/logs/addedFrom';
 
 /** The parts of a log that the content document carries (labour has its own path). */
 export type LogDetails = Pick<
     DailyLog,
     'cropActivities' | 'irrigation' | 'inputs' | 'observations' | 'machinery' | 'activityExpenses' | 'plannedTasks'
-    | 'disturbance' | 'fullTranscript' | 'unclearSegments'
+    | 'disturbance' | 'fullTranscript' | 'unclearSegments' | 'addedFrom'
 >;
 
 /** The detail keys a server statement replaces and a silent server never touches. */
@@ -41,6 +42,7 @@ export const LOG_DETAIL_KEYS = [
     // register S6 (D12) — the parts not understood travel in the same document, so they follow the same rule: a server
     // statement replaces them (absence included), a silent server never touches the ones this phone holds.
     'unclearSegments',
+    'addedFrom', // founder 8 Dec 2026 — in the same document, same rule
 ] as const satisfies readonly (keyof LogDetails)[];
 
 const FARM_GLOBAL_ID = 'FARM_GLOBAL';
@@ -118,6 +120,7 @@ export function detailsFromContent(content: LogContentDto): LogDetails {
         fullTranscript: typeof fullTranscript === 'string' ? fullTranscript : undefined,
         // register S6 (D12) — by the one keeping rule; absent from the document (or withheld with his words) = none.
         unclearSegments: unclearSegmentsFrom(doc.unclearSegments),
+        addedFrom: addedFromOf(doc.addedFrom),
     };
 }
 

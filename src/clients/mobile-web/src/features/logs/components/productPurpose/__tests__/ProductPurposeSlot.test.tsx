@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03 final design, row B4) — Sathi asks what a product was for, through the
- * REAL slot, card, client and store: only the network (`apiFetch`), the phone's speech recogniser, the sync read-out and the native
- * check are stand-ins. Real outcomes: what is drawn, what is sent, and that a let-go is never sent.
+ * REAL slot, card, client and store: only the network (`apiFetch`), the microphone and the sync read-out are stand-ins. Real
+ * outcomes: what is drawn, what is sent, and that a let-go is never sent.
  */
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -16,8 +16,9 @@ const h = vi.hoisted(() => ({
     apiFetch: vi.fn(),
     sync: 'onServer' as 'onPhone' | 'onServer' | 'needsFix',
     waiting: false,
-    native: false,
-    transcribe: vi.fn(),
+    micThere: true,
+    micStart: vi.fn(),
+    micStop: vi.fn(),
     notify: vi.fn(),
     lang: 'mr' as 'mr' | 'en',
     observers: [] as Array<{ cb: IntersectionObserverCallback; el: Element | null }>,
@@ -30,8 +31,13 @@ vi.mock('../../../../../shared/utils/haptics', () => {
 
 vi.mock('../../../../../infrastructure/api/apiFetch', () => ({ apiFetch: h.apiFetch }));
 vi.mock('../../voiceResult/useRecordingTrust', () => ({ useLogSyncState: () => h.sync, isLogCreateWaiting: async () => h.waiting }));
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => h.native } }));
-vi.mock('../../../../../infrastructure/voice/DeviceSpeechRecognizer', () => ({ DeviceSpeechRecognizer: class { transcribe = h.transcribe; } }));
+vi.mock('../../../../../infrastructure/voice/StreamingPcmRecorder', () => ({
+    StreamingPcmRecorder: class {
+        static isSupported() { return h.micThere; }
+        start = h.micStart;
+        stop = h.micStop;
+    },
+}));
 vi.mock('../../../services/dfesAnswerSignal', () => ({ notifyDfesAnswered: h.notify, subscribeDfesAnswered: () => () => undefined }));
 vi.mock('../../../../../i18n/LanguageContext', () => ({ useOptionalLanguage: () => ({ language: h.lang }) }));
 
@@ -58,15 +64,27 @@ const stored = (code: string | null, response: string, mode = 'chip', extra: Rec
     answeredByUserId: 'u-1', answeredAtUtc: '2026-11-28T06:00:00Z', counts: { purpose: 1 }, ...extra,
 });
 
-/** GET answers in turn; POST answers in turn. */
-function serve(gets: Array<Response>, posts: Array<Response> = []) {
-    h.apiFetch.mockImplementation(async (_path: string, init?: RequestInit) => {
+/** GET answers in turn; the answers kept (POST) in turn; what the server heard in a spoken answer in turn. */
+function serve(gets: Array<Response>, posts: Array<Response> = [], heard: Array<Response> = []) {
+    h.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+        if (path === '/shramsafal/ai/answer-words') return heard.shift() ?? reply(500);
         if ((init?.method ?? 'GET') === 'POST') return posts.shift() ?? reply(500);
         return gets.shift() ?? reply(500);
     });
 }
-const posts = () => h.apiFetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+const posts = () => h.apiFetch.mock.calls.filter(([path, init]) => path === '/shramsafal/question-events' && (init as RequestInit | undefined)?.method === 'POST');
 const postBody = (n = 0) => JSON.parse(String((posts()[n][1] as RequestInit).body));
+const heardCalls = () => h.apiFetch.mock.calls.filter(([path]) => path === '/shramsafal/ai/answer-words');
+/** He taps a choice, checks it, and says it is right. */
+const choose = async (label: string) => {
+    fireEvent.click(screen.getByText(label));
+    fireEvent.click(await screen.findByTestId('pq-heard-yes'));
+};
+/** He taps the mic, speaks, and taps it again. */
+const speak = async () => {
+    fireEvent.click(screen.getByTestId('vr-answer-speak'));
+    fireEvent.click(await screen.findByTestId('pq-mic-stop'));
+};
 
 function mount(children = (hold: boolean) => <div data-testid="other-question" data-hold={hold ? 'yes' : 'no'} />) {
     return render(<ProductPurposeSlot enabled farmId={FARM} log={LOG}>{children}</ProductPurposeSlot>);
@@ -95,12 +113,13 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-28T06:00:00Z'));
     h.apiFetch.mockReset();
-    h.transcribe.mockReset();
+    h.micThere = true;
+    h.micStart.mockReset().mockResolvedValue(undefined);
+    h.micStop.mockReset().mockResolvedValue({ pcm: new Float32Array(16000), sampleRate: 16000, durationMs: 1000 });
     h.notify.mockReset();
     h.vib.mockReset();
     h.sync = 'onServer';
     h.waiting = false;
-    h.native = false;
     h.lang = 'mr';
     h.observers = [];
     __resetProductPurposeStoreForTests();
@@ -230,8 +249,22 @@ describe('the full-screen card', () => {
         expect(text).not.toMatch(/[A-Za-z]{3,}/);
         expect(text).not.toMatch(/\bAI\b/);
         expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
-        // On the web there is no mic button (it could not listen).
+        // Voice first, tap too (founder 8 Dec): the mic, then the line, then the choices — in the browser as in the app.
+        const mic = screen.getByTestId('vr-answer-speak');
+        const or = screen.getByTestId('pq-or');
+        expect(or).toHaveTextContent('किंवा दाबून निवडा');
+        expect(mic.compareDocumentPosition(or) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(or.compareDocumentPosition(screen.getAllByTestId('vr-answer-option')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('a phone that cannot record has no mic button, only the choices', async () => {
+        h.micThere = false;
+        serve([reply(200, purposes())]);
+        mount();
+        await openTheCard();
         expect(screen.queryByTestId('vr-answer-speak')).toBeNull();
+        expect(screen.queryByTestId('pq-or')).toBeNull();
+        expect(screen.getAllByTestId('vr-answer-option')).toHaveLength(6);
     });
 
     it('buzzes as the design does: when the question arrives, on a try to scroll past, and when it goes back', async () => {
@@ -326,9 +359,9 @@ describe('a real answer', () => {
         serve([reply(200, purposes()), reply(200, purposes({}, [item({ ask: false, answer: stored('lateblight', 'उशिराचा करपा') })]))], [reply(200, { id: 'qe-1' })]);
         mount();
         await openTheCard();
-        fireEvent.click(screen.getByText('उशिराचा करपा'));
+        await choose('उशिराचा करपा');
         expect(await screen.findByTestId('pq-thanks')).toHaveTextContent('धन्यवाद!');
-        expect(screen.getByTestId('pq-thanks')).toHaveTextContent('तुमचं उत्तर ठेवलं आहे.');
+        expect(screen.getByTestId('pq-thanks')).toHaveTextContent('उत्तर नोंदीला जोडलं');
         expect(screen.getByTestId('pq-thanks').textContent).not.toMatch(/गुण|पूर्ण झाली/); // no promised score
         await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'), { timeout: 4500 });
         expect(screen.queryByTestId('pq-overlay')).toBeNull();
@@ -339,7 +372,9 @@ describe('a real answer', () => {
             plotId: null, shownAtUtc: null, bankVersion: 'dfes-bank-1', depthLevel: 1, deviationReasonCode: null,
         });
         expect(h.notify).toHaveBeenCalledTimes(1);
-        expect(screen.getByTestId('pq-slot-answer')).toHaveTextContent('युथेन एम-45 · उशिराचा करपा');
+        expect(screen.getByTestId('pq-slot')).toHaveTextContent('उत्तर वर औषधाजवळ जोडलं');
+        expect(screen.getByTestId('pq-slot')).not.toHaveTextContent('उशिराचा करपा'); // said once, on the product
+        expect(screen.getByTestId('pq-speak-again')).toHaveTextContent('पुन्हा बोला');
         expect(productPurposeAnswerOf('log-1', 'ev-1', 0)?.answerCode).toBe('lateblight');
         expect(screen.getByTestId('other-question')).toHaveAttribute('data-hold', 'yes'); // still one question on this screen
     });
@@ -348,10 +383,10 @@ describe('a real answer', () => {
         serve([reply(200, purposes()), reply(200, purposes({}, [item({ ask: false, answer: stored('rust', 'तांबेरा') })]))], [reply(409)]);
         mount();
         await openTheCard();
-        fireEvent.click(screen.getByText('करपा'));
+        await choose('करपा');
         await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'));
-        expect(screen.getByTestId('pq-slot-answer')).toHaveTextContent('युथेन एम-45 · तांबेरा');
-        expect(screen.getByTestId('pq-slot-answer')).not.toHaveTextContent(/करपा$/);
+        expect(productPurposeAnswerOf('log-1', 'ev-1', 0)?.response).toBe('तांबेरा');
+        expect(screen.getByTestId('pq-toast')).toHaveTextContent('आधीच एक उत्तर नोंदलेलं आहे — तेच वर दिसतं.');
         expect(h.notify).not.toHaveBeenCalled();
     });
 
@@ -359,7 +394,7 @@ describe('a real answer', () => {
         serve([reply(200, purposes())], [reply(status)]);
         mount();
         await openTheCard();
-        fireEvent.click(screen.getByText('करपा'));
+        await choose('करपा');
         await waitFor(() => expect(screen.queryByTestId('pq-slot')).toBeNull());
         expect(screen.queryByTestId('pq-overlay')).toBeNull();
         expect(screen.getByTestId('other-question')).toHaveAttribute('data-hold', 'no');
@@ -369,67 +404,109 @@ describe('a real answer', () => {
         serve([reply(200, purposes()), reply(200, purposes({}, []))], [reply(400)]);
         mount();
         await openTheCard();
-        fireEvent.click(screen.getByText('करपा'));
+        await choose('करपा');
         await waitFor(() => expect(screen.queryByTestId('pq-slot')).toBeNull());
         expect(screen.queryByTestId('pq-overlay')).toBeNull();
     });
 
-    it('not kept (offline): it says so, the chips stay, and nothing moves', async () => {
+    it('not kept (offline): it says so, his answer stays on the card to send again, and nothing moves', async () => {
         serve([reply(200, purposes())], [reply(503)]);
         mount();
         await openTheCard();
-        fireEvent.click(screen.getByText('करपा'));
+        await choose('करपा');
         expect(await screen.findByTestId('vr-answer-status')).toHaveAttribute('data-state', 'failed');
-        expect(screen.getAllByTestId('vr-answer-option').length).toBeGreaterThan(1);
+        expect(screen.getByTestId('pq-heard-words')).toHaveTextContent('करपा');
+        expect(screen.getByTestId('pq-heard-yes')).toBeEnabled();
         expect(h.notify).not.toHaveBeenCalled();
         expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'open');
     });
 
-    it('the mic on the card (installed app): his words are read back, "हो, बरोबर" sends them as a spoken answer', async () => {
-        h.native = true;
-        h.transcribe.mockResolvedValue({ transcript: 'करप्यासाठी मारलं' });
-        serve([reply(200, purposes()), reply(200, purposes({}, [item({ ask: false, answer: stored(null, 'करप्यासाठी मारलं', 'voice') })]))], [reply(200, { id: 'qe-2' })]);
+    it('a tapped choice is read back with its mark first; nothing is sent until "हो, बरोबर"', async () => {
+        serve([reply(200, purposes())]);
+        mount();
+        await openTheCard();
+        fireEvent.click(screen.getByText('करपा'));
+        expect(await screen.findByTestId('pq-heard-words')).toHaveTextContent(/^करपा$/);
+        expect(screen.getByTestId('pq-added-mark')).toHaveTextContent(/^\+ प्रश्नावरून · दाबून · .+/);
+        expect(posts()).toHaveLength(0);
+    });
+
+    it('he speaks: tap to start, tap to stop; the words are read back with their mark and sent as a spoken answer', async () => {
+        serve(
+            [reply(200, purposes()), reply(200, purposes({}, [item({ ask: false, answer: stored(null, 'करप्यासाठी मारलं', 'voice') })]))],
+            [reply(200, { id: 'qe-2' })],
+            [reply(200, { text: 'करप्यासाठी मारलं', seq: 1 })],
+        );
         mount();
         await openTheCard();
         fireEvent.click(screen.getByTestId('vr-answer-speak'));
+        expect(await screen.findByTestId('pq-listening')).toHaveTextContent('बोलून झालं की माइक दाबा');
+        expect(h.micStop).not.toHaveBeenCalled(); // it does not stop by itself
+        fireEvent.click(screen.getByTestId('pq-mic-stop'));
         expect(await screen.findByTestId('pq-heard-words')).toHaveTextContent('“करप्यासाठी मारलं”');
-        expect(h.transcribe).toHaveBeenCalledWith({ language: 'mr-IN' });
-        expect(posts()).toHaveLength(0); // nothing is sent until he says it is right
+        const form = (heardCalls()[0][1] as RequestInit).body as FormData;
+        expect(form.get('farm_id')).toBe(FARM);
+        expect((form.get('audio') as Blob).size).toBe(44 + 16000 * 2);
+        expect(screen.getByTestId('pq-added-mark')).toHaveTextContent(/^\+ प्रश्नावरून · आवाजाने · .+/);
+        expect(posts()).toHaveLength(0);
         fireEvent.click(screen.getByTestId('pq-heard-yes'));
         await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'), { timeout: 4500 });
         expect(postBody()).toMatchObject({ answerMode: 'voice', answerCode: null, response: 'करप्यासाठी मारलं', skipped: false });
-        expect(screen.getByTestId('pq-slot-answer')).toHaveTextContent('युथेन एम-45 · “करप्यासाठी मारलं”');
+        expect(postBody()).not.toHaveProperty('correctsAnswerId');
         expect(h.notify).toHaveBeenCalledTimes(1);
     });
 
-    it("with the mic the card is the design's own; the list is one tap away, and opens by itself when nothing was heard", async () => {
-        h.native = true;
-        h.transcribe.mockResolvedValue({ error: 'failed' });
-        serve([reply(200, purposes())]);
+    it('"पुन्हा बोला" after the answer: the new one goes as a correction of the stored one', async () => {
+        serve(
+            [
+                reply(200, purposes()),
+                reply(200, purposes({}, [item({ ask: false, answer: stored('rust', 'तांबेरा') })])),
+                reply(200, purposes({}, [item({ ask: false, answer: stored(null, 'भुरीसाठी', 'voice', { questionEventId: 'qe-2' }) })])),
+            ],
+            [reply(200, { id: 'qe-1' }), reply(200, { id: 'qe-2' })],
+            [reply(200, { text: 'भुरीसाठी', seq: 1 })],
+        );
         mount();
         await openTheCard();
-        expect(screen.queryByTestId('vr-answer-option')).toBeNull();
-        fireEvent.click(screen.getByTestId('pq-list-open'));
-        expect(screen.getAllByTestId('vr-answer-option')).toHaveLength(6);
-        cleanup();
-        __resetBackStackForTests();
-        h.observers = [];
-        serve([reply(200, purposes())]);
-        mount();
-        await openTheCard();
-        fireEvent.click(screen.getByTestId('vr-answer-speak'));
-        await screen.findByTestId('pq-not-heard');
-        expect(screen.getAllByTestId('vr-answer-option')).toHaveLength(6);
+        await choose('तांबेरा');
+        await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'), { timeout: 4500 });
+
+        fireEvent.click(screen.getByTestId('pq-speak-again'));
+        expect(screen.getByTestId('pq-keep')).toHaveTextContent('आधीचंच राहू द्या');
+        expect(screen.queryByTestId('pq-no')).toBeNull();
+        await speak();
+        fireEvent.click(await screen.findByTestId('pq-heard-yes'));
+        await waitFor(() => expect(posts()).toHaveLength(2));
+        expect(postBody(1)).toMatchObject({ answerMode: 'voice', response: 'भुरीसाठी', correctsAnswerId: 'qe-1' });
+        await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'), { timeout: 4500 });
+        expect(productPurposeAnswerOf('log-1', 'ev-1', 0)?.response).toBe('भुरीसाठी');
     });
 
-    it('nothing heard: it says so and asks again; no answer is sent', async () => {
-        h.native = true;
-        h.transcribe.mockResolvedValue({ error: 'failed' });
-        serve([reply(200, purposes())]);
+    it('speaking again and then keeping the old one sends nothing', async () => {
+        serve([reply(200, purposes()), reply(200, purposes({}, [item({ ask: false, answer: stored('rust', 'तांबेरा') })]))], [reply(200, { id: 'qe-1' })]);
+        mount();
+        await openTheCard();
+        await choose('तांबेरा');
+        await waitFor(() => expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done'), { timeout: 4500 });
+        fireEvent.click(screen.getByTestId('pq-speak-again'));
+        fireEvent.click(screen.getByTestId('pq-keep'));
+        expect(screen.getByTestId('pq-slot')).toHaveAttribute('data-state', 'done');
+        expect(posts()).toHaveLength(1);
+    });
+
+    it.each([
+        ['nothing heard', () => undefined, reply(200, { text: '', seq: 1 }), 'काही ऐकू आलं नाही. माइक परत दाबा आणि सांगा.'],
+        ['the voice could not be sent', () => undefined, reply(500), 'आवाज पाठवता आला नाही. परत सांगा किंवा खालून निवडा.'],
+        ['the microphone did not start', () => h.micStart.mockRejectedValue(new DOMException('no', 'NotAllowedError')), null, 'माइक सुरू करता आला नाही. खालून दाबून निवडा.'],
+    ])('%s: it says so, the choices stay, and no answer is sent', async (_name, arrange, heard, words) => {
+        arrange();
+        serve([reply(200, purposes())], [], heard ? [heard] : []);
         mount();
         await openTheCard();
         fireEvent.click(screen.getByTestId('vr-answer-speak'));
-        expect(await screen.findByTestId('pq-not-heard')).toHaveTextContent('काही ऐकू आलं नाही. माइक परत दाबा आणि सांगा.');
+        if (heard) fireEvent.click(await screen.findByTestId('pq-mic-stop'));
+        expect(await screen.findByTestId('pq-not-heard')).toHaveTextContent(words);
+        expect(screen.getAllByTestId('vr-answer-option')).toHaveLength(6);
         expect(posts()).toHaveLength(0);
     });
 });

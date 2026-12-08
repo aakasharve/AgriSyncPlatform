@@ -19,7 +19,8 @@
  * (`UnsentMoneyCard`) and sent only after the farmer confirms the farm.
  */
 import React, { useState } from 'react';
-import { BookOpen, Camera, Keyboard, Mic, Search } from 'lucide-react';
+import { BookOpen, Camera, Keyboard, Search } from 'lucide-react';
+import { Mic } from '../shared/components/ui/MicIcon';
 import { CropProfile, ProcurementExpense } from '../types';
 import { procurementRepository } from '../services/procurementRepository';
 import { ExpenseSummaryCards } from '../features/procurement/components/ExpenseSummaryCards';

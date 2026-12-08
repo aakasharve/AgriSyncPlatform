@@ -7,7 +7,7 @@
  * crop → plot steps with that date in the question, then THE one mic (typing kept); what he says is saved on that day.
  */
 import React from 'react';
-import { Mic } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { dayShort } from '../../logs/components/dayPick/dayWords';
 import { SANS, Tap } from './ui';

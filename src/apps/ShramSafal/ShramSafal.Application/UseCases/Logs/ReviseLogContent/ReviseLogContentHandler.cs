@@ -408,6 +408,20 @@ public sealed class ReviseLogContentHandler(
             }
         }
 
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder 8 Dec 2026; P3, P8) - "added later, from what" is how the
+        // record came to exist: a correction neither drops it nor changes it.
+        if (current is not null)
+        {
+            var beforeAddedFrom = documentJson;
+            documentJson = LogContentDocument.CarryAddedFromForward(current.DocumentJson, documentJson);
+            if (!ReferenceEquals(documentJson, beforeAddedFrom) && Problem(documentJson) is { } carriedSource)
+            {
+                // Only the size cap can refuse here: the record's mark plus this edit no longer fit.
+                logger.LogWarning("revise_log_content for {LogId} refused after carrying the added-from mark forward: {Problem}", log.Id, carriedSource);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+            }
+        }
+
         // spec: plr-d10 register G59 / G66 (D-204; P3, P4) - the place of a line or of labour's mark the record already holds, and a stored
         // line's plot ids, are the server's, for every editor: his copy may have been cut for a narrower seat (a plot id shortened,
         // replaced or dropped), made before a move, or sent by a phone that does not know the keys. Only his explicit answer changes a

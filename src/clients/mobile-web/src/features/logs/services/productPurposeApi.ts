@@ -9,7 +9,8 @@
  *        → { dailyLogId, mayAnswer, items: [{ inputEventId, mixIndex, productName, catalogProductId, statedReason,
  *            purposeStated, ask, answer }] }
  *   POST /shramsafal/question-events   (questionKey "product.purpose", one row per answer)
- *        200 { id } stored (the same answer again returns the same id) · 409 a different answer is already stored ·
+ *        200 { id } stored (the same answer again returns the same id) · 409 a different answer is already stored (speaking again
+ *        sends `correctsAnswerId`, the stored answer it replaces; the server appends it and keeps the old one) ·
  *        400 the product is not in the record · 403 he may not answer · 404 the farm is not his.
  *
  * Never throws: every way a call can end is an answer the card can act on. A let-go or a skip is NEVER sent — the server refuses it,
@@ -93,6 +94,8 @@ export type ProductPurposeAnswerInput = {
     mixIndex: number;
     /** The question exactly as shown. */
     promptText: string;
+    /** He spoke or chose again: the id of the stored answer this one replaces. Nothing is overwritten on the server. */
+    correctsAnswerId?: string;
 } & ({ mode: 'chip'; code: string; words: string } | { mode: 'voice'; words: string });
 
 export type ProductPurposePost =
@@ -135,6 +138,7 @@ export function productPurposeBody(input: ProductPurposeAnswerInput): Record<str
         expectedStage: null, actualStageApplicability: null, answerObservationId: null, shownAtUtc: null, triggerReason: null,
         weatherContext: null, stageConfirmed: null, photoSubmitted: null, scheduleCardRef: null, deviationReasonCode: null,
         deviationChallenge: null, photoAttachmentId: null,
+        ...(input.correctsAnswerId ? { correctsAnswerId: input.correctsAnswerId } : {}),
     };
 }
 

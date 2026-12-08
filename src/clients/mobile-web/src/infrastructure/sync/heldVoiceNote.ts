@@ -11,6 +11,7 @@
  * "तपासा आणि जतन करा" and saves with its own once-key (`waitingVoiceNotes.ts`, `voiceNoteDraft.ts`) — no second store, no new
  * screen. Written on this phone only (works offline); nothing is sent anywhere.
  */
+import type { AddedFrom } from '../../domain/logs/addedFrom';
 import { getDatabase, type PendingAiJobContext } from '../storage/DexieDatabase';
 import { systemClock } from '../../core/domain/services/Clock';
 import type { AgriLogResponse, LogScope } from '../../types';
@@ -29,6 +30,8 @@ export interface HeldVoiceNoteInput {
     dateKey?: string;
     /** The server's suggestion as sent, kept with the answer for whoever reads it later. */
     suggestedAction?: string;
+    /** founder 8 Dec 2026 — added later, from what. */
+    addedFrom?: AddedFrom;
 }
 
 /** The answer as the queue keeps a server answer: `parsedLog` plus the provenance fields `provenanceOf` reads (only those known). */
@@ -77,6 +80,7 @@ export async function keepHeldVoiceNote(input: HeldVoiceNoteInput): Promise<{ jo
         recordedAtUtc: input.recording.recordedAtUtc,
         ...(input.scope && { scopeCropIds: [...input.scope.selectedCropIds], scopePlotIds: [...input.scope.selectedPlotIds] }),
         ...(input.dateKey && { dateKey: input.dateKey }),
+        ...(input.addedFrom && { addedFrom: input.addedFrom }),
     };
     const id = await getDatabase().pendingAiJobs.add({
         operationType: 'voice_parse',

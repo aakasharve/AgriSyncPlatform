@@ -16,13 +16,15 @@
  *   - How it works: the sourced ingredient lines, and the library's modes when its source is checked. Neither = no block.
  *   - What is in it: the ingredient and its %, the form, how it is given; the group only from a sourced fact, and only for someone who
  *     checks records (the facts file: "shown to the owner, not to the farmer").
+ *   - The composition (founder 8 Dec 2026, shown first and big): a fertiliser's grade as नत्र, स्फुरद and पालाश; any other product's
+ *     ingredient(s) with the %; under them the sourced lines (an element with no sourced line gets none, P4).
  *   - Other names: the product's other brands and the brands of every other library product with exactly the same ingredients and form.
  *     Language strict: in Marathi mode only names the library spells in Marathi.
  */
 import { CATALOG_PRODUCTS, CATALOG_SOURCES, type CatalogBrand, type CatalogProduct } from '../../../../domain/inputs/inputCatalog';
 import { ingredientFactsFor, type FactsLanguage, type ShownFact } from '../../../../domain/inputs/ingredientFacts';
 import { methodName, modeName, modeSay, TARGET_NAMES, targetName, type TargetKind } from '../../../../domain/inputs/catalogTermNames';
-import { formLine, ingredientLine } from '../voiceResult/ProductCard';
+import { formLine, ingredientLine, ingredientParts } from '../voiceResult/ProductCard';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
 
 export interface TargetGroup { kind: TargetKind; names: string[] }
@@ -90,6 +92,42 @@ export function insideOf(product: CatalogProduct, language: string | null | unde
         if (groups.length > 0) rows.push({ key: 'group', value: groups.map(g => (lang === 'en' ? g : groupInMarathi(g))).join(', ') });
     }
     return rows;
+}
+
+/** The tile a part or line belongs to: नत्र, स्फुरद, पालाश, or the product's own ingredient. */
+export type PartTone = 'n' | 'p' | 'k' | 'one';
+export interface CompositionPart { key: string; name: string; pct: string; tone: PartTone }
+export interface Composition {
+    parts: CompositionPart[];
+    lines: Array<HowItWorks['lines'][number] & { tone: PartTone }>;
+    chips: Array<{ key: 'grade' | 'extra' | InsideRow['key']; value: string }>;
+}
+
+const NPK_NAMES: Record<FactsLanguage, readonly [string, string, string]> = {
+    mr: ['नत्र (N)', 'स्फुरद (P)', 'पालाश (K)'],
+    en: ['Nitrogen (N)', 'Phosphorus (P)', 'Potash (K)'],
+};
+const NPK_TONES = ['n', 'p', 'k'] as const;
+const LINE_TONE: Readonly<Record<string, PartTone>> = { nitrogen: 'n', potassium: 'k' };
+
+/** "यात काय आहे" as the product page opens with it: the big parts, their sourced lines, and the form, way and group. */
+export function compositionOf(product: CatalogProduct, language: string | null | undefined, opts: { showGroup: boolean } & FlashDeps): Composition | null {
+    const lang: FactsLanguage = language === 'en' ? 'en' : 'mr';
+    const grade = (product.npkGrade ?? '').split(':').map(x => x.trim());
+    const npk = grade.length >= 3 && grade.every(x => x !== '' && Number.isFinite(Number(x)));
+    const listed = ingredientParts(product, language ?? undefined);
+    const parts: CompositionPart[] = npk
+        ? NPK_TONES.map((tone, i) => ({ key: tone, name: NPK_NAMES[lang][i], pct: digitsFor(`${grade[i]}%`, lang), tone }))
+        : listed.map((p, i) => ({ key: `${i}`, ...p, tone: 'one' as const })).filter(p => p.name || p.pct);
+    const chips: Composition['chips'] = [];
+    if (npk) {
+        // A grade with a fourth figure is shown whole; what the library writes beside the grade (iron, for one) is kept.
+        if (grade.length > 3) chips.push({ key: 'grade', value: `${lang === 'en' ? 'Grade' : 'ग्रेड'} ${digitsFor(grade.join(':'), lang)}` });
+        listed.forEach(p => { if (p.pct) chips.push({ key: 'extra', value: p.pct }); });
+    }
+    chips.push(...insideOf(product, language, opts).filter(r => r.key !== 'ingredient'));
+    const lines = (howItWorksOf(product, language, opts)?.lines ?? []).map(l => ({ ...l, tone: npk ? LINE_TONE[l.key] ?? 'one' : 'one' as PartTone }));
+    return parts.length > 0 || lines.length > 0 || chips.length > 0 ? { parts, lines, chips } : null;
 }
 
 const sameRecipe = (a: CatalogProduct, b: CatalogProduct): boolean => {

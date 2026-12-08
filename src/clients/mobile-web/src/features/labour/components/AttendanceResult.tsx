@@ -16,7 +16,8 @@
  * Money never appears here (state A "must not": no ₹, no rate, no wage).
  */
 import React from 'react';
-import { Check, Mic, Pencil, Plus } from 'lucide-react';
+import { Check, Pencil, Plus } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import type { AgriLogResponse } from '../../../types';
 import type { LabourAnchor } from '../labourAnchor';
 import { NAME_STATE_COPY, THROUGH_COPY, attendanceCardCopy } from '../attendanceCopy';

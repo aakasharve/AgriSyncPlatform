@@ -19,7 +19,7 @@ import type { LogScope } from '../../types';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import { getDateKey } from '../domain/services/DateKeyService';
 import { draftProvenance } from '../../features/voice/draftProvenance';
-import { bindDraftAfterSave, draftAfterSave, draftDay, draftDecline, draftHeld } from '../../features/voice/draftFacts';
+import { draftAddedFrom, bindDraftAfterSave, draftAfterSave, draftDay, draftDecline, draftHeld } from '../../features/voice/draftFacts';
 import { replaceHeldOnNextWords, takeHeldToReplace } from '../../features/voice/heldNoteReplace';
 import { putDownSavedVoiceNote } from '../../infrastructure/sync/waitingVoiceNotes';
 import { logger } from '../../infrastructure/observability/Logger';
@@ -71,10 +71,11 @@ export const CheckSaveHost: React.FC<{ ctx: AppRouterContext }> = ({ ctx }) => {
         // plr-d10-ai-s6 (review fix M1) — a HELD parse said again: the new words replace its note in आवाज नोंदी (saved: put down
         // here; held again: put down by the auto-save on keeping the new one; anything else: the old note stays).
         const held = draftHeld(draft);
+        const addedFrom = draftAddedFrom(draft); // the same words said again still add to the same thing
         window.setTimeout(() => {
             const request = requestSpeak({
                 purpose: 'addToDay',
-                context: { place: 'current', ...(pastDay && { date: pastDay }), ...(text && { typed: text }) },
+                context: { place: 'current', ...(pastDay && { date: pastDay }), ...(text && { typed: text }), ...(addedFrom && { addedFrom }) },
                 returnTo: { route: 'main', mainView: 'log' },
                 ...((afterSave || held) && {
                     onLanded: landing => {

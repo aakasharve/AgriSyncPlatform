@@ -4,7 +4,8 @@
  */
 
 import React from 'react';
-import { Mic, Keyboard } from 'lucide-react';
+import { Keyboard } from 'lucide-react';
+import { Mic } from './MicIcon';
 import { useLanguage } from '../../../i18n/LanguageContext';
 
 interface InputMethodToggleProps {

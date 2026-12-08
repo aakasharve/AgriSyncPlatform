@@ -254,6 +254,26 @@ public sealed class ProductPurposeAnswersRealPostgresTests(ITestOutputHelper out
     // ── C ────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
+    public async Task SpeakingAgain_AddsASecondRow_AndTheReadShowsIt()
+    {
+        await AssertAppRoleIsNotVacuousAsync();
+        var log = await RecordAsync(Worker, "b4-d-log");
+        var (_, firstBody) = await PostAnswerAsync(Worker, AnswerBody(FarmA, log, "करपा"));
+        var firstId = JsonDocument.Parse(firstBody).RootElement.GetProperty("id").GetGuid();
+
+        var again = AnswerBody(FarmA, log, "भुरी साठी", mode: "voice", code: null);
+        again["correctsAnswerId"] = firstId;
+        var (status, body) = await PostAnswerAsync(Worker, again);
+
+        status.Should().Be(HttpStatusCode.OK, body);
+        (await StoredAnswersAsync(log)).Select(r => (r["question_key"], r["response"])).Should().Equal(
+            ((object?)"product.purpose:0:e1", (object?)"करपा"),
+            ((object?)"product.purpose:0~2:e1", (object?)"भुरी साठी"));
+        var (_, read) = await ReadAsync(Worker, FarmA, log);
+        read.GetProperty("items")[0].GetProperty("answer").GetProperty("response").GetString().Should().Be("भुरी साठी");
+    }
+
+    [Fact]
     public async Task TheRowIsAppendOnly()
     {
         await AssertAppRoleIsNotVacuousAsync();

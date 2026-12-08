@@ -87,6 +87,16 @@ const ZUnclearSegment = z.object({
     reason: z.string().max(LOG_CONTENT_UNCLEAR_REASON_MAX).optional(),
 }).strict();
 
+// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder 8 Dec 2026) - the record was added later, from what. Beside the buckets,
+// strict, the same shapes as the server (`AddedFrom`): a part name only for `part`.
+const ZAddedFrom = z.union([
+    z.object({ kind: z.enum(['question', 'more']) }).strict(),
+    z.object({
+        kind: z.literal('part'),
+        part: z.enum(['crop', 'labour', 'irrigation', 'inputs', 'expense', 'machinery', 'observation', 'planned']),
+    }).strict(),
+]);
+
 const LogContentObject = z.object({
     schema: z.literal(LOG_CONTENT_SCHEMA_VERSION),
     /** When the phone captured it (`meta.createdAtISO`), the time its task lines carry. */
@@ -106,6 +116,8 @@ const LogContentObject = z.object({
     labourPlace: ZLabourPlace.optional(),
     /** The parts of what he said that were not understood (`ZUnclearSegment`). Not a bucket. RELEASE GATE: server first. */
     unclearSegments: z.array(ZUnclearSegment).max(LOG_CONTENT_UNCLEAR_MAX).optional(),
+    /** Added later, from what (`ZAddedFrom`). RELEASE GATE: server first. */
+    addedFrom: ZAddedFrom.optional(),
 }).strict();
 
 /** UTF-8 bytes of the document as it goes on the wire (`JSON.stringify`, no spaces). */

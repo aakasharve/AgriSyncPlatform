@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAppNavigationState } from '../app/context/AppFeatureContexts';
-import { BookOpen, FlaskConical, Bot, Coins, Leaf, Mic, Activity } from 'lucide-react';
+import { BookOpen, FlaskConical, Bot, Coins, Leaf, Activity } from 'lucide-react';
+import { Mic } from '../shared/components/ui/MicIcon';
 import { LedgerDefaults, CropProfile } from '../types';
 import NotificationTestComponent from '../shared/components/NotificationTestComponent';
 import HarvestComingSoon from '../features/logs/components/harvest/HarvestComingSoon';

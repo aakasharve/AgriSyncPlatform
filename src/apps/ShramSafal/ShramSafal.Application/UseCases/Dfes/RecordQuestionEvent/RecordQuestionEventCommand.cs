@@ -28,4 +28,6 @@ public sealed record RecordQuestionEventCommand(
     string? InputEventId = null,
     int? MixIndex = null,
     string? AnswerMode = null,
-    string? AnswerCode = null);
+    string? AnswerCode = null,
+    // Founder 8 Dec 2026 ("speak again") - the id of the stored answer this one replaces. Nothing is overwritten: the old row stays (P3).
+    Guid? CorrectsAnswerId = null);

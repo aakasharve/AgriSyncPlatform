@@ -8,7 +8,7 @@ import { IdempotencyKeyFactory } from './IdempotencyKeyFactory';
 import { annotateFieldConfidencesWithBuckets } from '../../domain/ai/contracts/FieldConfidence';
 import { computeProcessingVoiceClipExpiry, purgeExpiredProcessingVoiceClips } from '../voice/VoiceClipRetention';
 import { resolveApiBaseUrl } from '../api/transport';
-import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_NOT_KEPT_MESSAGE, OFFLINE_SAVED_MESSAGE, offlineVoiceDay, offlineVoiceQueueAllowed } from './offlineVoiceQueue';
+import { OFFLINE_DAY_REFUSED_MESSAGE, OFFLINE_NOT_KEPT_MESSAGE, OFFLINE_SAVED_MESSAGE, offlineVoiceAddedFrom, offlineVoiceDay, offlineVoiceQueueAllowed } from './offlineVoiceQueue';
 import { ONLINE_KEPT_MESSAGE, isRetryableParseFailure } from '../voice/keptForLater';
 import { noteVoiceNotesChanged } from '../sync/waitingVoiceNotes';
 import { noteVoiceJourney } from '../voice/voiceJourneySignal';
@@ -574,6 +574,7 @@ export class BackendAiClient implements VoiceParserPort {
     ): Promise<{ durationMs?: number }> {
         const db = getDatabase();
         const nowIso = new Date().toISOString();
+        const addedFrom = offlineVoiceAddedFrom();
         const baseContext: PendingAiJobContext = {
             farmId,
             userId,
@@ -584,6 +585,7 @@ export class BackendAiClient implements VoiceParserPort {
             scopeCropIds: [...scope.selectedCropIds],
             scopePlotIds: [...scope.selectedPlotIds],
             ...(day && { dateKey: day }),
+            ...(addedFrom && { addedFrom }),
         };
 
         if (input.type === 'audio') {

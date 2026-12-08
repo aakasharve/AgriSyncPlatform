@@ -76,6 +76,13 @@ describe('postProductPurposeAnswer', () => {
         expect(productPurposeBody({ ...chip, farmId: wire.farmId, dailyLogId: wire.dailyLogId })).toEqual(wire);
     });
 
+    it('speaking again names the answer it replaces, field for field as the server test reads it', () => {
+        const wire = JSON.parse(readFileSync(path.resolve(process.cwd(), '../../tests/Fixtures/product-purpose-correction.request.json'), 'utf8'));
+        const { code: _code, ...spoken } = chip;
+        expect(productPurposeBody({ ...spoken, mode: 'voice', farmId: wire.farmId, dailyLogId: wire.dailyLogId, correctsAnswerId: wire.correctsAnswerId }))
+            .toEqual(wire);
+    });
+
     it('a spoken answer carries his words and no code; the limits are kept', async () => {
         h.apiFetch.mockResolvedValue(reply(200, { id: 'qe-1' }));
         await postProductPurposeAnswer({ ...chip, mode: 'voice', words: `  ${'क'.repeat(PRODUCT_PURPOSE_RESPONSE_MAX + 50)}  `, promptText: 'प'.repeat(PRODUCT_PURPOSE_PROMPT_MAX + 9) });

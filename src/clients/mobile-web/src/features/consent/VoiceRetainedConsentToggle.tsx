@@ -18,7 +18,8 @@
 // FUTURE saving and leaves everything already saved alone.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, BookOpen } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
+import { Mic } from '../../shared/components/ui/MicIcon';
 import { agriSyncClient } from '../../infrastructure/api/AgriSyncClient';
 import { publishPlaybackSwitch } from '../logs/components/voiceResult/playbackSwitch';
 import {

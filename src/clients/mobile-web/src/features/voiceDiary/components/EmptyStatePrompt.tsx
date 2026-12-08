@@ -11,7 +11,7 @@
 // default #3 in design refs — V1 empty card verbatim).
 
 import React from 'react';
-import { Mic } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import {
     type VoiceDiaryLocale,
     tVoiceDiary,

@@ -27,7 +27,8 @@
  * "पुन्हा बोला". No quote, no "जतन करा", nothing is made from it.
  */
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ChevronRight, Loader2, Mic, MicOff, RotateCcw, Trash2, WifiOff, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Loader2, MicOff, RotateCcw, Trash2, WifiOff, XCircle } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import type { AgriLogResponse, CropProfile, DailyLog, FarmerProfile, LogScope } from '../../../types';
 import type { LogProvenance } from '../../../domain/ai/LogProvenance';
 import type { CheckedSave } from '../../../app/hooks/useVoiceAutoSave';

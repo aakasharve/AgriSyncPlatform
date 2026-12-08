@@ -21,6 +21,16 @@ public interface ILiveWordsTranscriber
     /// <param name="wav">A complete 16 kHz mono 16-bit PCM WAV (already checked by <see cref="Services.LiveWordsAudio"/>).</param>
     /// <param name="languageHint">BCP-47 hint; blank = the configured Sarvam language (mr-IN).</param>
     Task<LiveWordsResult> TranscribeAsync(byte[] wav, string? languageHint, CancellationToken ct);
+
+    /// <summary>
+    /// The server's switch for one short SPOKEN ANSWER to Sathi's question (<c>Sarvam:AnswerWordsEnabled</c>, founder 8 Dec 2026).
+    /// Separate from the live words: on while they are off.
+    /// </summary>
+    bool AnswersEnabled { get; }
+
+    /// <summary>The same call for a spoken answer, behind its own switch. Nothing is kept here either: the phone shows the words
+    /// for him to say yes to, and only then sends them as his answer.</summary>
+    Task<LiveWordsResult> TranscribeAnswerAsync(byte[] wav, string? languageHint, CancellationToken ct);
 }
 
 public enum LiveWordsOutcome

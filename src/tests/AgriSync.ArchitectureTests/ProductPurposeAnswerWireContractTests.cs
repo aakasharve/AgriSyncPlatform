@@ -29,6 +29,17 @@ public sealed class ProductPurposeAnswerWireContractTests
         request.MarathiApproved.Should().BeTrue();
     }
 
+    [Fact]
+    public void The_servers_reader_keeps_which_answer_a_spoken_again_answer_replaces()
+    {
+        var request = JsonSerializer.Deserialize<DfesQuestionEndpoints.RecordQuestionEventRequest>(
+            File.ReadAllText(Locate("tests/Fixtures/product-purpose-correction.request.json")),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        request!.CorrectsAnswerId.Should().Be(Guid.Parse("33333333-3333-3333-3333-333333333333"));
+        request.AnswerMode.Should().Be("voice");
+    }
+
     private static string Locate(string relativePath)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

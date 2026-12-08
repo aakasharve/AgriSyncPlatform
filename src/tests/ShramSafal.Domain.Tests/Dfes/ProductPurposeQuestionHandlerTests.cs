@@ -237,6 +237,78 @@ public sealed class ProductPurposeQuestionHandlerTests
         });
     }
 
+    // ── he speaks again: a correction is a NEW row, and the old one stays (founder 8 Dec 2026; P3) ──
+
+    [Fact]
+    public async Task SpeakingAgain_AppendsANewAnswer_TheOldOneStays_AndTheNewOneStands()
+    {
+        var f = new Fixture();
+        var first = await f.Answer(Speaker, "करपा", "chip", "downy");
+
+        var again = await f.Correct(Speaker, "भुरी साठी", "voice", null, first.Value);
+
+        again.IsSuccess.Should().BeTrue(again.IsFailure ? again.Error.Code : "");
+        again.Value.Should().NotBe(first.Value);
+        f.Repo.QuestionEvents.Select(q => (q.Id, q.QuestionKey, q.Response)).Should().Equal(
+            (first.Value, "product.purpose:0:e1", "करपा"),
+            (again.Value, "product.purpose:0~2:e1", "भुरी साठी"));
+        var shown = (await f.ReadAs(Speaker)).Value!.Items.Single().Answer!;
+        shown.QuestionEventId.Should().Be(again.Value);
+        shown.Response.Should().Be("भुरी साठी");
+    }
+
+    [Fact]
+    public async Task TheSameCorrectionAgain_IsTheStoredRow_OneOfAnAnswerAlreadyReplacedIsRefused()
+    {
+        var f = new Fixture();
+        var first = await f.Answer(Speaker, "करपा", "chip", "downy");
+        var again = await f.Correct(Speaker, "भुरी", "chip", "powdery", first.Value);
+
+        var retry = await f.Correct(Speaker, "भुरी", "chip", "powdery", first.Value);
+        var stale = await f.Correct(Checker, "तांबेरा", "voice", null, first.Value);
+
+        retry.Value.Should().Be(again.Value, "an offline retry is the same correction, never a third row");
+        stale.Error.Should().Be(ShramSafalErrors.ProductPurposeAlreadyAnswered, "he never saw the answer that stands now");
+        f.Repo.QuestionEvents.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task ACorrectionWithNothingToCorrect_IsRefused()
+    {
+        var f = new Fixture();
+
+        var result = await f.Correct(Speaker, "भुरी", "voice", null, Guid.NewGuid());
+
+        result.Error.Should().Be(ShramSafalErrors.InvalidCommand);
+        f.Repo.QuestionEvents.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CorrectingToDoesNotKnow_RescoresTheDayAgain()
+    {
+        var f = new Fixture();
+        var first = await f.Answer(Speaker, "करपा", "chip", "downy");
+
+        (await f.Correct(Speaker, "माहीत नाही", "chip", ProductPurpose.UnknownCode, first.Value)).IsSuccess.Should().BeTrue();
+
+        f.Derivation.Calls.Should().HaveCount(2, "the purpose he took back must leave the score");
+    }
+
+    [Fact]
+    public async Task WhenTheSlotNowHoldsAnotherProduct_ItsOwnAnswerIsTaken()
+    {
+        var f = new Fixture();
+        (await f.Answer(Speaker, "करपा")).IsSuccess.Should().BeTrue();
+        f.Repo.Contents[f.Log.Id] = ContentOf(f.Log, Document(FoundName2), version: 2);
+
+        var result = await f.Answer(Speaker, "भुरी");
+
+        result.IsSuccess.Should().BeTrue(result.IsFailure ? result.Error.Code : "");
+        f.Repo.QuestionEvents.Select(q => (q.QuestionKey, q.ProductName)).Should().Equal(
+            ("product.purpose:0:e1", FoundName),
+            ("product.purpose:0~2:e1", FoundName2));
+    }
+
     // ── never an edit of the record ──────────────────────────────────────────
 
     [Fact]
@@ -420,6 +492,10 @@ public sealed class ProductPurposeQuestionHandlerTests
         public Task<AgriSync.BuildingBlocks.Results.Result<Guid>> Answer(
             Guid caller, string response, string mode = ProductPurposeAnswerModes.Chip, string? code = null, int slot = 0) =>
             Handler.HandleAsync(Command(caller, response, mode, code, slot));
+
+        public Task<AgriSync.BuildingBlocks.Results.Result<Guid>> Correct(
+            Guid caller, string response, string mode, string? code, Guid corrects, int slot = 0) =>
+            Handler.HandleAsync(Command(caller, response, mode, code, slot) with { CorrectsAnswerId = corrects });
 
         public Task<AgriSync.BuildingBlocks.Results.Result<ProductPurposesDto>> ReadAs(Guid caller) =>
             ReadHandler.HandleAsync(new GetProductPurposesQuery(caller, TheFarm, Log.Id));

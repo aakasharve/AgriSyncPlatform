@@ -14,7 +14,7 @@
  * chips would store a claim the record cannot hold truthfully (P5, P8). Presentational: the host owns the writes.
  */
 import React from 'react';
-import { Mic } from 'lucide-react';
+import { Mic } from '../../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import type { DfesAnswerOption } from '../../services/dfesQuestionBank';
 import { resultCopy } from './resultCopy';

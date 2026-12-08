@@ -155,6 +155,12 @@ public static class LogContentDocument
     /// </summary>
     public const string UnclearSegmentsKey = "unclearSegments";
 
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder 8 Dec 2026) - this record was added later, and from what (see
+    /// <see cref="AddedFrom"/>). Beside the buckets: never a work row. RELEASE GATE: server before phone.
+    /// </summary>
+    public const string AddedFromKey = "addedFrom";
+
     /// <summary>Most unclear parts one record keeps. A talk leaves a handful; the cap only refuses an abusive or broken document, whole and loud.</summary>
     public const int MaxUnclearSegments = 50;
 
@@ -174,6 +180,7 @@ public static class LogContentDocument
         "disturbance",
         LabourPlaceKey,
         UnclearSegmentsKey,
+        AddedFromKey,
     };
 
     private static readonly JsonSerializerOptions WriteOptions = new()
@@ -285,6 +292,13 @@ public static class LogContentDocument
                     }
 
                     break;
+                case AddedFromKey:
+                    if (value.ValueKind != JsonValueKind.Null && AddedFrom.Problem(value) is { } addedFromProblem)
+                    {
+                        return addedFromProblem;
+                    }
+
+                    break;
                 case UnclearSegmentsKey:
                     if (value.ValueKind != JsonValueKind.Null && UnclearSegments.Problem(value) is { } unclearProblem)
                     {
@@ -379,6 +393,10 @@ public static class LogContentDocument
         incoming[LabourPlaceKey] = held.DeepClone();
         return incoming.ToJsonString(WriteOptions);
     }
+
+    /// <summary>A revision never takes off, or changes, the stored <see cref="AddedFromKey"/> mark (<see cref="AddedFrom"/>).</summary>
+    public static string CarryAddedFromForward(string currentJson, string incomingJson) =>
+        AddedFrom.CarryForward(currentJson, incomingJson, WriteOptions);
 
     /// <summary>The STATE of a stored line's place, or of labour's mark: open or decided, answered, and its anchor.</summary>
     private static readonly string[] PlaceStateKeys = ["placeKind", OpenPlace.AnchorKey, "placeAnswered"];

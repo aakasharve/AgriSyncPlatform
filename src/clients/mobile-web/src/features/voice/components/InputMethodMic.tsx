@@ -1,5 +1,6 @@
 import React from 'react';
-import { Mic, Keyboard } from 'lucide-react';
+import { Keyboard } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 
 interface InputMethodMicProps {
     mode: 'voice' | 'manual';

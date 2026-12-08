@@ -1,8 +1,9 @@
 import React from 'react';
 import {
     Activity, AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink,
-    Mic, RefreshCw, ServerCrash, ShieldAlert, Users, XCircle,
+    RefreshCw, ServerCrash, ShieldAlert, Users, XCircle,
 } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { useOpsHealth } from '../../../app/hooks/useOpsHealth';
 import { OpsErrorEventDto, OpsFarmErrorDto } from '../../../infrastructure/api/AgriSyncClient';
 import { formatDisplayTime, formatDisplayTimeWithSeconds } from '../../../shared/utils/displayTime';

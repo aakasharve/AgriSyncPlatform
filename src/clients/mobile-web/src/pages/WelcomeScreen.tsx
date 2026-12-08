@@ -16,7 +16,8 @@
  * thread of things he will do, one green pill button. One "← मागे" back to the permissions.
  */
 import React, { useState, useEffect } from 'react';
-import { ChevronRight, ClipboardList, Hand, Keyboard, Leaf, Mic, Users } from 'lucide-react';
+import { ChevronRight, ClipboardList, Hand, Keyboard, Leaf, Users } from 'lucide-react';
+import { Mic } from '../shared/components/ui/MicIcon';
 import DawnScene from './onboarding/DawnScene';
 import { useOptionalLanguage } from '../i18n/LanguageContext';
 import { firstRunCopy } from '../features/onboarding/firstRun/firstRunCopy';

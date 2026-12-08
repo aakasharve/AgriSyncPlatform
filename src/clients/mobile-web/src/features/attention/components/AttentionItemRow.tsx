@@ -20,7 +20,8 @@
  * Every Marathi string is PROPOSED.
  */
 import React, { useState } from 'react';
-import { Bell, CalendarClock, CalendarDays, Check, ClipboardCheck, Mic } from 'lucide-react';
+import { Bell, CalendarClock, CalendarDays, Check, ClipboardCheck } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { Tap } from '../../../shared/components/ui/placeUi';
 import { toDevanagariDigits } from '../../../shared/utils/marathiDigits';
 import type { TodoItem, TodoWhen } from '../../reflect/overview/todoModel';

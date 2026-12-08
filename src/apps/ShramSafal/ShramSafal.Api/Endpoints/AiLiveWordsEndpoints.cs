@@ -49,8 +49,18 @@ public static class AiLiveWordsEndpoints
 
     public static RouteGroupBuilder MapAiLiveWordsEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/ai/live-words", HandleAsync)
+        group.MapPost("/ai/live-words", (HttpRequest request, ClaimsPrincipal user, ILiveWordsTranscriber transcriber, ILoggerFactory loggers, HttpContext http, CancellationToken ct) =>
+                HandleAsync(request, user, transcriber, loggers, http, spokenAnswer: false, ct))
             .WithName("LiveWords")
+            .RequireRateLimiting(RateLimitPolicy)
+            .RequireAuthorization()
+            .DisableAntiforgery();
+
+        // Founder, 8 Dec 2026: Sathi's question is answered by mic as well as by tap. One short piece, the same checks and answers,
+        // behind its own switch (<c>Sarvam:AnswerWordsEnabled</c>) so it works while the live words stay off.
+        group.MapPost("/ai/answer-words", (HttpRequest request, ClaimsPrincipal user, ILiveWordsTranscriber transcriber, ILoggerFactory loggers, HttpContext http, CancellationToken ct) =>
+                HandleAsync(request, user, transcriber, loggers, http, spokenAnswer: true, ct))
+            .WithName("AnswerWords")
             .RequireRateLimiting(RateLimitPolicy)
             .RequireAuthorization()
             .DisableAntiforgery();
@@ -64,6 +74,7 @@ public static class AiLiveWordsEndpoints
         ILiveWordsTranscriber transcriber,
         ILoggerFactory loggerFactory,
         HttpContext httpContext,
+        bool spokenAnswer,
         CancellationToken ct)
     {
         var logger = loggerFactory.CreateLogger("AiLiveWords");
@@ -73,9 +84,11 @@ public static class AiLiveWordsEndpoints
             return;
         }
 
-        if (!transcriber.Enabled)
+        if (spokenAnswer ? !transcriber.AnswersEnabled : !transcriber.Enabled)
         {
-            await RefuseAsync(httpContext, StatusCodes.Status503ServiceUnavailable, "ShramSafal.LiveWordsOff", "Live words are switched off.", ct);
+            await RefuseAsync(httpContext, StatusCodes.Status503ServiceUnavailable,
+                spokenAnswer ? "ShramSafal.AnswerWordsOff" : "ShramSafal.LiveWordsOff",
+                spokenAnswer ? "Spoken answers are switched off." : "Live words are switched off.", ct);
             return;
         }
 
@@ -134,7 +147,10 @@ public static class AiLiveWordsEndpoints
         var language = form["language_hint"].ToString().Trim();
         var seq = int.TryParse(form["seq"].ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
 
-        var result = await transcriber.TranscribeAsync(wav, LanguageTag.IsMatch(language) ? language : null, ct);
+        var hint = LanguageTag.IsMatch(language) ? language : null;
+        var result = spokenAnswer
+            ? await transcriber.TranscribeAnswerAsync(wav, hint, ct)
+            : await transcriber.TranscribeAsync(wav, hint, ct);
         httpContext.Response.Headers["Server-Timing"] = $"stt;dur={result.ElapsedMs}";
         switch (result.Outcome)
         {

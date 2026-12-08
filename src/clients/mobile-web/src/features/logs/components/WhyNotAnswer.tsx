@@ -8,7 +8,7 @@
  * flow) instead of changing anything. Presentational: the host owns the writes; his answer never changes the record.
  */
 import React, { useState } from 'react';
-import { Mic } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { resultCopy } from './voiceResult/resultCopy';
 import {

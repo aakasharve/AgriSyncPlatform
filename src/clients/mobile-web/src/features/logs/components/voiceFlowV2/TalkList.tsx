@@ -10,6 +10,7 @@
  * Only what is on this phone: the rows are the day's recordings the screen already reads (`DayView`), i.e. what sync has put here.
  * The length is the clip's own, shown only when its clip is on this phone (never a made-up length); a typed talk shows its tag instead.
  */
+import { AddedFromMark } from '../voiceResult/AddedFromMark';
 import React from 'react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
@@ -73,7 +74,7 @@ export const TalkList: React.FC<TalkListProps> = ({ rows, title, onOpen }) => {
             <div className="flex flex-col gap-2">
                 {rows.map(({ rec, now, parts, blocker, lengthSec }) => (
                     <button key={rec.id} type="button" onClick={() => onOpen(rec.id)} data-testid={`vr2-talk-row-${rec.id}`} data-now={now ? 'yes' : 'no'}
-                        className={`flex w-full items-center gap-2.5 rounded-[18px] border-[1.5px] p-2.5 text-left text-[#1C1917] active:scale-[0.99] ${now ? 'border-[#6EE7B7] bg-[#F7FEFA]' : 'border-[#E7E5E4] bg-white'}`}>
+                        className={`flex w-full items-center gap-2.5 rounded-[18px] p-2.5 text-left text-[#1C1917] active:scale-[0.99] ${rec.addedFrom ? 'border-2 border-dashed border-[#7C3AED] bg-[#F5F3FF]' : `border-[1.5px] ${now ? 'border-[#6EE7B7] bg-[#F7FEFA]' : 'border-[#E7E5E4] bg-white'}`}`}>
                         <span className="grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[19px] font-extrabold text-white"
                             style={{ background: rec.who.you ? '#0F6B3A' : '#1D4ED8' }} aria-hidden="true">{initialOf(rec.who.name)}</span>
                         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -83,6 +84,7 @@ export const TalkList: React.FC<TalkListProps> = ({ rows, title, onOpen }) => {
                                 {now && <span className="rounded-md bg-[#D1FAE5] px-1.5 text-[11.5px] font-extrabold text-[#065F46]" data-testid={`vr2-talk-now-${rec.id}`}>{FW.nowPill}</span>}
                                 {rec.typed && <Bd tone="amber" testId={`vr2-talk-typed-${rec.id}`}>{copy.typedTag}</Bd>}
                             </span>
+                            <AddedFromMark rec={rec} testId={`vr2-talk-added-${rec.id}`} />
                             <span className="flex flex-wrap items-center gap-[5px]" data-testid={`vr2-talk-parts-${rec.id}`}>
                                 {parts.map(p => (
                                     <i key={p} className="grid h-7 w-7 place-items-center rounded-lg not-italic" style={{ background: partMeta(p).tint }}

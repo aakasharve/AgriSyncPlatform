@@ -313,6 +313,9 @@ public sealed class TenantTransactionMiddleware
         // writes nothing; its one database question (the trial / plan check) opens its own short read-only transaction
         // (AiStreamEntitlementCheck), because the farm scope is transaction-local.
         "/shramsafal/ai/live-words",
+        // POST /shramsafal/ai/answer-words (8 Dec 2026): a short spoken answer to Sathi's question. The same handler and posture as
+        // live-words: no farm table of its own, nothing written; the plan check opens its own short transaction.
+        "/shramsafal/ai/answer-words",
         // POST /api/ai/eval-parse — non-Prod, ALLOW_EVAL_PARSE-gated
         // prompt-ops eval harness (AiEvalEndpoints). Structurally identical
         // to /shramsafal/ai/transcribe-stream above: it reads ONLY the global

@@ -35,7 +35,8 @@
  * — and a refusal here is one he has no context to reconsider.
  */
 import React, { useState, useEffect } from 'react';
-import { Shield, MapPin, Mic, Camera, Check, Lock } from 'lucide-react';
+import { Shield, MapPin, Camera, Check, Lock } from 'lucide-react';
+import { Mic } from '../shared/components/ui/MicIcon';
 import { useUiPref } from '../shared/hooks/useUiPref';
 import DawnScene from './onboarding/DawnScene';
 import { readDevicePermission } from '../features/consent/separation/devicePermissions';

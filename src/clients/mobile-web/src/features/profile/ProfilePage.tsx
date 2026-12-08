@@ -10,7 +10,8 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { User, Sprout, Zap, Tractor, FlaskConical, Globe, Shield, CreditCard, Mic, BookOpen, Check, Droplets, Settings2, Users } from 'lucide-react';
+import { User, Sprout, Zap, Tractor, FlaskConical, Globe, Shield, CreditCard, BookOpen, Check, Droplets, Settings2, Users } from 'lucide-react';
+import { Mic } from '../../shared/components/ui/MicIcon';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../app/providers/AuthProvider';
 import { useFarmContext } from '../../core/session/FarmContext';

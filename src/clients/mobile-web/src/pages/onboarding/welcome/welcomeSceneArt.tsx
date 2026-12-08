@@ -12,6 +12,7 @@
  * `ws-it`  = hidden until its moment, then pops in.
  * `ws-tap` = the farmer can tap it for a small bounce (pure delight, no state).
  */
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import React from 'react';
 
 type At = { at: number };
@@ -206,7 +207,7 @@ export const MemoryBubbles: React.FC<{ thoughtAt: number; talkAt: number; crossA
 export const ApprovalFlow: React.FC<{ workerAt: number; recordAt: number; approveAt: number }> = ({ workerAt, recordAt, approveAt }) => (
     <div className="ws-flow">
         <div className="ws-phone ws-it ws-tap" data-at={workerAt}>
-            <div className="ws-phone-mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff" /><path d="M6 11a6 6 0 0 0 12 0M12 17v3" stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" /></svg></div>
+            <div className="ws-phone-mic"><Mic color="#fff" strokeWidth={2.2} /></div>
             <div className="ws-type" data-at={recordAt}><i /><i /><i /></div>
         </div>
         <svg className="ws-path" data-at={recordAt} viewBox="0 0 90 40"><path d="M4 20C30 4 60 36 86 20" stroke="#10B981" strokeWidth="4" fill="none" strokeDasharray="6 7" strokeLinecap="round" /></svg>

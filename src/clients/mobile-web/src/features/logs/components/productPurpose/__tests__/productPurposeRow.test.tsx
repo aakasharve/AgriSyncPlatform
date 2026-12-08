@@ -49,6 +49,14 @@ describe('the product row after Sathi\'s question', () => {
         expect(screen.getByTestId('vr-prow-purpose')).toHaveTextContent('कशासाठी: उशिराचा करपा');
     });
 
+    it('founder 8 Dec: it stands apart from what he told, boxed, with where it came from, how and when', () => {
+        row();
+        act(() => publishProductPurposes('log-1', answered({ answerCode: 'lateblight', response: 'उशिराचा करपा', answeredAtUtc: '2026-12-08T08:15:00.000Z' })));
+        expect(screen.getByTestId('vr-prow-added').className).toContain('border-dashed');
+        const mark = screen.getByTestId('vr-prow-added-mark').textContent ?? '';
+        expect(mark).toMatch(/^\+ प्रश्नावरून जोडलं · दाबून · .*[०-९]/);
+    });
+
     it('a spoken answer: his words in quotes; withheld words are not shown, only that he told it', () => {
         row();
         act(() => publishProductPurposes('log-1', answered({ answerMode: 'voice', response: 'करप्यासाठी मारलं' })));

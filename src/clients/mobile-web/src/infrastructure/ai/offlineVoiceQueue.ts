@@ -13,6 +13,7 @@
  * The parse returns these two sentences as STABLE CODES (English, as the infrastructure has no language); the screen
  * shows them in the person's language (`recorderWords.readableError`).
  */
+import type { AddedFrom } from '../../domain/logs/addedFrom';
 import { isAfterFarmToday } from '../../core/domain/services/farmDay';
 import { logger } from '../observability/Logger';
 
@@ -74,4 +75,23 @@ export function offlineVoiceDay(): OfflineVoiceDay {
         return { ok: false, reason: 'afterToday' };
     }
     return { ok: true, day };
+}
+
+/**
+ * founder 8 Dec 2026 — what the words spoken NOW are added from (a question, a missing part, "tell more"), kept on the offline
+ * job so the record still says it once understood. A lookup that fails marks nothing; his words are still kept.
+ */
+let sourceNow: () => AddedFrom | undefined = () => undefined;
+
+export function setOfflineVoiceSourceProvider(provider: () => AddedFrom | undefined): void {
+    sourceNow = provider;
+}
+
+export function offlineVoiceAddedFrom(): AddedFrom | undefined {
+    try {
+        return sourceNow();
+    } catch (error) {
+        logger.warn('offline voice: what this adds to could not be read', { error: String(error) });
+        return undefined;
+    }
 }

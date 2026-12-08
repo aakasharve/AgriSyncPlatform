@@ -19,7 +19,8 @@
  * access the screen says where it can be changed.
  */
 import React from 'react';
-import { ArrowLeft, CalendarDays, Clock, Keyboard, MapPin, Mic, Pencil, Plus, RotateCcw, Users, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Clock, Keyboard, MapPin, Pencil, Plus, RotateCcw, Users, X } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE } from '../../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { PHONE_COLUMN } from '../phoneColumn';
 import { BlockerRow, TypedTag } from '../voiceResult/DayParts';
@@ -173,7 +174,7 @@ export const CorrectionScreen: React.FC<CorrectionScreenProps> = (p) => {
                             <div className="pt-1 text-center">
                                 {p.offline && <p className="m-0 mb-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-left text-[15px] font-bold text-amber-950" data-testid="corr-offline">{words.offline}</p>}
                                 <button type="button" onClick={p.onSpeak} aria-label={words.mic} data-testid="corr-mic"
-                                    className="mx-auto grid h-[100px] w-[100px] place-items-center rounded-full bg-emerald-700 text-white shadow-[0_8px_24px_rgba(4,120,87,0.35)] active:scale-95">
+                                    className={`mx-auto grid h-[100px] w-[100px] place-items-center rounded-full ${MIC_ORB_IDLE} text-white active:scale-95`}>
                                     <Mic size={46} strokeWidth={2.25} aria-hidden="true" />
                                 </button>
                                 <p className="m-0 mt-2 text-[17px] font-extrabold text-stone-900" data-testid="corr-prompt">{words.speakPrompt}</p>

@@ -28,6 +28,7 @@ import {
 } from '../../../../../../../sync-contract/schemas/payloads/_log_content.zod';
 import { labourPlaceOf } from '../../../domain/logs/openPlace';
 import { unclearSegmentsFrom } from '../../../domain/logs/unclearSegments';
+import { addedFromOf } from '../../../domain/logs/addedFrom';
 import { type DailyLog } from '../../../types';
 
 export type LogContentPayload = LogContentPayloadType;
@@ -97,6 +98,11 @@ export function logContentFor(log: DailyLog, options: BuildLogContentOptions = {
     const labourPlace = labourPlaceOf(log);
     if (labourPlace) {
         content.labourPlace = labourPlace;
+    }
+    // founder 8 Dec 2026 — added later, from what. Beside the buckets; a record of labour alone carries it too. RELEASE GATE: server first.
+    const addedFrom = addedFromOf(log.addedFrom);
+    if (addedFrom) {
+        content.addedFrom = addedFrom;
     }
     // register S6 (D12) — the parts not understood, beside the buckets (never a bucket, never a task line), by the one keeping rule
     // (`unclearSegmentsFrom`: at most 50, clamped to the contract). Absent when there are none. RELEASE GATE: server first.

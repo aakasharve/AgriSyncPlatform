@@ -26,6 +26,7 @@
  * 120 s of real inactivity (`INACTIVITY_TIMEOUT_MS`; the 5-20 s reading time took the screen away while he was still reading)
  * and says "आजच्या शेतीचा आढावा बघा" (no toast); the self-move and the end button both go to पूर्ण शेतीचा आढावा (the caller's move).
  */
+import { AddedFromMark } from '../voiceResult/AddedFromMark';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { FEATURE_FLAGS } from '../../../../app/featureFlags';
@@ -75,6 +76,7 @@ import type { TalkRow } from './TalkList';
 import { TalkBody, TalkView } from './TalkView';
 import { HeardSheet } from './TalkVoice';
 import { land, QUESTION_OPEN_EVENT } from './resultFeel';
+import { markProductPopped, useAutoPopProduct } from './useAutoPopProduct';
 import { useHideVoiceLayerTop, useVoiceLayerBottom } from './VoiceLayer';
 
 /** The design's `.hstrip .chip` (the day chip). */
@@ -153,6 +155,31 @@ const rowUnder = (from?: RowRect): HTMLElement | null => (
         : null
 );
 
+/** After the swipe-on at the end of a product page the result carries on under him (draft v13, approved 8 Dec 2026). */
+const CARRY_ON_PX = 360;
+const CARRY_ON_AFTER_MS = 380;
+const scrollOn = (from: HTMLElement | null): void => {
+    window.setTimeout(() => {
+        let el = from?.parentElement ?? null;
+        while (el && !(el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(window.getComputedStyle(el).overflowY))) el = el.parentElement;
+        const move: ScrollToOptions = { top: CARRY_ON_PX, behavior: 'smooth' };
+        if (el && typeof el.scrollBy === 'function') el.scrollBy(move);
+        else window.scrollBy(move);
+    }, CARRY_ON_AFTER_MS);
+};
+
+/** The first product of the talk he just made that the library knows: the one whose page comes out by itself. */
+const firstLibraryProduct = (talk: DayView, kit: ProductAnswerKit | undefined, language: string | undefined): { item: ProductItem; logId: string } | null => {
+    if (!kit) return null;
+    for (const line of dayLinesOf(talk, language, 'now')) {
+        const logId = line.boxEntry?.logId;
+        if (!line.box || !logId) continue;
+        const item = line.box.items.find(i => identityOf(i, answersOf(kit.logById.get(logId), i.ref)).state === 'found');
+        if (item) return { item, logId };
+    }
+    return null;
+};
+
 export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const { day } = p;
     const primary: RecordingView | undefined = day.current.find(r => !!r.transcript) ?? day.current[0];
@@ -185,6 +212,22 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const RS = useResultStr();
     const inLayer = useVoiceLayerBottom() !== undefined;
     const streak = useStreakWeek(p.history, p.farmId);
+    const openProduct: OpenProduct = kit
+        ? (item, logId, from) => { markProductPopped(p.recordingKey); stopPlayback(); setCard({ item, logId, from, row: rowUnder(from) }); }
+        : () => undefined;
+    // Draft v13 (founder 8 Dec): when he scrolls to the product, its page comes out by itself, once for this recording.
+    const popFirst = primary ? firstLibraryProduct(day, kit, language) : null;
+    useAutoPopProduct({
+        rootRef: root,
+        rowTestId: popFirst ? `vr-prow-${popFirst.item.id}` : null,
+        recordingKey: p.recordingKey,
+        blocked: () => openOverlayCount() > 0 || !!p.pickingDay,
+        onPop: row => {
+            if (!popFirst) return;
+            const r = row.getBoundingClientRect();
+            openProduct(popFirst.item, popFirst.logId, r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : undefined);
+        },
+    });
     if (!primary) return null;
     const copy = resultCopy(language);
     const DS = resultDayStr(language);
@@ -211,7 +254,6 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const nowWindow = talkWindowFor(nowLogs, p.viewerUserId);
     const editableNow = nowWindow === 'open';
     const closedNow = nowWindow === 'closed';
-    const openProduct: OpenProduct = kit ? (item, logId, from) => { stopPlayback(); setCard({ item, logId, from, row: rowUnder(from) }); } : () => undefined;
 
     const redHint = (() => {
         const v = reds[0];
@@ -277,7 +319,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                 <p className="m-0 rounded-[14px] border border-[#DDE3DA] bg-white px-3 py-[9px] text-[14px] font-bold text-[#44403C]" data-testid="vr2-speaker-done">{copy.speakerDone}</p>
             )}
 
-            <section className="flex flex-col gap-2.5 rounded-2xl border-2 border-[#059669] bg-white p-3.5" data-testid="vr2-talk">
+            <section className={`flex flex-col gap-2.5 rounded-2xl border-2 p-3.5 ${primary.addedFrom ? 'border-dashed border-[#7C3AED] bg-[#F5F3FF]' : 'border-[#059669] bg-white'}`} data-testid="vr2-talk">
+                <AddedFromMark rec={primary} testId="vr2-added" />
                 <div className="flex flex-wrap items-center gap-1.5" data-testid="vr2-badges">
                     <span className={PILL}>{FW.nowTalk}</span>
                     {primary.timeLabel && <span className={PILL} data-testid="vr2-talk-time">{primary.timeLabel}</span>}
@@ -299,7 +342,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                 <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={nowUnclear}
                     clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}
                     onTogglePlay={() => p.onTogglePlay(primary.id)} heard={heardYes.has(primary.id)} kit={kit} verdicts={verdictsOf(nowLogs)}
-                    onOpenProduct={openProduct} onTellMore={p.onTellMore} idPrefix="vr2" />
+                    onOpenProduct={openProduct} onTellMore={p.onTellMore} idPrefix="vr2" productsHint={popFirst ? FW.productsHint : undefined} />
                 {closedNow ? (
                     <p className="m-0 flex items-start gap-2 rounded-2xl border border-[#E7E5E4] bg-[#FAFAF9] p-3 text-[15px] font-bold leading-snug text-[#44403C]" data-testid="vr2-edit-closed">
                         <LineGlyph name="pen" size={16} className="mt-0.5 flex-none" />{p.viewerIsOwner ? CW.windowClosedOwner : CW.windowClosed}
@@ -344,8 +387,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                 // Part 03 B2: a library product opens the flash card, grown out of its row; a product the library does not know keeps the
                 // existing bottom card (its photo and "did you mean" names).
                 const log = kit.logById.get(card.logId);
-                const close = () => { setCard(null); land(card.row); };
-                if (identityOf(card.item, answersOf(log, card.item.ref)).state !== 'found') return <SavedProductCard item={card.item} logId={card.logId} kit={kit} onClose={close} />;
+                const close = (carryOn?: boolean) => { setCard(null); land(card.row); if (carryOn) scrollOn(root.current); };
+                if (identityOf(card.item, answersOf(log, card.item.ref)).state !== 'found') return <SavedProductCard item={card.item} logId={card.logId} kit={kit} onClose={() => close()} />;
                 const box = log ? productBoxesOf(log).find(b => b.items.some(i => i.id === card.item.id)) : undefined;
                 const rec = [...day.current, ...day.earlier].find(r => r.logIds.includes(card.logId));
                 const now = !!rec && day.current.includes(rec);

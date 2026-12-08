@@ -20,7 +20,8 @@
  * under the line that says it is ONE record of N plots, with this plot's own row; a small card marks it.
  */
 import React, { useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, ChevronRight, ChevronUp, Droplets, HelpCircle, IndianRupee, Map as MapIcon, Mic, Paperclip, Thermometer, User } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, ChevronUp, Droplets, HelpCircle, IndianRupee, Map as MapIcon, Paperclip, Thermometer, User } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { CategoryIcon } from '../../logs/components/shramsathi/understandingRing';
 import { PartIcon } from '../../logs/components/voiceResult/HisWords';

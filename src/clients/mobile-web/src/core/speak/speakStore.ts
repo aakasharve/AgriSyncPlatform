@@ -21,6 +21,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AgriLogResponse, AppRoute, DailyLog, PageView } from '../../types';
 import type { PartKey } from '../../features/logs/components/voiceResult/resultModel';
+import type { AddedFrom } from '../../domain/logs/addedFrom';
 
 /** Why he is speaking: it decides the band above the mic and what happens to his words. */
 export type SpeakPurpose =
@@ -59,6 +60,11 @@ export interface SpeakContext {
      * understanding as soon as the mic's place is set, exactly as the recorder's own typing sheet sends it.
      */
     typed?: string;
+    /**
+     * founder 8 Dec 2026 — set by a button that adds LATER (Sathi's question, a part not told, "आणखी सांगा"): what he says is
+     * saved with that mark. Never set for a day's own first telling or for the same words said again.
+     */
+    addedFrom?: AddedFrom;
 }
 
 /** The screen he started on; he lands back on it. */
@@ -122,6 +128,9 @@ export const correctionWorkingFor = (logId: string): DailyLog | null => (correct
 
 /** Lane OF (D-60) — the past day the active request is for (`yyyy-MM-dd`), or undefined (today). */
 export const speakDayNow = (): string | undefined => state.request?.context.date;
+
+/** founder 8 Dec 2026 — what the words spoken now are added from, or undefined (his own telling). */
+export const speakAddedFromNow = (): AddedFrom | undefined => state.request?.context.addedFrom;
 
 export function subscribeSpeak(listener: () => void): () => void {
     listeners.add(listener);

@@ -13,7 +13,8 @@
 // failed / queued / recorded) but uses the i18n bundle.
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, AlertCircle, Loader2, Mic, Play, Pause, Cloud, CloudOff, HardDrive } from 'lucide-react';
+import { CheckCircle2, Clock, AlertCircle, Loader2, Play, Pause, Cloud, CloudOff, HardDrive } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import type { VoiceClipCacheRecord, VoiceClipStatus } from '../../../infrastructure/storage/DexieDatabase';
 import { readVoiceClipPlaintext } from '../../../infrastructure/voice/VoiceClipRetention';
 import { openRetainedClip } from '../../../infrastructure/voice/retainedClipReader';

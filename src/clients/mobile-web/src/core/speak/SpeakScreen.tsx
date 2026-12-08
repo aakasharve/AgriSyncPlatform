@@ -7,7 +7,8 @@
  * known), and THE log recorder — or, once he has spoken, THE waiting screen. Presentational; `SpeakHost` fills it.
  */
 import React from 'react';
-import { ArrowLeft, MapPin, Mic } from 'lucide-react';
+import { ArrowLeft, MapPin } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE } from '../../shared/components/ui/MicIcon';
 import { PHONE_COLUMN } from '../../features/logs/components/phoneColumn';
 import { refuseTapWhileMicOpen } from '../../shared/utils/recordingPathBusy';
 import type { SpeakBand } from './speakWords';
@@ -35,7 +36,7 @@ export interface SpeakScreenProps {
 
 export const SpeakBandView: React.FC<{ band: SpeakBand }> = ({ band }) => (
     <div className="mb-3 flex items-start gap-3 rounded-3xl border-2 border-emerald-200 bg-emerald-50 p-3.5" data-testid="speak-band" style={{ fontFamily: SANS }}>
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-700 text-white"><Mic size={22} aria-hidden="true" /></span>
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-white ${MIC_ORB_IDLE}`}><Mic size={22} aria-hidden="true" /></span>
         <span className="min-w-0">
             <span className="block text-[18px] font-extrabold leading-snug text-emerald-950" data-testid="speak-band-title">{band.title}</span>
             {band.hint && <span className="mt-0.5 block text-[15px] font-bold leading-snug text-stone-800" data-testid="speak-band-hint">{band.hint}</span>}

@@ -8,7 +8,8 @@
  * same हजेरी mic, for the हजेरी part only. Nothing is saved from here.
  */
 import React from 'react';
-import { HelpCircle, Mic } from 'lucide-react';
+import { HelpCircle } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE } from '../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -44,7 +45,7 @@ export const AttendanceNotHeard: React.FC<{ transcript: string; onSpeakAgain: ()
             </div>
             <div className="text-center">
                 <button type="button" onClick={onSpeakAgain} aria-label={w.again} data-testid="attendance-not-heard-again"
-                    className="mx-auto grid h-[96px] w-[96px] place-items-center rounded-full bg-emerald-700 text-white shadow-[0_8px_24px_rgba(4,120,87,0.35)] active:scale-95">
+                    className={`mx-auto grid h-[96px] w-[96px] place-items-center rounded-full ${MIC_ORB_IDLE} text-white active:scale-95`}>
                     <Mic size={42} aria-hidden="true" />
                 </button>
                 <p className="m-0 mt-1.5 text-[17px] font-extrabold text-stone-900">{w.again}</p>

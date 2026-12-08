@@ -15,6 +15,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useVoiceAutoSave, type UseVoiceAutoSaveProps } from '../useVoiceAutoSave';
+import { landSpeak, requestSpeak, resetSpeakStoreForTests, type SpeakContext } from '../../../core/speak/speakStore';
 import type { AutoSaveOptions } from '../useLogCommands.types';
 import type { AgriLogResponse, DailyLog } from '../../../types';
 
@@ -259,5 +260,45 @@ describe('useVoiceAutoSave — lane L6b: what he TYPES to Sathi', () => {
         await act(async () => { await result.current.sink(parse(), undefined, REC); });
         expect(save.mock.calls[0][2]).not.toHaveProperty('typedEntry');
         expect(result.current.voiceResult).not.toHaveProperty('typed');
+    });
+});
+
+describe('useVoiceAutoSave — added later says from what (founder 8 Dec 2026)', () => {
+    const ask = (context: SpeakContext) => requestSpeak({ purpose: 'fillPart', context, returnTo: { route: 'main', mainView: 'log' } });
+
+    it('a recording made from a button that adds later carries that to the save', async () => {
+        resetSpeakStoreForTests();
+        ask({ place: 'current', part: 'labour', addedFrom: { kind: 'part', part: 'labour' } });
+        const save = writes([savedLog('LOG-1', 'x')]);
+        const { result } = setup(save);
+        await act(async () => { await result.current.sink(parse(), undefined, REC); });
+        expect(save.mock.calls[0][2]).toMatchObject({ addedFrom: { kind: 'part', part: 'labour' } });
+        resetSpeakStoreForTests();
+    });
+
+    it('with no such button nothing is marked', async () => {
+        resetSpeakStoreForTests();
+        ask({ place: 'current' });
+        const save = writes([savedLog('LOG-1', 'x')]);
+        const { result } = setup(save);
+        await act(async () => { await result.current.sink(parse(), undefined, REC); });
+        expect(save.mock.calls[0][2]).not.toHaveProperty('addedFrom');
+        resetSpeakStoreForTests();
+    });
+
+    it('handed back for his check, the checked save still says it after the request has ended', async () => {
+        resetSpeakStoreForTests();
+        ask({ place: 'current', addedFrom: { kind: 'question' } });
+        const save = writes([savedLog('LOG-1', 'x')]);
+        const { result } = setup(save, { isFirstRecord: async () => true });
+        const draft = parse();
+        let took = true;
+        await act(async () => { took = await result.current.sink(draft, undefined, REC); });
+        expect(took).toBe(false);
+        landSpeak({ kind: 'handedOver' });
+        const scope = { selectedCropIds: ['c'], selectedPlotIds: ['p'], mode: 'single', applyPolicy: 'broadcast' } as const;
+        await act(async () => { await result.current.saveChecked(draft, undefined, { scope: scope as never, recording: REC }); });
+        expect(save.mock.calls[0][2]).toMatchObject({ addedFrom: { kind: 'question' } });
+        resetSpeakStoreForTests();
     });
 });

@@ -15,7 +15,8 @@
  * (founder, 2026-09-01).
  */
 import React from 'react';
-import { Mic, ClipboardCheck, Inbox, LayoutDashboard, BookText, Users, CloudRain, BookOpenCheck, ListChecks } from 'lucide-react';
+import { ClipboardCheck, Inbox, LayoutDashboard, BookText, Users, CloudRain, BookOpenCheck, ListChecks } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE } from '../../../shared/components/ui/MicIcon';
 import type { LabourData } from '../labourMock';
 import type { LedgerRow } from '../labour.types';
 import HajeriLedger from './HajeriLedger';
@@ -445,7 +446,7 @@ const LabourHub: React.FC<Props> = ({ data, onOpenMukadam, onOpenPerson, onAtten
         )}
         {!heroInactive && !labourKindClosed && <button type="button" onClick={onGoToLog}
             className="relative flex w-full items-center gap-4 overflow-hidden rounded-[24px] bg-gradient-to-br from-emerald-500 to-emerald-700 p-5 text-left shadow-[0_16px_32px_-12px_rgba(5,150,105,0.65)] transition-transform active:scale-[0.99]">
-            <span className="relative flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl bg-white/20 text-white">
+            <span className={`relative flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-full text-white ring-2 ring-white/70 ${MIC_ORB_IDLE}`}>
                 <Mic size={32} strokeWidth={2.4} />
             </span>
             <span className="min-w-0 flex-1">

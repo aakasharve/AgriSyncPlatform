@@ -85,7 +85,8 @@ public sealed class RecordQuestionEventHandler(
 
         // Part 03 B4 — the product slot, the answer mode and the chip code belong to the product-purpose question alone.
         if (!isProductPurpose
-            && (cmd.InputEventId is not null || cmd.MixIndex is not null || cmd.AnswerMode is not null || cmd.AnswerCode is not null))
+            && (cmd.InputEventId is not null || cmd.MixIndex is not null || cmd.AnswerMode is not null || cmd.AnswerCode is not null
+                || cmd.CorrectsAnswerId is not null))
         {
             return Result.Failure<Guid>(ShramSafalErrors.InvalidCommand);
         }
@@ -311,13 +312,15 @@ public sealed class RecordQuestionEventHandler(
     /// four tries is never sent and never stored, so the product can still be answered later and silence never scores (P4).</item>
     /// <item><b>Which record, which product.</b> The record the command names, on the caller's farm (another farm's is "not
     /// found", E4). The product is a slot of the record's LATEST stored content; its name is copied from there, never from the
-    /// request. The SERVER writes the stored key <c>product.purpose:{slot}:{event}</c>, so the existing unique index on
-    /// (daily_log_id, question_key) holds one answer per product.</item>
+    /// request. The SERVER writes the stored key <c>product.purpose:{slot}:{event}</c> (a later revision adds <c>~n</c> to the
+    /// slot), so the existing unique index on (daily_log_id, question_key) holds one row per revision of a product's answer.</item>
     /// <item><b>Who answers.</b> The record's speaker, or a holder of the confirm-records authority (the D-95 standing of the
     /// product's other answer), who may see the record and its plot. The person asked is the caller, never a value from the body
     /// (founder D-D). How he answered (chip or voice) and the chip's code are kept with the words (P8).</item>
-    /// <item><b>The first answer stands (P3).</b> The same answer again is the stored row (an offline retry); a different one is
-    /// refused (<see cref="ShramSafalErrors.ProductPurposeAlreadyAnswered"/>), never silently dropped.</item>
+    /// <item><b>Nothing is replaced in silence (P3).</b> The same answer again is the stored row (an offline retry). A different
+    /// one is taken only as a correction that names the answer standing now (<c>CorrectsAnswerId</c>): it is appended as the next
+    /// revision and the earlier rows stay. Anything else different is refused
+    /// (<see cref="ShramSafalErrors.ProductPurposeAlreadyAnswered"/>).</item>
     /// <item><b>Never an edit of the record.</b> The record's content, version, quantities and confirmation are not read for
     /// writing and not touched (P7), so it stays open after any change window on the record. It is not turned into an
     /// observation: what a product was for is not something he saw in the field (E7).</item>
@@ -378,17 +381,6 @@ public sealed class RecordQuestionEventHandler(
             return Result.Failure<Guid>(ShramSafalErrors.Forbidden);
         }
 
-        // The first answer stands. Placed after every gate: a caller who may not answer is never handed an existing row's id.
-        var existing = await repository.FindQuestionEventAsync(log.Id, storedKey, ct);
-        if (existing is not null)
-        {
-            return string.Equals(existing.Response?.Trim(), response, StringComparison.Ordinal)
-                && string.Equals(existing.AnswerMode, cmd.AnswerMode, StringComparison.Ordinal)
-                && string.Equals(existing.AnswerCode, code, StringComparison.Ordinal)
-                    ? Result.Success(existing.Id)
-                    : Result.Failure<Guid>(ShramSafalErrors.ProductPurposeAlreadyAnswered);
-        }
-
         // The product's name comes from the STORED record, never from the request (P1, P7).
         var content = await repository.GetCurrentDailyLogContentAsync(log.Id, ct);
         if (content is null || content.FarmId != log.FarmId)
@@ -401,6 +393,63 @@ public sealed class RecordQuestionEventHandler(
         if (spoken.IsFailure)
         {
             return Result.Failure<Guid>(spoken.Error);
+        }
+
+        // Every stored answer about this slot (E4: this farm's only). Read after every gate: a caller who may not answer is never
+        // handed an existing row's id.
+        var productName = ProductPurpose.KeptName(spoken.Value!);
+        var inSlot = ProductPurposeReader.ToAnswers(await repository.GetProductPurposeAnswersForLogsAsync([log.Id], ct))
+            .Where(a => a.FarmId == cmd.FarmId && a.MixIndex == slot && string.Equals(a.InputEventId, inputEventId, StringComparison.Ordinal))
+            .ToList();
+        // Only an answer about the product the slot holds NOW is an answer to this question.
+        var ofThisProduct = inSlot
+            .Where(a => a.ProductName is { } asked && string.Equals(ProductPurpose.KeptName(asked), productName, StringComparison.Ordinal))
+            .OrderByDescending(a => a.Revision)
+            .ToList();
+        bool SaysTheSame(ProductPurposeAnswer a) =>
+            string.Equals(a.Response?.Trim(), response, StringComparison.Ordinal)
+            && string.Equals(a.AnswerMode, cmd.AnswerMode, StringComparison.Ordinal)
+            && string.Equals(a.AnswerCode, code, StringComparison.Ordinal);
+
+        ProductPurposeAnswer? replaced = null;
+        if (cmd.CorrectsAnswerId is not { } corrects)
+        {
+            if (ofThisProduct.FirstOrDefault(SaysTheSame) is { } sent)
+            {
+                return Result.Success(sent.QuestionEventId);
+            }
+
+            if (ofThisProduct.Count > 0)
+            {
+                return Result.Failure<Guid>(ShramSafalErrors.ProductPurposeAlreadyAnswered);
+            }
+        }
+        else
+        {
+            if (ofThisProduct.Count == 0)
+            {
+                return Result.Failure<Guid>(ShramSafalErrors.InvalidCommand);
+            }
+
+            replaced = ofThisProduct[0];
+            if (SaysTheSame(replaced))
+            {
+                return Result.Success(replaced.QuestionEventId);
+            }
+
+            if (replaced.QuestionEventId != corrects)
+            {
+                return Result.Failure<Guid>(ShramSafalErrors.ProductPurposeAlreadyAnswered);
+            }
+        }
+
+        if (inSlot.Count > 0)
+        {
+            storedKey = ProductPurpose.KeyFor(inputEventId, slot, inSlot.Max(a => a.Revision) + 1);
+            if (storedKey.Length > ProductPurpose.MaxStoredKeyLength)
+            {
+                return Result.Failure<Guid>(ShramSafalErrors.InvalidCommand);
+            }
         }
 
         // G25 (D-204) - the record's plot only once "which plot" is answered (judged on the content just read, this farm's).
@@ -425,15 +474,16 @@ public sealed class RecordQuestionEventHandler(
                 QuestionKind: kind,
                 AnswerMode: cmd.AnswerMode,
                 AnswerCode: code,
-                ProductName: ProductPurpose.KeptName(spoken.Value!)));
+                ProductName: productName));
 
         await repository.AddQuestionEventAsync(entity, ct);
         await repository.SaveChangesAsync(ct);
 
         // Flushed, not committed: the recompute reads the answer back with an EF query and rides the same request transaction
-        // (see the gap route below for why that is load-bearing). Only an answer that tells the purpose can move the number.
+        // (see the gap route below for why that is load-bearing). Only an answer that tells the purpose, or one that takes such an
+        // answer back, can move the number.
         var asStored = ProductPurposeReader.ToAnswers([entity]);
-        if (asStored.Count == 1 && ProductPurpose.Counts(asStored[0]))
+        if ((asStored.Count == 1 && ProductPurpose.Counts(asStored[0])) || (replaced is not null && ProductPurpose.Counts(replaced)))
         {
             await dailyRichnessDerivation.RecomputeAsync(cmd.FarmId, log.LogDate, ct);
             await repository.SaveChangesAsync(ct);

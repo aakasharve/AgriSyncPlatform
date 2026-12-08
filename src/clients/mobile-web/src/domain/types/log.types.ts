@@ -24,6 +24,7 @@ import type { TranscriptSnapshot } from './log-timeline.types'; // local use in 
 import type { DailyLogServerState } from './log.server.types'; // lane F1 — the server's copy (version, details source)
 import type { LogVerification } from './log.verification.types'; // local use in DailyLog; re-exported below
 import type { LogUnclearSegment } from '../logs/unclearSegments'; // register S6 (D12) — local use in DailyLog
+import type { AddedFrom } from '../logs/addedFrom'; // founder 8 Dec 2026 — local use in DailyLog
 
 // =============================================================================
 // FIELD-LEVEL PROVENANCE (W1.P2 — per-field confidence signal)
@@ -637,6 +638,8 @@ export interface DailyLog extends DailyLogServerState {
     fullTranscript?: string; // Raw verbatim text for training data
     /** register S6 (D12) — the parts of what he said that were not understood, kept with the record (`domain/logs/unclearSegments`). Never work, money or labour. */
     unclearSegments?: LogUnclearSegment[];
+    /** founder 8 Dec 2026 — this record was added later, from this (`domain/logs/addedFrom`). Absent = he told it by himself. */
+    addedFrom?: AddedFrom;
     transcriptSnapshot?: TranscriptSnapshot; // For timeline display
     manualTotalCost?: number;
     financialSummary?: { // lane F1: absent = the server stated no totals (a clean-device pull) — never five zeros

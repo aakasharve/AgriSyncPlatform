@@ -15,7 +15,7 @@
  * role welcome.
  */
 import React from 'react';
-import { Mic } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE } from '../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import { Tap } from '../../shared/components/ui/placeUi';
 import { FirstRunGlass, FirstRunHeading, FirstRunShell, GreenButton, Rise } from '../../features/onboarding/firstRun/FirstRunShell';
@@ -39,7 +39,7 @@ const FirstRecordCard: React.FC<FirstRecordCardProps> = ({ onStart, onLater, onB
             <div className="flex flex-1 flex-col justify-center py-4">
                 <Rise d={0.1}>
                     <FirstRunGlass className="flex flex-col items-center gap-3 px-5 py-6 text-center" testId="first-record-card-body">
-                        <span aria-hidden="true" className="grid h-16 w-16 place-items-center rounded-full bg-emerald-100 text-emerald-700 ring-1 ring-emerald-500/30">
+                        <span aria-hidden="true" className={`grid h-16 w-16 place-items-center rounded-full text-white ${MIC_ORB_IDLE}`}>
                             <Mic size={30} strokeWidth={2.4} />
                         </span>
                         <FirstRunHeading testId="first-record-title">{words.title}</FirstRunHeading>

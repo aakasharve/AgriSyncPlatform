@@ -21,7 +21,8 @@
  * lost or may be (`CaptureWarning`).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Check, Mic, X } from 'lucide-react';
+import { AlertCircle, Check, X } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE } from '../../../../shared/components/ui/MicIcon';
 import { hapticFeedback } from '../../../../shared/utils/haptics';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { VoiceLevelRing } from './VoiceLevelRing';
@@ -231,9 +232,8 @@ export const RecorderFace: React.FC<RecorderFaceProps> = ({
             <div role="presentation" onClick={disabled ? onRequestContextSelection : onStart} data-testid="mic-ui" data-recording="no" data-disabled={disabled ? 'yes' : 'no'}
                 className={`relative flex w-full cursor-pointer items-center gap-4 overflow-hidden rounded-[28px] border p-3 [@media(max-height:720px)]:p-2 shadow-md ${disabled ? 'border-stone-200 bg-stone-50' : 'border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-emerald-100/60'}`}>
                 <button type="button" data-testid="mic-button" aria-label={instruction}
-                    className={`group relative z-10 grid h-[88px] w-[88px] [@media(max-height:720px)]:h-[68px] [@media(max-height:720px)]:w-[68px] shrink-0 place-items-center rounded-full outline-none active:scale-95 ${disabled ? 'bg-stone-300 grayscale' : 'bg-gradient-to-br from-emerald-500 to-emerald-700 shadow-xl shadow-emerald-500/40 ring-4 ring-emerald-500/20'}`}>
+                    className={`group relative z-10 grid h-[88px] w-[88px] [@media(max-height:720px)]:h-[68px] [@media(max-height:720px)]:w-[68px] shrink-0 place-items-center rounded-full outline-none active:scale-95 ${disabled ? 'bg-stone-300 grayscale' : MIC_ORB_IDLE}`}>
                     {suggest && !disabled && <span className="absolute inset-0 motion-safe:animate-ping rounded-full border-4 border-emerald-500/30" style={{ animationDuration: '2s' }} />}
-                    <span className="pointer-events-none absolute inset-x-3.5 top-2 h-1/2 rounded-full bg-gradient-to-b from-white/40 to-transparent opacity-80" />
                     <Mic strokeWidth={2.25} className="relative h-[52px] w-[52px] text-white drop-shadow-md [@media(max-height:720px)]:h-[40px] [@media(max-height:720px)]:w-[40px]" />
                 </button>
                 <p className={`m-0 min-w-0 flex-1 text-left text-[17px] [@media(max-height:720px)]:text-[16px] font-extrabold leading-snug ${disabled ? 'text-stone-600' : 'text-emerald-900'}`} data-testid="mic-instruction">{instruction}</p>

@@ -3,7 +3,8 @@
 // Capture: the app's one mic opener (`acquireMicStream`), its live level (`useMicLevel`), one MediaRecorder making one audio/webm Blob, and the
 // app's one length limit (`AUTO_STOP_SEC`). It never imports or changes AudioRecorderStreaming.tsx.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Mic, Square } from 'lucide-react';
+import { Keyboard, Square } from 'lucide-react';
+import { Mic, MIC_ORB_IDLE, MIC_ORB_LIVE } from '../../../shared/components/ui/MicIcon';
 import { BigButton, SANS, Tap } from '../../../shared/components/ui/placeUi';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { acquireMicStream } from '../../../infrastructure/voice/acquireMicStream';
@@ -156,7 +157,7 @@ export const DeckMic: React.FC<DeckMicProps> = ({ id, label, sub, chips, selecte
                     className={`flex items-center gap-3.5 rounded-3xl border-2 p-3 ${recording ? 'border-rose-300 bg-gradient-to-br from-rose-50 to-white' : 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white'}`}>
                     <Tap onClick={recording ? stop : () => { void start(); }} disabled={disabled} aria-label={recording ? w.stop : label} data-testid={`${id}-mic-btn`}
                         rippleColor="rgba(255,255,255,0.35)"
-                        className={`grid h-[88px] w-[88px] shrink-0 place-items-center rounded-full text-white disabled:opacity-50 ${recording ? 'bg-gradient-to-br from-rose-500 to-rose-700 !overflow-visible' : 'fis-glow bg-gradient-to-br from-emerald-500 to-emerald-700'}`}>
+                        className={`grid h-[88px] w-[88px] shrink-0 place-items-center rounded-full text-white disabled:opacity-50 ${recording ? `${MIC_ORB_LIVE} !overflow-visible` : `fis-glow ${MIC_ORB_IDLE}`}`}>
                         {recording && <><span className="fis-ring" /><span className="fis-ring r2" /></>}
                         {recording ? <Square size={30} fill="currentColor" aria-hidden="true" /> : <Mic size={38} strokeWidth={2.2} aria-hidden="true" />}
                     </Tap>

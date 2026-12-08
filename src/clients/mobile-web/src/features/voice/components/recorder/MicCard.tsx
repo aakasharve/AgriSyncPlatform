@@ -15,6 +15,7 @@
  * button starts recording; the card body never does (M2). The number and the countdown line are `aria-hidden`; a screen reader hears
  * the countdown ONCE, when it arms (H5). Reduced motion: no sweep, no breathing, no pop — the number alone says it.
  */
+import { Mic, MIC_ORB_IDLE, MIC_ORB_LIVE } from '../../../../shared/components/ui/MicIcon';
 import React, { useEffect, useState } from 'react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
@@ -33,12 +34,8 @@ const CIRC = 2 * Math.PI * R;
 const CARD_CSS = '@keyframes vfBreath{0%,100%{box-shadow:0 0 0 0 rgba(23,163,74,.45),0 10px 24px rgba(15,107,58,.4)}50%{box-shadow:0 0 0 14px rgba(23,163,74,0),0 10px 24px rgba(15,107,58,.4)}}'
     + '@keyframes vfCdPop{0%{transform:scale(1.6);opacity:0}100%{transform:none;opacity:1}}';
 
-/** The design's mic glyph (stroke 2, round caps). */
-const MicGlyph: React.FC<{ className?: string }> = ({ className }) => (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}>
-        <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-);
+/** The design's mic glyph (stroke 2, round caps) — THE one mic; it takes its size from the card's classes. */
+const MicGlyph: React.FC<{ className?: string }> = ({ className }) => <Mic className={className} />;
 
 export interface MicCardProps {
     spec: MicCardSpec;
@@ -77,8 +74,8 @@ export const MicCard: React.FC<MicCardProps> = ({
     const core = disabled
         ? 'bg-stone-300 grayscale'
         : live
-            ? 'bg-[radial-gradient(circle_at_35%_30%,#ff6b6b,#c81e1e)] shadow-[0_10px_24px_rgba(200,30,30,0.35)]'
-            : 'bg-[radial-gradient(circle_at_35%_30%,#3ccf78,#0F6B3A)] shadow-[0_10px_24px_rgba(15,107,58,0.4)] motion-safe:[animation:vfBreath_1.8s_ease-in-out_infinite]';
+            ? MIC_ORB_LIVE
+            : `${MIC_ORB_IDLE} motion-safe:[animation:vfBreath_1.8s_ease-in-out_infinite]`;
     return (
         <div data-testid="mic-ui" data-recording="no" data-disabled={disabled ? 'yes' : 'no'} data-mic-safe className="w-full" style={{ fontFamily: SANS }}>
             <style>{CARD_CSS}</style>

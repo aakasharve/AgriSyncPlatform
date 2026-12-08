@@ -402,6 +402,11 @@ public static class DependencyInjection
 
             // spec: plr-d10 voice live words (founder 28 Nov 2026: none for the pilot) — the switch the settings files now carry
             // explicitly (false). Absent or unreadable = the code default (false).
+            if (bool.TryParse(section["AnswerWordsEnabled"], out var answerWordsEnabled))
+            {
+                options.AnswerWordsEnabled = answerWordsEnabled;
+            }
+
             if (bool.TryParse(section["LiveWordsEnabled"], out var liveWordsEnabled))
             {
                 options.LiveWordsEnabled = liveWordsEnabled;

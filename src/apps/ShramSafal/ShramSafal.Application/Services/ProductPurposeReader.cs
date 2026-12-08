@@ -70,10 +70,10 @@ public static class ProductPurposeReader
     internal static List<ProductPurposeAnswer> ToAnswers(IEnumerable<Domain.Dfes.QuestionEvent> rows) =>
         rows
             .Where(r => r.DailyLogId is not null && r.Skipped != true)
-            .Select(r => ProductPurpose.TryParseKey(r.QuestionKey, out var eventId, out var slot)
+            .Select(r => ProductPurpose.TryParseKey(r.QuestionKey, out var eventId, out var slot, out var revision)
                 ? new ProductPurposeAnswer(
                     r.Id, r.FarmId, r.DailyLogId!.Value, eventId, slot, r.ProductName, r.Response, r.AnswerMode, r.AnswerCode,
-                    r.AskedUserId, r.CreatedAtUtc)
+                    r.AskedUserId, r.CreatedAtUtc, revision)
                 : null)
             .OfType<ProductPurposeAnswer>()
             .ToList();

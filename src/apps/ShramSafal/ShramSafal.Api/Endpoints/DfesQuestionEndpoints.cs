@@ -45,7 +45,8 @@ public static class DfesQuestionEndpoints
                 request.Response, request.StageConfirmed, request.PhotoSubmitted, request.Skipped,
                 request.PromptText, request.PromptOrigin, request.LookLineIds, request.ScheduleCardRef,
                 request.DeviationReasonCode, request.DeviationChallenge, request.PhotoAttachmentId,
-                request.InputEventId, request.MixIndex, request.AnswerMode, request.AnswerCode);
+                request.InputEventId, request.MixIndex, request.AnswerMode, request.AnswerCode,
+                request.CorrectsAnswerId);
 
             var result = await handler.HandleAsync(cmd, ct);
             return result.IsSuccess ? Results.Ok(new { id = result.Value }) : ToErrorResult(result.Error);
@@ -113,7 +114,8 @@ public static class DfesQuestionEndpoints
         string? ScheduleCardRef = null, string? DeviationReasonCode = null, string? DeviationChallenge = null,
         Guid? PhotoAttachmentId = null,
         // Part 03 B4 — the product-purpose question only (questionKey "product.purpose"); an older phone sends none (P11).
-        string? InputEventId = null, int? MixIndex = null, string? AnswerMode = null, string? AnswerCode = null);
+        string? InputEventId = null, int? MixIndex = null, string? AnswerMode = null, string? AnswerCode = null,
+        Guid? CorrectsAnswerId = null);
 
     private static IResult ToErrorResult(Error error) =>
         error.Code.Contains("NotFound") ? Results.NotFound(error.Description)

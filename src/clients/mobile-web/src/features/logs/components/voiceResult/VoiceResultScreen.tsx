@@ -29,7 +29,8 @@
  * question is the design's amber card (the container's panel, `look="sathi"`).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, ChevronDown, MapPin, Mic, Pencil } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, MapPin, Pencil } from 'lucide-react';
+import { Mic } from '../../../../shared/components/ui/MicIcon';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
 import { dayRel, dayShort } from '../dayPick/dayWords';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';

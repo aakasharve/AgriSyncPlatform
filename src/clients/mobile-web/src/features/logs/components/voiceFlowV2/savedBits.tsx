@@ -6,6 +6,7 @@
  * drawn with its own sizes and colours (sathi-ring.src.html): the white section card (`.rb-sec` with its `h4` and blue hint),
  * the square-cornered badge (`.bd` and its variants) and the white tick. Presentational only.
  */
+import { Mic } from '../../../../shared/components/ui/MicIcon';
 import React from 'react';
 
 export const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -49,12 +50,8 @@ export const Tick: React.FC<{ size: number }> = ({ size }) => (
     </svg>
 );
 
-/** The design's mic (`micSvg2`). */
-export const MicGlyph: React.FC<{ size: number }> = ({ size }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-);
+/** The design's mic (`micSvg2`) — THE one mic. */
+export const MicGlyph: React.FC<{ size: number }> = ({ size }) => <Mic size={size} />;
 
 /** The final design's line glyphs (result-v12-final.html: `PEN`, `SAY`, `SPK`, `GO`, `TICK`, `RARR`). */
 const LINE: Record<'pen' | 'say' | 'speaker' | 'go' | 'tick' | 'right', React.ReactNode> = {

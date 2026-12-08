@@ -96,7 +96,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('the flash card — one page, in the design\'s order', () => {
-    it('the product, what he gave with his words, what it is for, what is in it, the check row, the source', () => {
+    it('the product, what is in it first, what he gave with his words, what it is for, the check row, the source', () => {
         mount();
         const card = screen.getByTestId('vr2-product-flash');
         expect(screen.getByTestId(`${CARD}-name`).textContent).toBe('कॉन्फिडॉर');
@@ -109,16 +109,21 @@ describe('the flash card — one page, in the design\'s order', () => {
         expect(pests.textContent).toContain('या किडींवर काम करतं');
         expect(pests.textContent).toContain('फुलकिडे');
         expect(pests.textContent).toContain('पांढरी माशी');
-        expect(screen.getByTestId(`${CARD}-inside-ingredient`).textContent).toBe('घटकइमिडाक्लोप्रिड १७.८%');
-        expect(screen.getByTestId(`${CARD}-inside-form`).textContent).toBe('प्रकारएसएल');
+        // founder, 8 Dec 2026: the composition comes first and big - one tile with the ingredient and its %
+        const comp = screen.getByTestId(`${CARD}-comp`);
+        expect(comp.textContent).toContain('यात काय आहे');
+        expect(within(comp).getAllByTestId(`${CARD}-comp-part`).map(e => e.textContent)).toEqual(['इमिडाक्लोप्रिड१७.८%']);
+        expect(within(comp).getByTestId(`${CARD}-comp-form`).textContent).toBe('एसएल');
         expect(screen.getByTestId(`${CARD}-source`).textContent).toBe('माहिती: श्रमसफल लायब्ररी');
-        const order = [`${CARD}-name`, `${CARD}-gave`, `${CARD}-for-pest`, `${CARD}-inside`, `${CARD}-check`, `${CARD}-source`, 'vr2-flash-end'].map(id => screen.getByTestId(id));
+        const order = [`${CARD}-name`, `${CARD}-comp`, `${CARD}-gave`, `${CARD}-for-pest`, `${CARD}-check`, `${CARD}-source`, 'vr2-flash-end'].map(id => screen.getByTestId(id));
         for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i]), order[i].getAttribute('data-testid') ?? '').toBe(true);
         // founder, 7 Dec 2026: published information shows as it is, and no screen says anyone still has to check it
         // each line says where it came from (P8): a named web source is never passed off as our library
-        expect(screen.getByTestId(`${CARD}-how`).querySelector('[data-src="IRAC"]')?.textContent).toBe('इंटरनेटवरून · आयआरएसी');
+        expect(comp.querySelector('[data-src="IRAC"]')?.textContent).toBe('इंटरनेटवरून · आयआरएसी');
+        // said once: no second "how it works" block repeating the ingredient line (the library's modes are not checked)
+        expect(screen.queryByTestId(`${CARD}-how`)).toBeNull();
         expect(document.body.textContent).not.toMatch(/तपासणी बाकी|तज्ज्ञ/);
-        expect(screen.queryByTestId(`${CARD}-inside-group`)).toBeNull();
+        expect(screen.queryByTestId(`${CARD}-comp-group`)).toBeNull();
         expect(card.textContent).not.toMatch(/IRAC|FRAC/);
         expect(row().getAttribute('data-state')).toBe('open');
         expect(within(row()).getByTestId(`${CARD}-check-title`).textContent).toBe('तपासायची');
@@ -134,6 +139,20 @@ describe('the flash card — one page, in the design\'s order', () => {
         const release = screen.getByTestId(`${CARD}-release`).textContent ?? '';
         expect(release).toBe('फवारणी · पाणी: २ टाक्या · ४०० लि प्रत्येकी');
         expect(release.split('टाक्या')).toHaveLength(2);
+    });
+
+    it('a fertiliser shows नत्र, स्फुरद and पालाश as three tiles with their %, and a line only where one is sourced', () => {
+        const log = logOf({
+            irrigation: [], fullTranscript: 'एकोणीस एकोणीस एक किलो',
+            inputs: [{ id: 'ev-spray', method: 'Spray', mix: [{ id: 'm-conf', productName: 'NPK 19:19:19', dose: 1, unit: 'kg' }] }],
+        });
+        mount({ log });
+        const comp = screen.getByTestId(`${CARD}-comp`);
+        expect(within(comp).getAllByTestId(`${CARD}-comp-part`).map(e => e.textContent)).toEqual(['१९%नत्र (N)', '१९%स्फुरद (P)', '१९%पालाश (K)']);
+        const lines = within(comp).getAllByTestId(`${CARD}-comp-line`).map(e => e.textContent ?? '');
+        expect(lines).toHaveLength(2); // no sourced line for स्फुरद yet (P4: no source, no line)
+        expect(lines[0].startsWith('नत्र')).toBe(true);
+        expect(lines[1].startsWith('पालाश')).toBe(true);
     });
 
     it('someone else\'s talk: "<name> यांनी दिलं"', () => {
@@ -280,6 +299,67 @@ describe('the flash card — snapping back', () => {
         expect(vib).toHaveBeenCalledWith([20, 40, 30]);
     });
 
+    /** A page taller than the screen, so "at the end" means something. */
+    const tall = (el: HTMLElement) => {
+        Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1000 });
+        Object.defineProperty(el, 'clientHeight', { configurable: true, value: 500 });
+    };
+    const swipeUp = (el: HTMLElement, by: number) => {
+        fireEvent.touchStart(el, { touches: [{ clientY: 400 }] });
+        fireEvent.touchMove(el, { touches: [{ clientY: 400 - by }] });
+        fireEvent.touchEnd(el);
+    };
+
+    it('8 Dec: one more swipe up at the end puts it back and says to carry on; not while he is still reading', () => {
+        const { p } = mount();
+        const scroll = screen.getByTestId('vr2-flash-scroll');
+        tall(scroll);
+        expect(screen.getByTestId('vr2-flash-end').textContent).toContain('आणखी एकदा वर सरका — पुढे जाऊया');
+        scroll.scrollTop = 200; // half way
+        act(() => swipeUp(scroll, 120));
+        advance(400);
+        expect(p.onClose).not.toHaveBeenCalled();
+        scroll.scrollTop = 500; // the end
+        act(() => swipeUp(scroll, 30)); // a nudge is not a swipe
+        expect(p.onClose).not.toHaveBeenCalled();
+        act(() => swipeUp(scroll, 120));
+        advance(400);
+        expect(p.onClose).toHaveBeenCalledTimes(1);
+        expect(p.onClose).toHaveBeenCalledWith(true);
+    });
+
+    it('8 Dec: the wheel at the end and a tap on the last line do the same; × only puts it back', () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const first = mount();
+        const scroll = screen.getByTestId('vr2-flash-scroll');
+        tall(scroll);
+        scroll.scrollTop = 500;
+        act(() => { fireEvent.scroll(scroll); });
+        act(() => { fireEvent.wheel(scroll, { deltaY: 200 }); }); // the tail of the scroll that brought him there
+        expect(first.p.onClose).not.toHaveBeenCalled();
+        advance(450);
+        act(() => { fireEvent.wheel(scroll, { deltaY: 200 }); });
+        expect(first.p.onClose).toHaveBeenCalledWith(true);
+        cleanup();
+        const second = mount();
+        fireEvent.click(screen.getByTestId('vr2-flash-end'));
+        expect(second.p.onClose).toHaveBeenCalledWith(true);
+        cleanup();
+        const third = mount();
+        fireEvent.click(screen.getByTestId('vr2-flash-close'));
+        expect(third.p.onClose).toHaveBeenCalledWith(false);
+    });
+
+    it('8 Dec: nothing carries on while the name check is up', () => {
+        const { p } = mount();
+        const scroll = screen.getByTestId('vr2-flash-scroll');
+        fireEvent.click(row());
+        act(() => swipeUp(scroll, 120));
+        fireEvent.click(screen.getByTestId('vr2-flash-end'));
+        advance(400);
+        expect(p.onClose).not.toHaveBeenCalled();
+    });
+
     it('× closes it; the phone\'s back closes the check card first, then the flash card', () => {
         const { p } = mount();
         fireEvent.click(row());
@@ -343,6 +423,7 @@ describe('pulling the page down, and his answer on it (final design)', () => {
         } as never]);
         mount();
         expect(screen.getByTestId(`${CARD}-you-told`).textContent).toBe('तुम्ही सांगितलं: फुलकिडे');
+        expect(screen.getByTestId(`${CARD}-added`).textContent).toBe('+ प्रश्नावरून जोडलं'); // founder 8 Dec: it did not come with the telling
         const lit = screen.getByTestId(`${CARD}-for-pest`).querySelectorAll('[data-hit="yes"]');
         expect([...lit].map(e => e.textContent)).toEqual(['फुलकिडे']);
     });

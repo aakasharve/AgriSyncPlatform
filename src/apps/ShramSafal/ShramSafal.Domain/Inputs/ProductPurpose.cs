@@ -38,7 +38,8 @@ public sealed record ProductPurposeAnswer(
     string? AnswerMode,
     string? AnswerCode,
     Guid? AnsweredByUserId,
-    DateTime AnsweredAtUtc);
+    DateTime AnsweredAtUtc,
+    int Revision = 1);
 
 /// <summary>What the record and his answer say about one product's purpose.</summary>
 /// <param name="Stated">The record's stored content already says what it was for: Sathi does not ask.</param>
@@ -61,10 +62,11 @@ public sealed record ProductPurposeJudgement(ProductPurposeItem Item, bool State
 /// content, never from the parse job (P4). A blank or absent reason is "not said". <c>Seller Advice</c> says who advised it, not
 /// what it was for, so it is "not said" too. Every other value (<c>Other</c> included: he said a purpose that has no code) is
 /// "said". All the products of one event share its reason.</item>
-/// <item><b>One answer per product, the first stands.</b> The answer is an append-only <c>question_events</c> row keyed
-/// <see cref="KeyFor"/>: the existing unique index on (daily_log_id, question_key) makes it one row per product of a record, and
-/// the row is never edited (P3). It is an overlay: the record, its content, quantities and confirmation are never touched (P7),
-/// so a 24-hour change lock on the record does not close it.</item>
+/// <item><b>One answer stands per product; a change is a NEW row.</b> The answer is an append-only <c>question_events</c> row keyed
+/// <see cref="KeyFor"/>; no row is ever edited or removed (P3). When he speaks again (founder 8 Dec 2026) the correction names the
+/// answer it replaces and is appended under the next revision of the key: the highest revision is what is true now, the earlier
+/// rows are the history. Without that name a different answer is refused. It is an overlay: the record, its content, quantities
+/// and confirmation are never touched (P7), so a 24-hour change lock on the record does not close it.</item>
 /// <item><b>A real answer.</b> Words that carry something (a chip's words or his transcript) and not the chip
 /// <see cref="UnknownCode"/> ("he does not know"). Silence and a let-go are never stored at all, so they can never score.</item>
 /// <item><b>The slot must still hold that product.</b> The answer keeps the product's name as it was stored when he answered; if
@@ -76,7 +78,8 @@ public static class ProductPurpose
     /// <summary>The question key the phone sends (the bank identity). The SERVER names the product in the stored key.</summary>
     public const string QuestionKey = "product.purpose";
 
-    /// <summary>The stored key of one product's question: <c>product.purpose:{mixIndex}:{inputEventId}</c>.</summary>
+    /// <summary>The stored key of one product's question: <c>product.purpose:{mixIndex}:{inputEventId}</c>, and for a later
+    /// revision <c>product.purpose:{mixIndex}~{revision}:{inputEventId}</c>.</summary>
     public const string StoredKeyPrefix = QuestionKey + ":";
 
     /// <summary>The <c>question_key</c> column's bound.</summary>
@@ -94,19 +97,34 @@ public static class ProductPurpose
     /// <summary>The <c>reason</c> value that names an adviser, not a purpose.</summary>
     private const string SellerAdvice = "Seller Advice";
 
-    /// <summary>The stored key of the question about one product slot of one input event.</summary>
-    public static string KeyFor(string inputEventId, int mixIndex)
+    /// <summary>The mark between a slot and the revision of its answer. An event id may hold anything, so it stands before it.</summary>
+    private const char RevisionMark = '~';
+
+    /// <summary>The stored key of the question about one product slot of one input event; revision 1 is the first answer.</summary>
+    public static string KeyFor(string inputEventId, int mixIndex, int revision = 1)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputEventId);
         ArgumentOutOfRangeException.ThrowIfNegative(mixIndex);
-        return $"{StoredKeyPrefix}{mixIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{inputEventId.Trim()}";
+        ArgumentOutOfRangeException.ThrowIfLessThan(revision, 1);
+        var slot = mixIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (revision > 1)
+        {
+            slot += RevisionMark + revision.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return $"{StoredKeyPrefix}{slot}:{inputEventId.Trim()}";
     }
 
     /// <summary>Reads a stored key back into its product slot. Anything else (another question, a malformed key) is false.</summary>
-    public static bool TryParseKey(string? questionKey, out string inputEventId, out int mixIndex)
+    public static bool TryParseKey(string? questionKey, out string inputEventId, out int mixIndex) =>
+        TryParseKey(questionKey, out inputEventId, out mixIndex, out _);
+
+    /// <summary>The same, with the revision of the answer (1 when the key names none).</summary>
+    public static bool TryParseKey(string? questionKey, out string inputEventId, out int mixIndex, out int revision)
     {
         inputEventId = string.Empty;
         mixIndex = -1;
+        revision = 1;
         if (questionKey is null || !questionKey.StartsWith(StoredKeyPrefix, StringComparison.Ordinal))
         {
             return false;
@@ -114,8 +132,26 @@ public static class ProductPurpose
 
         var rest = questionKey.AsSpan(StoredKeyPrefix.Length);
         var colon = rest.IndexOf(':');
-        if (colon <= 0
-            || !int.TryParse(rest[..colon], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var slot)
+        if (colon <= 0)
+        {
+            return false;
+        }
+
+        var head = rest[..colon];
+        var mark = head.IndexOf(RevisionMark);
+        var later = 1;
+        if (mark >= 0)
+        {
+            if (!int.TryParse(head[(mark + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out later)
+                || later < 2)
+            {
+                return false;
+            }
+
+            head = head[..mark];
+        }
+
+        if (!int.TryParse(head, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var slot)
             || slot < 0)
         {
             return false;
@@ -129,6 +165,7 @@ public static class ProductPurpose
 
         inputEventId = id;
         mixIndex = slot;
+        revision = later;
         return true;
     }
 
@@ -172,7 +209,7 @@ public static class ProductPurpose
 
     /// <summary>
     /// Judges one product. <paramref name="answers"/> are answers of the product's record (any number, any slot); the oldest answer
-    /// about this slot that still names this product is the one that stands.
+    /// about this slot that still names this product, in its highest revision, is the one that stands.
     /// </summary>
     public static ProductPurposeJudgement Judge(ProductPurposeItem item, IEnumerable<ProductPurposeAnswer> answers)
     {
@@ -185,7 +222,7 @@ public static class ProductPurpose
                 && a.MixIndex == item.Item.MixIndex
                 && a.ProductName is { } asked
                 && string.Equals(KeptName(asked), KeptName(item.Item.SpokenName), StringComparison.Ordinal))
-            .OrderBy(a => a.AnsweredAtUtc).ThenBy(a => a.QuestionEventId)
+            .OrderByDescending(a => a.Revision).ThenBy(a => a.AnsweredAtUtc).ThenBy(a => a.QuestionEventId)
             .FirstOrDefault();
 
         return new ProductPurposeJudgement(item, stated, answer, stated || (answer is not null && Counts(answer)));

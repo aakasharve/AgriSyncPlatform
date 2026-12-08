@@ -18,7 +18,8 @@
  * Words not in the preview are PROPOSED (Marathi).
  */
 import React, { useState } from 'react';
-import { Mic, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { ChoiceChips } from '../../../shared/components/ui/placeUi';
 import type { PlannedTask } from '../../../types';
 import type { NewTodo, TodoWhen } from './todoModel';

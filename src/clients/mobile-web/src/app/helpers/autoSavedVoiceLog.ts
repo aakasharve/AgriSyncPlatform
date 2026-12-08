@@ -9,6 +9,7 @@
  */
 import { LogVerificationStatus, type AgriLogResponse, type DailyLog } from '../../types';
 import { asTypedNotes } from '../../core/domain/helpers/typedNotes';
+import type { AddedFrom } from '../../domain/logs/addedFrom';
 import { onDay } from './onDay';
 
 /**
@@ -83,9 +84,12 @@ export function isOwnAutoSavedVoiceLog(log: DailyLog, youIds: ReadonlySet<string
  */
 export function asAutoSaved(
     created: DailyLog[],
-    options: { autoSavedFromVoice?: boolean; typedEntry?: boolean; voiceClipId?: string; dateKey?: string },
+    options: { autoSavedFromVoice?: boolean; typedEntry?: boolean; voiceClipId?: string; dateKey?: string; addedFrom?: AddedFrom },
 ): DailyLog[] {
-    const marked = withVoiceClipOnPrimary(options.autoSavedFromVoice ? created.map(l => markAutoSavedFromVoice(l, { typed: options.typedEntry === true })) : created, options.voiceClipId);
+    const source = options.addedFrom;
+    const stamped = options.autoSavedFromVoice ? created.map(l => markAutoSavedFromVoice(l, { typed: options.typedEntry === true })) : created;
+    // founder 8 Dec 2026 — added later (a question, a missing part, "tell more"): every record of it says so.
+    const marked = withVoiceClipOnPrimary(source ? stamped.map(l => ({ ...l, addedFrom: source })) : stamped, options.voiceClipId);
     const day = options.dateKey;
     return day ? marked.map(l => onDay(l, day)) : marked;
 }

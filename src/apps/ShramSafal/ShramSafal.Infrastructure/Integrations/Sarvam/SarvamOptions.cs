@@ -82,6 +82,11 @@ public sealed class SarvamOptions
     /// <c>Sarvam:LiveWordsEnabled</c>, so <c>Sarvam__LiveWordsEnabled=true</c> turns it on without a code change.</summary>
     public bool LiveWordsEnabled { get; set; }
 
+    /// <summary>One short spoken answer to Sathi's question (founder, 8 Dec 2026: mic and tap, in the browser and the app).
+    /// ON by default and independent of <see cref="LiveWordsEnabled"/>; read from <c>Sarvam:AnswerWordsEnabled</c>. Each answer is
+    /// one extra short call, inside the same ration as the live pieces.</summary>
+    public bool AnswerWordsEnabled { get; set; } = true;
+
     /// <summary>Live pieces being transcribed at the same moment, all farmers together.</summary>
     public int LiveWordsMaxConcurrent { get; set; } = 3;
 

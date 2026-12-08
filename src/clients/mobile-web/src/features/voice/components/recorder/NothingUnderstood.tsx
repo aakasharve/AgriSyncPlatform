@@ -9,7 +9,7 @@
  * 0 of a day with no work, which is what the server's answer holds.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic } from 'lucide-react';
+import { Mic } from '../../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import { CategoryIcon } from '../../../logs/components/shramsathi/understandingRing/CategoryIcon';

@@ -14,6 +14,7 @@
  *
  * A WeakMap keyed by object identity: nothing is added to the draft's shape, and a dropped draft takes its entry along.
  */
+import type { AddedFrom } from '../../domain/logs/addedFrom';
 import type { VoiceRecordingRef } from './useVoiceRecorder.types';
 
 /**
@@ -39,6 +40,8 @@ interface DraftFacts {
     suggested?: string;
     /** D13 — where this held parse is kept on the phone, so saving it here also puts that copy down (never two logs). */
     held?: HeldVoiceNote;
+    /** founder 8 Dec 2026 — added later, from what: kept with the parse until it is saved. */
+    addedFrom?: AddedFrom;
 }
 
 const factsByDraft = new WeakMap<object, DraftFacts>();
@@ -104,4 +107,15 @@ export function bindDraftHeld<T extends object>(draft: T, held: HeldVoiceNote): 
 /** D13 — where this held parse is kept on the phone, or undefined. */
 export function draftHeld(draft: object | null | undefined): HeldVoiceNote | undefined {
     return draft ? factsByDraft.get(draft)?.held : undefined;
+}
+
+/** founder 8 Dec 2026 — this parse adds later, from this. Same draft back. */
+export function bindDraftAddedFrom<T extends object>(draft: T, from: AddedFrom | undefined): T {
+    if (from) update(draft, { addedFrom: from });
+    return draft;
+}
+
+/** What this draft is added from, or undefined (his own telling). */
+export function draftAddedFrom(draft: object | null | undefined): AddedFrom | undefined {
+    return draft ? factsByDraft.get(draft)?.addedFrom : undefined;
 }

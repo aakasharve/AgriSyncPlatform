@@ -13,6 +13,7 @@
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03, B1) — optional, for the final design: HIS words under each product
  * (`said`), and the release drawn as a row of "यातून काय समजलं" with its tank count (`look="row"`, `words`). Without them: as before.
  */
+import { ADDED_FROM_QUESTION, AddedMark, addedLabel } from '../productPurpose/AddedMark';
 import React from 'react';
 import { Camera, CircleDot, CircleHelp, Clock, ShieldCheck, UserCheck, X } from 'lucide-react';
 import { nearProducts } from '../../../../domain/inputs/nearNames';
@@ -108,7 +109,13 @@ export const SavedProductRow: React.FC<SavedProductRowProps> = ({ item, logId, k
                 </span>
                 <LibraryName item={item} language={language} />
                 {ingredient &&<span className="mt-px block text-[14px] font-bold text-[#44403C]" data-testid="vr-prow-ingredient">{ingredient}</span>}
-                {purposeText && <span className="mt-px block text-[13.5px] font-extrabold text-[#14532D]" data-testid="vr-prow-purpose">{PRODUCT_PURPOSE_MR.rowLabel}: {purposeText}</span>}
+                {/* founder 8 Dec — added by Sathi's question: boxed apart from what he told, with where it came from, how and when. */}
+                {purpose && purposeText && (
+                    <span className="mt-1.5 flex flex-col items-start gap-[3px] rounded-xl border-2 border-dashed border-[#7C3AED] bg-[#F5F3FF] px-[9px] py-[7px]" data-testid="vr-prow-added">
+                        <AddedMark label={addedLabel(`${ADDED_FROM_QUESTION} जोडलं`, purpose.answerMode, purpose.answeredAtUtc)} testId="vr-prow-added-mark" />
+                        <b className="text-[16px] font-extrabold leading-[1.3] text-[#1C1917] [overflow-wrap:anywhere]" data-testid="vr-prow-purpose">{PRODUCT_PURPOSE_MR.rowLabel}: {purposeText}</b>
+                    </span>
+                )}
                 {status && Icon && (
                     <span className={`mt-px flex items-center gap-1 text-[12.5px] font-extrabold ${status.tone}`} data-testid="vr-prow-status"
                         data-status={rawStatus.kind} data-verdict={'verdict' in rawStatus ? rawStatus.verdict : undefined}>

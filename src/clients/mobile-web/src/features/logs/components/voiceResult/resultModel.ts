@@ -23,6 +23,7 @@
  *   - The screen is the plot's WHOLE DAY: the recording just made, and the day's earlier ones newest first.
  *     One recording that named several plots became several logs; it is still ONE recording here.
  */
+import { addedFromOf, type AddedFrom } from '../../../../domain/logs/addedFrom';
 import { LogVerificationStatus, type ActivityExpenseEvent, type DailyLog, type IrrigationEvent, type ObservationNote, type PlannedTask } from '../../../../types';
 import { t } from '../../../../i18n/translations';
 import { formatFarmerLogTime } from '../../../../core/navigation/helpers';
@@ -514,6 +515,8 @@ export interface RecordingView {
      * person — the card shows the rule line (W1) in their place, never an empty transcript.
      */
     wordsWithheld: boolean;
+    /** founder 8 Dec 2026 — it was added later, from this. Absent = he told it by himself. */
+    addedFrom?: AddedFrom;
 }
 
 /** The clock label of a recording: the app's fixed Marathi time words; in Devanagari digits only where the screen asked (IT-D2). */
@@ -542,6 +545,7 @@ export const recordingOf = (all: readonly DailyLog[], deps: WhoDeps): RecordingV
         typed: all.every(isTyped),
         legacyPartial: all.some(l => l.legacyPartial === true),
         wordsWithheld: all.some(l => l.wordsWithheldForMoney === true),
+        addedFrom: addedFromOf(all.find(l => l.addedFrom)?.addedFrom),
         byForm: all.every(l => l.meta?.provenance?.source === 'manual'),
         transcript: clean(log.fullTranscript),
         entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits, deps.confirms)),

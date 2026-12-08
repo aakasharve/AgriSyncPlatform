@@ -5,7 +5,7 @@
 // translations through the voice-diary i18n bundle.
 
 import React from 'react';
-import { Mic } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import ClipPlayerCard, { type UnifiedClip } from './ClipPlayerCard';
 import { formatDayKey } from '../calendarMonths';
 import {
