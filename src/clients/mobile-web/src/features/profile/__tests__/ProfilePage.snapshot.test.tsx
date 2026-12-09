@@ -123,7 +123,7 @@ vi.mock('../../../features/appUpdate/AppVersionRow', () => ({
 }));
 
 // Imports come AFTER vi.mock so hoisted mocks register first.
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 // pilot lane IDENT: the person's own card comes from the server; here a complete one (identity step done, as the name + village did
 // before), and no network.
 vi.mock('../../identity/identityApi', async () => (await import('../../identity/__tests__/identityApiStub')).identityApiStub());
@@ -155,8 +155,8 @@ const baselineCrops: CropProfile[] = [];
 const noop = () => undefined;
 
 describe('ProfilePage (Sub-plan 04 Task 1 baseline smoke)', () => {
-    it('mounts and renders the default structure tab without crashing', () => {
-        const { container } = render(
+    it('mounts and renders the default structure tab without crashing', async () => {
+        const { container, unmount } = render(
             <TestProviders>
                 <ProfilePage
                     profile={baselineProfile}
@@ -170,5 +170,9 @@ describe('ProfilePage (Sub-plan 04 Task 1 baseline smoke)', () => {
             </TestProviders>
         );
         expect(container.innerHTML).toMatchSnapshot();
+        // What the page started on mounting finishes while the DOM is still here, then it is unmounted: React work left behind runs
+        // after this file's DOM is torn down and fails the whole run as an unhandled error.
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+        unmount();
     });
 });
