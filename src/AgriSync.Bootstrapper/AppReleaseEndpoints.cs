@@ -172,7 +172,8 @@ public static class AppReleaseAnswer
         }
 
         var value = raw.Trim();
-        if (Uri.TryCreate(value, UriKind.Absolute, out _))
+        // On Linux, where the server runs, a rooted path such as "/store" parses as an absolute file: address.
+        if (Uri.TryCreate(value, UriKind.Absolute, out var url) && !url.IsFile)
         {
             return value;
         }
