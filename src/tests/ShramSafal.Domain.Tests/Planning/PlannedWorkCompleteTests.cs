@@ -64,7 +64,7 @@ public sealed class PlannedWorkCompleteTests
             contents.Add(ShramSafal.Domain.Tests.Logs.OpenPlaceKit.Content(
                 log, ShramSafal.Domain.Tests.Logs.OpenPlaceKit.OpenWork([.. log.PlotIds])));
 
-        public Task<IReadOnlyList<DailyLogContent>> GetCurrentDailyLogContentsAsync(
+        public override Task<IReadOnlyList<DailyLogContent>> GetCurrentDailyLogContentsAsync(
             IReadOnlyCollection<Guid> dailyLogIds, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<DailyLogContent>>(contents.Where(c => dailyLogIds.Contains(c.DailyLogId)).ToList());
 

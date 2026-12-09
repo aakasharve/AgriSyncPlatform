@@ -108,7 +108,7 @@ public sealed class ExperimentAttachmentTests
             var result = await new ListAttachmentsForEntityHandler(repo, new FixedClock(Now), withStore)
                 .HandleAsync(new ListAttachmentsForEntityQuery(observation, "experimentobservation", reader));
             result.IsSuccess.Should().BeTrue();
-            return result.Value.Count;
+            return result.Value!.Count;
         }
 
         (await CountAsync(Mukadam, ObsA, store)).Should().Be(1, "his plot");

@@ -75,13 +75,17 @@ public sealed class ExperimentLogFeedRealPostgresTests : IAsyncLifetime
 
         await using (var db = _db.SuperContext())
         {
-            var experiment = Experiment.Create(
+            var created = Experiment.Create(
                 ExperimentId, new FarmId(Farm1), Plot, Cycle, "निम तेल फवारल्याने डाग कमी होतील का", IdeaMode.Voice, StartKind.Now, new UserId(Owner1),
-                ConfirmedAt.AddMinutes(-5)).Value;
-            var protocol = ExperimentProtocol.Create("""
+                ConfirmedAt.AddMinutes(-5));
+            Assert.True(created.IsSuccess);
+            var experiment = created.Value;
+            var drafted = ExperimentProtocol.Create("""
                 {"title":"निम तेल आणि डाग","criteria":[{"id":"C1","text":"पानांवरचे डाग"}],
                  "plan":[{"id":"p1","day":7,"what":"डाग मोजा","how":"दहा पाने","unit":"पाने","evidence":["meas"],"criteria":["C1"],"fromLogs":true}]}
-                """).Value;
+                """);
+            Assert.True(drafted.IsSuccess);
+            var protocol = drafted.Value;
             experiment.Confirm(Guid.NewGuid(), protocol, StartDate, false, Stamp, new UserId(Owner1), ConfirmedAt).IsSuccess.Should().BeTrue();
             db.Experiments.Add(experiment);
             await db.SaveChangesAsync();

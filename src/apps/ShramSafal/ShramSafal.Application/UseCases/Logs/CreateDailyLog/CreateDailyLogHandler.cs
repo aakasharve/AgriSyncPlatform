@@ -1177,7 +1177,7 @@ public sealed class CreateDailyLogHandler(
             await repository.AddAuditEventAsync(
                 Content.TypedLedgerMark.Failed(
                     log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
-                    log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash, failure),
+                    log.Provenance.AppVersion ?? "unknown", command.AuditDeviceId, command.AuditIpHash, failure),
                 ct);
             await repository.SaveChangesAsync(ct);
         }
@@ -1440,7 +1440,7 @@ public sealed class CreateDailyLogHandler(
             await repository.AddAuditEventAsync(
                 Content.TypedLedgerMark.Derived(
                     log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
-                    log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash),
+                    log.Provenance.AppVersion ?? "unknown", command.AuditDeviceId, command.AuditIpHash),
                 ct);
         }
         // AI Intelligence Plan WP-2c (Track B) — confirm-time server-side
@@ -1525,7 +1525,7 @@ public sealed class CreateDailyLogHandler(
                 await repository.AddAuditEventAsync(
                     Content.TypedLedgerMark.Derived(
                         log, command.OperatorUserId, command.ActorRole, command.ClientRequestId,
-                        log.Provenance.AppVersion, command.AuditDeviceId, command.AuditIpHash),
+                        log.Provenance.AppVersion ?? "unknown", command.AuditDeviceId, command.AuditIpHash),
                     ct);
             }
         }

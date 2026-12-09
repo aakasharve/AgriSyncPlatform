@@ -36,7 +36,7 @@ public sealed class InputUseLedgerFarmDayTests
         var last = DateOnly.Parse(expectedLastDay);
         store.To.Should().Be(last, "the uses he recorded today are dated on the farm's India day");
         store.From.Should().Be(last.AddYears(-1));
-        result.Value.To.Should().Be(last);
+        result.Value!.To.Should().Be(last);
     }
 
     [Fact]
