@@ -292,10 +292,10 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
     }
 
     // ASCII marks inside the words, so a search of the raw body finds them however the server escapes Devanagari.
-    private const string Mark = "-WORDS-5c1e";
-    private const string IdeaWords = "IDEA" + Mark + " माझी कल्पना";
-    private const string WhyWords = "WHY" + Mark + " पावसामुळे दिवस बदलला";
-    private const string SaidWords = "SAID" + Mark + " रंग पण बघायचा आहे";
+    private const string WordsMark = "-WORDS-5c1e";
+    private const string IdeaWords = "IDEA" + WordsMark + " माझी कल्पना";
+    private const string WhyWords = "WHY" + WordsMark + " पावसामुळे दिवस बदलला";
+    private const string SaidWords = "SAID" + WordsMark + " रंग पण बघायचा आहे";
 
     /// <summary>His own experiment with a plan change (version 2) and one more objective (version 3), each with his words.</summary>
     private async Task<Guid> ChangedTwiceAsync(Guid by)
@@ -356,7 +356,7 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         experiment.GetProperty("ideaText").GetString().Should().BeEmpty();
         versions.Select(v => TextOf(v, "changeNote")).Should().OnlyContain(text => text == null);
         versions.Select(v => TextOf(v, "saidText")).Should().OnlyContain(text => text == null);
-        root.GetRawText().Should().NotContain(Mark, "nowhere else in his pull either");
+        root.GetRawText().Should().NotContain(WordsMark, "nowhere else in his pull either");
     }
 
     [Fact]
@@ -403,7 +403,7 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
 
         var before = await PullAsync(Worker);
         ExperimentIdsIn(before).Should().NotContain(idea, "nothing of a plan exists yet");
-        before.GetRawText().Should().NotContain(Mark);
+        before.GetRawText().Should().NotContain(WordsMark);
         await ShouldHaveTheIdeaAsync(Owner, idea);
         await ShouldHaveTheIdeaAsync(Mukadam, idea);
 
@@ -417,7 +417,7 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         seen.GetProperty("status").GetString().Should().Be("running");
         seen.GetProperty("versions")[0].GetProperty("protocol").GetProperty("title").GetString().Should().NotBeNullOrWhiteSpace();
         seen.GetProperty("ideaText").GetString().Should().BeEmpty();
-        after.GetRawText().Should().NotContain(Mark);
+        after.GetRawText().Should().NotContain(WordsMark);
         await ShouldHaveTheIdeaAsync(Owner, idea);
 
         // An own-records-only creator has his own idea from the start, and so has the owner; another such seat has not.
@@ -428,7 +428,7 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         ExperimentIdsIn(await PullAsync(Worker2)).Should().NotContain(his);
     }
 
-    private const string EndWords = "END" + Mark + " फरक दिसला नाही";
+    private const string EndWords = "END" + WordsMark + " फरक दिसला नाही";
 
     private async Task CloseAsync(Guid by, Guid experimentId)
     {
@@ -475,7 +475,7 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         experiment.GetProperty("idea_text").GetString().Should().Be(IdeaWords, "his own words stay");
         experiment.GetProperty("conclusion").ValueKind.Should().Be(JsonValueKind.Null);
         export.GetProperty("versions").GetArrayLength().Should().Be(3, "the versions and their plan stay");
-        export.GetRawText().Should().NotContain("WHY" + Mark).And.NotContain("SAID" + Mark).And.NotContain("END" + Mark);
+        export.GetRawText().Should().NotContain("WHY" + WordsMark).And.NotContain("SAID" + WordsMark).And.NotContain("END" + WordsMark);
     }
 
     [Fact]

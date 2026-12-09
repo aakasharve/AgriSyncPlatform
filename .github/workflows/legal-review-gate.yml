@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Registry check tests (gate fires and passes)
         working-directory: ops/release
         run: node --test copy_review_check.test.mjs
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Registry check tests (gate fires and passes)
         working-directory: ops/release
         run: node --test copy_review_check.test.mjs

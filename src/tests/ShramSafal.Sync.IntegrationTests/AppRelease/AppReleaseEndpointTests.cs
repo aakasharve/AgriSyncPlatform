@@ -123,6 +123,17 @@ public sealed class AppReleaseEndpointTests
         answer.Should().Be(new AppReleaseResponse("1.0.18", null, null, "https://shramsafal.in/apk"));
     }
 
+    [Fact]
+    public void A_file_address_is_refused_and_a_store_deep_link_is_kept()
+    {
+        // "/store" above is read as this on Linux; naming it outright proves the refusal on every machine.
+        var answer = AppReleaseAnswer.From(
+            new AppReleaseOptions { PlayStoreUrl = "market://details?id=com.agrisync.shramsafal", ApkUrl = "file:///store" },
+            NullLogger.Instance);
+
+        answer.Should().Be(new AppReleaseResponse(null, null, "market://details?id=com.agrisync.shramsafal", null));
+    }
+
     [Theory]
     [InlineData("1.0.10", "1.0.9", 1)]
     [InlineData("1.0.9", "1.0.10", -1)]

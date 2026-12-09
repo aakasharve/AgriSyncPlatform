@@ -264,12 +264,17 @@ public sealed class ExperimentMigrationRealPostgresTests(ITestOutputHelper outpu
         await AssertAppRoleIsNotVacuousAsync();
         var created = Experiment.Create(Guid.NewGuid(), new FarmId(FarmA), PlotA, CycleA, "पानांवर ताक फवारून पाहतो", IdeaMode.Voice, StartKind.Now,
             new UserId(OwnerA), Now);
-        created.IsSuccess.Should().BeTrue();
+        Assert.True(created.IsSuccess);
         var experiment = created.Value;
-        var protocol = ExperimentProtocol.Create(ProtocolJson).Value;
-        var version = experiment.Confirm(Guid.NewGuid(), protocol, new DateOnly(2026, 11, 30), true, null, new UserId(OwnerA), Now).Value;
-        var observation = ExperimentObservation.Record(Guid.NewGuid(), experiment, "p1", 0, "पाने हिरवी आहेत", SaidMode.Voice, Outcome.Base, null,
-            new UserId(OwnerA), Now, Now, ExperimentObservationSource.Farmer, null, reviewedAtRecord: true).Value;
+        var drafted = ExperimentProtocol.Create(ProtocolJson);
+        Assert.True(drafted.IsSuccess);
+        var confirmed = experiment.Confirm(Guid.NewGuid(), drafted.Value, new DateOnly(2026, 11, 30), true, null, new UserId(OwnerA), Now);
+        Assert.True(confirmed.IsSuccess);
+        var version = confirmed.Value;
+        var recorded = ExperimentObservation.Record(Guid.NewGuid(), experiment, "p1", 0, "पाने हिरवी आहेत", SaidMode.Voice, Outcome.Base, null,
+            new UserId(OwnerA), Now, Now, ExperimentObservationSource.Farmer, null, reviewedAtRecord: true);
+        Assert.True(recorded.IsSuccess);
+        var observation = recorded.Value;
 
         await using (var db = await OpenAppContextAsync(FarmA))
         {

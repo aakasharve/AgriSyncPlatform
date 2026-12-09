@@ -76,7 +76,9 @@ public sealed class SeeCompareAuthorityRealPostgresTests(ITestOutputHelper outpu
         await using var ssf = new ShramSafalDbContext(new DbContextOptionsBuilder<ShramSafalDbContext>().UseNpgsql(AppConn).Options);
         await using var accounts = new AccountsDbContext(new DbContextOptionsBuilder<AccountsDbContext>().UseNpgsql(SuperuserConn).Options);
         var farms = await new FarmMembershipSnapshotReader(ssf, accounts, new UtcClock()).GetForUserAsync(new UserId(who));
-        return farms.Single(f => f.FarmId == new FarmId(farm)).Authorities.Select(a => a.Name).ToList();
+        var authorities = farms.Single(f => f.FarmId == new FarmId(farm)).Authorities
+            ?? throw new InvalidOperationException("the reader returned no authority list");
+        return authorities.Select(a => a.Name).ToList();
     }
 
     private async Task SeedMukadamOnFarmBAsync()

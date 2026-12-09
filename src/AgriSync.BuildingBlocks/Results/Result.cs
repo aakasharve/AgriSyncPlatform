@@ -56,4 +56,12 @@ public sealed class Result<TValue> : Result
     /// </summary>
     [MemberNotNullWhen(returnValue: true, nameof(Value))]
     public new bool IsSuccess => base.IsSuccess;
+
+    /// <summary>
+    /// The same hint for the other guard shape, <c>if (result.IsFailure) return …;</c>:
+    /// past that line <see cref="Value"/> is non-null.
+    /// Production-shape: identical behaviour to <see cref="Result.IsFailure"/>.
+    /// </summary>
+    [MemberNotNullWhen(returnValue: false, nameof(Value))]
+    public new bool IsFailure => base.IsFailure;
 }

@@ -20,6 +20,9 @@ vi.mock('../../features/finance/components/MoneyLensDrawer', () => ({ MoneyLensD
 vi.mock('../../infrastructure/sync/BackgroundSyncWorker', () => ({ backgroundSyncWorker: { triggerNow: vi.fn() } }));
 vi.mock('../../infrastructure/sync/AttachmentUploadWorker', () => ({ attachmentUploadWorker: { triggerNow: vi.fn() } }));
 vi.mock('../../features/finance/financeCommandService', () => ({ financeCommandService: { createMoneyEventFromSource: vi.fn() } }));
+// The "left on this phone" card reads IndexedDB when the page mounts. It is not under test here, and a read still in flight when this
+// file ends sets state after the DOM is gone (an unhandled error that fails the whole run). So here it never answers.
+vi.mock('../../features/procurement/unsentMoney', () => ({ listUnsentMoney: () => new Promise(() => {}), sendUnsentGroup: vi.fn() }));
 
 import ProcurementPage from '../ProcurementPage';
 

@@ -332,7 +332,7 @@ public sealed class TalkEditWindowTests
 
         first.IsSuccess.Should().BeTrue();
         resent.IsSuccess.Should().BeTrue("a replay answers from the stored result, never from the window");
-        resent.Value.AlreadyApplied.Should().BeTrue();
+        resent.Value!.AlreadyApplied.Should().BeTrue();
     }
 
     [Fact]
