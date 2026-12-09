@@ -73,6 +73,8 @@ describe('the move of what this phone held before (P10)', () => {
         expect(card).not.toHaveTextContent('डेमो विहीर');
         expect(await queue()).toHaveLength(0);
         await act(async () => { fireEvent.click(screen.getByTestId('move-send')); });
+        // move-sent is the last thing the send does, so nothing of it is still running when the test goes on or ends
+        await screen.findByTestId('move-sent');
         await waitFor(async () => expect(await queue()).toHaveLength(3));
         const rows = await queue();
         expect(rows.map(r => r.mutationType)).toEqual([SyncMutationName.FarmsetupWaterSourceSave, SyncMutationName.FarmsetupPowerTimesSet, SyncMutationName.FarmsetupMachineSave]);
@@ -116,12 +118,15 @@ describe('the move of what this phone held before (P10)', () => {
         fireEvent.click(screen.getByTestId('move-old-open'));
         const send = await screen.findByTestId('move-send');
         await act(async () => { fireEvent.click(send); });
+        await screen.findByTestId('move-sent');
         await waitFor(async () => expect(await queue()).toHaveLength(3));
         unmount();
         await getDatabase().appMeta.clear();
         render(<MoveCard profile={profile()} userId={ME} editableFarms={[farms.b]} />);
         const again = await screen.findByTestId('move-send');
         await act(async () => { fireEvent.click(again); });
+        // the queue already holds one such row from the first send: wait for the second send to finish before counting
+        await screen.findByTestId('move-sent');
         await waitFor(async () => expect((await queue()).filter(r => r.mutationType === SyncMutationName.FarmsetupWaterSourceSave)).toHaveLength(1));
         // the second send replaced the waiting first one (same ids), it did not make a double
         expect((await queue()).filter(r => r.status === 'PENDING').map(r => (r.payload as { waterSourceId?: string }).waterSourceId).filter(Boolean)).toEqual([W]);

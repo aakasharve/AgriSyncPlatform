@@ -19,6 +19,7 @@ export default defineConfig({
     testTimeout: 15_000,
     hookTimeout: 15_000,
     environment: 'node',
+    setupFiles: ['./vitest.setup.ts'],
     include: [
       'src/**/__tests__/**/*.test.ts',
       'src/**/__tests__/**/*.test.tsx',
