@@ -11,8 +11,11 @@
  */
 export const PILOT_CODE_ERRORS = ['PILOT_CODE_REQUIRED', 'PILOT_CODE_INVALID', 'PILOT_CODE_USED'] as const;
 
-/** True for a refusal of the pilot-code gate. All three read the same to the farmer: one line (`authCopy().pilotCode.bad`). */
-export const isPilotCodeRefusal = (value: unknown): value is { error: string } =>
+/**
+ * True for a refusal of the pilot-code gate. All three read the same to the farmer: one line (`authCopy().pilotCode.bad`).
+ * A plain boolean, not a type guard: a guard would narrow the caller's own error type to `never` on the false branch.
+ */
+export const isPilotCodeRefusal = (value: unknown): boolean =>
     typeof value === 'object'
     && value !== null
     && typeof (value as { error?: unknown }).error === 'string'
