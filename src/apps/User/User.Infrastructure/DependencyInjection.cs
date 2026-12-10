@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using User.Application.Ports;
 using User.Application.Ports.External;
+using User.Application.UseCases.Auth.PilotCodes;
 using User.Infrastructure.Otp;
 using User.Infrastructure.Persistence;
 using User.Infrastructure.Persistence.Repositories;
@@ -82,6 +83,14 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IOtpChallengeRepository, OtpChallengeRepository>();
+        // spec: plr-d10 pilot lane A1 - the pilot-code gate's store and its guess memory. The options are bound here (not only in
+        // AddUserApi) and checked at once, so EVERY host that wires the User context refuses to start with the gate ON and no key:
+        // fail closed (architect C2). The check reads the configuration, not a value from a request.
+        services.Configure<PilotCodeOptions>(configuration.GetSection(PilotCodeOptions.SectionName));
+        PilotCodeStartupGuard.EnsureSafe(
+            configuration.GetSection(PilotCodeOptions.SectionName).Get<PilotCodeOptions>() ?? new PilotCodeOptions());
+        services.AddScoped<IPilotCodeRepository, PilotCodeRepository>();
+        services.AddSingleton<IPilotCodeGuessLog, InMemoryPilotCodeGuessLog>();
         // spec: plr-d10 pilot lane IDENT (S2) - the server's copy of the government village list.
         services.AddScoped<IPlaceListReader, Places.LgdPlaceListReader>();
         // spec: plr-d10 pilot lane IDENT (S1) - a person's own identity card.

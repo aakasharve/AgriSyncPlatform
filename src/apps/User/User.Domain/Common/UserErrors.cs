@@ -57,4 +57,25 @@ public static class UserErrors
     /// </summary>
     public static readonly Error DeviceCheckNotAsked =
         Error.Conflict("auth.device_check_not_asked", "This phone is not being asked whether the account is yours.");
+
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot APK day, lane A1) - the pilot-code gate. The `code` strings are the
+    // wire contract the phone maps to its one line ("हा कोड चालत नाही. कोड देणाऱ्याशी बोला."): do not rename. All three are
+    // Forbidden (HTTP 403), like closed password sign-up: the door is closed to a stranger.
+
+    /// <summary>A stranger's phone (one the server has never seen) gave no pilot code.</summary>
+    public static readonly Error PilotCodeRequired =
+        Error.Forbidden("PILOT_CODE_REQUIRED", "A pilot code is needed to sign up with a new phone number.");
+
+    /// <summary>The code is not one we issued, or it was withdrawn. The two are deliberately not told apart.</summary>
+    public static readonly Error PilotCodeInvalid =
+        Error.Forbidden("PILOT_CODE_INVALID", "This pilot code is not valid.");
+
+    /// <summary>The code already opened an account on another phone. One code opens one account for life.</summary>
+    public static readonly Error PilotCodeUsed =
+        Error.Forbidden("PILOT_CODE_USED", "This pilot code has already been used.");
+
+    /// <summary>Too many wrong pilot codes from one address in an hour. The start-otp route already maps every
+    /// <c>otp.rate_limited*</c> code to HTTP 429.</summary>
+    public static readonly Error PilotCodeGuessLimited =
+        Error.Conflict("otp.rate_limited_pilot_code", "Too many wrong pilot codes. Try again later.");
 }

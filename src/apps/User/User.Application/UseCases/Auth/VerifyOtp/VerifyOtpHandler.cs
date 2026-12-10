@@ -4,7 +4,9 @@ using AgriSync.BuildingBlocks.Results;
 using AgriSync.SharedKernel.Contracts.Ids;
 using Microsoft.Extensions.Logging;
 using User.Application.Ports;
+using User.Application.UseCases.Auth.PilotCodes;
 using User.Application.UseCases.Auth.Session;
+using User.Domain.Common;
 using User.Domain.Identity;
 using User.Domain.Security;
 
@@ -35,7 +37,8 @@ public sealed class VerifyOtpHandler(
     IIdGenerator idGenerator,
     IClock clock,
     ILogger<VerifyOtpHandler> logger,
-    IAnalyticsWriter analytics)
+    IAnalyticsWriter analytics,
+    PilotCodeGate pilotGate)
 {
     public async Task<Result<VerifyOtpResult>> HandleAsync(VerifyOtpCommand command, CancellationToken ct = default)
     {
@@ -52,6 +55,14 @@ public sealed class VerifyOtpHandler(
         if (string.IsNullOrWhiteSpace(command.Otp) || command.Otp.Length < 4)
         {
             return Result.Failure<VerifyOtpResult>(Error.Validation("otp.invalid_code", "OTP is required."));
+        }
+
+        // spec: plr-d10 pilot lane A1 - the pilot-code gate (a stranger's phone needs a valid unused code when the gate is on), asked
+        // BEFORE the one-time code is checked: a refused code must not burn the SMS code (architect C3). A known phone passes with no code.
+        var admission = await pilotGate.AdmitAsync(phone.Value, command.PilotCode, command.ClientKey, ct);
+        if (admission.IsFailure)
+        {
+            return Result.Failure<VerifyOtpResult>(admission.Error);
         }
 
         var challenge = await otpRepository.GetPendingByPhoneAsync(phone.Value, ct);
@@ -131,7 +142,20 @@ public sealed class VerifyOtpHandler(
                 utcNow: utcNow);
 
             await userRepository.AddAsync(user, ct);
-            await userRepository.SaveChangesAsync(ct);
+            if (admission.Value.CodeHash is { } pilotCodeHash)
+            {
+                // The account and the claim on its pilot code are ONE transaction: if the other phone took the code in the
+                // meantime, nothing is saved, no account exists and no session is handed out.
+                if (!await pilotGate.TrySaveNewAccountAsync(pilotCodeHash, user.Id, utcNow, ct))
+                {
+                    return Result.Failure<VerifyOtpResult>(UserErrors.PilotCodeUsed);
+                }
+            }
+            else
+            {
+                await userRepository.SaveChangesAsync(ct);
+            }
+
             createdNewUser = true;
             logger.LogInformation("Created new OTP-registered user {UserId} for phone ****{Tail}.",
                 user.Id, phone.Value[^4..]);

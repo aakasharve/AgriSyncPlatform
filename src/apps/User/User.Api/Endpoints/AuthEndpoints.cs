@@ -48,7 +48,9 @@ public static class AuthEndpoints
                 request.Password!,
                 request.DisplayName!,
                 request.Role,
-                BuildDeviceSession(context, request.RememberDevice, request.DeviceId, request.DeviceName, request.Platform));
+                BuildDeviceSession(context, request.RememberDevice, request.DeviceId, request.DeviceName, request.Platform),
+                request.PilotCode,
+                ClientKeyOf(context));
 
             Result<User.Application.Contracts.Dtos.AuthResponse> result;
             try
@@ -63,12 +65,15 @@ public static class AuthEndpoints
             if (!result.IsSuccess)
             {
                 // spec I19 — closed sign-up is a 403 with its typed code; every other refusal
-                // (role chosen, number taken) stays a 400 as before.
+                // (role chosen, number taken) stays a 400 as before. Pilot lane A1: a stranger without a good pilot code is a
+                // 403 (PILOT_CODE_*), too many wrong codes from one address a 429.
                 return Results.Json(
                     new { error = result.Error.Code, message = result.Error.Description },
                     statusCode: result.Error.Kind == ErrorKind.Forbidden
                         ? StatusCodes.Status403Forbidden
-                        : StatusCodes.Status400BadRequest);
+                        : result.Error.Code.StartsWith("otp.rate_limited", StringComparison.Ordinal)
+                            ? StatusCodes.Status429TooManyRequests
+                            : StatusCodes.Status400BadRequest);
             }
 
             // TODO(security): consider X-CSRF-Token on state-changing auth routes — tracked follow-up
@@ -129,6 +134,7 @@ public static class AuthEndpoints
 
         publicGroup.MapPost("/start-otp", async (
             StartOtpRequest request,
+            HttpContext context,
             StartOtpHandler handler,
             CancellationToken ct) =>
         {
@@ -140,11 +146,15 @@ public static class AuthEndpoints
                 });
             }
 
-            var result = await handler.HandleAsync(new StartOtpCommand(request.Phone), ct);
+            var result = await handler.HandleAsync(new StartOtpCommand(request.Phone, request.PilotCode, ClientKeyOf(context)), ct);
 
             if (result.IsFailure)
             {
-                var statusCode = result.Error.Code.StartsWith("otp.rate_limited") ? 429 : 400;
+                // Pilot lane A1: PILOT_CODE_REQUIRED / _INVALID / _USED are Forbidden (403); the guess limiter's code starts with
+                // otp.rate_limited and so stays 429, as every other limit here.
+                var statusCode = result.Error.Code.StartsWith("otp.rate_limited") ? 429
+                    : result.Error.Kind == ErrorKind.Forbidden ? 403
+                    : 400;
                 return Results.Json(
                     new { error = result.Error.Code, message = result.Error.Description },
                     statusCode: statusCode);
@@ -179,7 +189,7 @@ public static class AuthEndpoints
 
             var session = BuildDeviceSession(context, request.RememberDevice, request.DeviceId, request.DeviceName, request.Platform);
             var result = await handler.HandleAsync(
-                new VerifyOtpCommand(request.Phone, request.Otp, request.DisplayName, session),
+                new VerifyOtpCommand(request.Phone, request.Otp, request.DisplayName, session, request.PilotCode, ClientKeyOf(context)),
                 ct);
 
             if (result.IsFailure)
@@ -190,6 +200,9 @@ public static class AuthEndpoints
                     "otp.expired" => 410,
                     "otp.locked_out" => 429,
                     "otp.no_pending_challenge" => 404,
+                    // spec: plr-d10 pilot lane A1 - the pilot-code gate: the three refusals are 403, the guess limiter 429.
+                    "otp.rate_limited_pilot_code" => 429,
+                    _ when result.Error.Kind == ErrorKind.Forbidden => 403,
                     _ => 400,
                 };
                 return Results.Json(
@@ -510,6 +523,35 @@ public static class AuthEndpoints
             Platform: string.IsNullOrWhiteSpace(platform) ? "unknown" : platform!);
     }
 
+    /// <summary>
+    /// spec: plr-d10 pilot lane A1 - the caller's network address for the pilot-code guess limiter: <c>Connection.RemoteIpAddress</c> as
+    /// <c>UseForwardedHeaders</c> leaves it (nginx's <c>X-Forwarded-For</c>, believed only from the loopback proxy, the last entry only; a header
+    /// a phone writes is never trusted). An IPv6 address is keyed by its /64 (one line is handed a whole /64); an IPv4-mapped address counts
+    /// as the IPv4 it carries; no address at all is null, which the gate treats as one shared, stricter key.
+    /// </summary>
+    internal static string? ClientKeyOf(HttpContext context)
+    {
+        var ip = context.Connection.RemoteIpAddress;
+        if (ip is null)
+        {
+            return null;
+        }
+
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            var bytes = ip.GetAddressBytes();
+            Array.Clear(bytes, 8, 8);
+            return $"ip:{new System.Net.IPAddress(bytes)}/64";
+        }
+
+        return $"ip:{ip}";
+    }
+
     private static IResult CreateValidationErrorResponse(HttpContext context, ILoggerFactory loggerFactory, ArgumentException ex)
     {
         loggerFactory
@@ -567,7 +609,8 @@ public sealed record RegisterRequest(
     bool RememberDevice = false,
     string? DeviceId = null,
     string? DeviceName = null,
-    string? Platform = null);
+    string? Platform = null,
+    string? PilotCode = null);
 
 public sealed record LoginRequest(
     string Phone, string Password,
@@ -578,7 +621,9 @@ public sealed record RefreshRequest(
     string? RefreshToken = null,            // web: omitted (cookie used); android: the Keystore token
     bool RememberDevice = false, string? DeviceId = null, string? DeviceName = null, string? Platform = null);
 
-public sealed record StartOtpRequest(string? Phone);
+/// <param name="PilotCode">spec: plr-d10 pilot lane A1 - optional ("pilotCode"): the code a stranger was given. A phone the server already
+/// knows needs none, and an old app that sends none keeps working (P11).</param>
+public sealed record StartOtpRequest(string? Phone, string? PilotCode = null);
 
 /// <summary>
 /// spec: plr-d10 lane NP-1 — the answer to the new-phone question: <c>"yes"</c> (होय) or <c>"no"</c> (नाही).
@@ -595,4 +640,5 @@ public sealed record LogoutRequest(string? RefreshToken = null);
 
 public sealed record VerifyOtpRequest(
     string? Phone, string? Otp, string? DisplayName,
-    bool RememberDevice = false, string? DeviceId = null, string? DeviceName = null, string? Platform = null);
+    bool RememberDevice = false, string? DeviceId = null, string? DeviceName = null, string? Platform = null,
+    string? PilotCode = null);

@@ -6,7 +6,10 @@ public sealed record VerifyOtpCommand(
     string Phone,
     string Otp,
     string? DisplayName,
-    DeviceSessionRequest Session);
+    DeviceSessionRequest Session,
+    // spec: plr-d10 pilot lane A1 - see StartOtpCommand: optional for an old app and for a phone the server already knows.
+    string? PilotCode = null,
+    string? ClientKey = null);
 
 public sealed record VerifyOtpResult(
     Guid UserId,

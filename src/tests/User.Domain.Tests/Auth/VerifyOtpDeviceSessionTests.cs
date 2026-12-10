@@ -124,7 +124,7 @@ public class VerifyOtpDeviceSessionTests
         var logger = NullLogger<VerifyOtpHandler>.Instance;
 
         var handler = new VerifyOtpHandler(otpRepo, userRepo, repo, hasher, jwt,
-            new GuidIdGenerator(), new FakeClock(now), logger, analytics);
+            new GuidIdGenerator(), new FakeClock(now), logger, analytics, UserDomainTests.Pilot.PilotTestKit.OffGate());
 
         return (handler, repo, user);
     }

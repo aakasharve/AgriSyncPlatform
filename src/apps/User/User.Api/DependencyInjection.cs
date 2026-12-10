@@ -2,6 +2,7 @@ using AgriSync.BuildingBlocks.Auth.Jwt;
 using Microsoft.Extensions.Options;
 using User.Application.UseCases.Auth;
 using User.Application.UseCases.Auth.DeviceCheck;
+using User.Application.UseCases.Auth.PilotCodes;
 using User.Application.UseCases.Auth.Login;
 using User.Application.UseCases.Auth.Logout;
 using User.Application.UseCases.Auth.RefreshToken;
@@ -30,6 +31,10 @@ public static class DependencyInjection
         // spec I19 (pre-launch repair, D-23) — password self-registration is closed unless
         // Auth:AllowPasswordRegistration is explicitly true (test stacks only; default false).
         services.Configure<PasswordRegistrationOptions>(configuration.GetSection(PasswordRegistrationOptions.SectionName));
+
+        // spec: plr-d10 pilot lane A1 - the pilot-code gate used by start-otp, verify-otp and register. Its options and store are wired
+        // (and its startup check run) in AddUserInfrastructure above.
+        services.AddScoped<PilotCodeGate>();
 
         // Use-case handlers
         services.AddScoped<RegisterUserHandler>();

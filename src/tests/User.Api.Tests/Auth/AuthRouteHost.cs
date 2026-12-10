@@ -50,10 +50,16 @@ public sealed class AuthRouteHost : IAsyncLifetime
     // Internal on purpose: xunit allows a fixture only one public constructor.
     internal AuthRouteHost(string[] allowedOrigins) => _allowedOrigins = allowedOrigins;
 
+    private readonly IReadOnlyDictionary<string, string?>? _extraSettings;
+
+    /// <summary>spec: plr-d10 pilot lane A1 - the same host with more configuration (the pilot-code gate switched on).</summary>
+    internal AuthRouteHost(IReadOnlyDictionary<string, string?> extraSettings) : this(ProductionOrigins) => _extraSettings = extraSettings;
+
     public HttpClient Client { get; private set; } = default!;
     public InMemoryUsers Users { get; } = new();
     public InMemorySessions Sessions { get; } = new();
     public InMemoryOtps Otps { get; } = new();
+    public InMemoryPilotCodes Codes { get; } = new();
 
     public async Task InitializeAsync()
     {
@@ -77,6 +83,11 @@ public sealed class AuthRouteHost : IAsyncLifetime
             settings[$"Cors:AllowedOrigins:{i}"] = _allowedOrigins[i];
         }
 
+        foreach (var (key, value) in _extraSettings ?? new Dictionary<string, string?>())
+        {
+            settings[key] = value;
+        }
+
         builder.Configuration.AddInMemoryCollection(settings);
 
         builder.Services.AddBuildingBlocks();
@@ -84,6 +95,7 @@ public sealed class AuthRouteHost : IAsyncLifetime
         builder.Services.AddSingleton<IUserRepository>(Users);
         builder.Services.AddSingleton<IRefreshTokenRepository>(Sessions);
         builder.Services.AddSingleton<IOtpChallengeRepository>(Otps);
+        builder.Services.AddSingleton<IPilotCodeRepository>(Codes);
         builder.Services.AddSingleton<IPasswordHasher, PlainPasswordHasher>();
         builder.Services.AddSingleton<IAnalyticsWriter, NullAnalyticsWriter>();
 
@@ -323,6 +335,36 @@ public sealed class AuthRouteHost : IAsyncLifetime
         }
 
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    /// <summary>spec: plr-d10 pilot lane A1 - the code table in memory: a hash and its state. A save that redeems flips the state (the real
+    /// one-transaction behaviour is proven on real Postgres).</summary>
+    public sealed class InMemoryPilotCodes : IPilotCodeRepository
+    {
+        private readonly Dictionary<string, PilotCodeStatus> _rows = [];
+
+        public void Add(string codeHash, PilotCodeStatus status = PilotCodeStatus.Issued) { lock (_rows) _rows[codeHash] = status; }
+
+        public PilotCodeStatus? StatusOf(string codeHash) { lock (_rows) return _rows.TryGetValue(codeHash, out var s) ? s : null; }
+
+        public Task<PilotCodeStatus?> FindStatusAsync(string codeHash, CancellationToken ct = default)
+        {
+            lock (_rows) return Task.FromResult(_rows.TryGetValue(codeHash, out var s) ? (PilotCodeStatus?)s : null);
+        }
+
+        public Task<bool> TrySaveWithRedemptionAsync(string codeHash, Guid userId, DateTime utcNow, CancellationToken ct = default)
+        {
+            lock (_rows)
+            {
+                if (!_rows.TryGetValue(codeHash, out var s) || s != PilotCodeStatus.Issued)
+                {
+                    return Task.FromResult(false);
+                }
+
+                _rows[codeHash] = PilotCodeStatus.Redeemed;
+                return Task.FromResult(true);
+            }
+        }
     }
 
     private sealed class PlainPasswordHasher : IPasswordHasher

@@ -19,6 +19,7 @@ using ShramSafal.Sync.IntegrationTests.Labour;
 using User.Application.Ports;
 using User.Application.UseCases.Auth.DeviceCheck;
 using User.Application.UseCases.Auth.Login;
+using User.Application.UseCases.Auth.PilotCodes;
 using User.Application.UseCases.Auth.RegisterUser;
 using User.Application.UseCases.Auth.Session;
 using User.Application.UseCases.Auth.VerifyOtp;
@@ -234,7 +235,12 @@ public sealed class PasswordBackDoorRealPostgresTests(TrialSafetyDatabase db, IT
     private static RegisterUserHandler Register(IServiceProvider sp, bool allow, CapturingJwt? jwt = null) => new(
         sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<IRefreshTokenRepository>(), sp.GetRequiredService<IPasswordHasher>(),
         jwt ?? new CapturingJwt(), sp.GetRequiredService<IIdGenerator>(), sp.GetRequiredService<IClock>(),
-        Options.Create(new PasswordRegistrationOptions { AllowPasswordRegistration = allow }));
+        Options.Create(new PasswordRegistrationOptions { AllowPasswordRegistration = allow }), OffGate(sp));
+
+    /// <summary>spec: plr-d10 pilot lane A1 - the pilot-code gate the sign-in handlers now take. Off: it does nothing, so these proofs of the password door stay exactly as they were.</summary>
+    private static PilotCodeGate OffGate(IServiceProvider sp) => new(
+        sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<IPilotCodeRepository>(), sp.GetRequiredService<IPilotCodeGuessLog>(),
+        Options.Create(new PilotCodeOptions()), sp.GetRequiredService<IClock>());
 
     private static LoginHandler Login(IServiceProvider sp, CapturingJwt jwt) => new(
         sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<IRefreshTokenRepository>(), sp.GetRequiredService<IPasswordHasher>(),
@@ -243,7 +249,7 @@ public sealed class PasswordBackDoorRealPostgresTests(TrialSafetyDatabase db, IT
     private static VerifyOtpHandler Verify(IServiceProvider sp, CapturingJwt jwt) => new(
         sp.GetRequiredService<IOtpChallengeRepository>(), sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<IRefreshTokenRepository>(),
         sp.GetRequiredService<IPasswordHasher>(), jwt, sp.GetRequiredService<IIdGenerator>(), sp.GetRequiredService<IClock>(),
-        NullLogger<VerifyOtpHandler>.Instance, new NoopAnalytics());
+        NullLogger<VerifyOtpHandler>.Instance, new NoopAnalytics(), OffGate(sp));
 
     private static DeviceSessionRequest Device(string id) => new(id, RememberDevice: true, DeviceName: id, Platform: "android");
 
