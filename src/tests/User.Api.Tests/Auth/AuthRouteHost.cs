@@ -317,21 +317,26 @@ public sealed class AuthRouteHost : IAsyncLifetime
             return Task.CompletedTask;
         }
 
-        public Task<OtpChallenge?> GetPendingByPhoneAsync(string phoneNumberNormalized, CancellationToken ct = default)
+        public Task<OtpChallenge?> GetPendingByPhoneAsync(string phoneNumberNormalized, OtpPurpose purpose, CancellationToken ct = default)
         {
-            lock (_rows) return Task.FromResult(_rows.FirstOrDefault(r => r.PhoneNumberNormalized == phoneNumberNormalized && r.IsPending));
+            lock (_rows) return Task.FromResult(_rows.FirstOrDefault(r => r.PhoneNumberNormalized == phoneNumberNormalized && r.Purpose == purpose && r.IsPending));
         }
 
-        public Task<int> CountIssuedSinceAsync(string phoneNumberNormalized, DateTime sinceUtc, CancellationToken ct = default) =>
+        public Task<int> CountIssuedSinceAsync(string phoneNumberNormalized, OtpPurpose purpose, DateTime sinceUtc, CancellationToken ct = default) =>
             Task.FromResult(0);
 
-        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string phoneNumberNormalized, DateTime sinceUtc, CancellationToken ct = default)
+        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string phoneNumberNormalized, OtpPurpose purpose, DateTime sinceUtc, CancellationToken ct = default)
         {
             lock (_rows)
             {
                 return Task.FromResult<IReadOnlyList<DateTime>>(
-                    _rows.Where(r => r.PhoneNumberNormalized == phoneNumberNormalized && r.CreatedAtUtc >= sinceUtc).Select(r => r.CreatedAtUtc).ToList());
+                    _rows.Where(r => r.PhoneNumberNormalized == phoneNumberNormalized && r.Purpose == purpose && r.CreatedAtUtc >= sinceUtc).Select(r => r.CreatedAtUtc).ToList());
             }
+        }
+
+        public Task<bool> TryCountAttemptAsync(OtpChallenge challenge, DateTime utcNow, CancellationToken ct = default)
+        {
+            lock (_rows) return Task.FromResult(challenge.TryCountAttempt(utcNow));
         }
 
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;

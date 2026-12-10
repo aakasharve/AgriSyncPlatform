@@ -161,7 +161,12 @@ public static class ScheduleOwnerVoiceEndpoints
 
     private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
+    // The control room's error capture (go-live observability, joined 10 Dec): the refusal is stamped for the request's
+    // record; the answer itself is exactly what it was.
     private static IResult ToErrorResult(AgriSync.BuildingBlocks.Results.Error error)
+        => AgriSync.BuildingBlocks.Results.ErrorCapture.Stamp(error, MapErrorResult(error));
+
+    private static IResult MapErrorResult(AgriSync.BuildingBlocks.Results.Error error)
     {
         if (error.Code.EndsWith("NotFound", StringComparison.Ordinal))
         {

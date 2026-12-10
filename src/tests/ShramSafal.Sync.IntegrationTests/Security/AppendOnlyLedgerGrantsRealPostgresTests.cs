@@ -318,6 +318,17 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    guard (it is on AppendOnlyLedgers above); it grants or revokes nothing on any other ledger. Down() drops the policy, the new table, the index
         //    and the nine columns - only what Up() added (DATA-DESTROYING for those columns and checks, by design). Safe to revert and re-apply mid-proof.
         "20261121032701_AddDfesQuestionContext",
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2) - Reviewed 2026-11-21; Up() and Down() read in full: Up() creates ssf.control_room_people only (no RLS by design;
+        //    SELECT + INSERT + UPDATE for the app role on THIS new table - current state, not a ledger - and a DELETE and TRUNCATE revoke on it with its own effective-privilege
+        //    guard); it adds no column to any existing table and grants or revokes nothing on any ledger. Down() raises while a row exists (the proof's data has none), else drops
+        //    only the table. Safe to revert and re-apply mid-proof.
+        "20261121090000_AddControlRoomPeople",
+        // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A1, founder D-159) - Reviewed 2026-11-22; Up() and Down() read in full: Up() adds
+        //    the column purpose (smallint NOT NULL DEFAULT 1) to public.otp_challenges, swaps its one-pending-per-phone unique index for one per phone
+        //    and purpose, and adds the CHECK ck_otp_challenges_purpose; Down() drops the CHECK, expires any pending door code, swaps the index back and
+        //    drops the column. USER context: the ShramSafal migrator never reverts or re-applies it, it only shares the scratch database's history
+        //    table. No GRANT, REVOKE, policy, ownership change or append-only ledger is touched. Safe mid-proof.
+        "20261122090000_AddOtpChallengePurpose",
         // ── Reviewed 2026-11-23 (spec: plr-d10-schedule-mechanism-pilot-2026-11-22, slice 2); Up() and Down() read in full: Up() creates ssf.schedule_tasks and
         //    ssf.schedule_challenges (FORCE RLS, their own tenant columns, a tenant trigger, SELECT + INSERT only for the app role) and adds two NULLABLE columns to
         //    ssf.schedule_template_stages. It GRANTs and REVOKEs on those two new tables only; no ledger this suite asserts about is touched. Down() REFUSES while

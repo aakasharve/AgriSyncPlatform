@@ -167,15 +167,18 @@ public sealed class StartOtpResendHintTests
             return Task.CompletedTask;
         }
 
-        public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, CancellationToken ct = default) =>
-            Task.FromResult(_rows.LastOrDefault(r => r.PhoneNumberNormalized == p && r.Status == OtpChallengeStatus.Pending));
+        public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, OtpPurpose purpose, CancellationToken ct = default) =>
+            Task.FromResult(_rows.LastOrDefault(r => r.PhoneNumberNormalized == p && r.Purpose == purpose && r.Status == OtpChallengeStatus.Pending));
 
-        public Task<int> CountIssuedSinceAsync(string p, DateTime since, CancellationToken ct = default) =>
-            Task.FromResult(_rows.Count(r => r.PhoneNumberNormalized == p && r.CreatedAtUtc >= since));
+        public Task<int> CountIssuedSinceAsync(string p, OtpPurpose purpose, DateTime since, CancellationToken ct = default) =>
+            Task.FromResult(_rows.Count(r => r.PhoneNumberNormalized == p && r.Purpose == purpose && r.CreatedAtUtc >= since));
 
-        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, DateTime since, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, OtpPurpose purpose, DateTime since, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<DateTime>>(
-                _rows.Where(r => r.PhoneNumberNormalized == p && r.CreatedAtUtc >= since).Select(r => r.CreatedAtUtc).ToList());
+                _rows.Where(r => r.PhoneNumberNormalized == p && r.Purpose == purpose && r.CreatedAtUtc >= since).Select(r => r.CreatedAtUtc).ToList());
+
+        public Task<bool> TryCountAttemptAsync(OtpChallenge challenge, DateTime utcNow, CancellationToken ct = default) =>
+            Task.FromResult(challenge.TryCountAttempt(utcNow));
 
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }

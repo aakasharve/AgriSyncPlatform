@@ -142,10 +142,10 @@ public class VerifyOtpDeviceSessionTests
 
     private sealed class FakeJwt(string rawRefreshToken = "refresh") : IJwtTokenService
     {
-        public TokenPair GenerateTokens(Guid userId, string phone, string displayName, IReadOnlyCollection<MembershipClaim> memberships, bool phoneVerified, bool deviceCheckPending)
+        public TokenPair GenerateTokens(Guid userId, string phone, string displayName, IReadOnlyCollection<MembershipClaim> memberships, bool phoneVerified, bool deviceCheckPending, bool controlRoomDoor = false)
             => new("access", rawRefreshToken, DateTime.UtcNow.AddMinutes(15));
 
-        public TokenPair GenerateIdentityTokens(Guid userId, bool phoneVerified, bool deviceCheckPending)
+        public TokenPair GenerateIdentityTokens(Guid userId, bool phoneVerified, bool deviceCheckPending, bool controlRoomDoor = false)
             => new("access", rawRefreshToken, DateTime.UtcNow.AddMinutes(15));
     }
 
@@ -163,12 +163,14 @@ public class VerifyOtpDeviceSessionTests
         private readonly OtpChallenge _challenge = OtpChallenge.Issue(
             Guid.NewGuid(), phone, "hash", now, TimeSpan.FromMinutes(10), 5);
 
-        public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, CancellationToken ct = default)
+        public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, OtpPurpose purpose, CancellationToken ct = default)
             => Task.FromResult<OtpChallenge?>(_challenge);
 
         public Task AddAsync(OtpChallenge c, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<int> CountIssuedSinceAsync(string p, DateTime since, CancellationToken ct = default) => Task.FromResult(0);
-        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, DateTime since, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DateTime>>([]);
+        public Task<int> CountIssuedSinceAsync(string p, OtpPurpose purpose, DateTime since, CancellationToken ct = default) => Task.FromResult(0);
+        public Task<bool> TryCountAttemptAsync(OtpChallenge challenge, DateTime utcNow, CancellationToken ct = default) =>
+            Task.FromResult(challenge.TryCountAttempt(utcNow));
+        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, OtpPurpose purpose, DateTime since, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DateTime>>([]);
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 

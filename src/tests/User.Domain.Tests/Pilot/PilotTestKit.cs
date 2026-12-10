@@ -180,14 +180,18 @@ internal sealed class ListOtps : IOtpChallengeRepository
         return Task.CompletedTask;
     }
 
-    public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, CancellationToken ct = default) =>
-        Task.FromResult(Rows.LastOrDefault(r => r.PhoneNumberNormalized == p && r.Status == OtpChallengeStatus.Pending));
+    // The 10 Dec join: the OTP port is per door (CR-3 S-A1) and counts a guess before checking it (S-A2).
+    public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, OtpPurpose purpose, CancellationToken ct = default) =>
+        Task.FromResult(Rows.LastOrDefault(r => r.PhoneNumberNormalized == p && r.Purpose == purpose && r.Status == OtpChallengeStatus.Pending));
 
-    public Task<int> CountIssuedSinceAsync(string p, DateTime since, CancellationToken ct = default) =>
-        Task.FromResult(Rows.Count(r => r.PhoneNumberNormalized == p && r.CreatedAtUtc >= since));
+    public Task<int> CountIssuedSinceAsync(string p, OtpPurpose purpose, DateTime since, CancellationToken ct = default) =>
+        Task.FromResult(Rows.Count(r => r.PhoneNumberNormalized == p && r.Purpose == purpose && r.CreatedAtUtc >= since));
 
-    public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, DateTime since, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<DateTime>>(Rows.Where(r => r.PhoneNumberNormalized == p && r.CreatedAtUtc >= since).Select(r => r.CreatedAtUtc).ToList());
+    public Task<bool> TryCountAttemptAsync(OtpChallenge challenge, DateTime utcNow, CancellationToken ct = default) =>
+        Task.FromResult(challenge.TryCountAttempt(utcNow));
+
+    public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, OtpPurpose purpose, DateTime since, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<DateTime>>(Rows.Where(r => r.PhoneNumberNormalized == p && r.Purpose == purpose && r.CreatedAtUtc >= since).Select(r => r.CreatedAtUtc).ToList());
 
     public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
 }
@@ -212,10 +216,11 @@ internal sealed class ListRefreshTokens : IRefreshTokenRepository
 
 internal sealed class FakeJwt : IJwtTokenService
 {
-    public TokenPair GenerateTokens(Guid userId, string phone, string displayName, IReadOnlyCollection<MembershipClaim> memberships, bool phoneVerified, bool deviceCheckPending)
+    public TokenPair GenerateTokens(Guid userId, string phone, string displayName, IReadOnlyCollection<MembershipClaim> memberships, bool phoneVerified, bool deviceCheckPending, bool controlRoomDoor = false)
         => new("access", "refresh-" + Guid.NewGuid().ToString("N"), DateTime.UtcNow.AddMinutes(15));
 
-    public TokenPair GenerateIdentityTokens(Guid userId, bool phoneVerified, bool deviceCheckPending)
+    // The 10 Dec join: the port also says whether the session is the control room's door (CR-3 H10).
+    public TokenPair GenerateIdentityTokens(Guid userId, bool phoneVerified, bool deviceCheckPending, bool controlRoomDoor = false)
         => new("access", "refresh-" + Guid.NewGuid().ToString("N"), DateTime.UtcNow.AddMinutes(15));
 }
 

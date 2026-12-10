@@ -160,9 +160,9 @@ function errorText(error: unknown): string {
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[140px_1fr] gap-2 py-0.5 text-[13px]">
-      <span className="font-semibold text-text-muted">{label}</span>
-      <span className="text-text-primary">{children}</span>
+    <div className="grid grid-cols-[140px_1fr] gap-2 py-0.5 text-caption">
+      <span className="font-semibold text-text-2">{label}</span>
+      <span className="text-text-1">{children}</span>
     </div>
   );
 }
@@ -187,12 +187,12 @@ function Sources({ items }: { items: Source[] }) {
 function TaskCard({ t, stageName, ticked, onToggle }: { t: CheckTask; stageName: string; ticked: boolean; onToggle: () => void }) {
   const c = t.task;
   return (
-    <li data-testid={`task-${t.taskKey}`} className={`rounded-lg border-2 p-3 ${ticked ? 'border-brand-leaf bg-surface-panel' : 'border-surface-border bg-surface-glass'}`}>
+    <li data-testid={`task-${t.taskKey}`} className={`rounded-chip border p-3 ${ticked ? 'border-brand bg-brand-wash' : 'border-control-edge'}`}>
       <label className="mb-2 flex items-center gap-3">
         <input type="checkbox" aria-label={`Checked: ${c.name}`} checked={ticked} onChange={onToggle} className="h-5 w-5" />
-        <span className="text-[15px] font-bold text-text-primary">{c.name}</span>
-        <span className="font-mono text-[11px] text-text-muted">{t.taskKey}</span>
-        <span className={`ml-auto rounded px-2 py-0.5 text-[11px] font-bold ${t.projectedForOldPhones ? 'bg-brand-teal/15 text-brand-teal' : 'bg-surface-sidebar text-text-muted'}`}>
+        <span className="text-body font-bold text-text-1">{c.name}</span>
+        <span className="font-mono text-caption text-text-2">{t.taskKey}</span>
+        <span className={`ml-auto rounded-chip px-2 py-0.5 text-eyebrow font-bold ${t.projectedForOldPhones ? 'bg-tint-green text-green' : 'bg-tint-grey text-text-2'}`}>
           {t.projectedForOldPhones ? 'also on old phones' : 'new format only'}
         </span>
       </label>
@@ -229,7 +229,7 @@ function TaskCard({ t, stageName, ticked, onToggle }: { t: CheckTask; stageName:
       </Field>
       <Field label="Sources"><Sources items={c.sources} /></Field>
       <Field label="Origin">{dash(c.origin)}</Field>
-      <Field label="Content hash"><span className="font-mono text-[11px]">{t.contentHash.slice(0, 16)}</span></Field>
+      <Field label="Content hash"><span className="font-mono text-caption">{t.contentHash.slice(0, 16)}</span></Field>
     </li>
   );
 }
@@ -237,11 +237,11 @@ function TaskCard({ t, stageName, ticked, onToggle }: { t: CheckTask; stageName:
 function ChallengeCard({ c, stageName, ticked, onToggle }: { c: CheckChallenge; stageName: string; ticked: boolean; onToggle: () => void }) {
   const x = c.challenge;
   return (
-    <li data-testid={`challenge-${c.challengeKey}`} className={`rounded-lg border-2 p-3 ${ticked ? 'border-brand-leaf bg-surface-panel' : 'border-surface-border bg-surface-glass'}`}>
+    <li data-testid={`challenge-${c.challengeKey}`} className={`rounded-chip border p-3 ${ticked ? 'border-brand bg-brand-wash' : 'border-control-edge'}`}>
       <label className="mb-2 flex items-center gap-3">
         <input type="checkbox" aria-label={`Checked: ${x.title}`} checked={ticked} onChange={onToggle} className="h-5 w-5" />
-        <span className="text-[15px] font-bold text-text-primary">{x.title}</span>
-        <span className="font-mono text-[11px] text-text-muted">{c.challengeKey}</span>
+        <span className="text-body font-bold text-text-1">{x.title}</span>
+        <span className="font-mono text-caption text-text-2">{c.challengeKey}</span>
       </label>
       <Field label="Stage / order">{stageName} / {x.order}</Field>
       <Field label="When (words)">{dash(x.whenWords)}</Field>
@@ -301,33 +301,33 @@ export function TaskFormatCheck({ view, onDone }: { view: ScheduleCheckView; onD
     <Card>
       <CardHeader>
         <CardTitle>{view.name}</CardTitle>
-        <span className="font-mono text-[12px] font-bold text-text-muted">v{view.version}</span>
+        <span className="font-mono text-caption font-semibold text-text-2">v{view.version}</span>
       </CardHeader>
       <CardContent>
-        <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-text-muted">
-          <span>Crop: <b className="text-text-primary">{view.cropKey ?? '-'}</b></span>
-          <span>Source: <b className="text-text-primary">{view.sourceLabel ?? '-'}</b></span>
-          <span>From: <b className="text-text-primary">{view.ownerType ?? '-'}</b></span>
-          <span>Chain: <b className="font-mono text-text-primary">{view.chainId?.slice(0, 8) ?? '-'}</b></span>
-          <span>Made by: <b className="text-text-primary">{view.madeByCaller ? 'you' : 'another person'}</b></span>
-          <span>Now: <b className="text-text-primary">{view.check.state}</b>{view.check.checkerDisplayName ? ` - ${view.check.checkerDisplayName}` : ''}</span>
-          <span>Tasks: <b className="text-text-primary">{view.tasks.length}</b>, challenges: <b className="text-text-primary">{view.challenges.length}</b>, on old phones: <b className="text-text-primary">{view.projectedActivityCount}</b></span>
-          <span>Content hash: <b className="font-mono text-text-primary">{view.contentHash?.slice(0, 16)}</b></span>
+        <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-body text-text-2">
+          <span>Crop: <b className="text-text-1">{view.cropKey ?? '-'}</b></span>
+          <span>Source: <b className="text-text-1">{view.sourceLabel ?? '-'}</b></span>
+          <span>From: <b className="text-text-1">{view.ownerType ?? '-'}</b></span>
+          <span>Chain: <b className="font-mono text-text-1">{view.chainId?.slice(0, 8) ?? '-'}</b></span>
+          <span>Made by: <b className="text-text-1">{view.madeByCaller ? 'you' : 'another person'}</b></span>
+          <span>Now: <b className="text-text-1">{view.check.state}</b>{view.check.checkerDisplayName ? ` - ${view.check.checkerDisplayName}` : ''}</span>
+          <span>Tasks: <b className="text-text-1">{view.tasks.length}</b>, challenges: <b className="text-text-1">{view.challenges.length}</b>, on old phones: <b className="text-text-1">{view.projectedActivityCount}</b></span>
+          <span>Content hash: <b className="font-mono text-text-1">{view.contentHash?.slice(0, 16)}</b></span>
         </div>
 
-        <table className="mb-4 w-full text-sm">
+        <table className="mb-4 w-full border-collapse text-body">
           <thead>
-            <tr className="border-b border-row-divider text-left text-[11px] font-extrabold uppercase tracking-[0.08em] text-text-muted">
-              {['Stage', 'Days (as the farmer reads them)', 'Starts on', 'Ends on'].map(h => <th key={h} className="py-2 pr-3">{h}</th>)}
+            <tr className="text-left">
+              {['Stage', 'Days (as the farmer reads them)', 'Starts on', 'Ends on'].map(h => <th key={h} scope="col" className="whitespace-nowrap border-b border-line bg-panel-head px-3 py-2.5 text-caption font-bold text-text-2">{h}</th>)}
             </tr>
           </thead>
           <tbody>
             {view.stages.map(s => (
-              <tr key={s.index} className="border-b border-row-divider">
-                <td className="py-1.5 pr-3 font-semibold text-text-primary">{s.name}</td>
-                <td className="py-1.5 pr-3">{dayText(s.from)} to {dayText(s.to)}</td>
-                <td className="py-1.5 pr-3">{s.startSign ?? '-'}</td>
-                <td className="py-1.5 pr-3">{s.endSign ? `${s.endSign} (day is expected)` : '-'}</td>
+              <tr key={s.index} className="border-b border-line text-text-1">
+                <td className="px-3 py-2 font-semibold text-text-1">{s.name}</td>
+                <td className="px-3 py-2">{dayText(s.from)} to {dayText(s.to)}</td>
+                <td className="px-3 py-2">{s.startSign ?? '-'}</td>
+                <td className="px-3 py-2">{s.endSign ? `${s.endSign} (day is expected)` : '-'}</td>
               </tr>
             ))}
           </tbody>
@@ -338,7 +338,7 @@ export function TaskFormatCheck({ view, onDone }: { view: ScheduleCheckView; onD
           const challenges = view.challenges.filter(c => c.challenge.stageIndex === s.index);
           return (
             <section key={s.index} className="mb-5">
-              <h3 className="mb-2 text-[15px] font-extrabold text-text-primary">{s.name} <span className="text-[12px] font-semibold text-text-muted">({dayText(s.from)} to {dayText(s.to)})</span></h3>
+              <h3 className="mb-2 text-h3 font-bold text-text-1">{s.name} <span className="text-caption font-semibold text-text-2">({dayText(s.from)} to {dayText(s.to)})</span></h3>
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {tasks.map(t => (
                   <TaskCard key={t.taskKey} t={t} stageName={stageNames.get(t.task.stageIndex) ?? '-'} ticked={tickedTasks.has(t.taskKey)}
@@ -347,7 +347,7 @@ export function TaskFormatCheck({ view, onDone }: { view: ScheduleCheckView; onD
               </ul>
               {challenges.length > 0 && (
                 <>
-                  <h4 className="mb-2 mt-3 text-[13px] font-extrabold uppercase tracking-[0.06em] text-text-muted">Challenges of this stage</h4>
+                  <h4 className="mb-2 mt-3 text-caption font-bold text-text-2">Challenges of this stage</h4>
                   <ul className="m-0 flex list-none flex-col gap-2 p-0">
                     {challenges.map(c => (
                       <ChallengeCard key={c.challengeKey} c={c} stageName={stageNames.get(c.challenge.stageIndex) ?? '-'} ticked={tickedChallenges.has(c.challengeKey)}
@@ -360,19 +360,19 @@ export function TaskFormatCheck({ view, onDone }: { view: ScheduleCheckView; onD
           );
         })}
 
-        <div className="sticky bottom-0 mt-4 flex flex-col gap-3 rounded-lg border-2 border-surface-border bg-surface-kpi p-3">
+        <div className="glass-panel sticky bottom-0 mt-4 flex flex-col gap-3 rounded-panel p-3">
           {view.madeByCaller && (
-            <p className="m-0 text-sm font-semibold text-danger">You made this version, so you cannot approve it. Another checker approves it.</p>
+            <p className="m-0 rounded-chip bg-tint-red p-3 text-body font-medium text-text-1">You made this version, so you cannot approve it. Another checker approves it.</p>
           )}
-          <label className="flex flex-col gap-1 text-sm font-semibold text-text-primary">
+          <label className="flex flex-col gap-1 text-caption font-semibold text-text-1">
             Name farmers read
             <input type="text" value={checkerName} onChange={e => setCheckerName(e.target.value)}
-              className="w-full max-w-md rounded-md border-2 border-surface-border bg-surface-kpi px-3 py-2 text-sm text-text-primary outline-none focus:border-brand-teal" />
+              className="w-full max-w-md glass-quiet rounded-chip border border-control-edge px-3 py-2 text-body text-text-1 focus:border-brand" />
           </label>
-          <label className="flex flex-col gap-1 text-sm font-semibold text-text-primary">
+          <label className="flex flex-col gap-1 text-caption font-semibold text-text-1">
             Reason (needed for Return and Withdraw)
             <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} maxLength={1000}
-              className="w-full max-w-xl rounded-md border-2 border-surface-border bg-surface-kpi px-3 py-2 text-sm text-text-primary outline-none focus:border-brand-teal" />
+              className="w-full max-w-xl glass-quiet rounded-chip border border-control-edge px-3 py-2 text-body text-text-1 focus:border-brand" />
           </label>
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled={!allTicked || !named || view.madeByCaller || record.isPending} onClick={() => record.mutate('Approved')}>
@@ -380,7 +380,7 @@ export function TaskFormatCheck({ view, onDone }: { view: ScheduleCheckView; onD
             </Button>
             <Button variant="outline" disabled={!hasNote || !named || record.isPending} onClick={() => record.mutate('Returned')}>Return</Button>
             <Button variant="destructive" disabled={!hasNote || !named || record.isPending} onClick={() => record.mutate('Withdrawn')}>Withdraw</Button>
-            {message && <span className={`text-sm font-semibold ${message.ok ? 'text-brand-leaf' : 'text-danger'}`}>{message.text}</span>}
+            {message && <span role={message.ok ? 'status' : 'alert'} className={`text-body font-semibold ${message.ok ? 'text-green' : 'text-red'}`}>{message.text}</span>}
           </div>
         </div>
       </CardContent>

@@ -658,6 +658,15 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // policy, so nothing here reads farm_memberships). No farm_memberships or farm_join_requests object, no ssf.farms policy, no seat touched. Down()
         // drops the policy, the new table, the index and the nine columns: it destroys only data this migration created. Re-Up recreates them empty.
         "20261121032701_AddDfesQuestionContext",
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2) - Up() and Down() read in full: Up() creates ssf.control_room_people only, with no row-level security and no
+        // policy of any kind (it holds no farm's data), so nothing here reads farm_memberships or farm_join_requests. No audit_events object, no ssf.farms policy, no seat touched.
+        // Down() raises while a row exists, else drops the table. Re-Up recreates it.
+        "20261121090000_AddControlRoomPeople",
+        // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A1, founder D-159) - Up() and Down() read in full: one column (purpose, NOT NULL DEFAULT 1),
+        // a swapped unique index and one CHECK on public.otp_challenges, all undone by Down() (USER context; the ShramSafal migrator never reverts or
+        // re-applies it, it only shares the scratch database's history table). No farm_memberships or farm_join_requests object, no ssf.farms policy,
+        // no grant, no seat touched.
+        "20261122090000_AddOtpChallengePurpose",
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (slice 2) - Up() and Down() read in full: Up() creates ssf.schedule_tasks and ssf.schedule_challenges (FORCE RLS,
         // their own tenant columns, a tenant trigger, SELECT + INSERT for the app role) and adds two nullable columns to ssf.schedule_template_stages. Its two new
         // policies READ ssf.farms and ssf.farm_memberships, in the Active-only form (m.status = 3) from birth; it alters no existing policy, no farm_memberships or

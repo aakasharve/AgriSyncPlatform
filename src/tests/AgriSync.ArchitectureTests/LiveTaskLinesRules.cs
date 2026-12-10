@@ -44,6 +44,10 @@ public sealed class LiveTaskLinesRules
             "the EF mapping of the lines collection",
         ["AgriSync.Bootstrapper.Infrastructure.PurveshDemoSeeder"] =
             "a demo-data WRITER: it checks every stored line so a re-run never seeds one twice; it shows nothing",
+        // The 10 Dec join of the control room into the test app.
+        ["ShramSafal.Infrastructure.Persistence.Repositories.CompanyMisReader"] =
+            "the control room's Company MIS: reads every line of the counted records in its one entries query and applies the "
+            + "live-lines rule itself (TaskLineSupersession over the stored versions of the revised records), so it counts live lines only",
     };
 
     /// <summary>Who may query the raw <c>log_tasks</c> table (<c>ShramSafalDbContext.LogTasks</c>), and why.</summary>

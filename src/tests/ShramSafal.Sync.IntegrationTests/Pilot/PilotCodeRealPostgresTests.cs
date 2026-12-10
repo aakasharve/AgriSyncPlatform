@@ -491,7 +491,7 @@ public sealed class PilotCodeRealPostgresTests(PilotCodesDatabase db, ITestOutpu
         var sp = scope.ServiceProvider;
         sp.GetRequiredService<TenantContext>().ElevateToAdminCrossTenant();
         var otps = sp.GetRequiredService<IOtpChallengeRepository>();
-        var pending = await otps.GetPendingByPhoneAsync(phone);
+        var pending = await otps.GetPendingByPhoneAsync(phone, OtpPurpose.FarmerApp);   // the 10 Dec join: the OTP port is per door (CR-3 S-A1)
         pending?.ExpireManually(DateTime.UtcNow);
         await otps.AddAsync(OtpChallenge.Issue(Guid.NewGuid(), phone, sp.GetRequiredService<IPasswordHasher>().Hash(Otp), DateTime.UtcNow, TimeSpan.FromMinutes(10), 5));
         await otps.SaveChangesAsync();

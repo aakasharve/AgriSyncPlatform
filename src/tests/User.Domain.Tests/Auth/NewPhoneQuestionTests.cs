@@ -342,13 +342,13 @@ public sealed class NewPhoneQuestionTests
     {
         public bool? LastPending { get; private set; }
 
-        public TokenPair GenerateTokens(Guid userId, string phone, string displayName, IReadOnlyCollection<MembershipClaim> memberships, bool phoneVerified, bool deviceCheckPending)
+        public TokenPair GenerateTokens(Guid userId, string phone, string displayName, IReadOnlyCollection<MembershipClaim> memberships, bool phoneVerified, bool deviceCheckPending, bool controlRoomDoor = false)
         {
             LastPending = deviceCheckPending;
             return new TokenPair("access", Guid.NewGuid().ToString("N"), Now.AddMinutes(15));
         }
 
-        public TokenPair GenerateIdentityTokens(Guid userId, bool phoneVerified, bool deviceCheckPending)
+        public TokenPair GenerateIdentityTokens(Guid userId, bool phoneVerified, bool deviceCheckPending, bool controlRoomDoor = false)
         {
             LastPending = deviceCheckPending;
             return new TokenPair("access", Guid.NewGuid().ToString("N"), Now.AddMinutes(15));
@@ -377,10 +377,12 @@ public sealed class NewPhoneQuestionTests
     {
         private readonly OtpChallenge _challenge = OtpChallenge.Issue(Guid.NewGuid(), phone, "hash", Now, TimeSpan.FromMinutes(10), 5);
 
-        public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, CancellationToken ct = default) => Task.FromResult<OtpChallenge?>(_challenge);
+        public Task<OtpChallenge?> GetPendingByPhoneAsync(string p, OtpPurpose purpose, CancellationToken ct = default) => Task.FromResult<OtpChallenge?>(_challenge);
         public Task AddAsync(OtpChallenge c, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<int> CountIssuedSinceAsync(string p, DateTime since, CancellationToken ct = default) => Task.FromResult(0);
-        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, DateTime since, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DateTime>>([]);
+        public Task<int> CountIssuedSinceAsync(string p, OtpPurpose purpose, DateTime since, CancellationToken ct = default) => Task.FromResult(0);
+        public Task<bool> TryCountAttemptAsync(OtpChallenge challenge, DateTime utcNow, CancellationToken ct = default) =>
+            Task.FromResult(challenge.TryCountAttempt(utcNow));
+        public Task<IReadOnlyList<DateTime>> GetIssuedAtSinceAsync(string p, OtpPurpose purpose, DateTime since, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DateTime>>([]);
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 

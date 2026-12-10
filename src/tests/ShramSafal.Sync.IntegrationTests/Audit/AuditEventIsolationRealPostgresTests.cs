@@ -1432,6 +1432,17 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         // policies or its grants. Down() drops the policy, the new table, the index and the nine columns: it destroys only data this migration created
         // (the proof's data has none). Safe mid-proof.
         "20261121032701_AddDfesQuestionContext",
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2) - Reviewed 2026-11-21; Up() and Down() read in full: Up() creates ssf.control_room_people only (no row-level
+        // security by design, SELECT + INSERT + UPDATE for the app role and a revoke of DELETE and TRUNCATE with its own effective-privilege guard); it adds no column to any
+        // existing table and never touches ssf.audit_events, its policies or its grants. Down() raises while a row exists (the proof's data has none), else drops only the table.
+        // Safe mid-proof.
+        "20261121090000_AddControlRoomPeople",
+        // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A1, founder D-159) - Reviewed 2026-11-22; Up() and Down() read in full: Up() adds the column
+        // purpose (smallint NOT NULL DEFAULT 1, so no row is rewritten) to public.otp_challenges, swaps its one-pending-per-phone unique index for one per
+        // phone and purpose, and adds the CHECK ck_otp_challenges_purpose; Down() drops the CHECK, expires any pending door code, swaps the index back and
+        // drops the column. It is a User-context migration that shares the scratch database's history table with this context's migrator, so it is only
+        // LISTED here: the ShramSafal migrator never reverts or re-applies it. Never touches ssf.audit_events, its policies or its grants. Safe mid-proof.
+        "20261122090000_AddOtpChallengePurpose",
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (slice 2) - Up() and Down() read in full: Up() creates ssf.schedule_tasks and ssf.schedule_challenges only
         // (FORCE RLS on their own tenant columns, a tenant trigger, SELECT + INSERT for the app role) and adds two nullable columns to ssf.schedule_template_stages.
         // It never touches ssf.audit_events, its policies or its grants. Down() refuses while any row of the new format exists (none does in this proof) and otherwise

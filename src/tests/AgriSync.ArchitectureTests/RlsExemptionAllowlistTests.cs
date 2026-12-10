@@ -307,6 +307,15 @@ public sealed class RlsExemptionAllowlistTests
         // SELECT + INSERT only, with the effective-privilege guard in migration AddScheduleCheckAndStoredDays).
         "schedule_checks",
 
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2; wording fixed in G1 fix round 1, M8) - ShramSafal's own list of approved
+        // control-room numbers with the per-person ticks. A staff access list: no farm's own data, and no farm_id column, so there is nothing for
+        // a farm policy to key on. Its reads happen before or outside any farm context: the anonymous sign-in door (and its code sender), the
+        // entitlement resolver, /admin/me/scope, the founder-only People routes, and the phones_shown History row naming the reader's person.
+        // It is written by the founder-only People routes and by the door when a sign-in binds a person to its account. The app role gets
+        // SELECT, INSERT, UPDATE and no DELETE or TRUNCATE (removal is a flag), with the effective-privilege guard in migration
+        // AddControlRoomPeople. (organization_memberships and schedule_checks are exempt for the same kind of reason.)
+        "control_room_people",
+
         // The idempotency store: keyed on (device id, client request id); written and read by the sync layer inside the
         // caller's request. No farm dimension.
         "sync_mutations",

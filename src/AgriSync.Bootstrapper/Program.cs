@@ -101,11 +101,7 @@ try
         throw new InvalidOperationException("Cors:AllowedOrigins must contain at least one configured origin.");
     }
 
-    builder.Services.AddOutputCache(opts =>
-    {
-        opts.AddPolicy("AdminLive", p => p.Expire(TimeSpan.FromSeconds(30)));
-        opts.AddPolicy("AdminMaterialized", p => p.Expire(TimeSpan.FromMinutes(5)));
-    });
+    builder.Services.AddOutputCache(opts => opts.AddAdminOutputCachePolicies());
 
     builder.Services.AddCors(options =>
     {
@@ -181,6 +177,12 @@ try
         builder.Environment.IsProduction(),
         builder.Configuration.GetSection(User.Infrastructure.Otp.Msg91Options.SectionName)
             .Get<User.Infrastructure.Otp.Msg91Options>() ?? new User.Infrastructure.Otp.Msg91Options());
+
+    // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A3): outside Development and Testing the API never signs with
+    // a missing key or a key committed in this repository's appsettings files (public, so anyone could mint any token).
+    AgriSync.BuildingBlocks.Auth.Jwt.JwtSigningKeyStartupGuard.EnsureSafeForEnvironment(
+        builder.Environment.EnvironmentName,
+        builder.Configuration[$"{AgriSync.BuildingBlocks.Auth.Jwt.JwtOptions.SectionName}:SigningKey"]);
 
     builder.Services.AddUserApi(builder.Configuration);
     builder.Services.AddShramSafalApi(builder.Configuration);
@@ -363,6 +365,18 @@ try
     // spec: plr-d10 pilot lane NO-TRIAL — /me/context's plan alerts follow Pilot:TrialEnforcementEnabled (off = none).
     builder.Services.AddSingleton<User.Application.Ports.ITrialEnforcementReader,
         AgriSync.Bootstrapper.Adapters.PilotTrialEnforcementReader>();
+
+    // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A5) — the control room reads User accounts only through the host.
+    builder.Services.AddScoped<ShramSafal.Application.Ports.IControlRoomPhoneDirectory,
+        AgriSync.Bootstrapper.Adapters.ControlRoomPhoneDirectory>();
+    // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A4) — removing a person ends their console sessions, which
+    // live in the User module; registered after the module so it replaces the module's loud fallback.
+    builder.Services.AddScoped<ShramSafal.Application.Ports.IControlRoomDoorSessions,
+        AgriSync.Bootstrapper.Adapters.ControlRoomDoorSessions>();
+    // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A6, AM2) — the console door never texts inside the request:
+    // an approved number's code goes into this bounded queue and the background sender sends it after the answer.
+    builder.Services.AddSingleton<AgriSync.Bootstrapper.Infrastructure.ControlRoomCodeQueue>();
+    builder.Services.AddHostedService<AgriSync.Bootstrapper.Infrastructure.ControlRoomCodeSender>();
 
     var analyticsConnection =
         builder.Configuration.GetConnectionString("AnalyticsDb")
@@ -644,6 +658,10 @@ try
     app.UseMiddleware<AgriSync.BuildingBlocks.Persistence.TenantTransactionMiddleware>();
     // Ops observability — placed after auth so FarmId claim is available in middleware
     app.UseMiddleware<AgriSync.Bootstrapper.Middleware.RequestObservabilityMiddleware>();
+    // spec: control-room-app-versions-2026-11-12 (ADR 0028) — notes, at most once per person, app version and UTC day,
+    // that a signed-in person used the app on a version. After authentication (it reads the principal) and after the
+    // device-check gate and authorization (a request they refuse never reaches it). It never changes a response.
+    app.UseMiddleware<AgriSync.Bootstrapper.Middleware.AppSeenMiddleware>();
 
     app.MapGet("/health", () =>
     {
@@ -734,6 +752,31 @@ try
 
     // Ops Phase 1 — client error telemetry (no auth, rate-limited by IP)
     {
+        // spec: control-room-go-live-must-haves-2026-11-10 (plan CR-1a; asked for by the independent review of
+        // 2026-11-14). The largest body this door reads: 64 KB (65,536 bytes). A larger one is answered 413 and
+        // nothing is written. A body of exactly this size, sent with its length declared (as the app sends it),
+        // is still accepted.
+        //
+        // WHY A LIMIT. The door is anonymous and keeps the caller's raw body as the row's props, in a table that is
+        // append-only and never cleaned. Without a limit of its own, the only one was the 50 MB the whole server
+        // allows (MaxRequestBodySize, top of this file), ten times a minute from one address.
+        //
+        // WHY 64 KB. The app's own reporter (mobile-web ClientErrorReporter.ts) posts a few short keys with
+        // `keepalive: true`, and a browser does not send a keepalive body larger than 64 KB (the Fetch standard's
+        // cap). So this number is the most an installed app could ever have sent, and no released app can be
+        // refused by it (P11).
+        //
+        // WHY IT IS ROUTE METADATA AND NOT A CHECK IN THE HANDLER. The handler binds `JsonElement body`, and the
+        // framework reads that body in full BEFORE the handler runs. A check written in the handler would be too
+        // late for a body sent in chunks with no Content-Length: the server would already have read all of it.
+        // As metadata, routing puts the limit on the request before anything reads the body, and the web server
+        // itself enforces it while reading: a declared length over the limit is refused before a byte of the body
+        // is read, and a body with no declared length is counted as it arrives and cut off once it passes the
+        // limit. The binder then answers with the server's own status, 413, and the handler never runs.
+        //
+        // This route only. Every other route keeps the server-wide limit.
+        const long clientErrorMaxBodyBytes = 64L * 1024L;
+
         var clientErrorCounts = new System.Collections.Concurrent.ConcurrentDictionary<string, (int count, DateTime window)>();
         app.MapPost("/telemetry/client-error", async (
             HttpContext ctx,
@@ -772,6 +815,7 @@ try
         })
         .WithName("PostClientError")
         .WithTags("Telemetry")
+        .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(clientErrorMaxBodyBytes))
         .AllowAnonymous();
     }
 
@@ -781,6 +825,8 @@ try
     app.MapFirstFarmBootstrapEndpoints();
     // spec R-11 (b) — admin-only grant / list of server-managed pilot access extensions.
     app.MapAccessExtensionAdminEndpoints();
+    // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A6) — the console door: send-code and check-code.
+    app.MapControlRoomSignInEndpoints();
 
     // agrisync-prompt-ops Phase 1 — env-gated test/staging endpoint
     // (POST /api/ai/eval-parse). Internally returns early in Production
