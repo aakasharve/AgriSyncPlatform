@@ -26,15 +26,39 @@ import { plotCardsLanguage } from './plotCardsWords';
 
 export type PlotsHostCtx = FirstRecordStartCtx & Pick<AppRouterContext, 'crops' | 'farmerProfile' | 'handleUpdateCrops'>;
 
-type View = null | 'add' | 'sample';
+type View = 'add' | 'sample';
 
-export const PlotsHost: React.FC<{ ctx: PlotsHostCtx }> = ({ ctx }) => {
-    const [view, setView] = useState<View>(null);
+/**
+ * The screens, mounted ONLY while one is open: they read the open farm, its setup and the crop list's save, none of which the always-mounted
+ * host needs (and a router that mounts this on every screen must not depend on them just to listen for a tap).
+ */
+const PlotsScreens: React.FC<{ ctx: PlotsHostCtx; view: View; onClose: () => void }> = ({ ctx, view, onClose }) => {
     const farm = useOptionalFarmContext();
     const farmId = farm?.currentFarmId ?? SessionStore.getCurrentFarmId() ?? null;
     const language = plotCardsLanguage(useOptionalLanguage()?.language);
     const farmSetup = useFarmSetup(farmId);
     const cropPlot = useCropPlotState({ crops: ctx.crops, onUpdateCrops: ctx.handleUpdateCrops });
+    const { setCurrentRoute } = ctx;
+
+    const onCreate = (made: MadePlot) => {
+        void commitMadePlot(made, realCommitDeps({
+            crops: ctx.crops, farmId, onUpdateCrops: ctx.handleUpdateCrops, saveBoundary: cropPlot.handleSaveMap,
+        }));
+    };
+    const speakOnWholeFarm = () => { onClose(); startFirstRecord(ctx, { cropCount: 0, wholeFarmOffered: true }); };
+    const openSetup = () => { onClose(); setCurrentRoute('profile'); };
+
+    return view === 'add' ? (
+        <PlotCardsDeck crops={ctx.crops} profile={ctx.farmerProfile} farmId={farmId} farmSetup={farmSetup}
+            onCreate={onCreate} onCancel={onClose} onSpeak={speakOnWholeFarm} onSetup={openSetup} />
+    ) : (
+        <SampleTour farmId={farmId} language={language} onClose={onClose} onSpeak={speakOnWholeFarm}
+            onAddReal={() => { onClose(); openAddPlot(); }} />
+    );
+};
+
+export const PlotsHost: React.FC<{ ctx: PlotsHostCtx }> = ({ ctx }) => {
+    const [view, setView] = useState<View | null>(null);
     const { setCurrentRoute } = ctx;
 
     const answer = useCallback((door: PlotsDoor) => {
@@ -52,24 +76,9 @@ export const PlotsHost: React.FC<{ ctx: PlotsHostCtx }> = ({ ctx }) => {
         return () => window.removeEventListener(PLOTS_DOOR_EVENT, onDoor);
     }, [answer]);
 
-    const onCreate = (made: MadePlot) => {
-        void commitMadePlot(made, realCommitDeps({
-            crops: ctx.crops, farmId, onUpdateCrops: ctx.handleUpdateCrops, saveBoundary: cropPlot.handleSaveMap,
-        }));
-    };
-    const speakOnWholeFarm = () => { setView(null); startFirstRecord(ctx, { cropCount: 0, wholeFarmOffered: true }); };
-    const openSetup = () => { setView(null); setCurrentRoute('profile'); };
-
     return (
         <>
-            {view === 'add' && (
-                <PlotCardsDeck crops={ctx.crops} profile={ctx.farmerProfile} farmId={farmId} farmSetup={farmSetup}
-                    onCreate={onCreate} onCancel={() => setView(null)} onSpeak={speakOnWholeFarm} onSetup={openSetup} />
-            )}
-            {view === 'sample' && (
-                <SampleTour farmId={farmId} language={language} onClose={() => setView(null)} onSpeak={speakOnWholeFarm}
-                    onAddReal={() => { setView(null); openAddPlot(); }} />
-            )}
+            {view && <PlotsScreens ctx={ctx} view={view} onClose={() => setView(null)} />}
             <BoundaryStopSheet />
         </>
     );

@@ -44,7 +44,7 @@ export const BoundaryStopSheet: React.FC = () => {
 
     return (
         <div className="fixed inset-0 z-[70] flex items-end bg-slate-900/50" data-testid="boundary-stop" role="dialog" aria-modal="true">
-            <div className="w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+            <div className="w-full space-y-3 rounded-t-3xl bg-white p-5 shadow-2xl" style={{ paddingBottom: 'max(1.25rem, var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))' }}>
                 <h2 className="m-0 text-[20px] font-extrabold leading-snug text-stone-900">{w.stop.title(stop.plots.map(p => p.plotName).join(', '))}</h2>
                 <p className="m-0 text-[15px] font-semibold leading-snug text-stone-600">{w.stop.sub}</p>
                 {failed && <p className="m-0 text-[14px] font-extrabold text-rose-700" data-testid="boundary-stop-error" role="alert">{w.stop.notSaved}</p>}
