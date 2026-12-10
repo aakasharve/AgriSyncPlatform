@@ -754,6 +754,16 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // creates ONE new table, ssf.plot_boundaries, whose p_user_select_* policy is written ALREADY narrowed (m.status = 3). It alters no existing policy,
         // seat or join request. Down() refuses while any boundary row exists (this proof makes none) and otherwise drops the table with its policies.
         "20261207094705_AddPlotBoundaries",
+        // ── Reviewed 2026-12-11 (spec: plr-d10 pilot APK day, lane A); Down() read in full: a User-context migration (public schema; the ShramSafal
+        //    migrator never reverts or re-applies it, it only shares the scratch database's history table). Up() creates public.pilot_codes with its
+        //    checks, indexes and a role-guarded grant; no policy at all, no farm_memberships or farm_join_requests object, no ssf.farms policy, no seat.
+        //    Down() refuses while any code exists (this proof issues none) and otherwise drops the table.
+        "20261210040035_AddPilotCodes",
+        // ── Reviewed 2026-12-11 (spec: plr-d10 pilot APK day, lane A); Down() read in full: Up() adds two nullable columns to ssf.farms
+        //    (stated_area_acres, stated_area_set_at_utc) and one CHECK, with no back-fill. It creates and alters no policy, no farm_memberships or
+        //    farm_join_requests object, no seat. Down() refuses while any farm states an area (this proof states none) and otherwise drops the CHECK
+        //    and both columns.
+        "20261210191525_AddFarmStatedArea",
     ];
 
     /// <summary>

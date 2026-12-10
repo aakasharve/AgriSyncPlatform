@@ -410,6 +410,15 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    and grants SELECT, INSERT, UPDATE on that table alone to the app role (revoking DELETE and TRUNCATE there): no ledger asserted here is touched. Down()
         //    refuses while any boundary row exists (this proof makes none) and otherwise drops the table and its trigger function.
         "20261207094705_AddPlotBoundaries",
+        // ── Reviewed 2026-12-11 (spec: plr-d10 pilot APK day, lane A); Down() read in full: a User-context migration (public schema; the ShramSafal
+        //    migrator never reverts or re-applies it). Up() creates public.pilot_codes and, role-guarded, GRANTs SELECT, UPDATE and REVOKEs INSERT,
+        //    DELETE, TRUNCATE, REFERENCES, TRIGGER on that new table only; no ledger this suite asserts about is touched. Down() refuses while any
+        //    code exists (this proof issues none) and otherwise drops the table.
+        "20261210040035_AddPilotCodes",
+        // ── Reviewed 2026-12-11 (spec: plr-d10 pilot APK day, lane A); Down() read in full: Up() adds two nullable columns to ssf.farms
+        //    (stated_area_acres, stated_area_set_at_utc) and one CHECK, and nothing else: it grants and revokes nothing and touches no ledger asserted
+        //    here. Down() refuses while any farm states an area (this proof states none) and otherwise drops the CHECK and both columns.
+        "20261210191525_AddFarmStatedArea",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");
