@@ -25,7 +25,13 @@ import type { DailyLogDto, SyncPullResponse } from '../../../../infrastructure/a
 import type { AgriLogResponse, CropProfile, DailyLog, FarmerProfile, LogScope } from '../../../../types';
 
 const CROP = 'crop-grapes';
-const grapes = { id: CROP, name: 'Grapes', plots: [{ id: 'plot-a', name: 'Plot A' }, { id: 'plot-b', name: 'Plot B' }] } as unknown as CropProfile;
+/** spec: plr-d10 pilot APK day (lane B2) - a plot with no boundary of its own is pending and a spoken record on it is not written (`boundaryPending.ts`); these plots have been walked. */
+const MEASURED = {
+    boundary: [{ lat: 19, lng: 73 }, { lat: 19, lng: 73.001 }, { lat: 19.001, lng: 73.001 }],
+    center: { lat: 19.0003, lng: 73.0007 }, calculatedAreaAcres: 1, drawnAt: '2026-08-01T00:00:00Z', source: 'gps_walk' as const,
+};
+
+const grapes = { id: CROP, name: 'Grapes', plots: [{ id: 'plot-a', name: 'Plot A', geoData: MEASURED }, { id: 'plot-b', name: 'Plot B', geoData: MEASURED }] } as unknown as CropProfile;
 const owner = { activeOperatorId: 'owner' } as unknown as FarmerProfile;
 const twoPlots = { selectedPlotIds: ['plot-a', 'plot-b'], selectedCropIds: [CROP], mode: 'multi', applyPolicy: 'SHARED' } as unknown as LogScope;
 const onePlot = { selectedPlotIds: ['plot-a'], selectedCropIds: [CROP], mode: 'single', applyPolicy: 'SHARED' } as unknown as LogScope;
