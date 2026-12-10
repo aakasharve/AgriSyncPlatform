@@ -35,6 +35,7 @@ import type { UpdateLogResponse } from '../usecases/UpdateLog';
 import type { PlotGeo } from '../../domain/types';
 import { isFarmCentreMissing } from '../../infrastructure/weather/WeatherFetchError';
 import { dropWeatherOfAnotherDay } from '../../core/domain/services/recordWeather';
+import { BoundaryPendingError, isBoundaryPending, measuredPlaceOf, pendingPlotsInScope } from '../../features/plots/boundaryPending';
 
 /**
  * LABOUR_PHASE2 B1d — where to ask about the weather for a record that names no
@@ -132,6 +133,12 @@ export class LogCommandServiceImpl implements LogCommandService {
         resolveDue: boolean = false,
         idGen: IdGenerator = idGenerator
     ): Promise<DailyLog[]> {
+        // 0. spec: plr-d10 pilot APK day (lane B2, founder 9 Dec) - a spoken record on a plot with no measured boundary is refused HERE, before
+        //    anything is built, written or queued. His clip and his parse stay on the phone (the voice save keeps them); the stop screen asks
+        //    him to draw the boundary or to put the record on the whole farm. P9 note: this bends "never block a record"; nothing he said is lost.
+        const pending = pendingPlotsInScope(scope, crops);
+        if (pending.length > 0) throw new BoundaryPendingError(pending);
+
         // 1. Factory Creation
         const logs = LogFactory.createFromVoiceResult(
             response,
@@ -361,6 +368,12 @@ export class LogCommandServiceImpl implements LogCommandService {
         await Promise.all(logs.map(async (log) => {
             const assertedPlotIds = log.context.selection.flatMap(entry => entry.selectedPlotIds || []);
 
+            // spec: plr-d10 pilot APK day (lane B2, founder 9 Dec) - a plot with no OWN measured boundary has no weather: the farm's centre is not
+            // that plot's place (P4), so a record naming such a plot (alone or among others) carries none. Farm-scoped records, which name
+            // no plot, are unchanged (below). The plot's weather returns the day its boundary is measured.
+            const named = new Set(assertedPlotIds);
+            if (named.size > 0 && crops.some(c => c.plots.some(p => named.has(p.id) && isBoundaryPending(p)))) return;
+
             // D-204 — a record whose place is not decided names no plot on its weather either: the farm's reading, below.
             if (assertedPlotIds.length === 1 && !isOpenPlaceLog(log)) {
                 const plotId = assertedPlotIds[0];
@@ -368,7 +381,9 @@ export class LogCommandServiceImpl implements LogCommandService {
                 const plot = crop?.plots.find(p => p.id === plotId);
                 if (!plot) return;
 
-                const geo = plot.geo || { lat: profile.location?.lat || 0, lon: profile.location?.lon || 0, source: 'approx' as const };
+                // Its own measured centre, never the farm's (the old 'approx' fallback is gone): a plot here has a boundary, or it returned above.
+                const geo = measuredPlaceOf(plot);
+                if (!geo) return;
                 await this.stampWeather(log, geo, plotId);
                 return;
             }
