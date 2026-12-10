@@ -8,7 +8,12 @@ internal sealed class FarmConfiguration : IEntityTypeConfiguration<Farm>
 {
     public void Configure(EntityTypeBuilder<Farm> builder)
     {
-        builder.ToTable("farms");
+        builder.ToTable("farms", t =>
+            // spec: plr-d10 pilot lane A3 - the owner's stated area is all-or-nothing and inside the rule (more than 0, at most 100000 acres).
+            t.HasCheckConstraint(
+                "ck_farms_stated_area",
+                "(stated_area_acres IS NULL AND stated_area_set_at_utc IS NULL) "
+                + "OR (stated_area_acres > 0 AND stated_area_acres <= 100000 AND stated_area_set_at_utc IS NOT NULL)"));
 
         builder.HasKey(x => x.Id);
 
@@ -60,6 +65,15 @@ internal sealed class FarmConfiguration : IEntityTypeConfiguration<Farm>
         builder.Property(x => x.TotalGovtAreaAcres)
             .HasColumnName("total_govt_area_acres")
             .HasPrecision(18, 4);
+
+        // spec: plr-d10 pilot lane A3 - the acres the owner states about the farm (a statement beside the mapped and government areas, never a
+        // replacement for either). Both columns are NULL until stated. Migration AddFarmStatedArea (additive).
+        builder.Property(x => x.StatedAreaAcres)
+            .HasColumnName("stated_area_acres")
+            .HasPrecision(18, 4);
+
+        builder.Property(x => x.StatedAreaSetAtUtc)
+            .HasColumnName("stated_area_set_at_utc");
 
         builder.Property(x => x.GeoValidationStatus)
             .HasColumnName("geo_validation_status")

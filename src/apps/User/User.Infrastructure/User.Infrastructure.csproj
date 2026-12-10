@@ -37,6 +37,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="User.Api.Tests" />
+    <!-- spec: plr-d10 pilot lane A1 - the real-Postgres proof that a refused pilot-code claim leaves no account drives the internal repository. -->
+    <InternalsVisibleTo Include="ShramSafal.Sync.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>

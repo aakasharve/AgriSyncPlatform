@@ -366,6 +366,9 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Farms.SetMoneyPrivate.SetMoneyPrivateHandler>();
         // spec: plr-d10 (test app register G15) - the farm's "ask for the product packet photo every time" switch.
         services.AddScoped<ShramSafal.Application.UseCases.Farms.SetAskPacketPhoto.SetAskPacketPhotoHandler>();
+        // spec: plr-d10 pilot lane A3 - the owner's stated farm area (REST: PUT and GET /farms/{farmId}/stated-area).
+        services.AddScoped<ShramSafal.Application.UseCases.Farms.StatedArea.SetFarmStatedAreaHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Farms.StatedArea.GetFarmStatedAreaHandler>();
         // spec: farmer-experiments-fis-2026-11-30 (Task S3) - शेतीतील प्रयोग: the nine experiment.* doors (the store and the reading guard come from
         // Infrastructure/Experiments/FisRegistrations; until the guard is registered a reading keeps no measurement: fail closed).
         services.AddScoped<ShramSafal.Application.UseCases.Experiments.CreateExperimentHandler>();

@@ -337,6 +337,65 @@ namespace User.Infrastructure.Persistence.Migrations
                     b.ToTable("otp_challenges", "public");
                 });
 
+            modelBuilder.Entity("User.Domain.Security.PilotCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BatchLabel")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("batch_label");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTime?>("RedeemedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("redeemed_at_utc");
+
+                    b.Property<Guid?>("RedeemedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("redeemed_by_user_id");
+
+                    b.Property<short>("Status")
+                        .IsConcurrencyToken()
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchLabel")
+                        .HasDatabaseName("ix_pilot_codes_batch_label");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_codes_code_hash");
+
+                    b.HasIndex("RedeemedByUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_codes_redeemed_by_user_id")
+                        .HasFilter("redeemed_by_user_id IS NOT NULL");
+
+                    b.ToTable("pilot_codes", "public", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_codes_batch_label", "char_length(batch_label) BETWEEN 1 AND 64");
+
+                            t.HasCheckConstraint("ck_pilot_codes_code_hash", "code_hash ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_pilot_codes_redeemed", "(status = 1 AND redeemed_by_user_id IS NOT NULL AND redeemed_at_utc IS NOT NULL) OR (status IN (0, 2) AND redeemed_by_user_id IS NULL AND redeemed_at_utc IS NULL)");
+
+                            t.HasCheckConstraint("ck_pilot_codes_status", "status IN (0, 1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("User.Domain.Security.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")

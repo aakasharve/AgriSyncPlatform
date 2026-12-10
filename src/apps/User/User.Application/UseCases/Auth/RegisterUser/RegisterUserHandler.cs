@@ -3,6 +3,7 @@ using AgriSync.BuildingBlocks.Results;
 using Microsoft.Extensions.Options;
 using User.Application.Contracts.Dtos;
 using User.Application.Ports;
+using User.Application.UseCases.Auth.PilotCodes;
 using User.Application.UseCases.Auth.Session;
 using User.Domain.Common;
 using User.Domain.Identity;
@@ -32,7 +33,8 @@ public sealed class RegisterUserHandler(
     IJwtTokenService jwtTokenService,
     IIdGenerator idGenerator,
     IClock clock,
-    IOptions<PasswordRegistrationOptions> registrationOptions)
+    IOptions<PasswordRegistrationOptions> registrationOptions,
+    PilotCodeGate pilotGate)
 {
     public async Task<Result<AuthResponse>> HandleAsync(RegisterUserCommand command, CancellationToken ct = default)
     {
@@ -51,6 +53,13 @@ public sealed class RegisterUserHandler(
         if (await userRepository.ExistsByPhoneAsync(phone.Value, ct))
         {
             return Result.Failure<AuthResponse>(UserErrors.PhoneAlreadyRegistered);
+        }
+
+        // spec: plr-d10 pilot lane A1 - closed to a stranger when the pilot-code gate is on (the phone is known to be new at this point).
+        var admission = await pilotGate.AdmitAsync(phone.Value, command.PilotCode, command.ClientKey, ct);
+        if (admission.IsFailure)
+        {
+            return Result.Failure<AuthResponse>(admission.Error);
         }
 
         var utcNow = clock.UtcNow;
@@ -82,7 +91,18 @@ public sealed class RegisterUserHandler(
             utcNow.Add(RefreshTokenPolicy.Lifetime));
 
         await refreshTokenRepository.AddAsync(refreshToken, ct);
-        await userRepository.SaveChangesAsync(ct);
+        if (admission.Value.CodeHash is { } pilotCodeHash)
+        {
+            // One transaction for the account, its first session and the claim on its code (see VerifyOtpHandler).
+            if (!await pilotGate.TrySaveNewAccountAsync(pilotCodeHash, user.Id, utcNow, ct))
+            {
+                return Result.Failure<AuthResponse>(UserErrors.PilotCodeUsed);
+            }
+        }
+        else
+        {
+            await userRepository.SaveChangesAsync(ct);
+        }
 
         return Result.Success(new AuthResponse(user.Id, tokens.AccessToken, tokens.RefreshToken, tokens.ExpiresAtUtc, refreshToken.ExpiresAtUtc));
     }

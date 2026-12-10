@@ -132,7 +132,7 @@ public sealed class NewPhoneQuestionTests
         var sessions = new Sessions(known: []);
         var jwt = new CapturingJwt();
         var handler = new VerifyOtpHandler(new SucceedingOtp(Phone), new NoUser(), sessions, new TrueHasher(), jwt,
-            new GuidIds(), new FixedClock(Now), NullLogger<VerifyOtpHandler>.Instance, new NoAnalytics());
+            new GuidIds(), new FixedClock(Now), NullLogger<VerifyOtpHandler>.Instance, new NoAnalytics(), UserDomainTests.Pilot.PilotTestKit.OffGate());
 
         var result = await handler.HandleAsync(new VerifyOtpCommand(Phone, "123456", "नवा शेतकरी", Device("first-phone")));
 
@@ -288,7 +288,7 @@ public sealed class NewPhoneQuestionTests
 
     private static VerifyOtpHandler Verify(DomainUser user, Sessions sessions, CapturingJwt jwt) =>
         new(new SucceedingOtp(Phone), new OneUser(user), sessions, new TrueHasher(), jwt,
-            new GuidIds(), new FixedClock(Now), NullLogger<VerifyOtpHandler>.Instance, new NoAnalytics());
+            new GuidIds(), new FixedClock(Now), NullLogger<VerifyOtpHandler>.Instance, new NoAnalytics(), UserDomainTests.Pilot.PilotTestKit.OffGate());
 
     private static LoginHandler Login(DomainUser user, Sessions sessions) =>
         new(new OneUser(user), sessions, new TrueHasher(), new CapturingJwt(), new GuidIds(), new FixedClock(Now));
