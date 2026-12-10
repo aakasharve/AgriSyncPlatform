@@ -25,6 +25,9 @@ on:
       - '.github/workflows/e2e.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   e2e:
     runs-on: ubuntu-24.04 # Playwright has no chromium build for ubuntu-latest (26.04) yet

@@ -32,6 +32,9 @@ on:
       - '.github/workflows/sync-contract.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   regen-and-diff:
     runs-on: ubuntu-latest

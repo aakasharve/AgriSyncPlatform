@@ -18,6 +18,9 @@ on:
       - '.github/workflows/eslint.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   mobile-web-lint:
     runs-on: ubuntu-latest

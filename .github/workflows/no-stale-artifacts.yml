@@ -7,6 +7,9 @@ on:
     # Sub-plan 04 close-out — also gate PRs targeting akash_edits.
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   scan:
     runs-on: ubuntu-latest

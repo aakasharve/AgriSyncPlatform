@@ -15,6 +15,9 @@ on:
       - '.github/workflows/frontend-ci.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   mobile-web:
     runs-on: ubuntu-latest

@@ -15,6 +15,9 @@ on:
         description: "full or smoke"
         default: "smoke"
 
+permissions:
+  contents: read
+
 jobs:
   ai-eval-smoke:
     name: AI Eval (Smoke — 10 cases)

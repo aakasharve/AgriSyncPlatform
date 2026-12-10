@@ -16,6 +16,9 @@ name: lighthouse
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   lhci:
     runs-on: ubuntu-latest

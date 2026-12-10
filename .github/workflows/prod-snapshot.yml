@@ -89,7 +89,7 @@ jobs:
             _COFOUNDER/runbooks/prod-snapshot.md
 
       - name: Configure AWS credentials via OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: arn:aws:iam::951921970996:role/agrisync-snapshot-${{ inputs.env }}
           role-session-name: github-actions-prod-snapshot-${{ inputs.env }}-${{ github.run_id }}

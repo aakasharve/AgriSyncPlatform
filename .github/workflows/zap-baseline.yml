@@ -100,7 +100,7 @@ jobs:
       # STS call, not a data-mutating action; this mirrors
       # aws/audit/prod-hygiene-audit.yml's own unconditional setup.
       - name: Configure AWS credentials (OIDC, for SNS notify on failure only)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ env.AUDIT_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -108,8 +108,18 @@ jobs:
 
       - name: Check target reachability (ONLY dns-does-not-resolve is quiet)
         id: reachability
+        env:
+          # Passed through env, never expanded into the script text (script injection).
+          TARGET_INPUT: ${{ github.event.inputs.target_url || 'https://staging.api.agrisync.app' }}
         run: |
-          TARGET="${{ github.event.inputs.target_url || 'https://staging.api.agrisync.app' }}"
+          TARGET="$TARGET_INPUT"
+          # Plain http(s) URL only: host, optional port, optional path. Anything else (quotes,
+          # spaces, newlines, shell characters) is refused loudly instead of being scanned or echoed.
+          URL_RE='^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%/-]*)?$'
+          if ! [[ "$TARGET" =~ $URL_RE ]]; then
+            echo "::error::target_url must be a plain http(s) URL (host, optional port and path only)." >&2
+            exit 1
+          fi
           echo "target=$TARGET" >> "$GITHUB_OUTPUT"
 
           CURL_EXIT=0
@@ -143,10 +153,12 @@ jobs:
         # the reachability step above exited 1 for the "resolves but
         # broken" case — no extra `if:` condition needed for that path.
         if: steps.reachability.outputs.reachable == 'true'
+        env:
+          TARGET: ${{ steps.reachability.outputs.target }}
         run: |
           docker run --rm -v "$(pwd):/zap/wrk" -t ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py \
-            -t "${{ steps.reachability.outputs.target }}" \
+            -t "$TARGET" \
             -m 1 \
             -r zap-report.html
 
@@ -184,8 +196,10 @@ jobs:
         # specifically (see that step: every other cause exits 1 and skips
         # this, per GitHub's default behaviour).
         if: steps.reachability.outputs.reachable == 'false'
+        env:
+          TARGET: ${{ steps.reachability.outputs.target }}
         run: |
-          echo "::notice::Target ${{ steps.reachability.outputs.target }} does not resolve (DNS) — staging"
+          echo "::notice::Target $TARGET does not resolve (DNS) — staging"
           echo "::notice::has not been provisioned yet. This is the one documented, expected pre-staging"
           echo "::notice::condition (see this file's header). The scan was SKIPPED, not run and ignored —"
           echo "::notice::this is NOT a clean-scan result. A host that resolves but answers with an error,"
@@ -193,16 +207,19 @@ jobs:
 
       - name: Notify on failure (SNS — same topic + role the weekly hygiene audit already uses)
         if: failure()
+        env:
+          TARGET: ${{ steps.reachability.outputs.target || 'unknown' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           DATE=$(date -u +%F)
           SUBJECT="[AgriSync ZAP Scan] FAILED - $DATE"
-          MESSAGE="zap-baseline.yml job failed for target ${{ steps.reachability.outputs.target || 'unknown' }}.
+          MESSAGE="zap-baseline.yml job failed for target $TARGET.
           Cause is one of two shapes: (1) the target RESOLVED but refused/timed out/errored -- see the
           'Check target reachability' step; no scan ran, so there is NO zap-report artifact this run.
           (2) the target was reachable and the ZAP scan ran -- see the 'ZAP baseline scan' step; the
           zap-report artifact IS uploaded whenever the scan completes (including a FAIL-severity
           result), and is only absent if the scan crashed before writing anything.
-          Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          Run: $RUN_URL"
           echo "Publishing: $SUBJECT"
           aws sns publish --region "${AWS_REGION}" \
             --topic-arn "${AUDIT_TOPIC_ARN}" \

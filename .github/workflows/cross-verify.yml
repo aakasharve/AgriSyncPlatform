@@ -27,7 +27,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   # Skip docs-only PRs
@@ -53,6 +52,9 @@ jobs:
     needs: should-run
     if: needs.should-run.outputs.run == 'true'
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       verdict_path: ${{ steps.verify.outputs.verdict_path }}
     steps:
@@ -127,6 +129,9 @@ jobs:
     needs: [claude-verify]
     if: always() && needs.should-run.outputs.run == 'true'
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
 
