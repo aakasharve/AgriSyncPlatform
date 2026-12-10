@@ -75,7 +75,7 @@ describe('the 0-farm screen: two equal doors', () => {
         expect(p.onJoinViaQr).toHaveBeenCalledTimes(1);
     });
 
-    it('"माझं शेत सुरू करायचं" opens the real farm-name card; it creates the farm, then "सुरू करूया" goes on', async () => {
+    it('"माझं शेत सुरू करायचं" opens the real farm-name card; it creates the farm, then the first run goes straight on (10 Dec: no second card)', async () => {
         h.impl = async () => ({ farmId: 'f-new', farmName: 'आर्वे शेती', farmCode: 'ABC123', ownerAccountId: 'o', subscription: null, wasAlreadyBootstrapped: false });
         const p = mount();
         fireEvent.click(screen.getByTestId('door-own-farm'));
@@ -92,8 +92,8 @@ describe('the 0-farm screen: two equal doors', () => {
         expect(submit).toBeEnabled();
         fireEvent.click(submit);
 
-        fireEvent.click(await screen.findByTestId('farm-ready-start'));
         await waitFor(() => expect(p.onComplete).toHaveBeenCalledWith(expect.objectContaining({ farmId: 'f-new' })));
+        expect(screen.queryByTestId('farm-ready-start')).toBeNull(); // the congratulation is the farm-ready screen's now
         expect(h.calls).toEqual([['आर्वे शेती']]);
     });
 
