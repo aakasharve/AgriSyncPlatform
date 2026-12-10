@@ -68,6 +68,9 @@ const CARRIED: Record<string, string> = {
     // L8b-1 kept it out of the flow: the schedule-in-planning integration is held by founder D-24e2 (plan question L8-3).
     'infrastructure/api/resources/ScheduleResource.ts /shramsafal/reference-data/crop-schedule-templates':
         'row 17: held by D-24e2 (L8-3)',
+    // spec: plr-d10 pilot APK day (lane B2, C1): the typed farm land. Lane A builds PUT/GET /shramsafal/farms/{farmId}/stated-area in
+    // parallel; delete this entry at merge when lane A's route table lands (this test then fails on it, "carried entry still open").
+    'features/plots/statedArea.ts /shramsafal/farms/{…}/stated-area': 'lane A route',
 };
 
 /**
