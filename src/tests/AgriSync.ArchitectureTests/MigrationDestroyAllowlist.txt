@@ -1,0 +1,7 @@
+# Migrations that are ALLOWED to destroy data (DropTable, DropColumn, DeleteData, or SQL with DELETE FROM / TRUNCATE / DROP TABLE / DROP COLUMN).
+#
+# PILOT DATA MUST NEVER BE ERASED. This list is EMPTY on purpose.
+# An entry needs the FOUNDER's approval: write the migration id (for example 20270101000000_DropSomething) on its own line,
+# and record who approved it and when in a comment on the line above. Without that approval, do not add anything here.
+# Read by src/tests/AgriSync.ArchitectureTests/LaterMigrationsMustNotDestroyDataTests.cs.
+# One id per line. Blank lines and lines starting with '#' are ignored.
