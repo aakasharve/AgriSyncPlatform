@@ -12,7 +12,7 @@
  *     means (no spoken record, no weather) BEFORE it is made.
  * The deck makes no record itself: `onCreate` hands the finished plot (and the crop, new or old) to whoever owns the farm's lists.
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Check, MapPin } from 'lucide-react';
 import type { CropProfile, FarmerProfile, LandUnit, Plot, PlotGeoData, PlotInfrastructure, PlantingMaterial } from '../../types';
 import { Tap } from '../../shared/components/ui/placeUi';
@@ -42,9 +42,10 @@ import { nextPlotName, plotWizardWords } from '../profile/components/addPlotWord
 import { getNextUnusedColor } from '../profile/helpers/cropPalette';
 import { getTemplatesForCrop } from '../../infrastructure/reference/TemplateCatalog';
 import { withMeasuredBoundary } from '../../domain/plotBoundary/plotBoundaryOnPlot';
-import { saveStatedArea, STATED_AREA_MAX_ACRES, apiStatedAreaTransport, type StatedAreaOutcome, type StatedAreaTransport } from './statedArea';
+import { retryPendingStatedAreas, saveStatedArea, STATED_AREA_MAX_ACRES, apiStatedAreaTransport, type StatedAreaOutcome, type StatedAreaTransport } from './statedArea';
 import { plotCardsLanguage, plotCardsWords } from './plotCardsWords';
 import { isBoundaryPending } from './boundaryPending';
+import { requestDrawBoundary } from './plotDoors';
 
 export interface MadePlot {
     /** The crop the plot belongs to. `isNew`: the crop is not on the farm yet and is added with the plot (`profile` is the crop to add). */
@@ -147,6 +148,9 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
     const areaShown: number = useMeasured && measuredAcres !== null ? measuredAcres : Number(area) > 0 ? Number(area) : 0;
     const areaUnitShown: LandUnit = useMeasured ? 'Acre' : areaUnit;
     const hasArea = areaShown > 0;
+
+    // Land typed earlier while offline is sent again whenever the cards open (and was never shown as saved before the server said so).
+    useEffect(() => { void retryPendingStatedAreas(statedAreaTransport).catch(() => undefined); }, [statedAreaTransport]);
 
     const goCard = (id: CardId) => {
         const el = scroller.current?.querySelector<HTMLElement>(`[data-card="${id}"]`);
@@ -255,7 +259,7 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
                 <div className="space-y-2">
                     {pending ? (
                         <>
-                            <Tap onClick={() => { onSetup?.(); onCancel(); }} data-testid="plot-made-draw" className={BTN_GO}>{w.made.drawNow}</Tap>
+                            <Tap onClick={() => { requestDrawBoundary(made.crop.id, made.plot.id); onCancel(); }} data-testid="plot-made-draw" className={BTN_GO}>{w.made.drawNow}</Tap>
                             <Tap onClick={onCancel} data-testid="plot-made-later" className={BTN_WHITE}>{w.made.later}</Tap>
                         </>
                     ) : (

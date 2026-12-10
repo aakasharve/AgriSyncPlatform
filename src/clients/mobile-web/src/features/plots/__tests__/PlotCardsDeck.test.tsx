@@ -145,6 +145,13 @@ describe('card 1 - the farm\'s land', () => {
         expect(JSON.stringify(row?.value)).toContain('"acres":7');
     });
 
+    it('land typed earlier while offline is sent again when the cards open (through the same transport), and the mark is dropped once the server took it', async () => {
+        await getDatabase().uiPrefs.put({ key: 'agrisync_stated_area_pending_v1', value: { version: 1, marks: [{ farmId: FARM, acres: 9, typedAtUtc: '2026-12-09T05:00:00.000Z' }] } });
+        const { transport } = mount();
+        await waitFor(() => expect(transport.puts).toEqual([[FARM, 9]]));
+        await waitFor(async () => expect(JSON.stringify((await getDatabase().uiPrefs.get('agrisync_stated_area_pending_v1'))?.value ?? [])).not.toContain('"acres":9'));
+    });
+
     it('a number that makes no sense sends nothing', async () => {
         const { transport } = mount();
         fireEvent.click(byId('land-type'));
@@ -354,6 +361,21 @@ describe('after the plot is made', () => {
         expect(byId('plot-made-boundary')).toHaveTextContent('हद्द बाकी. बोलून नोंद करण्याआधी हद्द आखावी लागेल.');
         expect(byId('plot-made-draw')).toHaveTextContent('आत्ता हद्द आखा');
         fireEvent.click(byId('plot-made-later'));
+        expect(onCancel).toHaveBeenCalled();
+    });
+
+    it("\"आत्ता हद्द आखा\" asks for the boundary walk of THIS new plot (its crop and its id) and closes the cards", () => {
+        const seen: Array<{ kind: string; cropId?: string; plotId?: string }> = [];
+        const listen = (e: Event) => seen.push((e as CustomEvent).detail);
+        window.addEventListener('agrisync:plots-door', listen);
+        const { onCreate, onCancel } = mount({ onSpeak: vi.fn(), onSetup: vi.fn() });
+        fillToDetails();
+        fireEvent.click(byId('plot-start-today'));
+        fireEvent.click(byId('plot-create'));
+        fireEvent.click(byId('plot-made-draw'));
+        window.removeEventListener('agrisync:plots-door', listen);
+        const made = onCreate.mock.calls[0][0];
+        expect(seen).toEqual([{ kind: 'drawBoundary', cropId: made.crop.id, plotId: made.plot.id }]);
         expect(onCancel).toHaveBeenCalled();
     });
 

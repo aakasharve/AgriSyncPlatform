@@ -26,7 +26,8 @@ import StructureSection from './sections/StructureSection';
 import UtilitiesSection from './sections/UtilitiesSection';
 import MachinesSection from './sections/MachinesSection';
 import HealthSection from './sections/HealthSection';
-import AddPlotWizard from './components/AddPlotWizard';
+import { PlotCardsDeck } from '../plots/PlotCardsDeck';
+import { queueBoundaryAfterPlot } from '../plots/newPlotBoundary';
 import { BoundaryMapModal } from './components/BoundaryMapModal';
 import { boundaryWords } from '../mapping/boundary/boundaryWords';
 import { cropNameIn } from '../../shared/names/namesIn';
@@ -68,6 +69,7 @@ import { MoveCard } from './farmSetup/MoveCard';
 import { OwnBillApprovalSwitch } from '../finance/OwnBillApprovalSwitch';
 import { MoneyPrivateSwitch } from '../recordAudience/MoneyPrivateSwitch';
 import { takeHubOpenTab } from '../recordAudience/teamSettingLink';
+import { takeDrawBoundaryRequest } from '../plots/plotDoors';
 
 import type { CropProfile, FarmOperator, FarmerProfile } from '../../types';
 import { VerificationStatus } from '../../domain/types/farm.types';
@@ -199,6 +201,12 @@ const ProfilePage: React.FC<ProfilePageProps> = ({
         pendingFocus.current = asked.focus ?? null;
         setActiveTab(asked.tab);
     }, []);
+    // spec: plr-d10 pilot APK day (lane B2) - the stop sheet's "हद्द आखा" left a once-read key: open the structure tab on that plot's boundary walk.
+    const { setMappingPlotId } = cropPlot;
+    useEffect(() => {
+        const draw = takeDrawBoundaryRequest();
+        if (draw) { setActiveTab('structure'); setMappingPlotId(draw); }
+    }, [setMappingPlotId]);
     useEffect(() => {
         if (activeTab !== 'team' || !pendingFocus.current) return;
         const focus = pendingFocus.current;
@@ -358,13 +366,20 @@ const ProfilePage: React.FC<ProfilePageProps> = ({
             )}
 
             {cropPlot.wizardCropId && (
-                <AddPlotWizard
-                    crop={crops.find(c => c.id === cropPlot.wizardCropId)!}
+                // lane B2 (pilot APK day): add a plot as cards (land, crop, boundary, charge, details); from a crop's own door the crop is fixed.
+                <PlotCardsDeck
+                    crops={crops}
+                    fixedCrop={crops.find(c => c.id === cropPlot.wizardCropId)!}
                     profile={profile}
-                    onSave={cropPlot.handleAddPlot}
-                    onCancel={() => cropPlot.setWizardCropId(null)}
+                    farmId={openFarmId}
                     farmSetup={farmSetup}
                     onOpenWaterPage={openWaterPage}
+                    onCreate={made => {
+                        cropPlot.handleAddPlot(made.plot, made.start, made.water);
+                        const walked = made.boundary;
+                        if (walked) void queueBoundaryAfterPlot(made.plot.id, { save: () => cropPlot.handleSaveMap(made.crop.id, made.plot.id, walked.geoData, walked.choice) });
+                    }}
+                    onCancel={() => cropPlot.setWizardCropId(null)}
                 />
             )}
 

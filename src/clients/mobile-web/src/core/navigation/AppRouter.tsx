@@ -52,6 +52,8 @@ import { MoneyQuestionsHost } from '../../features/finance/questions/MoneyQuesti
 import { moneyQuestionsMustWait } from '../../features/finance/questions/questionWait';
 // Lane L8c-3 (founder D-24d) - the question after the recording made for a task: which plots, and is any left.
 import { TaskDoneHost } from '../../features/plannedWork/components/TaskDoneSheet';
+// Lane B2 (pilot APK day) - the plot doors (add-plot cards, sample plots, the boundary stop sheet) land in this one host.
+import { PlotsHost } from '../../features/plots/PlotsHost';
 import { taskReferenceHolds, type CompletingTask } from '../../features/plannedWork/doneFlow/completingTask';
 import { setTaskBeingDoneProvider } from '../../features/plannedWork/doneFlow/taskBeingDone';
 import { setRateConfirmSaver } from '../../features/finance/estimates/rateConfirmSaver';
@@ -504,6 +506,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
                 {renderGlobalSheets(ctx)}
                 <SpeakHost ctx={ctx} save={correctionSave} />
                 <TaskDoneHost ctx={ctx} />
+                <PlotsHost ctx={ctx} />
                 <MoneyQuestionsHost busy={moneyQuestionsMustWait(ctx)} nameOf={id => ctx.operatorNameById.get(id)} />
             </div>
         </React.Suspense>

@@ -50,6 +50,8 @@ import { plotWaterPendingFor } from '../farmSetup/hubFacts';
 import { PlotBoundaryChip, PlotBoundaryStatus } from '../components/PlotBoundaryLines';
 import { boundaryWords } from '../../mapping/boundary/boundaryWords';
 import { usePlotBoundarySendStates } from '../../sync/plots/usePlotBoundarySendStates';
+import { isBoundaryPending } from '../../plots/boundaryPending';
+import { plotCardsWords } from '../../plots/plotCardsWords';
 
 /**
  * Repair FIX-1 item 5 (founder's word: RED) - the small red mark on a plot that still misses a link: the app's danger colour
@@ -149,6 +151,7 @@ const StructureSection: React.FC<StructureSectionProps> = ({
     const language = useOptionalLanguage()?.language ?? 'mr';
     const lineLanguage: 'mr' | 'en' = language === 'en' ? 'en' : 'mr';
     const mapWords = boundaryWords(lineLanguage);
+    const pendingMarks = plotCardsWords(lineLanguage).pending;
     const words = language === 'en' ? FORM_WORDS.en : FORM_WORDS.mr;
     // The crops already on this farm, as crop master ids and as names: neither can be chosen again.
     const onFarm = useMemo(() => new Set(crops.map(c => cropMasterIdOf(c)).filter((id): id is string => !!id)), [crops]);
@@ -197,6 +200,13 @@ const StructureSection: React.FC<StructureSectionProps> = ({
                         {p.geoData && <PlotBoundaryChip geoData={p.geoData} lang={lineLanguage} />}
                     </p>
                     <PlotBoundaryStatus geoData={p.geoData} state={boundaryStates.get(p.id)} lang={lineLanguage} />
+                    {/* lane B2: no boundary of its own = pending - marked, and said in words what it costs (no spoken record on this plot). */}
+                    {isBoundaryPending(p) && (
+                        <>
+                            <span data-testid={`plot-boundary-tag-${p.id}`} className="mt-1 inline-block rounded-full bg-rose-50 px-2.5 py-0.5 text-[12.5px] font-extrabold text-rose-700 ring-1 ring-rose-200">{pendingMarks.tag}</span>
+                            <p data-testid={`plot-boundary-blocked-${p.id}`} className="m-0 mt-1 text-[13px] font-semibold text-rose-800">{pendingMarks.blocked(p.name)}</p>
+                        </>
+                    )}
                 </div>
                 {/* only a plot the phone knows is this farm's (FIX-2 is not this lane: another farm's plot gets no water door) */}
                 {farmSet?.farmPlotIds.has(p.id) && <PlotWaterCard plotId={p.id} farmSetup={farmSet} canEdit={canEditWater ?? canAddPlot} language={lineLanguage} onOpenWaterPage={onOpenWaterPage} />}
