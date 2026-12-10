@@ -31,7 +31,7 @@ import { useUiPref } from '../shared/hooks/useUiPref';
 import { getOperatorRoleLabel } from '../shared/roles/roleLabels';
 import { isActiveSeat } from '../core/session/seatStatus';
 import { joinByCodeCopy } from '../features/onboarding/components/joinByCodeCopy';
-import { joinLandingCopy, otpVerifyProblem, type JoinProblem } from '../features/onboarding/qr/joinLandingCopy';
+import { joinLandingCopy, otpSendProblem, otpVerifyProblem, type JoinProblem } from '../features/onboarding/qr/joinLandingCopy';
 import { waitingSeatKind } from '../features/onboarding/components/PendingJoinRequests';
 import { useLanguage } from '../i18n/LanguageContext';
 import PhoneField from '../shared/components/PhoneField';
@@ -320,7 +320,7 @@ const JoinFarmLandingPage: React.FC<JoinFarmLandingPageProps> = ({ onComplete, o
             if (isOtpError(err)) {
                 // The same split as the login screen (OtpLoginForm): "too many" is said in the screen's
                 // language; any other refusal keeps the server's own (English) words for English only.
-                setError(err.status === 429 ? { key: 'sendTooMany' } : { key: 'sendFailed', server: err.message });
+                setError(otpSendProblem(err));
             } else {
                 setError({ key: 'unreachable' });
             }
