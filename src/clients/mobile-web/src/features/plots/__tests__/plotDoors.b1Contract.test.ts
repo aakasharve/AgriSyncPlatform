@@ -1,36 +1,44 @@
 // @vitest-environment jsdom
 /**
- * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane B1, 10 Dec). `plotDoors.ts` is the contract shared with lane B2:
- * EXACTLY two exports, `openAddPlot(): void` and `startSampleTour(): void`. Lane B2's body replaces this stub at merge, so this
- * test pins only the contract (the two names, no arguments, nothing returned, no throw without a listener) and that each door
- * announces itself on the window - which is all the stub does.
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane B1, 10 Dec). `plotDoors.ts` is lane B2's file (the real bodies took
+ * the place of lane B1's stub at merge). This test pins only what lane B1's "farm ready" screen depends on: the two names it calls
+ * - `openAddPlot()` and `startSampleTour()` - take no arguments, return nothing, do not throw when nobody listens, and leave their
+ * request for `PlotsHost`, even when the host is not mounted yet (the first-run screen shows BEFORE the host mounts).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as doors from '../plotDoors';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openAddPlot, PLOTS_DOOR_EVENT, settleDoor, startSampleTour, takeWaitingDoor, type PlotsDoor } from '../plotDoors';
 
-afterEach(() => { vi.restoreAllMocks(); });
+beforeEach(() => { settleDoor(); });
+afterEach(() => { settleDoor(); });
 
-describe('plotDoors: the contract with lane B2', () => {
-    it('exports exactly openAddPlot and startSampleTour, both functions that take nothing', () => {
-        expect(Object.keys(doors).sort()).toEqual(['openAddPlot', 'startSampleTour']);
-        expect(typeof doors.openAddPlot).toBe('function');
-        expect(typeof doors.startSampleTour).toBe('function');
-        expect(doors.openAddPlot.length).toBe(0);
-        expect(doors.startSampleTour.length).toBe(0);
+describe('plotDoors: what the farm-ready screen relies on', () => {
+    it('the two doors are functions that take nothing and return nothing, and do not throw with no host mounted', () => {
+        expect(typeof openAddPlot).toBe('function');
+        expect(typeof startSampleTour).toBe('function');
+        expect(openAddPlot.length).toBe(0);
+        expect(startSampleTour.length).toBe(0);
+        expect(openAddPlot()).toBeUndefined();
+        expect(startSampleTour()).toBeUndefined();
     });
 
-    it('each door returns nothing and does not throw when nobody listens', () => {
-        expect(doors.openAddPlot()).toBeUndefined();
-        expect(doors.startSampleTour()).toBeUndefined();
+    it('a door tapped BEFORE the host exists is kept for it, once, and is the latest one tapped', () => {
+        openAddPlot();
+        expect(takeWaitingDoor()).toEqual({ kind: 'addPlot' });
+        expect(takeWaitingDoor()).toBeNull();
+        startSampleTour();
+        expect(takeWaitingDoor()).toEqual({ kind: 'sample' });
     });
 
-    it('each door announces itself once on the window, and not the other one', () => {
-        const seen: string[] = [];
-        const spy = vi.spyOn(window, 'dispatchEvent').mockImplementation((e: Event) => { seen.push(e.type); return true; });
-        doors.openAddPlot();
-        expect(seen).toEqual(['agrisync:open-add-plot']);
-        doors.startSampleTour();
-        expect(seen).toEqual(['agrisync:open-add-plot', 'agrisync:start-sample-tour']);
-        expect(spy).toHaveBeenCalledTimes(2);
+    it('each door also tells a mounted host on the window, with its own kind', () => {
+        const seen: PlotsDoor[] = [];
+        const onDoor = (e: Event) => { seen.push((e as CustomEvent<PlotsDoor>).detail); };
+        window.addEventListener(PLOTS_DOOR_EVENT, onDoor);
+        try {
+            openAddPlot();
+            startSampleTour();
+        } finally {
+            window.removeEventListener(PLOTS_DOOR_EVENT, onDoor);
+        }
+        expect(seen).toEqual([{ kind: 'addPlot' }, { kind: 'sample' }]);
     });
 });

@@ -53,6 +53,8 @@ import { MoneyQuestionsHost } from '../../features/finance/questions/MoneyQuesti
 import { moneyQuestionsMustWait } from '../../features/finance/questions/questionWait';
 // Lane L8c-3 (founder D-24d) - the question after the recording made for a task: which plots, and is any left.
 import { TaskDoneHost } from '../../features/plannedWork/components/TaskDoneSheet';
+// Lane B2 (pilot APK day) - the plot doors (add-plot cards, sample plots, the boundary stop sheet) land in this one host.
+import { PlotsHost } from '../../features/plots/PlotsHost';
 import { taskReferenceHolds, type CompletingTask } from '../../features/plannedWork/doneFlow/completingTask';
 import { setTaskBeingDoneProvider } from '../../features/plannedWork/doneFlow/taskBeingDone';
 import { setRateConfirmSaver } from '../../features/finance/estimates/rateConfirmSaver';
@@ -334,19 +336,16 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
             { cropCount: crops.length, wholeFarmOffered: !plotsOnlyOnFarm(storedAccessScopes, currentFarmId, currentFarm) },
         );
     };
-    // The farm-ready screen's real-plot door: the card is answered for good and he is taken to the farm page, where the
-    // existing add-plot wizard opens (`openAddPlot()` itself is the shared door with lane B2, features/plots/plotDoors.ts).
-    const onFirstRecordAddPlot = () => {
-        setFirstRecordCardSeen(true);
-        clearFarmJustCreated();
-        setCurrentRoute('profile');
-    };
     const onFirstRecordLater = () => {
         setFirstRecordCardSeen(true);
         clearFarmJustCreated();
         if (currentRoute !== 'main') setCurrentRoute('main');
         if (mainView !== 'log') setMainView('log');
     };
+    // The farm-ready screen's two doors ("नमुना पहा", "तुमच्या शेतातला खरा प्लॉट जोडा"): the card's own button already left the request
+    // with lane B2's `plotDoors` (`openAddPlot()` / `startSampleTour()`). The card is answered for good and he lands on Home;
+    // `PlotsHost` (mounted below, in the normal body) takes the waiting request the moment it mounts and opens the cards or the tour.
+    const onFirstRecordDoor = onFirstRecordLater;
     if (firstRunPending) {
         if (welcomeLoaded === false || voiceLoaded === false || firstRecordCardLoaded === false
             || (!firstRunFarm && !farmsKnown)) {
@@ -403,7 +402,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
                             farmName={primaryOwner ? firstRunFarm.name : undefined}
                             congratulate={primaryOwner && currentFarmId !== null && peekFarmJustCreated() === currentFarmId}
                             doors={primaryOwner}
-                            onAddPlot={answered(onFirstRecordAddPlot)} />
+                            onAddPlot={answered(onFirstRecordDoor)} onSample={answered(onFirstRecordDoor)} />
                     </React.Suspense>
                 );
             }
@@ -512,6 +511,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
                 {renderGlobalSheets(ctx)}
                 <SpeakHost ctx={ctx} save={correctionSave} />
                 <TaskDoneHost ctx={ctx} />
+                <PlotsHost ctx={ctx} />
                 <MoneyQuestionsHost busy={moneyQuestionsMustWait(ctx)} nameOf={id => ctx.operatorNameById.get(id)} />
             </div>
         </React.Suspense>

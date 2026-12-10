@@ -12,6 +12,9 @@ public sealed class UserDbContext(DbContextOptions<UserDbContext> options) : DbC
     public DbSet<AppMembership> Memberships => Set<AppMembership>();
     public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
 
+    // spec: plr-d10 pilot lane A1 - the pilot codes (hashes only), read and redeemed by the sign-in routes.
+    public DbSet<PilotCode> PilotCodes => Set<PilotCode>();
+
     // spec: plr-d10 pilot lane IDENT (S1) - a person's own identity card ("माझी ओळख"), one row per login.
     public DbSet<Domain.Identity.UserIdentityProfile> UserIdentityProfiles => Set<Domain.Identity.UserIdentityProfile>();
 

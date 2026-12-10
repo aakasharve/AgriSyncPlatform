@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using User.Application.Ports;
 using User.Application.Ports.External;
+using User.Application.UseCases.Auth.PilotCodes;
 using User.Domain.Identity;
 using User.Domain.Security;
 
@@ -15,6 +16,7 @@ namespace User.Application.UseCases.Auth.StartOtp;
 ///
 /// Flow:
 ///   1. normalise phone → 10-digit (IN).
+///   1b. pilot-code gate (a stranger's phone needs a valid unused code when the gate is on) — before anything is sent.
 ///   2. enforce per-phone rate limits (plan §5.2 — 3 per 15min, 6 per 24h).
 ///   3. expire any still-Pending challenge for this phone (so the partial
 ///      unique index stays satisfied when we insert the new one).
@@ -31,7 +33,8 @@ public sealed class StartOtpHandler(
     IOptions<OtpPolicyOptions> options,
     IClock clock,
     ILogger<StartOtpHandler> logger,
-    IAnalyticsWriter analytics)
+    IAnalyticsWriter analytics,
+    PilotCodeGate pilotGate)
 {
     private readonly OtpPolicyOptions _policy = options.Value;
 
@@ -46,6 +49,14 @@ public sealed class StartOtpHandler(
         {
             logger.LogWarning(ex, "StartOtp rejected invalid phone.");
             return Result.Failure<StartOtpResult>(Error.Validation("otp.invalid_phone", ex.Message));
+        }
+
+        // spec: plr-d10 pilot lane A1 - a stranger's phone needs a valid unused pilot code (gate ON). Asked BEFORE the rate-limit reads and
+        // before any SMS is sent: a refusal costs no SMS and uses up none of his OTP requests. A known phone passes with no code.
+        var admission = await pilotGate.AdmitAsync(phone.Value, command.PilotCode, command.ClientKey, ct);
+        if (admission.IsFailure)
+        {
+            return Result.Failure<StartOtpResult>(admission.Error);
         }
 
         var utcNow = clock.UtcNow;

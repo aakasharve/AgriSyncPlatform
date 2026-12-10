@@ -144,6 +144,40 @@ public sealed class Farm : Entity<FarmId>
         return true;
     }
 
+    /// <summary>The most acres an owner may state for one farm.</summary>
+    public const decimal MaxStatedAreaAcres = 100_000m;
+
+    /// <summary>
+    /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot APK day, lane A3) - the acres the OWNER states about this farm, in his own words ("my
+    /// farm is this many acres"). It is a statement, not a measurement: it sits beside <see cref="TotalMappedAreaAcres"/> and
+    /// <see cref="TotalGovtAreaAcres"/> and never replaces, rounds or corrects either, and nothing is computed from it (P1: what the farmer said is kept as he said it).
+    /// <c>null</c> until an owner states one; stored to four decimals (the same as the mapped area), so what is read back is exactly what was stored.
+    /// </summary>
+    public decimal? StatedAreaAcres { get; private set; }
+
+    /// <summary>When the owner last stated <see cref="StatedAreaAcres"/> (UTC); <c>null</c> exactly when no area is stated.</summary>
+    public DateTime? StatedAreaSetAtUtc { get; private set; }
+
+    /// <summary>
+    /// The value a stated area is stored as: rounded to four decimals, and only when it is more than zero and at most
+    /// <see cref="MaxStatedAreaAcres"/>. <c>null</c> when it breaks that rule. The one rule, used by the handler and the entity alike.
+    /// </summary>
+    public static decimal? NormalizeStatedArea(decimal acres)
+    {
+        var rounded = decimal.Round(acres, 4, MidpointRounding.AwayFromZero);
+        return rounded > 0m && rounded <= MaxStatedAreaAcres ? rounded : null;
+    }
+
+    /// <summary>Records the area the owner states (<see cref="NormalizeStatedArea"/>); throws and changes nothing when it breaks the rule.</summary>
+    public void SetStatedArea(decimal acres, DateTime utcNow)
+    {
+        var normalized = NormalizeStatedArea(acres)
+            ?? throw new ArgumentOutOfRangeException(nameof(acres), acres, $"A stated area is more than 0 and at most {MaxStatedAreaAcres} acres.");
+        StatedAreaAcres = normalized;
+        StatedAreaSetAtUtc = utcNow;
+        ModifiedAtUtc = utcNow;
+    }
+
     public static Farm Create(FarmId id, string name, UserId ownerUserId, DateTime createdAtUtc)
     {
         if (string.IsNullOrWhiteSpace(name))

@@ -32,7 +32,7 @@ beforeEach(() => { h.language = 'mr'; h.ready = false; h.openAddPlot.mockReset()
 afterEach(cleanup);
 
 const mount = (over: Partial<React.ComponentProps<typeof FirstRecordCard>> = {}) => {
-    const props = { onStart: vi.fn(), onLater: vi.fn(), onAddPlot: vi.fn(), doors: true, farmName: 'आर्वे शेती', congratulate: true, ...over };
+    const props = { onStart: vi.fn(), onLater: vi.fn(), onAddPlot: vi.fn(), onSample: vi.fn(), doors: true, farmName: 'आर्वे शेती', congratulate: true, ...over };
     render(<FirstRecordCard {...props} />);
     return props;
 };
@@ -66,23 +66,27 @@ describe('farm ready: congratulation, board and the first question on ONE screen
 
 describe('the two doors', () => {
     it('"नमुना पहा" is DISABLED and says "लवकरच" while the sample tour is not in the build; a tap does nothing', () => {
-        mount();
+        const props = mount();
         const sample = screen.getByTestId('first-record-door-sample');
         expect(sample).toBeDisabled();
         expect(textOf('first-record-door-sample')).toContain('नमुना पहा');
         expect(textOf('first-record-door-sample-line')).toBe('लवकरच');
         fireEvent.click(sample);
         expect(h.startSampleTour).not.toHaveBeenCalled();
+        expect(props.onSample).not.toHaveBeenCalled();
     });
 
-    it('once the tour is in the build, the same door enables and starts it', () => {
+    it('once the tour is in the build, the same door enables, starts it, and tells the router (which answers the card)', () => {
         h.ready = true;
-        mount();
+        const props = mount();
         const sample = screen.getByTestId('first-record-door-sample');
         expect(sample).toBeEnabled();
         expect(textOf('first-record-door-sample-line')).toBe('प्लॉट कसा दिसतो ते बघा');
         fireEvent.click(sample);
         expect(h.startSampleTour).toHaveBeenCalledTimes(1);
+        expect(props.onSample).toHaveBeenCalledTimes(1);
+        expect(props.onAddPlot).not.toHaveBeenCalled();
+        expect(h.openAddPlot).not.toHaveBeenCalled();
     });
 
     it('"तुमच्या शेतातला खरा प्लॉट जोडा" opens the add-plot flow through plotDoors and tells the router', () => {

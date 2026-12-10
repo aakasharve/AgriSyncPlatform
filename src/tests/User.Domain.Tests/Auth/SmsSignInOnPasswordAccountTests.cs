@@ -98,7 +98,8 @@ public sealed class SmsSignInOnPasswordAccountTests
             new GuidIdGenerator(),
             new FakeClock(now),
             NullLogger<VerifyOtpHandler>.Instance,
-            new NoopAnalyticsWriter());
+            new NoopAnalyticsWriter(),
+            UserDomainTests.Pilot.PilotTestKit.OffGate());
     }
 
     private sealed class FakeClock(DateTime now) : IClock { public DateTime UtcNow => now; }

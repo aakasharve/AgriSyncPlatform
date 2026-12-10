@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
     setMode: (() => undefined) as (mode: string) => void,
     handleReset: (() => undefined) as () => void,
     openAddPlot: (() => undefined) as () => void,
+    startSampleTour: (() => undefined) as () => void,
 }));
 
 vi.mock('../../../shared/hooks/useUiPref', async () => {
@@ -48,8 +49,10 @@ vi.mock('../../../pages/onboarding/DawnScene', () => ({ default: () => null }));
 // The shared door with lane B2: only that it is called is asserted here (its own test pins what it does).
 vi.mock('../../../features/plots/plotDoors', () => ({
     openAddPlot: () => h.openAddPlot(),
-    startSampleTour: () => undefined,
+    startSampleTour: () => h.startSampleTour(),
 }));
+// Lane B2's host (mounted in the normal body, it takes the waiting door): its own test pins what it opens.
+vi.mock('../../../features/plots/PlotsHost', () => ({ PlotsHost: () => <div data-testid="stub-plots-host" />, default: () => null }));
 
 vi.mock('../lazyComponents', async () => {
     const card = await import('../../../pages/onboarding/FirstRecordCard');
@@ -149,6 +152,7 @@ beforeEach(() => {
     h.setMode = vi.fn();
     h.handleReset = vi.fn();
     h.openAddPlot = vi.fn();
+    h.startSampleTour = vi.fn();
     clearEntryOpening();
     clearFarmJustCreated();
 });
@@ -324,21 +328,38 @@ describe('R1-g 1a — "बोलायला सुरुवात करा" op
     });
 });
 
-describe('10 Dec — the real-plot door on the farm-ready screen', () => {
-    it('"तुमच्या शेतातला खरा प्लॉट जोडा": calls the shared openAddPlot() once, answers the card for good, takes him to the farm page', async () => {
+describe('10 Dec — the two doors on the farm-ready screen', () => {
+    it('"तुमच्या शेतातला खरा प्लॉट जोडा": calls the shared openAddPlot() once, answers the card for good, lands on Home where the plots host is', async () => {
         h.prefs = { ...NEW_PHONE };
         noteFarmJustCreated('farm-1');
         await mount();
+        expect(screen.queryByTestId('stub-plots-host')).toBeNull(); // the host is not mounted while the first-run screen shows
         fireEvent.click(screen.getByTestId('first-record-door-plot'));
         expect(h.openAddPlot).toHaveBeenCalledTimes(1);
+        expect(h.startSampleTour).not.toHaveBeenCalled();
         expect(h.prefs[CARD_KEY]).toBe(true);
         expect(h.prefs.shramsafal_welcome_seen).toBe(true);
         expect(peekFarmJustCreated()).toBeNull();
-        expect(h.setCurrentRoute).toHaveBeenCalledWith('profile');
         expect(screen.queryByTestId('first-record-card')).toBeNull();
         expect(screen.queryByTestId('stub-voice-note')).toBeNull(); // the story is for the next visit
+        // The host (which takes the waiting door when it mounts) is now in the body; the router stays on Home.
+        expect(screen.getByTestId('stub-plots-host')).toBeInTheDocument();
+        expect(h.setCurrentRoute).not.toHaveBeenCalled();
         // Nothing of the voice entry was started.
         expect(h.setLogScope).not.toHaveBeenCalled();
         expect(h.setMode).not.toHaveBeenCalled();
+    });
+
+    it('"नमुना पहा": calls startSampleTour() once, and answers the card the same way (the host must mount to show the tour)', async () => {
+        h.prefs = { ...NEW_PHONE };
+        await mount();
+        fireEvent.click(screen.getByTestId('first-record-door-sample'));
+        expect(h.startSampleTour).toHaveBeenCalledTimes(1);
+        expect(h.openAddPlot).not.toHaveBeenCalled();
+        expect(h.prefs[CARD_KEY]).toBe(true);
+        expect(screen.queryByTestId('first-record-card')).toBeNull();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
+        expect(screen.getByTestId('stub-plots-host')).toBeInTheDocument();
+        expect(h.setCurrentRoute).not.toHaveBeenCalled();
     });
 });

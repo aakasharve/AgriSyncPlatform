@@ -11,4 +11,7 @@ public sealed record RegisterUserCommand(
     string Password,
     string DisplayName,
     string? Role = null,
-    DeviceSessionRequest? Session = null);
+    DeviceSessionRequest? Session = null,
+    // spec: plr-d10 pilot lane A1 - the pilot-code gate (see StartOtpCommand). Register is closed to a stranger when the gate is on.
+    string? PilotCode = null,
+    string? ClientKey = null);

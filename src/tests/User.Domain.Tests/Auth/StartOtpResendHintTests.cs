@@ -152,7 +152,7 @@ public sealed class StartOtpResendHintTests
         public Task<Result<StartOtpResult>> StartAsync() =>
             new StartOtpHandler(
                 _otps, new SentSms(), new PlainHasher(), Options.Create(new OtpPolicyOptions()), new MovingClock(() => Now),
-                NullLogger<StartOtpHandler>.Instance, new NoAnalytics())
+                NullLogger<StartOtpHandler>.Instance, new NoAnalytics(), UserDomainTests.Pilot.PilotTestKit.OffGate())
                 .HandleAsync(new StartOtpCommand(Phone));
     }
 

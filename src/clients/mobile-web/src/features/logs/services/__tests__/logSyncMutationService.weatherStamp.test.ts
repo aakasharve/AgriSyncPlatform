@@ -72,10 +72,16 @@ const PLOTS: Array<[string, string, string]> = [
     [PLOT_B, 'Plot B', CYCLE_B],
 ];
 
+/** spec: plr-d10 pilot APK day (lane B2) - a plot with no boundary of its own is pending and a spoken record on it is not written (`boundaryPending.ts`); these plots have been walked. */
+const MEASURED = {
+    boundary: [{ lat: 19, lng: 73 }, { lat: 19, lng: 73.001 }, { lat: 19.001, lng: 73.001 }],
+    center: { lat: 19.0003, lng: 73.0007 }, calculatedAreaAcres: 1, drawnAt: '2026-08-01T00:00:00Z', source: 'gps_walk' as const,
+};
+
 const grapes: CropProfile = {
     id: CROP_ID,
     name: 'Grapes',
-    plots: PLOTS.map(([id, name]) => ({ id, name })),
+    plots: PLOTS.map(([id, name]) => ({ id, name, geoData: MEASURED })),
 } as unknown as CropProfile;
 
 const ownerProfile = {

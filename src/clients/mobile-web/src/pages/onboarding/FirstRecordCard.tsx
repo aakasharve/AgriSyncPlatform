@@ -16,8 +16,9 @@
  *
  * 10 Dec (pilot lane B1, the shorter startup) - this is also the "FARM READY" screen. The congratulation that used to sit on
  * the farm-name card's second card now sits here with the farm's board ("अभिनंदन!", only for a farm made in this first run),
- * and two doors stand under the green button: "नमुना पहा" (the sample tour - drawn DISABLED with "लवकरच" until lane B2's tour is
- * in the build, `farmReadyDoors.ts`) and "तुमच्या शेतातला खरा प्लॉट जोडा" (the add-plot flow, `features/plots/plotDoors.ts`).
+ * and two doors stand under the green button: "नमुना पहा" (the sample tour; drawn DISABLED with "लवकरच" in a build without the
+ * tour, `farmReadyDoors.ts`) and "तुमच्या शेतातला खरा प्लॉट जोडा" (the add-plot cards). Both go through `features/plots/plotDoors.ts`
+ * (lane B2's real doors); the router answers the card at once so the screens that open them (`PlotsHost`) are mounted.
  */
 import React from 'react';
 import { Mic, MIC_ORB_IDLE } from '../../shared/components/ui/MicIcon';
@@ -43,11 +44,13 @@ export interface FirstRecordCardProps {
     congratulate?: boolean;
     /** Draws the two doors (the primary owner's screen). */
     doors?: boolean;
-    /** The real-plot door was used: the router answers the card and takes him to the farm page. */
+    /** The real-plot door was used: the router answers the card for good and lands on Home, where the add-plot cards open. */
     onAddPlot?: () => void;
+    /** The sample door was used: the router answers the card for good and lands on Home, where the sample plots open. */
+    onSample?: () => void;
 }
 
-const FirstRecordCard: React.FC<FirstRecordCardProps> = ({ onStart, onLater, onBack, farmName, congratulate = false, doors = false, onAddPlot }) => {
+const FirstRecordCard: React.FC<FirstRecordCardProps> = ({ onStart, onLater, onBack, farmName, congratulate = false, doors = false, onAddPlot, onSample }) => {
     const language = useOptionalLanguage()?.language ?? 'mr';
     const all = firstRecordWords(language);
     const words = all.card;
@@ -83,7 +86,7 @@ const FirstRecordCard: React.FC<FirstRecordCardProps> = ({ onStart, onLater, onB
                     <div className="grid grid-cols-2 gap-3" data-testid="first-record-doors">
                         {/* P5: the sample tour is not in this build until lane B2 lands - drawn, held back, and said so. */}
                         <button type="button" data-testid="first-record-door-sample" disabled={!SAMPLE_TOUR_READY}
-                            onClick={() => { startSampleTour(); }}
+                            onClick={() => { startSampleTour(); onSample?.(); }}
                             className="min-h-[72px] rounded-2xl border border-stone-300 bg-white/90 px-3 py-2 text-center shadow-sm disabled:opacity-60">
                             <span className="block text-[15px] font-extrabold leading-tight text-stone-800">{door.sampleTitle}</span>
                             <span className="mt-0.5 block text-[12.5px] font-bold text-stone-500" data-testid="first-record-door-sample-line">

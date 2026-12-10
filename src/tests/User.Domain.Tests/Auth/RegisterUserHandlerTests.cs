@@ -90,7 +90,7 @@ public sealed class RegisterUserHandlerTests
         var users = new CapturingUserRepository();
         var tokens = new CapturingRefreshTokens();
         var jwt = new CapturingJwt();
-        var handler = new RegisterUserHandler(users, tokens, new FakeHasher(), jwt, new GuidIdGenerator(), new FakeClock(DateTime.UtcNow), Options.Create(options));
+        var handler = new RegisterUserHandler(users, tokens, new FakeHasher(), jwt, new GuidIdGenerator(), new FakeClock(DateTime.UtcNow), Options.Create(options), UserDomainTests.Pilot.PilotTestKit.OffGate());
         return (handler, users, tokens, jwt);
     }
 

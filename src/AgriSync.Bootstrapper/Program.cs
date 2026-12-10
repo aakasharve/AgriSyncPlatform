@@ -845,6 +845,16 @@ try
             app.Services, args, Console.Out, DateTime.UtcNow, CancellationToken.None);
     }
 
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane A1) - issue pilot codes
+    // (`--issue-pilot-codes <count> --batch <label> --out <new file>`), run by a human in the shape of the re-seed above: it
+    // returns before app.Run(), applies no migration, starts no hosted service, writes only through the owner (migration)
+    // connection, and puts the plain codes in the --out file and nowhere else. See PilotCodeIssueCommand.
+    if (args.Contains(AgriSync.Bootstrapper.Infrastructure.PilotCodeIssueCommand.Flag, StringComparer.Ordinal))
+    {
+        return await AgriSync.Bootstrapper.Infrastructure.PilotCodeIssueCommand.RunAsync(
+            app.Services, args, Console.Out, DateTime.UtcNow, CancellationToken.None);
+    }
+
     if (args.Contains("--list-migrations", StringComparer.Ordinal))
     {
         await ListMigrationsAndExitAsync(app);

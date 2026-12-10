@@ -90,11 +90,14 @@ describe('the stamp of a saved log, through the real client', () => {
     const save = (profile: FarmerProfile) =>
         new LogCommandServiceImpl(repo, new BackendWeatherClient(() => 'farm-1')).createFromManual({ date: '2026-11-30', labour }, scope, [grapes], profile);
 
-    it('no boundary, but the profile has a place: the log carries the weather of that place, on its plot', async () => {
-        serveNoCentre();
+    // spec: plr-d10 pilot APK day (lane B2) - this used to carry the farm's place on the plot. A plot with no boundary of its own is PENDING and gets
+    // no weather stamp at all (P4: the farm's weather is not the plot's); the log is still saved, nothing is asked of the server, nothing is logged as an error.
+    it('no boundary, even when the profile has a place: no stamp on that plot, the log is saved, no weather request, NO console error', async () => {
+        const urls = serveNoCentre();
         const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const [log] = await save(profileAt(18.5, 73.8));
-        expect(log.weatherStamp).toMatchObject({ tempC: 27, plotId: PLOT });
+        expect(log.weatherStamp).toBeUndefined();
+        expect(urls).toEqual([]);
         expect(errors).not.toHaveBeenCalled();
     });
 
