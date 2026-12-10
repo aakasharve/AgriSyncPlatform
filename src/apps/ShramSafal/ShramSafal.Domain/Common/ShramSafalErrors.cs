@@ -333,6 +333,10 @@ public static class ShramSafalErrors
     public static readonly Error MissingVoiceTranscript = Error.Validation("ShramSafal.MissingVoiceTranscript", "Text transcript is required for AI parsing.");
     public static readonly Error InvalidCommand = Error.Validation("ShramSafal.InvalidCommand", "Request is invalid.");
 
+    // spec: plr-d10 pilot lane A3 - the owner's stated farm area is outside the rule (more than 0 and at most 100000 acres, or missing).
+    public static readonly Error StatedAreaInvalid = Error.Validation(
+        "ShramSafal.StatedAreaInvalid", "A stated area is a number of acres, more than 0 and at most 100000.");
+
     // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field). Each ends ".InvalidCommand" so a
     // phone PARKS the change: the same ring sent again can never succeed.
     public static readonly Error PlotBoundaryPoints = Error.Validation("ShramSafal.PlotBoundaryPoints.InvalidCommand", "A plot boundary needs 3 to 200 corner points, at least 3 of them different.");

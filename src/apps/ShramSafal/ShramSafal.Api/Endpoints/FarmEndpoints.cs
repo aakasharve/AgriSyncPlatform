@@ -238,6 +238,64 @@ public static class FarmEndpoints
         })
         .WithName("UpdateFarmBoundary");
 
+        // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot APK day, lane A3) - the acres the OWNER states about his farm. Same group, same
+        // tenant scope as the boundary route above (membership-validated single-farm scope BEFORE the handler: FORCE-RLS on ssf.farms). Only the farm's
+        // own owners (PrimaryOwner, SecondaryOwner) reach it; the handler refuses everyone else. Adds no field to any existing response.
+        group.MapPut("/farms/{farmId:guid}/stated-area", async (
+            Guid farmId,
+            SetFarmStatedAreaRequest request,
+            HttpContext httpContext,
+            ClaimsPrincipal user,
+            ShramSafal.Application.UseCases.Farms.StatedArea.SetFarmStatedAreaHandler handler,
+            ShramSafal.Application.Ports.ICallerFarmTenantScope scope,
+            CancellationToken ct) =>
+        {
+            if (!EndpointActorContext.TryGetUserId(user, out var actorUserId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var scopeResult = await scope.EstablishForCallerAsync(farmId, actorUserId, ct);
+            if (!scopeResult.IsSuccess)
+            {
+                return ToErrorResult(scopeResult.Error);
+            }
+
+            var (auditDeviceId, auditIpHash) = httpContext.AuditClaims();
+            var result = await handler.HandleAsync(
+                new ShramSafal.Application.UseCases.Farms.StatedArea.SetFarmStatedAreaCommand(
+                    farmId, actorUserId, request.Acres, ResolveClientAppVersion(httpContext), auditDeviceId, auditIpHash),
+                ct);
+            return result.IsSuccess ? Results.NoContent() : ToErrorResult(result.Error);
+        })
+        .WithName("SetFarmStatedArea");
+
+        group.MapGet("/farms/{farmId:guid}/stated-area", async (
+            Guid farmId,
+            ClaimsPrincipal user,
+            ShramSafal.Application.UseCases.Farms.StatedArea.GetFarmStatedAreaHandler handler,
+            ShramSafal.Application.Ports.ICallerFarmTenantScope scope,
+            CancellationToken ct) =>
+        {
+            if (!EndpointActorContext.TryGetUserId(user, out var actorUserId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var scopeResult = await scope.EstablishForCallerAsync(farmId, actorUserId, ct);
+            if (!scopeResult.IsSuccess)
+            {
+                return ToErrorResult(scopeResult.Error);
+            }
+
+            var result = await handler.HandleAsync(
+                new ShramSafal.Application.UseCases.Farms.StatedArea.GetFarmStatedAreaQuery(farmId, actorUserId), ct);
+            return result.IsSuccess
+                ? Results.Ok(new { acres = result.Value.Acres, setAtUtc = result.Value.SetAtUtc })
+                : ToErrorResult(result.Error);
+        })
+        .WithName("GetFarmStatedArea");
+
         group.MapPost("/plots", async (
             CreatePlotRequest request,
             HttpContext httpContext,
@@ -422,6 +480,9 @@ public static class FarmEndpoints
 }
 
 public sealed record CreateFarmRequest(string Name);
+
+/// <summary>spec: plr-d10 pilot lane A3 - body of <c>PUT /farms/{farmId}/stated-area</c>: <c>{ "acres": number }</c>. Nullable so a missing value is a typed 400, not a silent 0.</summary>
+public sealed record SetFarmStatedAreaRequest(decimal? Acres);
 
 public sealed record UpdateFarmBoundaryRequest(
     string PolygonGeoJson,

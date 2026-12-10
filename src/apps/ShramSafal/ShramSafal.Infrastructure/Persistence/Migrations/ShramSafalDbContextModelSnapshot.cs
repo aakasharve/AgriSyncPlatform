@@ -2840,6 +2840,15 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("reviewer_may_approve_own_bill");
 
+                    b.Property<decimal?>("StatedAreaAcres")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("stated_area_acres");
+
+                    b.Property<DateTime?>("StatedAreaSetAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stated_area_set_at_utc");
+
                     b.Property<decimal?>("TotalGovtAreaAcres")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)")
@@ -2872,7 +2881,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.HasIndex("OwnerAccountId", "Id")
                         .HasDatabaseName("ix_farms_owner_account_id_id");
 
-                    b.ToTable("farms", "ssf");
+                    b.ToTable("farms", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_farms_stated_area", "(stated_area_acres IS NULL AND stated_area_set_at_utc IS NULL) OR (stated_area_acres > 0 AND stated_area_acres <= 100000 AND stated_area_set_at_utc IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.Farms.FarmBoundary", b =>
