@@ -36,6 +36,7 @@ import type { PlotGeo } from '../../domain/types';
 import { isFarmCentreMissing } from '../../infrastructure/weather/WeatherFetchError';
 import { dropWeatherOfAnotherDay } from '../../core/domain/services/recordWeather';
 import { BoundaryPendingError, isBoundaryPending, measuredPlaceOf, pendingPlotsInScope } from '../../features/plots/boundaryPending';
+import { anchorSampleScope, sampleFarmOf } from '../../features/plots/samplePlots';
 
 /**
  * LABOUR_PHASE2 B1d — where to ask about the weather for a record that names no
@@ -136,6 +137,10 @@ export class LogCommandServiceImpl implements LogCommandService {
         // 0. spec: plr-d10 pilot APK day (lane B2, founder 9 Dec) - a spoken record on a plot with no measured boundary is refused HERE, before
         //    anything is built, written or queued. His clip and his parse stay on the phone (the voice save keeps them); the stop screen asks
         //    him to draw the boundary or to put the record on the whole farm. P9 note: this bends "never block a record"; nothing he said is lost.
+        // 0b. a SAMPLE plot is never a place: speech "on" one is anchored to the whole farm (see `samplePlots.ts`), before the scope is used.
+        const asChosen = scope;
+        const anchored = anchorSampleScope(scope);
+        scope = anchored.scope;
         const pending = pendingPlotsInScope(scope, crops);
         if (pending.length > 0) throw new BoundaryPendingError(pending);
 
@@ -154,6 +159,7 @@ export class LogCommandServiceImpl implements LogCommandService {
         // Register S6 (D12) — what Sathi could not understand stays WITH the record that carries his words (sent as
         // `content.unclearSegments`), so it is still there after a reload and on another phone. Never a work line.
         withUnclearSegments(logs, response.unclearSegments);
+        if (anchored.anchored) await this.keepFarmOfSample(logs, asChosen);
 
         // 2. Enrichment (Weather)
         await this.enrichWithWeather(logs, crops, profile);
@@ -179,6 +185,10 @@ export class LogCommandServiceImpl implements LogCommandService {
         crops: CropProfile[],
         profile: FarmerProfile
     ): Promise<DailyLog[]> {
+        // a sample plot is never a place: anchored to the whole farm (see `samplePlots.ts`)
+        const asChosen = scope;
+        const anchored = anchorSampleScope(scope);
+        scope = anchored.scope;
 
         // 1. Factory Creation
         const logs = LogFactory.createFromManualEntry(
@@ -189,6 +199,7 @@ export class LogCommandServiceImpl implements LogCommandService {
             systemClock,
             idGenerator
         );
+        if (anchored.anchored) await this.keepFarmOfSample(logs, asChosen);
 
         // 2. Enrichment
         await this.enrichWithWeather(logs, crops, profile);
@@ -315,6 +326,17 @@ export class LogCommandServiceImpl implements LogCommandService {
     }
 
     // --- PRIVATE HELPERS ---
+
+    /**
+     * spec: plr-d10 pilot APK day (lane B2, C5) - a record spoken on a SAMPLE plot is moved to the whole farm, and the farm it is stamped
+     * on must never be missing: with no farm open on this phone it takes the farm the sample plot was made on (a whole-farm record with
+     * no farm is never sent, and was dropped without a word). While a farm IS open, `confirmAndSave` stamps that one, as for every record.
+     */
+    private async keepFarmOfSample(logs: DailyLog[], asChosen: LogScope): Promise<void> {
+        if (SessionStore.getCurrentFarmId()) return;
+        const farmId = await sampleFarmOf(asChosen);
+        if (farmId) stampCreationFarmId(logs, farmId);
+    }
 
     /**
      * LABOUR_PHASE2 B1d — WEATHER IS A SPINE, AND ONE RECORD GETS ONE READING.
