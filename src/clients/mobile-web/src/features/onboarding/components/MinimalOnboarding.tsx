@@ -14,7 +14,7 @@
  * Spec: getmyfarms-user-scoped-rls-read-path-2026-06-06
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { type BootstrapFirstFarmResponse } from '../qr/inviteApi';
 import { type WaitingSeat } from './PendingJoinRequests';
 import FirstFarmDoors from './FirstFarmDoors';
@@ -57,13 +57,17 @@ const MinimalOnboarding: React.FC<MinimalOnboardingProps> = ({
     openOnCreate = false,
 }) => {
     const language = useOptionalLanguage()?.language ?? 'mr';
-    const [step, setStep] = useState<'doors' | 'create'>('doors');
-
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane B1, 10 Dec) - the step is decided DURING the render,
+    // never by an effect after it. The effect used to start every opening on the two doors and move a person who had
+    // chosen "नाही, मी स्वतः सुरू करतोय" a frame later - so "तुम्ही इथे कसे आलात?" was drawn again for him (founder, test APK).
     // Every opening starts at the two doors, or (V1-A) on his own farm's name card when he chose that before sign-in.
     // The farm-name card starts empty: it mounts afresh.
-    useEffect(() => {
+    const [step, setStep] = useState<'doors' | 'create'>(isOpen && openOnCreate ? 'create' : 'doors');
+    const [seen, setSeen] = useState({ isOpen, openOnCreate });
+    if (seen.isOpen !== isOpen || seen.openOnCreate !== openOnCreate) {
+        setSeen({ isOpen, openOnCreate });
         if (isOpen) setStep(openOnCreate ? 'create' : 'doors');
-    }, [isOpen, openOnCreate]);
+    }
 
     if (!isOpen) return null;
 
