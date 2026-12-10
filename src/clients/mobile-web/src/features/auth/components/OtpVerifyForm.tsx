@@ -12,6 +12,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { verifyOtp, type StartOtpResponse, type OtpError } from '../data/otpClient';
+import { isPilotCodeRefusal } from '../pilotCode';
 import { setAuthSession } from '../../../infrastructure/storage/AuthTokenStore';
 import { askDeviceCheck } from '../../../infrastructure/storage/PendingDeviceCheckStore';
 import { setRememberDevice } from '../../../infrastructure/storage/RememberDeviceStore';
@@ -25,11 +26,16 @@ import { FirstRunBack } from '../../onboarding/firstRun/FirstRunShell';
 interface OtpVerifyFormProps {
     phone: string;
     otpMeta: StartOtpResponse;
+    /**
+     * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot APK day, lane B1) — the code he typed on the number screen
+     * ('' or absent when none). The server checks it again here, before the SMS code, so it travels with this call too.
+     */
+    pilotCode?: string;
     onVerified: () => void;
     onBack: () => void;
 }
 
-const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({ phone, otpMeta, onVerified, onBack }) => {
+const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({ phone, otpMeta, pilotCode, onVerified, onBack }) => {
     const language = useOptionalLanguage()?.language ?? 'mr';
     const copy = authCopy(language);
     const c = copy.verify;
@@ -81,7 +87,7 @@ const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({ phone, otpMeta, onVerifie
                 phone,
                 otp,
                 displayName.trim() ? displayName.trim() : undefined,
-                { rememberDevice, deviceId, platform: 'web' },
+                { rememberDevice, deviceId, platform: 'web', pilotCode },
             );
             // spec: secure-remembered-device-sessions-2026-06-24 — Task 4.2
             // Write the remember flag so AgriSyncClient.refreshSession() picks
@@ -105,7 +111,11 @@ const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({ phone, otpMeta, onVerifie
             onVerified();
         } catch (err) {
             const otpErr = err as OtpError;
-            if (otpErr.status === 401) {
+            if (isPilotCodeRefusal(err)) {
+                // The code was refused here (e.g. used by another phone a moment ago). Same one line as on the number screen;
+                // the SMS code is not blamed, and "मागे" returns him to retype the code.
+                setError(copy.pilotCode.bad);
+            } else if (otpErr.status === 401) {
                 setError(c.wrongCode);
             } else if (otpErr.status === 410) {
                 setError(c.expired);
