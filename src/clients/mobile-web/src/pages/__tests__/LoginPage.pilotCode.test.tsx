@@ -185,7 +185,7 @@ describe('a refused code is ONE line', () => {
     });
 
     it('typing in the code field again takes the line away', async () => {
-        h.startAnswer = { status: 400, body: { error: 'PILOT_CODE_INVALID', message: 'm' } };
+        h.startAnswer = { status: 403, body: { error: 'PILOT_CODE_INVALID', message: 'm' } };
         render(<LoginPage onBack={vi.fn()} startingNew />);
         typePhone();
         typeCode('SS-WRONG-CODE');
@@ -197,7 +197,7 @@ describe('a refused code is ONE line', () => {
     });
 
     it('a refusal that comes back from verify-otp reads the same, on the OTP step', async () => {
-        h.verifyAnswer = { status: 409, body: { error: 'PILOT_CODE_USED', message: 'm' } };
+        h.verifyAnswer = { status: 403, body: { error: 'PILOT_CODE_USED', message: 'm' } };
         render(<LoginPage onBack={vi.fn()} startingNew />);
         typePhone();
         typeCode('SS-AB23-CD45');
@@ -216,9 +216,19 @@ describe('a refused code is ONE line', () => {
         expect(screen.queryByText(BAD_LINE)).toBeNull();
     });
 
+    it('the guess limiter of the server (429 otp.rate_limited_pilot_code, lane A1) says "too many", never "this code does not work"', async () => {
+        h.startAnswer = { status: 429, body: { error: 'otp.rate_limited_pilot_code', message: 'Too many wrong pilot codes. Try again later.' } };
+        render(<LoginPage onBack={vi.fn()} startingNew />);
+        typePhone();
+        typeCode('SS-AB23-CD45');
+        send();
+        expect(await screen.findByText('खूप जास्त विनंत्या. काही वेळाने प्रयत्न करा.')).toBeInTheDocument();
+        expect(screen.queryByText(BAD_LINE)).toBeNull();
+    });
+
     it('English mode says it in English, and only then', async () => {
         h.language = 'en';
-        h.startAnswer = { status: 400, body: { error: 'PILOT_CODE_REQUIRED', message: 'm' } };
+        h.startAnswer = { status: 403, body: { error: 'PILOT_CODE_REQUIRED', message: 'm' } };
         render(<LoginPage onBack={vi.fn()} startingNew />);
         fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9876543210' } });
         fireEvent.click(screen.getByRole('button', { name: 'Send OTP' }));

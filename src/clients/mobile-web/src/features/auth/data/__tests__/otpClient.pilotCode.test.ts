@@ -89,6 +89,8 @@ describe('the three refusals', () => {
     it('other errors (and non-errors) are not pilot refusals', () => {
         expect(isPilotCodeRefusal({ error: 'otp.mismatch', message: 'm', status: 401 })).toBe(false);
         expect(isPilotCodeRefusal({ error: 'otp.rate_limited', message: 'm', status: 429 })).toBe(false);
+        // The server's guess limiter (lane A1: too many WRONG codes from one address) is a limit, not a refusal of the code.
+        expect(isPilotCodeRefusal({ error: 'otp.rate_limited_pilot_code', message: 'm', status: 429 })).toBe(false);
         expect(isPilotCodeRefusal(new Error('boom'))).toBe(false);
         expect(isPilotCodeRefusal(null)).toBe(false);
         expect(isPilotCodeRefusal(undefined)).toBe(false);
