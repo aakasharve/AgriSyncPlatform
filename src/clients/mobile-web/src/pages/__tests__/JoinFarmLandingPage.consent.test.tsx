@@ -280,8 +280,11 @@ describe('QR join phone step — AC16: while the acceptance is being written', (
         await typePhoneAndSend();
         await acceptPermissionsPage();
         await waitFor(() => expect(acceptCalls()).toHaveLength(1));
-        expect(screen.getByTestId('permissions-turn-on-skip')).toBeDisabled();
-        fireEvent.click(screen.getByTestId('permissions-turn-on-skip'));
+        // 10 Dec: the page's end has two buttons, and BOTH are held while the acceptance is being written.
+        expect(screen.getByTestId('permissions-page-go')).toBeDisabled();
+        expect(screen.getByTestId('permissions-page-all')).toBeDisabled();
+        fireEvent.click(screen.getByTestId('permissions-page-go'));
+        fireEvent.click(screen.getByTestId('permissions-page-all'));
         await act(async () => { release(); });
         await waitFor(() => expect(h.startOtp).toHaveBeenCalledTimes(1));
         await settle();

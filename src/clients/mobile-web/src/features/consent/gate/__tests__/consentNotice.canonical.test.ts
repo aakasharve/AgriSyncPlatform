@@ -26,6 +26,7 @@ import {
     NOTICE_VERSION,
     OWED_TO_FULL_PRIVACY_NOTICE,
     PAGE_NOTICE_VERSION,
+    PREVIOUS_PAGE_NOTICE_VERSIONS,
     PRIVACY_POLICY_VERSION,
     TERMS_VERSION,
     canonicalNoticeText,
@@ -85,7 +86,8 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         // 7 Dec (founder: name every company; OpenAI added): material, so both editions moved together.
         // 7 Dec evening (legal re-check): the withdrawal sentence and the page's words moved, so both editions moved.
         expect(NOTICE_VERSION).toBe('notice-2026-12-07.5');
-        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-07.6');
+        // 10 Dec (pilot lane B1): the shorter startup moved the page edition; the previous edition still counts (below).
+        expect(PAGE_NOTICE_VERSION).toBe('notice-2026-12-10.1');
         expect(NOTICE_VERSION).not.toBe(PAGE_NOTICE_VERSION);
         expect(NOTICE_VERSION).not.toBe('notice-2026-11-06.1');
         expect(PAGE_NOTICE_VERSION).not.toBe('notice-2026-11-27.1');
@@ -100,8 +102,9 @@ describe('NOTICE_VERSION — the words moved, so the version moved', () => {
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane JOIN, V6c-A): the permissions page is a second EDITION
         // (its own version and hashed text), not a change to this one - it counts beside it and re-asks nobody.
         // 7 Dec, every company named (material): only the two new editions count; whoever accepted an earlier one is asked once.
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION]);
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.5', 'notice-2026-12-07.6']);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION, ...PREVIOUS_PAGE_NOTICE_VERSIONS]);
+        // 10 Dec: the page edition moved (an EDITION, not material), so the 7 Dec page edition keeps counting: nobody is re-asked.
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.5', 'notice-2026-12-10.1', 'notice-2026-12-07.6']);
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-28.1');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-28.2');
         expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).not.toContain('notice-2026-11-30.1');

@@ -284,9 +284,22 @@ export const TERMS_VERSION = 'terms-2026-12-07.1';
 // `notice-2026-12-07.4` - the page with its switches OFF, the turn-on step and the corrected withdrawal sentence
 // (`.2` named the companies with the switches ON; one version names exactly one text).
 // `notice-2026-12-07.6` - the same page with Prayog Sathi's reader changed to OpenAI.
-export const PAGE_NOTICE_VERSION = 'notice-2026-12-07.6';
+// `notice-2026-12-10.1` - pilot lane B1: the shorter startup. The page's second step (the three switches again) is gone and
+// the end of the page has ONE footer: a line saying what a tap records, "turn all three on and continue", "I have read this,
+// continue" (same size) and "No"; and the consent sentence no longer assumes a man ("माझी संमती आहे"). An EDITION, NOT material:
+// no purpose, data category, processor, right or promise changed, only how he is told and asked - the same reasoning as
+// `notice-2026-11-30.1` - so the previous page edition still counts and nobody who accepted it is asked again (P11).
+// LEGAL CHECK NEEDED before release (the new words, and that the previous edition keeps counting).
+export const PAGE_NOTICE_VERSION = 'notice-2026-12-10.1';
 
-export const ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT: readonly string[] = [NOTICE_VERSION, PAGE_NOTICE_VERSION];
+/** Page editions whose acceptance still counts beside the current one (see the 10 Dec note above). */
+export const PREVIOUS_PAGE_NOTICE_VERSIONS: readonly string[] = ['notice-2026-12-07.6'];
+
+export const ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT: readonly string[] = [
+    NOTICE_VERSION,
+    PAGE_NOTICE_VERSION,
+    ...PREVIOUS_PAGE_NOTICE_VERSIONS,
+];
 
 /**
  * The data fiduciary, as registered. One copy, shared by both languages, because a

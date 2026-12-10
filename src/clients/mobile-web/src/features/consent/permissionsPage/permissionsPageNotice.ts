@@ -49,11 +49,11 @@ export function canonicalPermissionsPageText(language: NoticeLanguage): string {
     ];
     for (const s of w.switches) lines.push(`switch:${s.id}:default-off`, s.title, s.body);
     lines.push(w.notNow, w.entityLine, w.termsLink, w.privacyLink, w.acceptanceMeaning, w.statement, w.age, w.noLine);
-    // The two buttons: grey until the end ("read to the end"), then the deliberate one; and "No".
-    lines.push(w.readFirst, w.go, w.no);
-    // The step that offers the switches (its switch titles and bodies are the ones above).
-    const t = w.turnOn;
-    lines.push(t.back, t.title, t.note, t.records, t.all, t.notNow, t.keepPicked);
+    // The footer: grey "read to the end" until the end has been on screen; then the one line saying what a tap records and
+    // the two buttons of the same size (turn all three on / as he is picked), and "No". 10 Dec: the second step that used
+    // to offer the switches is gone - the page's own three switches are the only place they appear - so its title and
+    // note are no longer drawn and no longer hashed.
+    lines.push(w.readFirst, w.footRecords, w.turnOn.all, w.go, w.no);
     lines.push(`purposes:${NOTICE_PURPOSE_CODES.join(',')}`, `categories:${NOTICE_DATA_CATEGORY_CODES.join(',')}`);
     return lines.join('\n');
 }
