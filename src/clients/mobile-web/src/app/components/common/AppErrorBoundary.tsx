@@ -2,6 +2,19 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { logger } from '../../../infrastructure/observability/Logger';
 import { CorrelationId } from '../../../infrastructure/observability/CorrelationContext';
+import { reportClientError } from '../../../infrastructure/telemetry/ClientErrorReporter';
+
+const CRASH_REPORT_MAX = 1500;
+
+/**
+ * The crash as one short line set: its id, the message, the top stack frames and the top component frames. Code places
+ * only, enough to find the line; capped so a runaway message cannot flood the anonymous endpoint.
+ */
+function crashReportMessage(errorId: string, error: Error, errorInfo: ErrorInfo): string {
+    const stack = (error.stack ?? '').split('\n').slice(1, 6).map(l => l.trim()).join('\n');
+    const components = (errorInfo.componentStack ?? '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 4).join('\n');
+    return `crash ${errorId}: ${error.message}\n${stack}\n${components}`.slice(0, CRASH_REPORT_MAX);
+}
 
 interface Props {
     children: ReactNode;
@@ -44,6 +57,9 @@ export class AppErrorBoundary extends Component<Props, State> {
             errorId: this.state.errorId,
             componentStack: errorInfo.componentStack
         });
+        // Pre-pilot gate item 3 (CTO call, 11 Dec 2026): a crashed screen reaches OUR server, not only his clipboard.
+        // No outside crash vendor in the pilot; the same channel as unhandled rejections (`installGlobalErrorHandlers`).
+        reportClientError({ type: 'js_exception', message: crashReportMessage(this.state.errorId, error, errorInfo) });
     }
 
     private handleReload = () => {
