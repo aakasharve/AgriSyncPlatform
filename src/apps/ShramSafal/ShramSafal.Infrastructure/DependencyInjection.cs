@@ -597,9 +597,21 @@ public static class DependencyInjection
         // start-up too (it would otherwise read as an empty list and count every test account).
         var companyMisExcluded = configuration.GetSection(
             ShramSafal.Application.UseCases.Admin.GetCompanyMis.CompanyMisExclusions.ConfigurationKey);
-        services.AddSingleton(ShramSafal.Application.UseCases.Admin.GetCompanyMis.CompanyMisExclusions.FromConfiguration(
+        var companyMisExclusions = ShramSafal.Application.UseCases.Admin.GetCompanyMis.CompanyMisExclusions.FromConfiguration(
             companyMisExcluded.Value,
-            companyMisExcluded.GetChildren().Select(child => child.Value)));
+            companyMisExcluded.GetChildren().Select(child => child.Value));
+        services.AddSingleton(companyMisExclusions);
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan 2026-12-10, T1/T2) — the pilot numbers leave out
+        // the same test accounts plus the batch labels of codes given to the team, test phones and demos, read ONCE here
+        // from Pilot:NonPilotBatchLabels (a list; git carries an empty one, real labels live only in the server's
+        // environment). Set as one value instead of a list, or holding something that cannot be a batch label, it stops
+        // start-up with a message that never repeats the value.
+        var nonPilotBatchLabels = configuration.GetSection(
+            ShramSafal.Application.UseCases.Admin.GetPilotOverview.PilotExclusions.BatchLabelsConfigurationKey);
+        services.AddSingleton(ShramSafal.Application.UseCases.Admin.GetPilotOverview.PilotExclusions.FromConfiguration(
+            companyMisExclusions,
+            nonPilotBatchLabels.Value,
+            nonPilotBatchLabels.GetChildren().Select(child => child.Value)));
         // The company MIS rows: farm keys through the admin factory, every counted row per farm under
         // row-level security on the scoped context.
         services.AddScoped<ICompanyMisReader, CompanyMisReader>();
@@ -611,6 +623,10 @@ public static class DependencyInjection
         // through the admin factory (or from the caller's own open), every farm's entries and checks under
         // row-level security on the scoped context.
         services.AddScoped<IConfirmedFarmDaysReader, ConfirmedFarmDaysReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan 2026-12-10, T1) — pilot cohort rows: pilot codes on
+        // the analytics connection, farm keys through the admin factory, every farm's row and seats under row-level
+        // security on the scoped context.
+        services.AddScoped<IPilotRowsReader, PilotRowsReader>();
         services.AddScoped<ISyncMutationStore, SyncMutationStore>();
 
         // CEI Phase 3 §4.5 — EF Core-backed test-stack repositories.

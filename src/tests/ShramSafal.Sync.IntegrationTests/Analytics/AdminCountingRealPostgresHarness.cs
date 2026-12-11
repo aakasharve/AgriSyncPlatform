@@ -162,9 +162,12 @@ public abstract class AdminCountingRealPostgresHarness(Xunit.Abstractions.ITestO
     /// goes into <c>CompanyMis:ExcludedUserIds</c>, read once at registration.
     /// <paramref name="analyticsConn"/> overrides the analytics connection (to
     /// point it at a database that does not exist).
+    /// <paramref name="nonPilotBatchLabels"/> goes into <c>Pilot:NonPilotBatchLabels</c>
+    /// (pilot measurement plan 2026-12-10, T1/T2), read once at registration too.
     /// </summary>
     protected ServiceProvider BuildProvider(
-        IReadOnlyList<Guid>? excludedUserIds = null, string? analyticsConn = null, string? migrationConn = null)
+        IReadOnlyList<Guid>? excludedUserIds = null, string? analyticsConn = null, string? migrationConn = null,
+        IReadOnlyList<string>? nonPilotBatchLabels = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -177,6 +180,14 @@ public abstract class AdminCountingRealPostgresHarness(Xunit.Abstractions.ITestO
             for (var i = 0; i < excludedUserIds.Count; i++)
             {
                 settings[$"CompanyMis:ExcludedUserIds:{i}"] = excludedUserIds[i].ToString("D");
+            }
+        }
+
+        if (nonPilotBatchLabels is not null)
+        {
+            for (var i = 0; i < nonPilotBatchLabels.Count; i++)
+            {
+                settings[$"Pilot:NonPilotBatchLabels:{i}"] = nonPilotBatchLabels[i];
             }
         }
 

@@ -976,6 +976,9 @@ public static class DependencyInjection
         // Needs ICompanyMisReader and CompanyMisExclusions, registered with the reader (plan Task 3),
         // and TimeProvider.
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetCompanyMis.GetCompanyMisHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan 2026-12-10, T1) — the pilot farms, for the Pilot
+        // Overview (T9) to call after its own gates. Needs IPilotRowsReader and PilotExclusions (Infrastructure).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetPilotOverview.GetPilotCohortHandler>();
         services.AddScoped<ShramSafal.Application.Ports.IAdminMisRepository,
             ShramSafal.Infrastructure.Persistence.Repositories.AdminMisRepository>();
 
