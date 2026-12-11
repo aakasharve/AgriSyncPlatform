@@ -74,8 +74,13 @@ public static class CurrentConsentWording
     /// <c>NOTICE_VERSION</c> and its permissions page edition). Only someone who accepted one of these is ever sent to
     /// OpenAI. A later edition that keeps naming it is ADDED here; nothing older ever is.
     /// </summary>
+    /// <para>11 Dec 2026: <c>notice-2026-12-10.1</c> - the permissions page edition of the shorter startup (one footer, the
+    /// switches shown once). Its company lines are the same as <c>notice-2026-12-07.6</c> (OpenAI reads first, and answers
+    /// first in प्रयोग साथी), so it is added here and to the Sathi list. Without it, everyone who signed up on the new page
+    /// would silently never reach OpenAI.</para>
     private static readonly string[] NoticesNamingOpenAi =
-        ["notice-2026-12-07.1", "notice-2026-12-07.2", "notice-2026-12-07.3", "notice-2026-12-07.4", "notice-2026-12-07.5", "notice-2026-12-07.6"];
+        ["notice-2026-12-07.1", "notice-2026-12-07.2", "notice-2026-12-07.3", "notice-2026-12-07.4", "notice-2026-12-07.5", "notice-2026-12-07.6",
+         "notice-2026-12-10.1"];
 
     /// <summary>True when the accepted notice <paramref name="noticeVersion"/> names OpenAI.</summary>
     public static bool NamesOpenAi(string? noticeVersion) =>
@@ -85,7 +90,7 @@ public static class CurrentConsentWording
     /// 7 Dec 2026 - the notices that also say OpenAI answers first in प्रयोग साथी. The earlier ones named it for sorting and
     /// photos only, so they do not count here. A later edition that keeps saying it is ADDED here.
     /// </summary>
-    private static readonly string[] NoticesNamingOpenAiForSathi = ["notice-2026-12-07.5", "notice-2026-12-07.6"];
+    private static readonly string[] NoticesNamingOpenAiForSathi = ["notice-2026-12-07.5", "notice-2026-12-07.6", "notice-2026-12-10.1"];
 
     /// <summary>True when the accepted notice <paramref name="noticeVersion"/> says OpenAI answers in प्रयोग साथी.</summary>
     public static bool NamesOpenAiForSathi(string? noticeVersion) =>

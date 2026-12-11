@@ -289,6 +289,7 @@ public sealed class FarmStatedAreaTests
         await Setter(repo).HandleAsync(new SetFarmStatedAreaCommand(FarmA, PrimaryId, 6.5m));
 
         var after = await Getter(repo).HandleAsync(new GetFarmStatedAreaQuery(FarmA, SecondaryId));
+        Assert.True(after.IsSuccess);
         Assert.Equal(6.5m, after.Value.Acres);
         Assert.Equal(Now, after.Value.SetAtUtc);
     }

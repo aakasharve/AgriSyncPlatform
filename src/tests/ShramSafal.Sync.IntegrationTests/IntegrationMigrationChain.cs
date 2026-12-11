@@ -30,7 +30,12 @@ internal static class IntegrationMigrationChain
     private const string SsfPhaseATarget = "20260421075311_AlterCostEntriesAddJobCardId";
     private const string AnalyticsPhase1Target = "20260502020000_RestoreBuckets234Matviews";
 
-    public static async Task ApplyAsync(string conn)
+    /// <param name="conn">Connection to the scratch database (superuser / owner).</param>
+    /// <param name="analyticsFinalTarget">
+    /// Optional analytics migration phase D stops at (inclusive); <c>null</c> applies every analytics migration.
+    /// Lets a suite stage the database as it stood BEFORE a later analytics migration ran.
+    /// </param>
+    public static async Task ApplyAsync(string conn, string? analyticsFinalTarget = null)
     {
         var userOpts = new DbContextOptionsBuilder<UserDbContext>().UseNpgsql(conn).Options;
         await using (var user = new UserDbContext(userOpts))
@@ -45,16 +50,7 @@ internal static class IntegrationMigrationChain
         }
 
         var ssfOpts = new DbContextOptionsBuilder<ShramSafalDbContext>().UseNpgsql(conn).Options;
-        var analyticsOpts = new DbContextOptionsBuilder<AnalyticsDbContext>()
-            .UseNpgsql(conn, npgsql =>
-            {
-                npgsql.MigrationsAssembly(
-                    typeof(AgriSync.Bootstrapper.Migrations.Analytics.AnalyticsRewrite).Assembly.FullName);
-                npgsql.MigrationsHistoryTable(
-                    tableName: "__analytics_migrations_history",
-                    schema: AnalyticsDbContext.SchemaName);
-            })
-            .Options;
+        var analyticsOpts = AnalyticsOptions(conn);
 
         // A) SSF Phase A — pre-admin tables.
         await using (var ssfA = new ShramSafalDbContext(ssfOpts))
@@ -77,7 +73,27 @@ internal static class IntegrationMigrationChain
         // D) Analytics Phase 2 — DwcV2Matviews (needs ssf.workers).
         await using (var analytics = new AnalyticsDbContext(analyticsOpts))
         {
-            await analytics.Database.MigrateAsync();
+            if (analyticsFinalTarget is null)
+            {
+                await analytics.Database.MigrateAsync();
+            }
+            else
+            {
+                await analytics.Database.GetService<IMigrator>().MigrateAsync(analyticsFinalTarget);
+            }
         }
     }
+
+    /// <summary>The analytics context options the chain uses (migrations assembly + history table, as production).</summary>
+    public static DbContextOptions<AnalyticsDbContext> AnalyticsOptions(string conn) =>
+        new DbContextOptionsBuilder<AnalyticsDbContext>()
+            .UseNpgsql(conn, npgsql =>
+            {
+                npgsql.MigrationsAssembly(
+                    typeof(AgriSync.Bootstrapper.Migrations.Analytics.AnalyticsRewrite).Assembly.FullName);
+                npgsql.MigrationsHistoryTable(
+                    tableName: "__analytics_migrations_history",
+                    schema: AnalyticsDbContext.SchemaName);
+            })
+            .Options;
 }
