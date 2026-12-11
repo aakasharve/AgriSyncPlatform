@@ -27,13 +27,13 @@ namespace ShramSafal.Sync.IntegrationTests.ControlRoom;
 public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITestOutputHelper output)
     : AdminCountingRealPostgresHarness(output)
 {
-    private static readonly Guid Staff = G("5a01");
-    private static readonly Guid Founder = G("5a02");
-    private static readonly Guid OwnerA = G("0a01");
-    private static readonly Guid OwnerB = G("0b01");
-    private static readonly Guid FarmA = G("fa01");
-    private static readonly Guid FarmB = G("fb01");
-    private static readonly Guid LogA = G("1a01");
+    private static readonly Guid Staff = Id("5a01");
+    private static readonly Guid Founder = Id("5a02");
+    private static readonly Guid OwnerA = Id("0a01");
+    private static readonly Guid OwnerB = Id("0b01");
+    private static readonly Guid FarmA = Id("fa01");
+    private static readonly Guid FarmB = Id("fb01");
+    private static readonly Guid LogA = Id("1a01");
     private static readonly DateTime Now = new(2026, 12, 11, 6, 0, 0, DateTimeKind.Utc);
     private static readonly DateOnly Today = new(2026, 12, 11);
 
@@ -41,15 +41,15 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
 
     protected override async Task SeedAsync(NpgsqlConnection superuser)
     {
-        await SeedFarmAsync(superuser, FarmA, "Example: Farm A", OwnerA, G("ac0a"), Now.AddDays(-30));
-        await SeedFarmAsync(superuser, FarmB, "Example: Farm B", OwnerB, G("ac0b"), Now.AddDays(-30));
-        var plot = G("b1a1");
+        await SeedFarmAsync(superuser, FarmA, "Example: Farm A", OwnerA, Id("ac0a"), Now.AddDays(-30));
+        await SeedFarmAsync(superuser, FarmB, "Example: Farm B", OwnerB, Id("ac0b"), Now.AddDays(-30));
+        var plot = Id("b1a1");
         await ExecAsync(superuser, """
             INSERT INTO ssf.daily_logs ("Id", farm_id, plot_id, crop_cycle_id, plot_ids, scope, operator_user_id, log_date, created_at_utc,
                                         source, model_version, prompt_version)
             VALUES (@id, @farm, @plot, @cycle, ARRAY[@plot], 'Plot', @owner, DATE '2026-12-10', @created, 'manual', 'unknown', 'unknown');
             """,
-            ("id", LogA), ("farm", FarmA), ("plot", plot), ("cycle", G("c1a1")), ("owner", OwnerA), ("created", Now.AddDays(-1)));
+            ("id", LogA), ("farm", FarmA), ("plot", plot), ("cycle", Id("c1a1")), ("owner", OwnerA), ("created", Now.AddDays(-1)));
     }
 
     [SkippableFact]
@@ -57,7 +57,7 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
     {
         await GuardAsync();
 
-        var id = G("e001");
+        var id = Id("e001");
         await using var app = new NpgsqlConnection(AppConn);
         await app.OpenAsync();
         await ExecAsync(app, """
@@ -115,7 +115,7 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
                 RecordId = LogA,
                 InteractionAtUtc = Now.AddHours(-1),
                 PersonRole = "family",
-                PersonUserId = G("50a1"),
+                PersonUserId = Id("50a1"),
                 Evidence = "observed",
                 UsedForDecision = true,
                 FollowUpOwnerUserId = Staff,
@@ -127,7 +127,7 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
 
             (await handler.HandleAsync(Command(FarmB, "visit", "Wrong farm.") with { RecordId = LogA }))
                 .Error.Code.Should().Be("pilot.record_not_on_farm");
-            (await handler.HandleAsync(Command(G("fff9"), "visit", "No such farm.")))
+            (await handler.HandleAsync(Command(Id("fff9"), "visit", "No such farm.")))
                 .Error.Code.Should().Be("pilot.farm_not_found");
         }
 
@@ -148,7 +148,7 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
             r.GetString(0).Should().Be("demo");
             r.GetGuid(1).Should().Be(LogA, "the demo names the one record it was about (practice is per record, never the day)");
             r.GetString(2).Should().Be("family");
-            r.GetGuid(3).Should().Be(G("50a1"));
+            r.GetGuid(3).Should().Be(Id("50a1"));
             r.GetString(4).Should().Be("observed");
             r.GetBoolean(5).Should().BeTrue();
             r.IsDBNull(6).Should().BeTrue("not assessed stays not assessed");
@@ -179,7 +179,7 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
         {
             var store = scope.ServiceProvider.GetRequiredService<IPilotResearchEventStore>();
             var racer = PilotResearchEvent.Record(
-                G("e0ff"),
+                Id("e0ff"),
                 new PilotResearchEventDraft(FarmA, Today, PilotEventKind.Call, null, PilotAppPart.None, null,
                     PilotEventReason.NotEstablished, null, PilotHelped.NotSeen, "Raced.", null),
                 Now, Staff, first);
@@ -228,11 +228,11 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
         (await Try(about: true, workDay: Today, trigger: "they_did", assistance: "someone_else"))
             .Should().Be("ck_pilot_research_events_assistance");
         (await Try(about: false, trigger: "they_did")).Should().Be("ck_pilot_research_events_about_use");
-        (await Try(person: G("50a2"))).Should().Be("ck_pilot_research_events_person", "a person named needs a role");
+        (await Try(person: Id("50a2"))).Should().Be("ck_pilot_research_events_person", "a person named needs a role");
         (await Try(role: "boss")).Should().Be("ck_pilot_research_events_person_role");
         (await Try(due: Today.AddDays(-1))).Should().Be("ck_pilot_research_events_follow_up_due");
         (await Try(words: null)).Should().Be("ck_pilot_research_events_words", "words are missing only once erased");
-        (await Try(about: true, workDay: Today, trigger: "dont_know", assistance: "team_completed", role: "mukadam", person: G("50a3")))
+        (await Try(about: true, workDay: Today, trigger: "dont_know", assistance: "team_completed", role: "mukadam", person: Id("50a3")))
             .Should().BeNull("the same row with every rule kept is accepted");
 
         (await ScalarAsSuperuserAsync("SELECT count(*) FROM ssf.pilot_research_events")).Should().Be(1);
@@ -267,7 +267,7 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
             result.IsSuccess.Should().BeTrue();
             changed = result.Value!.RowsRedacted;
 
-            (await redact.HandleAsync(new RedactPilotResearchEventCommand(Founder, G("e0ee"))))
+            (await redact.HandleAsync(new RedactPilotResearchEventCommand(Founder, Id("e0ee"))))
                 .Error.Code.Should().Be("pilot.event_not_found");
             (await redact.HandleAsync(new RedactPilotResearchEventCommand(Founder, fix)))
                 .Value!.RowsRedacted.Should().Be(0, "a second redaction finds no words left");
@@ -309,7 +309,8 @@ public sealed class PilotResearchEventsRealPostgresTests(Xunit.Abstractions.ITes
         return Convert.ToInt64(await cmd.ExecuteScalarAsync());
     }
 
-    private static Guid G(string tail) => Guid.Parse($"7e3a0000-0000-4000-8000-{tail.PadLeft(12, '0')}");
+    /// <summary>A made-up id of this class (never the harness's <c>G</c> range).</summary>
+    private static Guid Id(string tail) => Guid.Parse($"7e3a0000-0000-4000-8000-{tail.PadLeft(12, '0')}");
 
     private sealed class FixedClock : IClock
     {
