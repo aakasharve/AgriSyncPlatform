@@ -30,7 +30,7 @@ namespace AgriSync.ArchitectureTests;
 /// </summary>
 public sealed class ErrorCaptureCoverageTests
 {
-    private const int KnownMapperCount = 37;
+    private const int KnownMapperCount = 38;
 
     private static IReadOnlyList<MethodInfo> ErrorMapperEntryPoints()
     {
@@ -62,11 +62,11 @@ public sealed class ErrorCaptureCoverageTests
         // A drop in this number means a mapper was deleted or renamed past the
         // signature filter. Change it deliberately, never to turn a red test green.
         ErrorMapperEntryPoints().Should().HaveCount(KnownMapperCount,
-            "ShramSafal.Api declared exactly 37 private Error->IResult entry points on "
-            + "2026-12-10 (the go-live line's PictureEndpoints joined, plan CR-2d D2, "
+            "ShramSafal.Api declared exactly 38 private Error->IResult entry points on "
+            + "2026-12-11 (the go-live line's PictureEndpoints joined, plan CR-2d D2, "
             + "then its InputUseEndpoints with go-live 009df782, then ControlRoomEndpoints, "
             + "plan CR-3 Task A5, then the test app's FisEndpoints and ScheduleOwnerVoiceEndpoints "
-            + "when the control room joined the test app); "
+            + "when the control room joined the test app, then PilotEndpoints, pilot plan v2 T3); "
             + "adding or removing one is a deliberate act that must be "
             + "reviewed, not absorbed");
     }

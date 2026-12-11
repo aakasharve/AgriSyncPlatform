@@ -627,6 +627,10 @@ public static class DependencyInjection
         // the analytics connection, farm keys through the admin factory, every farm's row and seats under row-level
         // security on the scoped context.
         services.AddScoped<IPilotRowsReader, PilotRowsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T3) - the team's research events,
+        // ssf.pilot_research_events: the app role adds and reads (append-only by GRANT); the farm check goes through the
+        // audited cross-farm factory.
+        services.AddScoped<IPilotResearchEventStore, PilotResearchEventStore>();
         services.AddScoped<ISyncMutationStore, SyncMutationStore>();
 
         // CEI Phase 3 §4.5 — EF Core-backed test-stack repositories.

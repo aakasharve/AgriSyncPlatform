@@ -453,6 +453,22 @@
 //     record is his, the reason is its author's.
 //     ANONYMIZE (words only) — see ScrubbedColumnsFor.
 //
+//   - ssf.pilot_research_events (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T3; doctrine P6) — KEEP THE
+//     EVENT, ERASE THE TEAM'S WORDS ABOUT THE FARM. One row is one call, visit, reminder, watched use, farmer remark or demo our team recorded
+//     about one pilot farm: the farm id, the dates, closed answers only (kind, trigger, assistance, evidence, the person's role, the part of the
+//     app, the reason, the outcome, "helped"), the job counts, the team minutes, opaque ids ONLY (the person involved, the record it is about,
+//     who entered it, who owns the follow-up) and which row it corrects. Two columns are free
+//     words: `what_happened` and `follow_up` (what the team typed; they can name the farmer, his family or his workers: personal data). It is
+//     append-only by GRANT (SELECT + INSERT): the app role cannot rewrite a row. Erasing the FARM'S OWNER therefore runs through the privileged
+//     admin context (ScrubPilotResearchEventWordsAsync, SET LOCAL row_security = off because it reads ssf.farms, which row-level security would
+//     filter, so a filtered connection fails loudly, never quietly): on every event of every farm he owns (ssf.farms.owner_user_id, which
+//     erasure keeps) AND every event that names him as the person involved (person_user_id: a family member, worker or mukadam on someone
+//     else's farm) it sets both words NULL and stamps `words_erased_at_utc`; every closed answer, the farm, the dates, the counts and the
+//     chain stay (P6: anonymise the person, never the work; the pilot's counts keep their evidence). Idempotent (a second run changes 0 rows).
+//     The staff member who entered the row is ShramSafal's own team, never a farmer: erasing a staff account is the separate, founder-led step
+//     noted at ssf.control_room_people, not built here.
+//     ANONYMIZE (words only) — see ScrubbedColumnsFor.
+//
 //   - ssf.schedule_subscriptions (plr-d10 lane L8b-1) — KEEP. One row is which library
 //     schedule one plot's crop season follows and its day 0: (farm_id, plot_id,
 //     crop_cycle_id, crop_key, schedule_template_id, version tag, state, dates) — NO user
@@ -984,6 +1000,11 @@ public sealed class ErasureWorker(
         // which is not scrubbed anywhere, so the order against AnonymizeDailyLogsAsync does not matter.)
         perTableCounts["log_practice_reasons"] = await ScrubLogPracticeReasonWordsAsync(admin, targetUserId, ct).ConfigureAwait(false);
         totalAnonymized += perTableCounts["log_practice_reasons"];
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T3; P6) - the team's WORDS about every farm he owns and every event naming him as
+        // the person involved. The events and their closed answers stay. (Keyed by ssf.farms.owner_user_id, which no step changes, so the order against the farm steps does not matter.)
+        perTableCounts["pilot_research_events"] = await ScrubPilotResearchEventWordsAsync(admin, targetUserId, nowUtc, ct).ConfigureAwait(false);
+        totalAnonymized += perTableCounts["pilot_research_events"];
 
         // spec: plr-d10 lane SCH-ID-S (founder D-146; P6) - HIS picture and the schedule pictures he set: the rows AND their files. Institution logos stay.
         // A storage that cannot even be built here (GetService THROWS when a registered service needs something this scope lacks) must never fail
@@ -1594,6 +1615,58 @@ public sealed class ErasureWorker(
     }
 
     /// <summary>
+    /// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 Task T3; doctrine P6: anonymise the person, never the work).
+    /// Removes the team's free words (<c>what_happened</c>, <c>follow_up</c>) from every research event about a farm the person OWNS, and from
+    /// every event naming the person as the one involved (<c>person_user_id</c>, final audit 3), and stamps
+    /// <c>words_erased_at_utc</c>; the event, its closed answers, its counts and its correction chain stay. It runs on the migration-role context,
+    /// the only one the append-only REVOKE leaves able to rewrite a row (the app role has no UPDATE). The farm list is read from
+    /// <c>ssf.farms</c>, which is FORCE-RLS: the whole transaction runs under <c>SET LOCAL row_security = off</c>, so a connection row-level
+    /// security WOULD filter raises an error instead of finding none of his farms and reporting success. It then proves that none of those
+    /// events still holds words. Idempotent: an event without words is skipped, so a second run changes 0 rows.
+    /// </summary>
+    internal static async Task<int> ScrubPilotResearchEventWordsAsync(
+        ShramSafalDbContext db, Guid ownerUserId, DateTime nowUtc, CancellationToken ct)
+    {
+        const string HisFarms = @"(farm_id IN (SELECT f.""Id"" FROM ssf.farms f WHERE f.owner_user_id = {0}) OR person_user_id = {0})";
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", ct).ConfigureAwait(false);
+
+        int changed;
+        try
+        {
+            changed = await db.Database.ExecuteSqlRawAsync(
+                "UPDATE ssf.pilot_research_events SET what_happened = NULL, follow_up = NULL, words_erased_at_utc = {1} "
+                + "WHERE " + HisFarms + " AND (what_happened IS NOT NULL OR follow_up IS NOT NULL)",
+                new object[] { ownerUserId, nowUtc },
+                ct).ConfigureAwait(false);
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.InsufficientPrivilege)
+        {
+            throw new InvalidOperationException(
+                "Erasure cannot reach every farm's research events on this connection: row-level security would filter "
+                + $"ssf.farms ({ex.MessageText}). It must run on the migration connection (ShramSafalDb_Migration), "
+                + "as an identity row-level security does not filter.",
+                ex);
+        }
+
+        var left = await db.Database
+            .SqlQueryRaw<int>(
+                @"SELECT count(*)::int AS ""Value"" FROM ssf.pilot_research_events WHERE " + HisFarms
+                + " AND (what_happened IS NOT NULL OR follow_up IS NOT NULL)",
+                ownerUserId)
+            .SingleAsync(ct)
+            .ConfigureAwait(false);
+        if (left != 0)
+        {
+            throw new InvalidOperationException($"Erasure left {left} research events still holding the team's words about the person or his farms.");
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return changed;
+    }
+
+    /// <summary>
     /// spec: plr-d10 (lane F1) — removes HIS WORDS (<see cref="ShramSafal.Application.UseCases.Logs.Content.LogContentDocument.WordKeys"/>)
     /// from every stored content row of every log he spoke, keeping the values, and replaces
     /// <c>written_by_user_id</c> with the sentinel on the rows he wrote. Idempotent: a row whose
@@ -2078,6 +2151,8 @@ UPDATE ssf.labour_corrections
         "labour_assignments" => new[] { "worker_names_json", "source_text" },
         // plr-d10 lane CMP-D3 - his WORDS on the reasons he kept ("का केलं"); the kind, the item, the record and his opaque id stay.
         "log_practice_reasons" => new[] { "words", "said_by_voice" },
+        // trusted-control-room-2026-11-20 (pilot plan v2 T3) - the team's WORDS about the owner's farms; the event and its closed answers stay.
+        "pilot_research_events" => new[] { "what_happened", "follow_up" },
         // Labour V1 Task 10.5b — WORKER-subject erasure only
         // (AnonymizeFieldOperatorAsync), never creator/account erasure. These
         // tables are absent from the ProcessOneAsync sequence by design; the

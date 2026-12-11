@@ -316,6 +316,8 @@ public sealed class ShramSafalDbContext(DbContextOptions<ShramSafalDbContext> op
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<OrganizationMembership> OrganizationMemberships => Set<OrganizationMembership>();
     public DbSet<ShramSafal.Domain.ControlRoom.ControlRoomPerson> ControlRoomPeople => Set<ShramSafal.Domain.ControlRoom.ControlRoomPerson>();
+    /// <summary>spec: trusted-control-room-2026-11-20 (pilot plan v2, T3) — the team's research events; append-only (<c>ssf.pilot_research_events</c>).</summary>
+    public DbSet<ShramSafal.Domain.ControlRoom.PilotResearchEvent> PilotResearchEvents => Set<ShramSafal.Domain.ControlRoom.PilotResearchEvent>();
     public DbSet<OrganizationFarmScope> OrganizationFarmScopes => Set<OrganizationFarmScope>();
 
     // spec: correctionevent-server-persistence

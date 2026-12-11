@@ -1560,6 +1560,191 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotResearchEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AboutUse")
+                        .HasColumnType("boolean")
+                        .HasColumnName("about_use");
+
+                    b.Property<string>("Assistance")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("assistance");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<DateOnly>("EventDate")
+                        .HasColumnType("date")
+                        .HasColumnName("event_date");
+
+                    b.Property<string>("Evidence")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("evidence");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<string>("FollowUp")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("follow_up");
+
+                    b.Property<DateOnly?>("FollowUpDue")
+                        .HasColumnType("date")
+                        .HasColumnName("follow_up_due");
+
+                    b.Property<Guid?>("FollowUpOwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("follow_up_owner_user_id");
+
+                    b.Property<string>("Helped")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("helped");
+
+                    b.Property<DateTime?>("InteractionAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("interaction_at_utc");
+
+                    b.Property<int?>("JobsFound")
+                        .HasColumnType("integer")
+                        .HasColumnName("jobs_found");
+
+                    b.Property<int?>("JobsNoted")
+                        .HasColumnType("integer")
+                        .HasColumnName("jobs_noted");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("Part")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("part");
+
+                    b.Property<string>("PersonRole")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("person_role");
+
+                    b.Property<Guid?>("PersonUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_user_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<bool?>("ReplacedNotebookMemoryOrCalls")
+                        .HasColumnType("boolean")
+                        .HasColumnName("replaced_notebook_memory_or_calls");
+
+                    b.Property<Guid?>("ReplacesEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_event_id");
+
+                    b.Property<int?>("TeamMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_minutes");
+
+                    b.Property<string>("Trigger")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("trigger");
+
+                    b.Property<bool?>("UsedForDecision")
+                        .HasColumnType("boolean")
+                        .HasColumnName("used_for_decision");
+
+                    b.Property<string>("WhatHappened")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("what_happened");
+
+                    b.Property<DateTime?>("WordsErasedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("words_erased_at_utc");
+
+                    b.Property<DateOnly?>("WorkDay")
+                        .HasColumnType("date")
+                        .HasColumnName("work_day");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReplacesEventId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_research_events_replaces")
+                        .HasFilter("replaces_event_id IS NOT NULL");
+
+                    b.HasIndex("FarmId", "EventDate")
+                        .HasDatabaseName("ix_pilot_research_events_farm_event_date");
+
+                    b.ToTable("pilot_research_events", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_research_events_about_use", "(about_use AND kind <> 'demo' AND work_day IS NOT NULL AND trigger IS NOT NULL AND assistance IS NOT NULL) OR (NOT about_use AND work_day IS NULL AND trigger IS NULL AND assistance IS NULL AND jobs_noted IS NULL AND jobs_found IS NULL)");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_assistance", "assistance IS NULL OR assistance IN ('alone','small_tip','team_reminded','step_by_step','team_completed','unknown')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_evidence", "evidence IS NULL OR evidence IN ('observed','farmer_report','inferred')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_follow_up_due", "follow_up_due IS NULL OR follow_up_due >= event_date");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_helped", "helped IN ('yes','not_seen')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_jobs", "(jobs_noted IS NULL AND jobs_found IS NULL) OR (jobs_noted IS NOT NULL AND jobs_found IS NOT NULL AND jobs_found >= 0 AND jobs_found <= jobs_noted)");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_kind", "kind IN ('call','visit','reminder_from_us','watched_use','farmer_told','demo')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_not_self", "replaces_event_id IS NULL OR replaces_event_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_outcome", "outcome IS NULL OR outcome IN ('solved','partly','not_solved','observation_only')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_part", "part IN ('voice_diary','attendance','labour_payment','expense','bill_photo','work_schedule','past_days','worker_invite','approval','sign_in','none')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_person", "person_user_id IS NULL OR person_role IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_person_role", "person_role IS NULL OR person_role IN ('owner','family','worker','mukadam','other')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_reason", "reason IN ('not_established','could_not_find','did_not_understand','app_failed','phone_or_network','no_farm_work','voice_misunderstood','farmer_forgot','farmer_saw_no_value','other')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_team_minutes", "team_minutes IS NULL OR (team_minutes >= 0 AND team_minutes <= 1440)");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_trigger", "trigger IS NULL OR trigger IN ('they_did','app_reminder','our_reminder','family_or_mukadam','dont_know')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_words", "what_happened IS NOT NULL OR words_erased_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_work_day", "work_day IS NULL OR work_day <= event_date");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.Corrections.CorrectionEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -9913,6 +10098,15 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Provenance")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotResearchEvent", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotResearchEvent", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesEventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_research_events_replaces");
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.Dfes.QuestionPhotoCheck", b =>

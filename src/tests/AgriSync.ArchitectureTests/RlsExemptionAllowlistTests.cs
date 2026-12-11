@@ -316,6 +316,15 @@ public sealed class RlsExemptionAllowlistTests
         // AddControlRoomPeople. (organization_memberships and schedule_checks are exempt for the same kind of reason.)
         "control_room_people",
 
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T3) - the team's research events: one row
+        // per call, visit, reminder, watched use, farmer remark or demo about a pilot farm. It carries farm_id, but it is ShramSafal's STAFF record
+        // ABOUT a farm, not the farm's own data: no farmer or farm member reads or writes it, and a farm policy would hide every row from the only
+        // routes that use it, which hold no farm's scope. Written only by POST /admin/pilot/research-events (write on tick visits.mine AND a Platform
+        // seat, both answered in the route before the handler runs) and read only by the pilot page behind the Platform seat. The app role gets
+        // SELECT and INSERT only (append-only: a correction is a new row), with the effective-privilege guard in migration AddPilotResearchEvents.
+        // Owner erasure scrubs its free words on the migration role (ErasureWorker). (control_room_people is exempt for the same kind of reason.)
+        "pilot_research_events",
+
         // The idempotency store: keyed on (device id, client request id); written and read by the sync layer inside the
         // caller's request. No farm dimension.
         "sync_mutations",

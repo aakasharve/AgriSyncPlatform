@@ -979,6 +979,10 @@ public static class DependencyInjection
         // spec: trusted-control-room-2026-11-20 (pilot measurement plan 2026-12-10, T1) — the pilot farms, for the Pilot
         // Overview (T9) to call after its own gates. Needs IPilotRowsReader and PilotExclusions (Infrastructure).
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetPilotOverview.GetPilotCohortHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T3) - the team's research events (append-only).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotResearchEventHandler>();
+        // The privacy exception (final audit 3): the founder's audited redaction of an event's words.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.RedactPilotResearchEventHandler>();
         services.AddScoped<ShramSafal.Application.Ports.IAdminMisRepository,
             ShramSafal.Infrastructure.Persistence.Repositories.AdminMisRepository>();
 

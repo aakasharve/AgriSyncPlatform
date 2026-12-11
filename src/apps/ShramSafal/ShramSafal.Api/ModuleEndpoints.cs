@@ -60,6 +60,8 @@ public static class ModuleEndpoints
         group.MapAdminEndpoints();
         // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A5) - People and access, History, the weekly trust report (founder only).
         group.MapControlRoomEndpoints();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2, T3) - the team's research events (tick visits.mine).
+        group.MapPilotEndpoints();
         group.MapAttentionEndpoints();
         // DFES companion (dfes-companion-2026-07-11) — read-only farmer
         // engagement projection (streak / points / rich-day unlock bar).

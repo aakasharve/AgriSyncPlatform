@@ -99,6 +99,9 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         "ssf.log_practice_reasons",
         // spec plr-d10 lane DFES-Q (founder D-E) - 20261121032701_AddDfesQuestionContext: each check of a photo given as proof of an observation, one unchangeable row each.
         "ssf.question_photo_checks",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T3) - 20261211081958_AddPilotResearchEvents: the team's research events, one row per
+        // call, visit, reminder, watched use, farmer remark or demo; a correction is a new row naming the one it replaces, both stay.
+        "ssf.pilot_research_events",
     ];
 
     private static readonly string[] ForbiddenPrivileges = ["UPDATE", "DELETE", "TRUNCATE"];
@@ -430,6 +433,11 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    (stated_area_acres, stated_area_set_at_utc) and one CHECK, and nothing else: it grants and revokes nothing and touches no ledger asserted
         //    here. Down() refuses while any farm states an area (this proof states none) and otherwise drops the CHECK and both columns.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T3); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_research_events, APPEND-ONLY BY PRIVILEGE with its own effective-privilege guard (it is on
+        //    AppendOnlyLedgers above): REVOKE ALL, then SELECT, INSERT for the app role; the guard raises on any other privilege. It touches no other ledger's grants.
+        //    Down() refuses while any research event exists (this proof makes none) and otherwise drops the table. Safe to revert and re-apply.
+        "20261211081958_AddPilotResearchEvents",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

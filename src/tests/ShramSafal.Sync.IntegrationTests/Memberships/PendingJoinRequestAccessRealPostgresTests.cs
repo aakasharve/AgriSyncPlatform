@@ -773,6 +773,11 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         //    farm_join_requests object, no seat. Down() refuses while any farm states an area (this proof states none) and otherwise drops the CHECK
         //    and both columns.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T3); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_research_events, with NO row security and no policy (a staff record), and grants on that table alone.
+        //    It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses while any research event
+        //    exists (this proof makes none) and otherwise drops the table.
+        "20261211081958_AddPilotResearchEvents",
     ];
 
     /// <summary>

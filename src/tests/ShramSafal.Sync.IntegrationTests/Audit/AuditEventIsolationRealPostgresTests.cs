@@ -1549,6 +1549,11 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         //    touches ssf.audit_events, its policies or its grants. Down() refuses while any farm states an area (counted with row security off; this
         //    proof states none) and otherwise drops the CHECK and both columns. Safe mid-proof.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T3); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_research_events (its own CHECKs, two indexes, a self foreign key for corrections, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches ssf.audit_events, its
+        //    policies or its grants. Down() refuses while any research event exists (this proof makes none) and otherwise drops the table. Safe mid-proof.
+        "20261211081958_AddPilotResearchEvents",
     ];
 
     /// <summary>
