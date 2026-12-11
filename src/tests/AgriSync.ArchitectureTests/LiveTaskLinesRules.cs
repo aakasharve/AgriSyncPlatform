@@ -45,6 +45,9 @@ public sealed class LiveTaskLinesRules
         ["AgriSync.Bootstrapper.Infrastructure.PurveshDemoSeeder"] =
             "a demo-data WRITER: it checks every stored line so a re-run never seeds one twice; it shows nothing",
         // The 10 Dec join of the control room into the test app.
+        ["ShramSafal.Infrastructure.Persistence.Repositories.PilotWorkRowsReader"] =
+            "the control room's pilot levels (plan v2 T4): reads every line of the counted records and applies the live-lines "
+            + "rule itself (TaskLineSupersession over the stored versions), so it hands over the count of LIVE lines only",
         ["ShramSafal.Infrastructure.Persistence.Repositories.CompanyMisReader"] =
             "the control room's Company MIS: reads every line of the counted records in its one entries query and applies the "
             + "live-lines rule itself (TaskLineSupersession over the stored versions of the revised records), so it counts live lines only",
