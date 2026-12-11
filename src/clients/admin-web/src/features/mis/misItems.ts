@@ -372,12 +372,15 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
       improve: 'Learn why farms stop in week 1 and fix that first.',
     },
   },
+  // Tile 6, renamed by the founder's final audit (PILOT-DESIGN-AUDIT-3-FINAL, 11 Dec 2026, correction 9): three signals, one
+  // from the app (opened past information) and two from the team's research (a real decision, a replaced notebook or memory).
+  // The key keeps the plan's name.
   {
-    key: 'pilot.lookedBack', group: 'comingBack', name: 'Looked back at past work', notMeasured: null,
+    key: 'pilot.lookedBack', group: 'comingBack', name: 'Benefiting from their records', notMeasured: null,
     note: {
-      what: "Farms that opened an earlier day's record: they use the app as their memory.",
-      how: "Farms that opened a past day's record in the last 14 days, divided by all pilot farms.",
-      improve: 'Make past labour, sprays and money easy to find, and show farmers where to look.',
+      what: "Farms that get value from their own records: they open past information, use it for a real decision, or no longer need a notebook or memory.",
+      how: "Opening a past day's record is counted from the app; a real decision and a replaced notebook come from the team's research events, and an unknown answer never counts as no. Shows how many farms were assessed.",
+      improve: 'Make past labour, sprays and money easy to find, and ask farmers which decision their records helped with.',
     },
   },
 

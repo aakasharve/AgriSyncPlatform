@@ -13,6 +13,22 @@ interface Row { key: string; name: string; what: string; how: string; improve: s
 const ROWS = JSON.parse(raw) as Row[];
 const byKey = new Map(ROWS.map((r) => [r.key, r] as const));
 
+/**
+ * The founder's final audit (PILOT-DESIGN-AUDIT-3-FINAL, 11 Dec 2026, correction 9) overrides the plan's §5 for tile 6: it
+ * becomes "are farmers benefiting from their records?" with three signals (opened past information from the app; used it
+ * for a real decision and replaced a notebook or memory from the team's research). The fixture stays a byte copy of the
+ * plan; the override is written out here and the plan's own row is checked to still differ, so it is never silent.
+ */
+const AUDIT3: Record<string, Pick<Row, 'name' | 'what' | 'how' | 'improve'>> = {
+  'pilot.lookedBack': {
+    name: 'Benefiting from their records',
+    what: "Farms that get value from their own records: they open past information, use it for a real decision, or no longer need a notebook or memory.",
+    how: "Opening a past day's record is counted from the app; a real decision and a replaced notebook come from the team's research events, and an unknown answer never counts as no. Shows how many farms were assessed.",
+    improve: 'Make past labour, sprays and money easy to find, and ask farmers which decision their records helped with.',
+  },
+};
+const expected = (key: string) => AUDIT3[key] ?? byKey.get(key)!;
+
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const EMOJI = /\p{Extended_Pictographic}/u;
 
@@ -90,11 +106,15 @@ describe('the pilot box register (plan v2, T2)', () => {
 
   it('Notes_match_the_plan_verbatim', () => {
     for (const item of PILOT_ITEMS) {
-      const row = byKey.get(item.key);
-      expect(row, item.key).toBeDefined();
-      expect(item.name, item.key).toBe(row!.name);
-      expect(item.note, item.key).toEqual({ what: row!.what, how: row!.how, improve: row!.improve });
+      expect(byKey.get(item.key), item.key).toBeDefined();
+      const row = expected(item.key);
+      expect(item.name, item.key).toBe(row.name);
+      expect(item.note, item.key).toEqual({ what: row.what, how: row.how, improve: row.improve });
     }
+
+    // The audit-3 override is deliberate: the plan's row still carries the old tile 6.
+    expect(byKey.get('pilot.lookedBack')!.name).toBe('Looked back at past work');
+    expect(PILOT_ITEMS.find((i) => i.key === 'pilot.lookedBack')!.name).toBe('Benefiting from their records');
 
     // T1's pilot-farms box is the same box: the same name and the same note.
     expect(PILOT_FARMS_ITEM.label).toBe(byKey.get('pilot.farms')!.name);
