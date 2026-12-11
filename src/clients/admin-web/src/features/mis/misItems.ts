@@ -145,6 +145,16 @@ export const MIS_ITEMS: readonly MisItem[] = [
 ];
 
 /**
+ * Pilot measurement plan v2 (2026-12-11), §5 and Task T2: the pilot-farms box's note, verbatim from the plan (v2
+ * replaced the v1 wording T1 first carried). One object, read by both PILOT_FARMS_ITEM and PILOT_ITEMS.
+ */
+const PILOT_FARMS_NOTE: MisNote = {
+  what: 'Farms whose owner joined with one of our pilot codes.',
+  how: 'Farms with a code holder as owner, each counted once; team, test and demo farms left out.',
+  improve: 'Give codes to farmers who will really use the app, and help each one finish joining.',
+};
+
+/**
  * Pilot measurement plan 2026-12-10, Task T1: the pilot-farms box of the Pilot
  * Overview (built in T9). Not one of the 73 Company MIS items. The server
  * counts it (pilot cohort) but no page shows it yet, and it shows no count at
@@ -154,12 +164,310 @@ export const PILOT_FARMS_ITEM: { key: 'pilot.farms'; label: string; why: string;
   key: 'pilot.farms',
   label: 'Pilot farms',
   why: 'The pilot page that shows this count is not built yet, and it shows no count until test, staff and demo accounts are listed.',
-  note: {
-    what: 'Farms whose owner joined with a pilot code.',
-    how: 'Count each farm once. Test, staff and demo accounts are left out.',
-    improve: 'Give out codes to the farmers who agreed to the pilot, and help each one finish joining.',
-  },
+  note: PILOT_FARMS_NOTE,
 };
+
+/**
+ * Where a pilot box sits (plan v2 §4): the main number, the three alert rows (trust broken: act now; farmer stuck:
+ * today; friction: this week), the four questions of the 12 tiles, and the Team records feature table (P1-5).
+ */
+export type PilotGroup =
+  | 'main'
+  | 'trustBroken'
+  | 'farmerStuck'
+  | 'friction'
+  | 'joining'
+  | 'comingBack'
+  | 'working'
+  | 'cost'
+  | 'featureTable';
+
+/** The heading a group of pilot boxes stands under on screen (plan v2 §4 and the picture's alert rows). */
+export const PILOT_GROUP_TITLES: Readonly<Record<PilotGroup, string>> = {
+  main: 'The main number',
+  trustBroken: 'Trust broken',
+  farmerStuck: 'Farmer stuck',
+  friction: 'Friction',
+  joining: 'Are farmers joining?',
+  comingBack: 'Do they come back on their own?',
+  working: 'Is the app working for them?',
+  cost: 'What does it cost us?',
+  featureTable: 'What farmers use',
+};
+
+/** One box of the Pilot Overview or of the Team records feature table. */
+export interface PilotItem {
+  /** The register key (plan v2 §5); the server and the farm research page use the same keys. */
+  key: string;
+  group: PilotGroup;
+  /** The name on screen, verbatim from §5. At most 5 words, except the main number. */
+  name: string;
+  /** The three lines "About this number" opens, verbatim from §5. Required for every pilot box (T2). */
+  note: MisNote;
+  /**
+   * Why the box shows no number at all, in the plan's own words; null when the server counts it (a count the server
+   * cannot make on the day answers its own reason, never a zero).
+   */
+  notMeasured: string | null;
+  /** 'tests': the box is proven by the cross-farm tests and says so instead of a number (plan v2 §5, T12). */
+  shows?: 'tests';
+}
+
+const NEXT_STEP = 'Comes in the next step.';
+
+/**
+ * Pilot measurement plan v2 (2026-12-11), Task T2: every pilot box, in plan §4 order (the main number, the 3 alert rows
+ * of 4, the 12 tiles under 4 questions), then the 4 boxes of the Team records feature table. Names and notes are copied
+ * from the plan's §5 verbatim; `__tests__/pilot.numberNotes.test.ts` pins them against a byte copy of the plan. Not part
+ * of the 73 Company MIS items.
+ */
+export const PILOT_ITEMS: readonly PilotItem[] = [
+  {
+    key: 'pilot.main', group: 'main', name: 'Days farmers did it on their own (and confirmed)', notMeasured: null,
+    note: {
+      what: 'Last week, how many days a pilot farm recorded real farm work, confirmed it, and needed no help from our team (the audit calls it WICFD).',
+      how: 'Days with confirmed real work and no call, visit, reminder or help from our team that day or the day before, divided by all pilot farms.',
+      improve: 'Make recording and confirming easy enough that no call is needed; ask about every "not known" day.',
+    },
+  },
+
+  /* Alerts: trust broken (act now) */
+  {
+    key: 'alert.refusedWaiting', group: 'trustBroken', name: 'Saved work refused, still waiting',
+    notMeasured: "the server keeps how many uploads it refused, not which farm's.",
+    note: {
+      what: 'Work saved on a phone that our system refused and that is still not in.',
+      how: 'Farms with a refused entry not accepted later, older than 24 hours.',
+      improve: 'Call the farmer today; fix that refusal reason in the next update.',
+    },
+  },
+  {
+    key: 'alert.doubleMoney', group: 'trustBroken', name: 'Possible double money entry', notMeasured: null,
+    note: {
+      what: 'Two money entries that look like the same payment.',
+      how: "Farms with entries the app's own repeat rule matches (same plot, kind and amount within 2 hours), not marked as a repeat.",
+      improve: 'Ask the farmer and correct it; make the "same purchase?" question clearer.',
+    },
+  },
+  {
+    key: 'alert.lostOnPhone', group: 'trustBroken', name: 'Record lost on a phone',
+    notMeasured: 'our system cannot see a record that never left the phone.',
+    note: {
+      what: 'Work saved on a phone that vanished before it reached us.',
+      how: 'Not counted yet: our system cannot see a record that never left the phone.',
+      improve: 'Build the phone check that reports records stuck on the phone.',
+    },
+  },
+  {
+    key: 'alert.otherFarmSeen', group: 'trustBroken', name: "Another farm's records seen", shows: 'tests',
+    notMeasured: 'the cross-farm tests must pass on every build; no alarm is not proof.',
+    note: {
+      what: 'Someone shown records of a farm they do not belong to.',
+      how: 'Not an alarm: the cross-farm tests must pass on every build; no alarm is not proof.',
+      improve: 'Add a cross-farm test for every new page that reads farm records.',
+    },
+  },
+
+  /* Alerts: farmer stuck (today) */
+  {
+    key: 'alert.signInFailed', group: 'farmerStuck', name: 'Sign-in code failed', notMeasured: null,
+    note: {
+      what: 'A pilot farmer whose sign-in code did not work.',
+      how: "Pilot owners' phones with a code that ran out or locked after wrong tries, and no sign-in after it.",
+      improve: 'Call and help them in; check whether the SMS arrived late.',
+    },
+  },
+  {
+    key: 'alert.failedTwice', group: 'farmerStuck', name: 'Failed twice in a day', notMeasured: null,
+    note: {
+      what: 'A farm that hit the same kind of failure twice within 24 hours.',
+      how: 'Farms with 2 failed voice recordings, or 2 refused uploads, within 24 hours.',
+      improve: 'Call before they give up; fix the failure that repeats most often.',
+    },
+  },
+  {
+    key: 'alert.noFirstRecord', group: 'farmerStuck', name: 'No first record yet', notMeasured: null,
+    note: {
+      what: 'A new farm with no saved real work 2 days after joining.',
+      how: 'Farms past day 2 with no saved real work since joining.',
+      improve: 'Call and help them record one real job on their own plot.',
+    },
+  },
+  {
+    key: 'alert.crash', group: 'farmerStuck', name: 'App crashed', notMeasured: CRASH,
+    note: {
+      what: 'The app closed by itself while a farmer used it.',
+      how: 'Not counted yet: no crash record reaches our system.',
+      improve: 'Add crash reports to the app.',
+    },
+  },
+
+  /* Alerts: friction (this week) */
+  {
+    key: 'alert.startedNotSaved', group: 'friction', name: 'Started but did not save', notMeasured: null,
+    note: {
+      what: 'Farmers who began an entry and left before saving it.',
+      how: 'Farms with 2 or more voice recordings or typed forms this week that ended without a saved record.',
+      improve: 'See where they stopped and shorten that step.',
+    },
+  },
+  {
+    key: 'alert.slowVoice', group: 'friction', name: 'Slow voice, over 30 seconds', notMeasured: null,
+    note: {
+      what: 'Recordings that took more than 30 seconds to be understood.',
+      how: 'Farms with 2 or more recordings this week taking over 30 seconds from sending to result.',
+      improve: 'Find whether the network or the voice service is slow, and fix the slower one.',
+    },
+  },
+  {
+    key: 'alert.quiet3', group: 'friction', name: 'Quiet 3 days after work', notMeasured: null,
+    note: {
+      what: 'A farm that recorded work, then nothing for 3 days.',
+      how: 'Farms with saved work in the 14 days before and none in the last 3 days.',
+      improve: 'Call and ask why; a farm with no work to do is fine.',
+    },
+  },
+  {
+    key: 'alert.neededHelp', group: 'friction', name: 'Needed step-by-step help', notMeasured: null,
+    note: {
+      what: 'Farms our team had to guide step by step this week.',
+      how: 'Farms with a research event this week answered "step-by-step help" or "someone else did it".',
+      improve: "Fix the screen they needed help with: it is a design problem, not the farmer's.",
+    },
+  },
+
+  /* Are farmers joining? */
+  { key: 'pilot.farms', group: 'joining', name: PILOT_FARMS_ITEM.label, notMeasured: null, note: PILOT_FARMS_NOTE },
+  {
+    key: 'pilot.firstConfirmed', group: 'joining', name: 'First confirmed work', notMeasured: null,
+    note: {
+      what: 'New farms that confirmed real work within 2 days of joining.',
+      how: 'Farms with confirmed real work by day 2, divided by pilot farms at least 2 days old.',
+      improve: 'On day 1, help each farmer record one real job on their own plot, not the sample.',
+    },
+  },
+
+  /* Do they come back on their own? */
+  {
+    key: 'pilot.onTheirOwn', group: 'comingBack', name: 'Used it on their own', notMeasured: null,
+    note: {
+      what: "Farms with at least one day last week of real work done without our team's help.",
+      how: 'Farms with one or more "on their own" days last week, divided by all pilot farms.',
+      improve: 'Call less, watch who keeps recording, and ask the others what stopped them.',
+    },
+  },
+  {
+    key: 'pilot.realWorkDays', group: 'comingBack', name: 'Days with real work', notMeasured: null,
+    note: {
+      what: 'Days last week each farm tried, saved and confirmed real work.',
+      how: 'For each level, farm-days added up (7 at most per farm), divided by all pilot farms.',
+      improve: 'Find the step where tried work is lost before it is confirmed, and fix it.',
+    },
+  },
+  {
+    key: 'pilot.cameBack', group: 'comingBack', name: 'Came back in weeks 2–3', notMeasured: null,
+    note: {
+      what: 'Farms still confirming real work in their second and third week.',
+      how: 'Farms with confirmed work in days 8–14 (or 15–21), divided by farms at least 14 (or 21) days in.',
+      improve: 'Learn why farms stop in week 1 and fix that first.',
+    },
+  },
+  {
+    key: 'pilot.lookedBack', group: 'comingBack', name: 'Looked back at past work', notMeasured: null,
+    note: {
+      what: "Farms that opened an earlier day's record: they use the app as their memory.",
+      how: "Farms that opened a past day's record in the last 14 days, divided by all pilot farms.",
+      improve: 'Make past labour, sprays and money easy to find, and show farmers where to look.',
+    },
+  },
+
+  /* Is the app working for them? */
+  {
+    key: 'pilot.workFound', group: 'working', name: 'Work found in the app', notMeasured: null,
+    note: {
+      what: 'Of the farm jobs our team saw or heard about, how many are in the app.',
+      how: 'Jobs found in the app, divided by jobs the team noted on visits and calls in the last 14 days.',
+      improve: 'Ask about the missing jobs and make those kinds of work quicker to record.',
+    },
+  },
+  {
+    key: 'pilot.voiceChecked', group: 'working', name: 'Voice got details right',
+    notMeasured: "the voice check list comes next; farmers' own recordings wait for the legal check of the consent notice.",
+    note: {
+      what: 'How often voice understanding got plot, workers, amounts and money right, checked by a person.',
+      how: 'Checked recordings with every key detail right, divided by all checked recordings; team test recordings only for now.',
+      improve: 'Sort each miss into "heard wrong" or "understood wrong" and fix the bigger pile first.',
+    },
+  },
+  {
+    key: 'pilot.voiceToRecord', group: 'working', name: 'Voice turned into records', notMeasured: null,
+    note: {
+      what: 'Voice recordings that ended as a confirmed record, and where the rest stopped.',
+      how: 'Recordings more than 24 hours old that became a confirmed record, divided by all such recordings in the last 7 days.',
+      improve: 'Fix the step where most recordings stop: failed, not saved, or not confirmed.',
+    },
+  },
+  {
+    key: 'pilot.needHelp', group: 'working', name: 'Farms needing help', notMeasured: null,
+    note: {
+      what: 'Farms with a "trust broken" or "farmer stuck" alert open today.',
+      how: 'Farms with at least one open alert in those two rows, divided by all pilot farms.',
+      improve: 'Clear each alert the same day, then fix its cause so it does not return.',
+    },
+  },
+
+  /* What does it cost us? */
+  {
+    key: 'pilot.paying', group: 'cost', name: 'Farms paying us', notMeasured: 'no payments in the pilot.',
+    note: {
+      what: 'Farms that pay for the app and keep paying.',
+      how: 'Not counted: there are no payments in the pilot.',
+      improve: 'Not for the pilot: there is nothing to charge or count until payments begin.',
+    },
+  },
+  {
+    key: 'pilot.costPerFarm', group: 'cost', name: 'Cost per pilot farm', notMeasured: null,
+    note: {
+      what: 'What serving the pilot costs us this month, for each pilot farm.',
+      how: 'Technology, team time and visit costs entered for the month, divided by pilot farms; one-off research kept apart.',
+      improve: 'Cut repeat calls and visits by fixing what farmers get stuck on.',
+    },
+  },
+
+  /* Team records: what farmers use (P1-5, next step) */
+  {
+    key: 'matrix.found', group: 'featureTable', name: 'Found it', notMeasured: NEXT_STEP,
+    note: {
+      what: 'Farms that found this part of the app without being shown.',
+      how: 'Farms with a research event saying they found it themselves, divided by farms this part fits.',
+      improve: 'Put it where farmers already look.',
+    },
+  },
+  {
+    key: 'matrix.used', group: 'featureTable', name: 'Used it', notMeasured: NEXT_STEP,
+    note: {
+      what: 'Farms that used this part at least once.',
+      how: 'Farms with a saved use of this part, divided by farms this part fits.',
+      improve: 'Offer it at the moment the farmer needs it.',
+    },
+  },
+  {
+    key: 'matrix.usedAgain', group: 'featureTable', name: 'Used it again', notMeasured: NEXT_STEP,
+    note: {
+      what: 'Farms that came back to this part on another day.',
+      how: 'Farms with uses on 2 or more days, divided by farms that used it once.',
+      improve: 'Ask one-time users why they stopped, and fix that.',
+    },
+  },
+  {
+    key: 'matrix.helped', group: 'featureTable', name: 'It helped', notMeasured: NEXT_STEP,
+    note: {
+      what: 'Farms where our team saw this part save time, money or a mistake.',
+      how: 'Farms with a research event "it helped: yes" for this part, divided by farms that used it.',
+      improve: 'Ask what it helped with, and make more of that.',
+    },
+  },
+];
 
 /** Parts of approved items that the route still does not serve (shown in words, never drawn). */
 export const MIS_SLOTS: readonly { key: string; parent: string; why: string }[] = [
