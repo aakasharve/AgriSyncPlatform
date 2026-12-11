@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 /**
- * spec: plr-d10-redesign-real-integration-2026-10-25 (I16 — FR-6, FR-7, FR-8). The first run's last
- * two steps, in the founder's order (PLR-D9 T8): … create / join → फोनच्या परवानग्या → a welcome
- * written for the ROLE. They come only once the person is IN a farm (its real role from the server);
- * with no farm the 0-farm doors (drawn by AppContent) are the screen. Back from the welcome returns to
- * the permissions. Someone who passed both long ago sees neither (P11).
+ * spec: plr-d10-redesign-real-integration-2026-10-25 (I16 — FR-6, FR-7, FR-8), reordered 10 Dec for the shorter startup
+ * (pilot lane B1; approved drawing startup-new.cjs, 15 screens to 9). The first run after the farm exists comes only once the
+ * person is IN a farm (its real role from the server); with no farm the 0-farm doors (drawn by AppContent) are the screen.
  *
- * Between the permissions and the role welcome sits the founder's welcome voice note (founder decision
- * 2026-11-26: compulsory for EACH user, gentle skip kept). It has its own once-only key, so someone who
- * passed both steps long ago hears it once and then goes straight in — the one deliberate exception.
+ * What the router does now:
+ *   - NO permissions explainer: the notice he read before his number left the phone carries every permission, and the phone
+ *     asks for each when it is first used. Its once-only key is neither read nor written (P11: a phone that holds it is unaffected);
+ *   - the primary owner's first screen is the farm-ready card; a joiner gets the role welcome (NO back: nothing to go back to);
+ *   - the welcome STORY is offered on a LATER visit, never in the visit that asked for the first record. Someone who passed
+ *     the welcome long ago and never heard it hears it once, as before (the one deliberate exception, P11).
  *
  * Harness as AppRouter.reviewInboxRequest.test.tsx: AppRouter's context hooks and render modules are
- * stubbed; the two first-run pages are stubbed to their props (their own suites test their content).
+ * stubbed; the first-run pages are stubbed to their props (their own suites test their content).
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -32,12 +33,6 @@ vi.mock('../../../shared/hooks/useUiPref', async () => {
 
 vi.mock('../lazyComponents', () => ({
     RouteLoader: () => null,
-    // Records whether the router hands the step a back at all (round-1 F1: it must not, on purpose).
-    OnboardingPermissionsPage: (props: { onComplete: () => void; onBack?: () => void }) => (
-        <div data-testid="stub-permissions" data-has-back={typeof props.onBack === 'function' ? 'yes' : 'no'}>
-            <button type="button" onClick={props.onComplete}>perm-continue</button>
-        </div>
-    ),
     WelcomeStory: (props: { onDone: (listened: boolean) => void }) => {
         const { onDone } = props;
         h.voiceDoneSeen.push(onDone);
@@ -47,17 +42,16 @@ vi.mock('../lazyComponents', () => ({
             </div>
         );
     },
-    WelcomeScreen: ({ onContinue, onBack, farmRole, farmName }: { onContinue: () => void; onBack: () => void; farmRole: string; farmName: string }) => (
-        <div data-testid="stub-role-welcome" data-role={farmRole} data-farm={farmName}>
+    // Records whether the router hands the welcome a back at all (10 Dec: it must not - the permissions step it led back to is gone).
+    WelcomeScreen: ({ onContinue, onBack, farmRole, farmName }: { onContinue: () => void; onBack?: () => void; farmRole: string; farmName: string }) => (
+        <div data-testid="stub-role-welcome" data-role={farmRole} data-farm={farmName} data-has-back={typeof onBack === 'function' ? 'yes' : 'no'}>
             <button type="button" onClick={onContinue}>welcome-continue</button>
-            <button type="button" onClick={onBack}>welcome-back</button>
         </div>
     ),
     // R1-g 1a — the first-record card after the welcome (an owner seat only); its own suite is AppRouter.firstRecordCard.test.tsx.
-    FirstRecordCard: ({ onLater, onBack }: { onLater: () => void; onBack: () => void }) => (
-        <div data-testid="stub-first-record-card">
+    FirstRecordCard: ({ onLater, onBack, doors }: { onLater: () => void; onBack?: () => void; doors?: boolean }) => (
+        <div data-testid="stub-first-record-card" data-has-back={typeof onBack === 'function' ? 'yes' : 'no'} data-doors={doors ? 'yes' : 'no'}>
             <button type="button" onClick={onLater}>first-record-later</button>
-            <button type="button" onClick={onBack}>first-record-back</button>
         </div>
     ),
 }));
@@ -135,89 +129,80 @@ const mount = async (props: React.ComponentProps<typeof AppRouter>) => {
     await act(async () => { render(<AppRouter {...props} />); });
 };
 
-describe('AppRouter — the first run after the farm', () => {
-    // R1-g 1a (founder Q5, 27 Nov): an OWNER's first run gained one step at its end — the first-record card. Repair R3 lane S2
-    // (V6a-B; R1 §05): the PRIMARY owner no longer gets the old role welcome ("तुम्ही … चे मालक आहात"); his card takes its place.
-    // A worker's order is unchanged (next test, and AppRouter.firstRecordCard.test.tsx).
-    it('order for the primary owner: permissions FIRST, then the voice note, then the first-record card (NO role welcome), then the app', async () => {
+describe('AppRouter — the first run after the farm (10 Dec: the shorter startup)', () => {
+    // The PRIMARY owner: his card (the "farm ready" screen) is the first and only step of this visit.
+    it('primary owner: the farm-ready card first - no permissions step, no story, no role welcome - then the app', async () => {
         await mount({ firstRunFarm: OWNER_FARM, farmsKnown: true });
-        expect(screen.getByTestId('stub-permissions')).toBeInTheDocument();
+        expect(screen.getByTestId('stub-first-record-card')).toBeInTheDocument();
+        expect(screen.getByTestId('stub-first-record-card')).toHaveAttribute('data-doors', 'yes');
+        // the card has no back: the step before it (his farm's name) is already saved on the server
+        expect(screen.getByTestId('stub-first-record-card')).toHaveAttribute('data-has-back', 'no');
         expect(screen.queryByTestId('stub-voice-note')).toBeNull();
         expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
-
-        fireEvent.click(screen.getByText('perm-continue'));
-        expect(screen.getByTestId('stub-voice-note')).toBeInTheDocument();
-        expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
-
-        fireEvent.click(screen.getByText('voice-done'));
-        expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
-        expect(screen.getByTestId('stub-first-record-card')).toBeInTheDocument();
         expect(screen.queryByTestId('app-body')).toBeNull();
 
         fireEvent.click(screen.getByText('first-record-later'));
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
-        expect(h.prefs).toEqual({
-            shramsafal_permissions_granted: true, shramsafal_welcome_voice_v1_seen: true, shramsafal_welcome_seen: true,
-            shramsafal_first_record_card_v1_seen: true,
-        });
+        // the story is NOT played in the visit that asked for the first record, and the permissions keys are never written
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
+        expect(h.prefs).toEqual({ shramsafal_welcome_seen: true, shramsafal_first_record_card_v1_seen: true });
     });
 
-    it('a co-owner (a joiner) keeps the role welcome with his role line, then gets the first-record card', async () => {
-        await mount({ firstRunFarm: { name: 'पवार मळा', role: 'SecondaryOwner' }, farmsKnown: true });
-        fireEvent.click(screen.getByText('perm-continue'));
+    it('the NEXT visit of that owner offers the story once (it is still reachable), then goes straight in', async () => {
+        h.prefs = { shramsafal_welcome_seen: true, shramsafal_first_record_card_v1_seen: true };
+        await mount({ firstRunFarm: OWNER_FARM, farmsKnown: true });
+        expect(screen.getByTestId('stub-voice-note')).toBeInTheDocument();
+        expect(screen.queryByTestId('stub-first-record-card')).toBeNull();
         fireEvent.click(screen.getByText('voice-done'));
+        expect(screen.getByTestId('app-body')).toBeInTheDocument();
+        expect(h.prefs.shramsafal_welcome_voice_v1_seen).toBe(true);
+        expect(h.prefs.shramsafal_permissions_granted).toBeUndefined();
+    });
+
+    it('a co-owner (a joiner) keeps the role welcome with his role line - and NO back - then gets the card without the doors', async () => {
+        await mount({ firstRunFarm: { name: 'पवार मळा', role: 'SecondaryOwner' }, farmsKnown: true });
         expect(screen.getByTestId('stub-role-welcome')).toHaveAttribute('data-role', 'SecondaryOwner');
+        expect(screen.getByTestId('stub-role-welcome')).toHaveAttribute('data-has-back', 'no');
+        expect(screen.queryByTestId('stub-permissions')).toBeNull();
         fireEvent.click(screen.getByText('welcome-continue'));
-        expect(screen.getByTestId('stub-first-record-card')).toBeInTheDocument();
+        expect(screen.getByTestId('stub-first-record-card')).toHaveAttribute('data-doors', 'no');
+        expect(screen.getByTestId('stub-first-record-card')).toHaveAttribute('data-has-back', 'yes');
         fireEvent.click(screen.getByText('first-record-later'));
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
     });
 
-    it('order for a worker: permissions, the voice note, the welcome, then the app (no first-record card)', async () => {
+    it('a worker: the role welcome, then the app - no card, no permissions step, no story in the same visit', async () => {
         await mount({ firstRunFarm: { name: 'पवार मळा', role: 'Worker' }, farmsKnown: true });
-        fireEvent.click(screen.getByText('perm-continue'));
-        fireEvent.click(screen.getByText('voice-done'));
+        expect(screen.queryByTestId('stub-permissions')).toBeNull();
         fireEvent.click(screen.getByText('welcome-continue'));
         expect(screen.queryByTestId('stub-first-record-card')).toBeNull();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
-        expect(h.prefs).toEqual({ shramsafal_permissions_granted: true, shramsafal_welcome_voice_v1_seen: true, shramsafal_welcome_seen: true });
+        expect(h.prefs).toEqual({ shramsafal_welcome_seen: true });
     });
 
-    it('every seat hears the same voice note: the router hands it nothing about ownership (founder 26 Nov, R1 §06)', async () => {
+    it('every seat hears the same story on a later visit: the router hands it nothing about ownership (founder 26 Nov, R1 §06)', async () => {
         for (const role of ['PrimaryOwner', 'SecondaryOwner', 'Worker', 'Mukadam']) {
-            h.prefs = { shramsafal_permissions_granted: true };
+            h.prefs = { shramsafal_welcome_seen: true };
             await mount({ firstRunFarm: { name: 'पवार मळा', role }, farmsKnown: true });
             expect(screen.getByTestId('stub-voice-note')).toHaveAttribute('data-props', 'onDone');
             cleanup();
         }
     });
 
-    it('back from the role welcome returns to the permissions, then forward again', async () => {
-        h.prefs = { shramsafal_permissions_granted: true, shramsafal_welcome_voice_v1_seen: true };
-        await mount({ firstRunFarm: { name: 'पवार मळा', role: 'Worker' }, farmsKnown: true });
-        expect(screen.getByTestId('stub-role-welcome')).toHaveAttribute('data-role', 'Worker');
-        fireEvent.click(screen.getByText('welcome-back'));
-        expect(screen.getByTestId('stub-permissions')).toBeInTheDocument();
-        fireEvent.click(screen.getByText('perm-continue'));
-        expect(screen.getByTestId('stub-role-welcome')).toBeInTheDocument();
+    it('the permissions explainer is never a first-run step now - whatever the phone holds', async () => {
+        for (const prefs of [{}, { shramsafal_permissions_granted: false }, { shramsafal_permissions_granted: true }]) {
+            h.prefs = { ...prefs };
+            await mount({ firstRunFarm: OWNER_FARM, farmsKnown: true });
+            expect(screen.queryByTestId('stub-permissions')).toBeNull();
+            cleanup();
+        }
     });
 
-    it('the permissions step gets NO back from the real router (deviation from FR-8, reported): the farm is already made', async () => {
-        await mount({ firstRunFarm: OWNER_FARM, farmsKnown: true });
-        expect(screen.getByTestId('stub-permissions')).toHaveAttribute('data-has-back', 'no');
-        // Reached again from the owner's first-record card's back: still none — the card's back is the way here.
-        fireEvent.click(screen.getByText('perm-continue'));
-        fireEvent.click(screen.getByText('voice-done'));
-        fireEvent.click(screen.getByText('first-record-back'));
-        expect(screen.getByTestId('stub-permissions')).toHaveAttribute('data-has-back', 'no');
-        fireEvent.click(screen.getByText('perm-continue'));
-        expect(screen.getByTestId('stub-first-record-card')).toBeInTheDocument();
-        expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
-    });
-
-    it('no farm yet (0 farms, or only a request still waiting): no first-run step here — the doors are the screen', async () => {
+    it('no farm yet (0 farms, or only a request still waiting): no first-run step here - the doors are the screen', async () => {
         await mount({ firstRunFarm: null, farmsKnown: true });
-        expect(screen.queryByTestId('stub-permissions')).toBeNull();
+        expect(screen.queryByTestId('stub-first-record-card')).toBeNull();
         expect(screen.queryByTestId('stub-voice-note')).toBeNull();
         expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
         expect(h.prefs).toEqual({});
@@ -233,7 +218,8 @@ describe('AppRouter — the first run after the farm', () => {
         h.loaded = false;
         await mount({ firstRunFarm: OWNER_FARM, farmsKnown: true });
         expect(screen.getByTestId('first-run-wait')).toBeInTheDocument();
-        expect(screen.queryByTestId('stub-permissions')).toBeNull();
+        expect(screen.queryByTestId('stub-first-record-card')).toBeNull();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
     });
 
     // Round-2 review WAIT-1: the wait used to be an empty area with no words.
@@ -255,7 +241,7 @@ describe('AppRouter — the first run after the farm', () => {
         }
     });
 
-    it('an installed user who passed both before hears the voice note ONCE, then goes straight in', async () => {
+    it('an installed user who passed the welcome and the old permissions step hears the story ONCE, then goes straight in (P11)', async () => {
         h.prefs = { shramsafal_permissions_granted: true, shramsafal_welcome_seen: true };
         await mount({ firstRunFarm: OWNER_FARM, farmsKnown: true });
         expect(screen.getByTestId('stub-voice-note')).toBeInTheDocument();
@@ -268,8 +254,8 @@ describe('AppRouter — the first run after the farm', () => {
 
     // R1 04-A: the background sync redraws the router every 15 s; a new "finished" callback on each
     // redraw used to restart the voice note's player. The router hands the SAME callback every time.
-    it('a redraw hands the voice note the SAME finished callback', async () => {
-        h.prefs = { shramsafal_permissions_granted: true };
+    it('a redraw hands the story the SAME finished callback', async () => {
+        h.prefs = { shramsafal_welcome_seen: true };
         let rerender: ReturnType<typeof render>['rerender'] = () => undefined;
         await act(async () => { ({ rerender } = render(<AppRouter firstRunFarm={OWNER_FARM} farmsKnown />)); });
         await act(async () => { rerender(<AppRouter firstRunFarm={{ ...OWNER_FARM }} farmsKnown />); });
@@ -284,16 +270,15 @@ describe('AppRouter — the first run after the farm', () => {
         h.prefs = { shramsafal_permissions_granted: true, shramsafal_welcome_seen: true, shramsafal_welcome_voice_v1_seen: true };
         await mount({ firstRunFarm: OWNER_FARM, farmsKnown: true });
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
-        expect(screen.queryByTestId('stub-permissions')).toBeNull();
+        expect(screen.queryByTestId('stub-first-record-card')).toBeNull();
         expect(screen.queryByTestId('stub-voice-note')).toBeNull();
         expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
     });
 
-    it('an installed user who saw the OLD welcome but not the permissions gets only the permissions', async () => {
+    it('an installed user who passed the welcome and the story but never the old permissions step is NOT sent there now', async () => {
         h.prefs = { shramsafal_welcome_seen: true, shramsafal_welcome_voice_v1_seen: true };
         await mount({ firstRunFarm: OWNER_FARM, farmsKnown: true });
-        fireEvent.click(screen.getByText('perm-continue'));
-        expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
+        expect(screen.queryByTestId('stub-permissions')).toBeNull();
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
     });
 });

@@ -111,13 +111,24 @@ const inertRepo = {
     getAll: vi.fn(async () => []),
 } as unknown as LogsRepository;
 
+/**
+ * spec: plr-d10 pilot APK day (lane B2, 10 Dec) - a plot's weather needs its OWN measured boundary (a plot without one gets none, see
+ * `LogCommandService.boundaryPending.test.ts`), so every plot here has been measured. A keeps the place it always had; B and C have
+ * only their boundary, so their weather place is the middle of it.
+ */
+const measuredEdge = (lat: number, lng: number) => ({
+    boundary: [{ lat, lng }, { lat, lng: lng + 0.001 }, { lat: lat + 0.001, lng: lng + 0.001 }],
+    center: { lat: lat + 0.0003, lng: lng + 0.0007 }, calculatedAreaAcres: 1, drawnAt: '2026-08-01T00:00:00Z', source: 'gps_walk' as const,
+});
+const PLOT_B_CENTRE = measuredEdge(19.5, 73.0).center;
+
 const grapes: CropProfile = {
     id: CROP_ID,
     name: 'Grapes',
     plots: [
-        { id: PLOT_A, name: 'Plot A', geo: PLOT_A_GEO },
-        { id: PLOT_B, name: 'Plot B' },
-        { id: PLOT_C, name: 'Plot C' },
+        { id: PLOT_A, name: 'Plot A', geo: PLOT_A_GEO, geoData: measuredEdge(19.1, 72.9) },
+        { id: PLOT_B, name: 'Plot B', geoData: measuredEdge(19.5, 73.0) },
+        { id: PLOT_C, name: 'Plot C', geoData: measuredEdge(19.6, 73.1) },
     ],
 } as unknown as CropProfile;
 
@@ -242,13 +253,13 @@ describe('B1d — the SINGLE-PLOT path is unchanged', () => {
         expect(weather.calls).toEqual([PLOT_A_GEO]);
     });
 
-    it('falls back to the farm location for a plot with no coordinates', async () => {
+    it("asks the middle of the plot's own boundary when it has no stored place, never the farm's location", async () => {
         const weather = fakeWeather();
 
         const [log] = await save(scopeFor([PLOT_B]), weather);
 
         expect(log.weatherStamp?.plotId).toBe(PLOT_B);
-        expect(weather.calls).toEqual([{ lat: FARM_LAT, lon: FARM_LON, source: 'approx' }]);
+        expect(weather.calls).toEqual([{ lat: PLOT_B_CENTRE.lat, lon: PLOT_B_CENTRE.lng, source: 'measured_boundary' }]);
     });
 
     it('records nothing when the selected plot belongs to no known crop', async () => {

@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 /**
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 — repair R1-g Part 1, task 1a (founder Q5 = Option A, 27 Nov; CTO
- * rulings 1-2). After "चला, सुरुवात करूया" a farm owner (or a co-owner) gets ONE card, in his words: "आज शेतात काय काय
- * केलं?" / "जसं आठवतंय, तसं सांगा. बाकी आम्ही करू." / "बोलायला सुरुवात करा" / "नंतर सांगेन".
+ * rulings 1-2), reordered 10 Dec for the shorter startup (pilot lane B1, the approved startup drawing). A farm owner (or a
+ * co-owner) gets ONE card, in his words: "आज शेतात काय काय केलं?" / "जसं आठवतंय, तसं सांगा. बाकी आम्ही करू." /
+ * "बोलायला सुरुवात करा" / "नंतर सांगेन".
  *   - once, on the first run only, with its own once-only key (`shramsafal_first_record_card_v1_seen`);
+ *   - 10 Dec: it is the FIRST step after the farm is made (it is the "farm ready" screen); the permissions-again step is gone
+ *     and the story (`WelcomeStory`) comes on the NEXT visit, never before it, never again in the same visit;
+ *   - the primary owner's screen draws his farm's board and the two plot doors; a co-owner's is the plain card with "← मागे";
  *   - a worker or a मुकादम lands where he lands today;
  *   - an installed phone that passed the first run long ago never sees it (P11);
  *   - "बोलायला सुरुवात करा" opens the normal voice entry of the real farm (the "झालेले काम सांगा" path): on a farm with no
  *     crop straight on "संपूर्ण शेत" and the mic, with crops the crop step;
- *   - "नंतर सांगेन" goes Home, and nothing is started.
+ *   - "नंतर सांगेन" goes Home, and nothing is started;
+ *   - "तुमच्या शेतातला खरा प्लॉट जोडा" opens the add-plot flow through the shared `openAddPlot()` door.
  *
  * Harness as AppRouter.firstRun.test.tsx (the context hooks and render modules stubbed), but the card itself is the REAL one.
  */
@@ -26,6 +31,8 @@ const h = vi.hoisted(() => ({
     setLogScope: (() => undefined) as (scope: unknown) => void,
     setMode: (() => undefined) as (mode: string) => void,
     handleReset: (() => undefined) as () => void,
+    openAddPlot: (() => undefined) as () => void,
+    startSampleTour: (() => undefined) as () => void,
 }));
 
 vi.mock('../../../shared/hooks/useUiPref', async () => {
@@ -39,21 +46,24 @@ vi.mock('../../../shared/hooks/useUiPref', async () => {
 });
 
 vi.mock('../../../pages/onboarding/DawnScene', () => ({ default: () => null }));
+// The shared door with lane B2: only that it is called is asserted here (its own test pins what it does).
+vi.mock('../../../features/plots/plotDoors', () => ({
+    openAddPlot: () => h.openAddPlot(),
+    startSampleTour: () => h.startSampleTour(),
+}));
+// Lane B2's host (mounted in the normal body, it takes the waiting door): its own test pins what it opens.
+vi.mock('../../../features/plots/PlotsHost', () => ({ PlotsHost: () => <div data-testid="stub-plots-host" />, default: () => null }));
 
 vi.mock('../lazyComponents', async () => {
     const card = await import('../../../pages/onboarding/FirstRecordCard');
     return {
         RouteLoader: () => null,
-        OnboardingPermissionsPage: (props: { onComplete: () => void }) => (
-            <div data-testid="stub-permissions"><button type="button" onClick={props.onComplete}>perm-continue</button></div>
-        ),
         WelcomeStory: ({ onDone }: { onDone: (listened: boolean) => void }) => (
             <div data-testid="stub-voice-note"><button type="button" onClick={() => onDone(true)}>voice-done</button></div>
         ),
-        WelcomeScreen: ({ onContinue, onBack, farmRole }: { onContinue: () => void; onBack: () => void; farmRole: string }) => (
+        WelcomeScreen: ({ onContinue, farmRole }: { onContinue: () => void; farmRole: string }) => (
             <div data-testid="stub-role-welcome" data-role={farmRole}>
                 <button type="button" onClick={onContinue}>welcome-continue</button>
-                <button type="button" onClick={onBack}>welcome-back</button>
             </div>
         ),
         // The REAL card: its words and its buttons are what this suite asserts.
@@ -120,11 +130,14 @@ vi.mock('../globalSheets', () => ({ renderGlobalSheets: () => null }));
 
 import AppRouter from '../AppRouter';
 import { clearEntryOpening, peekEntryOpening } from '../../../features/logs/components/entry/entryOpening';
+import { clearFarmJustCreated, noteFarmJustCreated, peekFarmJustCreated } from '../../../features/onboarding/firstRun/justCreated';
 
 const CARD_KEY = 'shramsafal_first_record_card_v1_seen';
 const OWNER_FARM = { name: 'आर्वे शेती', role: 'PrimaryOwner' };
-/** The prefs of a NEW phone that has just heard the voice note: a joiner's role welcome, or the primary owner's card, is next. */
-const AT_WELCOME = { shramsafal_permissions_granted: true, shramsafal_welcome_voice_v1_seen: true };
+/** A NEW phone: nothing in the once-only list yet (10 Dec: the permissions-again step is gone, so nothing has to be passed first). */
+const NEW_PHONE = {};
+/** An installed phone that passed the first run long ago (P11): the welcome and the voice note are both done. */
+const LONG_AGO = { shramsafal_welcome_seen: true, shramsafal_welcome_voice_v1_seen: true };
 const WHOLE_FARM = { selectedCropIds: ['FARM_GLOBAL'], selectedPlotIds: [], mode: 'single', applyPolicy: 'broadcast' };
 const NO_PLACE = { selectedCropIds: [], selectedPlotIds: [], mode: 'single', applyPolicy: 'broadcast' };
 const GRAPES = { id: 'grape', name: 'द्राक्ष', iconName: 'Grape', plots: [{ id: 'g1', name: 'सोनाका' }] };
@@ -138,21 +151,25 @@ beforeEach(() => {
     h.setLogScope = vi.fn();
     h.setMode = vi.fn();
     h.handleReset = vi.fn();
+    h.openAddPlot = vi.fn();
+    h.startSampleTour = vi.fn();
     clearEntryOpening();
+    clearFarmJustCreated();
 });
-afterEach(() => { cleanup(); clearEntryOpening(); });
+afterEach(() => { cleanup(); clearEntryOpening(); clearFarmJustCreated(); });
 
 const mount = async (firstRunFarm: { name: string; role: string } | null = OWNER_FARM) => {
     await act(async () => { render(<AppRouter firstRunFarm={firstRunFarm} farmsKnown />); });
 };
 const textOf = (testId: string) => screen.getByTestId(testId).textContent ?? '';
 
-describe('R1-g 1a — the first-record card after "चला, सुरुवात करूया"', () => {
-    // Repair R3 lane S2 (V6a-B; R1 §05): the primary owner has no role welcome any more — the card follows the voice note.
-    it('the primary owner: the card, in his own words, right after the voice note (no role welcome)', async () => {
-        h.prefs = { ...AT_WELCOME };
+describe('R1-g 1a — the first-record card after the farm is made', () => {
+    // Repair R3 lane S2 (V6a-B; R1 §05): the primary owner has no role welcome. 10 Dec: the card is the very next screen.
+    it('the primary owner: the card, in his own words, FIRST (no story, no role welcome, no permissions step)', async () => {
+        h.prefs = { ...NEW_PHONE };
         await mount();
         expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
         expect(screen.getByTestId('first-record-card')).toBeInTheDocument();
         expect(screen.queryByTestId('app-body')).toBeNull();
         expect(textOf('first-record-title')).toBe('आज शेतात काय काय केलं?');
@@ -164,8 +181,30 @@ describe('R1-g 1a — the first-record card after "चला, सुरुवा
         expect(h.prefs.shramsafal_welcome_seen).toBeUndefined();
     });
 
+    it('the primary owner: his farm board and the two doors are on it; there is no way back (the farm is made on the server)', async () => {
+        await mount();
+        expect(screen.getByTestId('farm-ready-board')).toHaveTextContent('आर्वे शेती');
+        expect(screen.getByTestId('first-record-door-sample')).toBeInTheDocument();
+        expect(screen.getByTestId('first-record-door-plot')).toHaveTextContent('तुमच्या शेतातला खरा प्लॉट जोडा');
+        expect(screen.queryByTestId('first-run-back')).toBeNull();
+        expect(screen.queryByTestId('stub-permissions')).toBeNull();
+    });
+
+    it('"अभिनंदन!" only for the farm made in THIS first run; an owner on a new phone gets the board without it', async () => {
+        await mount();
+        expect(screen.queryByTestId('farm-ready-heading')).toBeNull();
+        cleanup();
+        noteFarmJustCreated('farm-1');
+        await mount();
+        expect(textOf('farm-ready-heading')).toBe('अभिनंदन!');
+        cleanup();
+        noteFarmJustCreated('another-farm');
+        await mount();
+        expect(screen.queryByTestId('farm-ready-heading')).toBeNull();
+    });
+
     it('the primary owner: the app closed while the card showed — it shows again on the next open', async () => {
-        h.prefs = { ...AT_WELCOME };
+        h.prefs = { ...NEW_PHONE };
         await mount();
         expect(screen.getByTestId('first-record-card')).toBeInTheDocument();
         cleanup();
@@ -173,31 +212,37 @@ describe('R1-g 1a — the first-record card after "चला, सुरुवा
         expect(screen.getByTestId('first-record-card')).toBeInTheDocument();
     });
 
-    it('a co-owner sees it too ("the farm owner"); a worker and a मुकादम land where they land today', async () => {
-        h.prefs = { ...AT_WELCOME };
+    it('a co-owner sees the plain card too (no board, no doors); a worker and a मुकादम land where they land today', async () => {
+        h.prefs = { ...NEW_PHONE };
         await mount({ name: 'पवार मळा', role: 'SecondaryOwner' });
         fireEvent.click(screen.getByText('welcome-continue'));
         expect(screen.getByTestId('first-record-card')).toBeInTheDocument();
+        expect(screen.queryByTestId('farm-ready-board')).toBeNull();
+        expect(screen.queryByTestId('first-record-doors')).toBeNull();
         cleanup();
         for (const role of ['Worker', 'Mukadam']) {
-            h.prefs = { ...AT_WELCOME };
+            h.prefs = { ...NEW_PHONE };
             await mount({ name: 'पवार मळा', role });
             fireEvent.click(screen.getByText('welcome-continue'));
             expect(screen.queryByTestId('first-record-card'), role).toBeNull();
+            expect(screen.queryByTestId('stub-voice-note'), role).toBeNull();
             expect(screen.getByTestId('app-body')).toBeInTheDocument();
             expect(h.prefs[CARD_KEY], role).toBeUndefined();
             cleanup();
         }
     });
 
-    it('"नंतर सांगेन": Home, the card is never shown again, and nothing is started', async () => {
-        h.prefs = { ...AT_WELCOME };
+    it('"नंतर सांगेन": Home, the card is never shown again, nothing is started, and the story waits for the NEXT visit', async () => {
+        h.prefs = { ...NEW_PHONE };
+        noteFarmJustCreated('farm-1');
         await mount();
         fireEvent.click(screen.getByTestId('first-record-later'));
         expect(screen.queryByTestId('first-record-card')).toBeNull();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull(); // not asked again in this visit
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
         expect(h.prefs[CARD_KEY]).toBe(true);
         expect(h.prefs.shramsafal_welcome_seen).toBe(true);
+        expect(peekFarmJustCreated()).toBeNull();
         expect(h.setLogScope).not.toHaveBeenCalled();
         expect(h.setMode).not.toHaveBeenCalled();
         expect(peekEntryOpening()).toBeNull();
@@ -205,22 +250,25 @@ describe('R1-g 1a — the first-record card after "चला, सुरुवा
         expect(h.setCurrentRoute).not.toHaveBeenCalled();
         expect(h.setMainView).not.toHaveBeenCalled();
         cleanup();
-        // The next open goes straight to the app: nothing nags later.
+        // The next open: the card is gone for good; the story is offered once, then the app.
         await mount();
         expect(screen.queryByTestId('first-record-card')).toBeNull();
+        expect(screen.getByTestId('stub-voice-note')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('voice-done'));
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
+        expect(h.prefs.shramsafal_welcome_voice_v1_seen).toBe(true);
     });
 
     it('P11: an installed phone that passed the first run long ago never sees the card, and nothing is written', async () => {
-        h.prefs = { ...AT_WELCOME, shramsafal_welcome_seen: true };
+        h.prefs = { ...LONG_AGO };
         await mount();
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
         expect(screen.queryByTestId('first-record-card')).toBeNull();
-        expect(h.prefs).toEqual({ ...AT_WELCOME, shramsafal_welcome_seen: true });
+        expect(h.prefs).toEqual({ ...LONG_AGO });
     });
 
     it('P11: an installed phone that has the voice note still to hear goes straight in after it, with no card', async () => {
-        h.prefs = { shramsafal_permissions_granted: true, shramsafal_welcome_seen: true };
+        h.prefs = { shramsafal_welcome_seen: true };
         await mount();
         fireEvent.click(screen.getByText('voice-done'));
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
@@ -229,13 +277,14 @@ describe('R1-g 1a — the first-record card after "चला, सुरुवा
     });
 
     it('the app closed while the card showed: it shows again on the next open (it was not answered)', async () => {
-        h.prefs = { ...AT_WELCOME, shramsafal_welcome_seen: true, [CARD_KEY]: false };
+        h.prefs = { shramsafal_welcome_seen: true, [CARD_KEY]: false };
         await mount();
         expect(screen.getByTestId('first-record-card')).toBeInTheDocument();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
     });
 
     it('a co-owner: its "मागे" returns to the welcome, and forward again to the card', async () => {
-        h.prefs = { ...AT_WELCOME };
+        h.prefs = { ...NEW_PHONE };
         await mount({ name: 'पवार मळा', role: 'SecondaryOwner' });
         fireEvent.click(screen.getByText('welcome-continue'));
         fireEvent.click(screen.getByTestId('first-run-back'));
@@ -244,26 +293,16 @@ describe('R1-g 1a — the first-record card after "चला, सुरुवा
         fireEvent.click(screen.getByText('welcome-continue'));
         expect(screen.getByTestId('first-record-card')).toBeInTheDocument();
     });
-
-    it('the primary owner: its "मागे" returns to the permissions (the step before), and forward again to the card', async () => {
-        h.prefs = { ...AT_WELCOME };
-        await mount();
-        fireEvent.click(screen.getByTestId('first-run-back'));
-        expect(screen.getByTestId('stub-permissions')).toBeInTheDocument();
-        expect(screen.queryByTestId('first-record-card')).toBeNull();
-        fireEvent.click(screen.getByText('perm-continue'));
-        expect(screen.getByTestId('first-record-card')).toBeInTheDocument();
-        expect(screen.queryByTestId('stub-role-welcome')).toBeNull();
-    });
 });
 
 describe('R1-g 1a — "बोलायला सुरुवात करा" opens the normal voice entry of the real farm', () => {
     it('a farm with no crop: straight on "संपूर्ण शेत" and the mic (no one-tile question)', async () => {
-        h.prefs = { ...AT_WELCOME };
+        h.prefs = { ...NEW_PHONE };
         h.crops = [];
         await mount();
         fireEvent.click(screen.getByTestId('first-record-start'));
         expect(screen.queryByTestId('first-record-card')).toBeNull();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
         expect(screen.getByTestId('app-body')).toBeInTheDocument();
         expect(h.prefs[CARD_KEY]).toBe(true);
         // The log tab, in voice mode, on the whole farm: the entry flow opens on its mic step (LogEntryFlow's own rule).
@@ -275,7 +314,7 @@ describe('R1-g 1a — "बोलायला सुरुवात करा" op
     });
 
     it('a farm with crops: the normal crop step, as "झालेले काम सांगा" opens it', async () => {
-        h.prefs = { ...AT_WELCOME };
+        h.prefs = { ...NEW_PHONE };
         h.crops = [GRAPES];
         await mount();
         fireEvent.click(screen.getByTestId('first-record-start'));
@@ -286,5 +325,41 @@ describe('R1-g 1a — "बोलायला सुरुवात करा" op
         expect(h.setMainView).toHaveBeenCalledWith('log');
         // The log tab's entry flow is asked to open on the crop question (read once when it mounts).
         expect(peekEntryOpening()).toBe('crop');
+    });
+});
+
+describe('10 Dec — the two doors on the farm-ready screen', () => {
+    it('"तुमच्या शेतातला खरा प्लॉट जोडा": calls the shared openAddPlot() once, answers the card for good, lands on Home where the plots host is', async () => {
+        h.prefs = { ...NEW_PHONE };
+        noteFarmJustCreated('farm-1');
+        await mount();
+        expect(screen.queryByTestId('stub-plots-host')).toBeNull(); // the host is not mounted while the first-run screen shows
+        fireEvent.click(screen.getByTestId('first-record-door-plot'));
+        expect(h.openAddPlot).toHaveBeenCalledTimes(1);
+        expect(h.startSampleTour).not.toHaveBeenCalled();
+        expect(h.prefs[CARD_KEY]).toBe(true);
+        expect(h.prefs.shramsafal_welcome_seen).toBe(true);
+        expect(peekFarmJustCreated()).toBeNull();
+        expect(screen.queryByTestId('first-record-card')).toBeNull();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull(); // the story is for the next visit
+        // The host (which takes the waiting door when it mounts) is now in the body; the router stays on Home.
+        expect(screen.getByTestId('stub-plots-host')).toBeInTheDocument();
+        expect(h.setCurrentRoute).not.toHaveBeenCalled();
+        // Nothing of the voice entry was started.
+        expect(h.setLogScope).not.toHaveBeenCalled();
+        expect(h.setMode).not.toHaveBeenCalled();
+    });
+
+    it('"नमुना पहा": calls startSampleTour() once, and answers the card the same way (the host must mount to show the tour)', async () => {
+        h.prefs = { ...NEW_PHONE };
+        await mount();
+        fireEvent.click(screen.getByTestId('first-record-door-sample'));
+        expect(h.startSampleTour).toHaveBeenCalledTimes(1);
+        expect(h.openAddPlot).not.toHaveBeenCalled();
+        expect(h.prefs[CARD_KEY]).toBe(true);
+        expect(screen.queryByTestId('first-record-card')).toBeNull();
+        expect(screen.queryByTestId('stub-voice-note')).toBeNull();
+        expect(screen.getByTestId('stub-plots-host')).toBeInTheDocument();
+        expect(h.setCurrentRoute).not.toHaveBeenCalled();
     });
 });

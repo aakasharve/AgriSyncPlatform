@@ -11,9 +11,10 @@ import {
     useAppWeatherState,
 } from '../../app/context/AppFeatureContexts';
 
-import { FirstRecordCard, OnboardingPermissionsPage, WelcomeScreen, WelcomeStory, RouteLoader } from './lazyComponents';
+import { FirstRecordCard, WelcomeScreen, WelcomeStory, RouteLoader } from './lazyComponents';
 import { toWelcomeRole } from '../../features/onboarding/firstRun/roleWelcome';
 import { FIRST_RECORD_CARD_FALLBACK, FIRST_RECORD_CARD_KEY, mayOfferFirstRecord } from '../../features/onboarding/firstRun/firstRecord';
+import { clearFarmJustCreated, peekFarmJustCreated } from '../../features/onboarding/firstRun/justCreated';
 import { startFirstRecord } from './firstRecordStart';
 import { AppRouterContext } from './routeContext';
 import { SimpleRoutes } from './simpleRoutes';
@@ -52,6 +53,8 @@ import { MoneyQuestionsHost } from '../../features/finance/questions/MoneyQuesti
 import { moneyQuestionsMustWait } from '../../features/finance/questions/questionWait';
 // Lane L8c-3 (founder D-24d) - the question after the recording made for a task: which plots, and is any left.
 import { TaskDoneHost } from '../../features/plannedWork/components/TaskDoneSheet';
+// Lane B2 (pilot APK day) - the plot doors (add-plot cards, sample plots, the boundary stop sheet) land in this one host.
+import { PlotsHost } from '../../features/plots/PlotsHost';
 import { taskReferenceHolds, type CompletingTask } from '../../features/plannedWork/doneFlow/completingTask';
 import { setTaskBeingDoneProvider } from '../../features/plannedWork/doneFlow/taskBeingDone';
 import { setRateConfirmSaver } from '../../features/finance/estimates/rateConfirmSaver';
@@ -92,12 +95,11 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
     const weather = useAppWeatherState();
     const { handleReset, lastSavedLogSummary, lastSavedLogIds } = useAppUiRuntime();
 
-    // The same two once-only prefs as before (installed users who passed them see neither again —
-    // P11); only their ORDER changed: permissions first, the role welcome last.
-    const [permissionsGranted, setPermissionsGranted, permissionsLoaded] = useUiPref<boolean>(
-        'shramsafal_permissions_granted',
-        typeof window === 'undefined',
-    );
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane B1, 10 Dec - the shorter startup): the permissions
+    // explainer (`OnboardingPermissionsPage`, once-only key `shramsafal_permissions_granted`) is no longer a first-run step. The
+    // permission list (microphone, camera, location, files, internet) is a paragraph of the notice he reads before his number
+    // leaves the phone, and the phone asks for each permission when it is first used. The key is neither read nor written here
+    // any more: a phone that holds it is unaffected (P11), and the page's own file stays for the day it is wanted again.
     // The welcome written for the role — the LAST first-run step (it was the first, right after login).
     const [welcomeSeen, setWelcomeSeen, welcomeLoaded] = useUiPref<boolean>(
         'shramsafal_welcome_seen',
@@ -125,8 +127,9 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         FIRST_RECORD_CARD_KEY,
         FIRST_RECORD_CARD_FALLBACK,
     );
-    // FR-8: back from the role welcome re-opens the permissions step for this visit.
-    const [permissionsAgain, setPermissionsAgain] = React.useState(false);
+    // 10 Dec (pilot lane B1): true once a first-run step was PASSED in this visit. The welcome story is offered on a LATER
+    // visit - never in the same visit as the farm-ready screen, which is where the first record is asked for.
+    const [passedFirstRunStepThisVisit, setPassedFirstRunStepThisVisit] = React.useState(false);
     const { getTodayCounts, getContextColorIndicator } = useAppViewHelpers();
     // Session's active farm — threaded into ctx so the hook-free route render
     // functions (mainView) can reach it. See AppRouterContext.activeFarmId.
@@ -319,12 +322,15 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
     // installed user must not see a flash of a step he passed long ago. The farm list's wait is
     // bounded by `useFarmContextState` (FARM_LIST_WAIT_MS): a list that has not answered by then
     // reads as "not known to have a farm", and a late answer still lands.
-    const firstRunPending = !permissionsGranted || !welcomeSeen || !voiceSeen || permissionsAgain || !firstRecordCardSeen
-        || firstRecordCardLoaded === false;
+    // 10 Dec (pilot lane B1): the story (`WelcomeStory`) is due only after the role welcome / farm-ready screen were passed - on
+    // a later visit for a new farmer, as before for an installed phone that never heard it (the one deliberate exception, P11).
+    const storyDue = !voiceSeen && welcomeSeen && firstRecordCardSeen && !passedFirstRunStepThisVisit;
+    const firstRunPending = !welcomeSeen || storyDue || !firstRecordCardSeen || firstRecordCardLoaded === false;
     // R1-g 1a — the card's two answers. "बोलायला सुरुवात करा": the farm's own voice entry (`firstRecordStart.ts`: on a farm
     // with no crop, "संपूर्ण शेत" and the mic; with crops, the crop step). "नंतर सांगेन": Home. Either way it is answered for good.
     const onFirstRecordStart = () => {
         setFirstRecordCardSeen(true);
+        clearFarmJustCreated();
         startFirstRecord(
             { status, draftLog, handleReset, setLogScope, setMode, setMainView, setCompletingTask, currentRoute, setCurrentRoute },
             { cropCount: crops.length, wholeFarmOffered: !plotsOnlyOnFarm(storedAccessScopes, currentFarmId, currentFarm) },
@@ -332,11 +338,16 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
     };
     const onFirstRecordLater = () => {
         setFirstRecordCardSeen(true);
+        clearFarmJustCreated();
         if (currentRoute !== 'main') setCurrentRoute('main');
         if (mainView !== 'log') setMainView('log');
     };
+    // The farm-ready screen's two doors ("नमुना पहा", "तुमच्या शेतातला खरा प्लॉट जोडा"): the card's own button already left the request
+    // with lane B2's `plotDoors` (`openAddPlot()` / `startSampleTour()`). The card is answered for good and he lands on Home;
+    // `PlotsHost` (mounted below, in the normal body) takes the waiting request the moment it mounts and opens the cards or the tour.
+    const onFirstRecordDoor = onFirstRecordLater;
     if (firstRunPending) {
-        if (permissionsLoaded === false || welcomeLoaded === false || voiceLoaded === false || firstRecordCardLoaded === false
+        if (welcomeLoaded === false || voiceLoaded === false || firstRecordCardLoaded === false
             || (!firstRunFarm && !farmsKnown)) {
             // Round-2 review WAIT-1: a spinner and "उघडत आहे…" after a beat, not an empty area.
             return <FirstRunWait />;
@@ -344,32 +355,20 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         // With no farm yet the 0-farm doors (MinimalOnboarding, drawn by AppContent) are on top;
         // a person whose only seat is a request still waiting stays there ("विनंती पाठवली").
         if (firstRunFarm) {
-            if (!permissionsGranted || permissionsAgain) {
-                // NO onBack here, on purpose (round-1 review F1 / FR-8-a — a deviation from "मागे on
-                // every step", reported to the founder): the step before (the farm form, or the join)
-                // has already happened on the server and cannot be undone or edited from here. See
-                // OnboardingPermissionsPage's header. The role welcome's back DOES return here.
-                return (
-                    <React.Suspense fallback={<RouteLoader />}>
-                        <OnboardingPermissionsPage onComplete={() => { setPermissionsGranted(true); setPermissionsAgain(false); }} />
-                    </React.Suspense>
-                );
-            }
-            if (!voiceSeen) {
-                // Plays by itself after a short live intro; skip asks once, then moves on. The same plain welcome for every
-                // seat: nothing here says who owns the farm (founder 26 Nov; R1 §06).
+            // The welcome story: offered on a visit AFTER the first one (see `storyDue`). Plays by itself after a short live intro;
+            // skip asks once, then moves on. The same plain welcome for every seat: nothing here says who owns the farm.
+            if (storyDue) {
                 return (
                     <React.Suspense fallback={<RouteLoader />}>
                         <WelcomeStory onDone={onWelcomeVoiceDone} />
                     </React.Suspense>
                 );
             }
-            // Repair R3 lane S2 (V6a-B; R1 plan §05): the PRIMARY owner no longer gets the old "अभिनंदन! … चला, सुरुवात करूया"
-            // screen ("तुम्ही … चे मालक आहात" — an ownership claim the founder does not want). The farm he made was congratulated
-            // on the farm-name card; an existing owner on a new phone goes straight on (R1 §06). His first-record card takes the
-            // welcome's place: it is due while the welcome is not marked seen, and answering it marks both. Every joiner (सहमालक,
-            // मुकादम, worker, adviser) keeps the role welcome with its "‹शेत› वर तुम्ही ‹भूमिका› आहात" line until the joining
-            // lane moves that line onto its own card (R1 §05-§06).
+            // Repair R3 lane S2 (V6a-B; R1 plan §05): the PRIMARY owner does not get the old "अभिनंदन! … चला, सुरुवात करूया"
+            // screen ("तुम्ही … चे मालक आहात" — an ownership claim the founder does not want). 10 Dec (pilot lane B1): the
+            // congratulation and the farm's board now sit on his first-record card (the "farm ready" screen) with the first
+            // question and the two plot doors. An existing owner on a new phone goes straight on to it (R1 §06). Every joiner
+            // (सहमालक, मुकादम, worker, adviser) keeps the role welcome with its "‹शेत› वर तुम्ही ‹भूमिका› आहात" line.
             const primaryOwner = toWelcomeRole(firstRunFarm.role) === 'owner';
             if (!welcomeSeen && !primaryOwner) {
                 return (
@@ -378,9 +377,9 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
                             onContinue={() => {
                                 // R1-g 1a: an owner or co-owner seat gets the first-record card next; anyone else lands as today.
                                 if (mayOfferFirstRecord(firstRunFarm.role)) setFirstRecordCardSeen(false);
+                                setPassedFirstRunStepThisVisit(true);
                                 setWelcomeSeen(true);
                             }}
-                            onBack={() => setPermissionsAgain(true)}
                             farmRole={firstRunFarm.role}
                             farmName={firstRunFarm.name}
                         />
@@ -389,13 +388,21 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
             }
             const ownerCardDue = primaryOwner && !welcomeSeen;
             if ((ownerCardDue || !firstRecordCardSeen) && mayOfferFirstRecord(firstRunFarm.role)) {
-                // Its "← मागे" re-opens the step before it: the role welcome for a co-owner, the permissions for the primary owner
-                // (the welcome's own back went there).
-                const answered = (go: () => void) => () => { if (!welcomeSeen) setWelcomeSeen(true); go(); };
+                // Its "← मागे" re-opens the role welcome for a co-owner. The primary owner has none: the step before it is his
+                // farm's name, already saved on the server (round-1 review F1 / FR-8-a: a back there would offer a change the app cannot make).
+                const answered = (go: () => void) => () => {
+                    setPassedFirstRunStepThisVisit(true);
+                    if (!welcomeSeen) setWelcomeSeen(true);
+                    go();
+                };
                 return (
                     <React.Suspense fallback={<RouteLoader />}>
                         <FirstRecordCard onStart={answered(onFirstRecordStart)} onLater={answered(onFirstRecordLater)}
-                            onBack={primaryOwner ? () => setPermissionsAgain(true) : () => setWelcomeSeen(false)} />
+                            onBack={primaryOwner ? undefined : () => setWelcomeSeen(false)}
+                            farmName={primaryOwner ? firstRunFarm.name : undefined}
+                            congratulate={primaryOwner && currentFarmId !== null && peekFarmJustCreated() === currentFarmId}
+                            doors={primaryOwner}
+                            onAddPlot={answered(onFirstRecordDoor)} onSample={answered(onFirstRecordDoor)} />
                     </React.Suspense>
                 );
             }
@@ -504,6 +511,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
                 {renderGlobalSheets(ctx)}
                 <SpeakHost ctx={ctx} save={correctionSave} />
                 <TaskDoneHost ctx={ctx} />
+                <PlotsHost ctx={ctx} />
                 <MoneyQuestionsHost busy={moneyQuestionsMustWait(ctx)} nameOf={id => ctx.operatorNameById.get(id)} />
             </div>
         </React.Suspense>

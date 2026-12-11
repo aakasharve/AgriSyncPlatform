@@ -9,12 +9,14 @@
 import React, { useRef, useState } from 'react';
 import PhoneField from '../../../shared/components/PhoneField';
 import { startOtp, type StartOtpResponse, type OtpError } from '../data/otpClient';
+import { isPilotCodeRefusal } from '../pilotCode';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { authCopy } from '../authCopy';
 import { isPermissionsDeclined } from '../../consent/gate/useConsentBeforeOtp';
 
 interface OtpLoginFormProps {
-    onOtpSent: (phone: string, response: StartOtpResponse) => void;
+    /** `pilotCode` is what he typed in the code field ('' when nothing): the OTP step sends it again with the SMS code. */
+    onOtpSent: (phone: string, response: StartOtpResponse, pilotCode: string) => void;
     /**
      * spec: plr-d10-x1-consent-tick-on-phone-screen-2026-10-25 — the page's consent tick,
      * rendered between the number and the button. The form stays consent-agnostic: it
@@ -45,8 +47,14 @@ const OtpLoginForm: React.FC<OtpLoginFormProps> = ({
     onOtpSent, consentSlot, sendBlocked = false, beforeSend, beforeSendFailedMessage, onPhoneChange, title, line,
 }) => {
     const language = useOptionalLanguage()?.language ?? 'mr';
-    const c = authCopy(language).otp;
+    const copy = authCopy(language);
+    const c = copy.otp;
     const [phone, setPhone] = useState('');
+    // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot APK day, lane B1) — the code ShramSafal gave him, on the SAME
+    // screen as the number. It is optional here on purpose: a returning farmer leaves it empty and nothing blocks him; only the
+    // server decides whether a number needs one (`PILOT_CODE_*`). `codeBad` is the server's answer, not a client-side rule.
+    const [pilotCode, setPilotCode] = useState('');
+    const [codeBad, setCodeBad] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // One press = one send. State alone cannot stop two taps landing in the same tick.
@@ -59,6 +67,7 @@ const OtpLoginForm: React.FC<OtpLoginFormProps> = ({
         sendingRef.current = true;
         setIsLoading(true);
         setError(null);
+        setCodeBad(false);
         if (beforeSend) {
             try {
                 await beforeSend();
@@ -72,11 +81,14 @@ const OtpLoginForm: React.FC<OtpLoginFormProps> = ({
             }
         }
         try {
-            const res = await startOtp(normalized);
-            onOtpSent(normalized, res);
+            const res = await startOtp(normalized, pilotCode);
+            onOtpSent(normalized, res, pilotCode.trim());
         } catch (err) {
             const otpErr = err as OtpError;
-            if (otpErr.status === 429) {
+            if (isPilotCodeRefusal(err)) {
+                // Required, not found, revoked or already used: ONE line, under the code. No account was made; he stays here.
+                setCodeBad(true);
+            } else if (otpErr.status === 429) {
                 setError(c.tooMany);
             } else {
                 // The server's own message is English: shown only to someone who chose English.
@@ -113,6 +125,35 @@ const OtpLoginForm: React.FC<OtpLoginFormProps> = ({
                         onPhoneChange?.(next);
                     }}
                 />
+            </div>
+
+            <div className="space-y-1">
+                <label htmlFor="otp-pilot-code" className="block text-xs font-bold uppercase tracking-wide text-stone-500">
+                    {copy.pilotCode.label}
+                </label>
+                <input
+                    id="otp-pilot-code"
+                    data-testid="otp-pilot-code"
+                    type="text"
+                    value={pilotCode}
+                    onChange={e => { setPilotCode(e.target.value); setCodeBad(false); }}
+                    placeholder={copy.pilotCode.placeholder}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    maxLength={24}
+                    disabled={isLoading}
+                    aria-invalid={codeBad}
+                    className={`w-full rounded-xl border-[1.5px] bg-white px-3 py-2.5 text-center text-base font-extrabold uppercase tracking-[0.12em] outline-none placeholder:font-semibold placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:ring-2 ${codeBad
+                        ? 'border-red-600 focus:ring-red-200'
+                        : 'border-emerald-600 focus:ring-emerald-200/70'}`}
+                />
+                {codeBad ? (
+                    <p role="alert" data-testid="otp-pilot-code-bad" className="m-0 text-[13px] font-extrabold text-red-700">{copy.pilotCode.bad}</p>
+                ) : (
+                    <p className="m-0 text-xs text-stone-500">{copy.pilotCode.hint}</p>
+                )}
             </div>
 
             {consentSlot}

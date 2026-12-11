@@ -13,9 +13,9 @@
  *   so the backend can issue the right cookie expiry (session vs persistent).
  *
  * Contracts (backend):
- *   POST /user/auth/start-otp   → { phone }           ⇒ 200 { expiresAtUtc, resendAfterSeconds, provider }
+ *   POST /user/auth/start-otp   → { phone, pilotCode? } ⇒ 200 { expiresAtUtc, resendAfterSeconds, provider }
  *                                                       | 400 { error, message } | 429 rate limit
- *   POST /user/auth/verify-otp  → { phone, otp, displayName?, rememberDevice?, deviceId?, platform? }
+ *   POST /user/auth/verify-otp  → { phone, otp, displayName?, rememberDevice?, deviceId?, platform?, pilotCode? }
  *                                ⇒ 200 { userId, accessToken, expiresAtUtc, createdNewUser }
  *                                    + refreshToken (only present on native; absent on web)
  *                                                       | 401 mismatch | 410 expired | 429 locked | 404 no pending
@@ -31,6 +31,7 @@ import { isNativeSecureRefreshEnabled, setNativeRefreshSession } from '../../../
 import { agriSyncClient } from '../../../infrastructure/api/AgriSyncClient';
 import { getOrCreateDeviceId } from '../../../infrastructure/storage/DeviceIdStore';
 import type { HeldSignInFields } from '../../../infrastructure/storage/PendingDeviceCheckStore';
+import { pilotCodeField } from '../pilotCode';
 
 interface ViteImportMeta {
     env?: {
@@ -69,6 +70,11 @@ export interface VerifyOtpResponse extends HeldSignInFields {
 }
 
 export interface VerifyOtpOptions {
+    /**
+     * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot APK day, lane B1) — the code ShramSafal gave him, as typed.
+     * Omitted from the body when empty (P11: a returning farmer sends exactly the body the old app sent).
+     */
+    pilotCode?: string;
     rememberDevice?: boolean;
     deviceId?: string;
     deviceName?: string;
@@ -95,11 +101,11 @@ const parseError = async (response: Response): Promise<OtpError> => {
     };
 };
 
-export const startOtp = async (phone: string): Promise<StartOtpResponse> => {
+export const startOtp = async (phone: string, pilotCode?: string): Promise<StartOtpResponse> => {
     const response = await fetch(`${resolveBaseUrl()}/user/auth/start-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ phone, ...pilotCodeField(pilotCode) }),
     });
 
     if (!response.ok) {
@@ -143,6 +149,7 @@ export const verifyOtp = async (
         ...(options?.deviceId ? { deviceId: options.deviceId } : {}),
         ...(options?.deviceName ? { deviceName: options.deviceName } : {}),
         platform: effectivePlatform,
+        ...pilotCodeField(options?.pilotCode),
     };
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };

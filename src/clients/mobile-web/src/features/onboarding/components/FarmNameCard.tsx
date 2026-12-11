@@ -6,19 +6,18 @@
  * drawing `repair\r3\design\screen-choices-final.html` → V6a-B). The first-run dawn look with ONE glass card that changes in place:
  *   1. "तुमच्या शेताचं नाव काय आहे?" — one field, one button "शेत तयार करा". The save is the same server call as before
  *      (POST /bootstrap/first-farm); no server change. His own name is no longer asked here (the OTP screen asks it).
- *   2. ONLY once the server has answered "created": the gold "अभिनंदन!", the farm's new nameboard (`FarmNameBoard`, the
- *      header's own board, with the name the SERVER sent back), "तुमचं ‹नाव› श्रमसफलमध्ये तयार आहे. चला, सुरुवात करूया." and
- *      "सुरू करूया" (the first run's existing `welcome.start`). It replaces the old "अभिनंदन! … तुम्ही … चे मालक आहात" screen
- *      for the person who made the farm (R1 §05): never an owner claim.
- * A failed save keeps card 1 with the honest reason and what he typed; no congratulations. A farm the server says it had made
- * BEFORE (`wasAlreadyBootstrapped`: a retry, or a farm he may have left since) is not congratulated as new — it goes straight on.
+ *   2. (10 Dec, pilot lane B1: GONE from this file.) The congratulation card that followed - the gold "अभिनंदन!", the farm's
+ *      nameboard, "तुमचं ‹नाव› श्रमसफलमध्ये तयार आहे…" and "सुरू करूया" - moved onto the "farm ready" screen with the first
+ *      question (`FirstRecordCard`, the approved startup drawing, screen 8). Its function is kept there; only the extra step is gone.
+ * A failed save keeps this card with the honest reason and what he typed. A farm the server says it had made
+ * BEFORE (`wasAlreadyBootstrapped`: a retry, or a farm he may have left since) is not congratulated as new.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { bootstrapFirstFarm, isInviteApiError, type BootstrapFirstFarmResponse } from '../qr/inviteApi';
 import type { Language } from '../../../i18n/language';
 import { firstRunCopy, type FirstRunCopy } from '../firstRun/firstRunCopy';
-import { FirstRunGlass, FirstRunHeading, FirstRunShell, GreenButton, Rise } from '../firstRun/FirstRunShell';
-import FarmNameBoard from '../../context/components/FarmNameBoard';
+import { FirstRunGlass, FirstRunShell, GreenButton, Rise } from '../firstRun/FirstRunShell';
+import { noteFarmJustCreated } from '../firstRun/justCreated';
 
 /**
  * The line for a failed POST /bootstrap/first-farm. The endpoint's own refusals (FirstFarmBootstrapEndpoints.cs): 401 (sign-in
@@ -37,9 +36,9 @@ const QUESTION_ID = 'farm-name-question';
 
 export interface FarmNameCardProps {
     language: Language;
-    /** Card 1's "← मागे" (to the two doors). Not drawn while saving, and never on the congratulations. */
+    /** The card's "← मागे" (to the two doors). Not drawn while saving. */
     onBack: () => void;
-    /** The farm is made and he tapped "सुरू करूया" (or the server had made it before): the first run goes on. */
+    /** The farm is made on the server (or the server had made it before): the first run goes on to the farm-ready screen. */
     onDone: (result: BootstrapFirstFarmResponse) => void;
 }
 
@@ -48,7 +47,6 @@ export const FarmNameCard: React.FC<FarmNameCardProps> = ({ language, onBack, on
     const [farmName, setFarmName] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
-    const [created, setCreated] = useState<BootstrapFirstFarmResponse | null>(null);
     const fieldRef = useRef<HTMLInputElement | null>(null);
 
     useEffect(() => {
@@ -63,8 +61,12 @@ export const FarmNameCard: React.FC<FarmNameCardProps> = ({ language, onBack, on
         setSaving(true);
         try {
             const result = await bootstrapFirstFarm(farmName.trim());
-            if (result.wasAlreadyBootstrapped) onDone(result);
-            else setCreated(result);
+            // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane B1, 10 Dec - the shorter startup): there is no
+            // second card here any more. The congratulation, the farm's board and the first question are ONE screen, the
+            // "farm ready" card the first run shows next (`pages/onboarding/FirstRecordCard.tsx`); it congratulates only a farm
+            // made in this first run, so the id is noted for it. A farm the server had made BEFORE is never congratulated.
+            if (!result.wasAlreadyBootstrapped) noteFarmJustCreated(result.farmId);
+            onDone(result);
         } catch (err) {
             // The server's own message is English: shown only to someone who chose English. In Marathi each known refusal has
             // its own line — "check the internet" only when the request never reached the server.
@@ -74,33 +76,6 @@ export const FarmNameCard: React.FC<FarmNameCardProps> = ({ language, onBack, on
             setSaving(false);
         }
     };
-
-    if (created) {
-        const name = created.farmName.trim() || farmName.trim();
-        return (
-            /* z-[60]: above BottomNavigation (z-50); the join door (z-[70]) opens over it. */
-            <FirstRunShell testId="first-farm-create" layer="z-[60]">
-                <div className="flex flex-1 flex-col">
-                    <div className="flex-1" />
-                    <Rise>
-                        <FirstRunGlass testId="farm-ready" className="p-4">
-                            <FirstRunHeading gold testId="farm-ready-heading">{c.hello.heading}</FirstRunHeading>
-                            <div className="mb-1 mt-3.5 flex">
-                                <FarmNameBoard farmName={name} onOpenFarmSwitcher={() => undefined} showSubtitle={false} canSwitch={false} />
-                            </div>
-                            <p data-testid="farm-ready-line" className="m-0 mt-2.5 text-center text-[20px] font-extrabold leading-normal text-stone-900">
-                                {c.create.readyBefore}<b data-testid="farm-ready-name" className="text-emerald-800">{name}</b>{c.create.readyAfter}
-                            </p>
-                            <div className="mt-4">
-                                <GreenButton onClick={() => onDone(created)} testId="farm-ready-start">{c.welcome.start}</GreenButton>
-                            </div>
-                        </FirstRunGlass>
-                    </Rise>
-                    <div className="flex-[1.4]" />
-                </div>
-            </FirstRunShell>
-        );
-    }
 
     return (
         <FirstRunShell testId="first-farm-create" layer="z-[60]" onBack={saving ? undefined : onBack} backLabel={c.back}>

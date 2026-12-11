@@ -3,11 +3,12 @@
 // THE ONE LONG PERMISSIONS AND PRIVACY PAGE, opened when he taps "OTP पाठवा" (and the password sign-in, and the QR join
 // page) - BEFORE his number leaves the phone. Founder V6c-A:
 //   - one plain text, no section titles, in his language (मराठी / English at the top);
-//   - the three optional switches OFF when the page opens, and the words say so (founder, 7 Dec 2026); after the green
-//     button one step (`TurnOnStep`) offers to turn them on, with a plain "no" of the same size;
+//   - the three optional switches OFF when the page opens, and the words say so (founder, 7 Dec 2026). They appear ONCE,
+//     here (10 Dec, pilot lane B1: the second step that showed them again is gone). At the end the ONE footer has a line
+//     saying what a tap records, "turn all three on and continue" and "I have read this, continue" (same size), and "No";
 //   - a vertical bar on the right fills with a glow as he scrolls, a small sprout moving down it - no percentage;
-//   - a grey button stays at the bottom ("शेवटपर्यंत वाचा": a tap scrolls on) and turns green, "मी वाचलं, पुढे चला",
-//     only once the end has been on screen. Reaching the end records nothing; only his tap does.
+//   - a grey button stays at the bottom ("शेवटपर्यंत वाचा": a tap scrolls on); the two buttons above appear only once the end
+//     has been on screen. Reaching the end records nothing; only his tap does.
 //   - "नको": nothing is sent or saved; back to the number.
 // Every line comes from `permissionsPageWords` - the same words `canonicalPermissionsPageText` hashes.
 //
@@ -21,7 +22,6 @@ import { App } from '@capacitor/app';
 import { ArrowLeft, ChevronDown, ChevronRight, Sprout } from 'lucide-react';
 import LegalDocumentView, { type LegalDocument } from '../../legal/LegalDocumentView';
 import PageSwitchCard from './PageSwitchCard';
-import TurnOnStep from './TurnOnStep';
 import type { NoticeLanguage } from '../gate/consentNotice';
 import { permissionsPageWords, permissionsParagraph } from './permissionsPageWords';
 import { scrollOn, useReadToEnd } from './useReadToEnd';
@@ -41,6 +41,8 @@ export interface PermissionsPageProps {
     onAccept: (choices: SwitchChoices) => void;
     onDecline: () => void;
 }
+
+const BUTTON = 'flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full px-4 text-[17px] font-black disabled:opacity-70';
 
 const P = 'm-0 mt-3 text-[15.5px] font-medium leading-[1.7] text-stone-800';
 
@@ -68,26 +70,25 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const [view, setView] = useState<'page' | LegalDocument>('page');
     const [choices, setChoices] = useState<SwitchChoices>(ALL_OFF);
-    const [offering, setOffering] = useState(false);
-    const { progress, reachedEnd } = useReadToEnd(scrollRef, `${language}:${view}:${offering}`);
+    const { progress, reachedEnd } = useReadToEnd(scrollRef, `${language}:${view}`);
     useHardwareBack(() => {
-        if (offering) setOffering(false);
-        else if (view === 'page') onDecline();
+        if (view === 'page') onDecline();
         else setView('page');
     });
 
+    // "मी वाचलं, पुढे चला": goes on with the switches exactly as he left them (all off unless he turned some on himself).
+    // Grey (the end not yet on screen): it only scrolls on and records nothing.
     const goOn = () => {
         if (!reachedEnd) {
             scrollOn(scrollRef.current);
             return;
         }
         if (recording) return;
-        // All three already on by his own taps: nothing left to offer.
-        if (choices.voicePlayback && choices.improvement && choices.reminders) onAccept(choices);
-        else setOffering(true);
+        onAccept(choices);
     };
 
     const turnAllOn = () => {
+        if (recording) return;
         setChoices(ALL_ON);
         onAccept(ALL_ON);
     };
@@ -95,13 +96,8 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
     const flip = (id: keyof SwitchChoices) => setChoices((c) => ({ ...c, [id]: !c[id] }));
 
     return createPortal(
-        <div role="dialog" aria-modal="true" aria-labelledby={offering ? 'permissions-turn-on-title' : 'permissions-page-title'}
+        <div role="dialog" aria-modal="true" aria-labelledby="permissions-page-title"
             data-testid="permissions-page" lang={language} className="fixed inset-0 z-[120] flex flex-col bg-[#FAFAF9] font-sans">
-            {offering ? (
-                <TurnOnStep words={w} note={w.turnOn.note} choices={choices} onFlip={flip} recording={recording}
-                    onTurnAllOn={turnAllOn} onContinue={() => onAccept(choices)} onBack={() => setOffering(false)} />
-            ) : (
-            <>
             <div ref={scrollRef} data-testid="permissions-page-scroll"
                 className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pl-4 pr-10 pt-[calc(0.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]">
                 <div className="mx-auto max-w-[560px] pb-6">
@@ -171,23 +167,36 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
                 </span>
             </div>
 
-            <footer className="border-t border-stone-200 bg-white/95 px-4 pt-2.5 pb-[calc(0.85rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] shadow-[0_-8px_18px_-10px_rgba(0,0,0,0.2)]">
-                <div className="mx-auto max-w-[560px]">
-                    <button type="button" data-testid="permissions-page-go" data-ready={reachedEnd ? 'yes' : 'no'} onClick={goOn} disabled={recording}
-                        className={`flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full text-[17px] font-black disabled:opacity-70 ${reachedEnd
-                            ? 'bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-500 text-white shadow-[0_12px_28px_-10px_rgba(4,120,87,0.6)]'
-                            : 'bg-stone-300 text-stone-800'}`}>
-                        {recording ? w.saving : reachedEnd ? w.go : w.readFirst}
-                        {!recording && (reachedEnd ? <ChevronRight size={19} aria-hidden="true" /> : <ChevronDown size={19} aria-hidden="true" />)}
-                    </button>
+            <footer className="relative z-10 border-t border-stone-200 bg-white/95 px-4 pt-2.5 pb-[calc(0.85rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] shadow-[0_-8px_18px_-10px_rgba(0,0,0,0.2)]">
+                <div className="mx-auto max-w-[560px] space-y-2">
+                    {reachedEnd && view === 'page' ? (
+                        <>
+                            <p data-testid="permissions-page-records" className="m-0 text-[13px] leading-snug text-stone-700">{w.footRecords}</p>
+                            <button type="button" data-testid="permissions-page-all" onClick={turnAllOn} disabled={recording}
+                                className={`${BUTTON} bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-500 text-white shadow-[0_12px_28px_-10px_rgba(4,120,87,0.6)]`}>
+                                {recording ? w.saving : w.turnOn.all}
+                                {!recording && <ChevronRight size={19} aria-hidden="true" />}
+                            </button>
+                            <button type="button" data-testid="permissions-page-go" data-ready="yes" onClick={goOn} disabled={recording}
+                                className={`${BUTTON} bg-white text-emerald-900 ring-2 ring-inset ring-emerald-600`}>
+                                {recording ? w.saving : w.go}
+                            </button>
+                        </>
+                    ) : (
+                        <button type="button" data-testid="permissions-page-go" data-ready={reachedEnd ? 'yes' : 'no'} onClick={goOn} disabled={recording}
+                            className={`${BUTTON} ${reachedEnd
+                                ? 'bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-500 text-white shadow-[0_12px_28px_-10px_rgba(4,120,87,0.6)]'
+                                : 'bg-stone-300 text-stone-800'}`}>
+                            {recording ? w.saving : reachedEnd ? w.go : w.readFirst}
+                            {!recording && (reachedEnd ? <ChevronRight size={19} aria-hidden="true" /> : <ChevronDown size={19} aria-hidden="true" />)}
+                        </button>
+                    )}
                     <button type="button" data-testid="permissions-page-no" onClick={onDecline} disabled={recording}
-                        className="mt-1.5 block min-h-[40px] w-full text-center text-[15px] font-extrabold text-stone-600">
+                        className="block min-h-[40px] w-full text-center text-[15px] font-extrabold text-stone-600">
                         {w.no}
                     </button>
                 </div>
             </footer>
-            </>
-            )}
         </div>,
         document.body,
     );

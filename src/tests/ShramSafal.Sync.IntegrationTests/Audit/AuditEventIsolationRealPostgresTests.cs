@@ -1539,6 +1539,16 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         // UPDATE for the app role. It never touches ssf.audit_events, its policies or its grants. Down() refuses while any boundary row exists (this proof
         // makes none) and otherwise drops the table and its trigger function. Safe mid-proof.
         "20261207094705_AddPlotBoundaries",
+        // ── Reviewed 2026-12-11 (spec: plr-d10 pilot APK day, lane A); Down() read in full: a User-context migration (public schema; it shares the
+        //    scratch database's history table, so it is only LISTED here: the ShramSafal migrator never reverts or re-applies it). Up() creates
+        //    public.pilot_codes (four CHECKs, three indexes; role-guarded SELECT + UPDATE for the app role, INSERT/DELETE/TRUNCATE revoked). It never
+        //    touches ssf.audit_events, its policies or its grants. Down() refuses while any code exists (this proof issues none) and otherwise drops the table.
+        "20261210040035_AddPilotCodes",
+        // ── Reviewed 2026-12-11 (spec: plr-d10 pilot APK day, lane A); Down() read in full: Up() adds two nullable columns to ssf.farms
+        //    (stated_area_acres, stated_area_set_at_utc) and one CHECK keeping them together and in range, with no back-fill, policy or grant. It never
+        //    touches ssf.audit_events, its policies or its grants. Down() refuses while any farm states an area (counted with row security off; this
+        //    proof states none) and otherwise drops the CHECK and both columns. Safe mid-proof.
+        "20261210191525_AddFarmStatedArea",
     ];
 
     /// <summary>

@@ -59,6 +59,9 @@ import { taskBeingDone } from '../../features/plannedWork/doneFlow/taskBeingDone
 import { onlyClosedTaskWork, taskWaitsForARecord } from '../../features/plannedWork/doneFlow/taskRecord';
 import { getDateKey } from '../../core/domain/services/DateKeyService';
 import { placeAnsweredDraft } from '../../domain/logs/openPlace';
+import { BoundaryPendingError, type PendingPlotRef } from '../../features/plots/boundaryPending';
+import { announceBoundaryStop, clearBoundaryStop } from '../../features/plots/boundaryStop';
+import { FARM_GLOBAL, scopeForPlace } from '../../core/speak/speakFlow';
 
 /** What the result screen needs about the recording he just made. */
 export interface VoiceResultState {
@@ -175,6 +178,27 @@ export function useVoiceAutoSave({
         }
     }, [keepHeld, putDownHeld, farmId, logScope]);
 
+    // spec: plr-d10 pilot APK day (lane B2, founder 9 Dec; P9) - the save of a recording that names a plot with no measured boundary is refused
+    // (`BoundaryPendingError`). Nothing is written; the stop screen offers (a) draw the boundary, (b) save it under the whole farm in one tap.
+    // `saveChecked` is defined below, so (b) reaches it through this ref.
+    const saveCheckedRef = useRef<((draft: AgriLogResponse, provenance: LogProvenance | undefined, how: CheckedSave) => Promise<DailyLog[] | null>) | null>(null);
+    const stopForBoundary = useCallback((draft: AgriLogResponse, provenance: LogProvenance | undefined, recording: VoiceRecordingRef | undefined, plots: PendingPlotRef[]) => {
+        announceBoundaryStop({
+            plots,
+            saveOnWholeFarm: async () => {
+                try {
+                    const saved = await saveCheckedRef.current?.(draft, provenance, { scope: scopeForPlace({ cropId: FARM_GLOBAL }), ...(recording && { recording }) });
+                    const written = !!saved && saved.length > 0;
+                    if (written) clearBoundaryStop();
+                    return written;
+                } catch (error) {
+                    logger.error('Boundary stop: the whole-farm save failed', error);
+                    return false;
+                }
+            },
+        });
+    }, []);
+
     const sink: VoiceDraftSink = useCallback(async (draft: AgriLogResponse, provenance: LogProvenance | undefined, recording: VoiceRecordingRef) => {
         if (logIntent === 'labour') return false;
         say({ kind: 'understood', draft });
@@ -262,12 +286,21 @@ export function useVoiceAutoSave({
             logger.error('Voice auto-save hand-off failed', error);
         }
         handled.current.delete(key);
+        // spec: plr-d10 pilot APK day (lane B2; P9) - a plot with no measured boundary: his parse is kept on the phone FIRST (an understood note in
+        // आवाज नोंदी that names the clip; a failed write is logged and the draft still goes back to the check screen with his words), and only
+        // then is the stop announced. Nothing was written, so the check screen says so ("notWritten") under the stop screen.
+        if (notWrittenBecause instanceof BoundaryPendingError) {
+            await keepForCheck(draft, provenance, recording, key);
+            bindDraftDecline(draft, 'notWritten', recording);
+            stopForBoundary(draft, provenance, recording, notWrittenBecause.plots);
+            return false;
+        }
         // register S9 / G65 (fix round 2) — a draft let through for a task is "kinds closed" ONLY when the save really refused the closed kinds;
         // any other failure (a full disk, a throw) keeps the base answer, so he is never told a permission is missing when it is not.
         if (closedOnly && notWrittenBecause instanceof WorkKindsClosedError) bindDraftDecline(draft, 'kindsClosed', recording, closedOnly);
         else bindDraftDecline(draft, 'notWritten', recording);
         return false;
-    }, [handleAutoSave, logIntent, setStatus, linkClip, archiveIdOf, farmId, emitClosure, isFirstRecord, keepForCheck]);
+    }, [handleAutoSave, logIntent, setStatus, linkClip, archiveIdOf, farmId, emitClosure, isFirstRecord, keepForCheck, stopForBoundary]);
 
     /**
      * Lane OF (D-58 / D-59) — "जतन करा" on the "तपासा आणि जतन करा" screen: the parse he looked at, saved through the
@@ -294,11 +327,13 @@ export function useVoiceAutoSave({
             const heldNote = draftHeld(draft);
             const onceKey = how.onceKey ?? heldNote?.onceKey;
             const addedFrom = draftAddedFrom(draft);
+            let refusedBecause: unknown;
             const saved = await handleAutoSave(chosen as AgriLogResponse, provenance, {
                 autoSavedFromVoice: true,
                 ...(addedFrom && { addedFrom }),
                 ...(typed && { typedEntry: true }),
                 ...(voiceClipId && { voiceClipId }),
+                onNotWritten: (error) => { refusedBecause = error; },
                 scope: how.scope,
                 ...(how.dateKey && { dateKey: how.dateKey }),
                 ...(how.stayOnScreen && { stayOnScreen: true }),
@@ -317,12 +352,19 @@ export function useVoiceAutoSave({
                 // The logs ARE written: a note that could not be put down only stays in the list (saving it there writes nothing).
                 await putDownHeld(heldNote.jobId).catch((error: unknown) => logger.warn('checked save: saved, but its held note could not be put down', { error: String(error) }));
             }
+            // spec: plr-d10 pilot APK day (lane B2; P9) - "जतन करा" for a plot that still has no boundary stops again, with the same two ways on
+            // (his parse is already a note on the phone; one is kept here only when it somehow is not).
+            if (!saved && refusedBecause instanceof BoundaryPendingError) {
+                if (recording && !heldNote) await keepForCheck(draft, provenance, recording, recordingKey(recording));
+                stopForBoundary(draft, provenance, recording, refusedBecause.plots);
+            }
             return saved;
         } catch (error) {
             logger.error('Checked voice save failed', error);
             return null;
         }
-    }, [handleAutoSave, linkClip, archiveIdOf, putDownHeld]);
+    }, [handleAutoSave, linkClip, archiveIdOf, putDownHeld, keepForCheck, stopForBoundary]);
+    saveCheckedRef.current = saveChecked;
 
     const clearVoiceResult = useCallback(() => setVoiceResult(null), []);
 

@@ -5,7 +5,8 @@
 // Founder V6c-A (27 Nov): one plain text with no section titles; a vertical glowing bar with a sprout shows how far he
 // has read (no percentage); the green button only at the end.
 // Founder, 7 Dec 2026 (after the legal check refused switches preset ON): the three optional switches are OFF when the
-// page opens and the words say so; one step after the page (`turnOn`) offers to turn them on.
+// page opens and the words say so. 10 Dec (pilot lane B1): the second step that offered them again is gone from the page;
+// the end of the page has one footer (`footRecords`, `turnOn.all`, `go`, `no`). `turnOn` stays for the signed-in notice sheet.
 //
 // Where each line comes from (so nothing is said twice in two different ways):
 //   - the notice's own statements are READ from `CONSENT_NOTICE` (purpose cards, processors, the "will not do" lines,
@@ -94,6 +95,8 @@ export interface PermissionsPageWords {
     statement: string;
     age: string;
     noLine: string;
+    /** The line above the two buttons at the end of the page: what pressing either one records (10 Dec, one footer). */
+    footRecords: string;
     go: string;
     readFirst: string;
     no: string;
@@ -113,7 +116,7 @@ const MR_ONLY = {
     // PROPOSED (new word on the V6c drawing)
     title: 'परवानग्या आणि गोपनीयता',
     // PROPOSED (new word on the V6c drawing)
-    readAll: 'हे सगळं वाचा. शेवटी स्वतः “मी वाचलं, पुढे चला” दाबा.',
+    readAll: 'हे सगळं वाचा. शेवटी स्वतः खालचं हिरवं बटण दाबा.',
     permissions: [
         { id: 'mic', name: 'मायक्रोफोन', lines: ['बोलून काम सांगण्यासाठी — सगळ्यात महत्त्वाचं', 'माईक तुम्ही सुरू केल्यावरच वापरला जातो.', 'मायक्रोफोन नको असेल तरी हाताने लिहून सगळं करता येतं'] },
         { id: 'camera', name: 'कॅमेरा', lines: ['बिल, पिकाचे फोटो आणि QR साठी'] },
@@ -153,12 +156,14 @@ const MR_ONLY = {
     // PROPOSED (new word on the V6c drawing)
     notNow: 'जाहिरातींचे संदेश, आणि कर्ज-विमा देणाऱ्यांसोबत माहिती: आम्ही हे आत्ता करत नाही. कधी करायचं ठरलं तर आधी वेगळी परवानगी मागू.',
     // PROPOSED (this lane; the notice's own "what the tick does" line, said of this page's button)
-    acceptanceMeaning: '“मी वाचलं, पुढे चला” दाबल्यावर (आणि पुढची पायरी आली तर ती पूर्ण केल्यावर) (१) वापराच्या अटी मान्य होतात, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला तुम्ही संमती देता. दोन्ही वेगळ्या साठवल्या जातात.',
+    acceptanceMeaning: '“मी वाचलं, पुढे चला” किंवा “तिन्ही चालू करा आणि पुढे चला” दाबल्यावर (१) वापराच्या अटी मान्य होतात, आणि (२) वरच्या कामांपुरतीच माहिती वापरायला तुम्ही संमती देता. दोन्ही वेगळ्या साठवल्या जातात.',
     // PROPOSED (new word on the V6c drawing)
-    statement: 'मी वरील परवानग्या आणि गोपनीयतेची माहिती वाचली आहे, समजून घेतली आहे आणि माझी संमती देतो.',
+    statement: 'मी वरील परवानग्या आणि गोपनीयतेची माहिती वाचली आहे, समजून घेतली आहे आणि माझी संमती आहे.',
     age: 'माझे वय १८ वर्षे किंवा त्याहून अधिक आहे.',
     // PROPOSED (new word on the V6c drawing)
     noLine: '“नको” दाबलं तर काहीही पाठवलं किंवा साठवलं जात नाही.',
+    // PROPOSED (10 Dec, the approved startup drawing: the two buttons at the end of the page share one record line)
+    footRecords: 'कोणतंही हिरवं बटण दाबलं की वापराच्या अटी आणि मुख्य संमती नोंदवली जाते.',
     go: 'मी वाचलं, पुढे चला',
     // PROPOSED (new word on the V6c drawing)
     readFirst: 'शेवटपर्यंत वाचा',
@@ -169,7 +174,7 @@ const MR_ONLY = {
 
 const EN_ONLY: typeof MR_ONLY = {
     title: 'Permissions and privacy',
-    readAll: 'Read all of it. At the end, tap “I have read this, continue” yourself.',
+    readAll: 'Read all of it. At the end, tap a green button below yourself.',
     permissions: [
         { id: 'mic', name: 'Microphone', lines: ['To tell your work by voice — the most important one', 'The microphone runs only when you start it.', 'Without the microphone you can still type everything'] },
         { id: 'camera', name: 'Camera', lines: ['For bills, crop photos and the QR'] },
@@ -201,10 +206,12 @@ const EN_ONLY: typeof MR_ONLY = {
         back: 'Back',
     },
     notNow: 'Promotional messages, and sharing information with lenders or insurers: we do not do this now. If we ever want to, we will first ask for a separate permission.',
-    acceptanceMeaning: 'Tapping “I have read this, continue”, and finishing the step after it if one is shown, means (1) you accept the Terms of Use, and (2) you consent to use of only the data needed for the purposes above. The two are stored separately.',
+    acceptanceMeaning: 'Tapping “I have read this, continue” or “Turn all three on and continue” means (1) you accept the Terms of Use, and (2) you consent to use of only the data needed for the purposes above. The two are stored separately.',
     statement: 'I have read and understood the permissions and privacy information above, and I give my consent.',
     age: 'I am 18 years of age or older.',
     noLine: 'If you tap “No”, nothing is sent or saved.',
+    // PROPOSED (English twin of the 10 Dec footer line)
+    footRecords: 'Whichever green button you tap accepts the Terms of Use and records your main consent.',
     go: 'I have read this, continue',
     readFirst: 'Read to the end',
     no: 'No',
@@ -255,6 +262,7 @@ export function permissionsPageWords(language: NoticeLanguage): PermissionsPageW
         statement: own.statement,
         age: own.age,
         noLine: own.noLine,
+        footRecords: own.footRecords,
         go: own.go,
         readFirst: own.readFirst,
         no: own.no,

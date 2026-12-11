@@ -48,6 +48,7 @@ const PreSignInFlow: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     return (
         <LoginPage
             heldJoin={held}
+            startingNew={choice.kind === 'own'}
             onBack={() => {
                 dropJoinStartChoices();
                 setChoice(null);

@@ -18,6 +18,7 @@
  */
 import type { Language } from '../../../i18n/language';
 import { authCopy } from '../../auth/authCopy';
+import { isPilotCodeRefusal } from '../../auth/pilotCode';
 
 /** What went wrong, said in the screen's language when it is drawn (not when it happened). */
 export type JoinProblemKey =
@@ -31,6 +32,8 @@ export type JoinProblemKey =
     | 'tooManyTries'
     | 'verifyFailed'
     | 'claimFailed'
+    /** 10 Dec pilot: the server asks a NEW number for the code ShramSafal gave; this page has no field for it (see joinLandingCopy). */
+    | 'pilotCodeNeeded'
     /** The consent records could not be written: the hashed notice's own words (`consentGate.saveFailed`). */
     | 'consentSave';
 
@@ -101,6 +104,8 @@ const MR: JoinLandingCopy = {
         unreachable: 'सर्व्हरशी संपर्क झाला नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.', // PROPOSED (Marathi)
         sendTooMany: AUTH_MR.otp.tooMany,
         sendFailed: AUTH_MR.otp.sendFailed,
+        // PROPOSED (Marathi) - 10 Dec pilot: said instead of a false "OTP could not be sent"
+        pilotCodeNeeded: 'नवीन खातं उघडण्यासाठी श्रमसफलने दिलेला कोड लागतो. कोड देणाऱ्याशी बोला.',
         wrongCode: AUTH_MR.verify.wrongCode,
         otpStale: 'हा OTP आता चालणार नाही. नवीन OTP मागवा.', // PROPOSED (Marathi) — expired / used / none asked
         tooManyTries: AUTH_MR.verify.tooMany,
@@ -139,6 +144,8 @@ const EN: JoinLandingCopy = {
         unreachable: 'Could not reach the server. Check your connection and try again.',
         sendTooMany: AUTH_EN.otp.tooMany,
         sendFailed: AUTH_EN.otp.sendFailed,
+        // PROPOSED (English twin)
+        pilotCodeNeeded: 'A new account needs the code given by ShramSafal. Talk to the person who gave it to you.',
         wrongCode: AUTH_EN.verify.wrongCode,
         otpStale: 'This OTP no longer works. Ask for a new one.',
         tooManyTries: AUTH_EN.verify.tooMany,
@@ -155,6 +162,7 @@ export const joinLandingCopy = (language: Language | null | undefined): JoinLand
  * server's own message — the same split `OtpVerifyForm` makes.
  */
 export const otpVerifyProblem = (err: { error: string; message?: string; status?: number }): JoinProblem => {
+    if (isPilotCodeRefusal(err)) return { key: 'pilotCodeNeeded' };
     if (err.error === 'otp.mismatch') return { key: 'wrongCode' };
     if (err.error === 'otp.expired' || err.error === 'otp.no_pending_challenge' || err.error === 'otp.already_consumed') {
         return { key: 'otpStale' };
@@ -164,4 +172,14 @@ export const otpVerifyProblem = (err: { error: string; message?: string; status?
     if (err.status === 410) return { key: 'otpStale' };
     if (err.status === 429) return { key: 'tooManyTries' };
     return { key: 'verifyFailed', server: err.message };
+};
+
+/**
+ * A start-otp refusal, by the server's code first and its status second. The same split as the login screen (`OtpLoginForm`):
+ * a pilot-code refusal says so (a person with no code must never be told "the OTP could not be sent"), "too many" is said in
+ * the screen's language, and any other refusal keeps the server's own (English) words for English only.
+ */
+export const otpSendProblem = (err: { error?: string; message?: string; status?: number }): JoinProblem => {
+    if (isPilotCodeRefusal(err)) return { key: 'pilotCodeNeeded' };
+    return err.status === 429 ? { key: 'sendTooMany' } : { key: 'sendFailed', server: err.message };
 };

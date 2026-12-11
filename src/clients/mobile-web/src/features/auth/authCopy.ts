@@ -31,6 +31,16 @@ export interface AuthCopy {
     trustSecure: string;
     trustReliable: string;
     trustForFarmers: string;
+    /**
+     * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot APK day, lane B1) — the pilot code on the sign-in screen
+     * (drawing `plot-v2.cjs`, "code"). `bad` is the ONE line for all three refusals (required / invalid / used).
+     */
+    pilotCode: {
+        label: string;
+        placeholder: string;
+        hint: string;
+        bad: string;
+    };
     password: {
         intro: string;
         backToOtp: string;
@@ -50,6 +60,8 @@ export interface AuthCopy {
     };
     otp: {
         title: string;
+        /** The number screen's title for a person starting new ("सुरू करा"), not signing in. */
+        titleStart: string;
         line: string;
         phone: string;
         phonePlaceholder: string;
@@ -88,6 +100,12 @@ const MR: AuthCopy = {
     trustSecure: 'सुरक्षित',
     trustReliable: 'विश्वसनीय',
     trustForFarmers: 'शेतकऱ्यांसाठी तयार',
+    pilotCode: {
+        label: 'श्रमसफलने दिलेला कोड', // approved drawing plot-v2.cjs ("code")
+        placeholder: 'तुमचा कोड', // approved drawing plot-v2.cjs
+        hint: 'हा कोड असेल तरच नवीन खातं उघडतं.', // approved drawing plot-v2.cjs
+        bad: 'हा कोड चालत नाही. कोड देणाऱ्याशी बोला.', // approved drawing plot-v2.cjs and lane brief B1-2
+    },
     password: {
         intro: 'फोन नंबर आणि पासवर्डने लॉग इन करा.', // PROPOSED (Marathi)
         backToOtp: 'OTP ने लॉग इन करा',
@@ -105,6 +123,7 @@ const MR: AuthCopy = {
     },
     otp: {
         title: 'लॉग इन करा',
+        titleStart: 'सुरू करा', // approved drawing plot-v2.cjs ("code") and startup-new.cjs step 4
         line: 'यावर एक कोड (OTP) येईल', // approved preview — FirstRunFlow.tsx:233 (phone step)
         phone: 'मोबाईल नंबर',
         phonePlaceholder: '10 अंकी नंबर', // approved preview — FirstRunFlow.tsx:240 (placeholder)
@@ -143,6 +162,12 @@ const EN: AuthCopy = {
     trustSecure: 'Secure',
     trustReliable: 'Reliable',
     trustForFarmers: 'Built for farmers',
+    pilotCode: {
+        label: 'Code given by ShramSafal', // PROPOSED (English twin of the approved Marathi)
+        placeholder: 'Your code', // PROPOSED (English twin)
+        hint: 'A new account opens only with this code.', // PROPOSED (English twin)
+        bad: 'This code does not work. Talk to the person who gave it to you.', // PROPOSED (English twin)
+    },
     password: {
         intro: 'Sign in with phone and password.',
         backToOtp: 'Sign in with OTP (recommended)',
@@ -160,6 +185,7 @@ const EN: AuthCopy = {
     },
     otp: {
         title: 'Sign in',
+        titleStart: 'Get started', // PROPOSED (English twin of "सुरू करा")
         line: 'A code (OTP) will come to this number',
         phone: 'Mobile number',
         phonePlaceholder: '10-digit number',

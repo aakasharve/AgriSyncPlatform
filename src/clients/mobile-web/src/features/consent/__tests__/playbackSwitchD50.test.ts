@@ -16,6 +16,7 @@ import { tVoiceDiary } from '../../../i18n/voiceDiaryTranslations';
 import { OFF_CONSEQUENCE_EN, OFF_CONSEQUENCE_MR, PROOF_KEPT_EN, PROOF_KEPT_MR, SWITCH_MEANING_EN, SWITCH_MEANING_MR, SWITCH_TITLE_EN, SWITCH_TITLE_MR } from '../../../i18n/voiceSwitchWords';
 import {
     ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT,
+    PREVIOUS_PAGE_NOTICE_VERSIONS,
     CONSENT_NOTICE,
     NOTICE_VERSION,
     PAGE_NOTICE_VERSION,
@@ -173,14 +174,15 @@ describe('WORD-1 (founder D-109) - "don\'t use recording but understanding": the
         expect(NOTICE_VERSION).toBe('notice-2026-12-07.5');
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane JOIN, V6c-A): the permissions page is a SECOND edition
         // with its own version and text; it counts beside this one.
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.5', 'notice-2026-12-07.6']);
+        // 10 Dec (pilot lane B1): the page edition moved to a shorter startup (an EDITION, not material); the 7 Dec edition still counts.
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual(['notice-2026-12-07.5', 'notice-2026-12-10.1', 'notice-2026-12-07.6']);
     });
 });
 
 describe('D-50 - material: the notice version moved and the one-time sheet asks once', () => {
     it('the notice version moved and only it (and, since lane JOIN V6c-A, the permissions page edition) counts as accepted', () => {
         expect(NOTICE_VERSION).toBe('notice-2026-12-07.5');
-        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION]);
+        expect(ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT).toEqual([NOTICE_VERSION, PAGE_NOTICE_VERSION, ...PREVIOUS_PAGE_NOTICE_VERSIONS]);
     });
 
     it('a farmer who accepted an earlier notice (11-02.2, 11-05.1, D-50\'s 11-06.1, the page\'s 11-27.1) is asked; one who accepted this is not', () => {

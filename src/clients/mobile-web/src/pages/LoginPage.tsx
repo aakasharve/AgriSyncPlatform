@@ -81,9 +81,15 @@ interface LoginPageProps {
      * go on"; the join-after-sign-in button is not drawn (he has already given the farm).
      */
     heldJoin?: HeldJoin;
+    /**
+     * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot APK day, lane B1) — he chose "नाही, मी स्वतः सुरू करतोय": the
+     * number screen says "सुरू करा" and draws neither the password line nor the worker-QR line (startup-new.cjs step 4: "gone
+     * for a new person"). Someone who chose "लॉगिन करा" keeps today's screen, plus the code field.
+     */
+    startingNew?: boolean;
 }
 
-const LoginPage: React.FC<LoginPageProps> = ({ onBack, heldJoin }) => {
+const LoginPage: React.FC<LoginPageProps> = ({ onBack, heldJoin, startingNew = false }) => {
     const { login, isLoading, authError, clearAuthError } = useAuth();
     const [topMode, setTopMode] = useState<TopMode>(() => (testSigninLinkWanted() ? 'password' : 'otp'));
     const [phone, setPhone] = useState('');
@@ -96,6 +102,8 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, heldJoin }) => {
     // OTP state
     const [otpPhone, setOtpPhone] = useState('');
     const [otpMeta, setOtpMeta] = useState<StartOtpResponse | null>(null);
+    // The pilot code typed on the number screen, kept for the OTP step (the server checks it on both calls).
+    const [otpPilotCode, setOtpPilotCode] = useState('');
 
     const { t, language } = useLanguage();
     const c = authCopy(language);
@@ -170,36 +178,39 @@ const LoginPage: React.FC<LoginPageProps> = ({ onBack, heldJoin }) => {
                         <div className="w-full max-w-sm glass-panel space-y-5 border border-stone-200/70 p-6 shadow-xl">
                             {otpMeta === null ? (
                                 <OtpLoginForm
-                                    onOtpSent={(ph, meta) => { setOtpPhone(ph); setOtpMeta(meta); }}
+                                    onOtpSent={(ph, meta, code) => { setOtpPhone(ph); setOtpPilotCode(code); setOtpMeta(meta); }}
                                     consentSlot={<PermissionsPageGate consent={consent} />}
                                     sendBlocked={!consent.canSend}
                                     beforeSend={consent.recordIfNeeded}
                                     beforeSendFailedMessage={t('consentGate.saveFailed')}
                                     onPhoneChange={setOtpTypedPhone}
-                                    title={heldJoin ? joinStartCopy(language).toGoOn : undefined}
+                                    title={heldJoin ? joinStartCopy(language).toGoOn : startingNew ? c.otp.titleStart : undefined}
                                     line={heldJoin ? null : undefined}
                                 />
                             ) : (
                                 <OtpVerifyForm
                                     phone={otpPhone}
                                     otpMeta={otpMeta}
+                                    pilotCode={otpPilotCode}
                                     onVerified={() => { invalidateMeContext(); /* AuthProvider will pick up session */ }}
                                     onBack={() => setOtpMeta(null)}
                                 />
                             )}
 
-                            <div className="text-center">
-                                <button
-                                    type="button"
-                                    onClick={() => setTopMode('password')}
-                                    className="text-[11px] text-stone-400 underline underline-offset-2 hover:text-stone-600"
-                                >
-                                    {c.usePassword}
-                                </button>
-                            </div>
+                            {!startingNew && (
+                                <div className="text-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => setTopMode('password')}
+                                        className="text-[11px] text-stone-400 underline underline-offset-2 hover:text-stone-600"
+                                    >
+                                        {c.usePassword}
+                                    </button>
+                                </div>
+                            )}
 
-                            {/* Worker QR join (not drawn when the farm was already given before sign-in) */}
-                            {!heldJoin && <div className="space-y-2 pt-1">
+                            {/* Worker QR join (not drawn when the farm was already given before sign-in, nor for a person starting new) */}
+                            {!heldJoin && !startingNew && <div className="space-y-2 pt-1">
                                 <div className="flex items-center gap-2">
                                     <div className="h-px flex-1 bg-stone-200" />
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{c.joinSeparator}</span>
