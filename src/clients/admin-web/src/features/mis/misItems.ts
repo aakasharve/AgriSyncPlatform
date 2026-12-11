@@ -168,11 +168,13 @@ export const PILOT_FARMS_ITEM: { key: 'pilot.farms'; label: string; why: string;
 };
 
 /**
- * Where a pilot box sits (plan v2 §4): the main number, the three alert rows (trust broken: act now; farmer stuck:
- * today; friction: this week), the four questions of the 12 tiles, and the Team records feature table (P1-5).
+ * Where a pilot box sits (plan v2 §4, frozen 11 Dec): the main number, the Today list, the three alert rows (trust broken: act
+ * now; farmer stuck: today; friction: this week), the four questions of the 12 tiles, the Team records feature table (P1-5) and
+ * the farm research page's "People on this farm" section.
  */
 export type PilotGroup =
   | 'main'
+  | 'today'
   | 'trustBroken'
   | 'farmerStuck'
   | 'friction'
@@ -180,11 +182,13 @@ export type PilotGroup =
   | 'comingBack'
   | 'working'
   | 'cost'
-  | 'featureTable';
+  | 'featureTable'
+  | 'farmPage';
 
 /** The heading a group of pilot boxes stands under on screen (plan v2 §4 and the picture's alert rows). */
 export const PILOT_GROUP_TITLES: Readonly<Record<PilotGroup, string>> = {
   main: 'The main number',
+  today: 'Today',
   trustBroken: 'Trust broken',
   farmerStuck: 'Farmer stuck',
   friction: 'Friction',
@@ -193,9 +197,10 @@ export const PILOT_GROUP_TITLES: Readonly<Record<PilotGroup, string>> = {
   working: 'Is the app working for them?',
   cost: 'What does it cost us?',
   featureTable: 'What farmers use',
+  farmPage: 'The farm research page',
 };
 
-/** One box of the Pilot Overview or of the Team records feature table. */
+/** One box of the Pilot Overview, the farm research page or the Team records feature table. */
 export interface PilotItem {
   /** The register key (plan v2 §5); the server and the farm research page use the same keys. */
   key: string;
@@ -216,22 +221,31 @@ export interface PilotItem {
 const NEXT_STEP = 'Comes in the next step.';
 
 /**
- * Pilot measurement plan v2 (2026-12-11), Task T2: every pilot box, in plan §4 order (the main number, the 3 alert rows
- * of 4, the 12 tiles under 4 questions), then the 4 boxes of the Team records feature table. Names and notes are copied
- * from the plan's §5 verbatim; `__tests__/pilot.numberNotes.test.ts` pins them against a byte copy of the plan. Not part
- * of the 73 Company MIS items.
+ * Pilot measurement plan v2 (frozen 11 Dec 2026 with the founder's final corrections), Task T2: every pilot box, in plan §4
+ * order (the main number, the Today list, the 3 alert rows, the 12 tiles under 4 questions), then the 4 boxes of the Team
+ * records feature table and the farm research page's one addition. Names and notes are the plan's §5 verbatim, generated from
+ * `__tests__/fixtures/pilot-number-notes.json` (a byte copy of §5), which `__tests__/pilot.numberNotes.test.ts` pins. Not
+ * part of the 73 Company MIS items.
  */
 export const PILOT_ITEMS: readonly PilotItem[] = [
   {
-    key: 'pilot.main', group: 'main', name: 'Days farmers did it on their own (and confirmed)', notMeasured: null,
+    key: 'pilot.main', group: 'main', name: 'Days we know farmers did it on their own',
+    notMeasured: null,
     note: {
-      what: 'Last week, how many days a pilot farm recorded real farm work, confirmed it, and needed no help from our team (the audit calls it WICFD).',
-      how: 'Days with confirmed real work and no call, visit, reminder or help from our team that day or the day before, divided by all pilot farms.',
-      improve: 'Make recording and confirming easy enough that no call is needed; ask about every "not known" day.',
+      what: 'Last week, per pilot farm: days a farm confirmed real work that our team saw, or the farmer told us, was done with no help from us. Beside it, an estimate that adds days where no help was recorded.',
+      how: 'Days (by the day the phone made the entry) with at least one such record, added up over all pilot farms and divided by them, inactive farms included; a visit or call that day does not take a day out, only help with that entry does.',
+      improve: 'Check a few farms each week by watching or asking, never by calling every day; make recording easy enough that no help is needed.',
     },
   },
-
-  /* Alerts: trust broken (act now) */
+  {
+    key: 'today.actions', group: 'today', name: 'Today',
+    notMeasured: null,
+    note: {
+      what: 'What the team must do today: urgent problems, farmers to call, farms ready for a visit, follow-ups and research checks due, each with an owner.',
+      how: 'Items come from the alert rules, research follow-ups, farms with 8 to 10 days of real use and no visit yet, and checks that are due; an item stays until its owner marks it done or dropped, with what happened.',
+      improve: 'Give every item an owner the same morning, and close it with what happened.',
+    },
+  },
   {
     key: 'alert.refusedWaiting', group: 'trustBroken', name: 'Saved work refused, still waiting',
     notMeasured: "the server keeps how many uploads it refused, not which farm's.",
@@ -242,7 +256,8 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'alert.doubleMoney', group: 'trustBroken', name: 'Possible double money entry', notMeasured: null,
+    key: 'alert.doubleMoney', group: 'trustBroken', name: 'Possible double money entry',
+    notMeasured: null,
     note: {
       what: 'Two money entries that look like the same payment.',
       how: "Farms with entries the app's own repeat rule matches (same plot, kind and amount within 2 hours), not marked as a repeat.",
@@ -267,10 +282,18 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
       improve: 'Add a cross-farm test for every new page that reads farm records.',
     },
   },
-
-  /* Alerts: farmer stuck (today) */
   {
-    key: 'alert.signInFailed', group: 'farmerStuck', name: 'Sign-in code failed', notMeasured: null,
+    key: 'alert.eventsNotRecorded', group: 'trustBroken', name: 'Events are not being recorded',
+    notMeasured: null,
+    note: {
+      what: "The app's activity events are being thrown away, so every number that comes from them stays blank until this is fixed.",
+      how: 'Shown when the event store has no monthly section for the current month; checked each time the page is read.',
+      improve: "Create this month's and next month's sections with the owner account, then let the monthly job create them itself.",
+    },
+  },
+  {
+    key: 'alert.signInFailed', group: 'farmerStuck', name: 'Sign-in code failed',
+    notMeasured: null,
     note: {
       what: 'A pilot farmer whose sign-in code did not work.',
       how: "Pilot owners' phones with a code that ran out or locked after wrong tries, and no sign-in after it.",
@@ -278,7 +301,8 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'alert.failedTwice', group: 'farmerStuck', name: 'Failed twice in a day', notMeasured: null,
+    key: 'alert.failedTwice', group: 'farmerStuck', name: 'Failed twice in a day',
+    notMeasured: null,
     note: {
       what: 'A farm that hit the same kind of failure twice within 24 hours.',
       how: 'Farms with 2 failed voice recordings, or 2 refused uploads, within 24 hours.',
@@ -286,7 +310,8 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'alert.noFirstRecord', group: 'farmerStuck', name: 'No first record yet', notMeasured: null,
+    key: 'alert.noFirstRecord', group: 'farmerStuck', name: 'No first record yet',
+    notMeasured: null,
     note: {
       what: 'A new farm with no saved real work 2 days after joining.',
       how: 'Farms past day 2 with no saved real work since joining.',
@@ -294,17 +319,17 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'alert.crash', group: 'farmerStuck', name: 'App crashed', notMeasured: CRASH,
+    key: 'alert.crash', group: 'farmerStuck', name: 'App crashed',
+    notMeasured: null,
     note: {
-      what: 'The app closed by itself while a farmer used it.',
-      how: 'Not counted yet: no crash record reaches our system.',
-      improve: 'Add crash reports to the app.',
+      what: 'The app stopped with an error while a farmer used it.',
+      how: "Crash reports the app sent to our server in the last 24 hours (screen errors and unhandled errors); the farm is shown when the report carries one; a crash of the phone's own web view is not seen.",
+      improve: 'Read each report the same day and fix the screen that failed.',
     },
   },
-
-  /* Alerts: friction (this week) */
   {
-    key: 'alert.startedNotSaved', group: 'friction', name: 'Started but did not save', notMeasured: null,
+    key: 'alert.startedNotSaved', group: 'friction', name: 'Started but did not save',
+    notMeasured: null,
     note: {
       what: 'Farmers who began an entry and left before saving it.',
       how: 'Farms with 2 or more voice recordings or typed forms this week that ended without a saved record.',
@@ -312,7 +337,8 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'alert.slowVoice', group: 'friction', name: 'Slow voice, over 30 seconds', notMeasured: null,
+    key: 'alert.slowVoice', group: 'friction', name: 'Slow voice, over 30 seconds',
+    notMeasured: null,
     note: {
       what: 'Recordings that took more than 30 seconds to be understood.',
       how: 'Farms with 2 or more recordings this week taking over 30 seconds from sending to result.',
@@ -320,7 +346,8 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'alert.quiet3', group: 'friction', name: 'Quiet 3 days after work', notMeasured: null,
+    key: 'alert.quiet3', group: 'friction', name: 'Quiet 3 days after work',
+    notMeasured: null,
     note: {
       what: 'A farm that recorded work, then nothing for 3 days.',
       how: 'Farms with saved work in the 14 days before and none in the last 3 days.',
@@ -328,82 +355,81 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'alert.neededHelp', group: 'friction', name: 'Needed step-by-step help', notMeasured: null,
+    key: 'alert.neededHelp', group: 'friction', name: 'Needed step-by-step help',
+    notMeasured: null,
     note: {
       what: 'Farms our team had to guide step by step this week.',
-      how: 'Farms with a research event this week answered "step-by-step help" or "someone else did it".',
+      how: 'Farms with a research event this week answered "step-by-step help" or "our team entered it".',
       improve: "Fix the screen they needed help with: it is a design problem, not the farmer's.",
     },
   },
-
-  /* Are farmers joining? */
   { key: 'pilot.farms', group: 'joining', name: PILOT_FARMS_ITEM.label, notMeasured: null, note: PILOT_FARMS_NOTE },
   {
-    key: 'pilot.firstConfirmed', group: 'joining', name: 'First confirmed work', notMeasured: null,
+    key: 'pilot.firstConfirmed', group: 'joining', name: 'First confirmed work',
+    notMeasured: null,
     note: {
       what: 'New farms that confirmed real work within 2 days of joining.',
       how: 'Farms with confirmed real work by day 2, divided by pilot farms at least 2 days old.',
       improve: 'On day 1, help each farmer record one real job on their own plot, not the sample.',
     },
   },
-
-  /* Do they come back on their own? */
   {
-    key: 'pilot.onTheirOwn', group: 'comingBack', name: 'Used it on their own', notMeasured: null,
+    key: 'pilot.onTheirOwn', group: 'comingBack', name: 'Used it on their own',
+    notMeasured: null,
     note: {
-      what: "Farms with at least one day last week of real work done without our team's help.",
-      how: 'Farms with one or more "on their own" days last week, divided by all pilot farms.',
+      what: 'Farms with at least one day last week we know they used the app on their own; beside it, farms where it only seems so.',
+      how: 'Farms with one or more "we know" days last week, divided by all pilot farms; the second count adds farms with no help recorded; a small tip or our reminder is farmer-led, not on their own.',
       improve: 'Call less, watch who keeps recording, and ask the others what stopped them.',
     },
   },
   {
-    key: 'pilot.realWorkDays', group: 'comingBack', name: 'Days with real work', notMeasured: null,
+    key: 'pilot.realWorkDays', group: 'comingBack', name: 'Days with real work',
+    notMeasured: null,
     note: {
-      what: 'Days last week each farm tried, saved and confirmed real work.',
-      how: 'For each level, farm-days added up (7 at most per farm), divided by all pilot farms.',
-      improve: 'Find the step where tried work is lost before it is confirmed, and fix it.',
+      what: 'Last week, per farm: the days they actually used the app, and the work-days their records cover; a week entered on Sunday is 1 day used and 6 work-days.',
+      how: 'Days used = days the phone made a real entry, at each level (tried, saved, confirmed); work-days = days the saved records are about; each 7 at most, divided by all pilot farms.',
+      improve: 'Find the step where tried work is lost before it is confirmed; when work-days run far ahead of days used, ask what stops them recording on the day.',
     },
   },
   {
-    key: 'pilot.cameBack', group: 'comingBack', name: 'Came back in weeks 2–3', notMeasured: null,
+    key: 'pilot.cameBack', group: 'comingBack', name: 'Came back in weeks 2–3',
+    notMeasured: null,
     note: {
       what: 'Farms still confirming real work in their second and third week.',
       how: 'Farms with confirmed work in days 8–14 (or 15–21), divided by farms at least 14 (or 21) days in.',
       improve: 'Learn why farms stop in week 1 and fix that first.',
     },
   },
-  // Tile 6, renamed by the founder's final audit (PILOT-DESIGN-AUDIT-3-FINAL, 11 Dec 2026, correction 9): three signals, one
-  // from the app (opened past information) and two from the team's research (a real decision, a replaced notebook or memory).
-  // The key keeps the plan's name.
   {
-    key: 'pilot.lookedBack', group: 'comingBack', name: 'Benefiting from their records', notMeasured: null,
+    key: 'pilot.lookedBack', group: 'comingBack', name: 'Benefiting from their records',
+    notMeasured: null,
     note: {
-      what: "Farms that get value from their own records: they open past information, use it for a real decision, or no longer need a notebook or memory.",
+      what: 'Farms that get value from their own records: they open past information, use it for a real decision, or no longer need a notebook, memory or calls.',
       how: "Opening a past day's record is counted from the app; a real decision and a replaced notebook come from the team's research events, and an unknown answer never counts as no. Shows how many farms were assessed.",
       improve: 'Make past labour, sprays and money easy to find, and ask farmers which decision their records helped with.',
     },
   },
-
-  /* Is the app working for them? */
   {
-    key: 'pilot.workFound', group: 'working', name: 'Work found in the app', notMeasured: null,
+    key: 'pilot.workFound', group: 'working', name: 'Work found in the app',
+    notMeasured: null,
     note: {
-      what: 'Of the farm jobs our team saw or heard about, how many are in the app.',
-      how: 'Jobs found in the app, divided by jobs the team noted on visits and calls in the last 14 days.',
+      what: 'Of the farm jobs our team saw or the farmer told us about, how many are in the app.',
+      how: 'Per farm and work day one research event counts (seen beats told; the latest if equal), so no job is counted twice; jobs found divided by jobs noted, last 14 days, seen and told shown apart; shows farms assessed.',
       improve: 'Ask about the missing jobs and make those kinds of work quicker to record.',
     },
   },
   {
     key: 'pilot.voiceChecked', group: 'working', name: 'Voice got details right',
-    notMeasured: "the voice check list comes next; farmers' own recordings wait for the legal check of the consent notice.",
+    notMeasured: null,
     note: {
       what: 'How often voice understanding got plot, workers, amounts and money right, checked by a person.',
-      how: 'Checked recordings with every key detail right, divided by all checked recordings; team test recordings only for now.',
+      how: 'Checked recordings with every key detail right, divided by all checked recordings; team test recordings only for now; shows how many were checked.',
       improve: 'Sort each miss into "heard wrong" or "understood wrong" and fix the bigger pile first.',
     },
   },
   {
-    key: 'pilot.voiceToRecord', group: 'working', name: 'Voice turned into records', notMeasured: null,
+    key: 'pilot.voiceToRecord', group: 'working', name: 'Voice turned into records',
+    notMeasured: null,
     note: {
       what: 'Voice recordings that ended as a confirmed record, and where the rest stopped.',
       how: 'Recordings more than 24 hours old that became a confirmed record, divided by all such recordings in the last 7 days.',
@@ -411,17 +437,17 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'pilot.needHelp', group: 'working', name: 'Farms needing help', notMeasured: null,
+    key: 'pilot.needHelp', group: 'working', name: 'Farms needing help',
+    notMeasured: null,
     note: {
       what: 'Farms with a "trust broken" or "farmer stuck" alert open today.',
       how: 'Farms with at least one open alert in those two rows, divided by all pilot farms.',
-      improve: 'Clear each alert the same day, then fix its cause so it does not return.',
+      improve: 'Give each farm an owner in Today, clear it the same day, then fix the cause so it does not return.',
     },
   },
-
-  /* What does it cost us? */
   {
-    key: 'pilot.paying', group: 'cost', name: 'Farms paying us', notMeasured: 'no payments in the pilot.',
+    key: 'pilot.paying', group: 'cost', name: 'Farms paying us',
+    notMeasured: 'no payments in the pilot.',
     note: {
       what: 'Farms that pay for the app and keep paying.',
       how: 'Not counted: there are no payments in the pilot.',
@@ -429,25 +455,26 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'pilot.costPerFarm', group: 'cost', name: 'Cost per pilot farm', notMeasured: null,
+    key: 'pilot.costPerFarm', group: 'cost', name: 'Cost per pilot farm',
+    notMeasured: null,
     note: {
-      what: 'What serving the pilot costs us this month, for each pilot farm.',
-      how: 'Technology, team time and visit costs entered for the month, divided by pilot farms; one-off research kept apart.',
+      what: 'What serving the pilot costs us this month, for each pilot farm; beside it, per active farm and per active acre.',
+      how: "Technology, team time and visit costs entered for the month, divided by pilot farms; active farms used the app on at least one day this month, active acres are their plots' area; one-off research kept apart.",
       improve: 'Cut repeat calls and visits by fixing what farmers get stuck on.',
     },
   },
-
-  /* Team records: what farmers use (P1-5, next step) */
   {
-    key: 'matrix.found', group: 'featureTable', name: 'Found it', notMeasured: NEXT_STEP,
+    key: 'matrix.found', group: 'featureTable', name: 'Found it',
+    notMeasured: NEXT_STEP,
     note: {
       what: 'Farms that found this part of the app without being shown.',
-      how: 'Farms with a research event saying they found it themselves, divided by farms this part fits.',
+      how: 'Farms with a research event saying they found it themselves, divided by farms assessed for this part; unknown left out.',
       improve: 'Put it where farmers already look.',
     },
   },
   {
-    key: 'matrix.used', group: 'featureTable', name: 'Used it', notMeasured: NEXT_STEP,
+    key: 'matrix.used', group: 'featureTable', name: 'Used it',
+    notMeasured: NEXT_STEP,
     note: {
       what: 'Farms that used this part at least once.',
       how: 'Farms with a saved use of this part, divided by farms this part fits.',
@@ -455,7 +482,8 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'matrix.usedAgain', group: 'featureTable', name: 'Used it again', notMeasured: NEXT_STEP,
+    key: 'matrix.usedAgain', group: 'featureTable', name: 'Used it again',
+    notMeasured: NEXT_STEP,
     note: {
       what: 'Farms that came back to this part on another day.',
       how: 'Farms with uses on 2 or more days, divided by farms that used it once.',
@@ -463,11 +491,21 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
     },
   },
   {
-    key: 'matrix.helped', group: 'featureTable', name: 'It helped', notMeasured: NEXT_STEP,
+    key: 'matrix.helped', group: 'featureTable', name: 'It helped',
+    notMeasured: NEXT_STEP,
     note: {
       what: 'Farms where our team saw this part save time, money or a mistake.',
-      how: 'Farms with a research event "it helped: yes" for this part, divided by farms that used it.',
+      how: 'Farms with a research event "it helped: yes" for this part, divided by farms that used it and were assessed.',
       improve: 'Ask what it helped with, and make more of that.',
+    },
+  },
+  {
+    key: 'farm.collaboration', group: 'farmPage', name: 'People on this farm',
+    notMeasured: null,
+    note: {
+      what: 'Who uses the app on this farm: the owner, people who take part, people invited, and whose records the owner approved.',
+      how: "From the farm's members, invitations, records and confirmations; family or mukadam recording for the owner is normal and counts as the farm's own use; only a research event can say the owner could not do it.",
+      improve: "Help owners invite the people who really do the work, and help them confirm or dispute others' records.",
     },
   },
 ];

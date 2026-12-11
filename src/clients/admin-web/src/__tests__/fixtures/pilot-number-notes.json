@@ -1,11 +1,11 @@
 [
   {
     "key": "pilot.main",
-    "name": "Days farmers did it on their own (and confirmed)",
-    "what": "Last week, how many days a pilot farm recorded real farm work, confirmed it, and needed no help from our team (the audit calls it WICFD).",
-    "how": "Days with confirmed real work and no call, visit, reminder or help from our team that day or the day before, divided by all pilot farms.",
-    "improve": "Make recording and confirming easy enough that no call is needed; ask about every \"not known\" day.",
-    "today": "Counts (T7); \"May include practice\" until T5"
+    "name": "Days we know farmers did it on their own",
+    "what": "Last week, per pilot farm: days a farm confirmed real work that our team saw, or the farmer told us, was done with no help from us. Beside it, an estimate that adds days where no help was recorded.",
+    "how": "Days (by the day the phone made the entry) with at least one such record, added up over all pilot farms and divided by them, inactive farms included; a visit or call that day does not take a day out, only help with that entry does.",
+    "improve": "Check a few farms each week by watching or asking, never by calling every day; make recording easy enough that no help is needed.",
+    "today": "Counts (T7); the strict part needs team records; \"May include practice\" until T5"
   },
   {
     "key": "pilot.farms",
@@ -26,18 +26,18 @@
   {
     "key": "pilot.onTheirOwn",
     "name": "Used it on their own",
-    "what": "Farms with at least one day last week of real work done without our team's help.",
-    "how": "Farms with one or more \"on their own\" days last week, divided by all pilot farms.",
+    "what": "Farms with at least one day last week we know they used the app on their own; beside it, farms where it only seems so.",
+    "how": "Farms with one or more \"we know\" days last week, divided by all pilot farms; the second count adds farms with no help recorded; a small tip or our reminder is farmer-led, not on their own.",
     "improve": "Call less, watch who keeps recording, and ask the others what stopped them.",
     "today": "Counts (T6, T7)"
   },
   {
     "key": "pilot.realWorkDays",
     "name": "Days with real work",
-    "what": "Days last week each farm tried, saved and confirmed real work.",
-    "how": "For each level, farm-days added up (7 at most per farm), divided by all pilot farms.",
-    "improve": "Find the step where tried work is lost before it is confirmed, and fix it.",
-    "today": "Counts (T4)"
+    "what": "Last week, per farm: the days they actually used the app, and the work-days their records cover; a week entered on Sunday is 1 day used and 6 work-days.",
+    "how": "Days used = days the phone made a real entry, at each level (tried, saved, confirmed); work-days = days the saved records are about; each 7 at most, divided by all pilot farms.",
+    "improve": "Find the step where tried work is lost before it is confirmed; when work-days run far ahead of days used, ask what stops them recording on the day.",
+    "today": "Counts (T4); typed tries blank while events are not recorded"
   },
   {
     "key": "pilot.cameBack",
@@ -49,17 +49,17 @@
   },
   {
     "key": "pilot.lookedBack",
-    "name": "Looked back at past work",
-    "what": "Farms that opened an earlier day's record: they use the app as their memory.",
-    "how": "Farms that opened a past day's record in the last 14 days, divided by all pilot farms.",
-    "improve": "Make past labour, sprays and money easy to find, and show farmers where to look.",
-    "today": "Counts (T4)"
+    "name": "Benefiting from their records",
+    "what": "Farms that get value from their own records: they open past information, use it for a real decision, or no longer need a notebook, memory or calls.",
+    "how": "Opening a past day's record is counted from the app; a real decision and a replaced notebook come from the team's research events, and an unknown answer never counts as no. Shows how many farms were assessed.",
+    "improve": "Make past labour, sprays and money easy to find, and ask farmers which decision their records helped with.",
+    "today": "First signal counts (T4), blank while events are not recorded; the other two from team records (T3)"
   },
   {
     "key": "pilot.workFound",
     "name": "Work found in the app",
-    "what": "Of the farm jobs our team saw or heard about, how many are in the app.",
-    "how": "Jobs found in the app, divided by jobs the team noted on visits and calls in the last 14 days.",
+    "what": "Of the farm jobs our team saw or the farmer told us about, how many are in the app.",
+    "how": "Per farm and work day one research event counts (seen beats told; the latest if equal), so no job is counted twice; jobs found divided by jobs noted, last 14 days, seen and told shown apart; shows farms assessed.",
     "improve": "Ask about the missing jobs and make those kinds of work quicker to record.",
     "today": "Counts from team records (T3)"
   },
@@ -67,9 +67,9 @@
     "key": "pilot.voiceChecked",
     "name": "Voice got details right",
     "what": "How often voice understanding got plot, workers, amounts and money right, checked by a person.",
-    "how": "Checked recordings with every key detail right, divided by all checked recordings; team test recordings only for now.",
+    "how": "Checked recordings with every key detail right, divided by all checked recordings; team test recordings only for now; shows how many were checked.",
     "improve": "Sort each miss into \"heard wrong\" or \"understood wrong\" and fix the bigger pile first.",
-    "today": "Not measured yet: the voice check list comes next; farmers' own recordings wait for the legal check of the consent notice. (P1-2)"
+    "today": "Counts once voice checks are entered (T18); farmers' own recordings wait for the legal check of the consent notice"
   },
   {
     "key": "pilot.voiceToRecord",
@@ -84,8 +84,8 @@
     "name": "Farms needing help",
     "what": "Farms with a \"trust broken\" or \"farmer stuck\" alert open today.",
     "how": "Farms with at least one open alert in those two rows, divided by all pilot farms.",
-    "improve": "Clear each alert the same day, then fix its cause so it does not return.",
-    "today": "Counts (T9)"
+    "improve": "Give each farm an owner in Today, clear it the same day, then fix the cause so it does not return.",
+    "today": "Counts (T9, T15)"
   },
   {
     "key": "pilot.paying",
@@ -98,10 +98,18 @@
   {
     "key": "pilot.costPerFarm",
     "name": "Cost per pilot farm",
-    "what": "What serving the pilot costs us this month, for each pilot farm.",
-    "how": "Technology, team time and visit costs entered for the month, divided by pilot farms; one-off research kept apart.",
+    "what": "What serving the pilot costs us this month, for each pilot farm; beside it, per active farm and per active acre.",
+    "how": "Technology, team time and visit costs entered for the month, divided by pilot farms; active farms used the app on at least one day this month, active acres are their plots' area; one-off research kept apart.",
     "improve": "Cut repeat calls and visits by fixing what farmers get stuck on.",
     "today": "Counts once the month's costs are entered (T13)"
+  },
+  {
+    "key": "today.actions",
+    "name": "Today",
+    "what": "What the team must do today: urgent problems, farmers to call, farms ready for a visit, follow-ups and research checks due, each with an owner.",
+    "how": "Items come from the alert rules, research follow-ups, farms with 8 to 10 days of real use and no visit yet, and checks that are due; an item stays until its owner marks it done or dropped, with what happened.",
+    "improve": "Give every item an owner the same morning, and close it with what happened.",
+    "today": "Counts (T15)"
   },
   {
     "key": "alert.refusedWaiting",
@@ -136,6 +144,14 @@
     "today": "Proven by tests (T12)"
   },
   {
+    "key": "alert.eventsNotRecorded",
+    "name": "Events are not being recorded",
+    "what": "The app's activity events are being thrown away, so every number that comes from them stays blank until this is fixed.",
+    "how": "Shown when the event store has no monthly section for the current month; checked each time the page is read.",
+    "improve": "Create this month's and next month's sections with the owner account, then let the monthly job create them itself.",
+    "today": "Counts (T21); on today on the test stack (no 2026-12 section)"
+  },
+  {
     "key": "alert.signInFailed",
     "name": "Sign-in code failed",
     "what": "A pilot farmer whose sign-in code did not work.",
@@ -162,10 +178,10 @@
   {
     "key": "alert.crash",
     "name": "App crashed",
-    "what": "The app closed by itself while a farmer used it.",
-    "how": "Not counted yet: no crash record reaches our system.",
-    "improve": "Add crash reports to the app.",
-    "today": "Not measured yet (existing reason `CRASH` in `misItems.ts`)"
+    "what": "The app stopped with an error while a farmer used it.",
+    "how": "Crash reports the app sent to our server in the last 24 hours (screen errors and unhandled errors); the farm is shown when the report carries one; a crash of the phone's own web view is not seen.",
+    "improve": "Read each report the same day and fix the screen that failed.",
+    "today": "Counts (T9): unhandled errors now; screen crashes once the app's error screen sends its report (pilot orchestrator, x1); blank while events are not recorded"
   },
   {
     "key": "alert.startedNotSaved",
@@ -173,7 +189,7 @@
     "what": "Farmers who began an entry and left before saving it.",
     "how": "Farms with 2 or more voice recordings or typed forms this week that ended without a saved record.",
     "improve": "See where they stopped and shorten that step.",
-    "today": "Counts (T9)"
+    "today": "Counts (T9); typed part blank while events are not recorded"
   },
   {
     "key": "alert.slowVoice",
@@ -195,17 +211,25 @@
     "key": "alert.neededHelp",
     "name": "Needed step-by-step help",
     "what": "Farms our team had to guide step by step this week.",
-    "how": "Farms with a research event this week answered \"step-by-step help\" or \"someone else did it\".",
+    "how": "Farms with a research event this week answered \"step-by-step help\" or \"our team entered it\".",
     "improve": "Fix the screen they needed help with: it is a design problem, not the farmer's.",
     "today": "Counts from team records (T3, T9)"
+  },
+  {
+    "key": "farm.collaboration",
+    "name": "People on this farm",
+    "what": "Who uses the app on this farm: the owner, people who take part, people invited, and whose records the owner approved.",
+    "how": "From the farm's members, invitations, records and confirmations; family or mukadam recording for the owner is normal and counts as the farm's own use; only a research event can say the owner could not do it.",
+    "improve": "Help owners invite the people who really do the work, and help them confirm or dispute others' records.",
+    "today": "Counts (T16)"
   },
   {
     "key": "matrix.found",
     "name": "Found it",
     "what": "Farms that found this part of the app without being shown.",
-    "how": "Farms with a research event saying they found it themselves, divided by farms this part fits.",
+    "how": "Farms with a research event saying they found it themselves, divided by farms assessed for this part; unknown left out.",
     "improve": "Put it where farmers already look.",
-    "today": "P1-5"
+    "today": "P1-5 (events captured now, T3, T20)"
   },
   {
     "key": "matrix.used",
@@ -213,7 +237,7 @@
     "what": "Farms that used this part at least once.",
     "how": "Farms with a saved use of this part, divided by farms this part fits.",
     "improve": "Offer it at the moment the farmer needs it.",
-    "today": "P1-5"
+    "today": "P1-5 (sources listed now, T20)"
   },
   {
     "key": "matrix.usedAgain",
@@ -221,14 +245,14 @@
     "what": "Farms that came back to this part on another day.",
     "how": "Farms with uses on 2 or more days, divided by farms that used it once.",
     "improve": "Ask one-time users why they stopped, and fix that.",
-    "today": "P1-5"
+    "today": "P1-5 (sources listed now, T20)"
   },
   {
     "key": "matrix.helped",
     "name": "It helped",
     "what": "Farms where our team saw this part save time, money or a mistake.",
-    "how": "Farms with a research event \"it helped: yes\" for this part, divided by farms that used it.",
+    "how": "Farms with a research event \"it helped: yes\" for this part, divided by farms that used it and were assessed.",
     "improve": "Ask what it helped with, and make more of that.",
-    "today": "P1-5"
+    "today": "P1-5 (events captured now, T3)"
   }
 ]
