@@ -33,6 +33,15 @@ export interface MisItem {
   what: string;
   /** B24: plain line, why it is on the page. Named whyHere because `why` above is the not-measured reason. */
   whyHere: string;
+  /** Pilot plan T1: the number note, three plain lines. Optional; no Company MIS item carries one yet. */
+  note?: MisNote;
+}
+
+/** A box's number note: what the number is, how it is counted, and how to make it better. */
+export interface MisNote {
+  what: string;
+  how: string;
+  improve: string;
 }
 
 const INSTALLS = 'Only Google Play knows how many people installed the app, and that report is not connected.';
@@ -134,6 +143,23 @@ export const MIS_ITEMS: readonly MisItem[] = [
   { n: 72, key: 'operations.topIssues', section: 'operations', label: 'Top issues farmers raised', kind: 'outside-source', fields: [], why: SUPPORT, what: "The most common problems farmers raised in help requests.", whyHere: "Shows what to fix first in the app or in training." },
   { n: 73, key: 'operations.headline', section: 'operations', label: 'Headline', kind: 'outside-source', fields: [], why: "Nothing on this page is measured yet: the SMS provider's delivery reports are not connected and there is no support tool yet.", what: "One sentence on sign-in SMS delivery and farmer help requests.", whyHere: "Gives in one line whether farmers can sign in and get help." },
 ];
+
+/**
+ * Pilot measurement plan 2026-12-10, Task T1: the pilot-farms box of the Pilot
+ * Overview (built in T9). Not one of the 73 Company MIS items. The server
+ * counts it (pilot cohort) but no page shows it yet, and it shows no count at
+ * all until test, staff and demo accounts are listed (`no_test_accounts_listed`).
+ */
+export const PILOT_FARMS_ITEM: { key: 'pilot.farms'; label: string; why: string; note: MisNote } = {
+  key: 'pilot.farms',
+  label: 'Pilot farms',
+  why: 'The pilot page that shows this count is not built yet, and it shows no count until test, staff and demo accounts are listed.',
+  note: {
+    what: 'Farms whose owner joined with a pilot code.',
+    how: 'Count each farm once. Test, staff and demo accounts are left out.',
+    improve: 'Give out codes to the farmers who agreed to the pilot, and help each one finish joining.',
+  },
+};
 
 /** Parts of approved items that the route still does not serve (shown in words, never drawn). */
 export const MIS_SLOTS: readonly { key: string; parent: string; why: string }[] = [
