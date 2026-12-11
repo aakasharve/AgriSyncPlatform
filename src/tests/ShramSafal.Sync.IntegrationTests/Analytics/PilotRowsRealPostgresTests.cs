@@ -208,7 +208,8 @@ public sealed class PilotRowsRealPostgresTests(Xunit.Abstractions.ITestOutputHel
         var result = await handler.HandleAsync(new GetPilotCohortQuery(Admin, IsPlatformSeat: true));
 
         result.IsSuccess.Should().BeTrue(result.IsSuccess ? string.Empty : result.Error.Description);
-        return result.Value;
+        result.Value.Should().NotBeNull();
+        return result.Value!;
     }
 
     private void Evidence(PilotCohortResult result) =>

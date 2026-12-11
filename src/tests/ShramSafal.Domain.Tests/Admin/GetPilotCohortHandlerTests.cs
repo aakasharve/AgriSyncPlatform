@@ -49,7 +49,8 @@ public sealed class GetPilotCohortHandlerTests
         var result = await handler.HandleAsync(new GetPilotCohortQuery(Admin, IsPlatformSeat: true));
 
         result.IsSuccess.Should().BeTrue();
-        result.Value.NotMeasuredReason.Should().Be(PilotCohort.NoTestAccountsListed);
+        result.Value.Should().NotBeNull();
+        result.Value!.NotMeasuredReason.Should().Be(PilotCohort.NoTestAccountsListed);
         result.Value.NotMeasuredReason.Should().Be("no_test_accounts_listed");
         result.Value.Farms.Should().BeNull();
         result.Value.ExcludedFarms.Should().BeNull();
@@ -68,7 +69,8 @@ public sealed class GetPilotCohortHandlerTests
         result.IsSuccess.Should().BeTrue();
         reader.Calls.Should().Be(1);
         reader.LastActor.Should().Be(Admin, "the cross-farm audit row names the admin");
-        result.Value.NotMeasuredReason.Should().BeNull();
+        result.Value.Should().NotBeNull();
+        result.Value!.NotMeasuredReason.Should().BeNull();
         result.Value.Farms!.Select(f => f.FarmId).Should().Equal(FarmId);
         result.Value.Farms![0].StartDay.Should().Be(new DateOnly(2026, 12, 9));
         result.Value.ExcludedFarms.Should().Be(0);
