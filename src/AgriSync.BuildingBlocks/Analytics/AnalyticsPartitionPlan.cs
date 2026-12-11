@@ -38,15 +38,18 @@ public readonly record struct AnalyticsPartitionSpec(
 /// </para>
 ///
 /// <para>
-/// <see cref="PartitionMaintenanceJob"/> uses this planner to keep partitions
-/// provisioned a fixed horizon ahead. This type holds only the date math so it
+/// <see cref="PartitionMaintenanceJob"/> uses this planner to check that the
+/// partitions exist a fixed horizon ahead. Since 11 Dec 2026 they are MADE by the
+/// owner role through the analytics migration
+/// <c>20261211090000_ProvisionAnalyticsEventPartitions</c> (the app-role job has
+/// no CREATE on schema <c>analytics</c>). This type holds only the date math so it
 /// is trivially unit-testable without a database.
 /// </para>
 ///
-/// Naming and bounds intentionally mirror the migration's DO-block
-/// (<c>to_char(start, '"events_p_"YYYY_MM')</c>, monthly ranges) so the job's
-/// idempotent <c>CREATE TABLE IF NOT EXISTS</c> never collides with the
-/// migration-created partitions.
+/// Naming and bounds intentionally mirror the migrations' DO-blocks
+/// (<c>to_char(start, '"events_p_"YYYY_MM')</c>, monthly ranges written as date
+/// literals) so a partition the job looks for, or makes where it may, is the
+/// same one the migrations make — same name, no gap, no overlap.
 /// </summary>
 public static class AnalyticsPartitionPlan
 {
