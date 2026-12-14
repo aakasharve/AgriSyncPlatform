@@ -41,6 +41,8 @@ import { setRememberDevice, clearRememberDevice } from '../../infrastructure/sto
 // behaviour when the web build is ported.
 import { hasPendingLogout } from '../../infrastructure/storage/PendingLogoutStore';
 import { clearNativeRefreshSession } from '../../infrastructure/storage/RefreshSessionStore';
+// R14 B2 - the new-phone door is a sign-in too: the first farm list after it decides whether he skips the first run.
+import { noteFreshSignIn } from '../../features/onboarding/firstRun/freshSignIn';
 // spec: plr-d10 lane NP-1 (founder D-56) — the one-time "is this your account?" question on a new phone.
 import {
     askDeviceCheck,
@@ -475,6 +477,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // spec: plr-d10 lane NP-1 — होय: the server opened the session; store it like any sign-in.
     const completeDeviceCheck = useCallback((next: AuthSession) => {
         setAuthSession(next);
+        // R14 B2 - only an account the server already had is ever asked this question, so it is always a returning sign-in.
+        noteFreshSignIn();
         clearPendingDeviceCheck();
         setSession(next);
         setAuthError(null);

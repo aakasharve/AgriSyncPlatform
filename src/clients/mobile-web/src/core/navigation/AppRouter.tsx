@@ -13,7 +13,8 @@ import {
 
 import { FirstRecordCard, WelcomeScreen, WelcomeStory, RouteLoader } from './lazyComponents';
 import { toWelcomeRole } from '../../features/onboarding/firstRun/roleWelcome';
-import { FIRST_RECORD_CARD_FALLBACK, FIRST_RECORD_CARD_KEY, mayOfferFirstRecord } from '../../features/onboarding/firstRun/firstRecord';
+import { FIRST_RECORD_CARD_FALLBACK, mayOfferFirstRecord } from '../../features/onboarding/firstRun/firstRecord';
+import { FIRST_RUN_SEEN_KEYS, onFirstRunMarked } from '../../features/onboarding/firstRun/returningUser';
 import { clearFarmJustCreated, peekFarmJustCreated } from '../../features/onboarding/firstRun/justCreated';
 import { startFirstRecord } from './firstRecordStart';
 import { AppRouterContext } from './routeContext';
@@ -101,17 +102,22 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
     // leaves the phone, and the phone asks for each permission when it is first used. The key is neither read nor written here
     // any more: a phone that holds it is unaffected (P11), and the page's own file stays for the day it is wanted again.
     // The welcome written for the role — the LAST first-run step (it was the first, right after login).
+    // R14 B2: the three keys are `FIRST_RUN_SEEN_KEYS`, and each is read again when they are written for a returning person
+    // after his first farm list (`markFirstRunSeen`): a read taken before that write would keep showing the first run.
+    const [welcomeKey, voiceKey, firstRecordCardKey] = FIRST_RUN_SEEN_KEYS;
     const [welcomeSeen, setWelcomeSeen, welcomeLoaded] = useUiPref<boolean>(
-        'shramsafal_welcome_seen',
+        welcomeKey,
         typeof window === 'undefined',
+        { rereadOn: onFirstRunMarked },
     );
     // The founder's welcome voice note, between the permissions and the role welcome. Founder decision
     // 2026-11-26: compulsory for EACH user, the gentle skip kept — so it has its own once-only key, and an
     // installed user who passed both steps above long ago hears it once (the one deliberate exception to
     // "sees neither again", P11; it adds a screen, it changes nothing he already has).
     const [voiceSeen, setVoiceSeen, voiceLoaded] = useUiPref<boolean>(
-        'shramsafal_welcome_voice_v1_seen',
+        voiceKey,
         typeof window === 'undefined',
+        { rereadOn: onFirstRunMarked },
     );
     // ONE "finished" callback for the voice note's whole life (R1 04-A): the background sync redraws
     // this router every 15 s, and a new callback on each redraw used to restart the note's player.
@@ -124,8 +130,9 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
     // gets the role welcome, lane S2) it is due while the welcome is not marked seen. No row reads "seen", so an installed phone
     // that passed the first run long ago never sees it (P11).
     const [firstRecordCardSeen, setFirstRecordCardSeen, firstRecordCardLoaded] = useUiPref<boolean>(
-        FIRST_RECORD_CARD_KEY,
+        firstRecordCardKey,
         FIRST_RECORD_CARD_FALLBACK,
+        { rereadOn: onFirstRunMarked },
     );
     // 10 Dec (pilot lane B1): true once a first-run step was PASSED in this visit. The welcome story is offered on a LATER
     // visit - never in the same visit as the farm-ready screen, which is where the first record is asked for.

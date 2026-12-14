@@ -27,6 +27,9 @@ import {
 import { takeJoinAfterSignIn } from '../../features/onboarding/qr/farmCodeEntry';
 import { takeHeldJoin, takeOwnFarmStart, type HeldJoin } from '../../features/onboarding/joinStart/heldJoin';
 import { readCachedFarmContext } from '../../infrastructure/storage/FarmContextCache';
+import { takeFreshSignIn } from '../../features/onboarding/firstRun/freshSignIn';
+import { peekFarmJustCreated } from '../../features/onboarding/firstRun/justCreated';
+import { isReturningPerson, markFirstRunSeen } from '../../features/onboarding/firstRun/returningUser';
 
 export interface FarmContextState {
     /**
@@ -236,6 +239,14 @@ export function useFarmContextState(): FarmContextState {
                 // person is in: the server sends it no data and refuses its writes. So it is never
                 // listed, opened or picked as the current farm; it waits in `pendingFarms`.
                 const farms = listed.filter(isActiveSeat);
+                // R14 B2 - the first list the server answers after a fresh sign-in: someone who already holds an Active seat that
+                // was not made in this sign-in has been here before, so the first-run marks are written for him BEFORE the list is
+                // shown (else the farm-ready card or the role welcome would be drawn first). A waiting or paused seat is not
+                // counted (only `farms`), and a farm made in this sign-in keeps its first run.
+                if (isReturningPerson({ freshSignIn: takeFreshSignIn(), activeSeats: farms.length, justCreatedFarmId: peekFarmJustCreated() })) {
+                    await markFirstRunSeen();
+                    if (cancelled) return;
+                }
                 setMyFarms(farms);
                 setPendingFarms(listed.filter(f => !isActiveSeat(f)));
 
