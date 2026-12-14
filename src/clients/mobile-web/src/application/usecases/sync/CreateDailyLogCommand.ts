@@ -214,6 +214,10 @@ export interface CreateDailyLogPayload {
      // task work (`features/plannedWork/doneFlow/taskRecord.ts`). Same RELEASE GATE as
      // autoSavedFromVoice (server first).
      completesPlannedTaskId?: string;
+     // Control-room pilot T5 — `true` when the record was spoken or typed on a phone-only sample plot (the phone moved it to the
+     // whole farm): the server keeps it as practice for the pilot counts. Omitted for every other record. Same RELEASE GATE as
+     // autoSavedFromVoice (server first).
+     fromSamplePlot?: boolean;
 }
 
 export class CreateDailyLogCommand {

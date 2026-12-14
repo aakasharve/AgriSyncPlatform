@@ -150,3 +150,35 @@ describe('C5 - speech on a sample plot reaches /sync/push as the whole farm', ()
         expect((create[0].payload as { farmId: string }).farmId).toBe(FARM_ID);
     });
 });
+
+describe('Sample_record_sends_flag - control-room pilot T5 (trusted-control-room-2026-11-20)', () => {
+    async function speakOn(scope: LogScope) {
+        const service = new LogCommandServiceImpl(DexieLogsRepository.getInstance());
+        const logs = await service.createFromVoice(said(), scope, crops, profile);
+        await service.confirmAndSave(logs);
+        await enqueueLogsForSync(logs);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const create = (await getDatabase().mutationQueue.toArray()).filter(r => r.mutationType === SyncMutationName.CreateDailyLog);
+        return { logs, create };
+    }
+
+    it('a record spoken on a sample plot is queued with fromSamplePlot: true, and the contract accepts it', async () => {
+        const [sample] = await ensureSamplePlots(FARM_ID);
+        const { logs, create } = await speakOn(sampleScope(sample.id));
+
+        expect(logs[0].fromSamplePlot).toBe(true);
+        expect((await getDatabase().logs.get(logs[0].id))?.log.fromSamplePlot).toBe(true); // saved on the phone too, so a re-send keeps it
+        expect(create).toHaveLength(1);
+        expect((create[0].payload as { fromSamplePlot?: unknown }).fromSamplePlot).toBe(true);
+        expect(validatePayload(SyncMutationName.CreateDailyLog, create[0].payload).ok).toBe(true);
+    });
+
+    it('the same words said on the whole farm send NO fromSamplePlot key at all (never false, never null)', async () => {
+        const farmScope = anchorSampleScope(sampleScope('sample-plot-grape')).scope; // the whole-farm scope, chosen directly
+        const { logs, create } = await speakOn(farmScope);
+
+        expect(logs[0].fromSamplePlot).toBeUndefined();
+        expect(create).toHaveLength(1);
+        expect(Object.prototype.hasOwnProperty.call(create[0].payload, 'fromSamplePlot')).toBe(false);
+    });
+});

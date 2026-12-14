@@ -658,6 +658,12 @@ export interface DailyLog extends DailyLogServerState {
     voiceClipId?: string;
     /** register S9 / G65 — the planned task this record was saved as the done-record of. Written by the one save, rides the create beside its content. A pointer, never permission. */
     completesPlannedTaskId?: string;
+    /**
+     * control-room pilot T5 (trusted-control-room-2026-11-20) — spoken or typed on a phone-only SAMPLE plot and moved to the whole farm
+     * (`features/plots/samplePlots.ts`): the pilot counts it as practice, never as real work. Set only where `anchorSampleScope`
+     * anchors; rides the create as `fromSamplePlot: true`. Absent = not said (every other record sends no key).
+     */
+    fromSamplePlot?: boolean;
     /** PLR-D10 L6b — he TYPED it to Sathi: no recording behind it ("लिहिलेलं"). Phone-only, never on the wire; a pull keeps it. */
     typedEntry?: boolean;
     /**
