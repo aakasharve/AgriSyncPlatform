@@ -164,10 +164,11 @@ public abstract class AdminCountingRealPostgresHarness(Xunit.Abstractions.ITestO
     /// point it at a database that does not exist).
     /// <paramref name="nonPilotBatchLabels"/> goes into <c>Pilot:NonPilotBatchLabels</c>
     /// (pilot measurement plan 2026-12-10, T1/T2), read once at registration too.
+    /// <paramref name="configure"/> runs last, before the provider is built (pilot plan v2 T12: a witness on the scoped context).
     /// </summary>
     protected ServiceProvider BuildProvider(
         IReadOnlyList<Guid>? excludedUserIds = null, string? analyticsConn = null, string? migrationConn = null,
-        IReadOnlyList<string>? nonPilotBatchLabels = null)
+        IReadOnlyList<string>? nonPilotBatchLabels = null, Action<IServiceCollection>? configure = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -197,6 +198,7 @@ public abstract class AdminCountingRealPostgresHarness(Xunit.Abstractions.ITestO
         services.AddSingleton<IConfiguration>(config);
         services.AddShramSafalInfrastructure(config);
         services.AddDbContext<AnalyticsDbContext>(o => o.UseNpgsql(analyticsConn ?? AppConn));
+        configure?.Invoke(services);
 
         var provider = services.BuildServiceProvider();
         _providers.Add(provider);

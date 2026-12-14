@@ -74,6 +74,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
     private const string FounderTen = "9000000502";
     private const string FpoTen = "9000000503";
     private const string OwnerTen = "9000000504";
+    private const string NoNumbersTen = "9000000505";
     private const string DoorPath = "/__test/door";
 
     private static readonly Guid PlatformOrg = Guid.Parse("a0000000-0000-0000-0000-00000c3a6e00");
@@ -85,6 +86,10 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
     private static readonly Guid OwnersFarm = Guid.Parse("f0000000-0000-0000-0000-00000c3a6e06");
     private static readonly Guid AnyId = Guid.Parse("c3a6e000-0000-0000-0000-000000000007");
     private static readonly Guid TeamPerson = Guid.Parse("c3a6e000-0000-0000-0000-000000000008");
+
+    /// <summary>Pilot plan v2 T12: a listed team person with every tick but company numbers (metrics.nsm).</summary>
+    private static readonly Guid NoNumbersUser = Guid.Parse("00000000-0000-0000-0000-00000c3a6e09");
+    private static readonly Guid NoNumbersPerson = Guid.Parse("c3a6e000-0000-0000-0000-00000000000a");
 
     /// <summary>
     /// K19: routes under the two company prefixes that the door rule does not cover, each with its reason.
@@ -156,6 +161,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         _accounts.Add(DomainUser.Register(new UserId(FounderUser), DomainPhone.Create(FounderTen), "Example: Founder", "x", past));
         _accounts.Add(DomainUser.Register(new UserId(FpoUser), DomainPhone.Create(FpoTen), "Example: FPO", "x", past));
         _accounts.Add(DomainUser.Register(new UserId(FarmOwner), DomainPhone.Create(OwnerTen), "Example: Farmer", "x", past));
+        _accounts.Add(DomainUser.Register(new UserId(NoNumbersUser), DomainPhone.Create(NoNumbersTen), "Example: No Numbers", "x", past));
 
         _app = await BuildHostAsync();
         _client = _app.GetTestClient();
@@ -175,6 +181,14 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
             ControlRoomTicks.All.Select(t => t.Key), FounderUser, now);
         person.BindTo(TeamUser, teamSeat.Id, now);
         db.ControlRoomPeople.Add(person);
+
+        // Pilot plan v2 T12: a second listed person, every tick but company numbers, bound to a team seat of their own.
+        var noNumbersSeat = OrganizationMembership.Create(Guid.NewGuid(), PlatformOrg, new UserId(NoNumbersUser), OrganizationRole.Employee, new UserId(FounderUser), now);
+        db.OrganizationMemberships.Add(noNumbersSeat);
+        var noNumbers = ControlRoomPerson.Add(NoNumbersPerson, "+91" + NoNumbersTen, "Example: No Numbers", ControlRoomRole.Admin,
+            ControlRoomTicks.All.Select(t => t.Key).Where(k => k != ControlRoomTicks.CompanyNumbers), FounderUser, now);
+        noNumbers.BindTo(NoNumbersUser, noNumbersSeat.Id, now);
+        db.ControlRoomPeople.Add(noNumbers);
 
         db.Farms.Add(Farm.Create(new FarmId(OwnersFarm), "Example: Farm", new UserId(FarmOwner), now));
         await db.SaveChangesAsync();
@@ -332,6 +346,32 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
             refused.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{method} {path}");
             var passed = await SendAsync(new Route(method, path, json), doorBorn);
             passed.StatusCode.Should().NotBe(HttpStatusCode.Forbidden, $"{method} {path}: {await passed.Content.ReadAsStringAsync()}");
+        }
+    }
+
+    /// <summary>
+    /// Pilot plan v2 T12: a team seat without the company numbers tick (metrics.nsm), through the real door, token and resolver, is
+    /// refused on both pilot pages with 403 and nothing is read (no repository, so no cross-farm open and no audit row). The same
+    /// two pages answer a seat that has the tick (the sweep above).
+    /// </summary>
+    [Fact]
+    public async Task Without_company_numbers_both_pilot_pages_403_and_nothing_is_read()
+    {
+        var token = (await DoorSignInAsync(NoNumbersTen)).AccessToken;
+        var scope = await ScopeAsync(token);
+        scope.GetProperty("controlRoom").GetProperty("ticks").EnumerateArray().Select(t => t.GetString())
+            .Should().NotContain(ControlRoomTicks.CompanyNumbers).And.HaveCount(ControlRoomTicks.All.Count - 1);
+
+        var routes = CompanyRoutes().Where(r => PilotPages.Contains(r.Key)).ToList();
+        routes.Select(r => r.Key).Should().BeEquivalentTo(PilotPages);
+        foreach (var route in routes)
+        {
+            _recorder.Clear();
+            var answer = await SendAsync(route, token);
+            var body = await answer.Content.ReadAsStringAsync();
+            answer.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{route.Key}: {body}");
+            (await CodeOf(answer)).Should().Be("admin_module_forbidden", route.Key);
+            _recorder.Calls.Should().BeEmpty($"{route.Key}: nothing is read without the company numbers tick");
         }
     }
 
