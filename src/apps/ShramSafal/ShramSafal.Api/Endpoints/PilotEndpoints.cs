@@ -52,6 +52,18 @@ public sealed record AddPilotActionRequest(
     string? Resolution);
 
 /// <summary>
+/// What a team member sends for one monthly pilot cost (plan v2 T13): the month (any day of it), the kind (<c>technology</c>,
+/// <c>team_time</c>, <c>visits_and_travel</c>), whole rupees, whether it is a one-off research cost, a note, and the row it corrects.
+/// </summary>
+public sealed record AddPilotMonthlyCostRequest(
+    DateOnly? Month,
+    string? Kind,
+    long? Rupees,
+    bool OneOffResearch,
+    string? Note,
+    Guid? ReplacesCostId);
+
+/// <summary>
 /// The pilot's team routes. <c>POST /admin/pilot/research-events</c> adds one research event (append-only; a correction is a
 /// new row). Gates, in order: an admin seat (<see cref="AdminScopeHelper.ResolveOrDenyAsync"/>), write on tick
 /// <c>visits.mine</c> (the founder holds it; a team member only once the founder ticks "my visits" for them), and a
@@ -61,11 +73,14 @@ public sealed record AddPilotActionRequest(
 /// for the picture approval (plan v2 T10, T11, T14).
 /// <c>POST /admin/pilot/actions</c> (T15) takes, closes or drops one Today item: each call adds one row to the item's history,
 /// nothing is updated or deleted. Same gates as the research events.
+/// <c>POST /admin/pilot/costs</c> (T13) adds one monthly pilot cost: each call adds one row (a correction names the row it
+/// replaces, which stays), nothing is updated or deleted. Same gates as the research events. No form yet (T14).
 /// </summary>
 public static class PilotEndpoints
 {
     public const string ResearchEventsRoute = "/admin/pilot/research-events";
     public const string ActionsRoute = "/admin/pilot/actions";
+    public const string CostsRoute = "/admin/pilot/costs";
     public const string OverviewRoute = "/admin/pilot/overview";
     public const string FarmRoute = "/admin/pilot/farms/{farmId:guid}";
 
@@ -145,6 +160,29 @@ public static class PilotEndpoints
                 : ToErrorResult(r.Error);
         })
         .WithName("AddPilotAction");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T13) - one monthly pilot cost; the T15 gates, in the same order.
+        group.MapPost(CostsRoute, async (
+            HttpContext http,
+            IEntitlementResolver resolver,
+            AddPilotMonthlyCostHandler handler,
+            AddPilotMonthlyCostRequest request,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireWriteAsync(http, scope, ModuleKey.VisitsMine)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await handler.HandleAsync(new AddPilotMonthlyCostCommand(
+                actor, request.Month, request.Kind, request.Rupees, request.OneOffResearch, request.Note, request.ReplacesCostId), ct);
+
+            return r.IsSuccess
+                ? Results.Json(r.Value, statusCode: StatusCodes.Status201Created)
+                : ToErrorResult(r.Error);
+        })
+        .WithName("AddPilotMonthlyCost");
 
         // spec: trusted-control-room-2026-11-20 (pilot plan v2 T10) - the Pilot Overview, counted live on each load. The Company
         // MIS read gates: read on tick metrics.nsm (also held by FPO owners), then a Platform seat; the handler re-checks before

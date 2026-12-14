@@ -106,7 +106,9 @@ public sealed record PilotOverviewInputs(
     PilotRefusedRows Refused,
     IReadOnlyList<PilotResearchEvent>? Events,
     IReadOnlyList<PilotAction>? Actions,
-    IReadOnlyList<ControlRoomPerson>? People);
+    IReadOnlyList<ControlRoomPerson>? People,
+    IReadOnlyList<PilotMonthlyCost>? Costs,
+    PilotPlotRows? Plots);
 
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (pilot plan v2 §3, §4, §5; Task T10). The Pilot Overview, pure: it composes T1 (pilot
@@ -142,6 +144,11 @@ public static class PilotOverview
     public const string VoiceChecksNotEntered = "voice_checks_not_entered";
     public const string NoPaymentsInPilot = "no_payments_in_pilot";
     public const string CostsNotEntered = "costs_not_entered";
+    public const string CostsNotReadable = "costs_not_readable";
+    public const string PlotsNotReadable = "plots_not_readable";
+    public const string NoActiveFarmThisMonth = "no_active_farm_this_month";
+    public const string NoPlotArea = "no_plot_area";
+    public const string NoResearchCostThisMonth = "no_research_cost_this_month";
 
     /// <summary>Tiles 6 and 7 look back this many India days, today included.</summary>
     public const int RecentDays = 14;
@@ -202,7 +209,7 @@ public static class PilotOverview
             [
                 Tile1(c), Tile2(c), Tile3(c), Tile4(c), Tile5(c), Tile6(c), Tile7(c),
                 OwnReason(8, TileKeys[7])!, Tile9(c), Tile10(c, allAlerts),
-                OwnReason(11, TileKeys[10])!, OwnReason(12, TileKeys[11])!,
+                OwnReason(11, TileKeys[10])!, Tile12(c),
             ],
             AlertRowsOf(allAlerts),
             now,
@@ -312,14 +319,19 @@ public static class PilotOverview
     private static PilotTileDto TileNotMeasured(int number, string key, string reason) =>
         new(number, key, null, null, null, reason, []);
 
-    /// <summary>The tiles whose reason is their own, whatever the rows say (8 until voice checks are entered, 11, 12 until costs are).</summary>
+    /// <summary>The tiles whose reason is their own, whatever the rows say (8 until voice checks are entered, 11).</summary>
     private static PilotTileDto? OwnReason(int number, string key) => number switch
     {
         8 => TileNotMeasured(number, key, VoiceChecksNotEntered),
         11 => TileNotMeasured(number, key, NoPaymentsInPilot),
-        12 => TileNotMeasured(number, key, CostsNotEntered),
         _ => null,
     };
+
+    /// <summary>Tile 12: cost per pilot farm this month, with per active farm and per active acre beside it (<see cref="PilotCosts"/>).</summary>
+    private static PilotTileDto Tile12(Context c) => PilotCosts.Tile(
+        12,
+        TileKeys[11],
+        new PilotCostInputs(c.Farms, c.RecordsNoEvents, c.WorkReason, c.Input.Costs, c.Input.Plots, c.Now));
 
     /// <summary>Tile 1: pilot farms; a cohort with no farm is a real 0.</summary>
     private static PilotTileDto Tile1(Context c) => new(

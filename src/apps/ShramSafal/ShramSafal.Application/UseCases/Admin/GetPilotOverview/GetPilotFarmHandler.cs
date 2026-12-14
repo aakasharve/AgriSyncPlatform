@@ -117,7 +117,9 @@ public sealed class GetPilotFarmHandler(
             refused,
             overviewEvents,
             actionRows,
-            team));
+            team,
+            Costs: null, // tile 12 is not on the farm page: no cost and no plot is read here
+            Plots: null));
 
         return Result.Success(PilotFarmPage.Compose(new PilotFarmPageInputs(
             new PilotCollaborationInputs(farm, seats, invited, work, events, exclusions.UserIds, now),

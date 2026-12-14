@@ -135,6 +135,9 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         // action store's.
         ["POST /shramsafal/admin/pilot/actions"] =
             $$"""{"itemKey":"alert.eventsNotRecorded/all","ownerPersonId":"{{TeamPerson}}","dueDate":"2026-12-14","status":"open"}""",
+        // Pilot plan v2 T13: one month's technology cost (no correction), so the first repository call is the cost store's.
+        ["POST /shramsafal/admin/pilot/costs"] =
+            """{"month":"2026-12-01","kind":"technology","rupees":4200,"oneOffResearch":false,"note":"Example: made-up cost."}""",
     };
 
     /// <summary>
@@ -565,12 +568,15 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IConfirmedFarmDaysReader>(builder.Services);
         Replace<IPilotResearchEventStore>(builder.Services);
         Replace<IPilotActionStore>(builder.Services);
+        Replace<IPilotMonthlyCostStore>(builder.Services);
         // Pilot plan v2 T10: the Pilot Overview's readers (the event store is read even before the pilot farms are listed).
         Replace<IPilotRowsReader>(builder.Services);
         Replace<IPilotEventStoreReader>(builder.Services);
         Replace<IPilotWorkRowsReader>(builder.Services);
         Replace<IPilotAlertRowsReader>(builder.Services);
         Replace<IPilotRefusedUploadsReader>(builder.Services);
+        // Pilot plan v2 T13: tile 12's plots.
+        Replace<IPilotPlotsReader>(builder.Services);
         // Pilot plan v2 T16 decision of 14 Dec: the farm page's personal-invitations read.
         Replace<IPilotInvitationsReader>(builder.Services);
         builder.Services.RemoveAll<ISubscriptionReader>();

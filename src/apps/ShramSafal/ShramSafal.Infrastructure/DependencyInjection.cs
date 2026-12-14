@@ -642,6 +642,12 @@ public static class DependencyInjection
         // personal invitations (counts only: id, status, made, ends, claimed) under its own row-level security on the scoped
         // context, one farm per transaction.
         services.AddScoped<IPilotInvitationsReader, PilotInvitationsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T13) - the team's monthly pilot costs, ssf.pilot_monthly_costs:
+        // the app role adds and reads (append-only by GRANT); no farm in it, so no farm scope and no cross-farm read.
+        services.AddScoped<IPilotMonthlyCostStore, PilotMonthlyCostStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T13) - tile 12's acres: each pilot farm's plots (id and area
+        // only) under its own row-level security on the scoped context, one farm per transaction.
+        services.AddScoped<IPilotPlotsReader, PilotPlotsReader>();
         // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T8, D-154) - refused uploads per farm:
         // the items the server refused (props.rejectedItems of its sync.mutation_rejected rows) on the analytics connection,
         // and which of their client request ids ssf.sync_mutations accepted later, on the scoped context.

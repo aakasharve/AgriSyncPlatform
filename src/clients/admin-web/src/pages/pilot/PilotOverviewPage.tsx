@@ -20,7 +20,7 @@ import {
   LineReasons, NoteOpener, Pill, Reason, itemOf, lineOf, lineText, todayActionText,
 } from '@/features/pilot/PilotUi';
 import {
-  ALERT_ROW_TITLES, MAIN_LINE_LABELS, TODAY_COUNT_LABELS, perFarm, pilotReason, pilotReasonPrefix, share, usePilotOverview,
+  ALERT_ROW_TITLES, MAIN_LINE_LABELS, TODAY_COUNT_LABELS, acres, perFarm, pilotReason, pilotReasonPrefix, rupees, share, usePilotOverview,
   type PilotAlertBox, type PilotMain, type PilotOverview, type PilotTile, type PilotToday,
 } from '@/features/pilot/pilotOverview';
 
@@ -230,12 +230,27 @@ function Figure({ tile, unit }: { tile: PilotTile; unit: string }) {
 function TileBody({ tile }: { tile: PilotTile }) {
   const l = (key: string, perFarmValue = false) => lineText(lineOf(tile.lines, key), perFarmValue);
   if (tile.number === 12) {
-    // The picture's cost box: the rupee lines stay on screen as dashes, with the reason beside them, until costs are entered (T13).
+    // The picture's cost box (T13): the team's own cost on the staff console, never a price. Whole rupees with Indian digit grouping;
+    // a part that cannot be counted stays a dash and says why under the box, never 0.
+    const money = (key: string) => {
+      const v = lineOf(tile.lines, key)?.value;
+      return v === null || v === undefined ? '—' : rupees(v);
+    };
+    const area = lineOf(tile.lines, 'activeAcres')?.value;
+    const noArea = lineOf(tile.lines, 'plotsWithoutArea')?.value;
     return (<>
-      <div className="text-h2 font-bold text-text-1">₹{tile.count ?? '—'} <i className="text-caption font-semibold not-italic text-text-2">per farm this month</i></div>
-      <p className="text-caption text-text-2">₹— per active farm · ₹— per active acre · ₹— one-off pilot research, kept apart</p>
+      <div className="text-h2 font-bold text-text-1" {...(tile.count === null ? {} : { 'data-figure': tile.key })}>
+        ₹{tile.count === null ? '—' : rupees(tile.count)} <i className="text-caption font-semibold not-italic text-text-2">per farm this month</i>
+      </div>
+      <p className="text-caption text-text-2">
+        ₹{money('perActiveFarm')} per active farm · ₹{money('perActiveAcre')} per active acre · ₹{money('researchCosts')} one-off pilot research, kept apart
+      </p>
+      <p className="text-caption text-text-2" data-cost-base>
+        Farms active this month: {l('activeFarms')} · their plots: {area === null || area === undefined ? '—' : acres(area)} acres · {noArea === null || noArea === undefined ? '—' : noArea} {noArea === 1 ? 'plot' : 'plots'} with no area, left out of the acres
+      </p>
       {tile.notMeasuredReason !== null && <Reason code={tile.notMeasuredReason} />}
-      <div className="mt-2 flex gap-1.5"><Pill kind="team">From team records</Pill></div>
+      <LineReasons lines={tile.lines} except={tile.notMeasuredReason} />
+      <div className="mt-2 flex gap-1.5"><Pill kind="team">From team records</Pill><Pill kind="app">Test app</Pill></div>
     </>);
   }
   if (tile.notMeasuredReason !== null && tile.number !== 7) {

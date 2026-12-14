@@ -1638,6 +1638,69 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotMonthlyCost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("month");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<bool>("OneOffResearch")
+                        .HasColumnType("boolean")
+                        .HasColumnName("one_off_research");
+
+                    b.Property<Guid?>("ReplacesCostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_cost_id");
+
+                    b.Property<long>("Rupees")
+                        .HasColumnType("bigint")
+                        .HasColumnName("rupees");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Month")
+                        .HasDatabaseName("ix_pilot_monthly_costs_month");
+
+                    b.HasIndex("ReplacesCostId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_monthly_costs_replaces")
+                        .HasFilter("replaces_cost_id IS NOT NULL");
+
+                    b.ToTable("pilot_monthly_costs", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_monthly_costs_kind", "kind IN ('technology','team_time','visits_and_travel')");
+
+                            t.HasCheckConstraint("ck_pilot_monthly_costs_month", "EXTRACT(DAY FROM month) = 1");
+
+                            t.HasCheckConstraint("ck_pilot_monthly_costs_not_self", "replaces_cost_id IS NULL OR replaces_cost_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_monthly_costs_rupees", "rupees >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotResearchEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10189,6 +10252,15 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ReplacesActionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_pilot_actions_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotMonthlyCost", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotMonthlyCost", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesCostId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_monthly_costs_replaces");
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotResearchEvent", b =>

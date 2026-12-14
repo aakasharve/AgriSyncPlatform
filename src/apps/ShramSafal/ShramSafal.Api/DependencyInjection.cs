@@ -989,6 +989,8 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.RedactPilotResearchEventHandler>();
         // spec: trusted-control-room-2026-11-20 (pilot plan v2, T15) - take, close or drop a Today item (append-only).
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotActionHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T13) - one monthly pilot cost (append-only; a correction is a new row).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotMonthlyCostHandler>();
         services.AddScoped<ShramSafal.Application.Ports.IAdminMisRepository,
             ShramSafal.Infrastructure.Persistence.Repositories.AdminMisRepository>();
 

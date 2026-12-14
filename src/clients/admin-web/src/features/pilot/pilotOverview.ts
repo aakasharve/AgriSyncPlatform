@@ -160,6 +160,11 @@ export const PILOT_REASONS: Readonly<Record<string, string>> = {
   refused_uploads_not_readable: 'the refused uploads could not be read just now. This is not a zero.',
   alerts_not_measured: 'some alerts in the first two rows are not measured, so no farm can be called fine.',
   not_counted_yet: 'not counted yet.',
+  costs_not_readable: "the team's monthly costs could not be read just now. This is not a zero.",
+  plots_not_readable: "the farms' plots could not be read just now. This is not a zero.",
+  no_active_farm_this_month: 'no pilot farm has used the app on any day this month yet.',
+  no_plot_area: 'no plot of the farms active this month has an area yet, so there is nothing to share the cost over.',
+  no_research_cost_this_month: 'no one-off research cost is entered for this month.',
 };
 
 /** The words after the prefix for any reason code; an unknown code says so (fails closed, never a zero). */
@@ -207,6 +212,16 @@ export const ALERT_ROW_TITLES: Readonly<Record<PilotAlertRow['row'], { title: st
 export function share(count: number, of: number): string {
   const pct = of === 0 ? null : Math.round((count / of) * 100);
   return pct === null ? `${count} of ${of}` : `${count} of ${of} (${pct}%)`;
+}
+
+/** Whole rupees with Indian digit grouping (1,23,456): the team's own cost on tile 12, never a price. */
+export function rupees(value: number): string {
+  return Math.round(value).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
+
+/** Acres as the plots store them: at most two decimals, Indian digit grouping. */
+export function acres(value: number): string {
+  return value.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
 /** A per-farm figure: one decimal, no trailing ".0" noise kept (2.0 is "2.0" so the reader sees it is an average). */

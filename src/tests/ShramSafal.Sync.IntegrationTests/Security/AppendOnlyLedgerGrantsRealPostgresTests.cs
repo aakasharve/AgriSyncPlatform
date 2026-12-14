@@ -105,6 +105,9 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         // spec trusted-control-room-2026-11-20 (pilot plan v2 T15) - 20261214091913_AddPilotActions: who took, closed or dropped each Today item; each is a new
         // row following the item's newest row, every row stays.
         "ssf.pilot_actions",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T13) - 20261214184901_AddPilotMonthlyCosts: the team's monthly pilot costs; a correction is a new row naming
+        // the one it replaces, both stay.
+        "ssf.pilot_monthly_costs",
     ];
 
     private static readonly string[] ForbiddenPrivileges = ["UPDATE", "DELETE", "TRUNCATE"];
@@ -451,6 +454,12 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    above): REVOKE ALL, then SELECT, INSERT for the app role; the guard raises on any other privilege. It touches no other ledger's grants.
         //    Down() refuses while any action row exists (this proof makes none) and otherwise drops the table. Safe to revert and re-apply.
         "20261214091913_AddPilotActions",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T13); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_monthly_costs, APPEND-ONLY BY PRIVILEGE with its own effective-privilege guard (it is on
+        //    AppendOnlyLedgers above): REVOKE ALL, then SELECT, INSERT for the app role; the guard raises on any other privilege. It touches no
+        //    other ledger's grants. Down() refuses while any cost row exists (this proof makes none) and otherwise drops the table. Safe to
+        //    revert and re-apply.
+        "20261214184901_AddPilotMonthlyCosts",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

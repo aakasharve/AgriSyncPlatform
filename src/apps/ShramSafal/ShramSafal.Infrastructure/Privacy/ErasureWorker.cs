@@ -480,6 +480,20 @@
 //     (P6: anonymise the person, never the work). Idempotent (a second run changes 0 rows).
 //     ANONYMIZE (words only) — see ScrubbedColumnsFor.
 //
+//   - ssf.pilot_monthly_costs (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T13) — KEEP, NO SCRUB.
+//     One row is what serving the pilot cost ShramSafal's team in one month, of one kind: the month, the kind word (technology,
+//     team time, visits and travel), whole rupees, whether it is a one-off research cost, who of our team entered it (an opaque id:
+//     staff, never a farmer) and when, and which row it corrects. It has NO farm column and NO person column: it is the team's own
+//     spending, not data about a farm. One column is free words: `note` (500 characters at most), the team's words about its own
+//     spending. Why no scrub: owner erasure finds the team's words through the farm (pilot_research_events and pilot_actions are
+//     scrubbed for every farm the person owns, by ssf.farms.owner_user_id) or the person; this table names neither, so there is no
+//     row an owner's erasure could find, and the note is about our costs, not about a person. The rule that keeps it so: the
+//     monthly-costs form (T14) must say the note names no farmer, family member, worker or farm, and must not ask for one. If notes
+//     may ever name a farm or a person, the table needs a farm column and a scrub like pilot_actions FIRST (a founder decision, not
+//     built). Append-only by GRANT (SELECT + INSERT). Erasing a staff account is the separate, founder-led step noted at
+//     ssf.control_room_people, not built here.
+//     KEEP - conscious gate-4 disposition. No scrub action, no ScrubbedColumnsFor entry.
+//
 //   - ssf.schedule_subscriptions (plr-d10 lane L8b-1) — KEEP. One row is which library
 //     schedule one plot's crop season follows and its day 0: (farm_id, plot_id,
 //     crop_cycle_id, crop_key, schedule_template_id, version tag, state, dates) — NO user

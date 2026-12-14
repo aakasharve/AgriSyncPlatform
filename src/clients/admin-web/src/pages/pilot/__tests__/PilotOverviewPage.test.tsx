@@ -231,13 +231,67 @@ describe('the Pilot Overview page (plan v2 T10)', () => {
     }
   });
 
+  it('Tile_12_shows_whole_rupees_in_Indian_grouping_with_research_apart', async () => {
+    const a = answer();
+    a.tiles = a.tiles.map((t) => (t.number === 12
+      ? tile(12, 'pilot.costPerFarm', {
+        count: 123457,
+        lines: [
+          counted('monthCosts', 370371), counted('pilotFarms', 3), counted('perActiveFarm', 185186), counted('activeFarms', 2, 3),
+          counted('perActiveAcre', 61729), counted('activeAcres', 6.5), counted('plotsWithoutArea', 1), counted('researchCosts', 250000),
+        ],
+      })
+      : t));
+    const { container } = await shown(a);
+    const box = container.querySelector<HTMLElement>('[data-box="pilot.costPerFarm"]')!;
+    expect(box.querySelector('[data-figure="pilot.costPerFarm"]')!.textContent).toContain('₹1,23,457 per farm this month');
+    expect(box.textContent).toContain('₹1,85,186 per active farm · ₹61,729 per active acre · ₹2,50,000 one-off pilot research, kept apart');
+    expect(box.querySelector('[data-cost-base]')!.textContent)
+      .toBe('Farms active this month: 2 of 3 (67%) · their plots: 6.5 acres · 1 plot with no area, left out of the acres');
+    expect(box.textContent).not.toContain('Not measured');
+  });
+
+  it('Tile_12_says_why_never_zero', async () => {
+    const a = answer();
+    a.tiles = a.tiles.map((t) => (t.number === 12
+      ? tile(12, 'pilot.costPerFarm', {
+        count: 3000,
+        lines: [
+          counted('monthCosts', 9000), counted('pilotFarms', 3), blank('perActiveFarm', 'no_active_farm_this_month'), counted('activeFarms', 0, 3),
+          blank('perActiveAcre', 'no_active_farm_this_month'), counted('activeAcres', 0), counted('plotsWithoutArea', 0),
+          blank('researchCosts', 'no_research_cost_this_month'),
+        ],
+      })
+      : t));
+    const { container } = await shown(a);
+    const box = container.querySelector<HTMLElement>('[data-box="pilot.costPerFarm"]')!;
+    expect(box.textContent).toContain('₹3,000 per farm this month');
+    expect(box.textContent).toContain('₹— per active farm · ₹— per active acre · ₹— one-off pilot research, kept apart');
+    expect(box.textContent).toContain(`Not measured yet: ${PILOT_REASONS.no_active_farm_this_month}`);
+    expect(box.textContent).toContain(`Not measured yet: ${PILOT_REASONS.no_research_cost_this_month}`);
+    expect(box.textContent).not.toMatch(/₹0(?![\d,])/);
+  });
+
+  it('Tile_12_with_nothing_entered_is_a_dash_never_zero', async () => {
+    const { container } = await shown();
+    const box = container.querySelector<HTMLElement>('[data-box="pilot.costPerFarm"]')!;
+    expect(box.querySelector('[data-figure]')).toBeNull();
+    expect(box.textContent).toContain('₹— per farm this month');
+    expect(box.textContent).toContain("Not measured yet: counts once the month's costs are entered.");
+    expect(box.textContent).not.toMatch(/₹0(?![\d,])/);
+  });
+
   it('No_pilot_farm_yet_says_so', async () => {
     const a = answer();
-    a.tiles = a.tiles.map((t) => (t.number === 8 || t.number === 11 || t.number === 12
+    // Tiles 8 and 11 keep their own reasons; tile 12 shares the month's costs over the pilot farms, so it says there are none (T13).
+    a.tiles = a.tiles.map((t) => (t.number === 8 || t.number === 11
       ? t : { ...t, count: null, of: null, assessed: null, notMeasuredReason: 'no_pilot_farm_yet', lines: [] }));
     const { container } = await shown(a);
     expect(container.querySelector<HTMLElement>('[data-box="pilot.farms"]')!.textContent)
       .toContain('Not measured yet: no farmer has joined with a pilot code yet.');
+    const cost = container.querySelector<HTMLElement>('[data-box="pilot.costPerFarm"]')!;
+    expect(cost.textContent).toContain('₹— per farm this month');
+    expect(cost.textContent).toContain('Not measured yet: no farmer has joined with a pilot code yet.');
   });
 
   it('The_Today_list_shows_owner_due_status_and_what_happened', async () => {

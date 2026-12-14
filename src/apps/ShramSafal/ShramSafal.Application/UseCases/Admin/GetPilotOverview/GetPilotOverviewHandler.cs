@@ -21,6 +21,8 @@ public sealed record GetPilotOverviewQuery(Guid ActorId, bool IsPlatformSeat);
 /// the one audited cross-farm open and each farm under its own row-level security. With no test account listed nothing is read.</item>
 /// <item>The event store's parts (T21), the work rows (T4), the alert rows (T9: sign-in codes, users and crash reports on the
 /// analytics connection), the refused uploads (T8), the research events (T3), the Today actions (T15) and the team people.</item>
+/// <item>Tile 12 (T13): the team's monthly costs (<c>ssf.pilot_monthly_costs</c>, a staff record with no farm in it) and the pilot
+/// farms' plots, each farm under its own row-level security.</item>
 /// </list>
 /// <para><b>One failed read never takes the page down and never prints a zero.</b> A read the database refuses (a missing grant on
 /// <c>public.otp_challenges</c>, <c>public.pilot_codes</c> or <c>public.users</c>, a lost connection) leaves that part null, and
@@ -37,6 +39,8 @@ public sealed class GetPilotOverviewHandler(
     IPilotResearchEventStore researchEvents,
     IPilotActionStore actions,
     IControlRoomStore people,
+    IPilotMonthlyCostStore costs,
+    IPilotPlotsReader plots,
     IClock clock,
     ILogger<GetPilotOverviewHandler> logger)
 {
@@ -75,6 +79,8 @@ public sealed class GetPilotOverviewHandler(
         IReadOnlyList<PilotResearchEvent>? events = null;
         IReadOnlyList<PilotAction>? actionRows = null;
         IReadOnlyList<ControlRoomPerson>? team = null;
+        IReadOnlyList<PilotMonthlyCost>? costRows = null;
+        PilotPlotRows? plotRows = null;
         var pilotPeople = new HashSet<Guid>();
 
         if (cohort.Farms is { } farms)
@@ -92,20 +98,23 @@ public sealed class GetPilotOverviewHandler(
                 refused = await TryReadAsync("refused uploads", () => refusedUploads.ReadAsync(sinceUtc, now, ct))
                           ?? refused;
                 events = await TryReadAsync("research events", () => researchEvents.ListForFarmsAsync(pilotIds, fromDay, ct));
+                plotRows = await TryReadAsync("plots", () => plots.ReadAsync(farms, now, ct));
             }
             else
             {
                 work = new PilotWorkRows([], [], [], 0);
                 alerts = new PilotAlertRows([], [], [], [], 0, new HashSet<Guid>());
                 events = [];
+                plotRows = new PilotPlotRows([], new HashSet<Guid>());
             }
 
             actionRows = await TryReadAsync("today actions", () => actions.ListAsync(ct));
             team = await TryReadAsync("team people", () => people.ListActiveAsync(ct));
+            costRows = await TryReadAsync("monthly costs", () => costs.ListAsync(ct));
         }
 
         return Result.Success(PilotOverview.Compose(new PilotOverviewInputs(
-            now, cohort, exclusions.UserIds, pilotPeople, store, work, alerts, refused, events, actionRows, team)));
+            now, cohort, exclusions.UserIds, pilotPeople, store, work, alerts, refused, events, actionRows, team, costRows, plotRows)));
     }
 
     /// <summary>The part, or null when the database refused the read (logged without any row's contents).</summary>

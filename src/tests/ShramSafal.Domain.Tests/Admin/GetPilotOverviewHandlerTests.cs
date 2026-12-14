@@ -283,6 +283,41 @@ public sealed class GetPilotOverviewHandlerTests
     }
 
     [Fact]
+    public async Task Tile_12_counts_the_months_costs_once_entered()
+    {
+        var page = await new World
+        {
+            Costs =
+            [
+                Cost(PilotCostKind.Technology, 3000), Cost(PilotCostKind.TeamTime, 4000), Cost(PilotCostKind.VisitsAndTravel, 1000),
+                Cost(PilotCostKind.TeamTime, 12000, research: true),
+            ],
+            PlotRows = [new PilotPlotRow(A, G("9a01"), 2.5m), new PilotPlotRow(B, G("9b01"), 1.5m)],
+        }.RunAsync();
+
+        var tile = Tile(page, 12);
+        tile.Count.Should().Be(4000, "8,000 rupees over the 2 pilot farms (the test account's farm is left out)");
+        tile.NotMeasuredReason.Should().BeNull();
+        Line(tile, PilotCosts.PerActiveFarm).Value.Should().Be(4000, "A and B both used the app in December");
+        Line(tile, PilotCosts.PerActiveAcre).Value.Should().Be(2000, "8,000 rupees over 4 acres");
+        Line(tile, PilotCosts.ResearchCosts).Value.Should().Be(12000, "kept apart");
+        EveryBoxHasACountOrAReason(page);
+
+        Tile(await new World { CostsFail = true }.RunAsync(), 12).NotMeasuredReason.Should().Be(PilotOverview.CostsNotReadable);
+        var plotsUnread = Tile(await new World { Costs = [Cost(PilotCostKind.Technology, 3000)], PlotsFail = true }.RunAsync(), 12);
+        plotsUnread.Count.Should().Be(1500, "the rest of the tile is still counted");
+        Line(plotsUnread, PilotCosts.PerActiveAcre).NotMeasuredReason.Should().Be(PilotOverview.PlotsNotReadable);
+    }
+
+    private static PilotMonthlyCost Cost(PilotCostKind kind, long rupees, bool research = false) =>
+        PilotMonthlyCost.Record(
+            Guid.NewGuid(),
+            new PilotMonthlyCostDraft(new DateOnly(2026, 12, 1), kind, rupees, research, null),
+            Ist(new DateOnly(2026, 12, 16), 9),
+            Staff,
+            null);
+
+    [Fact]
     public async Task The_page_holds_the_main_number_12_tiles_and_alert_rows_of_5_4_4()
     {
         var page = await new World().RunAsync();
@@ -399,6 +434,12 @@ public sealed class GetPilotOverviewHandlerTests
         public bool NoneListed { get; init; }
         public bool NoResearch { get; init; }
         public int PilotRowsReads { get; private set; }
+        public bool CostsFail { get; init; }
+        public bool PlotsFail { get; init; }
+        public IReadOnlyList<PilotMonthlyCost> Costs { get; init; } = [];
+        public IReadOnlyList<PilotPlotRow> PlotRows { get; init; } = [];
+
+        private PilotPlotRows Plots() => new(PlotRows, new HashSet<Guid>());
 
         public GetPilotOverviewHandler Handler() => new(
             new Fake<PilotRows>(this, () => PilotRowsFail, Rows, () => PilotRowsReads++),
@@ -411,6 +452,8 @@ public sealed class GetPilotOverviewHandlerTests
             new Events(this),
             new Actions(this),
             new People(),
+            new CostStore(this),
+            new Fake<PilotPlotRows>(this, () => PlotsFail, Plots),
             new Clock(),
             NullLogger<GetPilotOverviewHandler>.Instance);
 
@@ -494,7 +537,7 @@ public sealed class GetPilotOverviewHandlerTests
     private sealed class FakeDbException(string message) : DbException(message);
 
     private sealed class Fake<T>(World world, Func<bool> fails, Func<T> rows, Action? onRead = null) :
-        IPilotRowsReader, IPilotEventStoreReader, IPilotWorkRowsReader, IPilotAlertRowsReader, IPilotRefusedUploadsReader
+        IPilotRowsReader, IPilotEventStoreReader, IPilotWorkRowsReader, IPilotAlertRowsReader, IPilotRefusedUploadsReader, IPilotPlotsReader
     {
         public Exception? Throws { get; init; }
 
@@ -518,6 +561,9 @@ public sealed class GetPilotOverviewHandlerTests
             Read<PilotAlertRows>();
 
         public Task<PilotRefusedRows> ReadAsync(DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct = default) => Read<PilotRefusedRows>();
+
+        Task<PilotPlotRows> IPilotPlotsReader.ReadAsync(IReadOnlyList<PilotFarm> farms, DateTime countedAtUtc, CancellationToken ct) =>
+            Read<PilotPlotRows>();
     }
 
     private sealed class Events(World world) : IPilotResearchEventStore
@@ -557,6 +603,16 @@ public sealed class GetPilotOverviewHandlerTests
         public void AddSeat(ShramSafal.Domain.Organizations.OrganizationMembership seat) => throw new NotSupportedException();
         public void Record(ControlRoomHistoryEntry entry) => throw new NotSupportedException();
         public Task SaveChangesAsync(CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class CostStore(World world) : IPilotMonthlyCostStore
+    {
+        public Task<IReadOnlyList<PilotMonthlyCost>> ListAsync(CancellationToken ct) =>
+            world.CostsFail ? throw new FakeDbException("Example: connection lost.") : Task.FromResult(world.Costs);
+
+        public Task<PilotMonthlyCost?> FindAsync(Guid costId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> IsReplacedAsync(Guid costId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> TryAddAsync(PilotMonthlyCost cost, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class Clock : IClock

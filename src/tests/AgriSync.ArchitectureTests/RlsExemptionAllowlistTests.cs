@@ -334,6 +334,14 @@ public sealed class RlsExemptionAllowlistTests
         // item is a new row), with the effective-privilege guard in migration AddPilotActions. Owner erasure scrubs its free words on the migration role.
         "pilot_actions",
 
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T13) - what serving the pilot cost
+        // ShramSafal's team each month (technology, team time, visits and travel; one-off research flagged apart). It has NO farm column at
+        // all: the team's own spending, not any farm's data, so there is no farm to scope it to. Written only by POST /admin/pilot/costs
+        // (write on tick visits.mine AND a Platform seat, both answered in the route before the handler runs) and read only by the pilot
+        // page behind the Platform seat. The app role gets SELECT and INSERT only (append-only: a correction is a new row), with the
+        // effective-privilege guard in migration AddPilotMonthlyCosts.
+        "pilot_monthly_costs",
+
         // The idempotency store: keyed on (device id, client request id); written and read by the sync layer inside the
         // caller's request. No farm dimension.
         "sync_mutations",
