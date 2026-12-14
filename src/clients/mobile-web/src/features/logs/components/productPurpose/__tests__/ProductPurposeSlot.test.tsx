@@ -36,6 +36,8 @@ vi.mock('../../../../../infrastructure/voice/StreamingPcmRecorder', () => ({
         static isSupported() { return h.micThere; }
         start = h.micStart;
         stop = h.micStop;
+        // R14 B1: the first frame of sound has come (the no-sound case: ProductPurposeSlot.micStart.r14.test.tsx).
+        waitForFirstFrame = async () => true;
     },
 }));
 vi.mock('../../../services/dfesAnswerSignal', () => ({ notifyDfesAnswered: h.notify, subscribeDfesAnswered: () => () => undefined }));

@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), apiFetch: vi.fn() }));
 vi.mock('../../../../infrastructure/voice/StreamingPcmRecorder', () => ({
-    StreamingPcmRecorder: class { static isSupported() { return true; } start = h.start; stop = h.stop; },
+    // R14 B1: the first frame of sound has come (the no-sound case runs on the real recorder in StreamingPcmRecorder.r14.test.ts).
+    StreamingPcmRecorder: class { static isSupported() { return true; } start = h.start; stop = h.stop; waitForFirstFrame = async () => true; },
 }));
 vi.mock('../../../../infrastructure/api/apiFetch', () => ({ apiFetch: h.apiFetch }));
 
