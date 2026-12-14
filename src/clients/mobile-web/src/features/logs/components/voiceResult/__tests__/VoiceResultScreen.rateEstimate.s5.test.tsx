@@ -8,7 +8,7 @@ import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 
 const { scroll, ring } = vi.hoisted(() => ({ scroll: vi.fn(), ring: { settle: null as null | (() => void) } }));
 vi.mock('../../../../../i18n/LanguageContext', async () => {
@@ -85,6 +85,21 @@ const screenProps = (over: Partial<VoiceResultScreenProps> = {}, history: DailyL
 });
 const show = (over: Partial<VoiceResultScreenProps> = {}, history?: DailyLog[]) => render(<VoiceResultScreen {...screenProps(over, history)} />);
 
+/**
+ * The block shows after its own chain of reads and writes on this phone's store (fake-indexeddb here): 5 to 7 event-loop turns, the same
+ * on a quiet machine and a busy one. So wait by those turns, not by the wall clock. `findByTestId`'s 1000 ms measured the machine instead:
+ * the same code took about 400 ms on a quiet run and over 1,600 ms with the event loop held, and failed at random under load (R14 B4 review).
+ * Turns, not time: this fails only when the block truly needs more steps to come (a new round trip, a render loop).
+ */
+const shownWithin = async (testId: string, turns = 50): Promise<HTMLElement> => {
+    for (let i = 0; i < turns; i += 1) {
+        const el = screen.queryByTestId(testId);
+        if (el) return el;
+        await act(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    }
+    throw new Error(`${testId} was not shown within ${turns} event-loop turns`);
+};
+
 beforeEach(async () => {
     await resetDatabase();
     const db = getDatabase();
@@ -96,9 +111,10 @@ afterEach(() => { cleanup(); scroll.mockReset(); ring.settle = null; });
 describe('the rate-list estimate block on the result screen', () => {
     it('the REAL block is mounted inside the card of this recording, after its parts, with its records only and the farm', async () => {
         show({ farmId: FARM_A });
-        const block = await screen.findByTestId('vr-rate-estimate');
+        const block = await shownWithin('vr-rate-estimate');
         // This recording's machine line only (the earlier recording of the day has none): 3 hours x ₹900, rate version 2.
-        await waitFor(() => expect(within(block).getByTestId('vr-rate-estimate-log-now:mc-amount')).toHaveTextContent('अंदाजे ₹ 2,700'));
+        await shownWithin('vr-rate-estimate-log-now:mc-amount');
+        expect(within(block).getByTestId('vr-rate-estimate-log-now:mc-amount')).toHaveTextContent('अंदाजे ₹ 2,700');
         expect(within(block).getByTestId('vr-rate-estimate-log-now:mc-source')).toHaveTextContent('दरपत्रकातून · दर आवृत्ती 2');
         expect(within(block).queryByTestId(/log-earlier/)).toBeNull();
         expect(within(screen.getByTestId('vr-latest')).getByTestId('vr-rate-estimate')).toBe(block);

@@ -35,6 +35,7 @@ vi.mock('../../../infrastructure/sync/PayloadValidator', () => ({ validatePayloa
 
 import { LogVerificationStatus, type DailyLog } from '../../../types';
 import { resultCopy } from '../../logs/components/voiceResult/resultCopy';
+import { namesWorthShowing } from '../../logs/components/voiceResult/resultModel';
 import { anyLog, dayRecordings, plotLogFilter, withMoneyShown, type DayRecording } from '../day/dayRecordings';
 import { DayFeedSheet, PlotDayView } from '../day/DaySheets';
 import type { ListenKind } from '../day/listenModel';
@@ -84,7 +85,8 @@ beforeEach(() => { lang.value = 'mr'; emitClosureSummaryViewed.mockClear(); });
 afterEach(cleanup);
 
 const view = (recordings: DayRecording[], over: Partial<React.ComponentProps<typeof PlotDayView>> = {}) => (
-    <PlotDayView title="सोनाका · द्राक्ष" dayLabel="x" dateKey={TODAY_KEY} isToday recordings={recordings} listen={listenWith('none')} onClose={vi.fn()} {...over} />
+    <PlotDayView title="सोनाका · द्राक्ष" dayLabel="x" dateKey={TODAY_KEY} isToday recordings={recordings} listen={listenWith('none')} onClose={vi.fn()}
+        showWho={namesWorthShowing(recordings.map(r => r.view.who))} {...over} />
 );
 
 describe.each(['mr', 'en'] as const)('PlotDayView — the plot day, the founder screen 1 (%s)', language => {
@@ -219,7 +221,7 @@ describe.each(['mr', 'en'] as const)('DayFeedSheet — the "आजचा आढ�
     it('one block per place: its identity, "N वेळा सांगितलं", ONE row of time chips; a time opens that recording in the block', () => {
         const onEdit = vi.fn();
         const recs = recsOf([g1('a', '03:00', ME, 5), g1('b', '08:00', 'op-sunil', 10)]);
-        render(<DayFeedSheet blocks={[{ key: 'grape:g1', title: 'सोनाका', subtitle: 'द्राक्ष', recordings: recs }]} isToday dayLabel="x" listen={listenWith('none')} onEdit={onEdit} onClose={vi.fn()} />);
+        render(<DayFeedSheet blocks={[{ key: 'grape:g1', title: 'सोनाका', subtitle: 'द्राक्ष', recordings: recs }]} isToday dayLabel="x" listen={listenWith('none')} onEdit={onEdit} showWho onClose={vi.fn()} />);
         const block = screen.getByTestId('rf-feed-block-grape:g1');
         expect(block).toHaveTextContent('सोनाका');
         expect(screen.getByTestId('rf-feed-block-grape:g1-times')).toHaveTextContent(copy().timesTold(2, true));
@@ -236,7 +238,7 @@ describe.each(['mr', 'en'] as const)('DayFeedSheet — the "आजचा आढ�
     });
 
     it('nothing told that day: says so plainly', () => {
-        render(<DayFeedSheet blocks={[]} isToday={false} dayLabel="x" listen={listenWith('none')} onClose={vi.fn()} />);
+        render(<DayFeedSheet blocks={[]} isToday={false} dayLabel="x" listen={listenWith('none')} showWho={false} onClose={vi.fn()} />);
         expect(screen.getByTestId('rf-feed-empty')).toHaveTextContent(copy().feedEmpty(false));
     });
 });
@@ -248,7 +250,7 @@ describe('fix pass D4 — no quoted source words on the RF2 surfaces', () => {
             inputs: [{ id: 'i1', method: 'Spray', mix: [], productName: 'इथरेल', quantity: 300, unit: 'ml', sourceText: 'इथरेल 300 मिली फवारणी केली' }],
         } as Partial<DailyLog>);
         const recs = recsOf([quoted]);
-        render(<PlotDayView title="t" dayLabel="x" dateKey={TODAY_KEY} isToday recordings={recs} listen={listenWith('none')} onClose={vi.fn()} />);
+        render(<PlotDayView title="t" dayLabel="x" dateKey={TODAY_KEY} isToday recordings={recs} listen={listenWith('none')} showWho={false} onClose={vi.fn()} />);
         fireEvent.click(screen.getByTestId('rf-time-q'));
         const text = screen.getByTestId('rf-day').textContent ?? '';
         expect(text).not.toContain('“');
@@ -270,7 +272,8 @@ describe.each(['mr', 'en'] as const)('NotesList — each note links to its recor
         const recs: DayRecording[] = recsOf(history);
         const onOpen = vi.fn();
         const notes = buildDayNotes({ history, dateKey: TODAY_KEY, scope: toViewScope(CROPS, selectAll(CROPS)), crops: CROPS, operatorNameById: {}, whoDeps: depsFor() });
-        render(<NotesList notes={notes} sources={{ recordingOf: id => recs.find(r => r.view.logIds.includes(id)), listen: listenWith(kind), onOpen }} />);
+        // R14 B4: the page names who told a note only when two or more people recorded that day; here the parent says they did.
+        render(<NotesList notes={notes} sources={{ recordingOf: id => recs.find(r => r.view.logIds.includes(id)), listen: listenWith(kind), onOpen }} showWho />);
         return { onOpen, recs };
     };
 

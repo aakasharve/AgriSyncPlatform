@@ -34,7 +34,11 @@ export interface NoteSources {
     onOpen: (rec: DayRecording) => void;
 }
 
-export const NotesList: React.FC<{ notes: readonly NoteItem[]; sources?: NoteSources }> = ({ notes, sources }) => {
+/**
+ * R14 B4: `showWho` - who told a note stands on it only when two or more people recorded that day (the parent decides, from all of
+ * the day's recordings, `namesWorthShowing`); the time stays either way.
+ */
+export const NotesList: React.FC<{ notes: readonly NoteItem[]; sources?: NoteSources; showWho: boolean }> = ({ notes, sources, showWho }) => {
     const copy = useReflectCopy();
     const [openIds, setOpenIds] = useState<string[]>([]);
     if (!notes.length) {
@@ -47,7 +51,8 @@ export const NotesList: React.FC<{ notes: readonly NoteItem[]; sources?: NoteSou
                 const open = openIds.includes(n.id);
                 // The time and who get their own chips (the result screen's); the plot (and a name the page could
                 // not put in a chip) stay in the line.
-                const meta = [n.who ? '' : n.time, n.place, n.who ? '' : n.by].filter(Boolean).join(' · ');
+                // R14 B4: no name of either kind on a day only one person recorded.
+                const meta = [n.who ? '' : n.time, n.place, n.who || !showWho ? '' : n.by].filter(Boolean).join(' · ');
                 const rec = sources?.recordingOf(n.logId);
                 return (
                     <div key={n.id} className="rounded-2xl bg-white p-3 ring-1 ring-stone-200" data-testid={`note-${n.id}`}>
@@ -56,7 +61,7 @@ export const NotesList: React.FC<{ notes: readonly NoteItem[]; sources?: NoteSou
                                 <span className={`rounded-full px-2 py-0.5 font-extrabold ${KIND_TONE[n.kind]}`}>{n.kindLabel}</span>
                                 {n.severityLabel && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-extrabold text-amber-800">{n.severityLabel}</span>}
                                 {n.who && <TimePill label={n.time} />}
-                                {n.who && <WhoChip who={n.who} testId={`note-${n.id}-who`} />}
+                                {n.who && showWho && <WhoChip who={n.who} testId={`note-${n.id}-who`} />}
                                 <StatusChip confirmed={n.confirmed} testId={`note-${n.id}-state`} />
                                 {meta}
                             </span>

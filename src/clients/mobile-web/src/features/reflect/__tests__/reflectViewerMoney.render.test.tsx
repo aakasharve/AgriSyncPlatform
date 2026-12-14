@@ -67,10 +67,17 @@ const history: DailyLog[] = [
 ];
 const SPENT_WHOLE_FARM = { id: 'wf', dateKey: TODAY_KEY, direction: 'Expense', category: 'Fuel', amount: 800 };
 
-const renderAs = (who: 'worker' | 'owner') => render(
-    <ReflectPage history={history} crops={CROPS} tasks={[]} onUpdateTask={vi.fn()} onOpenLog={vi.fn()}
+/**
+ * R14 B4: a second person's record the same day. A name stands on a recording only when two or more people recorded that day, so the
+ * tests that read whose a record is add it (the owner alone recorded in `history`).
+ */
+const SUNIL = 'op-sunil';
+const SUNIL_TODAY = log({ id: 'sunil', plotIds: ['g1'], meta: meta('05:30', SUNIL), cropActivities: [{ id: 's', title: 'छाटणी' }] });
+
+const renderAs = (who: 'worker' | 'owner', extra: DailyLog[] = []) => render(
+    <ReflectPage history={[...history, ...extra]} crops={CROPS} tasks={[]} onUpdateTask={vi.fn()} onOpenLog={vi.fn()}
         sessionUserId={who === 'worker' ? WORKER : OWNER} farmRole={who === 'worker' ? 'Worker' : 'PrimaryOwner'}
-        operators={[{ id: OWNER, name: 'मालक' }] as React.ComponentProps<typeof ReflectPage>['operators']} />,
+        operators={[{ id: OWNER, name: 'मालक' }, { id: SUNIL, name: 'सुनील' }] as React.ComponentProps<typeof ReflectPage>['operators']} />,
 );
 /** Lane RF2 — a recording is opened from its plot's card: the plot day, then its time chip. */
 const openRecording = (cardKey: string, logId: string) => {
@@ -87,7 +94,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('a WORKER\'s phone (review B001, B002)', () => {
     it('the owner\'s records are the owner\'s: never "तुम्ही", never his amounts — on the card and in the plot day', () => {
-        renderAs('worker');
+        renderAs('worker', [SUNIL_TODAY]);
         // the card: what happened, never the owner's money (no ledger figure he may see, no record amount)
         expect(screen.getByTestId('plot-card-grape:g1').textContent).not.toContain('800');
         expect(screen.getByTestId('plot-card-grape:g1').textContent).not.toContain('८००'); // IT-D2: nor in Devanagari digits
@@ -102,7 +109,7 @@ describe('a WORKER\'s phone (review B001, B002)', () => {
     });
 
     it('no server voice on the owner\'s older record (the server would refuse him)', () => {
-        renderAs('worker');
+        renderAs('worker', [SUNIL_TODAY]);
         openRecording('grape:g2', 'old');
         expect(screen.getByTestId('rf-rec-old-who')).toHaveTextContent('मालक');
         expect(screen.queryByTestId('rf-rec-old-play-listen')).toBeNull();
@@ -130,7 +137,7 @@ describe('a WORKER\'s phone (review B001, B002)', () => {
 
 describe('the OWNER\'s phone, the same day', () => {
     it('his own records read his real name (lane IT5: never "तुम्ही") with his amounts; his older record offers "मूळ आवाज ऐका"', () => {
-        renderAs('owner');
+        renderAs('owner', [SUNIL_TODAY]);
         openRecording('grape:g1', 'dz');
         expect(screen.getByTestId('rf-rec-dz-who')).toHaveTextContent('मालक');
         expect(screen.getByTestId('rf-rec-dz-who')).not.toHaveTextContent('तुम्ही');

@@ -52,7 +52,7 @@ import type { ProductAnswerKit } from '../voiceResult/ProductCard';
 import { productBoxesOf, type ProductItem } from '../voiceResult/productModel';
 import { answersOf, identityOf } from '../voiceResult/inputIdentityModel';
 import { resultCopy } from '../voiceResult/resultCopy';
-import type { DayView, PartKey, RecordingView } from '../voiceResult/resultModel';
+import { dayWhos, namesWorthShowing, type DayView, type PartKey, type RecordingView } from '../voiceResult/resultModel';
 import { resultDayStr, useResultStr, type ResultStr } from '../voiceResult/resultStrings';
 import { scrollBelowHeader } from '../voiceResult/scrollBelowHeader';
 import type { LogSyncState } from '../voiceResult/useRecordingTrust';
@@ -373,7 +373,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
             </section>
 
             <SavedScreenLower onDay={onDay} questionPanel={p.questionPanel} extras={p.extras} talks={talks} onOpenTalk={setOpenTalk}
-                editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
+                showWho={namesWorthShowing(dayWhos(day))} editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
 
             <IdleClose key={p.recordingKey} rootRef={root} waitMs={INACTIVITY_TIMEOUT_MS} pauseReason={pauseReason} overlayOpen={overlayOpen} offReason={p.autoCloseOff}
                 onClose={p.onAutoClose} />

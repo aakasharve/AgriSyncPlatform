@@ -34,7 +34,7 @@ function open(extra: Partial<DailyLog>) {
     const record = log({ id: 'r1', meta: { createdAtISO: '2026-10-25T07:00:00.000Z', createdByOperatorId: 'me', farmId: 'farm-1' }, ...extra });
     const copy = reflectCopy(lang.value);
     const [rec] = dayRecordings([record], TODAY_KEY, anyLog, { youIds: new Set(['me']), nameOf: () => undefined, youLabel: copy.you, unknownLabel: copy.unknownPerson }, CROPS);
-    render(<RecordingTimes recordings={[rec]} listen={listen} openKey={rec.key} />);
+    render(<RecordingTimes recordings={[rec]} listen={listen} openKey={rec.key} showWho={false} />);
     return `rf-rec-${recId(rec)}`;
 }
 

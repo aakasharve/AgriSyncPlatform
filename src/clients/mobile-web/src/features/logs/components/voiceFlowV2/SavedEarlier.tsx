@@ -40,9 +40,11 @@ export interface SavedEarlierProps {
     playingId: string | null;
     lengthOf: (logId: string) => number | null;
     onTogglePlay: (logId: string) => void;
+    /** R14 B4: who only when two or more people recorded that day (`namesWorthShowing`). */
+    showWho: boolean;
 }
 
-export const SavedEarlier: React.FC<SavedEarlierProps> = ({ earlier, onDay, clips, playingId, lengthOf, onTogglePlay }) => {
+export const SavedEarlier: React.FC<SavedEarlierProps> = ({ earlier, onDay, clips, playingId, lengthOf, onTogglePlay, showWho }) => {
     const RS = useResultStr();
     const language = useOptionalLanguage()?.language;
     const SW = savedWords(language);
@@ -62,7 +64,7 @@ export const SavedEarlier: React.FC<SavedEarlierProps> = ({ earlier, onDay, clip
                     <div key={rec.id} className="flex flex-col gap-1.5 border-t border-[#DDE3DA] py-2.5" data-testid={`vr-earlier-${rec.id}`}>
                         <div className="flex flex-wrap gap-[5px]">
                             {rec.timeLabel && <Bd>{rec.timeLabel}</Bd>}
-                            <Bd tone="who" testId={`vr-earlier-who-${rec.id}`} you={rec.who.you}>{rec.who.name}</Bd>
+                            {showWho && <Bd tone="who" testId={`vr-earlier-who-${rec.id}`} you={rec.who.you}>{rec.who.name}</Bd>}
                             {rec.typed && <Bd tone="amber" testId={`vr-earlier-typed-${rec.id}`}>{copy.typedTag}</Bd>}
                             <Bd tone={rec.confirmed ? 'green' : 'plain'} testId={`vr-earlier-state-${rec.id}`}>{rec.confirmed ? `✔ ${RS.confirmedBadge}` : RS.notConfirmed}</Bd>
                         </div>

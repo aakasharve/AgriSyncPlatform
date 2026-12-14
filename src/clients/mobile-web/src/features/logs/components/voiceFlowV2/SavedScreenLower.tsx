@@ -30,6 +30,8 @@ export interface SavedScreenLowerProps {
     extras?: React.ReactNode;
     talks: readonly TalkRow[];
     onOpenTalk: (recId: string) => void;
+    /** R14 B4: the talks name their speaker only when two or more people recorded that day (`namesWorthShowing`). */
+    showWho: boolean;
     /** The server's change window of the talk he just made is open now. */
     editable: boolean;
     onFinish: () => void;
@@ -43,7 +45,7 @@ export const SavedScreenLower: React.FC<SavedScreenLowerProps> = (p) => {
             <div className="empty:hidden" data-testid="vr2-question" data-slot="sathi-question">{p.questionPanel}</div>
             {p.extras}
 
-            <TalkList rows={p.talks} title={p.onDay ? FW.talksOn(p.onDay) : FW.talksTitle} onOpen={p.onOpenTalk} />
+            <TalkList rows={p.talks} title={p.onDay ? FW.talksOn(p.onDay) : FW.talksTitle} onOpen={p.onOpenTalk} showWho={p.showWho} />
 
             {p.editable && (
                 <div className="mt-1.5 flex items-center justify-center gap-2 text-center text-[14.5px] font-extrabold text-[#44403C]" data-testid="vr2-end-note" style={{ fontFamily: SANS }}>

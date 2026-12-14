@@ -79,8 +79,10 @@ export const PlotDayView: React.FC<{
     onTellMore?: () => void;
     /** The plot's records over several plots that day, with this plot's own row for each (D-205). */
     shared?: readonly SharedBlock[];
+    /** R14 B4: names on the lines only when two or more people recorded THAT DAY (all of it, not only this plot) - the parent decides. */
+    showWho: boolean;
     onClose: () => void;
-}> = ({ title, subtitle, dayLabel, dateKey, isToday, recordings, listen, openKey = null, fresh = NO_IDS, onEdit, onTellMore, shared, onClose }) => {
+}> = ({ title, subtitle, dayLabel, dateKey, isToday, recordings, listen, openKey = null, fresh = NO_IDS, onEdit, onTellMore, shared, showWho, onClose }) => {
     const copy = useReflectCopy();
     const { currentFarmId } = useFarmContext();
     const logsCount = recordings.reduce((n, r) => n + r.logs.length, 0);
@@ -133,14 +135,14 @@ export const PlotDayView: React.FC<{
                         <p className="m-0 mb-2 text-[13px] font-semibold text-stone-600">{copy.dayViewHint(isToday)}</p>
                         <div className="space-y-2">
                             {PARTS.filter(m => byPart[m.key].length > 0).map(m => (
-                                <DayRow key={m.key} part={m.key} entries={withoutQuotes(byPart[m.key])} byLog={byLog} touched={freshParts.has(m.key)} showWho nowIds={fresh} defaultOpen noteOf={noteOf} />
+                                <DayRow key={m.key} part={m.key} entries={withoutQuotes(byPart[m.key])} byLog={byLog} touched={freshParts.has(m.key)} showWho={showWho} nowIds={fresh} defaultOpen noteOf={noteOf} />
                             ))}
                             {blockers.map(b => <BlockerRow key={b.id} entry={b} />)}
                         </div>
                     </div>
                     <div data-testid="rf-day-times">
                         <h3 className="m-0 mb-1.5 text-[13px] font-extrabold text-stone-700">{copy.timesTitle}</h3>
-                        <RecordingTimes recordings={recordings} listen={listen} openKey={openKey} fresh={fresh} onEdit={onEdit} />
+                        <RecordingTimes recordings={recordings} listen={listen} openKey={openKey} fresh={fresh} onEdit={onEdit} showWho={showWho} />
                     </div>
                     {tellMore}
                 </>
@@ -167,8 +169,10 @@ export const DayFeedSheet: React.FC<{
     dayLabel: string;
     listen: DayListen;
     onEdit?: (log: DailyLog) => void;
+    /** R14 B4: names only when two or more people recorded that day (the parent decides, from all of the day's recordings). */
+    showWho: boolean;
     onClose: () => void;
-}> = ({ blocks, isToday, dayLabel, listen, onEdit, onClose }) => {
+}> = ({ blocks, isToday, dayLabel, listen, onEdit, showWho, onClose }) => {
     const copy = useReflectCopy();
     return (
         <Sheet testId="rf-feed" label={copy.feedTitle(isToday)} z="z-[55]" onBack={() => { listen.stop(); onClose(); }}>
@@ -191,7 +195,7 @@ export const DayFeedSheet: React.FC<{
                                 </span>
                             </span>
                         </div>
-                        <RecordingTimes recordings={b.recordings} listen={listen} idPrefix={`${b.key}-`} onEdit={onEdit} showKey={false} />
+                        <RecordingTimes recordings={b.recordings} listen={listen} idPrefix={`${b.key}-`} onEdit={onEdit} showKey={false} showWho={showWho} />
                     </section>
                 ))}
             {blocks.length > 0 && <p className="m-0 px-1 text-[12.5px] font-semibold text-stone-600">{copy.timesKey}</p>}

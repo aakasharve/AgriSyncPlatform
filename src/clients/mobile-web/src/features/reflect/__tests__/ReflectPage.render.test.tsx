@@ -103,6 +103,10 @@ const openAll = () => {
     }
 };
 
+/** R14 B4: Sunil's whole-farm work today - a second person recorded that day, so names stand on its lines. */
+const sunilOnFarmToday = () => log({ id: 'farm-today', cropId: 'FARM_GLOBAL', plotIds: [], labour: [{ id: 'l', type: 'HIRED', count: 3 }],
+    meta: { createdAtISO: '2026-10-25T04:00:00.000Z', createdByOperatorId: 'op-sunil' } });
+
 const sectionOrder = () => Array.from(document.querySelectorAll('section[data-testid^="reflect-section-"]')).map(s => s.getAttribute('data-testid'));
 const pickOct21 = () => {
     // 25 Oct 2026 is a Sunday: the calendar's week (Sunday first) is 25–31; the 21st is one week back
@@ -257,7 +261,8 @@ describe('ReflectPage (redesigned, real data)', () => {
 
 describe('ReflectPage — lane RF: every piece of work, the result screen\'s way', () => {
     it('a plot card opens that plot day: buckets, then the time chips; a chip opens its recording inline; बदला takes the result screen path', () => {
-        const props = renderPage();
+        // R14 B4: a name stands on a recording only when two or more people recorded that day - Sunil worked the whole farm today too
+        const props = renderPage({ history: [...history, sunilOnFarmToday()] });
         fireEvent.click(screen.getByTestId('plot-card-grape:g1'));
         expect(screen.getByTestId('rf-day-title')).toHaveTextContent('सोनाका · द्राक्ष');
         expect(screen.getByTestId('rf-day-date')).toHaveTextContent('आज');
@@ -355,7 +360,7 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
     });
 
     it('a note opens its recording through the same plot-day view', () => {
-        renderPage();
+        renderPage({ history: [...history, sunilOnFarmToday()] }); // R14 B4: two people recorded today, so the note names its teller
         fireEvent.click(screen.getByTestId('reflect-section-notes-toggle'));
         expect(screen.getByTestId('note-o1-who')).toHaveTextContent('प्रकाश');
         fireEvent.click(screen.getByTestId('note-o1-source'));

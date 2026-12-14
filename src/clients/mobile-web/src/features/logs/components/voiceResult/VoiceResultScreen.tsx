@@ -52,7 +52,7 @@ import { resultCopy } from './resultCopy';
 import type { MixRule } from '../../../../domain/inputs/mixVerdict';
 import { SHIPPABLE_RULES } from '../../../../domain/inputs/mixVerdict';
 import ResultHero from './ResultHero';
-import { markTranscript, type DayView, type PartKey, type RecordingView } from './resultModel';
+import { dayWhos, markTranscript, namesWorthShowing, type DayView, type PartKey, type RecordingView } from './resultModel';
 import { resultDayStr, useResultStr, type ResultStr } from './resultStrings';
 import { scrollBelowHeader } from './scrollBelowHeader';
 import type { LogSyncState } from './useRecordingTrust';
@@ -212,6 +212,8 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
     // the sheet's own words are "लिहून सांगा", and the design counts it).
     const count = day.earlier.filter(r => !r.byForm).length + 1;
     const severalPlots = day.current.length > 1;
+    // R14 B4: the earlier recordings name their speaker only when two or more people recorded that day (form entries too).
+    const showWho = namesWorthShowing(dayWhos(day));
     // Lands his words below the sticky back bar, never under it (the preview's scrollBelowHeader).
     const toWords = () => scrollBelowHeader(latest.current);
 
@@ -372,7 +374,7 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                     <h3 className="m-0 pt-1 text-sm font-extrabold text-stone-700">{onDay ? DS.earlier : RS.earlierTitle}</h3>
                     {day.earlier.map(r => (
                         <EarlierRecording key={r.id} rec={r} clip={p.clips.get(r.id)} playing={p.playingId === r.id} progress={p.progress}
-                            lengthSec={p.lengthOf(r.id)} onToggle={() => p.onTogglePlay(r.id)} />
+                            lengthSec={p.lengthOf(r.id)} onToggle={() => p.onTogglePlay(r.id)} showWho={showWho} />
                     ))}
                 </div>
             )}
