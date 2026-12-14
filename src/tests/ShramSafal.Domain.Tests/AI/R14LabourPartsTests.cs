@@ -303,7 +303,9 @@ public sealed class R14LabourPartsTests
         var question = LabourTotalQuestions(root).Should().ContainSingle().Subject;
         Text(question, "id").Should().Be("unclear_labour_total_1");
         Text(question, "rawText").Should().Be("15 जण होती");
-        Text(question, "reason").Should().Be(LabourPartsGuard.ExceedReason).And.Be("labour_parts_exceed_total");
+        // A value of the phone's closed reason list (R14 merge-gate ruling); the meaning is the kind, an extra key.
+        Text(question, "reason").Should().Be(LabourPartsGuard.ExceedReason).And.Be("conflicting_markers");
+        Text(question, "kind").Should().Be(LabourPartsGuard.TotalKind).And.Be("labourTotal");
         question["userMessage"].Should().BeNull("the server builds no Marathi: the phone asks the question");
     }
 

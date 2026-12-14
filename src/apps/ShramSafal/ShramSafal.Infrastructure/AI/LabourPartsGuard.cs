@@ -32,10 +32,15 @@ namespace ShramSafal.Infrastructure.AI;
 /// </summary>
 internal static partial class LabourPartsGuard
 {
-    /// <summary>The unclear-item reason when the groups he tied to a total add up to more than it.</summary>
-    internal const string ExceedReason = "labour_parts_exceed_total";
+    /// <summary>
+    /// The unclear-item reason when the groups he tied to a total add up to more than it: the total and the groups say different
+    /// things. One of the phone's CLOSED <c>UnclearReasonSchema</c> values (R14 merge-gate ruling: a new reason value broke the parse
+    /// of the whole voice note on every installed phone); what is meant is in <see cref="TotalKind"/>, an extra key. Pinned by
+    /// <c>Every_unclear_reason_the_server_writes_is_one_the_phone_accepts</c>.
+    /// </summary>
+    internal const string ExceedReason = "conflicting_markers";
 
-    /// <summary>The unclear-item kind the phone reads to ask for the total.</summary>
+    /// <summary>The unclear-item kind the phone reads to ask for the total (the meaning; the reason above stays a phone value).</summary>
     internal const string TotalKind = "labourTotal";
 
     private static readonly HashSet<string> TieWords = new(StringComparer.Ordinal)

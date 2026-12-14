@@ -203,6 +203,12 @@ internal static partial class DoneWorkPlannedTaskGuard
     /// <summary>The mark on an unclear segment that came out of <c>plannedTasks</c>.</summary>
     public const string FromPlannedTaskQuestionKey = "fromPlannedTaskQuestion";
 
+    /// <summary>
+    /// The reason on that segment. One of the phone's closed <c>UnclearReasonSchema</c> values (R14 merge-gate rule: a new meaning goes in an
+    /// extra key, never a new reason value; pinned by <c>Every_unclear_reason_the_server_writes_is_one_the_phone_accepts</c>).
+    /// </summary>
+    internal const string QuestionReason = "incomplete_sentence";
+
     private static readonly string[] QuestionStarts = ["किती", "कोणत्या", "कोणता", "कोणती", "कोणते"];
 
     /// <summary>
@@ -229,7 +235,7 @@ internal static partial class DoneWorkPlannedTaskGuard
             var segment = new JsonObject
             {
                 ["userMessage"] = ReadString(task["title"]).Trim(),
-                ["reason"] = "incomplete_sentence",
+                ["reason"] = QuestionReason,
                 [FromPlannedTaskQuestionKey] = true,
             };
 
