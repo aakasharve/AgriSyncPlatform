@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using ShramSafal.Application.Admin.Ports;
+using ShramSafal.Application.UseCases.Admin.GetPilotOverview;
 using ShramSafal.Application.UseCases.Admin.PilotTeamRecords;
 using ShramSafal.Domain.Organizations;
 
@@ -65,6 +66,7 @@ public static class PilotEndpoints
 {
     public const string ResearchEventsRoute = "/admin/pilot/research-events";
     public const string ActionsRoute = "/admin/pilot/actions";
+    public const string OverviewRoute = "/admin/pilot/overview";
 
     public static RouteGroupBuilder MapPilotEndpoints(this RouteGroupBuilder group)
     {
@@ -142,6 +144,27 @@ public static class PilotEndpoints
                 : ToErrorResult(r.Error);
         })
         .WithName("AddPilotAction");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T10) - the Pilot Overview, counted live on each load. The Company
+        // MIS read gates: read on tick metrics.nsm (also held by FPO owners), then a Platform seat; the handler re-checks before
+        // reading anything. No CacheOutput (each load writes one cross-farm audit row). A part the database refuses makes its
+        // boxes say why; it never answers 500 for the whole page.
+        group.MapGet(OverviewRoute, async (
+            HttpContext http,
+            IEntitlementResolver resolver,
+            GetPilotOverviewHandler handler,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireReadAsync(http, scope, ModuleKey.MetricsNsm)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await handler.HandleAsync(new GetPilotOverviewQuery(actor, scope.IsPlatformSeat), ct);
+            return r.IsSuccess ? Results.Ok(r.Value) : ToErrorResult(r.Error);
+        })
+        .WithName("GetPilotOverview");
 
         return group;
     }

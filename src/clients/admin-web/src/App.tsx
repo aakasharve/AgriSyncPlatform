@@ -40,6 +40,8 @@ const HistoryPage             = lazy(() => import('@/pages/people/HistoryPage'))
 const FarmerHealthPage        = lazy(() => import('@/features/farmer-health/FarmerHealthPage'));
 const FarmerHealthDrilldown   = lazy(() => import('@/features/farmer-health/FarmerHealthDrilldown'));
 const MisPage                 = lazy(() => import('@/features/mis/MisPage'));
+// Pilot plan v2 T10: the Pilot Overview, the console's first page.
+const PilotOverviewPage       = lazy(() => import('@/pages/pilot/PilotOverviewPage'));
 
 /* THE ONLY CATCH SITE THAT SEES EVERY QUERY (the QueryCache that re-asks the
    scope when the server contradicts it) now lives with the console's one
@@ -53,13 +55,14 @@ function Fallback({ text = 'Loading…' }: { text?: string }) {
 }
 
 /**
- * THE LANDING RULE (CR-3, D-155). `/` opens Company MIS Overview for a person who may read the
- * company numbers, and Home for everyone else, so nobody lands on a page that bounces them to the
- * no-access page. Inside RequireScope, so the scope is resolved when this renders.
+ * THE LANDING RULE (CR-3, D-155; pilot plan v2 T10, v1 choice a). `/` opens the Pilot Overview for a
+ * person who may read the company numbers (the same key as Company MIS, which stays one click away),
+ * and Home for everyone else, so nobody lands on a page that bounces them to the no-access page.
+ * Inside RequireScope, so the scope is resolved when this renders.
  */
 function RootLanding() {
   const { canRead } = useAdminScope();
-  return <Navigate to={canRead(ModuleKeys.MetricsNsm) ? '/MIS/overview' : '/home'} replace />;
+  return <Navigate to={canRead(ModuleKeys.MetricsNsm) ? '/pilot' : '/home'} replace />;
 }
 
 /**
@@ -274,6 +277,10 @@ export default function App() {
                         was a double of Company MIS Quality; its file stays for CR-2d. */}
                     <Route path="/" element={<RootLanding />} />
                     <Route path="/home" element={<HomePage />} />
+                    {/* Pilot plan v2 T10: the Pilot Overview, read on the Company MIS key (the server also needs a Platform seat). */}
+                    <Route path="/pilot" element={
+                      <EntitlementGuard module={ModuleKeys.MetricsNsm}><PilotOverviewPage /></EntitlementGuard>
+                    } />
 
                     <Route path="/ops/live" element={
                       <EntitlementGuard module={ModuleKeys.OpsLive}><OpsLivePage /></EntitlementGuard>

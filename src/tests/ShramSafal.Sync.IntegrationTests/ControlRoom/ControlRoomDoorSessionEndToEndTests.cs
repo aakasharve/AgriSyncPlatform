@@ -514,6 +514,12 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IConfirmedFarmDaysReader>(builder.Services);
         Replace<IPilotResearchEventStore>(builder.Services);
         Replace<IPilotActionStore>(builder.Services);
+        // Pilot plan v2 T10: the Pilot Overview's readers (the event store is read even before the pilot farms are listed).
+        Replace<IPilotRowsReader>(builder.Services);
+        Replace<IPilotEventStoreReader>(builder.Services);
+        Replace<IPilotWorkRowsReader>(builder.Services);
+        Replace<IPilotAlertRowsReader>(builder.Services);
+        Replace<IPilotRefusedUploadsReader>(builder.Services);
         builder.Services.RemoveAll<ISubscriptionReader>();
         builder.Services.AddSingleton<ISubscriptionReader, NoSubscriptions>();
 

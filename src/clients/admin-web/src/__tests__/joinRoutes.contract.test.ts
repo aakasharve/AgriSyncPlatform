@@ -64,6 +64,9 @@ const PAGES_LANE_DELETIONS = ['/ops/voice'];
 /** CR-3 Task A7: the founder's People and access page and its History (inside `FounderOnly`). */
 const CR3_PEOPLE = ['/people', '/people/history'];
 
+/** Pilot plan v2 T10 (lane task/plr-d10-cr-pilot-10dec): the Pilot Overview, the console's first page. */
+const PILOT_OVERVIEW = ['/pilot'];
+
 const EXPECTED = [
   ...new Set([
     ...PAGES_LANE_0EFEBFBD,
@@ -72,6 +75,7 @@ const EXPECTED = [
     ...PORT_APP_VERSIONS,
     ...PORT_SCHEDULE_CHECK,
     ...CR3_PEOPLE,
+    ...PILOT_OVERVIEW,
   ]),
 ].filter((path) => !PAGES_LANE_DELETIONS.includes(path));
 
@@ -131,7 +135,7 @@ describe('the join keeps every route of every lane (plan CR-2d Review Focus 1, D
     expect(declared.length, 'a path is declared twice').toBe(new Set(declared).size);
     // The pages lane's deletion is not brought back by the SMS branch's older table.
     for (const gone of PAGES_LANE_DELETIONS) expect(declared).not.toContain(gone);
-    expect(declared).toHaveLength(28);
+    expect(declared).toHaveLength(29);
   });
 
   it('People_pages_are_routed_inside_the_shell_and_in_the_menu_for_the_founder_only', () => {

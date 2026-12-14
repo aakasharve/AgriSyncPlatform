@@ -116,7 +116,8 @@ describe('where "/" lands, by what the person may open', () => {
     expect(stub!.requests.some((r) => r.url.includes('/mis/'))).toBe(false);
   });
 
-  it('Root_sends_the_founder_to_company_mis_overview', async () => {
+  // Pilot plan v2 T10: a reader of the company numbers lands on the Pilot Overview (the first page), not Company MIS Overview.
+  it('Root_sends_the_founder_to_the_pilot_overview', async () => {
     signedIn();
     server({
       modules: readOnly(ModuleKeys.MetricsNsm, ModuleKeys.FarmsList),
@@ -126,10 +127,10 @@ describe('where "/" lands, by what the person may open', () => {
     go('/');
     render(<App />);
 
-    await waitFor(() => expect(at()).toBe('/MIS/overview'), { timeout: WAIT });
+    await waitFor(() => expect(at()).toBe('/pilot'), { timeout: WAIT });
   });
 
-  it('Root_sends_a_viewer_with_company_numbers_to_company_mis_overview', async () => {
+  it('Root_sends_a_viewer_with_company_numbers_to_the_pilot_overview', async () => {
     signedIn();
     server({
       modules: readOnly(ModuleKeys.MetricsNsm, ModuleKeys.OpsLive),
@@ -138,7 +139,7 @@ describe('where "/" lands, by what the person may open', () => {
     go('/');
     render(<App />);
 
-    await waitFor(() => expect(at()).toBe('/MIS/overview'), { timeout: WAIT });
+    await waitFor(() => expect(at()).toBe('/pilot'), { timeout: WAIT });
   });
 });
 

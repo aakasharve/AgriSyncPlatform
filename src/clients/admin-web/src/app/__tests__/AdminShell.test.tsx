@@ -489,14 +489,15 @@ describe('the sidebar (A53, A58)', () => {
     const sidebar = screen.getByRole('complementary', { name: 'Sections' });
     // `selector: 'div'` matches the group heading only: since Company MIS, the
     // word 'Overview' is also a link label (the MIS Overview page).
-    for (const group of ['Overview', 'Company MIS', 'Operations', 'Product', 'Farms', 'Schedules', 'Admin']) {
+    for (const group of ['Pilot', 'Overview', 'Company MIS', 'Operations', 'Product', 'Farms', 'Schedules', 'Admin']) {
       expect(within(sidebar).getByText(group, { selector: 'div' })).toBeInTheDocument();
     }
     // B24 (founder, 2026-11-17): the whole Voice Pipeline page (V1-V5) is a double of Company MIS Quality, so its menu entry is gone: 19 -> 18.
     // CR-2d join (plan Task 3 Step 1, D14 (3)): 18 -> 19, "App Versions" under Operations. The schedule check has no entry (D3).
     // CR-3 (D-155 menu rule): the menu is built from what the person may open, so the count is the
     // founder's. 19 -> 20, "People and access" (founder only); "Settings" became "My access".
-    expect(within(sidebar).getAllByRole('link')).toHaveLength(20);
+    // Pilot plan v2 T10: 20 -> 21, "Pilot Overview" first, in the Pilot group.
+    expect(within(sidebar).getAllByRole('link')).toHaveLength(21);
   });
 
   it('marks exactly one item current, and Home is not current on /farms (A58)', async () => {

@@ -4,6 +4,7 @@ import {
   AudioLines,
   Calendar,
   Download,
+  FlaskConical,
   Frown,
   HeartPulse,
   Home as HomeIcon,
@@ -76,6 +77,8 @@ import { ModuleKeys, type ModuleKey } from '@/lib/moduleKeys';
  * mockup is merely different rather than better, so does the incumbent.
  */
 export const GROUP_ORDER = [
+  // Pilot plan v2 T10 (approved picture v2.1): the pilot's own group comes first, above Overview.
+  'Pilot',
   'Overview',
   'Company MIS',
   'Operations',
@@ -127,7 +130,9 @@ export function navVisible(
 }
 
 export const NAV: NavItem[] = [
-  /* B24: `/` now opens Company MIS Overview; Home lives at `/home` and holds two ideas. */
+  // Pilot plan v2 T10: the Pilot Overview is the first page (`/` lands here for a reader of the company numbers).
+  { to: '/pilot', label: 'Pilot Overview', Icon: FlaskConical, group: 'Pilot', module: ModuleKeys.MetricsNsm },
+  /* B24: Home lives at `/home` and holds two ideas. Since T10 `/` opens the Pilot Overview. */
   { to: '/home', label: 'Home', Icon: HomeIcon, group: 'Overview', module: null },
   // Company MIS (CR-2b): the seven pages of the approved combined look, each on the
   // company answer of GET /shramsafal/admin/mis/company. Explicit paths, one per page,

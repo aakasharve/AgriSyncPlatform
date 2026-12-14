@@ -154,12 +154,13 @@ const REGISTER: Record<string, Row> = {
         'ten of thirteen in-shell routes are guarded and ModuleKeys holds 36 keys — ' +
         'the register prose said nine of twelve and 33. CR-2b (2026-11-15) adds the seven ' +
         'Company MIS routes, each behind EntitlementGuard on metrics.nsm: 17 guards; B24 (2026-11-17) removes the /ops/voice route (the Voice Pipeline page V1-V5 is a double of Company MIS Quality #43-#45): 16 guards; ' +
-        'the CR-2d join (2026-11-19) ports /ops/app-versions (ops.live) and the go-live line\'s /schedules/check (schedules.review, the 37th key): 18 guards, 37 keys',
-      decidedBy: 'measurement, 2026-08-31 (the plan corrected its own prose); CR-2b plan Task 4 (10 -> 17 guarded); CR-2d plan Task 3, D3, D14 (3)',
+        'the CR-2d join (2026-11-19) ports /ops/app-versions (ops.live) and the go-live line\'s /schedules/check (schedules.review, the 37th key): 18 guards, 37 keys; ' +
+        'pilot plan v2 T10 (2026-12-14) adds /pilot, the Pilot Overview, behind metrics.nsm: 20 guards',
+      decidedBy: 'measurement, 2026-08-31 (the plan corrected its own prose); CR-2b plan Task 4 (10 -> 17 guarded); CR-2d plan Task 3, D3, D14 (3); pilot plan v2 T10',
       assert: () => {
         expect(Object.keys(ModuleKeys)).toHaveLength(41); // CR-2d join: 36 -> 37, ScheduleReview; CR-3 A1: 37 -> 41 (the four control-room keys).
         const app = code('/src/App.tsx');
-        expect([...app.matchAll(/<EntitlementGuard module=/g)]).toHaveLength(19); // B24: 17 -> 16 (/ops/voice gone); CR-2d join: 16 -> 18 (the two ports); CR-3 K28: 18 -> 19 (Templates behind schedules.review).
+        expect([...app.matchAll(/<EntitlementGuard module=/g)]).toHaveLength(20); // B24: 17 -> 16 (/ops/voice gone); CR-2d join: 16 -> 18 (the two ports); CR-3 K28: 18 -> 19 (Templates behind schedules.review); pilot plan v2 T10: 19 -> 20 (/pilot).
       },
     },
   },

@@ -163,7 +163,7 @@ const PILOT_FARMS_NOTE: MisNote = {
 export const PILOT_FARMS_ITEM: { key: 'pilot.farms'; label: string; why: string; note: MisNote } = {
   key: 'pilot.farms',
   label: 'Pilot farms',
-  why: 'The pilot page that shows this count is not built yet, and it shows no count until test, staff and demo accounts are listed.',
+  why: 'The Pilot Overview shows no count here until test, staff and demo accounts are listed.',
   note: PILOT_FARMS_NOTE,
 };
 
@@ -248,7 +248,9 @@ export const PILOT_ITEMS: readonly PilotItem[] = [
   },
   {
     key: 'alert.refusedWaiting', group: 'trustBroken', name: 'Saved work refused, still waiting',
-    notMeasured: "the server keeps how many uploads it refused, not which farm's.",
+    /* T8 (63b106c0f) counts it per farm, so the server answers it: a count, or its own reason (events not recorded, or the
+       refused uploads not readable), never this register's old "not which farm's" sentence. */
+    notMeasured: null,
     note: {
       what: 'Work saved on a phone that our system refused and that is still not in.',
       how: 'Farms with a refused entry not accepted later, older than 24 hours.',

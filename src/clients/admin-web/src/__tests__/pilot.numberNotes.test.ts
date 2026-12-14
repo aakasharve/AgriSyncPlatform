@@ -48,7 +48,6 @@ const IN_ORDER = [...MAIN, ...TODAY, ...ALERTS, ...TILES, ...FEATURE_TABLE, ...F
  */
 const REASONS: Record<string, string> = {
   'pilot.paying': 'no payments in the pilot.',
-  'alert.refusedWaiting': "the server keeps how many uploads it refused, not which farm's.",
   'alert.lostOnPhone': 'our system cannot see a record that never left the phone.',
   'alert.otherFarmSeen': 'the cross-farm tests must pass on every build; no alarm is not proof.',
   'matrix.found': 'Comes in the next step.',
@@ -141,7 +140,10 @@ describe('the pilot box register (plan v2, T2)', () => {
   it('Not_measured_boxes_give_a_reason', () => {
     for (const item of PILOT_ITEMS) {
       const today = byKey.get(item.key)!.today;
-      const notCounted = today.startsWith('Not measured') || today.startsWith('Proven by tests') || today.startsWith('P1-5');
+      // T10: refused uploads are counted per farm since T8, so the server answers that box (its §5 "Today" cell predates T8).
+      const countedSince = item.key === 'alert.refusedWaiting';
+      const notCounted = !countedSince
+        && (today.startsWith('Not measured') || today.startsWith('Proven by tests') || today.startsWith('P1-5'));
       if (notCounted) {
         expect(item.notMeasured, `${item.key} shows no number, so it must say why`).toBe(REASONS[item.key]);
         expect(item.notMeasured!.trim().length).toBeGreaterThan(0);

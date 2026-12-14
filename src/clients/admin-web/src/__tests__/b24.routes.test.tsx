@@ -13,7 +13,7 @@ import { installAdapter, type StubbedAdapter } from '@/test/stubAdapter';
 /**
  * B24 (founder, 2026-11-17) — landing and removed paths.
  * `/ops/voice` is neither a route nor a menu entry (V1 to V5 are doubles of Company MIS Quality);
- * `/` lands on `/MIS/overview` (D-151 a default); Home lives at `/home` and is in the menu as "Home".
+ * `/` lands on `/MIS/overview` (D-151 a default; since pilot plan v2 T10 on `/pilot`); Home lives at `/home` and is in the menu as "Home".
  */
 
 interface P { children?: ReactNode; element?: ReactNode; path?: string; to?: string }
@@ -113,12 +113,15 @@ describe('what a person sees at the two addresses (B24)', () => {
     expect(window.location.pathname).toBe('/ops/voice');
   });
 
-  it('B24_slash_lands_on_MIS_overview', async () => {
+  it('B24_slash_lands_on_the_first_page_now_the_pilot_overview', async () => {
+    // CHANGED IN PILOT PLAN v2 T10 (v1 choice a), WITH THE BEHAVIOUR: a scope that holds every module lands on the Pilot
+    // Overview, the console's first page; Company MIS Overview stays one click away in the menu.
     authStore.set(SESSION);
     server();
     window.history.replaceState({}, '', '/');
     render(createElement(App));
-    await screen.findByRole('heading', { level: 1, name: /overview/i }, { timeout: WAIT });
-    expect(window.location.pathname).toBe('/MIS/overview');
+    await screen.findByRole('heading', { level: 1, name: 'Pilot Overview' }, { timeout: WAIT });
+    expect(window.location.pathname).toBe('/pilot');
+    expect(NAV.find((n) => n.to === '/MIS/overview')?.group).toBe('Company MIS');
   });
 });

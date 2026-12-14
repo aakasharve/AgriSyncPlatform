@@ -101,6 +101,8 @@ import { cn } from '@/lib/utils';
  * set: 4.91:1. All twelve clear AA.
  */
 const GROUP_ACCENT: Record<NavGroup, string> = {
+  // Pilot plan v2 T10: the Pilot group reuses the Overview accent (already measured above), as Company MIS reuses Product's.
+  Pilot: 'text-nav-overview',
   Overview: 'text-nav-overview',
   'Company MIS': 'text-nav-product',
   Operations: 'text-nav-operations',
