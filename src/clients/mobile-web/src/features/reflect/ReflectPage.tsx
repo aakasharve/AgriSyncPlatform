@@ -206,7 +206,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     // The chosen day's recordings, farm-wide (the notes' links, the one player).
     const dayRecs = useMemo(() => dayRecordings(history, dateKey, anyLog, whoDeps, crops).map(shown), [history, dateKey, whoDeps, crops, shown]);
     // R14 B4 (founder card 9 = B): names on the day's lines only when two or more people recorded that day - decided once, from ALL
-    // of the day's recordings (form entries too), for the plot day, the day's work screen and the notes alike.
+    // of the day's recordings (form entries too), for the plot day, the day's work screen and the notes alike (B4b: the plot cards too).
     const showWho = useMemo(() => namesWorthShowing(dayRecs.map(r => r.view.who)), [dayRecs]);
     const listen = useDayListen(dayRecs, viewer);
 
@@ -233,9 +233,10 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     // something told. Asked again when the day's records change.
     const hintKey = cards.map(c => `${c.recordings}${c.confirmed ? 'y' : 'n'}`).join(',');
     const { hintFor } = usePlotUnderstanding(currentFarmId ?? null, dateKey, isToday && Boolean(onSpeak), hintKey);
+    // R14 B4b, one rule everywhere: a card's "सांगितलं:" names only when two or more people recorded that day (the page's `showWho`).
     const hintedCards = useMemo(
-        () => cards.map(c => withNextHint(c, hintFor(c.ref.plotId, language))),
-        [cards, hintFor, language],
+        () => cards.map(c => withNextHint(showWho ? c : { ...c, speakers: [] }, hintFor(c.ref.plotId, language))),
+        [cards, hintFor, language, showWho],
     );
     // Lane RF2 — whole-farm work (no plot card takes it) gets its own card, when the page shows the whole farm.
     const farmFilter = useMemo(() => farmLogFilter(new Set(crops.filter(c => (c.plots ?? []).length === 0).map(c => c.id))), [crops]);
