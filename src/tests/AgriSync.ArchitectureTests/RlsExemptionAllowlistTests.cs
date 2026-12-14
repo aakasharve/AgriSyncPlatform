@@ -342,6 +342,18 @@ public sealed class RlsExemptionAllowlistTests
         // effective-privilege guard in migration AddPilotMonthlyCosts.
         "pilot_monthly_costs",
 
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T17) - each pilot farm's starting
+        // profile, asked of the farmer by the team (age group, phone and reading comfort, main crop, plots used, labour, how records were
+        // kept before, who manages the farm, network, why they tried it), kept only with the farmer's yes. The SAME reasoning as
+        // pilot_research_events and pilot_actions: it carries farm_id, but it is ShramSafal's STAFF record ABOUT a farm, not the farm's own
+        // data: no farmer or farm member reads or writes it, and a farm policy would hide every row from the only routes that use it, which
+        // hold no farm's scope. Written only by POST /admin/pilot/profiles (write on tick visits.mine AND a Platform seat, both answered in
+        // the route before the handler runs; the farm is confirmed a pilot farm through the farm page's one audited cross-farm read) and
+        // read only by the pilot pages behind the Platform seat, always by the pilot farms' own ids. The app role gets SELECT and INSERT only
+        // (append-only: a correction is a new row), with the effective-privilege guard in migration AddPilotFarmProfiles. Owner erasure
+        // clears every answer on the migration role (ErasureWorker) and keeps the farm, the day and the yes.
+        "pilot_farm_profiles",
+
         // The idempotency store: keyed on (device id, client request id); written and read by the sync layer inside the
         // caller's request. No farm dimension.
         "sync_mutations",

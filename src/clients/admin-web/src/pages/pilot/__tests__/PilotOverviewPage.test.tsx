@@ -49,7 +49,7 @@ function answer(): PilotOverview {
         { kind: 'farmerToContact', count: 1, notMeasuredReason: null, farmsNotReadable: 0 },
         { kind: 'readyForVisit', count: 1, notMeasuredReason: null, farmsNotReadable: 0 },
         { kind: 'followUpDue', count: 0, notMeasuredReason: null, farmsNotReadable: 0 },
-        { kind: 'researchCheckDue', count: null, notMeasuredReason: 'checks_not_recorded_yet', farmsNotReadable: 0 },
+        { kind: 'researchCheckDue', count: null, notMeasuredReason: 'release_checks_not_recorded_yet', farmsNotReadable: 0 },
       ],
       items: [
         {
@@ -309,7 +309,7 @@ describe('the Pilot Overview page (plan v2 T10)', () => {
     // A count that cannot be made says why, not 0.
     const checks = today.querySelector<HTMLElement>('[data-today-count="researchCheckDue"]')!;
     expect(checks.textContent).toContain('—');
-    expect(checks.textContent).toContain(PILOT_REASONS.checks_not_recorded_yet);
+    expect(checks.textContent).toContain(PILOT_REASONS.release_checks_not_recorded_yet);
   });
 
   it('Banned_words_are_absent', async () => {

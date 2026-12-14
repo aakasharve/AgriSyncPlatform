@@ -332,9 +332,50 @@ public sealed class GetPilotOverviewHandlerTests
         page.SettledAtUtc.Should().Be(Ist(new DateOnly(2026, 12, 16), 0));
         page.Main.Settled.Should().BeTrue();
         page.Today.Counts.Select(c => c.Kind).Should().Equal("urgentProblem", "farmerToContact", "readyForVisit", "followUpDue", "researchCheckDue");
-        page.Today.Counts.Single(c => c.Kind == "researchCheckDue").NotMeasuredReason.Should().Be(PilotToday.ChecksNotRecordedYet);
+        page.Today.Counts.Single(c => c.Kind == "researchCheckDue").NotMeasuredReason.Should().Be(PilotOverview.ReleaseChecksNotRecordedYet,
+            "starting profiles are counted (T17); the voice check after a release waits for the change log and voice checks");
         EveryBoxHasACountOrAReason(page);
     }
+
+    [Fact]
+    public async Task A_pilot_farm_without_a_starting_profile_by_day_3_is_a_research_check_until_one_is_entered()
+    {
+        // A (day 17) and B (day 8) are both past pilot day 3; neither has a profile.
+        var none = await new World().RunAsync();
+        none.Today.Items.Where(i => i.Kind == "researchCheckDue").Select(i => (i.ItemKey, i.FarmId)).Should().BeEquivalentTo(new[]
+        {
+            (PilotToday.Key(PilotToday.ProfileCheckSource, A), (Guid?)A), (PilotToday.Key(PilotToday.ProfileCheckSource, B), (Guid?)B),
+        });
+        none.Today.Items.Single(i => i.ItemKey == PilotToday.Key(PilotToday.ProfileCheckSource, B)).Due.Should().Be(StartB.AddDays(2));
+
+        // A's profile is entered (B's is a recorded no: he was asked): both items clear.
+        var entered = await new World
+        {
+            Profiles =
+            [
+                Profile(A, yes: true),
+                Profile(B, yes: false),
+            ],
+        }.RunAsync();
+        entered.Today.Items.Should().NotContain(i => i.Kind == "researchCheckDue");
+
+        // The profiles could not be read: no profile item, and the count says so instead of a zero.
+        var unread = await new World { ProfilesFail = true }.RunAsync();
+        unread.Today.Items.Should().NotContain(i => i.Kind == "researchCheckDue");
+        var count = unread.Today.Counts.Single(c => c.Kind == "researchCheckDue");
+        count.Count.Should().BeNull();
+        count.NotMeasuredReason.Should().Be(PilotOverview.StartingProfilesNotReadable);
+        EveryBoxHasACountOrAReason(unread);
+    }
+
+    private static PilotFarmProfile Profile(Guid farm, bool yes) =>
+        PilotFarmProfile.Record(
+            Guid.NewGuid(),
+            new PilotFarmProfileDraft(farm, new DateOnly(2026, 12, 16), yes,
+                yes ? PilotFarmProfileAnswers.None with { MainCropAndStage = "Example: grapes, flowering" } : PilotFarmProfileAnswers.None),
+            Ist(new DateOnly(2026, 12, 16), 9),
+            Staff,
+            null);
 
     [Fact]
     public async Task A_seat_that_is_not_the_platforms_reads_nothing()
@@ -438,6 +479,8 @@ public sealed class GetPilotOverviewHandlerTests
         public bool PlotsFail { get; init; }
         public IReadOnlyList<PilotMonthlyCost> Costs { get; init; } = [];
         public IReadOnlyList<PilotPlotRow> PlotRows { get; init; } = [];
+        public bool ProfilesFail { get; init; }
+        public IReadOnlyList<PilotFarmProfile> Profiles { get; init; } = [];
 
         private PilotPlotRows Plots() => new(PlotRows, new HashSet<Guid>());
 
@@ -454,6 +497,7 @@ public sealed class GetPilotOverviewHandlerTests
             new People(),
             new CostStore(this),
             new Fake<PilotPlotRows>(this, () => PlotsFail, Plots),
+            new ProfileStore(this),
             new Clock(),
             NullLogger<GetPilotOverviewHandler>.Instance);
 
@@ -613,6 +657,19 @@ public sealed class GetPilotOverviewHandlerTests
         public Task<PilotMonthlyCost?> FindAsync(Guid costId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> IsReplacedAsync(Guid costId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> TryAddAsync(PilotMonthlyCost cost, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class ProfileStore(World world) : IPilotFarmProfileStore
+    {
+        public Task<IReadOnlyList<PilotFarmProfile>> ListForFarmsAsync(IReadOnlyCollection<Guid> farmIds, CancellationToken ct) =>
+            world.ProfilesFail
+                ? throw new FakeDbException("Example: connection lost.")
+                : Task.FromResult<IReadOnlyList<PilotFarmProfile>>(world.Profiles.Where(p => farmIds.Contains(p.FarmId)).ToList());
+
+        public Task<PilotFarmProfile?> FindAsync(Guid profileId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> IsReplacedAsync(Guid profileId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> FarmHasProfileAsync(Guid farmId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> TryAddAsync(PilotFarmProfile profile, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class Clock : IClock

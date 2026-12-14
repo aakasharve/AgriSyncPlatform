@@ -1638,6 +1638,115 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotFarmProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AgeGroup")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("age_group");
+
+                    b.Property<DateTime?>("AnswersErasedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answers_erased_at_utc");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<bool>("FarmerSaidYes")
+                        .HasColumnType("boolean")
+                        .HasColumnName("farmer_said_yes");
+
+                    b.Property<string>("LabourDependency")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("labour_dependency");
+
+                    b.Property<string>("MainCropAndStage")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("main_crop_and_stage");
+
+                    b.Property<string>("NetworkAtTheFarm")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("network_at_the_farm");
+
+                    b.Property<string>("PhoneComfort")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("phone_comfort");
+
+                    b.Property<string>("PlotsUsed")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("plots_used");
+
+                    b.Property<string>("ReadingComfortAndLanguage")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reading_comfort_and_language");
+
+                    b.Property<DateOnly>("RecordedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("recorded_on");
+
+                    b.Property<string>("RecordsKeptBefore")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("records_kept_before");
+
+                    b.Property<Guid?>("ReplacesProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_profile_id");
+
+                    b.Property<string>("WhoManagesTheFarm")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("who_manages_the_farm");
+
+                    b.Property<string>("WhyTheyTriedIt")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("why_they_tried_it");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_farm_profiles_farm_first_row")
+                        .HasFilter("replaces_profile_id IS NULL");
+
+                    b.HasIndex("ReplacesProfileId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_farm_profiles_replaces")
+                        .HasFilter("replaces_profile_id IS NOT NULL");
+
+                    b.HasIndex("FarmId", "EnteredAtUtc")
+                        .HasDatabaseName("ix_pilot_farm_profiles_farm_entered");
+
+                    b.ToTable("pilot_farm_profiles", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_farm_profiles_erased_means_empty", "answers_erased_at_utc IS NULL OR (age_group IS NULL AND phone_comfort IS NULL AND reading_comfort_and_language IS NULL AND main_crop_and_stage IS NULL AND plots_used IS NULL AND labour_dependency IS NULL AND records_kept_before IS NULL AND who_manages_the_farm IS NULL AND network_at_the_farm IS NULL AND why_they_tried_it IS NULL)");
+
+                            t.HasCheckConstraint("ck_pilot_farm_profiles_no_answers_without_yes", "farmer_said_yes OR (age_group IS NULL AND phone_comfort IS NULL AND reading_comfort_and_language IS NULL AND main_crop_and_stage IS NULL AND plots_used IS NULL AND labour_dependency IS NULL AND records_kept_before IS NULL AND who_manages_the_farm IS NULL AND network_at_the_farm IS NULL AND why_they_tried_it IS NULL)");
+
+                            t.HasCheckConstraint("ck_pilot_farm_profiles_not_self", "replaces_profile_id IS NULL OR replaces_profile_id <> id");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotMonthlyCost", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10252,6 +10361,15 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ReplacesActionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_pilot_actions_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotFarmProfile", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotFarmProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_farm_profiles_replaces");
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotMonthlyCost", b =>

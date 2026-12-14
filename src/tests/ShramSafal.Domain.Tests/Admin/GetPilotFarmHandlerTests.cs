@@ -224,7 +224,7 @@ public sealed class GetPilotFarmHandlerTests
     /// <summary>Every port the handler reads, recording each read; which read fails.</summary>
     private sealed class World :
         IPilotRowsReader, IPilotWorkRowsReader, IPilotResearchEventStore, IClock, IPilotEventStoreReader, IPilotAlertRowsReader,
-        IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore, IPilotInvitationsReader
+        IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore, IPilotInvitationsReader, IPilotFarmProfileStore
     {
         private readonly IReadOnlyList<PilotResearchEvent> _events;
 
@@ -249,6 +249,8 @@ public sealed class GetPilotFarmHandlerTests
         public bool ActionsFail { get; init; }
         public bool InvitationsFail { get; init; }
         public bool NoneListed { get; init; }
+        public List<PilotFarmProfile> Profiles { get; } = [];
+        public List<IReadOnlyCollection<Guid>> ProfileFarmsRead { get; } = [];
         public List<string> Reads { get; } = [];
         public (Guid Admin, Guid Farm)? FarmRead { get; private set; }
         public List<Guid> FarmsRead { get; } = [];
@@ -260,7 +262,7 @@ public sealed class GetPilotFarmHandlerTests
             PilotExclusions.From(
                 NoneListed ? CompanyMisExclusions.None : new CompanyMisExclusions(new HashSet<Guid> { TestAccount }),
                 Array.Empty<string?>()),
-            this, this, this, this, this, this, this, this, this,
+            this, this, this, this, this, this, this, this, this, this,
             NullLogger<GetPilotFarmHandler>.Instance);
 
         public async Task<PilotFarmDto> RunAsync(Guid? farmId = null)
@@ -272,6 +274,26 @@ public sealed class GetPilotFarmHandlerTests
 
         public Task<PilotRows> ReadAsync(Guid adminUserId, CancellationToken ct = default) =>
             throw new NotSupportedException("The farm page reads one farm, never every farm.");
+
+        // T17: the farm page reads its own farm's starting profiles (for its next action); never adds one.
+        Task<IReadOnlyList<PilotFarmProfile>> IPilotFarmProfileStore.ListForFarmsAsync(IReadOnlyCollection<Guid> farmIds, CancellationToken ct)
+        {
+            Reads.Add("starting profiles");
+            ProfileFarmsRead.Add(farmIds.ToList());
+            return Task.FromResult<IReadOnlyList<PilotFarmProfile>>(Profiles.Where(p => farmIds.Contains(p.FarmId)).ToList());
+        }
+
+        Task<PilotFarmProfile?> IPilotFarmProfileStore.FindAsync(Guid profileId, CancellationToken ct) =>
+            throw new NotSupportedException("The farm page never adds a profile.");
+
+        Task<bool> IPilotFarmProfileStore.IsReplacedAsync(Guid profileId, CancellationToken ct) =>
+            throw new NotSupportedException("The farm page never adds a profile.");
+
+        Task<bool> IPilotFarmProfileStore.FarmHasProfileAsync(Guid farmId, CancellationToken ct) =>
+            throw new NotSupportedException("The farm page never adds a profile.");
+
+        Task<bool> IPilotFarmProfileStore.TryAddAsync(PilotFarmProfile profile, CancellationToken ct) =>
+            throw new NotSupportedException("The farm page never adds a profile.");
 
         public Task<PilotRows> ReadForFarmAsync(Guid adminUserId, Guid farmId, CancellationToken ct = default)
         {

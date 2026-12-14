@@ -149,6 +149,41 @@ public sealed class PilotTodayTests
         dayTwo.Items.Should().NotContain(i => i.Kind == PilotTodayKind.ResearchCheckDue, "pilot day 2 is not yet day 3");
         PilotToday.Items(Inputs(profiles: new HashSet<Guid> { A, B }, releases: []))
             .Items.Should().NotContain(i => i.Kind == PilotTodayKind.ResearchCheckDue);
+
+        // T17: the item clears once a starting profile is entered for farm B (the team's own row, through the real rule).
+        var profileA = Profile(A, Ist(12, 15, 10), yes: true);
+        var before = PilotToday.Items(Inputs(profiles: PilotFarmProfile.FarmsWithProfile([profileA], Now), releases: []));
+        before.Items.Should().ContainSingle(i => i.Kind == PilotTodayKind.ResearchCheckDue).Which.FarmId.Should().Be(B);
+        before.Counts.Single(c => c.Kind == PilotTodayKind.ResearchCheckDue).Count.Should().Be(1);
+
+        var profileB = Profile(B, Ist(12, 17, 11), yes: true);
+        var after = PilotToday.Items(Inputs(profiles: PilotFarmProfile.FarmsWithProfile([profileA, profileB], Now), releases: []));
+        after.Items.Should().NotContain(i => i.Kind == PilotTodayKind.ResearchCheckDue, "farm B's profile was entered");
+        after.Counts.Single(c => c.Kind == PilotTodayKind.ResearchCheckDue).Count.Should().Be(0, "both parts are known: a real zero");
+
+        // A recorded no clears it too (the farmer was asked); a profile entered after the count does not.
+        var no = Profile(B, Ist(12, 17, 11), yes: false);
+        PilotToday.Items(Inputs(profiles: PilotFarmProfile.FarmsWithProfile([profileA, no], Now), releases: []))
+            .Items.Should().NotContain(i => i.Kind == PilotTodayKind.ResearchCheckDue);
+        var later = Profile(B, Ist(12, 17, 13), yes: true);
+        PilotToday.Items(Inputs(profiles: PilotFarmProfile.FarmsWithProfile([profileA, later], Now), releases: []))
+            .Items.Should().ContainSingle(i => i.Kind == PilotTodayKind.ResearchCheckDue);
+    }
+
+    [Fact]
+    public void A_part_not_known_raises_nothing_and_the_count_says_which()
+    {
+        // Starting profiles known, the voice check after a release not yet: B's profile item is listed, the count says why it is not whole.
+        var profilesOnly = PilotToday.Items(Inputs(profiles: new HashSet<Guid> { A }) with { ReleasesReason = "example_release_reason" });
+        profilesOnly.Items.Should().ContainSingle(i => i.Kind == PilotTodayKind.ResearchCheckDue).Which.Source.Should().Be(PilotToday.ProfileCheckSource);
+        var count = profilesOnly.Counts.Single(c => c.Kind == PilotTodayKind.ResearchCheckDue);
+        count.Count.Should().BeNull("a count that leaves a part out is not printed");
+        count.NotMeasuredReason.Should().Be("example_release_reason");
+
+        // The profiles could not be read: no profile item, the count says so.
+        var unread = PilotToday.Items(Inputs(releases: []) with { StartingProfilesReason = "example_profiles_reason" });
+        unread.Items.Should().NotContain(i => i.Kind == PilotTodayKind.ResearchCheckDue);
+        unread.Counts.Single(c => c.Kind == PilotTodayKind.ResearchCheckDue).NotMeasuredReason.Should().Be("example_profiles_reason");
     }
 
     [Fact]
@@ -304,6 +339,12 @@ public sealed class PilotTodayTests
 
     private static AddPilotActionHandler Handler(MemoryActionStore store, params PilotResearchEvent[] events) =>
         new(store, new PeopleStore(Sunita), new EventStore(events), new FixedClock(Now));
+
+    private static PilotFarmProfile Profile(Guid farm, DateTime enteredAtUtc, bool yes) =>
+        PilotFarmProfile.Record(Guid.NewGuid(),
+            new PilotFarmProfileDraft(farm, PilotResearchEvent.IstDay(enteredAtUtc), yes,
+                yes ? PilotFarmProfileAnswers.None with { MainCropAndStage = "Example: grapes" } : PilotFarmProfileAnswers.None),
+            enteredAtUtc, StaffUser, null);
 
     private static PilotTodayInputs Inputs(
         DateTime? at = null,

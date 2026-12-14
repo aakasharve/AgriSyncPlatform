@@ -131,6 +131,7 @@ public sealed class PilotFarmGateTests
             fakes,
             NeverRead.Instance,
             NeverRead.Instance,
+            NeverRead.Instance,
             fakes,
             NullLogger<GetPilotFarmHandler>.Instance));
 
@@ -203,7 +204,7 @@ public sealed class PilotFarmGateTests
     /// <summary>The ports a pilot farm's page reads after the farm is found: never reached for a farm that is not a pilot farm.</summary>
     private sealed class NeverRead :
         IPilotEventStoreReader, IPilotAlertRowsReader, IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore,
-        IPilotInvitationsReader
+        IPilotInvitationsReader, IPilotFarmProfileStore
     {
         public static readonly NeverRead Instance = new();
 
@@ -230,6 +231,12 @@ public sealed class PilotFarmGateTests
         public void AddSeat(OrganizationMembership seat) => throw Read();
         public void Record(ControlRoomHistoryEntry entry) => throw Read();
         public Task SaveChangesAsync(CancellationToken ct) => throw Read();
+        Task<PilotFarmProfile?> IPilotFarmProfileStore.FindAsync(Guid profileId, CancellationToken ct) => throw Read();
+        Task<bool> IPilotFarmProfileStore.IsReplacedAsync(Guid profileId, CancellationToken ct) => throw Read();
+        Task<bool> IPilotFarmProfileStore.FarmHasProfileAsync(Guid farmId, CancellationToken ct) => throw Read();
+        Task<bool> IPilotFarmProfileStore.TryAddAsync(PilotFarmProfile profile, CancellationToken ct) => throw Read();
+        Task<IReadOnlyList<PilotFarmProfile>> IPilotFarmProfileStore.ListForFarmsAsync(IReadOnlyCollection<Guid> farmIds, CancellationToken ct) =>
+            throw Read();
     }
 
     private sealed class FixedSeatResolver(ResolveResult result) : IEntitlementResolver

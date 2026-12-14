@@ -138,6 +138,10 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         // Pilot plan v2 T13: one month's technology cost (no correction), so the first repository call is the cost store's.
         ["POST /shramsafal/admin/pilot/costs"] =
             """{"month":"2026-12-01","kind":"technology","rupees":4200,"oneOffResearch":false,"note":"Example: made-up cost."}""",
+        // Pilot plan v2 T17: a farm's first starting profile where the farmer said no (no answers), so the first repository call is the
+        // profile store's (does this farm have one yet?).
+        ["POST /shramsafal/admin/pilot/profiles"] =
+            $$"""{"farmId":"{{AnyId}}","recordedOn":"2026-12-01","farmerSaidYes":false}""",
     };
 
     /// <summary>
@@ -569,6 +573,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IPilotResearchEventStore>(builder.Services);
         Replace<IPilotActionStore>(builder.Services);
         Replace<IPilotMonthlyCostStore>(builder.Services);
+        Replace<IPilotFarmProfileStore>(builder.Services);
         // Pilot plan v2 T10: the Pilot Overview's readers (the event store is read even before the pilot farms are listed).
         Replace<IPilotRowsReader>(builder.Services);
         Replace<IPilotEventStoreReader>(builder.Services);

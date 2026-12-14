@@ -645,6 +645,9 @@ public static class DependencyInjection
         // spec: trusted-control-room-2026-11-20 (pilot plan v2 T13) - the team's monthly pilot costs, ssf.pilot_monthly_costs:
         // the app role adds and reads (append-only by GRANT); no farm in it, so no farm scope and no cross-farm read.
         services.AddScoped<IPilotMonthlyCostStore, PilotMonthlyCostStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T17) - each pilot farm's starting profile, ssf.pilot_farm_profiles:
+        // the app role adds and reads (append-only by GRANT); a staff record with no row-level security, read by farm id only.
+        services.AddScoped<IPilotFarmProfileStore, PilotFarmProfileStore>();
         // spec: trusted-control-room-2026-11-20 (pilot plan v2 T13) - tile 12's acres: each pilot farm's plots (id and area
         // only) under its own row-level security on the scoped context, one farm per transaction.
         services.AddScoped<IPilotPlotsReader, PilotPlotsReader>();

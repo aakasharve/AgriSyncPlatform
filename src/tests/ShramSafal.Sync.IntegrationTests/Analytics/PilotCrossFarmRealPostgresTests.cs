@@ -33,13 +33,16 @@ namespace ShramSafal.Sync.IntegrationTests.Analytics;
 /// <item>Every query the pilot readers send that touches a farm's own rows runs under ONE farm's scope, and every farm id it names
 /// is that farm's. A farm that is not a pilot farm has its seats looked at (to tell whether it is one) and nothing else.</item>
 /// <item>Every table those queries touch that carries a farm id has FORCE row-level security keyed on the farm scope, or is one of
-/// the team's own records about farms (research events, Today actions), which have no farm's scope by design.</item>
-/// <item>Farm A's research events, Today actions, people, days and invitations never appear in farm B's page, and the reverse;
-/// the overview's Today list names each item's own farm.</item>
+/// the team's own records about farms (research events, Today actions, starting profiles), which have no farm's scope by design;
+/// the starting profiles are read by the pilot farms' ids only (the overview: A and B, never C; each page: its own farm).</item>
+/// <item>Farm A's research events, Today actions, starting profile, people, days and invitations never appear in farm B's page, and
+/// the reverse; the overview's Today list names each item's own farm, and A's starting profile clears A's research check only.</item>
+/// <item>Adding a starting profile checks that the farm is a pilot farm through the farm page's own one-farm read: one audited open,
+/// the farm's rows only under its own scope; farm C (not a pilot farm) is refused.</item>
 /// </list>
 /// The 403 half of T12 (a team seat without the company numbers tick is refused on both pilot pages and nothing is read) is
-/// proven through the real route pipeline in <c>ControlRoom/ControlRoomDoorSessionEndToEndTests</c>. Starting profiles are not
-/// part of this proof: they do not exist until T17, which adds them here.
+/// proven through the real route pipeline in <c>ControlRoom/ControlRoomDoorSessionEndToEndTests</c>. Starting profiles (T17) are
+/// added here through the route's own handler.
 ///
 /// <para>Seeded (made-up GUIDs, fake names; counted Thursday 17 Dec 12:00 India time):</para>
 /// <list type="bullet">
@@ -87,7 +90,14 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
     private static readonly Guid S = G("1255");
 
     /// <summary>The team's own records about farms: they carry a farm id and, by design, no farm's scope (RlsExemptionAllowlist).</summary>
-    private static readonly string[] TeamRecordsAboutFarms = ["pilot_research_events", "pilot_actions"];
+    private static readonly string[] TeamRecordsAboutFarms = ["pilot_research_events", "pilot_actions", "pilot_farm_profiles"];
+
+    /// <summary>The farmers' answers in A's and B's starting profiles (made-up words), to look for on the other farm's page.</summary>
+    private const string WordsA = "Example: A wanted the mukadam's days written down.";
+    private const string WordsB = "Example: B wanted to stop paying twice.";
+
+    private Guid _profileA;
+    private Guid _profileB;
 
     /// <summary>The tables a farm's pilot status is decided from: read for every farm, each under its own scope.</summary>
     private static readonly string[] FarmAndSeats = ["farms", "farm_memberships"];
@@ -144,7 +154,9 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
         // everything else is read for the pilot farms A and B only.
         var auditBefore = await CrossFarmAuditRowsAsync(Admin);
         var overview = await OverviewAsync(provider);
-        var overviewSeen = Check("overview", witness.Take(), forced, withFarmId);
+        var overviewRaw = witness.Take();
+        var overviewSeen = Check("overview", overviewRaw, forced, withFarmId);
+        ProfileReads("overview", overviewRaw).Should().BeEquivalentTo([A, B], "the starting profiles are read for the pilot farms only; farm C's never");
         overviewSeen.Where(s => s.Tables.Overlaps(FarmAndSeats)).Select(s => s.Scope).Distinct()
             .Should().BeEquivalentTo([A, B, C], "every farm's row and seats are read, each under that farm's own scope");
         overviewSeen.Where(s => !s.Tables.IsSubsetOf(FarmAndSeats)).Select(s => s.Scope).Distinct()
@@ -158,6 +170,8 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
         overview.Today.Items.Single(i => i.ItemKey == PilotToday.Key(PilotToday.FollowUpSource, EA)).LatestActionId.Should().Be(PA);
         overview.Today.Items.Single(i => i.ItemKey == PilotToday.Key(PilotToday.FollowUpSource, EB)).LatestActionId
             .Should().BeNull("farm A's action never attaches to farm B's item");
+        overview.Today.Items.Where(i => i.Source == PilotToday.ProfileCheckSource).Select(i => (i.ItemKey, i.FarmId)).Should().Equal(
+            [(PilotToday.Key(PilotToday.ProfileCheckSource, B), (Guid?)B)], "A's starting profile clears A's research check, never B's");
 
         // Each farm's page: every farm-scoped query runs under that farm's scope and no other.
         foreach (var (farm, other) in new[] { (A, B), (B, A) })
@@ -165,12 +179,29 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
             var before = await CrossFarmAuditRowsAsync(Admin);
             var page = await PageAsync(provider, farm);
             page.Status.Should().Be(PilotFarmPage.Pilot);
-            var seen = Check($"page {Name(farm)}", witness.Take(), forced, withFarmId);
+            var raw = witness.Take();
+            var seen = Check($"page {Name(farm)}", raw, forced, withFarmId);
+            ProfileReads($"page {Name(farm)}", raw).Should().Equal([farm], $"page {Name(farm)} reads its own starting profile rows only");
             seen.Select(s => s.Scope).Distinct().Should().Equal([farm], $"page {Name(farm)} reads only under its own farm's scope");
             seen.Should().Contain(s => s.Tables.Contains("farm_personal_invitations"), $"page {Name(farm)}: the witness saw the invitations read");
             seen.Should().NotContain(s => s.FarmIds.Contains(other) || s.FarmIds.Contains(C));
             (await CrossFarmAuditRowsAsync(Admin)).Should().Be(before + 1, "one audited open naming this farm's key");
         }
+
+        // T17: adding a starting profile checks the farm through the farm page's own one-farm read. Farm C is not a pilot farm: refused,
+        // after one audited open, with C's rows read only under C's own scope and nothing added.
+        var auditForC = await CrossFarmAuditRowsAsync(Admin);
+        await using (var scope = AdminScope(provider))
+        {
+            var refused = await ProfileHandler(scope.ServiceProvider).HandleAsync(Profile(C, "Example: not a pilot farm."));
+            refused.IsSuccess.Should().BeFalse();
+            refused.Error.Code.Should().Be(ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotFarmProfileHandler.FarmNotPilot);
+        }
+
+        var checkSeen = Check("profile for C", witness.Take(), forced, withFarmId);
+        checkSeen.Select(s => s.Scope).Distinct().Should().Equal([C], "the check reads farm C's rows under C's own scope only");
+        (await CrossFarmAuditRowsAsync(Admin)).Should().Be(auditForC + 1, "one audited open naming farm C");
+        (await ScalarAsSuperuserAsync($"SELECT count(*) FROM ssf.pilot_farm_profiles WHERE farm_id = '{C:D}'")).Should().Be(0);
     }
 
     [SkippableFact]
@@ -179,6 +210,12 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
         await GuardAsync();
         await AddTeamRecordsAsync();
         var provider = BuildProvider(new[] { TestAccount });
+        await using (var scope = AdminScope(provider))
+        {
+            var added = await ProfileHandler(scope.ServiceProvider).HandleAsync(Profile(B, WordsB));
+            added.IsSuccess.Should().BeTrue(added.IsSuccess ? string.Empty : added.Error.Description);
+            _profileB = added.Value!.ProfileId;
+        }
 
         var a = await PageAsync(provider, A);
         var b = await PageAsync(provider, B);
@@ -189,12 +226,16 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
         foreach (var (id, what) in new[]
                  {
                      (A, "farm A"), (OA, "A's owner"), (MA, "A's mukadam"), (RA1, "A's record"), (RA2, "S's record on A"),
-                     (IA, "A's invitation"), (EA, "A's research event"), (PA, "A's Today action"),
+                     (IA, "A's invitation"), (EA, "A's research event"), (PA, "A's Today action"), (_profileA, "A's starting profile"),
                      (C, "farm C"), (OC, "C's owner"), (RC1, "C's record"), (IC, "C's invitation"),
                  })
         {
             jsonB.Should().NotContain(id.ToString("D"), $"{what} never appears on farm B's page");
         }
+
+        jsonB.Should().NotContain(WordsA, "farm A's starting profile answers never appear on farm B's page");
+        jsonA.Should().NotContain(WordsB, "farm B's starting profile answers never appear on farm A's page");
+        jsonA.Should().NotContain(_profileB.ToString("D"), "B's starting profile never appears on farm A's page");
 
         foreach (var (id, what) in new[]
                  {
@@ -396,6 +437,7 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
             sp.GetRequiredService<IControlRoomStore>(),
             sp.GetRequiredService<IPilotMonthlyCostStore>(),
             sp.GetRequiredService<IPilotPlotsReader>(),
+            sp.GetRequiredService<IPilotFarmProfileStore>(),
             new FixedClock(Now),
             sp.GetRequiredService<ILogger<GetPilotOverviewHandler>>());
 
@@ -420,6 +462,7 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
             sp.GetRequiredService<IPilotResearchEventStore>(),
             sp.GetRequiredService<IPilotActionStore>(),
             sp.GetRequiredService<IControlRoomStore>(),
+            sp.GetRequiredService<IPilotFarmProfileStore>(),
             new FixedClock(Now),
             sp.GetRequiredService<ILogger<GetPilotFarmHandler>>());
 
@@ -455,6 +498,30 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
             new PilotActionDraft(PilotToday.Key(PilotToday.FollowUpSource, EA), A, TeamPerson, Today, PilotActionStatus.Open, null),
             Ist(12, 17, 9), Staff, null);
         (await actions.TryAddAsync(take, default)).Should().BeTrue();
+
+        // T17: farm A's starting profile, through the route's own handler (its one audited one-farm check that A is a pilot farm).
+        var added = await ProfileHandler(scope.ServiceProvider).HandleAsync(Profile(A, WordsA));
+        added.IsSuccess.Should().BeTrue(added.IsSuccess ? string.Empty : added.Error.Description);
+        _profileA = added.Value!.ProfileId;
+    }
+
+    private static ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotFarmProfileHandler ProfileHandler(IServiceProvider sp) => new(
+        sp.GetRequiredService<IPilotFarmProfileStore>(),
+        sp.GetRequiredService<IPilotRowsReader>(),
+        sp.GetRequiredService<PilotExclusions>(),
+        new FixedClock(Ist(12, 17, 10)));
+
+    private static ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotFarmProfileCommand Profile(Guid farm, string words) =>
+        new(Admin, farm, new DateOnly(2026, 12, 16), true,
+            PilotFarmProfileAnswers.None with { MainCropAndStage = "Example: grapes", WhyTheyTriedIt = words }, null);
+
+    /// <summary>The farm ids every read of <c>ssf.pilot_farm_profiles</c> named (A, B or C), from the witness's raw queries.</summary>
+    private static List<Guid> ProfileReads(string label, List<(string Sql, string User, string Scope, Guid[] Guids)> raw)
+    {
+        var reads = raw.Where(q => q.Sql.Contains("pilot_farm_profiles", StringComparison.Ordinal)).ToList();
+        reads.Should().NotBeEmpty($"{label}: the witness saw the starting profiles read (not a vacuous pass)");
+        var farms = new HashSet<Guid> { A, B, C };
+        return reads.SelectMany(q => q.Guids.Where(farms.Contains)).Distinct().Order().ToList();
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────

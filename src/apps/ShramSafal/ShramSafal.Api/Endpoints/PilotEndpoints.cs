@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 using ShramSafal.Application.Admin.Ports;
 using ShramSafal.Application.UseCases.Admin.GetPilotOverview;
 using ShramSafal.Application.UseCases.Admin.PilotTeamRecords;
+using ShramSafal.Domain.ControlRoom;
 using ShramSafal.Domain.Organizations;
 
 namespace ShramSafal.Api.Endpoints;
@@ -64,6 +65,27 @@ public sealed record AddPilotMonthlyCostRequest(
     Guid? ReplacesCostId);
 
 /// <summary>
+/// What a team member sends for one farm's starting profile (plan v2 T17): the farm, the India day it was taken, the farmer's yes
+/// or no (<c>farmerSaidYes</c>; with a no every answer stays empty), the answers in the farmer's own short words, and the row it
+/// corrects.
+/// </summary>
+public sealed record AddPilotFarmProfileRequest(
+    Guid FarmId,
+    DateOnly? RecordedOn,
+    bool? FarmerSaidYes,
+    string? AgeGroup,
+    string? PhoneComfort,
+    string? ReadingComfortAndLanguage,
+    string? MainCropAndStage,
+    string? PlotsUsed,
+    string? LabourDependency,
+    string? RecordsKeptBefore,
+    string? WhoManagesTheFarm,
+    string? NetworkAtTheFarm,
+    string? WhyTheyTriedIt,
+    Guid? ReplacesProfileId);
+
+/// <summary>
 /// The pilot's team routes. <c>POST /admin/pilot/research-events</c> adds one research event (append-only; a correction is a
 /// new row). Gates, in order: an admin seat (<see cref="AdminScopeHelper.ResolveOrDenyAsync"/>), write on tick
 /// <c>visits.mine</c> (the founder holds it; a team member only once the founder ticks "my visits" for them), and a
@@ -75,12 +97,16 @@ public sealed record AddPilotMonthlyCostRequest(
 /// nothing is updated or deleted. Same gates as the research events.
 /// <c>POST /admin/pilot/costs</c> (T13) adds one monthly pilot cost: each call adds one row (a correction names the row it
 /// replaces, which stays), nothing is updated or deleted. Same gates as the research events. No form yet (T14).
+/// <c>POST /admin/pilot/profiles</c> (T17) adds one farm starting profile: each call adds one row (a correction names the row it
+/// replaces, which stays). Same gates as the research events; the farm must be a pilot farm, confirmed through the farm page's
+/// audited one-farm read. No form yet (T14).
 /// </summary>
 public static class PilotEndpoints
 {
     public const string ResearchEventsRoute = "/admin/pilot/research-events";
     public const string ActionsRoute = "/admin/pilot/actions";
     public const string CostsRoute = "/admin/pilot/costs";
+    public const string ProfilesRoute = "/admin/pilot/profiles";
     public const string OverviewRoute = "/admin/pilot/overview";
     public const string FarmRoute = "/admin/pilot/farms/{farmId:guid}";
 
@@ -183,6 +209,34 @@ public static class PilotEndpoints
                 : ToErrorResult(r.Error);
         })
         .WithName("AddPilotMonthlyCost");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T17) - one farm starting profile; the T15 gates, in the same order.
+        group.MapPost(ProfilesRoute, async (
+            HttpContext http,
+            IEntitlementResolver resolver,
+            AddPilotFarmProfileHandler handler,
+            AddPilotFarmProfileRequest request,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireWriteAsync(http, scope, ModuleKey.VisitsMine)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await handler.HandleAsync(new AddPilotFarmProfileCommand(
+                actor, request.FarmId, request.RecordedOn, request.FarmerSaidYes,
+                new PilotFarmProfileAnswers(
+                    request.AgeGroup, request.PhoneComfort, request.ReadingComfortAndLanguage, request.MainCropAndStage,
+                    request.PlotsUsed, request.LabourDependency, request.RecordsKeptBefore, request.WhoManagesTheFarm,
+                    request.NetworkAtTheFarm, request.WhyTheyTriedIt),
+                request.ReplacesProfileId), ct);
+
+            return r.IsSuccess
+                ? Results.Json(r.Value, statusCode: StatusCodes.Status201Created)
+                : ToErrorResult(r.Error);
+        })
+        .WithName("AddPilotFarmProfile");
 
         // spec: trusted-control-room-2026-11-20 (pilot plan v2 T10) - the Pilot Overview, counted live on each load. The Company
         // MIS read gates: read on tick metrics.nsm (also held by FPO owners), then a Platform seat; the handler re-checks before

@@ -108,7 +108,8 @@ public sealed record PilotOverviewInputs(
     IReadOnlyList<PilotAction>? Actions,
     IReadOnlyList<ControlRoomPerson>? People,
     IReadOnlyList<PilotMonthlyCost>? Costs,
-    PilotPlotRows? Plots);
+    PilotPlotRows? Plots,
+    IReadOnlyList<PilotFarmProfile>? Profiles);
 
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (pilot plan v2 §3, §4, §5; Task T10). The Pilot Overview, pure: it composes T1 (pilot
@@ -145,6 +146,13 @@ public static class PilotOverview
     public const string NoPaymentsInPilot = "no_payments_in_pilot";
     public const string CostsNotEntered = "costs_not_entered";
     public const string CostsNotReadable = "costs_not_readable";
+    public const string StartingProfilesNotReadable = "starting_profiles_not_readable";
+
+    /// <summary>
+    /// Not measured yet: the voice check due after a release counts once the change log and voice checks can be entered (T18, T19);
+    /// the starting-profile part of the research checks is counted (T17).
+    /// </summary>
+    public const string ReleaseChecksNotRecordedYet = "release_checks_not_recorded_yet";
     public const string PlotsNotReadable = "plots_not_readable";
     public const string NoActiveFarmThisMonth = "no_active_farm_this_month";
     public const string NoPlotArea = "no_plot_area";
@@ -713,9 +721,15 @@ public static class PilotOverview
             return TodayNotMeasured(ActionsNotReadable);
         }
 
+        // T17: the farms whose starting profile was taken (a recorded no counts: the farmer was asked), from the team's own list.
+        var profiled = c.Input.Profiles is { } profiles ? PilotFarmProfile.FarmsWithProfile(profiles, c.Now) : null;
         var result = PilotToday.Items(new PilotTodayInputs(
             c.Farms, c.Now, alerts, c.Records ?? c.RecordsNoEvents ?? [], c.Input.Work?.FarmsNotReadable ?? c.Farms.Count,
-            c.KnownEvents ?? [], c.Input.Actions, c.Input.People, FarmsWithStartingProfile: null, ReleasesWithoutVoiceCheck: null));
+            c.KnownEvents ?? [], c.Input.Actions, c.Input.People, profiled, ReleasesWithoutVoiceCheck: null)
+        {
+            StartingProfilesReason = StartingProfilesNotReadable,
+            ReleasesReason = ReleaseChecksNotRecordedYet,
+        });
 
         // A list that rests on rows that could not be read is not shown as complete: its count says why and its items are left out.
         string? Blocked(PilotTodayKind kind) => kind switch

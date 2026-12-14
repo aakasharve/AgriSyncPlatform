@@ -25,8 +25,8 @@ public sealed record GetPilotFarmQuery(Guid ActorId, bool IsPlatformSeat, Guid F
 /// <item>For a pilot farm, its open personal invitations under its OWN row-level security (<see cref="IPilotInvitationsReader"/>,
 /// counts only; the T16 decision of 14 Dec), then every part the Pilot Overview reads, for this farm alone (T11: "what the app did" and the next action
 /// are the overview's own boxes and Today rules, counted by <see cref="PilotOverview.Compose"/> over a one-farm list): the event
-/// store's parts, the farm's records under its own row-level security, its alert rows, the refused uploads, the Today actions and
-/// the team list.</item>
+/// store's parts, the farm's records under its own row-level security, its alert rows, the refused uploads, the Today actions,
+/// the team list and this farm's starting profile rows (the team's own list, by this farm's id only; T17).</item>
 /// </list>
 /// <para><b>One failed read never takes the page down and never prints a zero.</b> A read the database refuses leaves its part
 /// null and every line built on it says why. A failure that is not the database's is a fault in the code and is not hidden.</para>
@@ -42,6 +42,7 @@ public sealed class GetPilotFarmHandler(
     IPilotResearchEventStore researchEvents,
     IPilotActionStore actions,
     IControlRoomStore people,
+    IPilotFarmProfileStore profiles,
     IClock clock,
     ILogger<GetPilotFarmHandler> logger)
 {
@@ -101,6 +102,8 @@ public sealed class GetPilotFarmHandler(
                       ?? PilotRefusedRows.NotReadable(PilotRefusedUploads.RefusedUploadsNotReadable);
         var actionRows = await TryReadAsync("today actions", () => actions.ListAsync(ct));
         var team = await TryReadAsync("team people", () => people.ListActiveAsync(ct));
+        // T17: this farm's starting profile rows only (the team's own list, read by this farm's id), for its research check.
+        var profileRows = await TryReadAsync("starting profiles", () => profiles.ListForFarmsAsync([farmId], ct));
 
         // The overview's own boxes and Today rules over this one farm: the events it would have read (from the same first day).
         var overviewEvents = events?
@@ -119,7 +122,8 @@ public sealed class GetPilotFarmHandler(
             actionRows,
             team,
             Costs: null, // tile 12 is not on the farm page: no cost and no plot is read here
-            Plots: null));
+            Plots: null,
+            Profiles: profileRows));
 
         return Result.Success(PilotFarmPage.Compose(new PilotFarmPageInputs(
             new PilotCollaborationInputs(farm, seats, invited, work, events, exclusions.UserIds, now),

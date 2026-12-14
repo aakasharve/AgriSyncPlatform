@@ -57,9 +57,11 @@ public sealed record PilotTodayResult(IReadOnlyList<PilotTodayItem> Items, IRead
 
 /// <summary>
 /// Everything the Today list is raised from. <see cref="Records"/> are every pilot farm's classified records since the earliest
-/// start day (T4). <see cref="FarmsWithStartingProfile"/> is null while starting profiles cannot be entered (T17), and
-/// <see cref="ReleasesWithoutVoiceCheck"/> is null while the change log and voice checks cannot be entered (T18, T19): then the
-/// research-check count says so instead of raising items the team cannot act on.
+/// start day (T4). The research checks have two parts, each raised on its own: <see cref="FarmsWithStartingProfile"/> (T17) and
+/// <see cref="ReleasesWithoutVoiceCheck"/> (T18, T19). A part that is null is not known (its list cannot be entered yet, or could
+/// not be read: <see cref="StartingProfilesReason"/> and <see cref="ReleasesReason"/> say which, default
+/// <see cref="PilotToday.ChecksNotRecordedYet"/>): it raises no item, and the research-check count says why instead of a number
+/// that would leave it out.
 /// </summary>
 public sealed record PilotTodayInputs(
     IReadOnlyList<PilotFarm> Farms,
@@ -71,7 +73,14 @@ public sealed record PilotTodayInputs(
     IReadOnlyList<PilotAction> Actions,
     IReadOnlyList<ControlRoomPerson> ActivePeople,
     IReadOnlySet<Guid>? FarmsWithStartingProfile,
-    IReadOnlyList<Guid>? ReleasesWithoutVoiceCheck);
+    IReadOnlyList<Guid>? ReleasesWithoutVoiceCheck)
+{
+    /// <summary>Why <see cref="FarmsWithStartingProfile"/> is null; ignored when it is set.</summary>
+    public string? StartingProfilesReason { get; init; }
+
+    /// <summary>Why <see cref="ReleasesWithoutVoiceCheck"/> is null; ignored when it is set.</summary>
+    public string? ReleasesReason { get; init; }
+}
 
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (plan v2 §5 <c>today.actions</c>, T15). The Today list, pure. Items come ONLY from:
@@ -98,7 +107,7 @@ public static class PilotToday
     public const string ProfileCheckSource = "check.profile";
     public const string VoiceCheckSource = "check.voice";
 
-    /// <summary>Not measured yet: starting profiles, the change log and voice checks cannot be entered yet (T17, T18, T19).</summary>
+    /// <summary>Not measured yet: neither part of the research checks can be entered yet (the default reason of a part not known).</summary>
     public const string ChecksNotRecordedYet = "checks_not_recorded_yet";
 
     public const int VisitFromDays = 8;
@@ -208,12 +217,11 @@ public static class PilotToday
             raised.Add((PilotTodayKind.FollowUpDue, FollowUpSource, e.FarmId, Key(FollowUpSource, e.Id), owner, e.FollowUpDue, e.Id));
         }
 
-        var checksMeasured = input.FarmsWithStartingProfile is not null && input.ReleasesWithoutVoiceCheck is not null;
-        if (checksMeasured)
+        // The two parts of the research checks, each raised on its own; a part not known raises nothing and the count says why.
+        if (input.FarmsWithStartingProfile is { } profiled)
         {
             foreach (var farm in input.Farms
-                         .Where(f => today >= f.StartDay.AddDays(ProfileDueByPilotDay - 1)
-                                     && !input.FarmsWithStartingProfile!.Contains(f.FarmId))
+                         .Where(f => today >= f.StartDay.AddDays(ProfileDueByPilotDay - 1) && !profiled.Contains(f.FarmId))
                          .Select(f => f.FarmId)
                          .Order())
             {
@@ -221,12 +229,19 @@ public static class PilotToday
                 raised.Add((PilotTodayKind.ResearchCheckDue, ProfileCheckSource, farm, Key(ProfileCheckSource, farm), null,
                     start.AddDays(ProfileDueByPilotDay - 1), null));
             }
+        }
 
-            foreach (var release in input.ReleasesWithoutVoiceCheck!.Distinct())
+        if (input.ReleasesWithoutVoiceCheck is { } releases)
+        {
+            foreach (var release in releases.Distinct())
             {
                 raised.Add((PilotTodayKind.ResearchCheckDue, VoiceCheckSource, null, Key(VoiceCheckSource, release), null, null, null));
             }
         }
+
+        var checksReason = input.FarmsWithStartingProfile is null ? input.StartingProfilesReason ?? ChecksNotRecordedYet
+            : input.ReleasesWithoutVoiceCheck is null ? input.ReleasesReason ?? ChecksNotRecordedYet
+            : null;
 
         var items = new List<PilotTodayItem>();
         foreach (var r in raised.DistinctBy(r => r.Key))
@@ -259,7 +274,7 @@ public static class PilotToday
         var counts = Enum.GetValues<PilotTodayKind>()
             .Select(kind => kind switch
             {
-                PilotTodayKind.ResearchCheckDue when !checksMeasured => new PilotTodayCount(kind, null, ChecksNotRecordedYet, 0),
+                PilotTodayKind.ResearchCheckDue when checksReason is not null => new PilotTodayCount(kind, null, checksReason, 0),
                 PilotTodayKind.ReadyForVisit => new PilotTodayCount(kind, ordered.Count(i => i.Kind == kind), null, input.WorkFarmsNotReadable),
                 _ => new PilotTodayCount(kind, ordered.Count(i => i.Kind == kind), null, 0),
             })
