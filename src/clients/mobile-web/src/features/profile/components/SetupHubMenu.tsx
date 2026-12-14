@@ -24,7 +24,7 @@ import FarmsSection from './FarmsSection';
 import { Chip, GlassCard, PageBar, RowLink, SANS, SectionHead, Tap } from '../../../shared/components/ui/placeUi';
 import { AppVersionRow } from '../../appUpdate/AppVersionRow';
 import { MyResponsibilities } from '../../relationships/MyResponsibilities';
-import { ownsNoFarm, switcherRows } from '../../relationships/relationshipModel';
+import { ownsAFarm, ownsNoFarm, switcherRows } from '../../relationships/relationshipModel';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import type { InvitationLabel } from '../../invitations/personalInvitationClient';
 import { TeamFirstStepCard, TeamPendingChip, TEAM_FIRST_WORDS } from './TeamFirstStepCard';
@@ -268,6 +268,7 @@ export const SetupHubMenu: React.FC<SetupHubMenuProps> = ({
                     currentFarmId={currentFarmId ?? farms[0]?.farmId ?? ''}
                     rows={switcherRows(meContext, currentFarmId ?? farms[0]?.farmId, language)}
                     ownsNoFarm={ownsNoFarm(meContext)}
+                    hideCreateFarm={ownsAFarm(meContext)}
                     language={language}
                     onClose={() => setShowFarmSwitcher(false)}
                     onSwitch={(farmId) => {

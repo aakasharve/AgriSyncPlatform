@@ -145,6 +145,11 @@ export interface FarmSwitcherSheetProps {
     rows?: SwitcherRow[];
     /** MU-1 - the person owns no farm of his own: the sheet asks "तुमचं स्वतःचं शेत आहे का?" (a worker's line). */
     ownsNoFarm?: boolean;
+    /**
+     * R14 B8 (founder round 1, answer 10 = A) - the person already owns a farm (`ownsAFarm`): no "शेती तयार करा" button, and the
+     * join button spans the row. Absent = both buttons, as before.
+     */
+    hideCreateFarm?: boolean;
     /** MU-1 - the person's language ("mr" / "en"); every other value reads Marathi. Passed in, so the sheet needs no language provider. */
     language?: string | null;
     /**
@@ -177,6 +182,7 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
     onJoinViaQr,
     rows,
     ownsNoFarm = false,
+    hideCreateFarm = false,
     language: languageProp = null,
     colourOf: colourOfProp,
 }) => {
@@ -297,18 +303,22 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
                         </button>
                     )}
 
-                    <div className="mt-5 grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={onCreateFarm}
-                            className="flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-bold text-emerald-700 hover:border-emerald-300"
-                        >
-                            <Plus size={15} />
-                            {copy.switcher.createFarm}
-                        </button>
+                    <div className={`mt-5 grid gap-2 ${hideCreateFarm ? 'grid-cols-1' : 'grid-cols-2'}`} data-testid="farm-switcher-actions">
+                        {!hideCreateFarm && (
+                            <button
+                                type="button"
+                                onClick={onCreateFarm}
+                                data-testid="farm-switcher-create"
+                                className="flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-bold text-emerald-700 hover:border-emerald-300"
+                            >
+                                <Plus size={15} />
+                                {copy.switcher.createFarm}
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={onJoinViaQr}
+                            data-testid="farm-switcher-join"
                             className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3 py-3 text-sm font-bold text-stone-700 hover:border-stone-300"
                         >
                             <QrCode size={15} className="shrink-0" />
