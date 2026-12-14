@@ -62,9 +62,20 @@ public sealed partial class R14FarmOperationTests(ITestOutputHelper output)
         parts[0]!["activity"].Should().BeNull("the 5-person part loses the job that became a question");
         Text(parts[1], "activity").Should().Be("सरी काढणे");
 
+        // The existing "10 पाट्यात" item is untouched by this guard. Its reason is the model's own word, which A1a-fix-2 maps to a phone
+        // value (R14UnclearReasonContractTests); everything else of it stays as the model wrote it.
         var heard = root["unclearSegments"]!.AsArray().OfType<JsonObject>()
             .Single(u => Text(u, "rawText") == "प्रत्येक ओळीला 10 पाट्यात");
-        JsonNode.DeepEquals(heard, heardBefore).Should().BeTrue("the existing \"10 पाट्यात\" item is untouched");
+        JsonNode.DeepEquals(WithoutReason(heard), WithoutReason(heardBefore.AsObject())).Should().BeTrue(
+            "the existing \"10 पाट्यात\" item is untouched but for its reason");
+    }
+
+    private static JsonObject WithoutReason(JsonObject item)
+    {
+        var copy = item.DeepClone().AsObject();
+        copy.Remove("reason");
+        copy.Remove("reasonSaid");
+        return copy;
     }
 
     [Fact]

@@ -245,6 +245,10 @@ internal sealed class AiResponseNormalizer
         // when he said them. After every step that moves or drops a planned task, and before the ID-number mask below.
         PlanHeardGuard.Apply(root);
 
+        // R14 A1a-fix-2 (merge-gate ruling) - every unclear item's reason is one the phone's closed list accepts: a model's own word
+        // ("ambiguous_quantity_or_unit") becomes "unknown" and is kept beside it as reasonSaid. After every step that adds an item.
+        UnclearReasonGuard.Apply(root);
+
         // Round 12 (decision D-55) - a spoken Aadhaar, phone or account number is hidden in every row text and in the
         // summary. Last, so each row keeps the verdict it earned against the words he really said.
         SpokenIdNumberGuard.Apply(root);

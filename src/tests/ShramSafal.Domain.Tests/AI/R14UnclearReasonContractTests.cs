@@ -6,6 +6,7 @@
 // "labour_parts_exceed_total": that is how this test came about. Rule from now on: a new meaning goes in an extra key (the item is
 // .passthrough()), never a new reason value. This test reads the phone's file from the repo, as the phone's dfesTuning.test.ts reads DfesTuning.cs.
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using ShramSafal.Infrastructure.AI;
@@ -71,6 +72,104 @@ public sealed partial class R14UnclearReasonContractTests(ITestOutputHelper outp
         output.WriteLine($"reasons the examples teach: {string.Join(", ", taught)}");
         taught.Should().NotBeEmpty();
         accepted.Should().Contain(taught);
+    }
+
+    // ── A1a-fix-2: a reason the MODEL wrote that the phone does not know ───────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void The_servers_list_of_accepted_reasons_equals_the_phones_both_ways()
+    {
+        var phone = PhoneReasons();
+
+        UnclearReasonGuard.PhoneAccepts.Should().BeEquivalentTo(phone,
+            "the server maps every other reason to \"unknown\": a value the phone added must be added here too, and one it dropped removed");
+        foreach (var (_, reason) in ServerReasons)
+        {
+            UnclearReasonGuard.PhoneAccepts.Should().Contain(reason);
+        }
+    }
+
+    [Fact]
+    public void The_1008_notes_own_unclear_reason_becomes_unknown_and_keeps_the_models_word()
+    {
+        var stored = JsonNode.Parse(R14C0Answer.StoredAnswer)!.AsObject();
+        var before = stored["unclearSegments"]!.AsArray().Single()!.AsObject();
+        before["reason"]!.GetValue<string>().Should().Be("ambiguous_quantity_or_unit", "the model's own word, not one of the phone's");
+
+        var root = Sorted(R14C0Answer.StoredAnswer, R14C0Answer.FullTranscript);
+
+        var heard = root["unclearSegments"]!.AsArray().OfType<JsonObject>().Single(u => Text(u, "rawText") == "प्रत्येक ओळीला 10 पाट्यात");
+        Text(heard, "reason").Should().Be("unknown");
+        Text(heard, "reasonSaid").Should().Be("ambiguous_quantity_or_unit");
+        JsonNode.DeepEquals(Without(heard, "reason", "reasonSaid"), Without(before, "reason", "reasonSaid")).Should().BeTrue(
+            "only the reason changes: rawText, confidence and userMessage stay exactly as the model wrote them");
+
+        // The server's own question in the same note already carries a phone value and is untouched.
+        var asked = root["unclearSegments"]!.AsArray().OfType<JsonObject>().Single(u => Text(u, "kind") == FarmOperationGuard.Kind);
+        Text(asked, "reason").Should().Be("unknown_vocabulary");
+        asked.ContainsKey("reasonSaid").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("""{"rawText":"x","reason":"unknown_vocabulary","confidence":0.4}""")]   // a phone value
+    [InlineData("""{"rawText":"x","reason":"unknown"}""")]
+    [InlineData("""{"rawText":"x","confidence":0.4}""")]                                 // no reason
+    public void An_item_with_a_phone_reason_or_none_is_untouched(string item)
+    {
+        var root = JsonNode.Parse($$"""{"fullTranscript":"x","unclearSegments":[{{item}}]}""")!.AsObject();
+
+        UnclearReasonGuard.Apply(root);
+
+        JsonNode.DeepEquals(root["unclearSegments"]![0], JsonNode.Parse(item)).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("\"ambiguous_quantity_or_unit\"", "ambiguous_quantity_or_unit")]
+    [InlineData("\"Unknown_Vocabulary\"", "Unknown_Vocabulary")]   // the phone's list is exact
+    [InlineData("\"\"", "")]
+    public void Any_other_reason_becomes_unknown_with_the_models_word_beside_it(string reason, string said)
+    {
+        var root = JsonNode.Parse($$"""{"unclearSegments":[{"id":"u1","rawText":"x","reason":{{reason}},"userMessage":"m"}]}""")!.AsObject();
+
+        UnclearReasonGuard.Apply(root);
+
+        var item = root["unclearSegments"]![0]!.AsObject();
+        Text(item, "reason").Should().Be("unknown");
+        Text(item, "reasonSaid").Should().Be(said);
+        JsonNode.DeepEquals(Without(item, "reason", "reasonSaid"), JsonNode.Parse("""{"id":"u1","rawText":"x","userMessage":"m"}""")).Should().BeTrue();
+    }
+
+    private static JsonObject Sorted(string answerJson, string transcript) =>
+        JsonNode.Parse(new AiResponseNormalizer().NormalizeVoiceJson(
+            answerJson, pipelineVersion: "openai-server-v1", serverTranscript: transcript))!.AsObject();
+
+    [Fact]
+    public void A_null_or_non_text_reason_also_becomes_unknown_in_place()
+    {
+        var root = JsonNode.Parse("""{"unclearSegments":[{"reason":null,"rawText":"a"},{"reason":3,"rawText":"b"}]}""")!.AsObject();
+
+        UnclearReasonGuard.Apply(root);
+
+        var items = root["unclearSegments"]!.AsArray().OfType<JsonObject>().ToArray();
+        Text(items[0], "reason").Should().Be("unknown");
+        items[0].ContainsKey("reasonSaid").Should().BeFalse("a null is no word of the model's");
+        items[0].Select(p => p.Key).First().Should().Be("reason", "the key keeps its place");
+        Text(items[1], "reason").Should().Be("unknown");
+        items[1]["reasonSaid"]!.GetValue<int>().Should().Be(3);
+    }
+
+    private static string? Text(JsonNode? node, string key) =>
+        node?[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    private static JsonObject Without(JsonObject item, params string[] keys)
+    {
+        var copy = item.DeepClone().AsObject();
+        foreach (var key in keys)
+        {
+            copy.Remove(key);
+        }
+
+        return copy;
     }
 
     private static IReadOnlyList<string> PhoneReasons()
