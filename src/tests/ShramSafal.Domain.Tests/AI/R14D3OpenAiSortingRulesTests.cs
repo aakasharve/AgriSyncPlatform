@@ -41,17 +41,16 @@ public sealed class R14D3OpenAiSortingRulesTests
         var prompt = WordsOnlyPrompt();
         Assert.DoesNotContain("Job names in the -णे form", prompt, StringComparison.Ordinal);
 
-        // The worked example: two named jobs are done work; the one job with his "उद्या" is the only plan.
+        // The worked example: two named jobs are done work, and NOTHING in it is a plan. Measured on Sarvam, 15 Dec: when
+        // the example also carried "उद्या पोटॅश टाकणे आहे" as a plan, Sarvam copied that half and made the founder's
+        // "युरिया टाकणे" a plan 6 times in 6. Plans keep their own examples elsewhere (उद्या ... आहे / करायचं).
         var (input, output) = Example("करणे आणि");
+        Assert.DoesNotContain("उद्या", input, StringComparison.Ordinal);
         Assert.Equal("WORK_RECORDED", output.GetProperty("dayOutcome").GetString());
         Assert.Equal(1, Count(output, "cropActivities"));
         Assert.Equal(1, Count(output, "inputs"));
         Assert.Equal(0, Count(output, "unclearSegments"));
-        var task = Assert.Single(output.GetProperty("plannedTasks").EnumerateArray());
-        var words = task.GetProperty("sourceText").GetString()!;
-        Assert.StartsWith("उद्या", words, StringComparison.Ordinal);
-        Assert.Contains(words, input, StringComparison.Ordinal);
-        Assert.False(DoneWorkPlannedTaskGuard.IsSaidAsDone(words, string.Empty, input));
+        Assert.Equal(0, Count(output, "plannedTasks"));
     }
 
     [Fact]

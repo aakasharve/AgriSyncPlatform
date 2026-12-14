@@ -495,11 +495,12 @@ internal static class MarathiPromptData
         // =====================================================================
 
         // JOB NAMES (-णे) ARE TODAY'S WORK: a note that only names jobs is what he did today. No question
-        // "done or still to do?"; only the job he puts "उद्या" on is a plannedTask. This example is the WHOLE fix: a
-        // written rule for it was measured live (15 Dec) and moved rain days and Monday plans, so there is none.
+        // "done or still to do?", no plannedTask. This example is the WHOLE fix: a written rule for it was measured live
+        // (15 Dec) and moved rain days and Monday plans, so there is none. And it carries NO plan: with "उद्या पोटॅश टाकणे
+        // आहे" in it, Sarvam copied that half and made "युरिया टाकणे" a plan 6 times in 6 on the 10:21 note.
         """
-        Input: "खुरपणी करणे आणि बाविस्टीन फवारणे. उद्या पोटॅश टाकणे आहे."
-        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"खुरपणी","workTypes":["Weeding"],"sourceText":"खुरपणी करणे"}],"inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","sourceText":"बाविस्टीन फवारणे"}],"plannedTasks":[{"title":"पोटॅश टाकणे","dueHint":"उद्या","sourceText":"उद्या पोटॅश टाकणे आहे"}],"unclearSegments":[],"confidence":0.9}
+        Input: "खुरपणी करणे आणि बाविस्टीन फवारणे."
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"खुरपणी","workTypes":["Weeding"],"sourceText":"खुरपणी करणे"}],"inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","sourceText":"बाविस्टीन फवारणे"}],"plannedTasks":[],"unclearSegments":[],"confidence":0.9}
         """,
 
         // MACHINE MONEY WITH NO HIRE OR FUEL WORD: ONE expense row named after the machine, the
