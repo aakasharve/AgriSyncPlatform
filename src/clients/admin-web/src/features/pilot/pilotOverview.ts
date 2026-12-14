@@ -156,6 +156,7 @@ export const PILOT_REASONS: Readonly<Record<string, string>> = {
   event_store_not_readable: "the app's event store could not be checked just now. This is not a zero.",
   research_events_not_readable: "the team's research events could not be read just now. This is not a zero.",
   actions_not_readable: 'the Today items or the team list could not be read just now.',
+  invitations_not_readable: "the farm's personal invitations could not be read just now. This is not a zero.",
   refused_uploads_not_readable: 'the refused uploads could not be read just now. This is not a zero.',
   alerts_not_measured: 'some alerts in the first two rows are not measured, so no farm can be called fine.',
   not_counted_yet: 'not counted yet.',

@@ -531,6 +531,8 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IPilotWorkRowsReader>(builder.Services);
         Replace<IPilotAlertRowsReader>(builder.Services);
         Replace<IPilotRefusedUploadsReader>(builder.Services);
+        // Pilot plan v2 T16 decision of 14 Dec: the farm page's personal-invitations read.
+        Replace<IPilotInvitationsReader>(builder.Services);
         builder.Services.RemoveAll<ISubscriptionReader>();
         builder.Services.AddSingleton<ISubscriptionReader, NoSubscriptions>();
 

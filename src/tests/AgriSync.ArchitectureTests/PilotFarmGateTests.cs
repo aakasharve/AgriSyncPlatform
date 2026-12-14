@@ -127,6 +127,7 @@ public sealed class PilotFarmGateTests
             fakes,
             NeverRead.Instance,
             NeverRead.Instance,
+            NeverRead.Instance,
             fakes,
             NeverRead.Instance,
             NeverRead.Instance,
@@ -201,7 +202,8 @@ public sealed class PilotFarmGateTests
 
     /// <summary>The ports a pilot farm's page reads after the farm is found: never reached for a farm that is not a pilot farm.</summary>
     private sealed class NeverRead :
-        IPilotEventStoreReader, IPilotAlertRowsReader, IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore
+        IPilotEventStoreReader, IPilotAlertRowsReader, IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore,
+        IPilotInvitationsReader
     {
         public static readonly NeverRead Instance = new();
 
@@ -211,6 +213,8 @@ public sealed class PilotFarmGateTests
         public Task<PilotAlertRows> ReadAsync(
             IReadOnlyList<PilotFarm> farms, DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct = default) => throw Read();
         public Task<PilotRefusedRows> ReadAsync(DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct = default) => throw Read();
+        public Task<PilotInvitationRows> ReadAsync(IReadOnlyList<PilotFarm> farms, DateTime countedAtUtc, CancellationToken ct = default) =>
+            throw Read();
         public Task<IReadOnlyList<PilotAction>> ListAsync(CancellationToken ct) => throw Read();
         public Task<bool> FarmExistsAsync(Guid farmId, Guid adminUserId, CancellationToken ct) => throw Read();
         public Task<PilotAction?> LatestForItemAsync(string itemKey, CancellationToken ct) => throw Read();

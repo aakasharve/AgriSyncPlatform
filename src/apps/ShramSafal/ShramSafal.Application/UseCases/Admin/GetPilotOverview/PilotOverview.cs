@@ -136,6 +136,7 @@ public static class PilotOverview
     public const string EventStoreNotReadable = "event_store_not_readable";
     public const string ResearchEventsNotReadable = "research_events_not_readable";
     public const string ActionsNotReadable = "actions_not_readable";
+    public const string InvitationsNotReadable = "invitations_not_readable";
     public const string AlertsNotMeasured = "alerts_not_measured";
     public const string NotCountedYet = "not_counted_yet";
     public const string VoiceChecksNotEntered = "voice_checks_not_entered";

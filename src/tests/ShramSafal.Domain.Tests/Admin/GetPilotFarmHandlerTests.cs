@@ -1,8 +1,9 @@
-// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Tasks T16 and T11)
+// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Tasks T16 and T11, and
+// the T16 decision of 14 Dec)
 //
 // The farm research page's pilot block through its handler, every reader a fake. Pilot farm P started Tuesday 2026-12-01 (its
 // owner redeemed a pilot code that day); counted Thursday 2026-12-17 12:00 India time (pilot day 17). Farm T is owned by a listed
-// test account that redeemed a code. Made-up GUIDs and words only.
+// test account that redeemed a code. P has one open personal invitation. Made-up GUIDs and words only.
 
 using System.Data.Common;
 using AgriSync.BuildingBlocks.Abstractions;
@@ -59,9 +60,13 @@ public sealed class GetPilotFarmHandlerTests
         page.People.Should().NotBeNull();
         page.People!.Lines.Select(l => l.Key).Should().Equal(PilotCollaboration.LineKeys);
         Line(page, PilotCollaboration.Members).Should().Be(PilotLine.Counted("members", 2));
+        Line(page, PilotCollaboration.Invited).Should().Be(PilotLine.Counted("invited", 2),
+            "the family member who joined by a personal invitation and the one invited, not joined yet");
+        Line(page, PilotCollaboration.InvitedNotJoined).Should().Be(PilotLine.Counted("invitedNotJoined", 1));
         Line(page, PilotCollaboration.Records).Should().Be(PilotLine.Counted("records", 2));
         Line(page, PilotCollaboration.ByAnotherPerson).Should().Be(PilotLine.Counted("byAnotherPerson", 1, 2));
         world.Reads.Take(3).Should().Equal("research events", "pilot farm", "event store");
+        world.Reads.Should().Contain("invitations");
         world.FarmRead.Should().Be((Admin, P), "the one-farm read names the admin (its audit row) and only this farm");
         world.FarmsRead.Should().OnlyContain(f => f == P, "every farm-scoped read is for this farm alone");
     }
@@ -100,6 +105,14 @@ public sealed class GetPilotFarmHandlerTests
             .Should().Be(PilotLine.NotMeasured("becauseOwnerCouldNot", PilotOverview.ResearchEventsNotReadable));
         eventsRefused.Events!.NotMeasuredReason.Should().Be(PilotOverview.ResearchEventsNotReadable);
         eventsRefused.Days!.NotMeasuredReason.Should().Be(PilotOverview.ResearchEventsNotReadable);
+
+        var invitationsRefused = await new World { InvitationsFail = true }.RunAsync();
+        invitationsRefused.Status.Should().Be(PilotFarmPage.Pilot);
+        Line(invitationsRefused, PilotCollaboration.InvitedNotJoined)
+            .Should().Be(PilotLine.NotMeasured("invitedNotJoined", PilotOverview.InvitationsNotReadable));
+        Line(invitationsRefused, PilotCollaboration.Invited)
+            .Should().Be(PilotLine.NotMeasured("invited", PilotOverview.InvitationsNotReadable));
+        Line(invitationsRefused, PilotCollaboration.Records).Should().Be(PilotLine.Counted("records", 2));
 
         var actionsRefused = await new World { ActionsFail = true }.RunAsync();
         actionsRefused.NextAction!.Item.Should().BeNull();
@@ -211,7 +224,7 @@ public sealed class GetPilotFarmHandlerTests
     /// <summary>Every port the handler reads, recording each read; which read fails.</summary>
     private sealed class World :
         IPilotRowsReader, IPilotWorkRowsReader, IPilotResearchEventStore, IClock, IPilotEventStoreReader, IPilotAlertRowsReader,
-        IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore
+        IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore, IPilotInvitationsReader
     {
         private readonly IReadOnlyList<PilotResearchEvent> _events;
 
@@ -234,6 +247,7 @@ public sealed class GetPilotFarmHandlerTests
         public Exception? WorkThrows { get; init; }
         public bool EventsFail { get; init; }
         public bool ActionsFail { get; init; }
+        public bool InvitationsFail { get; init; }
         public bool NoneListed { get; init; }
         public List<string> Reads { get; } = [];
         public (Guid Admin, Guid Farm)? FarmRead { get; private set; }
@@ -246,7 +260,7 @@ public sealed class GetPilotFarmHandlerTests
             PilotExclusions.From(
                 NoneListed ? CompanyMisExclusions.None : new CompanyMisExclusions(new HashSet<Guid> { TestAccount }),
                 Array.Empty<string?>()),
-            this, this, this, this, this, this, this, this,
+            this, this, this, this, this, this, this, this, this,
             NullLogger<GetPilotFarmHandler>.Instance);
 
         public async Task<PilotFarmDto> RunAsync(Guid? farmId = null)
@@ -296,6 +310,18 @@ public sealed class GetPilotFarmHandlerTests
                 [Row(Owner, G("1f01"), new DateOnly(2026, 12, 15), 18), Row(Family, G("1f02"), new DateOnly(2026, 12, 16), 9)],
                 [],
                 [],
+                0));
+        }
+
+        Task<PilotInvitationRows> IPilotInvitationsReader.ReadAsync(
+            IReadOnlyList<PilotFarm> farms, DateTime countedAtUtc, CancellationToken ct)
+        {
+            Reads.Add("invitations");
+            FarmsRead.AddRange(farms.Select(f => f.FarmId));
+            if (InvitationsFail) throw new FakeDbException("Example: permission denied for this table.");
+            var made = Ist(new DateOnly(2026, 12, 15), 10);
+            return Task.FromResult(new PilotInvitationRows(
+                [new PilotInvitationRow(P, G("e0f1"), PersonalInvitationStatus.Waiting, made, made.Add(PersonalInvitation.Lifetime), false)],
                 0));
         }
 

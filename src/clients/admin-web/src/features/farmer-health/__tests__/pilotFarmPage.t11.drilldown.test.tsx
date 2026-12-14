@@ -52,7 +52,7 @@ function answer(over: Partial<PilotFarm> = {}): PilotFarm {
     people: {
       from: '2026-12-08', to: '2026-12-18',
       lines: [counted('members', 2), counted('takingPart', 2, 2), counted('invited', 1), counted('invitedTookPart', 1, 1),
-        counted('records', 4), counted('byAnotherPerson', 1, 4), counted('approvedByOwner', 1, 1), counted('waiting', 1, 4),
+        counted('invitedNotJoined', 0), counted('records', 4), counted('byAnotherPerson', 1, 4), counted('approvedByOwner', 1, 1), counted('waiting', 1, 4),
         counted('disputed', 0, 4), counted('becauseOwnerCouldNot', 0, 1)],
     },
     pilotDay: 11,

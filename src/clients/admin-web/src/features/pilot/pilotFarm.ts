@@ -133,6 +133,8 @@ export function usePilotFarm(farmId: string | undefined, enabled: boolean): UseQ
 export const PEOPLE_ROWS: readonly { label: string; source: 'app' | 'team'; keys: readonly string[] }[] = [
   { label: 'Taking part (made or confirmed a record)', source: 'app', keys: ['takingPart'] },
   { label: 'Invited · invited who then took part', source: 'app', keys: ['invited', 'invitedTookPart'] },
+  // The T16 decision of 14 Dec: "invited" counts the farm's open personal invitations too; they are said on their own line.
+  { label: 'Invited, not joined yet', source: 'app', keys: ['invitedNotJoined'] },
   { label: 'Records by another person · approved by the owner', source: 'app', keys: ['byAnotherPerson', 'approvedByOwner'] },
   { label: 'Waiting for confirmation · disputed', source: 'app', keys: ['waiting', 'disputed'] },
   { label: 'Made for the owner because he could not', source: 'team', keys: ['becauseOwnerCouldNot'] },

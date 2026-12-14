@@ -11,7 +11,8 @@ import FarmerHealthDrilldown from '../FarmerHealthDrilldown';
 /**
  * Pilot measurement plan v2 (frozen 11 Dec 2026), Task T16, the page: the farm research page draws "People on this farm" from
  * `GET /shramsafal/admin/pilot/farms/{farmId}` for the team's own seats. Counts only and the owner's name the page already shows;
- * every share carries its count; a line the server could not count says why, never 0; the section opens its note.
+ * every share carries its count; a line the server could not count says why, never 0; the section opens its note. The T16
+ * decision of 14 Dec adds "Invited, not joined yet": the farm's open personal invitations, a count only.
  */
 
 const ORG = '11111111-1111-1111-1111-111111111111';
@@ -45,8 +46,8 @@ function pilot(lines: PilotLine[]): PilotFarm {
 }
 
 const ALL_COUNTED = [
-  counted('members', 4), counted('takingPart', 3, 4), counted('invited', 3), counted('invitedTookPart', 2, 3),
-  counted('records', 3), counted('byAnotherPerson', 2, 3), counted('approvedByOwner', 1, 2), counted('waiting', 0, 3),
+  counted('members', 4), counted('takingPart', 3, 4), counted('invited', 4), counted('invitedTookPart', 2, 4),
+  counted('invitedNotJoined', 1), counted('records', 3), counted('byAnotherPerson', 2, 3), counted('approvedByOwner', 1, 2), counted('waiting', 0, 3),
   counted('disputed', 1, 3), counted('becauseOwnerCouldNot', 1, 2),
 ];
 
@@ -93,7 +94,10 @@ describe('T16: People on this farm', () => {
 
     expect(txt(row('owner'))).toContain('Zzowner Example');
     expect(txt(row('takingPart'))).toContain('3 of 4 (75%)');
-    expect(txt(row('invited+invitedTookPart'))).toContain('3 · 2 of 3 (67%)');
+    expect(txt(row('invited+invitedTookPart'))).toContain('4 · 2 of 4 (50%)');
+    expect(txt(row('invitedNotJoined'))).toContain('Invited, not joined yet');
+    expect(txt(row('invitedNotJoined'))).toContain('1');
+    expect(txt(row('invitedNotJoined'))).toContain('real count from the test app');
     expect(txt(row('byAnotherPerson+approvedByOwner'))).toContain('2 of 3 (67%) · 1 of 2 (50%)');
     expect(txt(row('waiting+disputed'))).toContain('0 of 3 (0%) · 1 of 3 (33%)');
     expect(txt(row('becauseOwnerCouldNot'))).toContain('1 of 2 (50%)');
@@ -107,7 +111,7 @@ describe('T16: People on this farm', () => {
     const reason = 'work_rows_not_readable';
     await shown(pilot([
       counted('members', 4), blank('takingPart', reason), counted('invited', 3), blank('invitedTookPart', reason),
-      blank('records', reason), blank('byAnotherPerson', reason), blank('approvedByOwner', reason), blank('waiting', reason),
+      counted('invitedNotJoined', 0), blank('records', reason), blank('byAnotherPerson', reason), blank('approvedByOwner', reason), blank('waiting', reason),
       blank('disputed', reason), blank('becauseOwnerCouldNot', reason),
     ]));
     await waitFor(() => expect(box()).not.toBeNull(), WAIT);
@@ -121,13 +125,39 @@ describe('T16: People on this farm', () => {
   });
 
   it('Banned_words_are_absent', async () => {
-    await shown(pilot([...ALL_COUNTED.slice(0, 9), blank('becauseOwnerCouldNot', 'research_events_not_readable')]));
+    await shown(pilot([...ALL_COUNTED.slice(0, 10), blank('becauseOwnerCouldNot', 'research_events_not_readable')]));
     await waitFor(() => expect(box()).not.toBeNull(), WAIT);
 
     const text = txt(box());
     for (const re of BANNED) expect([re.source, re.test(text)]).toEqual([re.source, false]);
     expect(EMOJI.test(text)).toBe(false);
     expect(text).not.toContain('9000000044');
+  });
+
+  it('Invited_not_joined_yet_is_its_own_line', async () => {
+    await shown(pilot(ALL_COUNTED));
+    await waitFor(() => expect(box()).not.toBeNull(), WAIT);
+
+    const rows = [...box()!.querySelectorAll('[data-people-row]')].map((r) => r.getAttribute('data-people-row'));
+    expect(rows.indexOf('invitedNotJoined')).toBe(rows.indexOf('invited+invitedTookPart') + 1);
+    expect(txt(row('invitedNotJoined'))).toMatch(/^Invited, not joined yet ?real count from the test app ?1$/);
+  });
+
+  it('Invited_not_joined_yet_unread_says_why_never_a_zero', async () => {
+    const reason = 'invitations_not_readable';
+    await shown(pilot([
+      counted('members', 4), counted('takingPart', 3, 4), blank('invited', reason), blank('invitedTookPart', reason),
+      blank('invitedNotJoined', reason), ...ALL_COUNTED.slice(5),
+    ]));
+    await waitFor(() => expect(box()).not.toBeNull(), WAIT);
+
+    expect(txt(row('invitedNotJoined'))).not.toMatch(/\b0\b/);
+    expect(txt(row('invitedNotJoined'))).toMatch(/—$/);
+    expect(txt(row('invited+invitedTookPart'))).toContain('— · —');
+    const reasons = box()!.querySelectorAll(`[data-not-measured="${reason}"]`);
+    expect(reasons).toHaveLength(1);
+    expect(txt(reasons[0])).toBe(`Not measured yet: ${pilotReason(reason)}`);
+    expect(pilotReason(reason)).toContain('This is not a zero.');
   });
 
   it('A_seat_outside_the_platform_never_asks', async () => {

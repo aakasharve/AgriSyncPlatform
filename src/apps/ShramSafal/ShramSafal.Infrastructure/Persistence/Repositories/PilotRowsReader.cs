@@ -182,6 +182,7 @@ public sealed class PilotRowsReader : IPilotRowsReader
                 FromFarmInvitation = m.InvitationId != null,
                 FromPersonalInvitation = m.PersonalInvitationId != null,
                 m.Label,
+                m.PersonalInvitationId,
             })
             .ToListAsync(ct);
 
@@ -191,7 +192,8 @@ public sealed class PilotRowsReader : IPilotRowsReader
             ownerAccountId,
             DateTime.SpecifyKind(farm.CreatedAtUtc, DateTimeKind.Utc),
             seats.Select(s => new PilotMemberRow(
-                s.UserId, s.Role, s.Status, s.JoinedVia, s.FromFarmInvitation, s.FromPersonalInvitation, s.Label)).ToList());
+                s.UserId, s.Role, s.Status, s.JoinedVia, s.FromFarmInvitation, s.FromPersonalInvitation, s.Label,
+                s.PersonalInvitationId)).ToList());
     }
 
     private async Task<List<PilotCodeRow>> ReadCodesAsync(CancellationToken ct)

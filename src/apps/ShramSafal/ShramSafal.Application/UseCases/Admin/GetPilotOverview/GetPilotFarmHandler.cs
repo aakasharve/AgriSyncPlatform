@@ -22,7 +22,8 @@ public sealed record GetPilotFarmQuery(Guid ActorId, bool IsPlatformSeat, Guid F
 /// <item>Whether the farm is a pilot farm, through <see cref="IPilotRowsReader.ReadForFarmAsync"/>: codes on the ANALYTICS
 /// connection, that farm's key through the one audited cross-farm open, its row and seats under its OWN row-level security; the
 /// same rules as the overview (<see cref="PilotCohort.Build"/>).</item>
-/// <item>For a pilot farm, every part the Pilot Overview reads, for this farm alone (T11: "what the app did" and the next action
+/// <item>For a pilot farm, its open personal invitations under its OWN row-level security (<see cref="IPilotInvitationsReader"/>,
+/// counts only; the T16 decision of 14 Dec), then every part the Pilot Overview reads, for this farm alone (T11: "what the app did" and the next action
 /// are the overview's own boxes and Today rules, counted by <see cref="PilotOverview.Compose"/> over a one-farm list): the event
 /// store's parts, the farm's records under its own row-level security, its alert rows, the refused uploads, the Today actions and
 /// the team list.</item>
@@ -35,6 +36,7 @@ public sealed class GetPilotFarmHandler(
     PilotExclusions exclusions,
     IPilotEventStoreReader eventStore,
     IPilotWorkRowsReader workRows,
+    IPilotInvitationsReader invitations,
     IPilotAlertRowsReader alertRows,
     IPilotRefusedUploadsReader refusedUploads,
     IPilotResearchEventStore researchEvents,
@@ -93,6 +95,7 @@ public sealed class GetPilotFarmHandler(
         var parts = await TryReadAsync("event store", () => eventStore.ReadPartsAsync(ct));
         var store = parts is null ? null : PilotEventStore.State(parts, now);
         var work = await TryReadAsync("work rows", () => workRows.ReadAsync([farm], sinceUtc, now, ct));
+        var invited = await TryReadAsync("invitations", () => invitations.ReadAsync([farm], now, ct));
         var alerts = await TryReadAsync("alert rows", () => alertRows.ReadAsync([farm], sinceUtc, now, ct));
         var refused = await TryReadAsync("refused uploads", () => refusedUploads.ReadAsync(sinceUtc, now, ct))
                       ?? PilotRefusedRows.NotReadable(PilotRefusedUploads.RefusedUploadsNotReadable);
@@ -117,7 +120,7 @@ public sealed class GetPilotFarmHandler(
             team));
 
         return Result.Success(PilotFarmPage.Compose(new PilotFarmPageInputs(
-            new PilotCollaborationInputs(farm, seats, work, events, exclusions.UserIds, now),
+            new PilotCollaborationInputs(farm, seats, invited, work, events, exclusions.UserIds, now),
             overview,
             team)));
     }

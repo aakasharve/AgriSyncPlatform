@@ -68,7 +68,8 @@ public sealed record PilotFarmRow(
 /// One <c>ssf.farm_memberships</c> row: who, in which role, in which state. T16 adds how the seat came to be
 /// (<see cref="Joined"/>), whether it was claimed from the farm's invitation (<c>invitation_id</c>, an
 /// <c>ssf.farm_invitations</c> row) or from a personal invitation (<c>personal_invitation_id</c>), and the relationship label
-/// the owner gave; left out (null, false) where a reader or a test does not need them.
+/// the owner gave; left out (null, false) where a reader or a test does not need them. The T16 follow-up (14 Dec) adds the personal
+/// invitation's id (<see cref="PersonalInvitationId"/>), so a claimed invitation is never counted again as one not joined yet.
 /// </summary>
 public sealed record PilotMemberRow(
     Guid UserId,
@@ -77,4 +78,5 @@ public sealed record PilotMemberRow(
     JoinedVia? Joined = null,
     bool FromFarmInvitation = false,
     bool FromPersonalInvitation = false,
-    RelationshipLabel? Label = null);
+    RelationshipLabel? Label = null,
+    Guid? PersonalInvitationId = null);

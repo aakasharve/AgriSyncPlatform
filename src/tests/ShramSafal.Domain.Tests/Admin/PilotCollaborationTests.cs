@@ -1,9 +1,10 @@
-// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Task T16)
+// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Task T16 and its 14 Dec decision)
 //
 // "People on this farm" for one pilot farm, pure. The farm started Tuesday 2026-12-01; counted Thursday 2026-12-17 12:00 India
 // time, so the window is the last 14 days, 2026-12-04 to 2026-12-17. People: the owner, a family member (a worker seat the owner
 // labelled family, claimed from a personal invitation), a mukadam (claimed from the farm's invitation) and a worker who joined by
-// the farm's QR and never recorded anything. Made-up GUIDs and words only.
+// the farm's QR and never recorded anything. The 14 Dec decision adds the farm's personal invitations: an open one is a person
+// invited, not joined yet. Made-up GUIDs and words only.
 
 using AgriSync.SharedKernel.Contracts.Roles;
 using FluentAssertions;
@@ -31,6 +32,9 @@ public sealed class PilotCollaborationTests
     private static readonly DateOnly Dec16 = new(2026, 12, 16);
 
     private static readonly PilotFarm PilotFarm = new(Farm, Owner, G("ac16"), Start);
+
+    /// <summary>The farm's personal invitations were read and it has none.</summary>
+    private static readonly PilotInvitationRows NoInvitations = new([], 0);
 
     private static readonly IReadOnlyList<PilotMemberRow> Seats =
     [
@@ -170,18 +174,21 @@ public sealed class PilotCollaborationTests
     public void Unread_records_give_reasons_never_zeros()
     {
         var people = PilotCollaboration.ForFarm(new PilotCollaborationInputs(
-            PilotFarm, Seats, Work: null, Events: [], new HashSet<Guid> { TestAccount }, Now));
+            PilotFarm, Seats, NoInvitations, Work: null, Events: [], new HashSet<Guid> { TestAccount }, Now));
 
         people.Lines.Select(l => l.Key).Should().Equal(PilotCollaboration.LineKeys);
         Line(people, PilotCollaboration.Members).Should().Be(PilotLine.Counted("members", 4));
         Line(people, PilotCollaboration.Invited).Should().Be(PilotLine.Counted("invited", 3));
-        foreach (var key in PilotCollaboration.LineKeys.Except([PilotCollaboration.Members, PilotCollaboration.Invited]))
+        Line(people, PilotCollaboration.InvitedNotJoined).Should().Be(PilotLine.Counted("invitedNotJoined", 0));
+        foreach (var key in PilotCollaboration.LineKeys.Except(
+                     [PilotCollaboration.Members, PilotCollaboration.Invited, PilotCollaboration.InvitedNotJoined]))
         {
             Line(people, key).Should().Be(PilotLine.NotMeasured(key, PilotOverview.WorkRowsNotReadable), key);
         }
 
         var unreadFarm = PilotCollaboration.ForFarm(new PilotCollaborationInputs(
-            PilotFarm, Seats, new PilotWorkRows([], [], [], FarmsNotReadable: 1), [], new HashSet<Guid> { TestAccount }, Now));
+            PilotFarm, Seats, NoInvitations, new PilotWorkRows([], [], [], FarmsNotReadable: 1), [], new HashSet<Guid> { TestAccount },
+            Now));
         Line(unreadFarm, PilotCollaboration.Records).Should().Be(PilotLine.NotMeasured("records", PilotOverview.FarmsNotReadable));
     }
 
@@ -189,7 +196,7 @@ public sealed class PilotCollaborationTests
     public void Unread_research_events_blank_only_the_could_not_line()
     {
         var people = PilotCollaboration.ForFarm(new PilotCollaborationInputs(
-            PilotFarm, Seats, new PilotWorkRows([Row(G("1661"), Family, Dec15, 9)], [], [], 0), Events: null,
+            PilotFarm, Seats, NoInvitations, new PilotWorkRows([Row(G("1661"), Family, Dec15, 9)], [], [], 0), Events: null,
             new HashSet<Guid> { TestAccount }, Now));
 
         people.Lines.Select(l => l.Key).Should().Equal(PilotCollaboration.LineKeys);
@@ -204,7 +211,7 @@ public sealed class PilotCollaborationTests
         var seats = Seats.Append(new PilotMemberRow(TestAccount, AppRole.Worker, MembershipStatus.Active, JoinedVia.QrScan,
             FromFarmInvitation: true)).ToList();
         var people = PilotCollaboration.ForFarm(new PilotCollaborationInputs(
-            PilotFarm, seats, new PilotWorkRows([Row(G("1671"), TestAccount, Dec15, 9)], [], [], 0), [],
+            PilotFarm, seats, NoInvitations, new PilotWorkRows([Row(G("1671"), TestAccount, Dec15, 9)], [], [], 0), [],
             new HashSet<Guid> { TestAccount }, Now));
 
         Line(people, PilotCollaboration.Members).Should().Be(PilotLine.Counted("members", 4));
@@ -212,11 +219,115 @@ public sealed class PilotCollaborationTests
         Line(people, PilotCollaboration.Records).Should().Be(PilotLine.Counted("records", 0));
     }
 
+    // ── the farm's personal invitations (the 14 Dec decision) ───────────────
+
+    [Fact]
+    public void Open_personal_invitation_counts_as_invited_not_joined()
+    {
+        var people = People(
+            [Row(G("1681"), Family, Dec15, 9)],
+            [],
+            Invitations(Invitation(G("e001"), PersonalInvitationStatus.Waiting, made: Dec15)));
+
+        Line(people, PilotCollaboration.InvitedNotJoined).Should().Be(PilotLine.Counted("invitedNotJoined", 1),
+            "a personal invitation still waiting, inside its seven days, claimed by nobody: a person invited, not joined yet");
+        Line(people, PilotCollaboration.Invited).Should().Be(PilotLine.Counted("invited", 4),
+            "the three who joined by an invitation and the one not joined yet");
+        Line(people, PilotCollaboration.InvitedTookPart).Should().Be(PilotLine.Counted("invitedTookPart", 1, 4),
+            "only the family member recorded; a person not joined yet cannot have");
+        Line(people, PilotCollaboration.Members).Should().Be(PilotLine.Counted("members", 4),
+            "an open invitation is not a seat");
+    }
+
+    [Fact]
+    public void Claimed_invitation_is_not_counted_twice()
+    {
+        var familyInvitation = G("e011");
+        var seats = Seats.Select(s => s.UserId == Family ? s with { PersonalInvitationId = familyInvitation } : s).ToList();
+        // The family member's own invitation (accepted, and named by her seat), and one claimed though its stored status still says
+        // waiting (a row caught mid-claim): claimed is never open.
+        var people = People(
+            [],
+            [],
+            Invitations(
+                Invitation(familyInvitation, PersonalInvitationStatus.Accepted, made: Dec15, claimed: true),
+                Invitation(G("e012"), PersonalInvitationStatus.Waiting, made: Dec15, claimed: true)),
+            seats);
+
+        Line(people, PilotCollaboration.InvitedNotJoined).Should().Be(PilotLine.Counted("invitedNotJoined", 0));
+        Line(people, PilotCollaboration.Invited).Should().Be(PilotLine.Counted("invited", 3),
+            "the family member is counted once, by her seat, never again by the invitation she claimed");
+
+        // Even if the row had not yet been marked claimed, the seat that names it keeps it from being counted again.
+        var named = People(
+            [], [], Invitations(Invitation(familyInvitation, PersonalInvitationStatus.Waiting, made: Dec15)), seats);
+        Line(named, PilotCollaboration.InvitedNotJoined).Should().Be(PilotLine.Counted("invitedNotJoined", 0));
+        Line(named, PilotCollaboration.Invited).Should().Be(PilotLine.Counted("invited", 3));
+    }
+
+    [Fact]
+    public void Revoked_or_expired_invitation_is_not_invited()
+    {
+        var people = People(
+            [],
+            [],
+            Invitations(
+                Invitation(G("e021"), PersonalInvitationStatus.Withdrawn, made: Dec15),            // the owner took it back
+                Invitation(G("e022"), PersonalInvitationStatus.Declined, made: Dec15),             // the person said no
+                Invitation(G("e023"), PersonalInvitationStatus.Waiting, made: new DateOnly(2026, 12, 9)), // seven days ended 16 Dec
+                Invitation(G("e024"), PersonalInvitationStatus.Waiting, made: new DateOnly(2026, 12, 10)), // ends exactly now: ended
+                Invitation(G("e025"), PersonalInvitationStatus.Waiting, made: new DateOnly(2026, 12, 17), hour: 13), // after now
+                Invitation(G("e026"), PersonalInvitationStatus.Waiting, made: Dec15, farm: G("f0b0"))), // another farm's
+            Seats);
+
+        Line(people, PilotCollaboration.InvitedNotJoined).Should().Be(PilotLine.Counted("invitedNotJoined", 0),
+            "taken back, declined, past its seven days, made after the counting instant, or another farm's: none is open");
+        Line(people, PilotCollaboration.Invited).Should().Be(PilotLine.Counted("invited", 3));
+    }
+
+    [Fact]
+    public void Unread_invitations_give_reasons_never_zeros()
+    {
+        var unread = People([Row(G("1691"), Family, Dec15, 9)], [], invitations: null);
+
+        unread.Lines.Select(l => l.Key).Should().Equal(PilotCollaboration.LineKeys);
+        foreach (var key in new[] { PilotCollaboration.Invited, PilotCollaboration.InvitedTookPart, PilotCollaboration.InvitedNotJoined })
+        {
+            Line(unread, key).Should().Be(PilotLine.NotMeasured(key, PilotOverview.InvitationsNotReadable), key);
+        }
+
+        Line(unread, PilotCollaboration.Members).Should().Be(PilotLine.Counted("members", 4), "the seats were read");
+        Line(unread, PilotCollaboration.Records).Should().Be(PilotLine.Counted("records", 1), "the work rows were read");
+
+        var farmNotRead = People([], [], new PilotInvitationRows([], FarmsNotReadable: 1));
+        Line(farmNotRead, PilotCollaboration.InvitedNotJoined)
+            .Should().Be(PilotLine.NotMeasured("invitedNotJoined", PilotOverview.FarmsNotReadable));
+        Line(farmNotRead, PilotCollaboration.Invited).Should().Be(PilotLine.NotMeasured("invited", PilotOverview.FarmsNotReadable));
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────
 
-    private static PilotPeopleDto People(IReadOnlyList<PilotLogRow> logs, IReadOnlyList<PilotResearchEvent> events) =>
+    private static PilotPeopleDto People(
+        IReadOnlyList<PilotLogRow> logs,
+        IReadOnlyList<PilotResearchEvent> events,
+        PilotInvitationRows? invitations = null,
+        IReadOnlyList<PilotMemberRow>? seats = null) =>
         PilotCollaboration.ForFarm(new PilotCollaborationInputs(
-            PilotFarm, Seats, new PilotWorkRows(logs, [], [], 0), events, new HashSet<Guid> { TestAccount }, Now));
+            PilotFarm, seats ?? Seats, invitations, new PilotWorkRows(logs, [], [], 0), events, new HashSet<Guid> { TestAccount },
+            Now));
+
+    private static PilotPeopleDto People(IReadOnlyList<PilotLogRow> logs, IReadOnlyList<PilotResearchEvent> events) =>
+        People(logs, events, NoInvitations);
+
+    private static PilotInvitationRows Invitations(params PilotInvitationRow[] rows) => new(rows, 0);
+
+    /// <summary>A personal invitation made at <paramref name="hour"/> India time on <paramref name="made"/>, ending seven days later.</summary>
+    private static PilotInvitationRow Invitation(
+        Guid id, PersonalInvitationStatus status, DateOnly made, int hour = 12, bool claimed = false, Guid? farm = null)
+    {
+        var at = Ist(made, hour);
+        return new PilotInvitationRow(farm ?? Farm, id, status, at, at.Add(PersonalInvitation.Lifetime), claimed);
+    }
 
     private static PilotLine Line(PilotPeopleDto people, string key) => people.Lines.Single(l => l.Key == key);
 

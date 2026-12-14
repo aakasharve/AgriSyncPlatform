@@ -1,4 +1,4 @@
-// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Task T16)
+// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Task T16 and its 14 Dec decision)
 using AgriSync.SharedKernel.Contracts.Roles;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases.Admin.GetCompanyMis;
@@ -10,11 +10,13 @@ namespace ShramSafal.Application.UseCases.Admin.GetPilotOverview;
 
 /// <summary>
 /// Everything "People on this farm" is counted from. <see cref="Seats"/> come from the same read that made the farm a pilot farm;
-/// a null <see cref="Work"/> or <see cref="Events"/> could not be read, and every line built on it says why, never a zero.
+/// a null <see cref="Invitations"/>, <see cref="Work"/> or <see cref="Events"/> could not be read, and every line built on it says
+/// why, never a zero.
 /// </summary>
 public sealed record PilotCollaborationInputs(
     PilotFarm Farm,
     IReadOnlyList<PilotMemberRow> Seats,
+    PilotInvitationRows? Invitations,
     PilotWorkRows? Work,
     IReadOnlyList<PilotResearchEvent>? Events,
     IReadOnlySet<Guid> ExcludedUserIds,
@@ -34,9 +36,13 @@ public sealed record PilotPeopleDto(DateOnly From, DateOnly To, IReadOnlyList<Pi
 /// <item><b>Members</b>: the people holding an active seat (<c>ssf.farm_memberships</c>), the primary owner among them.
 /// <b>Taking part</b> (active participants): members who saved a real record (by phone day) or confirmed one (a Confirmed or
 /// Verified mark, by its India day) in the window.</item>
-/// <item><b>Invited</b>: people other than the primary owner whose seat was claimed from an invitation (the farm's own invitation,
-/// <c>ssf.farm_invitations</c>, or a personal invitation), whatever the seat's state now. <b>Invited who took part</b>: of them,
-/// the ones who saved or confirmed a real record in the window.</item>
+/// <item><b>Invited</b> (the CTO's decision of 14 Dec: "invited" means people invited): people other than the primary owner whose
+/// seat was claimed from an invitation (the farm's own QR invitation, <c>ssf.farm_invitations</c>, or a personal invitation),
+/// whatever the seat's state now, PLUS the farm's open personal invitations. <b>Invited, not joined yet</b> (its own line): the
+/// open personal invitations, <c>ssf.farm_personal_invitations</c> still waiting at the counting instant (not claimed, not
+/// withdrawn or declined, not past their seven days) and named by no seat. Counts only: no name, no phone number. <b>Invited who
+/// took part</b>: of all the invited, the seat holders who saved or confirmed a real record in the window (one not joined yet
+/// cannot have). The farm's QR invitation names no person, so it is never counted by itself.</item>
 /// <item><b>Records</b>: real records (saved, not practice; <see cref="PilotWorkLevels.Records"/>) with a phone day in the window.
 /// <b>By another person</b>: of them, records whose saver (<c>DailyLog.CreatedByUserId</c> = <c>OperatorUserId</c>) is not the
 /// primary owner. <b>Approved by the owner</b>: of those, records with a Confirmed or Verified mark by the primary owner.
@@ -59,6 +65,7 @@ public static class PilotCollaboration
     public const string TakingPart = "takingPart";
     public const string Invited = "invited";
     public const string InvitedTookPart = "invitedTookPart";
+    public const string InvitedNotJoined = "invitedNotJoined";
     public const string Records = "records";
     public const string ByAnotherPerson = "byAnotherPerson";
     public const string ApprovedByOwner = "approvedByOwner";
@@ -69,8 +76,8 @@ public static class PilotCollaboration
     /// <summary>The order the lines are sent in (the picture's order).</summary>
     public static readonly IReadOnlyList<string> LineKeys =
     [
-        Members, TakingPart, Invited, InvitedTookPart, Records, ByAnotherPerson, ApprovedByOwner, Waiting, Disputed,
-        BecauseOwnerCouldNot,
+        Members, TakingPart, Invited, InvitedTookPart, InvitedNotJoined, Records, ByAnotherPerson, ApprovedByOwner, Waiting,
+        Disputed, BecauseOwnerCouldNot,
     ];
 
     /// <summary>The three reasons that say the owner could not record it himself (plan v2 §3, T16).</summary>
@@ -105,6 +112,18 @@ public static class PilotCollaboration
             .Select(s => s.UserId)
             .ToHashSet();
 
+        // The open personal invitations (people invited, not joined yet); unreadable: the invited lines say why, never 0.
+        var invitationsReason = input.Invitations is null ? PilotOverview.InvitationsNotReadable
+            : input.Invitations.FarmsNotReadable > 0 ? PilotOverview.FarmsNotReadable
+            : null;
+        var notJoined = invitationsReason is null ? OpenInvitations(input.Invitations!, farm.FarmId, input.Seats, now).Count : 0;
+        var invitedLine = invitationsReason is null
+            ? PilotLine.Counted(Invited, invited.Count + notJoined)
+            : PilotLine.NotMeasured(Invited, invitationsReason);
+        var notJoinedLine = invitationsReason is null
+            ? PilotLine.Counted(InvitedNotJoined, notJoined)
+            : PilotLine.NotMeasured(InvitedNotJoined, invitationsReason);
+
         var lines = new List<PilotLine>
         {
             PilotLine.Counted(Members, members.Count),
@@ -116,8 +135,10 @@ public static class PilotCollaboration
         if (workReason is not null)
         {
             lines.Add(PilotLine.NotMeasured(TakingPart, workReason));
-            lines.Add(PilotLine.Counted(Invited, invited.Count));
-            lines.AddRange(new[] { InvitedTookPart, Records, ByAnotherPerson, ApprovedByOwner, Waiting, Disputed, BecauseOwnerCouldNot }
+            lines.Add(invitedLine);
+            lines.Add(PilotLine.NotMeasured(InvitedTookPart, workReason));
+            lines.Add(notJoinedLine);
+            lines.AddRange(new[] { Records, ByAnotherPerson, ApprovedByOwner, Waiting, Disputed, BecauseOwnerCouldNot }
                 .Select(key => PilotLine.NotMeasured(key, workReason)));
             return new PilotPeopleDto(from, today, lines);
         }
@@ -152,8 +173,11 @@ public static class PilotCollaboration
         var waiting = real.Count(r => !Marks(r.RecordId).Any(Confirms) && !IsDisputed(r));
 
         lines.Add(PilotLine.Counted(TakingPart, members.Count(tookPart.Contains), members.Count));
-        lines.Add(PilotLine.Counted(Invited, invited.Count));
-        lines.Add(PilotLine.Counted(InvitedTookPart, invited.Count(tookPart.Contains), invited.Count));
+        lines.Add(invitedLine);
+        lines.Add(invitationsReason is null
+            ? PilotLine.Counted(InvitedTookPart, invited.Count(tookPart.Contains), invited.Count + notJoined)
+            : PilotLine.NotMeasured(InvitedTookPart, invitationsReason));
+        lines.Add(notJoinedLine);
         lines.Add(PilotLine.Counted(Records, real.Count));
         lines.Add(PilotLine.Counted(ByAnotherPerson, byAnother.Count, real.Count));
         lines.Add(PilotLine.Counted(ApprovedByOwner, approved, byAnother.Count));
@@ -177,6 +201,30 @@ public static class PilotCollaboration
         }
 
         return new PilotPeopleDto(from, today, lines);
+    }
+
+    /// <summary>
+    /// The farm's open personal invitations at <paramref name="countedAtUtc"/>: made before it, still waiting (stored status
+    /// <c>Waiting</c>: not accepted, declined or withdrawn) and not past their end (an expired one is a waiting one past
+    /// <c>expires_at_utc</c>), claimed by nobody, and named by no seat (a claimed invitation is counted once, by its seat).
+    /// </summary>
+    public static IReadOnlyList<PilotInvitationRow> OpenInvitations(
+        PilotInvitationRows rows, Guid farmId, IReadOnlyList<PilotMemberRow> seats, DateTime countedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(seats);
+        var claimedBySeat = seats
+            .Where(s => s.PersonalInvitationId is not null)
+            .Select(s => s.PersonalInvitationId!.Value)
+            .ToHashSet();
+        return rows.Invitations
+            .Where(i => i.FarmId == farmId
+                        && i.CreatedAtUtc < countedAtUtc
+                        && i.Status == PersonalInvitationStatus.Waiting
+                        && countedAtUtc < i.ExpiresAtUtc
+                        && !i.Claimed
+                        && !claimedBySeat.Contains(i.InvitationId))
+            .ToList();
     }
 
     /// <summary>A seat claimed from the farm's invitation or a personal invitation (by its link, or by how it was joined).</summary>
