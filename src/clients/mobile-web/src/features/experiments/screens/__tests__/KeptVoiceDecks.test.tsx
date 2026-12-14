@@ -94,7 +94,9 @@ describe('the observation deck', () => {
         const e = await seed();
         render(<ObservationDeck experiment={e} today="2026-11-30" onDone={vi.fn()} onClose={vi.fn()} api={{ fisObservation: vi.fn() }} transcribe={unheard()} />);
         await speak('obs-said');
-        expect(await screen.findByTestId('obs-voice-kept')).toHaveTextContent(KEPT);
+        // R14 B11 (round 2 card 3): the approved not-heard line, with "परत सांगा" / "लिहा" (ObservationWords.r14.test.tsx)
+        expect(await screen.findByTestId('obs-not-heard-line')).toHaveTextContent('शब्द ऐकू आले नाहीत. आवाज जपून ठेवला आहे.');
+        expect(screen.queryByTestId('obs-voice-kept')).toBeNull();
         expect((await waiting()).map(r => [r.kind, r.said, r.audio != null])).toEqual([['observation', null, true]]);
     });
 });
