@@ -7,6 +7,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using ShramSafal.Domain.AI;
 using ShramSafal.Infrastructure.AI;
+using ShramSafal.Infrastructure.AI.Fis;
 using ShramSafal.Infrastructure.Integrations.Gemini;
 using ShramSafal.Infrastructure.Integrations.OpenAi;
 using ShramSafal.Infrastructure.Integrations.Sarvam;
@@ -74,17 +75,21 @@ public sealed class ShippedModelIdsTests
 
     [Theory]
     [MemberData(nameof(SettingsFiles))]
-    public void ShippedSettings_SortWithOpenAi_ThenGemini_ThenSarvam_AndReadPhotosWithOpenAi_ThenGemini(string file)
+    public void ShippedSettings_SortWithOpenAi_ThenSarvam_AndReadPhotosAndAnswerSathiWithOpenAiOnly(string file)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(BootstrapperDirectory(), file)));
         var structurer = doc.RootElement.GetProperty("Ai").GetProperty("Structurer");
 
-        // 7 Dec 2026, founder: OpenAI first, Gemini the backup, Sarvam third.
+        // 14 Dec 2026, founder: "we are going forward with OpenAI and Sarvam" - Gemini is no one's backup any more.
+        // Sarvam backs up sorting; it cannot read a photo or answer प्रयोग साथी, so those have no backup.
         Assert.Equal("OpenAI", structurer.GetProperty("Provider").GetString());
-        Assert.Equal("Gemini,Sarvam", structurer.GetProperty("Fallback").GetString());
+        Assert.Equal("Sarvam", structurer.GetProperty("Fallback").GetString());
         var documents = doc.RootElement.GetProperty("Ai").GetProperty("Documents");
         Assert.Equal("OpenAI", documents.GetProperty("Provider").GetString());
-        Assert.Equal("Gemini", documents.GetProperty("Fallback").GetString());
+        Assert.Equal("None", documents.GetProperty("Fallback").GetString());
+        var sathi = doc.RootElement.GetProperty("Ai").GetProperty("Sathi");
+        Assert.Equal("OpenAI", sathi.GetProperty("Provider").GetString());
+        Assert.Equal("None", sathi.GetProperty("Fallback").GetString());
 
         // Speech-to-text is not part of this choice: it stays Sarvam Saaras v4.
         Assert.Equal("saaras:v4", doc.RootElement.GetProperty("Sarvam").GetProperty("SttModel").GetString());
@@ -103,11 +108,15 @@ public sealed class ShippedModelIdsTests
 
         Assert.Equal("Ai:Structurer", VoiceStructurerOptions.SectionName);
         Assert.Equal(AiProviderType.OpenAI, options.ResolveProvider("Sarvam", AiProviderType.Sarvam)); // the setting beats the database row
-        Assert.Equal(new[] { AiProviderType.Gemini, AiProviderType.Sarvam }, options.ResolveFallbacks(AiProviderType.OpenAI));
+        Assert.Equal(new[] { AiProviderType.Sarvam }, options.ResolveFallbacks(AiProviderType.OpenAI));
 
         var documents = new DocumentReaderOptions();
         configuration.GetSection(DocumentReaderOptions.SectionName).Bind(documents);
-        Assert.Equal(new[] { AiProviderType.OpenAI, AiProviderType.Gemini }, documents.ResolveReaders());
+        Assert.Equal(new[] { AiProviderType.OpenAI }, documents.ResolveReaders());
+
+        var sathi = new FisSathiOptions();
+        configuration.GetSection(FisSathiOptions.SectionName).Bind(sathi);
+        Assert.Equal(new[] { AiProviderType.OpenAI }, sathi.ResolveAnswerers());
     }
 
     [Theory]
