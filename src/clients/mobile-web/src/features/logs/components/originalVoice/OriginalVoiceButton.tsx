@@ -29,6 +29,12 @@ export interface OriginalVoiceButtonProps {
     onHeard?: (dailyLogId: string) => void;
     /** Lane REM-1: the words on the play button where the screen has its own ("ऐका" on a reminder card); default: the record's own words. */
     playLabel?: string;
+    /**
+     * R14 B10b: a small round ▶ (आजचा आढावा's closed card, beside his words), the same asking and the same honest answers. Its
+     * answer lines are flex items marked `order-last basis-full`: inside the card's wrapping row they fall on their own line
+     * under it. "Nothing he may play" takes the ▶ away and says so, as the full button does.
+     */
+    compact?: boolean;
     /** Test seams. */
     fetchVoice?: (dailyLogId: string, farmId: string) => Promise<OriginalVoiceOutcome>;
     createAudio?: (url: string) => HTMLAudioElement;
@@ -37,7 +43,7 @@ export interface OriginalVoiceButtonProps {
 const defaultAudio = (url: string): HTMLAudioElement => new Audio(url);
 
 export const OriginalVoiceButton: React.FC<OriginalVoiceButtonProps> = ({
-    dailyLogId, farmId, onHeard, playLabel, fetchVoice = fetchLogOriginalVoice, createAudio = defaultAudio,
+    dailyLogId, farmId, onHeard, playLabel, compact = false, fetchVoice = fetchLogOriginalVoice, createAudio = defaultAudio,
 }) => {
     // No provider (a screen mounted on its own) reads Marathi, the app's default language.
     const language = useOptionalLanguage()?.language;
@@ -80,11 +86,29 @@ export const OriginalVoiceButton: React.FC<OriginalVoiceButtonProps> = ({
         }
     };
 
+    const label = state === 'playing' ? copy.stop : state === 'loading' ? copy.loading : playLabel ?? copy.play;
+    if (compact) {
+        const line = (testId: string, text: string, tone: string) => (
+            <p className={`m-0 order-last basis-full text-[13px] font-bold ${tone}`} data-testid={`${testId}-${dailyLogId}`}>{text}</p>
+        );
+        if (state === 'moneyWithheld') return <div className="order-last basis-full"><MoneyWordsWithheldCard testId={`ov-mini-money-withheld-${dailyLogId}`} /></div>;
+        if (state === 'unavailable') return line('ov-mini-unavailable', copy.unavailable, 'text-stone-600');
+        return (
+            <>
+                <button type="button" onClick={() => { void onTap(); }} disabled={state === 'loading'} aria-busy={state === 'loading'} aria-label={label}
+                    data-testid={`ov-mini-play-${dailyLogId}`} data-state={state}
+                    className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-emerald-800 text-white shadow-[0_6px_14px_rgba(6,78,59,0.35)] active:scale-95 disabled:opacity-60">
+                    {state === 'playing' ? <Pause size={24} fill="currentColor" aria-hidden="true" /> : <Play size={24} fill="currentColor" className="ml-1" aria-hidden="true" />}
+                </button>
+                {state === 'failed' && line('ov-mini-failed', copy.failed, 'text-amber-800')}
+                {state === 'pending' && line('ov-mini-pending', copy.pending, 'text-amber-800')}
+            </>
+        );
+    }
     if (state === 'moneyWithheld') return <MoneyWordsWithheldCard testId={`ov-money-withheld-${dailyLogId}`} />;
     if (state === 'unavailable') {
         return <p className="m-0 mt-2 text-[13px] font-bold text-stone-600" data-testid={`ov-unavailable-${dailyLogId}`}>{copy.unavailable}</p>;
     }
-    const label = state === 'playing' ? copy.stop : state === 'loading' ? copy.loading : playLabel ?? copy.play;
     return (
         <div className="mt-2">
             <button type="button" onClick={() => { void onTap(); }} disabled={state === 'loading'} aria-busy={state === 'loading'}
