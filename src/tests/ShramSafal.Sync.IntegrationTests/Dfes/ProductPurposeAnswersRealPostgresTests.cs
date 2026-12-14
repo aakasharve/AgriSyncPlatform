@@ -4,7 +4,7 @@
 // BYPASSRLS), through the real host and the real write path:
 //   A  TheAnswer_IsOneAppendOnlyRowPerProduct_AndTheMeterRises: the read says which products to ask; a chip answer lands as ONE
 //      ssf.question_events row on that product slot (who, how, when, the product's name from the stored record); the same answer
-//      again is the same row, a different one is 409; the stored farm day (dfes-6) moves PURPOSE from 0.5 to 1 and the /10 rises.
+//      again is the same row, a different one is 409; the stored farm day (current engine, dfes-6 or later) moves PURPOSE from 0.5 to 1 and the /10 rises.
 //   B  AnotherFarm_NeverAnswersOrReadsThisRecord: farm B's owner cannot answer or read farm A's record (403 on a farm he is not a
 //      member of; 404 when he names farm A's record under his own farm, E4), and a member without the standing is refused (403).
 //   C  TheRowIsAppendOnly: the app role can neither change nor remove the stored answer.
@@ -174,7 +174,8 @@ public sealed class ProductPurposeAnswersRealPostgresTests(ITestOutputHelper out
         items[1].GetProperty("statedReason").GetString().Should().Be("Disease");
 
         var (versionBefore, rosterBefore) = await StoredDayAsync();
-        versionBefore.Should().Be("dfes-6");
+        // A new day is on the current engine (dfes-6 brought PURPOSE; R14 A4 moved the engine to dfes-7, which keeps it).
+        versionBefore.Should().Be(DfesTuning.ScoreEngineVersion);
         rosterBefore.Possible!.Single(d => d.Name == "PURPOSE").Coverage.Should().Be(0.5);
         var scoreBefore = await FarmDayScoreAsync(Owner);
         Output.WriteLine($"[EVIDENCE] before: PURPOSE 0.5, score {scoreBefore}");
@@ -215,7 +216,7 @@ public sealed class ProductPurposeAnswersRealPostgresTests(ITestOutputHelper out
         first.GetProperty("answer").GetProperty("counts").GetBoolean().Should().BeTrue();
 
         var (versionAfter, rosterAfter) = await StoredDayAsync();
-        versionAfter.Should().Be("dfes-6");
+        versionAfter.Should().Be(DfesTuning.ScoreEngineVersion);
         rosterAfter.Possible!.Single(d => d.Name == "PURPOSE").Coverage.Should().Be(1.0);
         var scoreAfter = await FarmDayScoreAsync(Owner);
         scoreAfter.Should().Be(DayUnderstandingScore.From(rosterAfter), "the meter is the stored day's /10");

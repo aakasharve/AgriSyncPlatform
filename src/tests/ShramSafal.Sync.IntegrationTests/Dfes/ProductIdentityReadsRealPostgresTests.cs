@@ -9,7 +9,7 @@
 //      names each product of the record's latest stored content, the library's match, the speaker's answer and the check apart,
 //      and the unchecked count - and farm B's owner never sees farm A's record or its products;
 //   C  ThePlotScoreRisesWithTheCheck_AndTheDayStaysOnItsOwnEngine: a checker's yes raises the plot's /10 and the stored farm-day
-//      row is stamped on the current engine (dfes-6 since part 03 B4) with the product part in its roster.
+//      row is stamped on the current engine (DfesTuning.ScoreEngineVersion; dfes-7 since R14 A4) with the product part in its roster.
 // The merge owner runs this class (it needs the throwaway cluster the other RealPostgres suites use). It could not be run where
 // it was written.
 using System;
@@ -258,9 +258,11 @@ public sealed class ProductIdentityReadsRealPostgresTests(ITestOutputHelper outp
             .Should().NotContain("Which product was used is understood",
                 "calcium nitrate was checked, but the other product is unknown: the part is half understood, not whole");
 
-        // The stored farm-day row is on the current engine and holds the product part.
+        // The stored farm-day row is on the current engine and holds the product part. (R14 A4: the current engine, read from
+        // DfesTuning, so the next bump does not break this fact again.)
         (await ScalarLongAsync(
-            "SELECT COUNT(*) FROM ssf.daily_richness_aggregates WHERE farm_id = @id AND score_engine_version = 'dfes-6' "
+            "SELECT COUNT(*) FROM ssf.daily_richness_aggregates WHERE farm_id = @id "
+            + $"AND score_engine_version = '{DfesTuning.ScoreEngineVersion}' "
             + "AND components_json::text LIKE '%PRODUCT_ID%'", FarmA)).Should().BeGreaterThan(0);
     }
 }

@@ -84,8 +84,18 @@ public static class DfesTuning
     /// he answered Sathi's product-purpose question (<see cref="Inputs.ProductPurpose"/>). <b>Like dfes-4 and dfes-5 it does
     /// NOT reach old rows</b>: a row stamped dfes-1..5 is rescored on its own engine's rules and keeps its ORIGINAL version, so
     /// no stored day moves because we deployed; a day with no aggregate yet, or stamped dfes-6, gets it. ROSTER only: the
-    /// three lenses, the classifier and the reward economy do not move.</para></summary>
-    public const string ScoreEngineVersion = "dfes-6";
+    /// three lenses, the classifier and the reward economy do not move.</para>
+    ///
+    /// <para><c>dfes-7</c> (2026-12-14, R14 A4, spec plr-d10-schedule-mechanism-pilot-2026-11-22 — bumped ONCE). One scoring
+    /// change: COST reads the money the sorting answer actually writes. A spoken expense is <c>activityExpenses[].totalAmount</c>
+    /// and a spoken fuel cost is <c>machinery[].fuelCost</c>; COST read neither (it looked for <c>totalCost</c>,
+    /// <c>rentalCost</c> and <c>amount</c>), so the founder's 14 Dec day with ₹1500 said stored COST 0/12. No weight moves
+    /// (D-221 is open; round 2 default A = fix the cost-counting mistake only). <b>Like dfes-4/5/6 it does NOT reach old
+    /// rows</b>: a row stamped dfes-1..6 is rescored on its own engine's rules and keeps its ORIGINAL version, so no stored day
+    /// moves because we deployed; a day with no aggregate yet, or stamped dfes-7, gets it. Unlike dfes-5/6 this is not
+    /// ROSTER-only: COST is one reading shared by the execution lens and the roster, so on a new day a spoken amount raises
+    /// the execution score as well as the /10 — the day's stored execution parts are where the founder saw COST 0/12.</para></summary>
+    public const string ScoreEngineVersion = "dfes-7";
 
     /// <summary>Maximum Shram points a single LocalDate can earn after all bonuses.</summary>
     public const int DailyPointCap = 15;

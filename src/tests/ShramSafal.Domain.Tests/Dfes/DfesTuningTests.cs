@@ -33,7 +33,9 @@ public sealed class DfesTuningTests
         // string by dfesTuning.test.ts — bump both or that test fails.
         // dfes-5 (2026-11-08, lane IT3): the PRODUCT_ID roster part. Like dfes-4 it does not reach old rows.
         // dfes-6 (2026-11-28, part 03 B4): the PURPOSE roster part (what each product was for). Like dfes-4/5 it does not reach old rows.
-        DfesTuning.ScoreEngineVersion.Should().Be("dfes-6");
+        // dfes-7 (2026-12-14, R14 A4): COST reads a spoken expense (totalAmount) and fuel (fuelCost). No weight moved. Like dfes-4/5/6
+        // it does not reach old rows (DfesLensExtractorCostTests).
+        DfesTuning.ScoreEngineVersion.Should().Be("dfes-7");
     }
 
     [Fact]
