@@ -103,7 +103,19 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         "GET /shramsafal/admin/people/history", "GET /shramsafal/admin/people/trust-report",
         "GET /shramsafal/admin/access-extensions", "POST /shramsafal/admin/access-extensions",
         "POST /shramsafal/admin/breach/report", "POST /shramsafal/admin/erasure/request",
+        // Pilot plan v2 T3: removing an event's free words is the founder's audited privileged path (RequirePlatformAdminAsync).
+        "POST /shramsafal/admin/pilot/research-events/{id:guid}/redact",
     ];
+
+    /// <summary>
+    /// Routes that check every word of their body before any repository: "{}" would stop at the words, so the sweep sends the
+    /// smallest body that passes them (made-up values) and the request reaches the recording fake.
+    /// </summary>
+    private static readonly Dictionary<string, string> ValidBodies = new(StringComparer.Ordinal)
+    {
+        ["POST /shramsafal/admin/pilot/research-events"] =
+            $$"""{"farmId":"{{AnyId}}","eventDate":"2026-12-01","kind":"call","aboutUse":false,"part":"none","whatHappened":"Example: made-up call."}""",
+    };
 
     /// <summary>
     /// Pages no tick opens (A1's tick table has no <c>ops.voice</c> tick): the founder's alone in practice, so a team seat is
@@ -365,7 +377,8 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
             {
                 var raw = e.RoutePattern.RawText!;
                 var path = System.Text.RegularExpressions.Regex.Replace(raw, @"\{[^}]+\}", AnyId.ToString());
-                return new Route(method, method == "GET" ? path + query : path, method == "GET" ? null : "{}") { Key = $"{method} {raw}" };
+                var key = $"{method} {raw}";
+                return new Route(method, method == "GET" ? path + query : path, method == "GET" ? null : ValidBodies.GetValueOrDefault(key, "{}")) { Key = key };
             }))
             .DistinctBy(r => r.Key)
             .OrderBy(r => r.Key, StringComparer.Ordinal)
@@ -494,6 +507,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IAdminFarmerHealthRepository>(builder.Services);
         Replace<IAdminCohortPatternsRepository>(builder.Services);
         Replace<IConfirmedFarmDaysReader>(builder.Services);
+        Replace<IPilotResearchEventStore>(builder.Services);
         builder.Services.RemoveAll<ISubscriptionReader>();
         builder.Services.AddSingleton<ISubscriptionReader, NoSubscriptions>();
 
