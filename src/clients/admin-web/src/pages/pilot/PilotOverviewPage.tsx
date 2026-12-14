@@ -17,11 +17,11 @@ import { PILOT_ITEMS, PILOT_GROUP_TITLES, type PilotGroup } from '@/features/mis
 import { fmtIndiaTime } from '@/features/mis/misPeriod';
 import { CARD, cx } from '@/features/mis/MisUi';
 import {
-  LineReasons, NoteOpener, PILOT_ITEM_BY_KEY, Pill, Reason, itemOf, lineOf, lineText,
+  LineReasons, NoteOpener, Pill, Reason, itemOf, lineOf, lineText, todayActionText,
 } from '@/features/pilot/PilotUi';
 import {
   ALERT_ROW_TITLES, MAIN_LINE_LABELS, TODAY_COUNT_LABELS, perFarm, pilotReason, pilotReasonPrefix, share, usePilotOverview,
-  type PilotAlertBox, type PilotMain, type PilotOverview, type PilotTile, type PilotToday, type PilotTodayItem,
+  type PilotAlertBox, type PilotMain, type PilotOverview, type PilotTile, type PilotToday,
 } from '@/features/pilot/pilotOverview';
 
 /** Farms whose rows could not be read beside a count: they are left out, never counted as fine. */
@@ -96,21 +96,6 @@ function MainPanel({ main }: { main: PilotMain }) {
 
 // ── Today ───────────────────────────────────────────────────────────────────
 
-function whatToDo(item: PilotTodayItem): string {
-  const alert = PILOT_ITEM_BY_KEY.get(item.source);
-  switch (item.kind) {
-    case 'urgentProblem': return `Act now: ${alert ? lower(alert.name) : item.source}`;
-    case 'farmerToContact': return `Call: ${alert ? lower(alert.name) : item.source}`;
-    case 'readyForVisit': return 'Visit: ready after 8 days of real use';
-    case 'followUpDue': return 'Follow up: a research event asks for it';
-    case 'researchCheckDue': return item.source === 'check.profile' ? 'Check: farm starting profile' : 'Check: voice after a release';
-  }
-}
-
-function lower(name: string): string {
-  return name.charAt(0).toLowerCase() + name.slice(1);
-}
-
 function TodayPanel({ today, farmName }: { today: PilotToday; farmName: (id: string) => string }) {
   return (
     <section className={cx(CARD, 'p-6')} data-box="today.actions">
@@ -136,7 +121,7 @@ function TodayPanel({ today, farmName }: { today: PilotToday; farmName: (id: str
         <tbody>
           {today.items.map((i) => (
             <tr key={i.itemKey} className="border-t border-stone-100" data-today-item={i.itemKey}>
-              <td>{whatToDo(i)}</td>
+              <td>{todayActionText(i)}</td>
               <td>{i.farmId === null ? '—' : farmName(i.farmId)}</td>
               <td>{i.ownerName ?? 'No owner yet'}</td>
               <td>{i.due ?? '—'}</td>

@@ -35,6 +35,12 @@ function pilot(lines: PilotLine[]): PilotFarm {
   return {
     farmId: FARM, status: 'pilot', notMeasuredReason: null, startDay: '2026-12-01',
     people: { from: '2026-12-04', to: '2026-12-17', lines }, countedAtUtc: '2026-12-17T06:30:00Z',
+    // T11's sections, unread here: this file proves the People section (T16).
+    pilotDay: 17,
+    days: { pilotDays: 17, notMeasuredReason: 'work_rows_not_readable', lines: [], strip: [] },
+    app: { tiles: [], alerts: [] },
+    events: { items: [], notMeasuredReason: 'research_events_not_readable' },
+    nextAction: { item: null, notMeasuredReason: 'actions_not_readable' },
   };
 }
 
@@ -141,7 +147,8 @@ describe('T16: People on this farm', () => {
   });
 
   it('A_whole_page_reason_is_said_not_drawn', async () => {
-    await shown({ farmId: FARM, status: 'notMeasured', notMeasuredReason: 'pilot_rows_not_readable', startDay: null, people: null, countedAtUtc: '2026-12-17T06:30:00Z' });
+    await shown({ farmId: FARM, status: 'notMeasured', notMeasuredReason: 'pilot_rows_not_readable', startDay: null, people: null,
+      pilotDay: null, days: null, app: null, events: null, nextAction: null, countedAtUtc: '2026-12-17T06:30:00Z' });
     await waitFor(() => expect(document.querySelector('[data-pilot-status="notMeasured"]')).not.toBeNull(), WAIT);
 
     expect(box()).toBeNull();

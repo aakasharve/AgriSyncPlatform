@@ -1,7 +1,8 @@
 // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Tasks T16 and T11)
 //
 // The farm research page's pilot block through its handler, every reader a fake. Pilot farm P started Tuesday 2026-12-01 (its
-// owner redeemed a pilot code that day); counted Thursday 2026-12-17 12:00 India time (pilot day 17). Made-up GUIDs and words only.
+// owner redeemed a pilot code that day); counted Thursday 2026-12-17 12:00 India time (pilot day 17). Farm T is owned by a listed
+// test account that redeemed a code. Made-up GUIDs and words only.
 
 using System.Data.Common;
 using AgriSync.BuildingBlocks.Abstractions;
@@ -14,6 +15,7 @@ using ShramSafal.Application.UseCases.Admin.GetPilotOverview;
 using ShramSafal.Domain.ControlRoom;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Domain.Logs;
+using ShramSafal.Domain.Organizations;
 using Xunit;
 
 namespace ShramSafal.Domain.Tests.Admin;
@@ -21,6 +23,7 @@ namespace ShramSafal.Domain.Tests.Admin;
 public sealed class GetPilotFarmHandlerTests
 {
     private static readonly Guid P = G("f0f1");
+    private static readonly Guid T = G("f0f7");
     private static readonly Guid Owner = G("0f01");
     private static readonly Guid Family = G("0f02");
     private static readonly Guid TestAccount = G("7e57");
@@ -58,9 +61,9 @@ public sealed class GetPilotFarmHandlerTests
         Line(page, PilotCollaboration.Members).Should().Be(PilotLine.Counted("members", 2));
         Line(page, PilotCollaboration.Records).Should().Be(PilotLine.Counted("records", 2));
         Line(page, PilotCollaboration.ByAnotherPerson).Should().Be(PilotLine.Counted("byAnotherPerson", 1, 2));
-        world.Reads.Should().Equal("research events", "pilot farm", "work rows");
+        world.Reads.Take(3).Should().Equal("research events", "pilot farm", "event store");
         world.FarmRead.Should().Be((Admin, P), "the one-farm read names the admin (its audit row) and only this farm");
-        world.WorkFarms.Should().Equal(P);
+        world.FarmsRead.Should().OnlyContain(f => f == P, "every farm-scoped read is for this farm alone");
     }
 
     [Fact]
@@ -89,11 +92,18 @@ public sealed class GetPilotFarmHandlerTests
         Line(workRefused, PilotCollaboration.Members).Should().Be(PilotLine.Counted("members", 2));
         Line(workRefused, PilotCollaboration.Records)
             .Should().Be(PilotLine.NotMeasured("records", PilotOverview.WorkRowsNotReadable));
+        workRefused.Days!.NotMeasuredReason.Should().Be(PilotOverview.WorkRowsNotReadable);
 
         var eventsRefused = await new World { EventsFail = true }.RunAsync();
         Line(eventsRefused, PilotCollaboration.Records).Should().Be(PilotLine.Counted("records", 2));
         Line(eventsRefused, PilotCollaboration.BecauseOwnerCouldNot)
             .Should().Be(PilotLine.NotMeasured("becauseOwnerCouldNot", PilotOverview.ResearchEventsNotReadable));
+        eventsRefused.Events!.NotMeasuredReason.Should().Be(PilotOverview.ResearchEventsNotReadable);
+        eventsRefused.Days!.NotMeasuredReason.Should().Be(PilotOverview.ResearchEventsNotReadable);
+
+        var actionsRefused = await new World { ActionsFail = true }.RunAsync();
+        actionsRefused.NextAction!.Item.Should().BeNull();
+        actionsRefused.NextAction.NotMeasuredReason.Should().Be(PilotOverview.ActionsNotReadable);
     }
 
     [Fact]
@@ -104,6 +114,63 @@ public sealed class GetPilotFarmHandlerTests
         var act = () => world.RunAsync();
 
         await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    // ── T11 ─────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Not_a_pilot_farm()
+    {
+        var world = new World();
+
+        var page = await world.RunAsync(G("f0f9"));
+
+        page.Status.Should().Be(PilotFarmPage.NotPilot);
+        page.NotMeasuredReason.Should().BeNull();
+        (page.People, page.Days, page.App, page.Events, page.NextAction, page.PilotDay).Should().Be((null, null, null, null, null, null));
+        world.Reads.Should().Equal("research events", "pilot farm");
+    }
+
+    [Fact]
+    public async Task Excluded_farm_has_no_block()
+    {
+        var world = new World();
+
+        var page = await world.RunAsync(T);
+
+        page.Status.Should().Be(PilotFarmPage.Excluded);
+        (page.People, page.Days, page.App, page.Events, page.NextAction, page.PilotDay).Should().Be((null, null, null, null, null, null));
+        world.Reads.Should().Equal(new[] { "research events", "pilot farm" }, "a left-out farm's records are never read");
+    }
+
+    [Fact]
+    public async Task A_pilot_farm_answers_every_section()
+    {
+        var world = new World();
+
+        var page = await world.RunAsync();
+
+        page.PilotDay.Should().Be(17);
+        page.Days!.PilotDays.Should().Be(17);
+        page.Days.Lines.Select(l => l.Key).Should().Equal(PilotFarmDays.LineKeys);
+        page.Days.Strip.Should().HaveCount(14).And.OnlyContain(c => c.Day >= new DateOnly(2026, 12, 4) && c.Day <= new DateOnly(2026, 12, 17),
+            "after day 14 the strip shows the latest 14 days");
+        page.Days.Strip.Single(c => c.Day == new DateOnly(2026, 12, 15)).Kind.Should().Be(PilotFarmDays.WeKnow);
+        page.Days.Strip.Single(c => c.Day == new DateOnly(2026, 12, 16)).Kind.Should().Be(PilotFarmDays.Seems);
+
+        page.App!.Tiles.Select(t => t.Key).Should().Equal(PilotFarmPage.AppTileKeys);
+        page.App.Alerts.Select(a => a.Key).Should().Equal(PilotFarmPage.AppAlertKeys);
+
+        page.Events!.NotMeasuredReason.Should().BeNull();
+        page.Events.Items.Select(e => e.Event.WhatHappened).Should().Equal(
+            ["Example: the newer visit.", "Example: the corrected call."],
+            "newest first; a corrected event gives way to its correction");
+        page.Events.Items[0].EnteredByName.Should().Be("Example Team Member");
+
+        page.NextAction!.NotMeasuredReason.Should().BeNull();
+        page.NextAction.Item.Should().NotBeNull("the farm has a follow-up due today");
+        page.NextAction.Item!.FarmId.Should().Be(P);
+        page.NextAction.Item.Source.Should().Be(PilotToday.FollowUpSource);
     }
 
     // ── harness ─────────────────────────────────────────────────────────────
@@ -123,19 +190,54 @@ public sealed class GetPilotFarmHandlerTests
             [new PilotCheckRow(VerificationStatus.Confirmed, DailyLog.SelfAttestationReason, maker, receipt)]);
     }
 
+    private static PilotResearchEvent Event(
+        DateOnly day, string words, PilotUseAnswers? use = null, Guid? record = null, PilotEvidence? evidence = null,
+        Guid? replaces = null, string? followUp = null, DateOnly? due = null, int hour = 21) =>
+        PilotResearchEvent.Record(
+            Guid.NewGuid(),
+            new PilotResearchEventDraft(P, day, use is null ? PilotEventKind.Call : PilotEventKind.Visit, use, PilotAppPart.VoiceDiary,
+                null, PilotEventReason.NotEstablished, PilotOutcome.ObservationOnly, PilotHelped.NotSeen, words, followUp)
+            {
+                RecordId = record,
+                Evidence = evidence,
+                FollowUpDue = due,
+            },
+            Ist(day, hour),
+            Staff,
+            replaces);
+
     private sealed class FakeDbException(string message) : DbException(message);
 
-    /// <summary>The rows every fake hands over, which read fails, and the order the reads were made in.</summary>
-    private sealed class World : IPilotRowsReader, IPilotWorkRowsReader, IPilotResearchEventStore, IClock
+    /// <summary>Every port the handler reads, recording each read; which read fails.</summary>
+    private sealed class World :
+        IPilotRowsReader, IPilotWorkRowsReader, IPilotResearchEventStore, IClock, IPilotEventStoreReader, IPilotAlertRowsReader,
+        IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore
     {
+        private readonly IReadOnlyList<PilotResearchEvent> _events;
+
+        public World()
+        {
+            var day15 = new DateOnly(2026, 12, 15);
+            var old = Event(new DateOnly(2026, 12, 10), "Example: the first call.");
+            _events =
+            [
+                old,
+                Event(new DateOnly(2026, 12, 10), "Example: the corrected call.", replaces: old.Id, hour: 22),
+                Event(new DateOnly(2026, 12, 16), "Example: the newer visit.",
+                    new PilotUseAnswers(day15, PilotTrigger.TheyDid, PilotAssistance.Alone, null, null), G("1f01"), PilotEvidence.Observed,
+                    followUp: "Example: call again.", due: new DateOnly(2026, 12, 17)),
+            ];
+        }
+
         public bool PilotRowsFail { get; init; }
         public bool WorkFails { get; init; }
         public Exception? WorkThrows { get; init; }
         public bool EventsFail { get; init; }
+        public bool ActionsFail { get; init; }
         public bool NoneListed { get; init; }
         public List<string> Reads { get; } = [];
         public (Guid Admin, Guid Farm)? FarmRead { get; private set; }
-        public List<Guid> WorkFarms { get; } = [];
+        public List<Guid> FarmsRead { get; } = [];
 
         public DateTime UtcNow => Now;
 
@@ -144,9 +246,7 @@ public sealed class GetPilotFarmHandlerTests
             PilotExclusions.From(
                 NoneListed ? CompanyMisExclusions.None : new CompanyMisExclusions(new HashSet<Guid> { TestAccount }),
                 Array.Empty<string?>()),
-            this,
-            this,
-            this,
+            this, this, this, this, this, this, this, this,
             NullLogger<GetPilotFarmHandler>.Instance);
 
         public async Task<PilotFarmDto> RunAsync(Guid? farmId = null)
@@ -164,7 +264,11 @@ public sealed class GetPilotFarmHandlerTests
             Reads.Add("pilot farm");
             FarmRead = (adminUserId, farmId);
             if (PilotRowsFail) throw new FakeDbException("Example: permission denied for this table.");
-            var codes = new List<PilotCodeRow> { new(PilotCodeState.Redeemed, "pilot-2026-12-01", Owner, Ist(Start, 9)) };
+            var codes = new List<PilotCodeRow>
+            {
+                new(PilotCodeState.Redeemed, "pilot-2026-12-01", Owner, Ist(Start, 9)),
+                new(PilotCodeState.Redeemed, "pilot-2026-12-01", TestAccount, Ist(Start, 9)),
+            };
             var farms = farmId == P
                 ? new List<PilotFarmRow>
                 {
@@ -175,15 +279,17 @@ public sealed class GetPilotFarmHandlerTests
                             FromPersonalInvitation: true, Label: RelationshipLabel.Family),
                     ]),
                 }
-                : [];
+                : farmId == T
+                    ? [new(T, TestAccount, G("acf7"), Ist(Start, 8), [new PilotMemberRow(TestAccount, AppRole.PrimaryOwner, MembershipStatus.Active)])]
+                    : [];
             return Task.FromResult(new PilotRows(codes, new PilotFarmKeys(farms, 0, false)));
         }
 
-        public Task<PilotWorkRows> ReadAsync(
-            IReadOnlyList<PilotFarm> farms, DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct = default)
+        Task<PilotWorkRows> IPilotWorkRowsReader.ReadAsync(
+            IReadOnlyList<PilotFarm> farms, DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct)
         {
             Reads.Add("work rows");
-            WorkFarms.AddRange(farms.Select(f => f.FarmId));
+            FarmsRead.AddRange(farms.Select(f => f.FarmId));
             if (WorkThrows is not null) throw WorkThrows;
             if (WorkFails) throw new FakeDbException("Example: connection lost.");
             return Task.FromResult(new PilotWorkRows(
@@ -193,12 +299,55 @@ public sealed class GetPilotFarmHandlerTests
                 0));
         }
 
+        Task<PilotAlertRows> IPilotAlertRowsReader.ReadAsync(
+            IReadOnlyList<PilotFarm> farms, DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct)
+        {
+            Reads.Add("alert rows");
+            FarmsRead.AddRange(farms.Select(f => f.FarmId));
+            return Task.FromResult(new PilotAlertRows([], [], [], [], 0, new HashSet<Guid>()));
+        }
+
+        public Task<PilotRefusedRows> ReadAsync(DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct = default)
+        {
+            Reads.Add("refused uploads");
+            return Task.FromResult(new PilotRefusedRows([], new HashSet<string>(), null));
+        }
+
+        public Task<IReadOnlyList<PilotEventPart>> ReadPartsAsync(CancellationToken ct = default)
+        {
+            Reads.Add("event store");
+            return Task.FromResult<IReadOnlyList<PilotEventPart>>(
+                [new PilotEventPart("events_2026_12", "FOR VALUES FROM ('2026-12-01') TO ('2027-01-01')",
+                    new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc))]);
+        }
+
         public Task<IReadOnlyList<PilotResearchEvent>> ListForFarmsAsync(
             IReadOnlyCollection<Guid> farmIds, DateOnly fromDay, CancellationToken ct)
         {
             Reads.Add("research events");
             if (EventsFail) throw new FakeDbException("Example: connection lost.");
-            return Task.FromResult<IReadOnlyList<PilotResearchEvent>>([]);
+            return Task.FromResult<IReadOnlyList<PilotResearchEvent>>(_events.Where(e => farmIds.Contains(e.FarmId)).ToList());
+        }
+
+        public Task<IReadOnlyList<PilotAction>> ListAsync(CancellationToken ct)
+        {
+            Reads.Add("today actions");
+            return ActionsFail ? throw new FakeDbException("Example: connection lost.") : Task.FromResult<IReadOnlyList<PilotAction>>([]);
+        }
+
+        public Task<IReadOnlyList<ControlRoomPerson>> ListActiveAsync(CancellationToken ct)
+        {
+            Reads.Add("team people");
+            return Task.FromResult<IReadOnlyList<ControlRoomPerson>>([TeamMember()]);
+        }
+
+        private static ControlRoomPerson TeamMember()
+        {
+            var person = ControlRoomPerson.Add(
+                G("9e01"), "+919000001234", "Example Team Member", ControlRoomRole.FieldOperator, [ControlRoomTicks.MyVisits], Admin,
+                Now.AddDays(-30));
+            person.BindTo(Staff, G("5e01"), Now.AddDays(-29));
+            return person;
         }
 
         public Task<PilotFarmCheck> CheckFarmAsync(Guid farmId, Guid? recordId, Guid adminUserId, CancellationToken ct) => throw new NotSupportedException();
@@ -206,5 +355,18 @@ public sealed class GetPilotFarmHandlerTests
         public Task<bool> IsReplacedAsync(Guid eventId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> TryAddAsync(PilotResearchEvent researchEvent, CancellationToken ct) => throw new NotSupportedException();
         public Task<int?> RedactWordsAsync(Guid eventId, Guid adminUserId, DateTime nowUtc, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> FarmExistsAsync(Guid farmId, Guid adminUserId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PilotAction?> LatestForItemAsync(string itemKey, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> TryAddAsync(PilotAction action, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomPerson?> GetAsync(Guid personId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomPerson?> FindActiveByUserAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomPerson?> FindActiveByPhoneAsync(string phoneE164, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Guid> PlatformOrganizationIdAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<OrganizationMembership?> ActivePlatformSeatOfAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
+        public void Add(ControlRoomPerson person) => throw new NotSupportedException();
+        public void AddSeat(OrganizationMembership seat) => throw new NotSupportedException();
+        public void Record(ControlRoomHistoryEntry entry) => throw new NotSupportedException();
+        public Task SaveChangesAsync(CancellationToken ct) => throw new NotSupportedException();
     }
 }

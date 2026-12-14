@@ -6,7 +6,9 @@
 import type { ReactNode } from 'react';
 import { PILOT_ITEMS, type PilotItem } from '@/features/mis/misItems';
 import { cx } from '@/features/mis/MisUi';
-import { perFarm, pilotReason, pilotReasonPrefix, share, type PilotLine } from '@/features/pilot/pilotOverview';
+import {
+  perFarm, pilotReason, pilotReasonPrefix, share, type PilotLine, type PilotTodayItem,
+} from '@/features/pilot/pilotOverview';
 
 export const PILOT_ITEM_BY_KEY: ReadonlyMap<string, PilotItem> = new Map<string, PilotItem>(PILOT_ITEMS.map((i) => [i.key, i]));
 
@@ -62,4 +64,20 @@ export function LineReasons({ lines, keys, except }: { lines: PilotLine[]; keys?
   const codes = [...new Set(missing.map((l) => l.notMeasuredReason))].filter((c) => except === undefined || c !== except);
   if (codes.length === 0) return null;
   return <div className="mt-1 space-y-0.5">{codes.map((c) => <Reason key={c ?? 'unknown'} code={c} />)}</div>;
+}
+
+/** What a Today item asks the team to do, in the register's words (the overview's Today list and the farm page's next action). */
+export function todayActionText(item: PilotTodayItem): string {
+  const alert = PILOT_ITEM_BY_KEY.get(item.source);
+  switch (item.kind) {
+    case 'urgentProblem': return `Act now: ${alert ? lower(alert.name) : item.source}`;
+    case 'farmerToContact': return `Call: ${alert ? lower(alert.name) : item.source}`;
+    case 'readyForVisit': return 'Visit: ready after 8 days of real use';
+    case 'followUpDue': return 'Follow up: a research event asks for it';
+    case 'researchCheckDue': return item.source === 'check.profile' ? 'Check: farm starting profile' : 'Check: voice after a release';
+  }
+}
+
+function lower(name: string): string {
+  return name.charAt(0).toLowerCase() + name.slice(1);
 }

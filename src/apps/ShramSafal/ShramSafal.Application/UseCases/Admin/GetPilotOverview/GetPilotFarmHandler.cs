@@ -1,10 +1,11 @@
-// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Task T16)
+// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2, frozen 11 Dec 2026; Tasks T16 and T11)
 using System.Data.Common;
 using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases.Admin.GetCompanyMis;
+using ShramSafal.Domain.ControlRoom;
 
 namespace ShramSafal.Application.UseCases.Admin.GetPilotOverview;
 
@@ -12,16 +13,19 @@ namespace ShramSafal.Application.UseCases.Admin.GetPilotOverview;
 public sealed record GetPilotFarmQuery(Guid ActorId, bool IsPlatformSeat, Guid FarmId);
 
 /// <summary>
-/// spec: trusted-control-room-2026-11-20 (pilot plan v2 T16). The pilot block of the farm research page for ONE farm. The route
-/// gates first (read on tick <c>metrics.nsm</c> AND a Platform seat); the handler refuses a seat that is not the Platform's before
-/// anything is read.
+/// spec: trusted-control-room-2026-11-20 (pilot plan v2 T16, T11). The pilot block of the farm research page for ONE farm. The
+/// route gates first (read on tick <c>metrics.nsm</c> AND a Platform seat); the handler refuses a seat that is not the Platform's
+/// before anything is read.
 /// <list type="number">
 /// <item>The farm's research events (the team's own ledger, <see cref="IPilotResearchEventStore"/>; it carries no farm data).</item>
 /// <item>With no test account listed nothing else is read: pilot farmers cannot be told apart from the team's phones.</item>
 /// <item>Whether the farm is a pilot farm, through <see cref="IPilotRowsReader.ReadForFarmAsync"/>: codes on the ANALYTICS
 /// connection, that farm's key through the one audited cross-farm open, its row and seats under its OWN row-level security; the
 /// same rules as the overview (<see cref="PilotCohort.Build"/>).</item>
-/// <item>A pilot farm's records under its own row-level security (<see cref="IPilotWorkRowsReader"/>, one farm).</item>
+/// <item>For a pilot farm, every part the Pilot Overview reads, for this farm alone (T11: "what the app did" and the next action
+/// are the overview's own boxes and Today rules, counted by <see cref="PilotOverview.Compose"/> over a one-farm list): the event
+/// store's parts, the farm's records under its own row-level security, its alert rows, the refused uploads, the Today actions and
+/// the team list.</item>
 /// </list>
 /// <para><b>One failed read never takes the page down and never prints a zero.</b> A read the database refuses leaves its part
 /// null and every line built on it says why. A failure that is not the database's is a fault in the code and is not hidden.</para>
@@ -29,8 +33,13 @@ public sealed record GetPilotFarmQuery(Guid ActorId, bool IsPlatformSeat, Guid F
 public sealed class GetPilotFarmHandler(
     IPilotRowsReader pilotRows,
     PilotExclusions exclusions,
+    IPilotEventStoreReader eventStore,
     IPilotWorkRowsReader workRows,
+    IPilotAlertRowsReader alertRows,
+    IPilotRefusedUploadsReader refusedUploads,
     IPilotResearchEventStore researchEvents,
+    IPilotActionStore actions,
+    IControlRoomStore people,
     IClock clock,
     ILogger<GetPilotFarmHandler> logger)
 {
@@ -77,11 +86,40 @@ public sealed class GetPilotFarmHandler(
         }
 
         var seats = rows.FarmKeys.Farms.Single(f => f.FarmId == farmId).Members;
-        var sinceUtc = GetCompanyMisHandler.IstDayStartUtc(PilotOverview.ReadFrom([farm], now));
-        var work = await TryReadAsync("work rows", () => workRows.ReadAsync([farm], sinceUtc, now, ct));
+        var fromDay = PilotOverview.ReadFrom([farm], now);
+        var sinceUtc = GetCompanyMisHandler.IstDayStartUtc(fromDay);
+        var pilotPeople = seats.Select(s => s.UserId).Append(farm.OwnerUserId).ToHashSet();
 
-        return Result.Success(PilotFarmPage.Compose(new PilotCollaborationInputs(
-            farm, seats, work, events, exclusions.UserIds, now)));
+        var parts = await TryReadAsync("event store", () => eventStore.ReadPartsAsync(ct));
+        var store = parts is null ? null : PilotEventStore.State(parts, now);
+        var work = await TryReadAsync("work rows", () => workRows.ReadAsync([farm], sinceUtc, now, ct));
+        var alerts = await TryReadAsync("alert rows", () => alertRows.ReadAsync([farm], sinceUtc, now, ct));
+        var refused = await TryReadAsync("refused uploads", () => refusedUploads.ReadAsync(sinceUtc, now, ct))
+                      ?? PilotRefusedRows.NotReadable(PilotRefusedUploads.RefusedUploadsNotReadable);
+        var actionRows = await TryReadAsync("today actions", () => actions.ListAsync(ct));
+        var team = await TryReadAsync("team people", () => people.ListActiveAsync(ct));
+
+        // The overview's own boxes and Today rules over this one farm: the events it would have read (from the same first day).
+        var overviewEvents = events?
+            .Where(e => e.EventDate >= fromDay || (e.WorkDay is { } workDay && workDay >= fromDay))
+            .ToList();
+        var overview = PilotOverview.Compose(new PilotOverviewInputs(
+            now,
+            new PilotCohortResult([farm], 0, cohort.RevokedCodes, null),
+            exclusions.UserIds,
+            pilotPeople,
+            store,
+            work,
+            alerts,
+            refused,
+            overviewEvents,
+            actionRows,
+            team));
+
+        return Result.Success(PilotFarmPage.Compose(new PilotFarmPageInputs(
+            new PilotCollaborationInputs(farm, seats, work, events, exclusions.UserIds, now),
+            overview,
+            team)));
     }
 
     /// <summary>The part, or null when the database refused the read (logged without any row's contents).</summary>

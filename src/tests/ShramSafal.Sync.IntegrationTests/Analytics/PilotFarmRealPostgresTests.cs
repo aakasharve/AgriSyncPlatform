@@ -118,6 +118,22 @@ public sealed class PilotFarmRealPostgresTests(Xunit.Abstractions.ITestOutputHel
             PilotLine.Counted(PilotCollaboration.Disputed, 0, 3),
             PilotLine.Counted(PilotCollaboration.BecauseOwnerCouldNot, 0, 2));
 
+        // T11: the farm's days and research events are its own too (pilot day 17; records placed by the day the work was done).
+        var dec15 = new DateOnly(2026, 12, 15);
+        var dec16 = new DateOnly(2026, 12, 16);
+        a.PilotDay.Should().Be(17);
+        a.Days!.Lines.Single(l => l.Key == PilotFarmDays.Seems).Should().Be(PilotLine.Counted(PilotFarmDays.Seems, 2, 17));
+        a.Days.Strip.Where(c => c.Kind != PilotFarmDays.NoEntry).Select(c => (c.Day, c.Kind))
+            .Should().Equal((dec15, PilotFarmDays.Seems), (dec16, PilotFarmDays.Seems));
+        b.Days!.Lines.Single(l => l.Key == PilotFarmDays.Seems).Should().Be(PilotLine.Counted(PilotFarmDays.Seems, 0, 17));
+        b.Days.Lines.Single(l => l.Key == PilotFarmDays.SavedNotConfirmed)
+            .Should().Be(PilotLine.Counted(PilotFarmDays.SavedNotConfirmed, 2, 17), "farm B's records were never confirmed");
+        b.Days.Strip.Where(c => c.Kind != PilotFarmDays.NoEntry).Select(c => (c.Day, c.Kind))
+            .Should().Equal((dec15, PilotFarmDays.SavedNotConfirmed), (dec16, PilotFarmDays.SavedNotConfirmed));
+        a.Events!.Items.Should().ContainSingle().Which.Event.RecordId.Should().Be(FaRecord);
+        b.Events!.NotMeasuredReason.Should().BeNull();
+        b.Events.Items.Should().BeEmpty("farm A's research event never shows on farm B's page");
+
         (await CrossFarmAuditRowsAsync(Admin)).Should().Be(2, "one audited open per page read, and only for the farm's key");
         (await ScalarAsSuperuserAsync(
             "SELECT count(*) FROM ssf.audit_events WHERE entity_type = 'admin_cross_tenant' AND actor_user_id = @actor AND payload LIKE @farm",
@@ -171,8 +187,13 @@ public sealed class PilotFarmRealPostgresTests(Xunit.Abstractions.ITestOutputHel
         var handler = new GetPilotFarmHandler(
             sp.GetRequiredService<IPilotRowsReader>(),
             sp.GetRequiredService<PilotExclusions>(),
+            sp.GetRequiredService<IPilotEventStoreReader>(),
             sp.GetRequiredService<IPilotWorkRowsReader>(),
+            sp.GetRequiredService<IPilotAlertRowsReader>(),
+            sp.GetRequiredService<IPilotRefusedUploadsReader>(),
             sp.GetRequiredService<IPilotResearchEventStore>(),
+            sp.GetRequiredService<IPilotActionStore>(),
+            sp.GetRequiredService<IControlRoomStore>(),
             new FixedClock(Now),
             sp.GetRequiredService<ILogger<GetPilotFarmHandler>>());
 

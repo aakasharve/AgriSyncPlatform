@@ -123,8 +123,13 @@ public sealed class PilotFarmGateTests
         services.AddSingleton(new GetPilotFarmHandler(
             fakes,
             PilotExclusions.From(new CompanyMisExclusions(new HashSet<Guid> { Guid.Parse("7e570000-0000-0000-0000-000000000001") }), []),
+            NeverRead.Instance,
             fakes,
+            NeverRead.Instance,
+            NeverRead.Instance,
             fakes,
+            NeverRead.Instance,
+            NeverRead.Instance,
             fakes,
             NullLogger<GetPilotFarmHandler>.Instance));
 
@@ -192,6 +197,35 @@ public sealed class PilotFarmGateTests
         public Task<bool> IsReplacedAsync(Guid eventId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> TryAddAsync(PilotResearchEvent researchEvent, CancellationToken ct) => throw new NotSupportedException();
         public Task<int?> RedactWordsAsync(Guid eventId, Guid adminUserId, DateTime nowUtc, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    /// <summary>The ports a pilot farm's page reads after the farm is found: never reached for a farm that is not a pilot farm.</summary>
+    private sealed class NeverRead :
+        IPilotEventStoreReader, IPilotAlertRowsReader, IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore
+    {
+        public static readonly NeverRead Instance = new();
+
+        private static NotSupportedException Read() => new("Only a pilot farm's page reads this.");
+
+        public Task<IReadOnlyList<PilotEventPart>> ReadPartsAsync(CancellationToken ct = default) => throw Read();
+        public Task<PilotAlertRows> ReadAsync(
+            IReadOnlyList<PilotFarm> farms, DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct = default) => throw Read();
+        public Task<PilotRefusedRows> ReadAsync(DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct = default) => throw Read();
+        public Task<IReadOnlyList<PilotAction>> ListAsync(CancellationToken ct) => throw Read();
+        public Task<bool> FarmExistsAsync(Guid farmId, Guid adminUserId, CancellationToken ct) => throw Read();
+        public Task<PilotAction?> LatestForItemAsync(string itemKey, CancellationToken ct) => throw Read();
+        public Task<bool> TryAddAsync(PilotAction action, CancellationToken ct) => throw Read();
+        public Task<IReadOnlyList<ControlRoomPerson>> ListActiveAsync(CancellationToken ct) => throw Read();
+        public Task<ControlRoomPerson?> GetAsync(Guid personId, CancellationToken ct) => throw Read();
+        public Task<ControlRoomPerson?> FindActiveByUserAsync(Guid userId, CancellationToken ct) => throw Read();
+        public Task<ControlRoomPerson?> FindActiveByPhoneAsync(string phoneE164, CancellationToken ct) => throw Read();
+        public Task<Guid> PlatformOrganizationIdAsync(CancellationToken ct) => throw Read();
+        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) => throw Read();
+        public Task<OrganizationMembership?> ActivePlatformSeatOfAsync(Guid userId, CancellationToken ct) => throw Read();
+        public void Add(ControlRoomPerson person) => throw Read();
+        public void AddSeat(OrganizationMembership seat) => throw Read();
+        public void Record(ControlRoomHistoryEntry entry) => throw Read();
+        public Task SaveChangesAsync(CancellationToken ct) => throw Read();
     }
 
     private sealed class FixedSeatResolver(ResolveResult result) : IEntitlementResolver
