@@ -152,8 +152,9 @@ describe('natural number order (G2 before G10) on the log\'s plot step', () => {
 
     it('compare\'s classic look keeps the farm\'s own order until its lane', () => {
         render(<Harness crops={[crop('grape', 'द्राक्ष', 'Grape', 'bg-green-500', ['द्राक्ष G10', 'द्राक्ष G2', 'द्राक्ष G1'])]} first={['grape']} stepper={{ look: 'classic' }} />);
-        const order = [...screen.getByTestId('flow-plot-list').children].map(c => c.textContent);
-        expect(order).toEqual(['द्राक्ष G10', 'द्राक्ष G2', 'द्राक्ष G1']);
+        // R14 B3: the boxes now sit under the crop's one header and show their short names; the order is still the farm's own.
+        const order = [...screen.getByTestId('flow-plot-grid-grape').children].map(c => c.textContent);
+        expect(order).toEqual(['G10', 'G2', 'G1']);
     });
 });
 
