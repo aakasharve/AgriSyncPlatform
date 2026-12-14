@@ -642,6 +642,10 @@ public static class DependencyInjection
         // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T21) - "events are not being recorded":
         // the parts of analytics.events from the system catalogue, on the analytics connection. Reads only; never creates one.
         services.AddScoped<IPilotEventStoreReader, PilotEventStoreReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T9) - the alerts' own rows: each pilot
+        // farm's money entries and voice times under row-level security on the scoped context; the owners' sign-in codes and
+        // the crash reports on the analytics connection.
+        services.AddScoped<IPilotAlertRowsReader, PilotAlertRowsReader>();
         services.AddScoped<ISyncMutationStore, SyncMutationStore>();
 
         // CEI Phase 3 §4.5 — EF Core-backed test-stack repositories.
