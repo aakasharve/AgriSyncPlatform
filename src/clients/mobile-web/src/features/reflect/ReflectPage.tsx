@@ -105,6 +105,7 @@ import { taskOnRecordPlots } from '../../domain/logs/sharedRecord';
 import { TodoCount, TodoSection } from './overview/TodoSection';
 import { Num, SANS, SectionBlock, Tap } from './overview/ui';
 import { useMoneyLedger } from './overview/useMoneyLedger';
+import { namesWorthShowing } from '../logs/components/voiceResult/resultModel';
 import { useSectionLayout } from './overview/useSectionLayout';
 import { FIXED_FIRST, type SectionId } from './overview/sectionLayout';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
@@ -204,6 +205,9 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     const shown = useCallback((r: DayRecording) => withMoneyShown(r, moneyVisible, language), [moneyVisible, language]);
     // The chosen day's recordings, farm-wide (the notes' links, the one player).
     const dayRecs = useMemo(() => dayRecordings(history, dateKey, anyLog, whoDeps, crops).map(shown), [history, dateKey, whoDeps, crops, shown]);
+    // R14 B4 (founder card 9 = B): names on the day's lines only when two or more people recorded that day - decided once, from ALL
+    // of the day's recordings (form entries too), for the plot day, the day's work screen and the notes alike.
+    const showWho = useMemo(() => namesWorthShowing(dayRecs.map(r => r.view.who)), [dayRecs]);
     const listen = useDayListen(dayRecs, viewer);
 
     // ── money: the server's ledger (lane RF) ──────────────────────────────────────────────────
@@ -399,7 +403,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                 return (
                     <SectionBlock id="notes" title="निरीक्षणं व नोंदी" icon={<StickyNote size={22} aria-hidden="true" />} tone="violet" hint={relLabel(date)}
                         count={countBadge(notes.length, 'bg-violet-100 text-violet-800', 'notes-count')} {...fold}>
-                        <NotesList notes={notes} sources={{ recordingOf: logId => recordingOfLog(dayRecs, logId), listen, onOpen: openNoteRecording }} />
+                        <NotesList notes={notes} sources={{ recordingOf: logId => recordingOfLog(dayRecs, logId), listen, onOpen: openNoteRecording }} showWho={showWho} />
                     </SectionBlock>
                 );
             case 'calendar':
@@ -434,7 +438,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                 <TodayActivityButton count={dayRecs.length} title={copy.feedTitle(isToday)} subtitle={copy.feedSubtitle(isToday, dayLabel)} onClick={() => setFeedOpen(true)} />
             </div>
             {feedOpen && (
-                <DayFeedSheet blocks={feedBlocks} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} onClose={() => setFeedOpen(false)} />
+                <DayFeedSheet blocks={feedBlocks} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} showWho={showWho} onClose={() => setFeedOpen(false)} />
             )}
 
 
@@ -484,6 +488,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                     fresh={fresh}
                     onEdit={onOpenLog ? openLog : undefined}
                     onTellMore={tellMoreFor(dayPlace)}
+                    showWho={showWho}
                     onClose={() => { setDayPlace(null); setOpenKey(null); setFresh(new Set()); }}
                 />
             )}

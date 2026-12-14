@@ -201,17 +201,20 @@ export const DayRow: React.FC<{ part: PartKey; entries: readonly PartEntry[]; by
     );
 };
 
-/** One of the day's earlier recordings: time, who, confirmed or not, his words, and ▶ when its clip is on this phone. */
+/**
+ * One of the day's earlier recordings: time, who, confirmed or not, his words, and ▶ when its clip is on this phone. R14 B4: who only when
+ * `showWho` (two or more people recorded that day, `namesWorthShowing`).
+ */
 export const EarlierRecording: React.FC<{
-    rec: RecordingView; clip?: VoiceClipCacheRecord; playing: boolean; progress: number; lengthSec: number | null; onToggle: () => void;
-}> = ({ rec, clip, playing, progress, lengthSec, onToggle }) => {
+    rec: RecordingView; clip?: VoiceClipCacheRecord; playing: boolean; progress: number; lengthSec: number | null; onToggle: () => void; showWho: boolean;
+}> = ({ rec, clip, playing, progress, lengthSec, onToggle, showWho }) => {
     const RS = useResultStr();
     const language = useOptionalLanguage()?.language;
     return (
     <details data-testid={`vr-earlier-${rec.id}`} className="rounded-2xl border border-stone-200 bg-white p-2.5">
         <summary className="flex cursor-pointer list-none items-center gap-2">
             <TimePill label={rec.timeLabel} />
-            <WhoChip who={rec.who} testId={`vr-earlier-who-${rec.id}`} />
+            {showWho && <WhoChip who={rec.who} testId={`vr-earlier-who-${rec.id}`} />}
             {rec.typed && <TypedTag testId={`vr-earlier-typed-${rec.id}`} />}
             <span className="min-w-0 flex-1 truncate text-sm text-stone-700" style={{ fontFamily: SERIF }}>{rec.transcript}</span>
             <span className={`shrink-0 text-[12px] font-extrabold ${rec.confirmed ? 'text-emerald-700' : 'text-stone-600'}`} data-testid={`vr-earlier-state-${rec.id}`}>

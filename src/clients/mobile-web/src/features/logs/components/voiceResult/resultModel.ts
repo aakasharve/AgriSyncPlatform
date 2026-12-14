@@ -427,6 +427,20 @@ export const isTyped = (log: DailyLog): boolean => log.meta?.provenance?.source 
 
 export interface Who { name: string; you: boolean }
 
+/**
+ * R14 B4 (founder round 1, card 9 = B): a speaker's name stands on a day's lines only when TWO OR MORE people recorded that day -
+ * two or more distinct (name, you) pairs among the day's recordings. A form entry counts (it is a person's record too). On a day he
+ * alone recorded, his name on every line says nothing. Each screen's parent decides it once from that day's recordings.
+ */
+export function namesWorthShowing(whos: readonly Who[]): boolean {
+    const seen = new Set<string>();
+    for (const w of whos) {
+        seen.add(`${w.you ? 'you' : 'other'}|${w.name}`);
+        if (seen.size > 1) return true;
+    }
+    return false;
+}
+
 export interface WhoDeps {
     /** Ids that mean "the person holding this phone" (the active operator and the signed-in user). */
     youIds: ReadonlySet<string>;
@@ -640,6 +654,9 @@ export interface DayView {
     /** Who told Sathi today, each counted once per RECORDING (not per plot it named); a form entry is not "said". */
     speakers: Speaker[];
 }
+
+/** R14 B4: who recorded each of the day's recordings (the one just made and the earlier ones, form entries included). */
+export const dayWhos = (day: Pick<DayView, 'current' | 'earlier'>): Who[] => [...day.current, ...day.earlier].map(r => r.who);
 
 export function buildDayView(current: readonly DailyLog[], history: readonly DailyLog[], deps: WhoDeps): DayView {
     const currentIds = new Set(current.map(l => l.id));
