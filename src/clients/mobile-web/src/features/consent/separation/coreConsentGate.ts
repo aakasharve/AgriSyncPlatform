@@ -2,8 +2,9 @@
 //
 // "NEVER STORE A VOICE CLIP BEFORE CORE CONSENT" — the readable form of that rule.
 //
-// The consent tick on the phone-number screen writes the accepted notice version into
-// Dexie's uiPrefs after both legal records land (`markCoreConsentOnThisDevice` below).
+// The permissions page on the phone-number screen writes the accepted notice version into
+// Dexie's uiPrefs after both legal records land (`markCoreConsentOnThisDevice` below); a
+// person the server says already agreed gets his own agreed version written instead (B5).
 // This reads the same value from outside React so a non-component boundary — the one
 // place a voice clip becomes durable on the device — can refuse.
 //
@@ -35,10 +36,13 @@ const isCurrent = (row: { value?: unknown } | undefined): boolean => isStillCurr
  * active database and then the pre-login one. Reading only the active database made this
  * false for every signed-in farmer, and his offline voice capture was discarded.
  *
- * Why the pre-login mark may speak for the signed-in farmer: the tick is asked on EVERY
- * login, and an acceptance counts only for the phone number it was given for (a second
- * number on the same screen is asked again — useConsentBeforeOtp), so the latest
- * acceptance on this phone was given by whoever signed in after it. A session that began
+ * Why the pre-login mark may speak for the signed-in farmer: every number typed on a
+ * phone-number screen either accepts the page or is skipped past it, and a mark counts
+ * only for the number it was given for (a second number on the same screen is checked
+ * again — useConsentBeforeOtp). The page is skipped ONLY for a number whose person the
+ * server says already agreed (spec: r14-test-build-review-repair-plan-2026-12-14 (B5),
+ * D-218 + D-223), and the skip writes THAT person's version as the mark. So the latest
+ * mark on this phone still speaks for whoever signs in next. A session that began
  * before the current notice finds an older version and gets false.
  *
  * Fails CLOSED: an unreadable database, a missing row, or an acceptance of an older
@@ -66,7 +70,8 @@ export async function hasCoreConsent(): Promise<boolean> {
  */
 export async function markCoreConsentOnThisDevice(version: string = NOTICE_VERSION): Promise<void> {
     // `version`: the edition he accepted (spec plr-d10-schedule-mechanism-pilot-2026-11-22, lane JOIN: the permissions page
-    // records its own, PAGE_NOTICE_VERSION). Either counts while it is in ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT.
+    // records its own, PAGE_NOTICE_VERSION; R14 B5: a skipped page records the version the server says he agreed to).
+    // Each counts while it is in ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT.
     try {
         await getDatabase().uiPrefs.put({ key: ACCEPTED_NOTICE_PREF_KEY, value: version });
     } catch {

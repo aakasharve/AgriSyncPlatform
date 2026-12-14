@@ -19,8 +19,10 @@
  *                                ⇒ 200 { userId, accessToken, expiresAtUtc, createdNewUser }
  *                                    + refreshToken (only present on native; absent on web)
  *                                                       | 401 mismatch | 410 expired | 429 locked | 404 no pending
+ *   POST /user/auth/consent-check → { phone, noticeVersions } ⇒ 200 { agreedVersion: string | null }
+ *                                                       | 400 { error, message } | 429 consent_check.rate_limited
  *
- * Both endpoints are PUBLIC (no bearer) and rate-limited on the server
+ * All three endpoints are PUBLIC (no bearer) and rate-limited on the server
  * (plan §5.2: 3 OTPs per 15 min, 6 per 24 h, 5 verify attempts per code).
  */
 
@@ -113,6 +115,35 @@ export const startOtp = async (phone: string, pilotCode?: string): Promise<Start
     }
 
     return (await response.json()) as StartOtpResponse;
+};
+
+/**
+ * spec: r14-test-build-review-repair-plan-2026-12-14 (B5) - D-218 + D-223. Before the permissions page: has the person this
+ * number names already agreed to one of these notice versions? The server stores nothing and answers only while pilot codes
+ * are required (otherwise `null` for every number).
+ *
+ * Resolves with the version the server named, or `null` (not on file, or an answer without a version). Throws an `OtpError`
+ * on any non-2xx answer (an old server's 404, the 429 budget, a 500) and rejects when the network fails or `signal` aborts.
+ * The caller treats every one of those like `null`: the page shows.
+ */
+export const checkConsentOnFile = async (
+    phone: string,
+    noticeVersions: readonly string[],
+    signal: AbortSignal,
+): Promise<string | null> => {
+    const response = await fetch(`${resolveBaseUrl()}/user/auth/consent-check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, noticeVersions }),
+        signal,
+    });
+
+    if (!response.ok) {
+        throw await parseError(response);
+    }
+
+    const body = (await response.json()) as { agreedVersion?: unknown } | null;
+    return typeof body?.agreedVersion === 'string' ? body.agreedVersion : null;
 };
 
 // spec: secure-remembered-device-sessions-2026-06-24

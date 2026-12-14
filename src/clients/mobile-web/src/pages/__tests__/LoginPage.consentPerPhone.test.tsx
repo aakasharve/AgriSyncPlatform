@@ -58,6 +58,8 @@ vi.mock('../../app/providers/AuthProvider', () => ({
 vi.mock('../../features/auth/data/otpClient', () => ({
     startOtp: (...a: unknown[]) => h.startOtp(...a),
     verifyOtp: (...a: unknown[]) => h.verifyOtp(...a),
+    // R14 B5: the consent check before the page. The server knows neither number, so each opens the page as before.
+    checkConsentOnFile: async () => null,
     isOtpError: (v: unknown) => typeof v === 'object' && v !== null && 'error' in v && 'status' in v,
 }));
 

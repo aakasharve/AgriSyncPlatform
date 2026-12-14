@@ -30,6 +30,7 @@ const h = vi.hoisted(() => {
         order: [] as string[],
         startOtp: vi.fn(),
         verifyOtp: vi.fn(),
+        check: vi.fn(),
         login: vi.fn(),
         accept: vi.fn(),
         remember: vi.fn(),
@@ -67,6 +68,8 @@ vi.mock('../../app/providers/AuthProvider', () => ({
 vi.mock('../../features/auth/data/otpClient', () => ({
     startOtp: (...a: unknown[]) => h.startOtp(...a),
     verifyOtp: (...a: unknown[]) => h.verifyOtp(...a),
+    // R14 B5: the consent check before the page. The server does not know these numbers, so the page opens as before.
+    checkConsentOnFile: (...a: unknown[]) => h.check(...a),
     isOtpError: (v: unknown) => typeof v === 'object' && v !== null && 'error' in v && 'status' in v,
 }));
 
@@ -168,6 +171,8 @@ beforeEach(async () => {
     h.startOtp.mockReset();
     h.startOtp.mockImplementation(async () => { h.order.push('start-otp'); return START_OTP_RESPONSE; });
     h.verifyOtp.mockReset();
+    h.check.mockReset();
+    h.check.mockResolvedValue(null);
     h.login.mockReset();
     h.login.mockImplementation(async () => { h.order.push('login'); });
     h.remember.mockReset();
@@ -197,12 +202,15 @@ afterEach(() => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────────────
-describe('LoginPage (OTP) — the page opens from the send, and nothing leaves the phone before the tap', () => {
-    it('no tick on the number screen; a valid number enables the send; the send opens the page and sends NOTHING', async () => {
+// R14 B5: before the tap, the number leaves the phone only for the consent check (which stores nothing); no SMS, no record.
+describe('LoginPage (OTP) — the page opens from the send, and only the consent check leaves the phone before the tap', () => {
+    it('no tick on the number screen; a valid number enables the send; the send asks only the check, then opens the page', async () => {
         await renderLogin();
         expect(screen.queryByTestId('consent-tick')).toBeNull();
         await typePhoneAndSend();
         await settle();
+        expect(h.check).toHaveBeenCalledTimes(1);
+        expect(h.check.mock.calls[0][0]).toBe(PHONE);
         expect(acceptCalls()).toHaveLength(0);
         expect(h.startOtp).not.toHaveBeenCalled();
     });
