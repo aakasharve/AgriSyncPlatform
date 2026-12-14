@@ -68,16 +68,25 @@ internal sealed class FakeUsers : IUserRepository
     public int ExistsCalls { get; private set; }
     public int PlainSaveCalls { get; private set; }
 
+    /// <summary>R14 B5-server: how many times a person was looked up by id or number (the consent check's "never asked").</summary>
+    public int LookupCalls { get; private set; }
+
     public void Know(string phone)
     {
         ByPhone[phone] = DomainUser.Register(new UserId(Guid.NewGuid()), User.Domain.Identity.PhoneNumber.Create(phone), "Known Person", "hash", PilotTestKit.T0);
     }
 
-    public Task<DomainUser?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
-        Task.FromResult(ByPhone.Values.FirstOrDefault(u => u.Id.Value == id));
+    public Task<DomainUser?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    {
+        LookupCalls++;
+        return Task.FromResult(ByPhone.Values.FirstOrDefault(u => u.Id.Value == id));
+    }
 
-    public Task<DomainUser?> GetByPhoneAsync(string phone, CancellationToken ct = default) =>
-        Task.FromResult(ByPhone.GetValueOrDefault(phone));
+    public Task<DomainUser?> GetByPhoneAsync(string phone, CancellationToken ct = default)
+    {
+        LookupCalls++;
+        return Task.FromResult(ByPhone.GetValueOrDefault(phone));
+    }
 
     public Task<bool> ExistsByPhoneAsync(string phone, CancellationToken ct = default)
     {

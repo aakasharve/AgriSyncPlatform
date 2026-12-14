@@ -400,6 +400,10 @@ try
     // spec: plr-d10 pilot lane IDENT (S3) — his own face for his identity card (ShramSafal's ssf.pictures, read under his own user scope).
     builder.Services.AddScoped<User.Application.Ports.IMePictureSnapshotReader,
         AgriSync.Bootstrapper.Adapters.MePictureSnapshotReader>();
+    // spec: plr-d10 R14 B5-server — POST /user/auth/consent-check reads the person's own consent ledger row (ssf.consent_grant_events)
+    // under his own RLS identity, resolved by the server from the number. Reads only; writes nothing.
+    builder.Services.AddScoped<User.Application.Ports.IConsentOnFileReader,
+        AgriSync.Bootstrapper.Adapters.ConsentOnFileReader>();
     // spec: plr-d10 pilot lane NO-TRIAL — /me/context's plan alerts follow Pilot:TrialEnforcementEnabled (off = none).
     builder.Services.AddSingleton<User.Application.Ports.ITrialEnforcementReader,
         AgriSync.Bootstrapper.Adapters.PilotTrialEnforcementReader>();

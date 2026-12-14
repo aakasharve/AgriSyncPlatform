@@ -61,6 +61,9 @@ public sealed class AuthRouteHost : IAsyncLifetime
     public InMemoryOtps Otps { get; } = new();
     public InMemoryPilotCodes Codes { get; } = new();
 
+    /// <summary>R14 B5-server: what the consent ledger names per person (the composition root's real reader is proven on real Postgres).</summary>
+    public InMemoryConsentOnFile ConsentOnFile { get; } = new();
+
     public async Task InitializeAsync()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
@@ -96,6 +99,7 @@ public sealed class AuthRouteHost : IAsyncLifetime
         builder.Services.AddSingleton<IRefreshTokenRepository>(Sessions);
         builder.Services.AddSingleton<IOtpChallengeRepository>(Otps);
         builder.Services.AddSingleton<IPilotCodeRepository>(Codes);
+        builder.Services.AddSingleton<IConsentOnFileReader>(ConsentOnFile);
         builder.Services.AddSingleton<IPasswordHasher, PlainPasswordHasher>();
         builder.Services.AddSingleton<IAnalyticsWriter, NullAnalyticsWriter>();
 
@@ -363,6 +367,26 @@ public sealed class AuthRouteHost : IAsyncLifetime
 
                 _rows[codeHash] = PilotCodeStatus.Redeemed;
                 return Task.FromResult(true);
+            }
+        }
+    }
+
+    /// <summary>R14 B5-server: the version each person agreed to, as the ledger reader would name it; counts the reads.</summary>
+    public sealed class InMemoryConsentOnFile : IConsentOnFileReader
+    {
+        private readonly Dictionary<Guid, string> _agreed = [];
+        private int _reads;
+
+        public int Reads => Volatile.Read(ref _reads);
+
+        public void Agree(Guid userId, string noticeVersion) { lock (_agreed) _agreed[userId] = noticeVersion; }
+
+        public Task<string?> FindAgreedNoticeVersionAsync(UserId userId, IReadOnlyCollection<string> noticeVersions, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref _reads);
+            lock (_agreed)
+            {
+                return Task.FromResult(_agreed.TryGetValue(userId.Value, out var v) && noticeVersions.Contains(v) ? v : null);
             }
         }
     }

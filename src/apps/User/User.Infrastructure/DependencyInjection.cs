@@ -91,6 +91,8 @@ public static class DependencyInjection
             configuration.GetSection(PilotCodeOptions.SectionName).Get<PilotCodeOptions>() ?? new PilotCodeOptions());
         services.AddScoped<IPilotCodeRepository, PilotCodeRepository>();
         services.AddSingleton<IPilotCodeGuessLog, InMemoryPilotCodeGuessLog>();
+        // spec: plr-d10 R14 B5-server - the consent check's budget memory (10 per client address per hour; address and time only).
+        services.AddSingleton<IConsentCheckLog, InMemoryConsentCheckLog>();
         // spec: plr-d10 pilot lane IDENT (S2) - the server's copy of the government village list.
         services.AddScoped<IPlaceListReader, Places.LgdPlaceListReader>();
         // spec: plr-d10 pilot lane IDENT (S1) - a person's own identity card.
