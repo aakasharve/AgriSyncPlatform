@@ -271,26 +271,66 @@ try
         });
     });
 
+    // R14 C1: one startup choice, pinned by TenantDekServiceChoiceTests.
+    // Production -> KmsTenantDekService always (unchanged: with no master key
+    // it throws at its first use). Outside Production: a master key -> KMS;
+    // else a 32-byte TenantDek:LocalTestKeyBase64 -> the TEST-ONLY local key
+    // service (PC test stack); else the NullTenantDekService stub as before.
     var tenantDekMasterKeyId = builder.Configuration["TenantDek:MasterKeyId"];
-    if (string.IsNullOrWhiteSpace(tenantDekMasterKeyId) && !builder.Environment.IsProduction())
+    var tenantDekLocalTestKey = builder.Configuration["TenantDek:LocalTestKeyBase64"];
+    var tenantDekKind = AgriSync.BuildingBlocks.Security.TenantDekServiceChoice.Choose(
+        builder.Environment.EnvironmentName,
+        tenantDekMasterKeyId,
+        tenantDekLocalTestKey);
+    switch (tenantDekKind)
     {
-        // Dev/CI fallback (mirrors Phase 04 IpHasher recovery pattern).
-        // NullTenantDekService throws NotSupportedException on use so any
-        // dev codepath that accidentally exercises the DEK port surfaces
-        // a loud failure without bringing down the whole API.
-        Log.Warning(
-            "TenantDek:MasterKeyId is not configured in {Environment}. "
-            + "Registering NullTenantDekService stub — any call to the tenant "
-            + "DEK endpoints will throw NotSupportedException. Production MUST "
-            + "set TenantDek:MasterKeyId via AWS SecretsManager.",
-            builder.Environment.EnvironmentName);
-        builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
-            AgriSync.BuildingBlocks.Security.NullTenantDekService>();
-    }
-    else
-    {
-        builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
-            AgriSync.BuildingBlocks.Security.KmsTenantDekService>();
+        case AgriSync.BuildingBlocks.Security.TenantDekServiceKind.LocalTest:
+            Log.Warning(
+                "TenantDek: TEST-ONLY LocalTestTenantDekService registered in {Environment} "
+                + "(no TenantDek:MasterKeyId; TenantDek:LocalTestKeyBase64 is set). "
+                + "Voice keys are wrapped with the local test key, not AWS KMS. "
+                + "This service is never chosen in Production.",
+                builder.Environment.EnvironmentName);
+            builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
+                AgriSync.BuildingBlocks.Security.LocalTestTenantDekService>();
+            break;
+
+        case AgriSync.BuildingBlocks.Security.TenantDekServiceKind.Null:
+            // Dev/CI fallback (mirrors Phase 04 IpHasher recovery pattern).
+            // NullTenantDekService throws NotSupportedException on use so any
+            // dev codepath that accidentally exercises the DEK port surfaces
+            // a loud failure without bringing down the whole API.
+            if (!string.IsNullOrWhiteSpace(tenantDekLocalTestKey))
+            {
+                // The value is a key: only its shape is reported, never the value.
+                Log.Warning(
+                    "TenantDek:LocalTestKeyBase64 is set in {Environment} but is not "
+                    + "a Base64 encoding of exactly 32 bytes; it is ignored.",
+                    builder.Environment.EnvironmentName);
+            }
+
+            Log.Warning(
+                "TenantDek:MasterKeyId is not configured in {Environment}. "
+                + "Registering NullTenantDekService stub — any call to the tenant "
+                + "DEK endpoints will throw NotSupportedException. Production MUST "
+                + "set TenantDek:MasterKeyId via AWS SecretsManager.",
+                builder.Environment.EnvironmentName);
+            builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
+                AgriSync.BuildingBlocks.Security.NullTenantDekService>();
+            break;
+
+        default:
+            if (!string.IsNullOrWhiteSpace(tenantDekLocalTestKey))
+            {
+                Log.Warning(
+                    "TenantDek:LocalTestKeyBase64 is set in {Environment} and is ignored: "
+                    + "the KMS key service is registered here.",
+                    builder.Environment.EnvironmentName);
+            }
+
+            builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
+                AgriSync.BuildingBlocks.Security.KmsTenantDekService>();
+            break;
     }
 
     // DATA_PRINCIPLE_SPINE 06.3 — HS256 consent token service (OQ-2

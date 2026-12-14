@@ -30,4 +30,15 @@ public sealed class TenantDekOptions
     /// this.
     /// </summary>
     public string? MasterKeyId { get; set; }
+
+    /// <summary>
+    /// R14 C1 — TEST-ONLY. Standard Base64 of a 32-byte key for
+    /// <see cref="LocalTestTenantDekService"/>. Read only outside Production and
+    /// only when <see cref="MasterKeyId"/> is empty (see
+    /// <see cref="TenantDekServiceChoice.Choose"/>); ignored in Production. Set
+    /// only in the PC test stack's environment
+    /// (<c>TenantDek__LocalTestKeyBase64</c>) from a file outside git — never in
+    /// appsettings, never logged.
+    /// </summary>
+    public string? LocalTestKeyBase64 { get; set; }
 }
