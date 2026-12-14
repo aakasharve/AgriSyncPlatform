@@ -109,6 +109,16 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
     ];
 
     /// <summary>
+    /// Pilot plan v2: the team's pilot pages (T10 the overview, T16/T11 one farm's pilot block), named so the sweep is seen to reach
+    /// them. Each passes the door rule like every company page and then reaches its first recording fake (the one-farm page: the
+    /// research event store, before any farm is read).
+    /// </summary>
+    private static readonly string[] PilotPages =
+    [
+        "GET /shramsafal/admin/pilot/overview", "GET /shramsafal/admin/pilot/farms/{farmId:guid}",
+    ];
+
+    /// <summary>
     /// Routes that check every word of their body before any repository: "{}" would stop at the words, so the sweep sends the
     /// smallest body that passes them (made-up values) and the request reaches the recording fake.
     /// </summary>
@@ -277,6 +287,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         var routes = CompanyRoutes();
         routes.Should().HaveCountGreaterThan(20, "the sweep sees the mapped company routes, not a hand list");
         routes.Select(r => r.Key).Should().Contain(FounderOnly, "every founder-only route is mapped in this host");
+        routes.Select(r => r.Key).Should().Contain(PilotPages, "the pilot pages are company routes and are swept like the rest");
 
         foreach (var route in routes)
         {

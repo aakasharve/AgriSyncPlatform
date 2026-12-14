@@ -13,69 +13,16 @@ import { FarmNamesNeedTick } from '@/components/FarmNamesNeedTick';
 import { LoadFailed, LoadingState, NotMeasuredPanel } from '@/components/state';
 import { classifyMisError } from '@/hooks/useCompanyMis';
 import { useFarmContactsState } from '@/hooks/useFarmContacts';
-import { PILOT_ITEMS, PILOT_GROUP_TITLES, type PilotGroup, type PilotItem } from '@/features/mis/misItems';
+import { PILOT_ITEMS, PILOT_GROUP_TITLES, type PilotGroup } from '@/features/mis/misItems';
 import { fmtIndiaTime } from '@/features/mis/misPeriod';
 import { CARD, cx } from '@/features/mis/MisUi';
 import {
+  LineReasons, NoteOpener, PILOT_ITEM_BY_KEY, Pill, Reason, itemOf, lineOf, lineText,
+} from '@/features/pilot/PilotUi';
+import {
   ALERT_ROW_TITLES, MAIN_LINE_LABELS, TODAY_COUNT_LABELS, perFarm, pilotReason, pilotReasonPrefix, share, usePilotOverview,
-  type PilotAlertBox, type PilotLine, type PilotMain, type PilotOverview, type PilotTile, type PilotToday, type PilotTodayItem,
+  type PilotAlertBox, type PilotMain, type PilotOverview, type PilotTile, type PilotToday, type PilotTodayItem,
 } from '@/features/pilot/pilotOverview';
-
-const BY_KEY = new Map<string, PilotItem>(PILOT_ITEMS.map((i) => [i.key, i]));
-
-function itemOf(key: string): PilotItem {
-  const item = BY_KEY.get(key);
-  if (!item) throw new Error(`Unknown pilot box: ${key}`);
-  return item;
-}
-
-/** The note opener every box carries: the register's three lines. */
-function NoteOpener({ itemKey, label = 'About this number' }: { itemKey: string; label?: string }) {
-  const { note } = itemOf(itemKey);
-  return (
-    <details className="mt-3 text-caption text-text-2" data-note={itemKey}>
-      <summary className="cursor-pointer font-semibold text-text-1">{label}</summary>
-      <dl className="mt-2 space-y-1.5">
-        <div><dt className="font-semibold text-text-1">What it is</dt><dd>{note.what}</dd></div>
-        <div><dt className="font-semibold text-text-1">How we count it</dt><dd>{note.how}</dd></div>
-        <div><dt className="font-semibold text-text-1">How to make it better</dt><dd>{note.improve}</dd></div>
-      </dl>
-    </details>
-  );
-}
-
-/** "Not measured yet: <reason>" in the register's words. */
-function Reason({ code }: { code: string | null }) {
-  return (
-    <p className="text-caption text-text-2" data-not-measured={code ?? 'unknown'}>
-      <b className="font-semibold text-text-1">{pilotReasonPrefix(code)}</b> {pilotReason(code)}
-    </p>
-  );
-}
-
-function Pill({ children, kind }: { children: ReactNode; kind: 'app' | 'team' | 'practice' }) {
-  const tone = kind === 'app' ? 'bg-sky-50 text-sky-800' : kind === 'team' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800';
-  return <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-semibold', tone)}>{children}</span>;
-}
-
-/** A line's value as the page says it: the count (of its total, with the share), or a dash and the reason beside it. */
-function lineText(line: PilotLine | undefined, asPerFarm = false): string {
-  if (!line || line.value === null) return '—';
-  if (line.of !== null && !asPerFarm) return share(line.value, line.of);
-  return asPerFarm ? perFarm(line.value) : String(line.value);
-}
-
-function lineOf(lines: PilotLine[], key: string): PilotLine | undefined {
-  return lines.find((l) => l.key === key);
-}
-
-/** The reasons of a box's lines that are not measured, said once each under the box. */
-function LineReasons({ lines, keys, except }: { lines: PilotLine[]; keys?: string[]; except?: string | null }) {
-  const missing = lines.filter((l) => l.value === null && (!keys || keys.includes(l.key)));
-  const codes = [...new Set(missing.map((l) => l.notMeasuredReason))].filter((c) => except === undefined || c !== except);
-  if (codes.length === 0) return null;
-  return <div className="mt-1 space-y-0.5">{codes.map((c) => <Reason key={c ?? 'unknown'} code={c} />)}</div>;
-}
 
 /** Farms whose rows could not be read beside a count: they are left out, never counted as fine. */
 function NotRead({ farms }: { farms: number }) {
@@ -150,7 +97,7 @@ function MainPanel({ main }: { main: PilotMain }) {
 // ── Today ───────────────────────────────────────────────────────────────────
 
 function whatToDo(item: PilotTodayItem): string {
-  const alert = BY_KEY.get(item.source);
+  const alert = PILOT_ITEM_BY_KEY.get(item.source);
   switch (item.kind) {
     case 'urgentProblem': return `Act now: ${alert ? lower(alert.name) : item.source}`;
     case 'farmerToContact': return `Call: ${alert ? lower(alert.name) : item.source}`;

@@ -9,6 +9,9 @@ import {
   NotMeasuredPanel,
 } from '@/components/state';
 import { describeAdminDenial } from '@/lib/adminErrors';
+import { useAdminScope } from '@/hooks/useAdminScope';
+import { ModuleKeys } from '@/lib/moduleKeys';
+import { PilotFarmBlock } from '@/features/pilot/PilotFarmBlock';
 import { DATE_FORMATS, fmt } from '@/lib/format';
 import { FarmerTimeline } from './components/FarmerTimeline';
 import { analyticsFlagFromTop, analyticsNotMeasuredSentence } from '@/lib/analyticsNotMeasured';
@@ -78,6 +81,10 @@ function LastEntry({ state }: { state: FarmerHealthLastSyncDto | null | undefine
 export default function FarmerHealthDrilldown() {
   const { farmId } = useParams<{ farmId: string }>();
   const { data, isLoading, error, refetch } = useFarmerHealth(farmId);
+  // The pilot block (pilot plan v2 T16, T11) asks only for a Platform seat with the company-numbers tick: the route refuses
+  // every other caller, so the page does not ask on their behalf.
+  const { scope, canRead } = useAdminScope();
+  const showPilot = scope?.orgType === 'Platform' && canRead(ModuleKeys.MetricsNsm);
 
   const farmer = data?.data;
 
@@ -152,6 +159,7 @@ export default function FarmerHealthDrilldown() {
             farmName={farmer.farmName}
             phone={farmer.phone}
           />
+          {showPilot && farmId && <PilotFarmBlock farmId={farmId} ownerName={farmer.farmerName} />}
           <NotBuiltYet metric="fh-score" />
           <FarmerTimeline
             timeline={farmer.timeline ?? []}

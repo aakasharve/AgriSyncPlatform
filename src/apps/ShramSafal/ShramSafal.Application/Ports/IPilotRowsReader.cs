@@ -23,6 +23,16 @@ namespace ShramSafal.Application.Ports;
 public interface IPilotRowsReader
 {
     Task<PilotRows> ReadAsync(Guid adminUserId, CancellationToken ct = default);
+
+    /// <summary>
+    /// spec: pilot plan v2 T16 (the farm research page). The same rows for ONE farm: every pilot code on the analytics
+    /// connection; when no code is redeemed nothing else is read. Otherwise that farm's key ONLY through the audited cross-farm
+    /// factory (one <c>admin_cross_tenant</c> audit row naming the admin and the farm), then its own row and seats as the app
+    /// login inside <c>RlsIdentityScope.RunAsFarmAsync</c>. A farm that does not exist gives no farm row (it is not a pilot
+    /// farm); a key whose owner account is empty, or whose row does not come back under its own scope, is counted as not
+    /// readable.
+    /// </summary>
+    Task<PilotRows> ReadForFarmAsync(Guid adminUserId, Guid farmId, CancellationToken ct = default);
 }
 
 /// <summary>Stored as smallint in <c>public.pilot_codes.status</c>: 0 Issued, 1 Redeemed, 2 Revoked (User context).</summary>
@@ -54,5 +64,17 @@ public sealed record PilotFarmKeys(
 public sealed record PilotFarmRow(
     Guid FarmId, Guid OwnerUserId, Guid OwnerAccountId, DateTime CreatedAtUtc, IReadOnlyList<PilotMemberRow> Members);
 
-/// <summary>One <c>ssf.farm_memberships</c> row: who, in which role, in which state.</summary>
-public sealed record PilotMemberRow(Guid UserId, AppRole Role, MembershipStatus Status);
+/// <summary>
+/// One <c>ssf.farm_memberships</c> row: who, in which role, in which state. T16 adds how the seat came to be
+/// (<see cref="Joined"/>), whether it was claimed from the farm's invitation (<c>invitation_id</c>, an
+/// <c>ssf.farm_invitations</c> row) or from a personal invitation (<c>personal_invitation_id</c>), and the relationship label
+/// the owner gave; left out (null, false) where a reader or a test does not need them.
+/// </summary>
+public sealed record PilotMemberRow(
+    Guid UserId,
+    AppRole Role,
+    MembershipStatus Status,
+    JoinedVia? Joined = null,
+    bool FromFarmInvitation = false,
+    bool FromPersonalInvitation = false,
+    RelationshipLabel? Label = null);

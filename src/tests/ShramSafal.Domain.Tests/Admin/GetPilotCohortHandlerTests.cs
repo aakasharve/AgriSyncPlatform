@@ -101,5 +101,9 @@ public sealed class GetPilotCohortHandlerTests
                 LiveCountSkipped: false);
             return Task.FromResult(new PilotRows(codes, farms));
         }
+
+        // The farm research page's one-farm read (T16) is not this handler's: reaching it is a fault.
+        public Task<PilotRows> ReadForFarmAsync(Guid adminUserId, Guid farmId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 }

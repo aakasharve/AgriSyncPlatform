@@ -507,6 +507,8 @@ public sealed class GetPilotOverviewHandlerTests
         }
 
         public Task<PilotRows> ReadAsync(Guid adminUserId, CancellationToken ct = default) => Read<PilotRows>();
+        public Task<PilotRows> ReadForFarmAsync(Guid adminUserId, Guid farmId, CancellationToken ct = default) =>
+            throw new NotSupportedException("The overview reads every pilot farm, never one.");
         public Task<IReadOnlyList<PilotEventPart>> ReadPartsAsync(CancellationToken ct = default) => Read<IReadOnlyList<PilotEventPart>>();
 
         Task<PilotWorkRows> IPilotWorkRowsReader.ReadAsync(IReadOnlyList<PilotFarm> farms, DateTime sinceUtc, DateTime countedAtUtc, CancellationToken ct) =>

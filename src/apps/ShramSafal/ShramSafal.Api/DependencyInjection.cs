@@ -981,6 +981,8 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetPilotOverview.GetPilotCohortHandler>();
         // spec: trusted-control-room-2026-11-20 (pilot plan v2, T10) - the Pilot Overview, composed from T1-T9, T15 and T21.
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetPilotOverview.GetPilotOverviewHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T16, T11) - the pilot block of the farm research page.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetPilotOverview.GetPilotFarmHandler>();
         // spec: trusted-control-room-2026-11-20 (pilot plan v2, T3) - the team's research events (append-only).
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotResearchEventHandler>();
         // The privacy exception (final audit 3): the founder's audited redaction of an event's words.

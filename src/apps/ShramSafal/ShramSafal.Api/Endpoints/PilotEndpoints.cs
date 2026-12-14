@@ -67,6 +67,7 @@ public static class PilotEndpoints
     public const string ResearchEventsRoute = "/admin/pilot/research-events";
     public const string ActionsRoute = "/admin/pilot/actions";
     public const string OverviewRoute = "/admin/pilot/overview";
+    public const string FarmRoute = "/admin/pilot/farms/{farmId:guid}";
 
     public static RouteGroupBuilder MapPilotEndpoints(this RouteGroupBuilder group)
     {
@@ -165,6 +166,28 @@ public static class PilotEndpoints
             return r.IsSuccess ? Results.Ok(r.Value) : ToErrorResult(r.Error);
         })
         .WithName("GetPilotOverview");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T16, T11) - the pilot block of the farm research page, for one
+        // farm. The overview's gates, in the same order; the handler re-checks the seat before reading anything. Counted live on
+        // each load (once any pilot code is redeemed, each load writes one cross-farm audit row naming the farm); a part the
+        // database refuses makes its lines say why, never a 500 for the whole block.
+        group.MapGet(FarmRoute, async (
+            Guid farmId,
+            HttpContext http,
+            IEntitlementResolver resolver,
+            GetPilotFarmHandler handler,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireReadAsync(http, scope, ModuleKey.MetricsNsm)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await handler.HandleAsync(new GetPilotFarmQuery(actor, scope.IsPlatformSeat, farmId), ct);
+            return r.IsSuccess ? Results.Ok(r.Value) : ToErrorResult(r.Error);
+        })
+        .WithName("GetPilotFarm");
 
         return group;
     }

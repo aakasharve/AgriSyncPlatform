@@ -106,6 +106,54 @@ public sealed class PilotRowsReader : IPilotRowsReader
         return new PilotRows(codes, new PilotFarmKeys(farms, notReadable, LiveCountSkipped: false));
     }
 
+    /// <summary>
+    /// spec: pilot plan v2 T16. One farm's rows for the farm research page: the codes as <see cref="ReadAsync"/> reads them;
+    /// with no code redeemed nothing else is read. Otherwise that farm's key ONLY through the audited cross-farm factory (one audit
+    /// row naming the admin and the farm), then its row and seats under its own scope. No farm with that id: no farm row.
+    /// </summary>
+    public async Task<PilotRows> ReadForFarmAsync(Guid adminUserId, Guid farmId, CancellationToken ct = default)
+    {
+        var codes = await ReadCodesAsync(ct);
+
+        if (!codes.Any(c => c.Status == PilotCodeState.Redeemed))
+        {
+            return new PilotRows(codes, new PilotFarmKeys([], FarmsNotReadable: 0, LiveCountSkipped: false));
+        }
+
+        var id = new FarmId(farmId);
+        Guid? ownerAccountId;
+        await using (var admin = await _adminDbFactory.CreateAsync(
+                         $"{nameof(PilotRowsReader)}.farm-key:{farmId:D}", adminUserId, ct))
+        {
+            var key = await admin.Farms
+                .AsNoTracking()
+                .Where(f => f.Id == id)
+                .Select(f => new { OwnerAccountId = (Guid)f.OwnerAccountId })
+                .FirstOrDefaultAsync(ct);
+            ownerAccountId = key?.OwnerAccountId;
+        }
+
+        if (ownerAccountId is null)
+        {
+            return new PilotRows(codes, new PilotFarmKeys([], FarmsNotReadable: 0, LiveCountSkipped: false));
+        }
+
+        if (ownerAccountId == Guid.Empty)
+        {
+            return new PilotRows(codes, new PilotFarmKeys([], FarmsNotReadable: 1, LiveCountSkipped: false));
+        }
+
+        var account = ownerAccountId.Value;
+        var farm = await RlsIdentityScope.RunAsFarmAsync(
+            _db, farmId, account, actorUserId: null,
+            token => ReadFarmAsync(farmId, account, token),
+            ct);
+
+        return farm is null
+            ? new PilotRows(codes, new PilotFarmKeys([], FarmsNotReadable: 1, LiveCountSkipped: false))
+            : new PilotRows(codes, new PilotFarmKeys([farm], FarmsNotReadable: 0, LiveCountSkipped: false));
+    }
+
     /// <summary>Runs inside the farm's own scope. Null when the farm row does not come back.</summary>
     private async Task<PilotFarmRow?> ReadFarmAsync(Guid farmGuid, Guid ownerAccountId, CancellationToken ct)
     {
@@ -125,7 +173,16 @@ public sealed class PilotRowsReader : IPilotRowsReader
         var seats = await _db.FarmMemberships
             .AsNoTracking()
             .Where(m => m.FarmId == farmId)
-            .Select(m => new { UserId = (Guid)m.UserId, m.Role, m.Status })
+            .Select(m => new
+            {
+                UserId = (Guid)m.UserId,
+                m.Role,
+                m.Status,
+                m.JoinedVia,
+                FromFarmInvitation = m.InvitationId != null,
+                FromPersonalInvitation = m.PersonalInvitationId != null,
+                m.Label,
+            })
             .ToListAsync(ct);
 
         return new PilotFarmRow(
@@ -133,7 +190,8 @@ public sealed class PilotRowsReader : IPilotRowsReader
             farm.OwnerUserId,
             ownerAccountId,
             DateTime.SpecifyKind(farm.CreatedAtUtc, DateTimeKind.Utc),
-            seats.Select(s => new PilotMemberRow(s.UserId, s.Role, s.Status)).ToList());
+            seats.Select(s => new PilotMemberRow(
+                s.UserId, s.Role, s.Status, s.JoinedVia, s.FromFarmInvitation, s.FromPersonalInvitation, s.Label)).ToList());
     }
 
     private async Task<List<PilotCodeRow>> ReadCodesAsync(CancellationToken ct)
