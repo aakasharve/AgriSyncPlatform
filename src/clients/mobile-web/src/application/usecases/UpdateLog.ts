@@ -17,6 +17,7 @@ import { ReviseLogContentCommand } from './sync/ReviseLogContentCommand';
 import { CorrectLabourAssignmentCommand, type CorrectLabourAssignmentPayload } from './sync/CorrectLabourAssignmentCommand';
 import { canQueueLabourCountOffline } from '../../features/logs/components/correction/correctionCapabilities';
 import { changesLabourPlace, keepRecordOpen } from '../../domain/logs/openPlace';
+import { changesLabourParts, labourPartsFrom } from '../../domain/logs/labourParts';
 import { changesDayPlotsOrPeople, forgetFactsOfTheOldDayOrPlots, forgetVerdictsOfChangedWork } from './movedRecordFacts';
 import { stableJson } from './stableJson';
 import { beforeEditOf } from './editSnapshot';
@@ -407,9 +408,10 @@ export function hasUnsentChanges(
     }
 
     const corrected = new Set(corrections.map(correction => correction.labourAssignmentId));
-    // register G58 — his "it was this plot" about labour travels with the queued revision (`content.labourPlace`).
+    // register G58 — his "it was this plot" about labour travels with the queued revision (`content.labourPlace`); so do the parts
+    // of a labour total (R14 A1b, `content.labourParts`).
     const asSent = (event: LabourEvent): LabourEvent =>
-        contentRevisionQueued ? { ...event, placeAnswered: undefined } as LabourEvent : event;
+        contentRevisionQueued ? { ...event, placeAnswered: undefined, parts: undefined } as LabourEvent : event;
     for (const [key, event] of after) {
         const original = before.get(key);
         if (!original) {
@@ -435,7 +437,7 @@ export function hasUnsentChanges(
  * chip (it rides the same document).
  */
 export function changesLogContent(existingLog: DailyLog, finalLog: DailyLog): boolean {
-    return changesLabourPlace(existingLog, finalLog) || [...UNSENT_CONTENT_KEYS, 'disturbance' as const].some(key =>
+    return changesLabourPlace(existingLog, finalLog) || changesLabourParts(existingLog, finalLog) || [...UNSENT_CONTENT_KEYS, 'disturbance' as const].some(key =>
         !Object.is(existingLog[key], finalLog[key]) && stableJson(existingLog[key]) !== stableJson(finalLog[key]));
 }
 
@@ -453,8 +455,9 @@ async function queueContentRevision(
     if (!changesLogContent(existingLog, finalLog)) {
         return false;
     }
-    // An edit that removed every item is still a statement: it is sent even when empty.
-    const content = buildLogContent(finalLog, { evenIfEmpty: true });
+    // An edit that removed every item is still a statement: it is sent even when empty. So is one that removed every labour part
+    // (R14 A1b: `labourParts: []`; with no key the server would carry its stored parts forward).
+    const content = buildLogContent(finalLog, { evenIfEmpty: true, heldLabourParts: labourPartsFrom(existingLog.labour) !== undefined });
     if (!content) {
         return false;
     }

@@ -11,7 +11,8 @@
  * `numbers{…spokenText}`, `sourceText` and `provenanceVerified` — plus the disturbance chip and
  * his whole words (founder D-40 §3). Labour is NOT here: it rides `labour[]` and its own
  * correction route, untouched. Only WHERE the labour was said to be travels beside the buckets
- * (`labourPlace`, register G58), so a record of labour alone can read "plot not decided".
+ * (`labourPlace`, register G58), so a record of labour alone can read "plot not decided", and the parts of a labour total
+ * (`labourParts`, R14 A1b), keyed by each row's `labourAssignmentId`.
  *
  * NEVER THROWS (doctrine P9). `MutationQueue.enqueue` safe-parses every payload and throws on
  * failure, so the document is checked against the SAME schema here first; a log whose details do
@@ -26,6 +27,7 @@ import {
     logContentByteLength,
     type LogContentPayloadType,
 } from '../../../../../../../sync-contract/schemas/payloads/_log_content.zod';
+import { labourPartsFrom } from '../../../domain/logs/labourParts';
 import { labourPlaceOf } from '../../../domain/logs/openPlace';
 import { unclearSegmentsFrom } from '../../../domain/logs/unclearSegments';
 import { addedFromOf } from '../../../domain/logs/addedFrom';
@@ -47,6 +49,11 @@ export interface BuildLogContentOptions {
      * its money must move with it. Without it, a log with no details sends no document.
      */
     evenIfEmpty?: boolean;
+    /**
+     * R14 A1b-phone — `true` for an EDIT of a record that held labour parts before it. When it now holds none, `labourParts: []`
+     * is sent: "he removed them". Without it no key is sent, and the server carries its stored parts forward (A0 §g).
+     */
+    heldLabourParts?: boolean;
 }
 
 /**
@@ -114,6 +121,15 @@ export function logContentFor(log: DailyLog, options: BuildLogContentOptions = {
         content.unclearSegments = unclearSegments;
         while (unclearSegments.length > 0 && logContentByteLength(content) > LOG_CONTENT_MAX_BYTES) unclearSegments.pop();
         if (unclearSegments.length === 0) delete content.unclearSegments;
+    }
+    // R14 A1b-phone (design A0) — the parts of a labour total, beside the buckets: one entry per labour row that has parts, keyed by
+    // its `labourAssignmentId`, by the one keeping rule (`labourPartsFrom`: clamped to the contract, never null). RELEASE GATE: server
+    // first. They never cost the record its details: a document they push over the cap, or that fails while holding them, goes
+    // without them (on an edit the server then keeps its stored parts).
+    const labourParts = labourPartsFrom(log.labour) ?? (options.heldLabourParts ? [] : undefined);
+    if (labourParts) {
+        content.labourParts = labourParts;
+        if (!LogContentSchema.safeParse(content).success) delete content.labourParts;
     }
     const carriesSomething = Object.keys(content).some(key => key !== 'schema' && key !== 'capturedAtUtc');
     if (!carriesSomething && !options.evenIfEmpty) {
