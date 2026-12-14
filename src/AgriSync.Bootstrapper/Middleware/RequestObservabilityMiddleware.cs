@@ -232,6 +232,10 @@ public sealed class RequestObservabilityMiddleware(
                 serverBuild: ServerBuild,
                 rejectedWorkCodes: ctx.Items.TryGetValue(RequestObservabilityKeys.RejectedWorkCodes, out var codes)
                     ? codes as IReadOnlyList<string>
+                    : null,
+                // Pilot plan v2 T8 (D-154): which items, ids and codes only.
+                rejectedItems: ctx.Items.TryGetValue(RequestObservabilityKeys.RejectedWorkItemList, out var items)
+                    ? items as IReadOnlyList<RejectedWorkItem>
                     : null));
 
         // Fire-and-forget in a new scope — IAnalyticsWriter is scoped

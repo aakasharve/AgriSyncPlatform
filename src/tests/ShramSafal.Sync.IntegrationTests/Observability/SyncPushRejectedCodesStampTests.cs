@@ -176,6 +176,18 @@ public sealed class SyncPushRejectedCodesStampTests
             "how many saves were refused is still recorded, beside which: two refusals, one code");
         props["statusCode"].GetInt32().Should().Be(200);
         props["endpoint"].GetString().Should().Be("POST /sync/push", "the row is the refused push's own");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T8, D-154): WHICH saves were refused, on which farm, with
+        // which code. Ids and codes only: the payload's own words never reach the row.
+        props.Should().ContainKey("rejectedItems", "the route stamps the refused items and the middleware writes them");
+        var items = props["rejectedItems"].EnumerateArray().ToList();
+        items.Select(i => i.GetProperty("clientRequestId").GetString()).Should().BeEquivalentTo(
+            [FirstLogRequest, SecondLogRequest], "one item per refused save, the accepted saves are not items");
+        items.Should().OnlyContain(i => i.GetProperty("code").GetString() == RefusedCode);
+        items.Should().OnlyContain(i => i.GetProperty("farmId").GetString() == pushed.FarmId.ToString("D"),
+            "the farm the refused change itself named");
+        items.Should().OnlyContain(i => i.EnumerateObject().Count() == 3, "client request id, farm and code; nothing else");
+        refusedRows[0].PropsJson.Should().NotContain("notARealField").And.NotContain("nope");
     }
 
     // ------------------------------------------------------------------
@@ -261,7 +273,7 @@ public sealed class SyncPushRejectedCodesStampTests
     // The three pushes
     // ------------------------------------------------------------------
 
-    private sealed record Pushed(string RefusedBody, Guid FirstLogId, Guid SecondLogId);
+    private sealed record Pushed(string RefusedBody, Guid FirstLogId, Guid SecondLogId, Guid FarmId = default);
 
     /// <summary>
     /// An accepted push, then the push that refuses two saves, then another accepted push. The middle one is the batch
@@ -355,7 +367,7 @@ public sealed class SyncPushRejectedCodesStampTests
         });
         ShouldHaveAppliedItsOnlySave(after, AfterTag);
 
-        return new Pushed(refused, firstLogId, secondLogId);
+        return new Pushed(refused, firstLogId, secondLogId, farmId);
     }
 
     private static async Task<string> PushAsync<T>(HttpClient client, string tag, T body)

@@ -514,6 +514,37 @@ public sealed class RequestObservabilityMiddlewareTests
         props["rejectedWorkItems"].GetInt32().Should().Be(3, "the count that was already recorded is unchanged");
     }
 
+    // spec: trusted-control-room-2026-11-20 (pilot plan v2 T8, D-154): the items an endpoint stamps reach the row.
+    [Fact]
+    public async Task The_middleware_passes_stamped_refused_items_to_the_row()
+    {
+        var farm = Guid.Parse("8c8c0000-0000-0000-0000-00000000fa02");
+        var (mw, writer) = Build(ctx =>
+        {
+            ctx.Items[RequestObservabilityKeys.RejectedWorkItemCount] = 2;
+            ctx.Items[RequestObservabilityKeys.RejectedWorkReason] = "sync.mutation_rejected";
+            ctx.Items[RequestObservabilityKeys.RejectedWorkItemList] = new List<RejectedWorkItem>
+            {
+                new("req-k1", farm, "ShramSafal.CropCycleOverlap"),
+                new("req-k2", null, "ShramSafal.DailyLogNotFound"),
+            };
+            ctx.Response.StatusCode = StatusCodes.Status200OK;
+            return Task.CompletedTask;
+        });
+
+        await mw.InvokeAsync(ContextFor("POST", "/sync/push"));
+
+        var ev = await WaitForEvent(writer);
+        ev.Should().NotBeNull();
+        ev!.EventType.Should().Be(AnalyticsEventType.SyncMutationRejected);
+        var items = PropsOf(ev)["rejectedItems"];
+        items.GetArrayLength().Should().Be(2);
+        items[0].GetProperty("clientRequestId").GetString().Should().Be("req-k1");
+        items[0].GetProperty("farmId").GetString().Should().Be(farm.ToString("D"));
+        items[0].GetProperty("code").GetString().Should().Be("ShramSafal.CropCycleOverlap");
+        items[1].TryGetProperty("farmId", out _).Should().BeFalse("a change that named no farm has no farm key");
+    }
+
     // ------------------------------------------------------------------
     // ADR 0027 D1 — plan CR-1a Task K3: api.refused.
     //

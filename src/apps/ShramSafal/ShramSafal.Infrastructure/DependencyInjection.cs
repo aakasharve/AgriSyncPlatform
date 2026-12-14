@@ -635,6 +635,10 @@ public static class DependencyInjection
         // counted from: every pilot farm's records, live lines, first content row, checks and voice jobs under row-level
         // security on the scoped context (one farm per transaction); app events on the analytics connection.
         services.AddScoped<IPilotWorkRowsReader, PilotWorkRowsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T8, D-154) - refused uploads per farm:
+        // the items the server refused (props.rejectedItems of its sync.mutation_rejected rows) on the analytics connection,
+        // and which of their client request ids ssf.sync_mutations accepted later, on the scoped context.
+        services.AddScoped<IPilotRefusedUploadsReader, PilotRefusedUploadsReader>();
         services.AddScoped<ISyncMutationStore, SyncMutationStore>();
 
         // CEI Phase 3 §4.5 — EF Core-backed test-stack repositories.

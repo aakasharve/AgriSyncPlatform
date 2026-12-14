@@ -56,7 +56,8 @@ public static class RequestObservabilityProps
         Guid? routeFarmId,
         string? routePattern,
         string? serverBuild,
-        IReadOnlyList<string>? rejectedWorkCodes)
+        IReadOnlyList<string>? rejectedWorkCodes,
+        IReadOnlyList<RejectedWorkItem>? rejectedItems = null)
     {
         ArgumentNullException.ThrowIfNull(ctx);
 
@@ -108,6 +109,15 @@ public static class RequestObservabilityProps
             && rejectedWorkCodes is { Count: > 0 })
         {
             props["rejectedWorkCodes"] = rejectedWorkCodes.ToArray();
+        }
+
+        // Pilot plan v2 T8 (D-154): WHICH items were refused, so the control room can name the farm and see whether the
+        // same change was accepted later. Ids and codes only; each value is checked for its shape again here, because
+        // this is the last step before an append-only store. A value not kept is an absent key (P4).
+        if (string.Equals(eventType, AnalyticsEventType.SyncMutationRejected, StringComparison.Ordinal)
+            && rejectedItems is { Count: > 0 })
+        {
+            props["rejectedItems"] = RejectedItemsProp(rejectedItems);
         }
 
         // api.refused (ADR 0027 D1) names the refusal only when a mapper
@@ -173,6 +183,27 @@ public static class RequestObservabilityProps
         props["farmId"] = farmId;
 
         return props;
+    }
+
+    /// <summary>
+    /// <c>props.rejectedItems</c>: at most <see cref="RejectedWorkItem.MaxPerRequest"/> objects, each with only the keys
+    /// <c>clientRequestId</c>, <c>farmId</c> and <c>code</c> that hold a kept value.
+    /// </summary>
+    public static List<Dictionary<string, string>> RejectedItemsProp(IReadOnlyList<RejectedWorkItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        var list = new List<Dictionary<string, string>>(Math.Min(items.Count, RejectedWorkItem.MaxPerRequest));
+        foreach (var item in items.Take(RejectedWorkItem.MaxPerRequest))
+        {
+            var entry = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (RejectedWorkItem.SafeId(item.ClientRequestId) is { } id) entry["clientRequestId"] = id;
+            if (item.FarmId is { } farm && farm != Guid.Empty) entry["farmId"] = farm.ToString("D");
+            if (RejectedWorkItem.SafeId(item.Code) is { } code) entry["code"] = code;
+            list.Add(entry);
+        }
+
+        return list;
     }
 
     /// <summary>What <see cref="SanitiseAppVersion"/> returns in place of a value that is not version-shaped.</summary>

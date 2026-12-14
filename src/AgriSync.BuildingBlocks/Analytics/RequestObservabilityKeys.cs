@@ -51,6 +51,14 @@ public static class RequestObservabilityKeys
     public const string RejectedWorkCodes = "observability.rejected_work_codes";
 
     /// <summary>
+    /// <c>IReadOnlyList&lt;RejectedWorkItem&gt;</c> — one entry per refused work item, at most
+    /// <see cref="RejectedWorkItem.MaxPerRequest"/>: its client request id, the farm its payload names, and its error
+    /// code (spec: trusted-control-room-2026-11-20, control-room pilot plan v2 T8, D-154). Set only when not empty.
+    /// Ids and codes only; never a payload, never a message.
+    /// </summary>
+    public const string RejectedWorkItemList = "observability.rejected_work_item_list";
+
+    /// <summary>
     /// <c>string</c> — the <c>Error.Code</c> of the catalogued failure that
     /// produced this response, e.g. <c>ShramSafal.CropCycleOverlap</c>. Stamped
     /// by <see cref="AgriSync.BuildingBlocks.Results.ErrorCapture"/> when the
