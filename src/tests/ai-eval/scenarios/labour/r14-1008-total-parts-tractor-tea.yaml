@@ -15,9 +15,9 @@ description: |
   once, on the expense.
   The 10 पाटी is said PER ROW ("प्रत्येक ओळीला"), so it carries basisQty 1 + basisUnit "row" (D3).
   Live, prompt legacy-2026-12-14: OpenAI asked "rent or fuel?" for the tractor and split urea into
-  "Urea" + "खत 10 पाट्या". Live, legacy-2026-12-15 (D3, OpenAI words only, 15 Dec): tractor 1000 on
-  the expense 10 of 10; the 10 पाटी on the ONE urea row 14 of 18 runs, a second "खत" row 3 of 18,
-  left as a question 1 of 18. Still not certain: see the prompt registry row for legacy-2026-12-15.
+  "Urea" + "खत 10 पाट्या". Live with OpenAI's own additions (OpenAiSortingAdditions, D3, words only,
+  15 Dec): tractor 1000 on the expense 13 of 13; the 10 पाटी on the ONE urea row 12 of 13, a second
+  "खत" row 1 of 13. Sarvam gets the shared prompt unchanged, so its answer here is as before D3.
 
   spec: r14-test-build-review-repair-plan-2026-12-14 (A5)
 
