@@ -34,7 +34,7 @@ tolerances:
   "cropActivities[0].title":
     regex: "माती"
   "inputs[0].productName":
-    regex: "(?i)urea|युरिया"
+    regex: "[Uu][Rr][Ee][Aa]|युरिया"
 
 ignore_fields:
   - summary

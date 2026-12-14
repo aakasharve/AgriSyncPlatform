@@ -65,11 +65,11 @@ tolerances:
   "irrigation[0].sourceText":
     regex: "पाणी दिलं"
   "inputs[0].productName":
-    regex: "(?i)urea|युरिया"
+    regex: "[Uu][Rr][Ee][Aa]|युरिया"
   "inputs[0].quantity":
     exact: true
   "inputs[0].unit":
-    regex: "(?i)basket|पाट"
+    regex: "[Bb][Aa][Ss][Kk][Ee][Tt]|पाट"
   "activityExpenses[0].totalAmount":
     exact: true
   "activityExpenses[1].totalAmount":
