@@ -57,6 +57,22 @@ public sealed class TenantDekServiceChoiceTests
     }
 
     [Theory]
+    [InlineData(" Production ")]
+    [InlineData("\tproduction\n")]
+    [InlineData("  PRODUCTION")]
+    public void A_padded_Production_name_is_still_Production_and_chooses_Kms(string environmentName)
+    {
+        // Verifier follow-up (C1 minor): white space around the name never opens the test-only key service in Production.
+        Assert.True(TenantDekServiceChoice.IsProduction(environmentName));
+        Assert.Equal(
+            TenantDekServiceKind.Kms,
+            TenantDekServiceChoice.Choose(environmentName, masterKeyId: null, localTestKeyBase64: ValidLocalKey));
+        Assert.Equal(
+            TenantDekServiceKind.Kms,
+            TenantDekServiceChoice.Choose(environmentName, masterKeyId: null, localTestKeyBase64: null));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
