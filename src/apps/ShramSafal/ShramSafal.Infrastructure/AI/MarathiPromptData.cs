@@ -122,6 +122,10 @@ internal static class MarathiPromptData
         Output: {"dayOutcome":"WORK_RECORDED","labour":[{"type":"HIRED","count":2,"activity":"pruning","sourceText":"दोन माणसांनी छाटणी केली"},{"type":"HIRED","count":4,"activity":"leaf_removal","sourceText":"चार बायकांनी पाने काढली"}],"cropActivities":[{"title":"छाटणी","workTypes":["Pruning"]},{"title":"पाने काढणे","workTypes":["Leaf Removal"]}],"confidence":0.95}
         """,
         """
+        Input: "9 जण होते. त्यापैकी 6 जणांनी पाने काढली. 3 जणांनी निंदणी केली."
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"पाने काढणे","sourceText":"6 जणांनी पाने काढली"},{"title":"निंदणी","sourceText":"3 जणांनी निंदणी केली"}],"labour":[{"type":"HIRED","count":9,"sourceText":"9 जण होते","parts":[{"id":"part_1","count":6,"activity":"पाने काढणे","sourceText":"6 जणांनी पाने काढली"},{"id":"part_2","count":3,"activity":"निंदणी","sourceText":"3 जणांनी निंदणी केली"}]}],"confidence":0.93}
+        """,
+        """
         Input: "सकाळी चार माणसांनी आणि संध्याकाळी दोन माणसांनी फवारणी केली."
         Output: {"dayOutcome":"WORK_RECORDED","labour":[{"type":"HIRED","count":4,"activity":"spraying","notes":"सकाळी","sourceText":"सकाळी चार माणसांनी"},{"type":"HIRED","count":2,"activity":"spraying","notes":"संध्याकाळी","sourceText":"संध्याकाळी दोन माणसांनी"}],"inputs":[{"productName":"फवारणी","method":"Spray","type":"pesticide"}],"confidence":0.94}
         """,

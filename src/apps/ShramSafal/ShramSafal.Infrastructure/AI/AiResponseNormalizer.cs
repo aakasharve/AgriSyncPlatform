@@ -145,6 +145,10 @@ internal sealed class AiResponseNormalizer
         // spray's tank water is never a second, irrigation, entry. Deterministic, after the model, on
         // every provider. Before provenance so a moved "nobody came" note is checked like any other.
         LabourRowGuard.Apply(root);
+
+        // R14 A1a (doctrine P7 / P4) - a total he said and the groups he named "of them" are one row with parts, never a
+        // total plus its groups added again; only his tie word puts a group inside a total, never a sum.
+        LabourPartsGuard.Apply(root);
         SprayCarrierWaterGuard.Apply(root);
 
         // PLR lane AI-PARSE-FIX — three TAGS, never a rewrite and never a delete (a mechanical check must not destroy what the
