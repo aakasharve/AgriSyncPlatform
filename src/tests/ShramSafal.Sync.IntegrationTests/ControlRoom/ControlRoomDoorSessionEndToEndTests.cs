@@ -84,6 +84,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
     private static readonly Guid FarmOwner = Guid.Parse("00000000-0000-0000-0000-00000c3a6e05");
     private static readonly Guid OwnersFarm = Guid.Parse("f0000000-0000-0000-0000-00000c3a6e06");
     private static readonly Guid AnyId = Guid.Parse("c3a6e000-0000-0000-0000-000000000007");
+    private static readonly Guid TeamPerson = Guid.Parse("c3a6e000-0000-0000-0000-000000000008");
 
     /// <summary>
     /// K19: routes under the two company prefixes that the door rule does not cover, each with its reason.
@@ -115,6 +116,10 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
     {
         ["POST /shramsafal/admin/pilot/research-events"] =
             $$"""{"farmId":"{{AnyId}}","eventDate":"2026-12-01","kind":"call","aboutUse":false,"part":"none","whatHappened":"Example: made-up call."}""",
+        // Pilot plan v2 T15: an item about the whole system (no farm), owned by the listed team person, so the first repository call is the
+        // action store's.
+        ["POST /shramsafal/admin/pilot/actions"] =
+            $$"""{"itemKey":"alert.eventsNotRecorded/all","ownerPersonId":"{{TeamPerson}}","dueDate":"2026-12-14","status":"open"}""",
     };
 
     /// <summary>
@@ -156,7 +161,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         db.OrganizationMemberships.Add(OrganizationMembership.Create(Guid.NewGuid(), FpoOrg, new UserId(FpoUser), OrganizationRole.Owner, new UserId(FounderUser), now));
 
         // A listed person with a tick for every company page, bound to the team account.
-        var person = ControlRoomPerson.Add(Guid.NewGuid(), "+91" + TeamTen, "Example: Team", ControlRoomRole.Admin,
+        var person = ControlRoomPerson.Add(TeamPerson, "+91" + TeamTen, "Example: Team", ControlRoomRole.Admin,
             ControlRoomTicks.All.Select(t => t.Key), FounderUser, now);
         person.BindTo(TeamUser, teamSeat.Id, now);
         db.ControlRoomPeople.Add(person);
@@ -508,6 +513,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IAdminCohortPatternsRepository>(builder.Services);
         Replace<IConfirmedFarmDaysReader>(builder.Services);
         Replace<IPilotResearchEventStore>(builder.Services);
+        Replace<IPilotActionStore>(builder.Services);
         builder.Services.RemoveAll<ISubscriptionReader>();
         builder.Services.AddSingleton<ISubscriptionReader, NoSubscriptions>();
 

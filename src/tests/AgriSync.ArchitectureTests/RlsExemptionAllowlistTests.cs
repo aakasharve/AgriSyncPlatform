@@ -325,6 +325,15 @@ public sealed class RlsExemptionAllowlistTests
         // Owner erasure scrubs its free words on the migration role (ErasureWorker). (control_room_people is exempt for the same kind of reason.)
         "pilot_research_events",
 
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T15) - who took, closed or dropped each
+        // item of the pilot's Today list. The SAME reasoning as pilot_research_events: it carries farm_id (or none, for an item about the whole
+        // system or a release), but it is ShramSafal's STAFF record ABOUT farms, not a farm's own data: no farmer or farm member reads or writes it,
+        // and a farm policy would hide every row from the only routes that use it, which hold no farm's scope. Written only by
+        // POST /admin/pilot/actions (write on tick visits.mine AND a Platform seat, both answered in the route before the handler runs) and read
+        // only by the pilot page behind the Platform seat. The app role gets SELECT and INSERT only (append-only: taking, closing or dropping an
+        // item is a new row), with the effective-privilege guard in migration AddPilotActions. Owner erasure scrubs its free words on the migration role.
+        "pilot_actions",
+
         // The idempotency store: keyed on (device id, client request id); written and read by the sync layer inside the
         // caller's request. No farm dimension.
         "sync_mutations",

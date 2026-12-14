@@ -318,6 +318,8 @@ public sealed class ShramSafalDbContext(DbContextOptions<ShramSafalDbContext> op
     public DbSet<ShramSafal.Domain.ControlRoom.ControlRoomPerson> ControlRoomPeople => Set<ShramSafal.Domain.ControlRoom.ControlRoomPerson>();
     /// <summary>spec: trusted-control-room-2026-11-20 (pilot plan v2, T3) — the team's research events; append-only (<c>ssf.pilot_research_events</c>).</summary>
     public DbSet<ShramSafal.Domain.ControlRoom.PilotResearchEvent> PilotResearchEvents => Set<ShramSafal.Domain.ControlRoom.PilotResearchEvent>();
+    /// <summary>spec: trusted-control-room-2026-11-20 (pilot plan v2, T15) — who took, closed or dropped each Today item; append-only (<c>ssf.pilot_actions</c>).</summary>
+    public DbSet<ShramSafal.Domain.ControlRoom.PilotAction> PilotActions => Set<ShramSafal.Domain.ControlRoom.PilotAction>();
     public DbSet<OrganizationFarmScope> OrganizationFarmScopes => Set<OrganizationFarmScope>();
 
     // spec: correctionevent-server-persistence

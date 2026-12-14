@@ -1559,6 +1559,11 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         //    ssf.audit_events, its policies or its grants. Down() refuses while any record says whether it was made on a sample plot (counted with
         //    row security off; this proof says none) and otherwise drops the column. Safe mid-proof.
         "20261211144854_AddDailyLogFromSamplePlot",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T15); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_actions (its own CHECKs, three indexes, a self foreign key for the item's line, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches ssf.audit_events, its
+        //    policies or its grants. Down() refuses while any action row exists (this proof makes none) and otherwise drops the table. Safe mid-proof.
+        "20261214091913_AddPilotActions",
     ];
 
     /// <summary>

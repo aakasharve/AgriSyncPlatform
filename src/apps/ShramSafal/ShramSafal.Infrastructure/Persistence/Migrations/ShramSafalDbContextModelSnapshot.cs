@@ -1560,6 +1560,84 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<Guid?>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<string>("ItemKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("item_key");
+
+                    b.Property<Guid>("OwnerPersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_person_id");
+
+                    b.Property<Guid?>("ReplacesActionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_action_id");
+
+                    b.Property<string>("Resolution")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("resolution");
+
+                    b.Property<DateTime?>("ResolutionErasedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolution_erased_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_actions_item_first_row")
+                        .HasFilter("replaces_action_id IS NULL");
+
+                    b.HasIndex("ReplacesActionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_actions_replaces")
+                        .HasFilter("replaces_action_id IS NOT NULL");
+
+                    b.HasIndex("FarmId", "EnteredAtUtc")
+                        .HasDatabaseName("ix_pilot_actions_farm_entered");
+
+                    b.ToTable("pilot_actions", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_actions_item_key", "length(btrim(item_key)) > 0");
+
+                            t.HasCheckConstraint("ck_pilot_actions_not_self", "replaces_action_id IS NULL OR replaces_action_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_actions_resolution", "status = 'open' OR resolution IS NOT NULL OR resolution_erased_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pilot_actions_status", "status IN ('open','done','dropped')");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotResearchEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10102,6 +10180,15 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Provenance")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotAction", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotAction", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesActionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_actions_replaces");
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotResearchEvent", b =>

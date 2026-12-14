@@ -40,6 +40,17 @@ public sealed record AddPilotResearchEventRequest(
     DateOnly? FollowUpDue = null);
 
 /// <summary>
+/// What a team member sends to take (<c>open</c>), close (<c>done</c>) or drop (<c>dropped</c>) one Today item (plan v2 T15).
+/// </summary>
+public sealed record AddPilotActionRequest(
+    string? ItemKey,
+    Guid? FarmId,
+    Guid OwnerPersonId,
+    DateOnly? DueDate,
+    string? Status,
+    string? Resolution);
+
+/// <summary>
 /// The pilot's team routes. <c>POST /admin/pilot/research-events</c> adds one research event (append-only; a correction is a
 /// new row). Gates, in order: an admin seat (<see cref="AdminScopeHelper.ResolveOrDenyAsync"/>), write on tick
 /// <c>visits.mine</c> (the founder holds it; a team member only once the founder ticks "my visits" for them), and a
@@ -47,10 +58,13 @@ public sealed record AddPilotResearchEventRequest(
 /// <c>POST /admin/pilot/research-events/{id}/redact</c> is the privacy exception (final audit 3, correction 6): the FOUNDER alone
 /// (Platform Owner) removes the free words of an event's whole correction chain, on the audited privileged path. The screens wait
 /// for the picture approval (plan v2 T10, T11, T14).
+/// <c>POST /admin/pilot/actions</c> (T15) takes, closes or drops one Today item: each call adds one row to the item's history,
+/// nothing is updated or deleted. Same gates as the research events.
 /// </summary>
 public static class PilotEndpoints
 {
     public const string ResearchEventsRoute = "/admin/pilot/research-events";
+    public const string ActionsRoute = "/admin/pilot/actions";
 
     public static RouteGroupBuilder MapPilotEndpoints(this RouteGroupBuilder group)
     {
@@ -105,6 +119,29 @@ public static class PilotEndpoints
             return r.IsSuccess ? Results.Ok(r.Value) : ToErrorResult(r.Error);
         })
         .WithName("RedactPilotResearchEvent");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T15) - take, close or drop one Today item; one new row each time.
+        group.MapPost(ActionsRoute, async (
+            HttpContext http,
+            IEntitlementResolver resolver,
+            AddPilotActionHandler handler,
+            AddPilotActionRequest request,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireWriteAsync(http, scope, ModuleKey.VisitsMine)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await handler.HandleAsync(new AddPilotActionCommand(
+                actor, request.ItemKey, request.FarmId, request.OwnerPersonId, request.DueDate, request.Status, request.Resolution), ct);
+
+            return r.IsSuccess
+                ? Results.Json(r.Value, statusCode: StatusCodes.Status201Created)
+                : ToErrorResult(r.Error);
+        })
+        .WithName("AddPilotAction");
 
         return group;
     }

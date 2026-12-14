@@ -983,6 +983,8 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotResearchEventHandler>();
         // The privacy exception (final audit 3): the founder's audited redaction of an event's words.
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.RedactPilotResearchEventHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T15) - take, close or drop a Today item (append-only).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotActionHandler>();
         services.AddScoped<ShramSafal.Application.Ports.IAdminMisRepository,
             ShramSafal.Infrastructure.Persistence.Repositories.AdminMisRepository>();
 
