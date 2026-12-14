@@ -45,7 +45,8 @@ const madeBySomeoneElse = (log: DailyLog): boolean => {
     return !!maker && !!self && maker !== self;
 };
 
-const plotOf = (log: DailyLog, language: string | undefined): string => (isOpenPlaceLog(log) ? openPlaceWords(language).undecided
+/** The plots one log names, as named on the farm (or "not decided yet", D-204); '' for a log that names no plot. */
+export const plotOf = (log: DailyLog, language: string | undefined): string => (isOpenPlaceLog(log) ? openPlaceWords(language).undecided
     : (log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean).join(', '));
 
 /**

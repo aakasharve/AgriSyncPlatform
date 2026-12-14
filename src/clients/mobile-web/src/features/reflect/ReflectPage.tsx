@@ -72,8 +72,7 @@ import type { ReflectPageProps } from './ReflectPageProps';
 import DwcReminderChip from './components/DwcReminderChip';
 import { useConfirmedLineStates } from '../finance/estimates/confirmState';
 import { anyLog, dayRecordings, farmLogFilter, openLogFilter, plotLogFilter, recordingOfLog, withMoneyShown, type DayRecording } from './day/dayRecordings';
-import { openPlaceWords } from '../logs/components/openPlace/openPlaceWords';
-import { DayFeedSheet, PlotDayView, type FeedBlock } from './day/DaySheets';
+import { DayFeedSheet, PlotDayView } from './day/DaySheets';
 import type { Viewer } from './day/listenModel';
 import { useReflectCopy } from './day/RecordingParts';
 import { useDayListen } from './day/useDayListen';
@@ -244,23 +243,15 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
         () => (wholeFarm ? buildDayCardCore(placeDayLogs(history, dateKey, farmFilter), farmWideDayMoney(ledger, dateKey, moneyVisible), language) : undefined),
         [wholeFarm, history, dateKey, farmFilter, ledger, moneyVisible, language],
     );
-    // RF2 fix pass — the "आजचा आढावा" screen (screen 2): one block per plot of the farm that had work that day, then the
-    // whole farm's block for work with no plot. Farm-wide, as the button always was (it follows the chosen day).
-    const feedBlocks = useMemo<FeedBlock[]>(() => {
+    // R14 B10 — the "आजचा आढावा" screen: ONE card per voice note, each recording once (one over two plots is one card). It takes
+    // exactly the logs the old one-block-per-place screen took (a plot of the farm, the whole farm, or not placed yet, D-204), so
+    // nothing new is shown. Farm-wide, as the button always was (it follows the chosen day).
+    const feedNotes = useMemo<DayRecording[]>(() => {
         if (!feedOpen) return [];
-        const all = plotRefsInScope(crops, toViewScope(crops, selectAll(crops)));
-        const blocks: FeedBlock[] = all.map(ref => ({
-            key: ref.key,
-            title: ref.plotName ?? (cropNameIn(ref.cropName, language) || ref.cropName),
-            subtitle: ref.plotName ? cropNameIn(ref.cropName, language) || undefined : undefined,
-            crop: { iconName: ref.crop.iconName, name: ref.cropName },
-            recordings: dayRecordings(history, dateKey, plotLogFilter(ref), whoDeps, crops).map(shown),
-        }));
-        blocks.push({ key: 'farm', title: copy.wholeFarm, recordings: dayRecordings(history, dateKey, farmFilter, whoDeps, crops).map(shown) });
-        // D-204: what he has not placed yet, in its own block — never under a plot or the whole farm.
-        blocks.push({ key: 'open', title: openPlaceWords(language).undecided, recordings: dayRecordings(history, dateKey, openLogFilter, whoDeps, crops).map(shown) });
-        return blocks.filter(b => b.recordings.length > 0);
-    }, [feedOpen, crops, history, dateKey, whoDeps, shown, farmFilter, copy, language]);
+        const plotFilters = plotRefsInScope(crops, toViewScope(crops, selectAll(crops))).map(ref => plotLogFilter(ref));
+        const inFeed = (log: DailyLog): boolean => plotFilters.some(onPlot => onPlot(log)) || farmFilter(log) || openLogFilter(log);
+        return dayRecordings(history, dateKey, inFeed, whoDeps, crops).map(shown);
+    }, [feedOpen, crops, history, dateKey, whoDeps, shown, farmFilter]);
     const placeRecs = useMemo(() => {
         if (!dayPlace) return [];
         const inView = 'farm' in dayPlace ? farmFilter : plotLogFilter(dayPlace.ref);
@@ -433,13 +424,13 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     return (
         <ProductCheckAuthority.Provider value={mayCheckProducts}>
         <div className="space-y-3 pb-20" style={{ fontFamily: SANS }} data-testid="reflect-page">
-            {/* THE DAY'S WORK — one button; it follows the day the page is on (lane RF). RF2 fix pass: the screen inside it
-                is the founder's screen 2 (one block per place, time chips). */}
+            {/* THE DAY'S WORK — one button; it follows the day the page is on (lane RF). R14 B10: the screen inside it is one card
+                per voice note, with a "बोलण्यानुसार / प्रकारानुसार" switch. */}
             <div className="px-3 pt-4">
                 <TodayActivityButton count={dayRecs.length} title={copy.feedTitle(isToday)} subtitle={copy.feedSubtitle(isToday, dayLabel)} onClick={() => setFeedOpen(true)} />
             </div>
             {feedOpen && (
-                <DayFeedSheet blocks={feedBlocks} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} showWho={showWho} onClose={() => setFeedOpen(false)} />
+                <DayFeedSheet notes={feedNotes} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} showWho={showWho} onClose={() => setFeedOpen(false)} />
             )}
 
 
