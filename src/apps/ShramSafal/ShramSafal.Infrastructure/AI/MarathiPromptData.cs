@@ -487,6 +487,41 @@ internal static class MarathiPromptData
         """
         Input: "आज ट्रॅक्टर भाड्याने आणला, दोन तास नांगरणी केली, भाडं सोळाशे रुपये दिलं. सुतळीला दोनशे रुपये लागले."
         Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"नांगरणी","workTypes":["Tillage"],"sourceText":"दोन तास नांगरणी केली"}],"machinery":[{"type":"tractor","ownership":"rented","hoursUsed":2,"rentalCost":1600,"sourceText":"ट्रॅक्टर भाड्याने आणला, दोन तास नांगरणी केली, भाडं सोळाशे रुपये दिलं"}],"activityExpenses":[{"reason":"सुतळी","totalAmount":200,"sourceText":"सुतळीला दोनशे रुपये लागले"}],"plannedTasks":[],"confidence":0.93}
+        """,
+
+        // =====================================================================
+        // R14 D3 (15 Dec) — the misses of the live OpenAI run on the founder's 10:08 and 10:21 notes.
+        // spec: r14-test-build-review-repair-plan-2026-12-14. Again NOT his sentences: other products and numbers.
+        // =====================================================================
+
+        // JOB NAMES (-णे) ARE TODAY'S WORK: a note that only names jobs is what he did today. No question
+        // "done or still to do?"; only the job he puts "उद्या" on is a plannedTask. This example is the WHOLE fix: a
+        // written rule for it was measured live (15 Dec) and moved rain days and Monday plans, so there is none.
+        """
+        Input: "खुरपणी करणे आणि बाविस्टीन फवारणे. उद्या पोटॅश टाकणे आहे."
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"खुरपणी","workTypes":["Weeding"],"sourceText":"खुरपणी करणे"}],"inputs":[{"productName":"Bavistin","rawProductName":"बाविस्टीन","type":"fungicide","method":"Spray","sourceText":"बाविस्टीन फवारणे"}],"plannedTasks":[{"title":"पोटॅश टाकणे","dueHint":"उद्या","sourceText":"उद्या पोटॅश टाकणे आहे"}],"unclearSegments":[],"confidence":0.9}
+        """,
+
+        // MACHINE MONEY WITH NO HIRE OR FUEL WORD: ONE expense row named after the machine, the
+        // amount as said. The machinery row carries no money, and nothing is asked.
+        """
+        Input: "आज ट्रॅक्टरने नांगरणी केली. ट्रॅक्टरचे बाराशे रुपये झाले."
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"नांगरणी","workTypes":["Tillage"],"sourceText":"ट्रॅक्टरने नांगरणी केली"}],"machinery":[{"type":"tractor","sourceText":"ट्रॅक्टरने नांगरणी केली"}],"activityExpenses":[{"reason":"ट्रॅक्टर","totalAmount":1200,"sourceText":"ट्रॅक्टरचे बाराशे रुपये झाले"}],"unclearSegments":[],"plannedTasks":[],"confidence":0.93}
+        """,
+
+        // RAIN STOPPED THE WHOLE DAY: work blocked by the weather is a disturbance with its reason, not a plain no-work
+        // day. Measured 15 Dec: once the job-name example above was added, a rain day ("काम झालं नाही") came back
+        // NO_WORK_PLANNED 2 times in 30 (0 in 26 before), losing why nothing was done. Not that sentence: other words.
+        """
+        Input: "दिवसभर पाऊस होता, त्यामुळे शेतात कोणतंच काम करता आलं नाही."
+        Output: {"dayOutcome":"DISTURBANCE_RECORDED","disturbance":{"scope":"FULL_DAY","group":"weather","reason":"rain","severity":"MEDIUM","blockedSegments":[],"note":"दिवसभर पाऊस होता, त्यामुळे शेतात कोणतंच काम करता आलं नाही"},"unclearSegments":[],"plannedTasks":[],"confidence":0.92}
+        """,
+
+        // ONE PRODUCT, ONE ROW, PER ROW: the later "खत" amount belongs to the one product he named.
+        // It goes on that row with its basis (per row), both phrases quoted. No second row, no question.
+        """
+        Input: "आज डीएपी टाकलं. प्रत्येक ओळीला दोन पाट्या खत गेलं."
+        Output: {"dayOutcome":"WORK_RECORDED","inputs":[{"productName":"DAP","rawProductName":"डीएपी","type":"fertilizer","quantity":2,"unit":"पाटी","basisQty":1,"basisUnit":"row","sourceText":"डीएपी टाकलं. प्रत्येक ओळीला दोन पाट्या खत गेलं"}],"unclearSegments":[],"plannedTasks":[],"confidence":0.92}
         """
     ];
 

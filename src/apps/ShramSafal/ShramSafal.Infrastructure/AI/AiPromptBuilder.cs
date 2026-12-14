@@ -149,7 +149,9 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                           - hoursUsed, fuelQuantity + fuelUnit, rentalCost, fuelCost, ownership ("owned" | "rented"): ONLY when
                             he said them. Never from the farm profile, never a usual value.
                           - Money said for a machine is written ONCE: rentalCost only with a hire word (भाडे, भाड्याने), fuelCost
-                            only with a fuel word (डिझेल); otherwise ONE activityExpenses row whose reason is the machine word.
+                            only with a fuel word (डिझेल); otherwise ONE activityExpenses row whose reason is the machine word
+                            ("ट्रॅक्टरचे ₹800 झाले" => reason "ट्रॅक्टर", totalAmount 800). That row IS the answer: never leave the
+                            money out, and never ask whether it was rent or fuel.
                           - मोटर / पाण्याचा पंप used to give water is irrigation, NOT machinery.
                           - A bare "पंप" means what the sentence is about: said with फवारणी / औषध / a product it is the spray pump
                             (machinery, type "sprayer"); said with पाणी / मोटर / विहीर it is the water motor (irrigation, no
@@ -199,6 +201,14 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                          totalAmount.
                        - A dose said PER PUMP or PER TANK ("प्रत्येक पंपाला 15 ग्रॅम", "टाकीला दोनशे मिली") is quantity + unit with
                          basisQty 1 and basisUnit "pump" or "tank". NEVER dosePerLitre: that key is only for "लिटरला" / "प्रति लिटर".
+                       - A dose said PER ROW ("प्रत्येक ओळीला", "ओळीला") is quantity + unit with basisQty 1 and basisUnit "row". It is
+                         the whole answer: never ask how many rows there were or how big the basket is.
+                       - ONE product, ONE row: when he names a fertilizer he put on today ("डीएपी टाकलं") and a later sentence
+                         gives only an amount of "खत" with no product named ("प्रत्येक ओळीला दोन पाट्या खत गेलं"), that amount
+                         is for that fertilizer: put its quantity + unit on THAT row, quote both phrases in its sourceText joined
+                         by ". ", and make NO second row and NO observation for it. The same holds for "औषध" and the one spray
+                         product he named. Exceptions: when that row already has an amount, or he named two or more such
+                         products, the later amount is an unclearSegments item; it never goes onto a product he only plans.
                        - The water's source he names ("विहिरीवरचं", "बोअरचं पाणी", "शेततळ्यातून") goes on the irrigation entry as source,
                          and the way he watered ("ठिबक", "ड्रिप", "पाट") as method, even when he says it once for two plots.
 

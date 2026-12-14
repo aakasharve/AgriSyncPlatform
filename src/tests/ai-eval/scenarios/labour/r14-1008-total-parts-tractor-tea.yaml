@@ -13,7 +13,11 @@ description: |
     - expenses: tractor 1000 once and चहा पाणी 500 once (A3).
   Machinery is not pinned: the tractor may stay as a machinery row, but its 1000 is counted
   once, on the expense.
-  Golden delta: OWED, live run at deployment step D3 (prompt legacy-2026-12-14).
+  The 10 पाटी is said PER ROW ("प्रत्येक ओळीला"), so it carries basisQty 1 + basisUnit "row" (D3).
+  Live, prompt legacy-2026-12-14: OpenAI asked "rent or fuel?" for the tractor and split urea into
+  "Urea" + "खत 10 पाट्या". Live, legacy-2026-12-15 (D3, OpenAI words only, 15 Dec): tractor 1000 on
+  the expense 10 of 10; the 10 पाटी on the ONE urea row 14 of 18 runs, a second "खत" row 3 of 18,
+  left as a question 1 of 18. Still not certain: see the prompt registry row for legacy-2026-12-15.
 
   spec: r14-test-build-review-repair-plan-2026-12-14 (A5)
 
@@ -45,6 +49,7 @@ expected:
     - productName: "Urea"
       quantity: 10
       unit: "पाटी"
+      basisUnit: "row"
   activityExpenses:
     - totalAmount: 1000
     - totalAmount: 500
@@ -70,6 +75,8 @@ tolerances:
     exact: true
   "inputs[0].unit":
     regex: "[Bb][Aa][Ss][Kk][Ee][Tt]|पाट"
+  "inputs[0].basisUnit":
+    regex: "^row$|ओळ"
   "activityExpenses[0].totalAmount":
     exact: true
   "activityExpenses[1].totalAmount":

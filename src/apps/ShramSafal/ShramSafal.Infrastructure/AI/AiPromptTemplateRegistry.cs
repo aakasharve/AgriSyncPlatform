@@ -213,8 +213,11 @@ internal static class AiPromptLineage
     // RULES last changed; the hash beside it follows every character. 2026-11-29: audit lane L1 (row shapes for machinery /
     // expenses / wage, done-against-planned, money only as said, place words, the whole farm's plots). 2026-12-05: a planned
     // task may carry the place, the person and the headcount he said. 2026-12-14 (R14): labour parts beside the total, the
-    // basket word, the machine-money-once rule. Same length as before: the stored prompt-version column is sized to this string.
-    private const string LegacyPromptVersion = "legacy-2026-12-14";
+    // basket word, the machine-money-once rule. 2026-12-15 (R14 D3, live OpenAI misses): machine money is never asked about,
+    // one product keeps one row (only a fertilizer done today, with no amount yet), a per-row dose keeps its basis, and a
+    // worked example (no written rule) shows job names in the -णे form as today's work, with a rain-stopped-day example.
+    // Same length as before: the stored prompt-version column is sized to this string.
+    private const string LegacyPromptVersion = "legacy-2026-12-15";
 
     public static string ResolvePromptVersion(string systemPrompt)
     {
