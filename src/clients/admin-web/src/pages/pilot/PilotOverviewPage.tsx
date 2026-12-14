@@ -325,6 +325,16 @@ function TileBody({ tile }: { tile: PilotTile }) {
         </p>
         <div className="mt-2 flex gap-1.5"><Pill kind="team">From team records</Pill></div>
       </>);
+    case 8:
+      // T18: once per check, every key detail right; how many were checked and the misses by kind, so the bigger pile is fixed first.
+      return (<>
+        <Figure tile={tile} unit="checks" />
+        <p className="text-caption text-text-2" data-voice-checks>
+          Plot, workers, amount and money all right, checked by a person. {l('checked')} checked · heard wrong {l('heardWrong')} · understood wrong {l('understoodWrong')} · added {l('added')} · missing {l('missing')}
+        </p>
+        <p className="text-caption text-text-2">Team test recordings only; farmers&rsquo; own recordings wait for the legal check of the consent notice.</p>
+        <div className="mt-2 flex gap-1.5"><Pill kind="team">From team records</Pill></div>
+      </>);
     case 9:
       return (<>
         <Figure tile={tile} unit="" />

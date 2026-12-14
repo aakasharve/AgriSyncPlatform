@@ -110,6 +110,48 @@ public sealed class GetPilotOverviewHandlerTests
         Tile(blind, 11).NotMeasuredReason.Should().Be(PilotOverview.NoPaymentsInPilot);
     }
 
+    /// <summary>
+    /// T18: tile 8 says its reason until the first voice check is entered (never 0), then counts the checks with every key detail
+    /// right of the checks still counted, whatever the pilot farms' rows say; a voice check list the database refuses says so.
+    /// </summary>
+    [Fact]
+    public async Task Tile_8_reason_until_first_check()
+    {
+        PilotVoiceCheck Check(DateTime at, PilotVoiceDetail amount = PilotVoiceDetail.Right, PilotVoiceMiss? miss = null, Guid? replaces = null) =>
+            PilotVoiceCheck.Record(
+                Guid.NewGuid(),
+                PilotVoiceCheckTests.Draft(amount: amount, miss: miss, on: new DateOnly(2026, 12, 10)),
+                at, Staff, replaces);
+
+        var none = await new World().RunAsync();
+        Tile(none, 8).Should().BeEquivalentTo(new { Count = (int?)null, Of = (int?)null, NotMeasuredReason = PilotOverview.VoiceChecksNotEntered });
+
+        var later = await new World { VoiceChecks = [Check(Now.AddMinutes(1))] }.RunAsync();
+        Tile(later, 8).NotMeasuredReason.Should().Be(PilotOverview.VoiceChecksNotEntered, "a check entered after the counting instant is not yet there");
+
+        var right = Check(Now.AddDays(-2));
+        var wrong = Check(Now.AddDays(-2), PilotVoiceDetail.Wrong, PilotVoiceMiss.HeardWrong);
+        var corrected = Check(Now.AddDays(-3), PilotVoiceDetail.Wrong, PilotVoiceMiss.Added);
+        var correction = Check(Now.AddDays(-1), replaces: corrected.Id);
+        var counted = await new World { VoiceChecks = [right, wrong, corrected, correction] }.RunAsync();
+        var tile = Tile(counted, 8);
+        tile.Should().BeEquivalentTo(new { Count = (int?)2, Of = (int?)3, NotMeasuredReason = (string?)null },
+            "the right check and the correction are right; the wrong one is not; the corrected row is left out");
+        tile.Lines.Should().BeEquivalentTo(new[]
+        {
+            PilotLine.Counted("checked", 3), PilotLine.Counted("heardWrong", 1), PilotLine.Counted("understoodWrong", 0),
+            PilotLine.Counted("added", 0), PilotLine.Counted("missing", 0),
+        }, o => o.WithStrictOrdering());
+
+        var blind = await new World { PilotRowsFail = true, VoiceChecks = [right] }.RunAsync();
+        Tile(blind, 8).Should().BeEquivalentTo(new { Count = (int?)1, Of = (int?)1, NotMeasuredReason = (string?)null },
+            "the checks name no farm: counted whatever the pilot farms' rows say");
+
+        var unreadable = await new World { VoiceChecksFail = true }.RunAsync();
+        Tile(unreadable, 8).Should().BeEquivalentTo(new { Count = (int?)null, Of = (int?)null, NotMeasuredReason = PilotOverview.VoiceChecksNotReadable });
+        Tile(unreadable, 1).NotMeasuredReason.Should().BeNull("one refused read never takes the rest of the page down");
+    }
+
     [Fact]
     public async Task No_pilot_farm_yet_says_so()
     {
@@ -481,6 +523,8 @@ public sealed class GetPilotOverviewHandlerTests
         public IReadOnlyList<PilotPlotRow> PlotRows { get; init; } = [];
         public bool ProfilesFail { get; init; }
         public IReadOnlyList<PilotFarmProfile> Profiles { get; init; } = [];
+        public bool VoiceChecksFail { get; init; }
+        public IReadOnlyList<PilotVoiceCheck> VoiceChecks { get; init; } = [];
 
         private PilotPlotRows Plots() => new(PlotRows, new HashSet<Guid>());
 
@@ -498,6 +542,7 @@ public sealed class GetPilotOverviewHandlerTests
             new CostStore(this),
             new Fake<PilotPlotRows>(this, () => PlotsFail, Plots),
             new ProfileStore(this),
+            new VoiceCheckStore(this),
             new Clock(),
             NullLogger<GetPilotOverviewHandler>.Instance);
 
@@ -670,6 +715,18 @@ public sealed class GetPilotOverviewHandlerTests
         public Task<bool> IsReplacedAsync(Guid profileId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> FarmHasProfileAsync(Guid farmId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> TryAddAsync(PilotFarmProfile profile, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class VoiceCheckStore(World world) : IPilotVoiceCheckStore
+    {
+        public Task<IReadOnlyList<PilotVoiceCheck>> ListAsync(CancellationToken ct) =>
+            world.VoiceChecksFail
+                ? throw new FakeDbException("Example: connection lost.")
+                : Task.FromResult(world.VoiceChecks);
+
+        public Task<PilotVoiceCheck?> FindAsync(Guid checkId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> IsReplacedAsync(Guid checkId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> TryAddAsync(PilotVoiceCheck check, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class Clock : IClock

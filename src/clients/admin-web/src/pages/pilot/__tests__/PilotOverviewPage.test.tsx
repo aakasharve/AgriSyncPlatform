@@ -312,6 +312,34 @@ describe('the Pilot Overview page (plan v2 T10)', () => {
     expect(checks.textContent).toContain(PILOT_REASONS.release_checks_not_recorded_yet);
   });
 
+  it('Tile_8_counts_checks_with_every_detail_right_and_shows_how_many_were_checked', async () => {
+    const body = answer();
+    body.tiles = body.tiles.map((t) => (t.number === 8
+      ? tile(8, 'pilot.voiceChecked', {
+        count: 3, of: 4,
+        lines: [counted('checked', 4), counted('heardWrong', 1), counted('understoodWrong', 0), counted('added', 0), counted('missing', 0)],
+      })
+      : t));
+    const { container } = await shown(body);
+    const box = container.querySelector<HTMLElement>('[data-box="pilot.voiceChecked"]')!;
+    expect(box.querySelector('[data-figure="pilot.voiceChecked"]')!.textContent).toContain('3 of 4 (75%)');
+    const lines = box.querySelector<HTMLElement>('[data-voice-checks]')!;
+    expect(lines.textContent).toContain('4 checked');
+    expect(lines.textContent).toContain('heard wrong 1');
+    expect(lines.textContent).toContain('understood wrong 0');
+    expect(box.textContent).toContain('Team test recordings only');
+    expect(box.textContent).not.toContain('Not measured');
+  });
+
+  it('Tile_8_says_why_when_the_voice_checks_cannot_be_read', async () => {
+    const body = answer();
+    body.tiles = body.tiles.map((t) => (t.number === 8 ? tile(8, 'pilot.voiceChecked', { notMeasuredReason: 'voice_checks_not_readable' }) : t));
+    const { container } = await shown(body);
+    const box = container.querySelector<HTMLElement>('[data-box="pilot.voiceChecked"]')!;
+    expect(box.textContent).toContain(`Not measured yet: ${PILOT_REASONS.voice_checks_not_readable}`);
+    expect(box.querySelector('[data-figure]')).toBeNull();
+  });
+
   it('Banned_words_are_absent', async () => {
     const { container } = await shown();
     const text = container.textContent ?? '';

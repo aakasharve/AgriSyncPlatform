@@ -142,6 +142,10 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         // profile store's (does this farm have one yet?).
         ["POST /shramsafal/admin/pilot/profiles"] =
             $$"""{"farmId":"{{AnyId}}","recordedOn":"2026-12-01","farmerSaidYes":false}""",
+        // Pilot plan v2 T18: one check of a team test recording with every word known (no correction), so the first repository call
+        // is the voice check store's.
+        ["POST /shramsafal/admin/pilot/voice-checks"] =
+            """{"checkedOn":"2026-12-01","recordingFrom":"team_test","recordingLabel":"Example: team test","speechModel":"Example: model","speechModelVersion":"Example: v1","understandingModel":"Example: model","understandingModelVersion":"Example: v1","promptVersion":"Example: v1","whatWasSaid":"Example: made-up words.","whatTheAppGot":"Example: made-up words.","plot":"right","workers":"not_said","amount":"not_said","money":"not_said"}""",
     };
 
     /// <summary>
@@ -574,6 +578,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IPilotActionStore>(builder.Services);
         Replace<IPilotMonthlyCostStore>(builder.Services);
         Replace<IPilotFarmProfileStore>(builder.Services);
+        Replace<IPilotVoiceCheckStore>(builder.Services);
         // Pilot plan v2 T10: the Pilot Overview's readers (the event store is read even before the pilot farms are listed).
         Replace<IPilotRowsReader>(builder.Services);
         Replace<IPilotEventStoreReader>(builder.Services);

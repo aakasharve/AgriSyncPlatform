@@ -25,6 +25,8 @@ public sealed record GetPilotOverviewQuery(Guid ActorId, bool IsPlatformSeat);
 /// farms' plots, each farm under its own row-level security.</item>
 /// <item>Today's research checks (T17): the pilot farms' starting profile rows (<c>ssf.pilot_farm_profiles</c>, the team's own
 /// list, by the pilot farms' ids only).</item>
+/// <item>Tile 8 (T18): the team's voice checks (<c>ssf.pilot_voice_checks</c>, team test recordings, no farm in them), read
+/// whatever the pilot farms' rows say. No voice try (<c>ai_jobs</c>) is read for it.</item>
 /// </list>
 /// <para><b>One failed read never takes the page down and never prints a zero.</b> A read the database refuses (a missing grant on
 /// <c>public.otp_challenges</c>, <c>public.pilot_codes</c> or <c>public.users</c>, a lost connection) leaves that part null, and
@@ -44,6 +46,7 @@ public sealed class GetPilotOverviewHandler(
     IPilotMonthlyCostStore costs,
     IPilotPlotsReader plots,
     IPilotFarmProfileStore profiles,
+    IPilotVoiceCheckStore voiceChecks,
     IClock clock,
     ILogger<GetPilotOverviewHandler> logger)
 {
@@ -74,6 +77,8 @@ public sealed class GetPilotOverviewHandler(
         }
 
         var parts = await TryReadAsync("event store", () => eventStore.ReadPartsAsync(ct));
+        // T18: the team's voice checks name no farm, so tile 8 is counted whatever the pilot farms' rows say.
+        var checkRows = await TryReadAsync("voice checks", () => voiceChecks.ListAsync(ct));
         var store = parts is null ? null : PilotEventStore.State(parts, now);
 
         PilotWorkRows? work = null;
@@ -121,7 +126,7 @@ public sealed class GetPilotOverviewHandler(
 
         return Result.Success(PilotOverview.Compose(new PilotOverviewInputs(
             now, cohort, exclusions.UserIds, pilotPeople, store, work, alerts, refused, events, actionRows, team, costRows, plotRows,
-            profileRows)));
+            profileRows, checkRows)));
     }
 
     /// <summary>The part, or null when the database refused the read (logged without any row's contents).</summary>

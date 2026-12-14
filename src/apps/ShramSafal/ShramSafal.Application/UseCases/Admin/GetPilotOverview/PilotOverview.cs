@@ -109,7 +109,8 @@ public sealed record PilotOverviewInputs(
     IReadOnlyList<ControlRoomPerson>? People,
     IReadOnlyList<PilotMonthlyCost>? Costs,
     PilotPlotRows? Plots,
-    IReadOnlyList<PilotFarmProfile>? Profiles);
+    IReadOnlyList<PilotFarmProfile>? Profiles,
+    IReadOnlyList<PilotVoiceCheck>? VoiceChecks);
 
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (pilot plan v2 §3, §4, §5; Task T10). The Pilot Overview, pure: it composes T1 (pilot
@@ -143,6 +144,7 @@ public static class PilotOverview
     public const string AlertsNotMeasured = "alerts_not_measured";
     public const string NotCountedYet = "not_counted_yet";
     public const string VoiceChecksNotEntered = "voice_checks_not_entered";
+    public const string VoiceChecksNotReadable = "voice_checks_not_readable";
     public const string NoPaymentsInPilot = "no_payments_in_pilot";
     public const string CostsNotEntered = "costs_not_entered";
     public const string CostsNotReadable = "costs_not_readable";
@@ -203,7 +205,7 @@ public static class PilotOverview
             return new PilotOverviewDto(
                 MainNotMeasured(reason, weekStart, now),
                 TodayNotMeasured(reason),
-                TileKeys.Select((key, i) => OwnReason(i + 1, key) ?? TileNotMeasured(i + 1, key, reason)).ToList(),
+                TileKeys.Select((key, i) => OwnReason(i + 1, key, input) ?? TileNotMeasured(i + 1, key, reason)).ToList(),
                 AlertRowsOf(alerts),
                 now,
                 settlesAt);
@@ -216,8 +218,8 @@ public static class PilotOverview
             Today(c, allAlerts),
             [
                 Tile1(c), Tile2(c), Tile3(c), Tile4(c), Tile5(c), Tile6(c), Tile7(c),
-                OwnReason(8, TileKeys[7])!, Tile9(c), Tile10(c, allAlerts),
-                OwnReason(11, TileKeys[10])!, Tile12(c),
+                OwnReason(8, TileKeys[7], input)!, Tile9(c), Tile10(c, allAlerts),
+                OwnReason(11, TileKeys[10], input)!, Tile12(c),
             ],
             AlertRowsOf(allAlerts),
             now,
@@ -327,13 +329,41 @@ public static class PilotOverview
     private static PilotTileDto TileNotMeasured(int number, string key, string reason) =>
         new(number, key, null, null, null, reason, []);
 
-    /// <summary>The tiles whose reason is their own, whatever the rows say (8 until voice checks are entered, 11).</summary>
-    private static PilotTileDto? OwnReason(int number, string key) => number switch
+    /// <summary>
+    /// The tiles counted from their own rows, whatever the pilot farms' rows say: 8 from the team's voice checks (no farm in them),
+    /// 11 always its own reason.
+    /// </summary>
+    private static PilotTileDto? OwnReason(int number, string key, PilotOverviewInputs input) => number switch
     {
-        8 => TileNotMeasured(number, key, VoiceChecksNotEntered),
+        8 => Tile8(key, input),
         11 => TileNotMeasured(number, key, NoPaymentsInPilot),
         _ => null,
     };
+
+    /// <summary>
+    /// Tile 8 (T18): the checks with every key detail right (once per check: none wrong, at least one right), of all the checks still
+    /// counted (a corrected check is left out, its correction counts); team test recordings only for now. The lines give how many
+    /// were checked and the checks by kind of miss. Until the first check: its reason, never 0.
+    /// </summary>
+    private static PilotTileDto Tile8(string key, PilotOverviewInputs input)
+    {
+        const int number = 8;
+        if (input.VoiceChecks is not { } rows) return TileNotMeasured(number, key, VoiceChecksNotReadable);
+
+        var checks = PilotVoiceCheck.Current(rows, input.CountedAtUtc);
+        if (checks.Count == 0) return TileNotMeasured(number, key, VoiceChecksNotEntered);
+
+        int Missed(PilotVoiceMiss kind) => checks.Count(c => c.KindOfMiss == kind);
+        return new PilotTileDto(
+            number, key, checks.Count(c => c.EveryDetailRight), checks.Count, null, null,
+            [
+                PilotLine.Counted("checked", checks.Count),
+                PilotLine.Counted("heardWrong", Missed(PilotVoiceMiss.HeardWrong)),
+                PilotLine.Counted("understoodWrong", Missed(PilotVoiceMiss.UnderstoodWrong)),
+                PilotLine.Counted("added", Missed(PilotVoiceMiss.Added)),
+                PilotLine.Counted("missing", Missed(PilotVoiceMiss.Missing)),
+            ]);
+    }
 
     /// <summary>Tile 12: cost per pilot farm this month, with per active farm and per active acre beside it (<see cref="PilotCosts"/>).</summary>
     private static PilotTileDto Tile12(Context c) => PilotCosts.Tile(

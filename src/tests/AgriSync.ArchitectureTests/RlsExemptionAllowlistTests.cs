@@ -354,6 +354,15 @@ public sealed class RlsExemptionAllowlistTests
         // clears every answer on the migration role (ErasureWorker) and keeps the farm, the day and the yes.
         "pilot_farm_profiles",
 
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T18) - the team's voice checks: a
+        // person on our team plays one TEAM TEST recording (never a farmer's: those wait for the legal check of the consent notice, and a
+        // CHECK refuses them) and marks what the app got right. It has NO farm column and NO person column: the team's own test results,
+        // not any farm's data, so there is no farm to scope it to. Written only by POST /admin/pilot/voice-checks (write on tick
+        // visits.mine AND a Platform seat, both answered in the route before the handler runs) and read only by the pilot page behind the
+        // Platform seat (tile 8). The app role gets SELECT and INSERT only (append-only: a correction is a new row), with the
+        // effective-privilege guard in migration AddPilotVoiceChecks.
+        "pilot_voice_checks",
+
         // The idempotency store: keyed on (device id, client request id); written and read by the sync layer inside the
         // caller's request. No farm dimension.
         "sync_mutations",

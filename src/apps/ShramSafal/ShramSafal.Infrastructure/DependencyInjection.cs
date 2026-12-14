@@ -648,6 +648,9 @@ public static class DependencyInjection
         // spec: trusted-control-room-2026-11-20 (pilot plan v2 T17) - each pilot farm's starting profile, ssf.pilot_farm_profiles:
         // the app role adds and reads (append-only by GRANT); a staff record with no row-level security, read by farm id only.
         services.AddScoped<IPilotFarmProfileStore, PilotFarmProfileStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T18) - the team's voice checks, ssf.pilot_voice_checks: team test
+        // recordings only, no farm and no person in a row, append-only by GRANT; tile 8 counts from it. Never reads ai_jobs.
+        services.AddScoped<IPilotVoiceCheckStore, PilotVoiceCheckStore>();
         // spec: trusted-control-room-2026-11-20 (pilot plan v2 T13) - tile 12's acres: each pilot farm's plots (id and area
         // only) under its own row-level security on the scoped context, one farm per transaction.
         services.AddScoped<IPilotPlotsReader, PilotPlotsReader>();

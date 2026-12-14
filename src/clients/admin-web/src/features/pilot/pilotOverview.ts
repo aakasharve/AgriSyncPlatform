@@ -136,6 +136,7 @@ export const PILOT_REASONS: Readonly<Record<string, string>> = {
   lost_on_phone_not_seen: 'our system cannot see a record that never left the phone.',
   proven_by_tests: 'the cross-farm tests must pass on every build; no alarm is not proof.',
   no_payments_in_pilot: 'no payments in the pilot.',
+  voice_checks_not_readable: "the team's voice checks could not be read just now. This is not a zero.",
   voice_checks_not_entered:
     "counts once voice checks are entered; farmers' own recordings wait for the legal check of the consent notice.",
   costs_not_entered: "counts once the month's costs are entered.",

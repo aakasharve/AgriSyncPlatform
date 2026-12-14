@@ -1995,6 +1995,149 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotVoiceCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Amount")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateOnly>("CheckedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("checked_on");
+
+                    b.Property<decimal?>("CostUnits")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)")
+                        .HasColumnName("cost_units");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<string>("KindOfMiss")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("kind_of_miss");
+
+                    b.Property<string>("Money")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("money");
+
+                    b.Property<string>("Plot")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("plot");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("RecordingFrom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("recording_from");
+
+                    b.Property<string>("RecordingLabel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("recording_label");
+
+                    b.Property<Guid?>("ReplacesCheckId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_check_id");
+
+                    b.Property<string>("SpeechModel")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("speech_model");
+
+                    b.Property<string>("SpeechModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("speech_model_version");
+
+                    b.Property<string>("UnderstandingModel")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("understanding_model");
+
+                    b.Property<string>("UnderstandingModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("understanding_model_version");
+
+                    b.Property<decimal?>("WaitSeconds")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("wait_seconds");
+
+                    b.Property<string>("WhatTheAppGot")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("what_the_app_got");
+
+                    b.Property<string>("WhatWasSaid")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("what_was_said");
+
+                    b.Property<string>("Workers")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("workers");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnteredAtUtc")
+                        .HasDatabaseName("ix_pilot_voice_checks_entered");
+
+                    b.HasIndex("ReplacesCheckId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_voice_checks_replaces")
+                        .HasFilter("replaces_check_id IS NOT NULL");
+
+                    b.ToTable("pilot_voice_checks", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_voice_checks_a_detail_said", "NOT (plot = 'not_said' AND workers = 'not_said' AND amount = 'not_said' AND money = 'not_said')");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_cost", "cost_units IS NULL OR cost_units >= 0");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_details", "plot IN ('right','wrong','not_said') AND workers IN ('right','wrong','not_said') AND amount IN ('right','wrong','not_said') AND money IN ('right','wrong','not_said')");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_miss", "(kind_of_miss IS NULL) = NOT ('wrong' IN (plot, workers, amount, money)) AND (kind_of_miss IS NULL OR kind_of_miss IN ('heard_wrong','understood_wrong','added','missing'))");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_not_self", "replaces_check_id IS NULL OR replaces_check_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_team_test_only", "recording_from = 'team_test'");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_wait", "wait_seconds IS NULL OR (wait_seconds >= 0 AND wait_seconds <= 3600)");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.Corrections.CorrectionEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10388,6 +10531,15 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ReplacesEventId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_pilot_research_events_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotVoiceCheck", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotVoiceCheck", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesCheckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_voice_checks_replaces");
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.Dfes.QuestionPhotoCheck", b =>

@@ -324,6 +324,8 @@ public sealed class ShramSafalDbContext(DbContextOptions<ShramSafalDbContext> op
     public DbSet<ShramSafal.Domain.ControlRoom.PilotMonthlyCost> PilotMonthlyCosts => Set<ShramSafal.Domain.ControlRoom.PilotMonthlyCost>();
     /// <summary>spec: trusted-control-room-2026-11-20 (pilot plan v2, T17) — each pilot farm's starting profile; append-only (<c>ssf.pilot_farm_profiles</c>).</summary>
     public DbSet<ShramSafal.Domain.ControlRoom.PilotFarmProfile> PilotFarmProfiles => Set<ShramSafal.Domain.ControlRoom.PilotFarmProfile>();
+    /// <summary>spec: trusted-control-room-2026-11-20 (pilot plan v2, T18) — the team's voice checks of team test recordings; append-only, no farm in it (<c>ssf.pilot_voice_checks</c>).</summary>
+    public DbSet<ShramSafal.Domain.ControlRoom.PilotVoiceCheck> PilotVoiceChecks => Set<ShramSafal.Domain.ControlRoom.PilotVoiceCheck>();
     public DbSet<OrganizationFarmScope> OrganizationFarmScopes => Set<OrganizationFarmScope>();
 
     // spec: correctionevent-server-persistence

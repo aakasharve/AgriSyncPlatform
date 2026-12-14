@@ -506,6 +506,21 @@
 //     ssf.control_room_people, not built here.
 //     KEEP - conscious gate-4 disposition. No scrub action, no ScrubbedColumnsFor entry.
 //
+//   - ssf.pilot_voice_checks (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T18) — KEEP, NO SCRUB.
+//     One row is one recording our team made to test the app, played back and checked by a person on our team: the India day, a short
+//     label for the recording (never the sound: nothing is uploaded), the speech and understanding models with their versions and the
+//     prompt version as typed, what was said and what the app got, the four key details right, wrong or not said, the kind of miss,
+//     the wait in seconds and the cost units, who of our team entered it (an opaque id: staff, never a farmer) and when, and which row
+//     it corrects. It has NO farm column and NO person column. Why no scrub: the table takes team test recordings only (CHECK
+//     ck_pilot_voice_checks_team_test_only; the handler refuses a farmer's recording with
+//     pilot.voice_check_farmer_recording_waits_for_consent until the legal check approves the consent notice, CurrentConsentWording),
+//     so its words are the team's own made-up test lines, never a farmer's voice or words; owner erasure finds data through the farm or
+//     the person, and this table names neither, so there is no row an owner's erasure could find. The rule that keeps it so: before
+//     farmers' own recordings are taken, the table needs a farm column and a scrub like pilot_farm_profiles FIRST, and its check
+//     widened by a reviewed migration (a founder and legal decision, not built). Append-only by GRANT (SELECT + INSERT). Erasing a
+//     staff account is the separate, founder-led step noted at ssf.control_room_people, not built here.
+//     KEEP - conscious gate-4 disposition. No scrub action, no ScrubbedColumnsFor entry.
+//
 //   - ssf.schedule_subscriptions (plr-d10 lane L8b-1) — KEEP. One row is which library
 //     schedule one plot's crop season follows and its day 0: (farm_id, plot_id,
 //     crop_cycle_id, crop_key, schedule_template_id, version tag, state, dates) — NO user

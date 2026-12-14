@@ -156,6 +156,7 @@ public sealed class PilotOverviewRealPostgresTests(Xunit.Abstractions.ITestOutpu
             sp.GetRequiredService<IPilotMonthlyCostStore>(),
             sp.GetRequiredService<IPilotPlotsReader>(),
             sp.GetRequiredService<IPilotFarmProfileStore>(),
+            sp.GetRequiredService<IPilotVoiceCheckStore>(),
             new FixedClock(Now),
             sp.GetRequiredService<ILogger<GetPilotOverviewHandler>>());
 

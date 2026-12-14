@@ -86,6 +86,33 @@ public sealed record AddPilotFarmProfileRequest(
     Guid? ReplacesProfileId);
 
 /// <summary>
+/// What a team member sends for one voice check (plan v2 T18): the India day, whose recording (<c>team_test</c>; <c>farmer</c> is
+/// refused until the legal check approves the consent notice) and a short label for it (never the sound), the speech and
+/// understanding models with versions and the prompt version as typed, what was said and what the app got, the plot, workers,
+/// amount and money each <c>right</c>, <c>wrong</c> or <c>not_said</c>, the kind of miss, the wait in seconds, the cost units, and
+/// the row it corrects.
+/// </summary>
+public sealed record AddPilotVoiceCheckRequest(
+    DateOnly? CheckedOn,
+    string? RecordingFrom,
+    string? RecordingLabel,
+    string? SpeechModel,
+    string? SpeechModelVersion,
+    string? UnderstandingModel,
+    string? UnderstandingModelVersion,
+    string? PromptVersion,
+    string? WhatWasSaid,
+    string? WhatTheAppGot,
+    string? Plot,
+    string? Workers,
+    string? Amount,
+    string? Money,
+    string? KindOfMiss,
+    decimal? WaitSeconds,
+    decimal? CostUnits,
+    Guid? ReplacesCheckId);
+
+/// <summary>
 /// The pilot's team routes. <c>POST /admin/pilot/research-events</c> adds one research event (append-only; a correction is a
 /// new row). Gates, in order: an admin seat (<see cref="AdminScopeHelper.ResolveOrDenyAsync"/>), write on tick
 /// <c>visits.mine</c> (the founder holds it; a team member only once the founder ticks "my visits" for them), and a
@@ -100,6 +127,8 @@ public sealed record AddPilotFarmProfileRequest(
 /// <c>POST /admin/pilot/profiles</c> (T17) adds one farm starting profile: each call adds one row (a correction names the row it
 /// replaces, which stays). Same gates as the research events; the farm must be a pilot farm, confirmed through the farm page's
 /// audited one-farm read. No form yet (T14).
+/// <c>POST /admin/pilot/voice-checks</c> (T18) adds one voice check of a team test recording: each call adds one row (a correction
+/// names the row it replaces, which stays). Same gates as the research events; no farm and no voice try is read. No form yet (T14).
 /// </summary>
 public static class PilotEndpoints
 {
@@ -107,6 +136,7 @@ public static class PilotEndpoints
     public const string ActionsRoute = "/admin/pilot/actions";
     public const string CostsRoute = "/admin/pilot/costs";
     public const string ProfilesRoute = "/admin/pilot/profiles";
+    public const string VoiceChecksRoute = "/admin/pilot/voice-checks";
     public const string OverviewRoute = "/admin/pilot/overview";
     public const string FarmRoute = "/admin/pilot/farms/{farmId:guid}";
 
@@ -237,6 +267,33 @@ public static class PilotEndpoints
                 : ToErrorResult(r.Error);
         })
         .WithName("AddPilotFarmProfile");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T18) - one voice check of a team test recording; the T15 gates, in the
+        // same order.
+        group.MapPost(VoiceChecksRoute, async (
+            HttpContext http,
+            IEntitlementResolver resolver,
+            AddPilotVoiceCheckHandler handler,
+            AddPilotVoiceCheckRequest request,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireWriteAsync(http, scope, ModuleKey.VisitsMine)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await handler.HandleAsync(new AddPilotVoiceCheckCommand(
+                actor, request.CheckedOn, request.RecordingFrom, request.RecordingLabel, request.SpeechModel, request.SpeechModelVersion,
+                request.UnderstandingModel, request.UnderstandingModelVersion, request.PromptVersion, request.WhatWasSaid,
+                request.WhatTheAppGot, request.Plot, request.Workers, request.Amount, request.Money, request.KindOfMiss,
+                request.WaitSeconds, request.CostUnits, request.ReplacesCheckId), ct);
+
+            return r.IsSuccess
+                ? Results.Json(r.Value, statusCode: StatusCodes.Status201Created)
+                : ToErrorResult(r.Error);
+        })
+        .WithName("AddPilotVoiceCheck");
 
         // spec: trusted-control-room-2026-11-20 (pilot plan v2 T10) - the Pilot Overview, counted live on each load. The Company
         // MIS read gates: read on tick metrics.nsm (also held by FPO owners), then a Platform seat; the handler re-checks before
