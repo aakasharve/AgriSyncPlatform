@@ -778,6 +778,11 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         //    It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses while any research event
         //    exists (this proof makes none) and otherwise drops the table.
         "20261211081958_AddPilotResearchEvents",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T5); Up() and Down() read in full (by their author): Up()
+        //    adds ONE nullable boolean column, ssf.daily_logs.from_sample_plot, with no default or back-fill. It creates and alters no policy, no
+        //    farm_memberships or farm_join_requests object, no seat. Down() refuses while any record says whether it was made on a sample plot
+        //    (this proof says none) and otherwise drops the column.
+        "20261211144854_AddDailyLogFromSamplePlot",
     ];
 
     /// <summary>

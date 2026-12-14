@@ -24,7 +24,8 @@ namespace ShramSafal.Sync.IntegrationTests.Analytics;
 /// (phone time 10 Dec 08:00) only for L2. Self-attested at 20:00; a later check after the counting instant.
 /// R2 by M: line L3; v1 stands for it, v2 for nothing (every line superseded).
 /// R3 by O: one line, never revised, no content row (an old phone).
-/// R4 by O: received after the counting instant.</item>
+/// R4 by O: received after the counting instant.
+/// R5 by O: one line, saved on 10 Dec from a sample plot (<c>from_sample_plot = true</c>, T5).</item>
 /// <item>Q: another farm with a record and a voice job, not handed to the reader.</item>
 /// <item>Voice: J1 on P (failed), J2 on Q. App events on P: a summary of 8 Dec opened on 9 Dec, a typed form opened, a summary
 /// with a date key that is not a day; one event on Q.</item>
@@ -46,11 +47,13 @@ public sealed class PilotWorkRowsRealPostgresTests(Xunit.Abstractions.ITestOutpu
     private static readonly Guid R3 = G("e743");
     private static readonly Guid R4 = G("e744");
     private static readonly Guid RQ = G("e745");
+    private static readonly Guid R5 = G("e746");
 
     private static readonly Guid L1 = G("1741");
     private static readonly Guid L2 = G("1742");
     private static readonly Guid L3 = G("1743");
     private static readonly Guid L4 = G("1744");
+    private static readonly Guid L5 = G("1746");
 
     private static readonly Guid J1 = G("a741");
     private static readonly Guid J2 = G("a742");
@@ -85,6 +88,8 @@ public sealed class PilotWorkRowsRealPostgresTests(Xunit.Abstractions.ITestOutpu
         await SeedLineAsync(db, L4, R3, "irrigation");
 
         await SeedRecordAsync(db, R4, P, O, new DateOnly(2026, 12, 11), CountedAt.AddMinutes(5), contentVersion: 1);
+        await SeedRecordAsync(db, R5, P, O, new DateOnly(2026, 12, 10), Ist(12, 10, 19), contentVersion: 1, fromSamplePlot: true);
+        await SeedLineAsync(db, L5, R5, "spraying");
         await SeedRecordAsync(db, RQ, Q, Y, new DateOnly(2026, 12, 9), Ist(12, 9, 20), contentVersion: 1);
         await SeedLineAsync(db, G("1745"), RQ, "pruning");
 
@@ -107,7 +112,7 @@ public sealed class PilotWorkRowsRealPostgresTests(Xunit.Abstractions.ITestOutpu
         Evidence(rows);
 
         rows.FarmsNotReadable.Should().Be(0);
-        rows.Logs.Select(l => l.RecordId).Should().BeEquivalentTo([R1, R2, R3], "only the listed farm, only before the counting instant");
+        rows.Logs.Select(l => l.RecordId).Should().BeEquivalentTo([R1, R2, R3, R5], "only the listed farm, only before the counting instant");
 
         var r1 = rows.Logs.Single(l => l.RecordId == R1);
         r1.LiveLines.Should().Be(1, "v2 no longer stands for L1");
@@ -118,7 +123,8 @@ public sealed class PilotWorkRowsRealPostgresTests(Xunit.Abstractions.ITestOutpu
         r1.Checks.Should().Equal(
             [new PilotCheckRow(VerificationStatus.Confirmed, DailyLog.SelfAttestationReason, O, Ist(12, 9, 20))],
             "verification_events.occurred_at_utc, only before the counting instant");
-        r1.FromSamplePlot.Should().BeNull("the sample-plot marker does not exist yet (T5)");
+        r1.FromSamplePlot.Should().BeNull("a record whose phone did not say stays null (T5): not said, never a guessed 'no'");
+        rows.Logs.Single(l => l.RecordId == R5).FromSamplePlot.Should().BeTrue("daily_logs.from_sample_plot, read as stored (T5)");
 
         var r2 = rows.Logs.Single(l => l.RecordId == R2);
         r2.LiveLines.Should().Be(0, "every line was superseded");
@@ -139,7 +145,8 @@ public sealed class PilotWorkRowsRealPostgresTests(Xunit.Abstractions.ITestOutpu
         var records = PilotWorkLevels.Records(rows.Logs, farms, new HashSet<Guid>(), [], CountedAt);
         var tries = PilotWorkLevels.Tries(rows.Voice, rows.AppEvents, farms, new HashSet<Guid>(), CountedAt);
         var week = PilotWorkLevels.Week(records, tries, farms, new DateOnly(2026, 12, 7)).Single();
-        week.Should().Be(new PilotFarmWeek(P, new DateOnly(2026, 12, 7), 2, 2, 1, 2, 0, 1));
+        week.Should().Be(new PilotFarmWeek(P, new DateOnly(2026, 12, 7), 2, 2, 1, 2, 0, 1), "the sample-plot record R5 is practice: in no level");
+        records.Single(r => r.RecordId == R5).Practice.Should().BeTrue("T4's practice rule reads the stored marker");
     }
 
     [SkippableFact]
@@ -171,19 +178,21 @@ public sealed class PilotWorkRowsRealPostgresTests(Xunit.Abstractions.ITestOutpu
     private static Guid Account(Guid farm) => G("acc" + farm.ToString("N")[^4..]);
 
     private static Task SeedRecordAsync(
-        NpgsqlConnection db, Guid id, Guid farmId, Guid operatorUserId, DateOnly workDate, DateTime createdAtUtc, int contentVersion)
+        NpgsqlConnection db, Guid id, Guid farmId, Guid operatorUserId, DateOnly workDate, DateTime createdAtUtc, int contentVersion,
+        bool? fromSamplePlot = null)
     {
         var plotId = Guid.NewGuid();
         return ExecAsync(db, """
             INSERT INTO ssf.daily_logs ("Id", farm_id, plot_id, crop_cycle_id, plot_ids, scope,
                                         operator_user_id, log_date, created_at_utc,
-                                        source, model_version, prompt_version, content_version)
+                                        source, model_version, prompt_version, content_version, from_sample_plot)
             VALUES (@id, @fid, @plot, @cycle, ARRAY[@plot], 'Plot',
                     @op, @date, @created,
-                    'manual', 'unknown', 'unknown', @version);
+                    'manual', 'unknown', 'unknown', @version, @sample);
             """,
             ("id", id), ("fid", farmId), ("plot", plotId), ("cycle", Guid.NewGuid()),
-            ("op", operatorUserId), ("date", workDate), ("created", createdAtUtc), ("version", contentVersion));
+            ("op", operatorUserId), ("date", workDate), ("created", createdAtUtc), ("version", contentVersion),
+            ("sample", fromSamplePlot));
     }
 
     private static Task SeedLineAsync(NpgsqlConnection db, Guid id, Guid logId, string activity) =>

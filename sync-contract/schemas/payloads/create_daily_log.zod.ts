@@ -282,6 +282,13 @@ export const CreateDailyLogPayload = z.object({
     // OPTIONAL, absent = today's path exactly. RELEASE GATE: an older server refuses the key (allow-list), so the server
     // ships first.
     completesPlannedTaskId: ZGuid.optional(),
+    // spec: trusted-control-room-2026-11-20 (control-room pilot plan v2, Task T5) — `true` = this record was spoken or typed on
+    // one of the phone-only SAMPLE plots (`features/plots/samplePlots.ts`), which the phone moved to the whole farm: the pilot
+    // counts it as practice, never as real work. Sent only by the phone that anchored it; every other save sends no key.
+    //
+    // OPTIONAL, absent = not said (stored as NULL), which is what every older client sends (P11). A plain boolean: no string or
+    // number stand-ins. RELEASE GATE: an older server refuses the key (allow-list), so the server ships first.
+    fromSamplePlot: z.boolean().optional(),
 });
 
 export type CreateDailyLogPayloadType = z.infer<typeof CreateDailyLogPayload>;

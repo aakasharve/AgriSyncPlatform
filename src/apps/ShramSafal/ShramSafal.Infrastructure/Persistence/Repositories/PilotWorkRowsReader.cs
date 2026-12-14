@@ -16,7 +16,7 @@ namespace ShramSafal.Infrastructure.Persistence.Repositories;
 /// row-level security scope, every query bounded strictly before the counting instant. The live task lines are stated from the
 /// record's stored content versions exactly as the repository and the Company MIS reader do (<see cref="TaskLineSupersession"/>);
 /// the phone time is <c>capturedAtUtc</c> in the record's first content row (<see cref="PilotWorkLevels.PhoneTimeFromContents"/>).
-/// <c>from_sample_plot</c> does not exist yet (T5): every row carries null.
+/// <c>from_sample_plot</c> (T5) is handed over as stored: true, false, or null when the phone did not say.
 /// </summary>
 public sealed class PilotWorkRowsReader(ShramSafalDbContext db, AnalyticsDbContext analytics) : IPilotWorkRowsReader
 {
@@ -77,6 +77,7 @@ public sealed class PilotWorkRowsReader(ShramSafalDbContext db, AnalyticsDbConte
                 l.CreatedAtUtc,
                 l.DayOutcome,
                 l.SourceAiJobId,
+                l.FromSamplePlot,
                 l.ContentVersion,
                 Lines = l.Tasks.ToList(),
             })
@@ -114,7 +115,7 @@ public sealed class PilotWorkRowsReader(ShramSafalDbContext db, AnalyticsDbConte
                 PilotWorkLevels.PhoneTimeFromContents(mine.Select(v => (v.ContentVersion, v.DocumentJson))),
                 r.Lines.Count(t => !superseded.Contains(t.Id)),
                 r.DayOutcome,
-                FromSamplePlot: null,
+                r.FromSamplePlot,
                 r.SourceAiJobId,
                 checksByLog[r.Id]
                     .Select(c => new PilotCheckRow(c.Status, c.Reason, c.By, DateTime.SpecifyKind(c.OccurredAtUtc, DateTimeKind.Utc)))

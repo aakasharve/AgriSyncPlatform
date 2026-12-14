@@ -589,6 +589,13 @@ public sealed class CreateDailyLogHandler(
             log.LinkVoiceClip(voiceClipId);
         }
 
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, Task T5) — what the phone said about a sample plot, stored as said, on
+        // the PRIMARY save (a fact about the capture, P1). Not said = nothing stamped: the column stays NULL, never a guessed "no" (P4).
+        if (command.FromSamplePlot is { } fromSamplePlot)
+        {
+            log.StateFromSamplePlot(fromSamplePlot);
+        }
+
         // ── spec: dfes-companion-2026-07-11 (wave-1.3) ───────────────────────────
         // THE SERVER HALF of the owner-confirm fix. The device stamps the owner's own
         // log approved on save (wave-1.1), but verification is a SERVER-derived value —

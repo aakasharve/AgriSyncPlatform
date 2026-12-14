@@ -438,6 +438,11 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    AppendOnlyLedgers above): REVOKE ALL, then SELECT, INSERT for the app role; the guard raises on any other privilege. It touches no other ledger's grants.
         //    Down() refuses while any research event exists (this proof makes none) and otherwise drops the table. Safe to revert and re-apply.
         "20261211081958_AddPilotResearchEvents",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T5); Up() and Down() read in full (by their author): Up()
+        //    adds ONE nullable boolean column, ssf.daily_logs.from_sample_plot, with no default, back-fill, index, policy or grant. It touches no
+        //    ledger's grants. Down() refuses while any record says whether it was made on a sample plot (this proof says none) and otherwise
+        //    drops the column. Safe to revert and re-apply.
+        "20261211144854_AddDailyLogFromSamplePlot",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

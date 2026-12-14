@@ -6415,6 +6415,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("farm_id");
 
+                    b.Property<bool?>("FromSamplePlot")
+                        .HasColumnType("boolean")
+                        .HasColumnName("from_sample_plot");
+
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")

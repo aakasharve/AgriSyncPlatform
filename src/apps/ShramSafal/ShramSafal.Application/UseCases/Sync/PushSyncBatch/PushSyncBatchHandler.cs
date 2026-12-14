@@ -1549,7 +1549,8 @@ public sealed class PushSyncBatchHandler(
         // PLR-D10 I27 adds "voiceClipId" (the recording this log was saved from).
         // PLR-D10 lane F1 adds "content" (what Sathi understood, stored with the log).
         // PLR-D10 S9 adds "completesPlannedTaskId" (the task this record is the done-record of).
-        if (!PayloadHasOnly(payload, "dailyLogId", "farmId", "scope", "plotIds", "plotId", "cropCycleId", "operatorUserId", "logDate", "location", "weatherStamp", "sourceAiJobId", "labour", "manualDraft", "captureScope", "autoSavedFromVoice", "voiceClipId", "content", "completesPlannedTaskId"))
+        // Control-room pilot T5 adds "fromSamplePlot" (spoken or typed on a phone-only sample plot: practice, never real work).
+        if (!PayloadHasOnly(payload, "dailyLogId", "farmId", "scope", "plotIds", "plotId", "cropCycleId", "operatorUserId", "logDate", "location", "weatherStamp", "sourceAiJobId", "labour", "manualDraft", "captureScope", "autoSavedFromVoice", "voiceClipId", "content", "completesPlannedTaskId", "fromSamplePlot"))
         {
             return MutationExecutionOutcome.Failure(
                 "ShramSafal.SyncInvalidPayload",
@@ -1594,6 +1595,17 @@ public sealed class PushSyncBatchHandler(
             return MutationExecutionOutcome.Failure(
                 "ShramSafal.SyncInvalidPayload",
                 "create_daily_log autoSavedFromVoice must be a boolean.");
+        }
+
+        // spec: trusted-control-room-2026-11-20 (control-room pilot plan v2, Task T5) — the sample-plot marker. Same posture as
+        // autoSavedFromVoice: a plain JSON boolean, or nothing (JSON null is nothing). A string or number stand-in ("true", 1) is
+        // refused loudly and permanently, before any write, instead of being guessed. Absent = not said, stored as NULL (P11, P4).
+        if (payload.TryGetProperty("fromSamplePlot", out var fromSamplePlot)
+            && fromSamplePlot.ValueKind is not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null))
+        {
+            return MutationExecutionOutcome.Failure(
+                "ShramSafal.SyncInvalidPayload",
+                "create_daily_log fromSamplePlot must be a boolean.");
         }
 
         // spec: plr-d10 (lane F1) — the content document: same boundary, same posture as the
@@ -1746,7 +1758,9 @@ public sealed class PushSyncBatchHandler(
                 // S9 — only the NAME of a task; every check on it is the server's own (AssignedTaskWork).
                 CompletesPlannedTaskId: request.CompletesPlannedTaskId is { } doneTask && doneTask != Guid.Empty ? doneTask : null,
                 // register S6 - what each labour row states beside its counts (checked above); empty for every older phone (P11).
-                LabourStated: LabourStatedFields.ReadAll(payload) is { Count: > 0 } labourStated ? labourStated : null),
+                LabourStated: LabourStatedFields.ReadAll(payload) is { Count: > 0 } labourStated ? labourStated : null,
+                // control-room pilot T5 - checked above; null (absent or JSON null) on every older phone (P11).
+                FromSamplePlot: request.FromSamplePlot),
             ct);
 
         return ToOutcome(result);
