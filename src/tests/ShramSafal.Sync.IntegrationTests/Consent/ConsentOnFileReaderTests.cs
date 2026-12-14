@@ -138,6 +138,72 @@ public sealed class ConsentOnFileReaderTests(PilotCodesDatabase db, ITestOutputH
         (await ReadAsync(person, Asked)).Should().Be(Current, "the newest row is what counts");
     }
 
+    // ── the tie rule (ConsentOnFileReader.Decide): rows at the SAME newest instant count together ────
+    //
+    // Verifier follow-up B001. Each case is written for two people, once with the linked grant inserted first and once with
+    // it inserted last, so a reader that judged only ONE of the tied rows (whichever the database returns first) answers a
+    // version for at least one of them, and the test fails.
+
+    [Fact]
+    public async Task A_linked_grant_tied_with_a_withdrawal_at_the_same_instant_answers_not_known()
+    {
+        await db.AssertAppRoleIsNotVacuousAsync();
+        var at = WholeSecond(Minutes(-5));
+        var grantFirst = Guid.NewGuid();
+        await InsertConsentAsync(grantFirst, "CORE_DPDP_CONSENT_LINKED", Current, "Granted", at);
+        await InsertConsentAsync(grantFirst, "CORE_DPDP_CONSENT_WITHDRAWN", Current, "Withdrawn", at);
+        var grantLast = Guid.NewGuid();
+        await InsertConsentAsync(grantLast, "CORE_DPDP_CONSENT_WITHDRAWN", Current, "Withdrawn", at);
+        await InsertConsentAsync(grantLast, "CORE_DPDP_CONSENT_LINKED", Current, "Granted", at);
+
+        (await ReadAsync(grantFirst, Asked)).Should().BeNull("a withdrawal at the same instant is newest too: fail closed");
+        (await ReadAsync(grantLast, Asked)).Should().BeNull("a withdrawal at the same instant is newest too: fail closed");
+    }
+
+    [Fact]
+    public async Task A_linked_grant_tied_with_a_granted_row_of_another_kind_answers_not_known()
+    {
+        // "Another purpose": a granted row that is not the core link, at the same instant, is not a core consent on file.
+        var at = WholeSecond(Minutes(-5));
+        var grantFirst = Guid.NewGuid();
+        await InsertConsentAsync(grantFirst, "CORE_DPDP_CONSENT_LINKED", Current, "Granted", at);
+        await InsertConsentAsync(grantFirst, "MARKETING_CONSENT_GRANTED", Current, "Granted", at, purpose: "MARKETING");
+        var grantLast = Guid.NewGuid();
+        await InsertConsentAsync(grantLast, "MARKETING_CONSENT_GRANTED", Current, "Granted", at, purpose: "MARKETING");
+        await InsertConsentAsync(grantLast, "CORE_DPDP_CONSENT_LINKED", Current, "Granted", at);
+
+        (await ReadAsync(grantFirst, Asked)).Should().BeNull();
+        (await ReadAsync(grantLast, Asked)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Two_linked_grants_of_different_versions_at_the_same_instant_answer_not_known()
+    {
+        // Both versions asked, both linked and granted, same instant: which one he agreed to last cannot be told, so neither.
+        var at = WholeSecond(Minutes(-5));
+        var currentFirst = Guid.NewGuid();
+        await InsertConsentAsync(currentFirst, "CORE_DPDP_CONSENT_LINKED", Current, "Granted", at);
+        await InsertConsentAsync(currentFirst, "CORE_DPDP_CONSENT_LINKED", Older, "Granted", at);
+        var olderFirst = Guid.NewGuid();
+        await InsertConsentAsync(olderFirst, "CORE_DPDP_CONSENT_LINKED", Older, "Granted", at);
+        await InsertConsentAsync(olderFirst, "CORE_DPDP_CONSENT_LINKED", Current, "Granted", at);
+
+        (await ReadAsync(currentFirst, Asked)).Should().BeNull();
+        (await ReadAsync(olderFirst, Asked)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Two_linked_grants_of_the_same_version_at_the_same_instant_answer_that_version()
+    {
+        // The tie rule refuses disagreement, not repetition: the same grant written twice is still that grant.
+        var at = WholeSecond(Minutes(-5));
+        var person = Guid.NewGuid();
+        await InsertConsentAsync(person, "CORE_DPDP_CONSENT_LINKED", Current, "Granted", at);
+        await InsertConsentAsync(person, "CORE_DPDP_CONSENT_LINKED", Current, "Granted", at);
+
+        (await ReadAsync(person, Asked)).Should().Be(Current);
+    }
+
     [Fact]
     public async Task Another_persons_linked_grant_is_never_his_answer()
     {
@@ -228,6 +294,9 @@ public sealed class ConsentOnFileReaderTests(PilotCodesDatabase db, ITestOutputH
 
     private static DateTime Minutes(int delta) => DateTime.UtcNow.AddMinutes(delta);
 
+    /// <summary>The instant cut to the whole second, so two rows given it are stored as exactly the same timestamp.</summary>
+    private static DateTime WholeSecond(DateTime at) => new(at.Ticks - (at.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
+
     private static string NewPhone() => "93" + (30_000_000 + System.Threading.Interlocked.Increment(ref _phoneCounter)).ToString();
 
     private async Task<string?> ReadAsync(Guid userId, IReadOnlyCollection<string> versions)
@@ -237,17 +306,18 @@ public sealed class ConsentOnFileReaderTests(PilotCodesDatabase db, ITestOutputH
     }
 
     /// <summary>One ledger row, written on the owner connection (the app role may insert only a row with no user or its own).</summary>
-    private Task InsertConsentAsync(Guid? userId, string eventType, string noticeVersion, string status, DateTime recordedAtUtc, string? session = null) =>
+    private Task InsertConsentAsync(
+        Guid? userId, string eventType, string noticeVersion, string status, DateTime recordedAtUtc, string? session = null, string purpose = "CORE") =>
         db.ExecAsync(
             """
             INSERT INTO ssf.consent_grant_events ("Id", event_type, user_id, pre_registration_session_id, notice_version,
                 privacy_policy_version, terms_version, displayed_language, accepted_purpose_codes, data_category_codes, source,
                 app_version, notice_hash, status, recorded_at_utc)
-            VALUES (@id, @type, @uid, @session, @notice, 'privacy-test', 'terms-test', 'mr', 'CORE', 'IDENTITY', 'App',
+            VALUES (@id, @type, @uid, @session, @notice, 'privacy-test', 'terms-test', 'mr', @purpose, 'IDENTITY', 'App',
                 '1.0.0-test', @hash, @status, @at)
             """,
             ("id", Guid.NewGuid()), ("type", eventType), ("uid", (object?)userId ?? DBNull.Value),
-            ("session", session ?? "sess-" + Guid.NewGuid().ToString("N")), ("notice", noticeVersion),
+            ("session", session ?? "sess-" + Guid.NewGuid().ToString("N")), ("notice", noticeVersion), ("purpose", purpose),
             ("hash", "sha256:" + new string('a', 64)), ("status", status), ("at", recordedAtUtc));
 
     private async Task<(Guid Id, string Phone)> SeedUserAsync()
