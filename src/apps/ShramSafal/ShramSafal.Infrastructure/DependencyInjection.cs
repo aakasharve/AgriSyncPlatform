@@ -639,6 +639,9 @@ public static class DependencyInjection
         // the items the server refused (props.rejectedItems of its sync.mutation_rejected rows) on the analytics connection,
         // and which of their client request ids ssf.sync_mutations accepted later, on the scoped context.
         services.AddScoped<IPilotRefusedUploadsReader, PilotRefusedUploadsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T21) - "events are not being recorded":
+        // the parts of analytics.events from the system catalogue, on the analytics connection. Reads only; never creates one.
+        services.AddScoped<IPilotEventStoreReader, PilotEventStoreReader>();
         services.AddScoped<ISyncMutationStore, SyncMutationStore>();
 
         // CEI Phase 3 §4.5 — EF Core-backed test-stack repositories.
