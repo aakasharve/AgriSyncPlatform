@@ -24,7 +24,7 @@ import type { ProductAnswerKit } from './ProductCard';
 import { ProductBoxCard, ProductTank } from './ProductRows';
 import { amountText, productName, showsProducts, type ProductBox, type ProductItem } from './productModel';
 import { resultCopy } from './resultCopy';
-import { PARTS, partMeta, type DayView, type PartEntry, type PartKey } from './resultModel';
+import { PARTS, dayWhos, namesWorthShowing, partMeta, type DayView, type PartEntry, type PartKey } from './resultModel';
 import { useResultStr } from './resultStrings';
 
 export interface DayLine {
@@ -120,6 +120,9 @@ export const DaySummaryLines: React.FC<DaySummaryLinesProps> = ({ day, scope = '
     const tid = (what: string, key?: string): string => `vr-${day$ ? 'day-' : ''}${what}${key === undefined ? '' : `-${key}`}`;
     const nowIds = new Set(day.current.map(r => r.id));
     const hostOf = (v: TankVerdict) => lineKeyOfVerdict(lines, v);
+    // R14 B4b: one rule everywhere - names only when two or more people recorded that day, form entries included (`day.speakers` counts
+    // only who told Sathi, so a day he spoke and someone filled in the form named them elsewhere on the screen but not here).
+    const showWho = namesWorthShowing(dayWhos(day));
     return (
         <div className="divide-y divide-stone-100" data-testid={day$ ? 'vr-day-lines-list' : 'vr-lines'}>
             {lines.map(line => {
@@ -155,7 +158,7 @@ export const DaySummaryLines: React.FC<DaySummaryLinesProps> = ({ day, scope = '
                                     <>
                                         <div className="flex flex-wrap items-center gap-1.5">
                                             {rec && <TimePill label={rec.timeLabel} strong={nowIds.has(line.boxEntry.logId)} />}
-                                            {rec && day.speakers.length > 1 && <WhoChip who={rec.who} />}
+                                            {rec && showWho && <WhoChip who={rec.who} />}
                                             {rec?.typed && <TypedTag />}
                                         </div>
                                         {rec?.legacyPartial && <LegacyNote testId={tid('line-legacy', line.key)} />}
@@ -164,7 +167,7 @@ export const DaySummaryLines: React.FC<DaySummaryLinesProps> = ({ day, scope = '
                                             : <ProductBoxCard box={line.box} />}
                                     </>
                                 ) : (
-                                    <DayEntries part={line.part} entries={line.entries} byLog={day.recordingByLog} showWho={day.speakers.length > 1} nowIds={nowIds} />
+                                    <DayEntries part={line.part} entries={line.entries} byLog={day.recordingByLog} showWho={showWho} nowIds={nowIds} />
                                 )}
                                 {mine.map((v, i) => <MixBox key={`${v.logId}:${v.hostEventId}:${i}`} verdict={v} />)}
                             </div>

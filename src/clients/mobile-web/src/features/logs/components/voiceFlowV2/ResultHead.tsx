@@ -72,13 +72,15 @@ export interface ResultHeadProps {
     speakers: readonly Speaker[];
     /** "आज कोणी सांगितलं" (or the day's own words for a recording saved for another day). */
     whoLabel: string;
+    /** R14 B4b: the "who spoke today" strip only when two or more people recorded that day (`namesWorthShowing`); hidden otherwise. */
+    showWho: boolean;
     /** Opens the "बदला" screen of this log (where "प्लॉट बदला" is); absent = the plot is a plain chip. */
     onChangePlot?: () => void;
     /** The existing day chip, when it is offered. */
     dayChip?: React.ReactNode;
 }
 
-export const ResultHead: React.FC<ResultHeadProps> = ({ logs, crops, placeLabel, speakers, whoLabel, onChangePlot, dayChip }) => {
+export const ResultHead: React.FC<ResultHeadProps> = ({ logs, crops, placeLabel, speakers, whoLabel, showWho, onChangePlot, dayChip }) => {
     const language = useOptionalLanguage()?.language;
     const RS = resultStr(language);
     const place = headPlaceOf(logs);
@@ -114,15 +116,17 @@ export const ResultHead: React.FC<ResultHeadProps> = ({ logs, crops, placeLabel,
                     </div>
                 </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-dashed border-[#E5E7E1] pt-2 text-[12.5px] font-extrabold text-[#5F6B63]" data-testid="vr2-speakers">
-                <span>{whoLabel}:</span>
-                {speakers.map(s => (
-                    <span key={`${s.you}-${s.name}`} data-you={s.you ? 'yes' : 'no'}
-                        className={`rounded-full border px-2.5 py-px text-[12.5px] font-extrabold ${s.you ? 'border-[#86EFAC] bg-[#F0FDF4] text-[#14532D]' : 'border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A]'}`}>
-                        {s.name} · {digitsFor(RS.times(s.times), language)}
-                    </span>
-                ))}
-            </div>
+            {showWho && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-dashed border-[#E5E7E1] pt-2 text-[12.5px] font-extrabold text-[#5F6B63]" data-testid="vr2-speakers">
+                    <span>{whoLabel}:</span>
+                    {speakers.map(s => (
+                        <span key={`${s.you}-${s.name}`} data-you={s.you ? 'yes' : 'no'}
+                            className={`rounded-full border px-2.5 py-px text-[12.5px] font-extrabold ${s.you ? 'border-[#86EFAC] bg-[#F0FDF4] text-[#14532D]' : 'border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A]'}`}>
+                            {s.name} · {digitsFor(RS.times(s.times), language)}
+                        </span>
+                    ))}
+                </div>
+            )}
         </div>
     );
 };

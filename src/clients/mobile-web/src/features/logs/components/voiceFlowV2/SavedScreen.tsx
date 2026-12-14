@@ -301,11 +301,14 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const openedLogs = opened ? (opened.now ? nowLogs : logsOfTalk(opened.recs, logById)) : [];
     const asking = p.heard ? [...p.heard].map(id => (id === primary.id ? primary : day.earlier.find(r => r.id === id))).find(r => !!r && !asked.has(r.id)) : undefined;
     const answerHeard = (id: string, yes: boolean) => { setAsked(s => addTo(s, id)); if (yes) setHeardYes(s => addTo(s, id)); };
+    // R14 B4 / B4b, one rule everywhere: a name stands only when two or more people recorded that day (form entries too) - the head's
+    // "who spoke today" strip, "आजची बोलणी" and the opened talk alike.
+    const showWho = namesWorthShowing(dayWhos(day));
 
     return (
         <div ref={root} className="space-y-3 pt-2" style={{ fontFamily: SANS }} data-testid="vr2-saved">
             <MixBanner reds={reds} hint={redHint} onOpen={openRed} />
-            <ResultHead logs={nowLogs} crops={p.crops} placeLabel={placeText} speakers={day.speakers} whoLabel={onDay ? DS.who(onDay) : RS.todayWho}
+            <ResultHead logs={nowLogs} crops={p.crops} placeLabel={placeText} speakers={day.speakers} whoLabel={onDay ? DS.who(onDay) : RS.todayWho} showWho={showWho}
                 onChangePlot={!severalPlots && !closedNow && canMoveSavedEntry() ? () => p.onEdit(primary.id) : undefined} dayChip={dayChip} />
 
             {(showMeter || streak) && (
@@ -373,7 +376,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
             </section>
 
             <SavedScreenLower onDay={onDay} questionPanel={p.questionPanel} extras={p.extras} talks={talks} onOpenTalk={setOpenTalk}
-                showWho={namesWorthShowing(dayWhos(day))} editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
+                showWho={showWho} editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
 
             <IdleClose key={p.recordingKey} rootRef={root} waitMs={INACTIVITY_TIMEOUT_MS} pauseReason={pauseReason} overlayOpen={overlayOpen} offReason={p.autoCloseOff}
                 onClose={p.onAutoClose} />
@@ -384,7 +387,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                     editable={talkWindowFor(openedLogs, p.viewerUserId) === 'open'} unclear={opened.now ? nowUnclear : keptUnclear(opened.recs, openedLogs)} clip={p.clips.get(opened.rec.id)}
                     durationSec={p.lengthOf(opened.rec.id)} playing={p.playingId === opened.rec.id} onTogglePlay={() => p.onTogglePlay(opened.rec.id)}
                     heard={heardYes.has(opened.rec.id)} kit={kit} verdicts={verdictsOf(openedLogs)} onOpenProduct={openProduct}
-                    onClose={() => setOpenTalk(null)} />
+                    showWho={showWho} onClose={() => setOpenTalk(null)} />
             )}
             {card && kit && (() => {
                 // Part 03 B2: a library product opens the flash card, grown out of its row; a product the library does not know keeps the

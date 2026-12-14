@@ -212,7 +212,8 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
     // the sheet's own words are "लिहून सांगा", and the design counts it).
     const count = day.earlier.filter(r => !r.byForm).length + 1;
     const severalPlots = day.current.length > 1;
-    // R14 B4: the earlier recordings name their speaker only when two or more people recorded that day (form entries too).
+    // R14 B4 / B4b, one rule everywhere: a name stands only when two or more people recorded that day (form entries too) - the earlier
+    // recordings, the "who spoke today" strip, the card just made and the day's lines (`DaySummaryLines`) alike.
     const showWho = namesWorthShowing(dayWhos(day));
     // Lands his words below the sticky back bar, never under it (the preview's scrollBelowHeader).
     const toWords = () => scrollBelowHeader(latest.current);
@@ -230,15 +231,17 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                 <span className="text-xs font-bold text-stone-600" data-testid="vr-count">{onDay ? (count > 1 ? nd(DS.count(count, onDay)) : DS.first(onDay)) : count > 1 ? nd(RS.todayCount(count)) : RS.firstToday}</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-2.5 py-1.5" data-testid="vr-speakers">
-                <span className="text-[12px] font-extrabold text-stone-700">{onDay ? DS.who(onDay) : RS.todayWho}:</span>
-                {day.speakers.map(s => (
-                    <span key={`${s.you}-${s.name}`} data-you={s.you ? 'yes' : 'no'}
-                        className={`rounded-full border px-2 py-0.5 text-[12px] font-extrabold ${s.you ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-blue-300 bg-blue-50 text-blue-900'}`}>
-                        {s.name} · {nd(RS.times(s.times))}
-                    </span>
-                ))}
-            </div>
+            {showWho && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-2.5 py-1.5" data-testid="vr-speakers">
+                    <span className="text-[12px] font-extrabold text-stone-700">{onDay ? DS.who(onDay) : RS.todayWho}:</span>
+                    {day.speakers.map(s => (
+                        <span key={`${s.you}-${s.name}`} data-you={s.you ? 'yes' : 'no'}
+                            className={`rounded-full border px-2 py-0.5 text-[12px] font-extrabold ${s.you ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-blue-300 bg-blue-50 text-blue-900'}`}>
+                            {s.name} · {nd(RS.times(s.times))}
+                        </span>
+                    ))}
+                </div>
+            )}
 
 
             {/* Founder 2026-11-20, after seeing option B on the test app: "the animation must be on top". The ring and its animation come FIRST, where
@@ -250,7 +253,7 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                 <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[12px] font-extrabold">
                     <span className="rounded-full bg-emerald-700 px-2.5 py-1 text-white">{RS.justNow}</span>
                     <TimePill label={primary.timeLabel} strong />
-                    <WhoChip who={primary.who} testId="vr-latest-who" />
+                    {showWho && <WhoChip who={primary.who} testId="vr-latest-who" />}
                     {primary.typed && <TypedTag testId="vr-latest-typed" />}
                     <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-800" data-testid="vr-remembered">{RS.remembered}</span>
                     {p.sync === 'onServer' && <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800" data-testid="vr-on-server">{RS.onServer}</span>}
