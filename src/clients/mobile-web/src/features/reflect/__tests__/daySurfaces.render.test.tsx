@@ -213,32 +213,31 @@ describe.each(['mr', 'en'] as const)('PlotDayView — the plot day, the founder 
     });
 });
 
-describe.each(['mr', 'en'] as const)('DayFeedSheet — the "आजचा आढावा" screen, the founder screen 2 (%s)', language => {
+describe.each(['mr', 'en'] as const)('DayFeedSheet — the "आजचा आढावा" screen (%s)', language => {
     beforeEach(() => { lang.value = language; });
     const copy = () => reflectCopy(language);
     const g1 = (id: string, hhmm: string, who: string, count: number) => said(id, at(hhmm), who, { labour: [{ id: `l-${id}`, type: 'HIRED', count }] });
 
-    it('one block per place: its identity, "N वेळा सांगितलं", ONE row of time chips; a time opens that recording in the block', () => {
+    // R14 B10: one card per voice note in time order (was: one block per place with a row of time chips)
+    it('one card per voice note, in time order; a tap opens that recording under its card', () => {
         const onEdit = vi.fn();
         const recs = recsOf([g1('a', '03:00', ME, 5), g1('b', '08:00', 'op-sunil', 10)]);
-        render(<DayFeedSheet blocks={[{ key: 'grape:g1', title: 'सोनाका', subtitle: 'द्राक्ष', recordings: recs }]} isToday dayLabel="x" listen={listenWith('none')} onEdit={onEdit} showWho onClose={vi.fn()} />);
-        const block = screen.getByTestId('rf-feed-block-grape:g1');
-        expect(block).toHaveTextContent('सोनाका');
-        expect(screen.getByTestId('rf-feed-block-grape:g1-times')).toHaveTextContent(copy().timesTold(2, true));
-        const chips = within(screen.getByTestId('rf-times-grape:g1-')).getAllByRole('button').map(b => b.getAttribute('data-testid'));
-        expect(chips).toEqual(['rf-time-grape:g1-a', 'rf-time-grape:g1-b']);
-        fireEvent.click(screen.getByTestId('rf-time-grape:g1-b'));
-        expect(screen.getByTestId('rf-rec-grape:g1-b-who')).toHaveTextContent('सुनील');
-        expect(screen.getByTestId('rf-rec-grape:g1-b-state')).toHaveTextContent(copy().notConfirmed);
-        expect(screen.getByTestId('rf-rec-grape:g1-b-parts')).toHaveTextContent('10 जण');
+        render(<DayFeedSheet notes={recs} isToday dayLabel="x" listen={listenWith('none')} onEdit={onEdit} showWho onClose={vi.fn()} />);
+        const cards = within(screen.getByTestId('rf-notes')).getAllByRole('article').map(a => a.getAttribute('data-testid'));
+        expect(cards).toEqual(['rf-note-a', 'rf-note-b']);
+        fireEvent.click(screen.getByTestId('rf-note-b-open'));
+        const card = screen.getByTestId('rf-note-b');
+        expect(within(card).getByTestId('rf-feed-rec-b-who')).toHaveTextContent('सुनील');
+        expect(within(card).getByTestId('rf-feed-rec-b-state')).toHaveTextContent(copy().notConfirmed);
+        expect(within(card).getByTestId('rf-feed-rec-b-parts')).toHaveTextContent('10 जण');
         // nothing summed across recordings
-        expect(block.textContent).not.toContain('15');
-        fireEvent.click(screen.getByTestId('rf-rec-grape:g1-b-edit-b'));
+        expect(screen.getByTestId('rf-feed').textContent).not.toContain('15');
+        fireEvent.click(screen.getByTestId('rf-feed-rec-b-edit-b'));
         expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }));
     });
 
     it('nothing told that day: says so plainly', () => {
-        render(<DayFeedSheet blocks={[]} isToday={false} dayLabel="x" listen={listenWith('none')} showWho={false} onClose={vi.fn()} />);
+        render(<DayFeedSheet notes={[]} isToday={false} dayLabel="x" listen={listenWith('none')} showWho={false} onClose={vi.fn()} />);
         expect(screen.getByTestId('rf-feed-empty')).toHaveTextContent(copy().feedEmpty(false));
     });
 });

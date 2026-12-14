@@ -38,6 +38,9 @@ export interface ReflectCopy {
     feedTitle: (isToday: boolean) => string;
     feedSubtitle: (isToday: boolean, day: string) => string;
     feedEmpty: (isToday: boolean) => string;
+    /** R14 B10 — the day's work screen's switch: one card per voice note, or the same day by group. */
+    byTalk: string;
+    byKind: string;
     /** आज / काल / … or the weekday and date, in this language. */
     dayName: (date: Date, today?: Date) => string;
     nothingUnderstood: string;
@@ -108,6 +111,8 @@ const mr: ReflectCopy = {
     feedTitle: (isToday: boolean) => (isToday ? FEED_STR.title : 'दिवसाचा आढावा'),
     feedSubtitle: (isToday: boolean, day: string) => (isToday ? FEED_STR.subtitle : `${day} — कोणी काय केलं ते पाहा`),
     feedEmpty: (isToday: boolean) => (isToday ? FEED_STR.empty : 'या दिवशी काहीही सांगितलं नाही'),
+    byTalk: 'बोलण्यानुसार', // APPROVED (founder R14 round 2, card 2)
+    byKind: 'प्रकारानुसार', // APPROVED (founder R14 round 2, card 2)
     // REUSED — reflectDates.relLabel (आज / काल / परवा / उद्या, else "बुधवार, 21 ऑक्टो").
     dayName: (date: Date, today?: Date) => relLabel(date, today),
     // PROPOSED (Marathi) — the same words ClipGlance shows for this case (its constant is not exported).
@@ -181,6 +186,8 @@ const en: ReflectCopy = {
     feedTitle: (isToday: boolean) => (isToday ? "Today's work" : "The day's work"), // PROPOSED (English)
     feedSubtitle: (isToday: boolean, day: string) => (isToday ? 'See who did what today' : `${day} — see who did what`), // PROPOSED (English)
     feedEmpty: (isToday: boolean) => (isToday ? 'Nothing has been told today yet' : 'Nothing was told on this day'), // PROPOSED (English)
+    byTalk: 'By recording', // PROPOSED (English)
+    byKind: 'By type', // PROPOSED (English)
     nothingUnderstood: 'Nothing has been understood from this yet', // PROPOSED (English)
     nothingTold: (isToday: boolean) => (isToday ? 'Nothing told yet today' : 'Nothing told on this day'), // PROPOSED (English)
     timesTold: (n: number, isToday: boolean) => `Told ${n} ${n === 1 ? 'time' : 'times'}${isToday ? ' today' : ''}`, // PROPOSED (English)

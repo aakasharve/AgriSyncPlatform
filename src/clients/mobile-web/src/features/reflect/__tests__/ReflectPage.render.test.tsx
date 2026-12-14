@@ -316,32 +316,32 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
         expect(screen.getByTestId('activity-feed-button')).toHaveTextContent('बुधवार, 21 ऑक्टो');
         fireEvent.click(screen.getByTestId('activity-feed-button'));
         expect(screen.getByTestId('rf-feed-title')).toHaveTextContent('दिवसाचा आढावा');
-        expect(screen.getByTestId('rf-feed-block-cane:c1')).toBeInTheDocument();
-        expect(screen.queryByTestId('rf-feed-block-grape:g1')).toBeNull();
+        // R14 B10: that day's one voice note as a card (was: the ऊस १ block)
+        expect(screen.getByTestId('rf-note-c1-old')).toBeInTheDocument();
+        expect(screen.queryByTestId('rf-note-g1-today')).toBeNull();
     });
 
-    it('RF2 fix pass — the screen inside it (screen 2): one block per plot that had work, plus the whole farm; a time opens that recording in the block', () => {
+    it('R14 B10 — the screen inside it: one card per voice note (a plot\'s and the whole farm\'s alike); a tap opens that recording under its card', () => {
         const farmWide = log({ id: 'farm-today', cropId: 'FARM_GLOBAL', plotIds: [], labour: [{ id: 'l', type: 'HIRED', count: 3 }],
             meta: { createdAtISO: '2026-10-25T04:00:00.000Z', createdByOperatorId: 'op-sunil' } });
         const props = renderPage({ history: [...history, farmWide] });
         expect(screen.getByTestId('activity-feed-count')).toHaveTextContent('2');
         fireEvent.click(screen.getByTestId('activity-feed-button'));
-        const blocks = Array.from(document.querySelectorAll('[data-testid^="rf-feed-block-"]')).map(e => e.getAttribute('data-testid')).filter(id => !id!.endsWith('-times'));
-        expect(blocks).toEqual(['rf-feed-block-grape:g1', 'rf-feed-block-farm']); // only places with work that day
-        expect(screen.getByTestId('rf-feed-block-grape:g1-times')).toHaveTextContent('आज १ वेळा सांगितलं');
-        expect(screen.getByTestId('rf-feed-block-farm')).toHaveTextContent('संपूर्ण शेत');
-        // ONE row of time chips per block; a tap opens that recording RIGHT THERE: its work as rows, and one small line
-        const block = screen.getByTestId('rf-feed-block-grape:g1');
-        fireEvent.click(within(block).getByTestId('rf-time-grape:g1-g1-today'));
-        expect(within(block).getByTestId('rf-rec-grape:g1-g1-today-who')).toHaveTextContent('प्रकाश');
-        expect(within(block).getByTestId('rf-rec-grape:g1-g1-today-state')).toHaveTextContent('पक्कं नाही');
-        expect(within(block).getByTestId('rf-rec-grape:g1-g1-today-parts')).toHaveTextContent('छाटणी');
-        expect(within(block).queryByTestId('vr-words')).toBeNull(); // no source-words panel
-        fireEvent.click(within(block).getByTestId('rf-rec-grape:g1-g1-today-edit-g1-today'));
+        const cards = within(screen.getByTestId('rf-notes')).getAllByRole('article').map(a => a.getAttribute('data-testid'));
+        expect(cards).toEqual(['rf-note-g1-today', 'rf-note-farm-today']); // only the day's notes, in time order
+        expect(screen.getByTestId('rf-note-farm-today-place')).toHaveTextContent('संपूर्ण शेत');
+        // a tap opens that recording under its card: its work as rows, and one small line
+        fireEvent.click(screen.getByTestId('rf-note-g1-today-open'));
+        const card = screen.getByTestId('rf-note-g1-today');
+        expect(within(card).getByTestId('rf-feed-rec-g1-today-who')).toHaveTextContent('प्रकाश');
+        expect(within(card).getByTestId('rf-feed-rec-g1-today-state')).toHaveTextContent('पक्कं नाही');
+        expect(within(card).getByTestId('rf-feed-rec-g1-today-parts')).toHaveTextContent('छाटणी');
+        expect(within(card).queryByTestId('vr-words')).toBeNull(); // no source-words panel
+        fireEvent.click(within(card).getByTestId('rf-feed-rec-g1-today-edit-g1-today'));
         expect(props.onOpenLog).toHaveBeenCalledWith(expect.objectContaining({ id: 'g1-today' }));
-        fireEvent.click(within(screen.getByTestId('rf-feed-block-farm')).getByTestId('rf-time-farm-farm-today'));
-        expect(screen.getByTestId('rf-rec-farm-farm-today-who')).toHaveTextContent('सुनील');
-        expect(screen.getByTestId('rf-rec-farm-farm-today-parts')).toHaveTextContent('3 जण');
+        fireEvent.click(screen.getByTestId('rf-note-farm-today-open'));
+        expect(screen.getByTestId('rf-feed-rec-farm-today-who')).toHaveTextContent('सुनील');
+        expect(screen.getByTestId('rf-feed-rec-farm-today-parts')).toHaveTextContent('3 जण');
     });
 
     it('the plot cards stay as built: whole-farm work also has its "संपूर्ण शेत" card', () => {
