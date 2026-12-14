@@ -41,7 +41,7 @@ import FlowBackButton from './FlowBackButton';
 import { ChosenCropStrip, CropPhotoFill, CropTile, PickerCropPhoto, PlotChip, PlotCount, cropColorOf } from './CropPlotPicker';
 import { PickedCountLine, PlotGroupHeader, PlotQuickRow, PlotSelector, cropWordsOf } from './PlotSelector';
 import { groupsOfCrop } from '../../plotGroups/groupsOfCrop';
-import { buildQuickButtons, photoOnceFor, pickedCountText, plotPickMode, sortedNaturally, type PlotWorkFacts } from './plotSelectorRules';
+import { buildQuickButtons, photoOnceFor, pickedCountText, plotPickMode, plotShortName, sortedNaturally, type PlotWorkFacts } from './plotSelectorRules';
 import { usePlotWorkFacts } from './usePlotWorkFacts';
 import {
     EMPTY_SELECTION, allCropsSelected, allPlotsSelected, isGlobal, isReady, pendingCrops,
@@ -236,6 +236,23 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
     const showAllCrops = !!labels?.allCrops && crops.length > 1 && !allCropsSelected(sel, crops);
     const nameSize = chosen.length === 1 ? 'text-[24px]' : chosen.length === 2 ? 'text-[16px]' : 'text-[14px]';
     const goBack = () => { emit(EMPTY_SELECTION); go('crop'); };
+    // The "all crops" / "all plots" shortcuts, after the plots (the classic look puts them in a row of their own under the crop groups).
+    const allButtons = (
+        <>
+            {showAllCrops && (
+                <button type="button" disabled={disabled} data-testid="flow-add-all" onClick={() => emit(selectEverything(crops))}
+                    className={`inline-flex ${multiCrop ? 'min-h-[48px] [@media(max-height:720px)]:min-h-[42px] text-[14px]' : 'min-h-[52px] [@media(max-height:720px)]:min-h-[44px] text-[16px]'} min-w-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-500 bg-emerald-50 px-2 font-extrabold text-emerald-800 active:scale-95`}>
+                    <Check size={18} strokeWidth={3} /><span className="truncate">{labels?.allCrops}</span>
+                </button>
+            )}
+            {showAllPlots && (
+                <button type="button" disabled={disabled} data-testid="flow-plots-all" onClick={() => emit(selectAllPlots(sel, crops))}
+                    className={`inline-flex ${multiCrop ? 'min-h-[48px] [@media(max-height:720px)]:min-h-[42px] text-[14px]' : 'min-h-[52px] [@media(max-height:720px)]:min-h-[44px] text-[16px]'} min-w-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-500 bg-emerald-50 px-2 font-extrabold text-emerald-800 active:scale-95`}>
+                    <Check size={18} strokeWidth={3} /><span className="truncate">{labels?.allPlots}</span>
+                </button>
+            )}
+        </>
+    );
     // Lane UI-9a — the founder's rule for many plots (`plotSelectorRules`): from 7 plots of a crop a number grid with true quick buttons; with
     // several crops on screen a crop of 4 or more plots gets its photo ONCE in a header and its plots carry only its colour and name. A crop
     // of 1 to 6 plots on its own screen is drawn exactly as before.
@@ -381,50 +398,48 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
                         );
                     })}
 
-                    <div className={classic ? `grid gap-2 ${cols}` : sectioned ? 'space-y-3' : 'flex flex-wrap gap-2'} data-testid="flow-plot-list" data-layout={sectioned ? 'sections' : undefined}>
+                    <div className={classic || sectioned ? 'space-y-3' : 'flex flex-wrap gap-2'} data-testid="flow-plot-list" data-layout={sectioned ? 'sections' : undefined}>
                         {sectioned && chosen.map(sectionOf)}
-                        {!sectioned && shown.map(({ crop, plot }) => {
+                        {/* R14 B3 (founder round 1, answer 8 = A: the crop name ONCE on the screen, then G1 G2 G3): each box shows its short name
+                            ("द्राक्ष G7" -> "G7", display only), wrapping. One crop chosen: the strip on top is the one place the crop is named. Two or
+                            more: one header per crop (its photo and name, once) over its plots — the shared look's rule (`header` in `sectionOf`). */}
+                        {classic && chosen.map(c => (
+                            <section key={c.id} className="space-y-2" data-testid={`flow-crop-section-${c.id}`} data-header={multiCrop ? 'yes' : 'no'}>
+                                {multiCrop && <PlotGroupHeader crop={c} testId={`flow-crop-header-${c.id}`} language={countLanguage} />}
+                                <div className={`grid gap-2 ${cols}`} data-testid={`flow-plot-grid-${c.id}`}>
+                                    {c.plots.map(plot => {
+                                        const on = plotsOf(sel, c.id).includes(plot.id);
+                                        return (
+                                            <button key={plot.id} type="button" disabled={disabled} aria-pressed={on} data-testid={`flow-plot-${plot.id}`}
+                                                onClick={() => emit(togglePlot(sel, c.id, plot.id))}
+                                                className={`relative inline-flex ${multiCrop ? 'min-h-[50px] [@media(max-height:720px)]:min-h-[44px] gap-1.5 px-1.5 text-[15px]' : 'min-h-[54px] [@media(max-height:720px)]:min-h-[46px] gap-2.5 px-3 text-[17px]'} min-w-0 items-center rounded-2xl border-2 font-extrabold transition active:scale-95 ${on ? 'z-10 border-emerald-800 bg-gradient-to-br from-emerald-700 to-emerald-800 text-white shadow-lg shadow-emerald-700/40 ring-2 ring-emerald-300' : 'border-dashed border-stone-300 bg-stone-100 text-stone-600'}`}>
+                                                {/* Chosen or not, said without words: an empty ring, or a solid disc with a tick (grey + dashed = not chosen, green + ringed = chosen). */}
+                                                <span className={`grid shrink-0 place-items-center rounded-full ${multiCrop ? 'h-5 w-5' : 'h-7 w-7'} ${on ? 'bg-white text-emerald-700 shadow' : 'border-2 border-stone-400 bg-white'}`}>
+                                                    {on && <Check size={multiCrop ? 14 : 20} strokeWidth={4} />}
+                                                </span>
+                                                <span className="min-w-0 break-words text-left leading-tight" data-part="name">{plotShortName(plot.name, wordsOfCrop(c))}</span>
+                                                {marked?.plotIds.includes(plot.id) && (
+                                                    <span data-testid={`flow-plot-mark-${plot.id}`} className="absolute -right-1 -top-2 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-extrabold leading-none text-amber-900">{marked.label}</span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+                        ))}
+                        {!classic && !sectioned && shown.map(({ crop, plot }) => {
                             const on = plotsOf(sel, crop.id).includes(plot.id);
-                            if (!classic) {
-                                // Lane UI-7 — the shared look: a chip with the crop's colour dot; several crops on screen: a small crop photo says which.
-                                return (
-                                    <PlotChip key={plot.id} testId={`flow-plot-${plot.id}`} name={plot.name} on={on} disabled={disabled} color={crop.color} size="lg"
-                                        lead={multiCrop ? <PickerCropPhoto crop={crop} px={22} /> : undefined}
-                                        mark={marked?.plotIds.includes(plot.id)
-                                            ? <span data-testid={`flow-plot-mark-${plot.id}`} className="absolute -right-1 -top-2 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-extrabold leading-none text-amber-900">{marked.label}</span>
-                                            : undefined}
-                                        onClick={() => emit(togglePlot(sel, crop.id, plot.id))} />
-                                );
-                            }
+                            // Lane UI-7 — the shared look: a chip with the crop's colour dot; several crops on screen: a small crop photo says which.
                             return (
-                                <button key={plot.id} type="button" disabled={disabled} aria-pressed={on} data-testid={`flow-plot-${plot.id}`}
-                                    onClick={() => emit(togglePlot(sel, crop.id, plot.id))}
-                                    className={`relative inline-flex ${multiCrop ? 'min-h-[50px] [@media(max-height:720px)]:min-h-[44px] gap-1.5 px-1.5 text-[15px]' : 'min-h-[54px] [@media(max-height:720px)]:min-h-[46px] gap-2.5 px-3 text-[17px]'} min-w-0 items-center rounded-2xl border-2 font-extrabold transition active:scale-95 ${on ? 'z-10 border-emerald-800 bg-gradient-to-br from-emerald-700 to-emerald-800 text-white shadow-lg shadow-emerald-700/40 ring-2 ring-emerald-300' : 'border-dashed border-stone-300 bg-stone-100 text-stone-600'}`}>
-                                    {/* Several crops: a small crop photo on the corner says which crop it is. */}
-                                    {multiCrop && <span className={`absolute -left-1.5 -top-1.5 rounded-full ring-2 ring-white ${on ? '' : 'opacity-60 grayscale'}`}><RoundCrop iconName={crop.iconName} name={crop.name} px={22} /></span>}
-                                    {/* Chosen or not, said without words: an empty ring, or a solid disc with a tick (grey + dashed = not chosen, green + ringed = chosen). */}
-                                    <span className={`grid shrink-0 place-items-center rounded-full ${multiCrop ? 'h-5 w-5' : 'h-7 w-7'} ${on ? 'bg-white text-emerald-700 shadow' : 'border-2 border-stone-400 bg-white'}`}>
-                                        {on && <Check size={multiCrop ? 14 : 20} strokeWidth={4} />}
-                                    </span>
-                                    <span className="min-w-0 truncate">{plot.name}</span>
-                                    {marked?.plotIds.includes(plot.id) && (
-                                        <span data-testid={`flow-plot-mark-${plot.id}`} className="absolute -right-1 -top-2 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-extrabold leading-none text-amber-900">{marked.label}</span>
-                                    )}
-                                </button>
+                                <PlotChip key={plot.id} testId={`flow-plot-${plot.id}`} name={plot.name} on={on} disabled={disabled} color={crop.color} size="lg"
+                                    lead={multiCrop ? <PickerCropPhoto crop={crop} px={22} /> : undefined}
+                                    mark={marked?.plotIds.includes(plot.id)
+                                        ? <span data-testid={`flow-plot-mark-${plot.id}`} className="absolute -right-1 -top-2 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-extrabold leading-none text-amber-900">{marked.label}</span>
+                                        : undefined}
+                                    onClick={() => emit(togglePlot(sel, crop.id, plot.id))} />
                             );
                         })}
-                        {showAllCrops && (
-                            <button type="button" disabled={disabled} data-testid="flow-add-all" onClick={() => emit(selectEverything(crops))}
-                                className={`inline-flex ${multiCrop ? 'min-h-[48px] [@media(max-height:720px)]:min-h-[42px] text-[14px]' : 'min-h-[52px] [@media(max-height:720px)]:min-h-[44px] text-[16px]'} min-w-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-500 bg-emerald-50 px-2 font-extrabold text-emerald-800 active:scale-95`}>
-                                <Check size={18} strokeWidth={3} /><span className="truncate">{labels?.allCrops}</span>
-                            </button>
-                        )}
-                        {showAllPlots && (
-                            <button type="button" disabled={disabled} data-testid="flow-plots-all" onClick={() => emit(selectAllPlots(sel, crops))}
-                                className={`inline-flex ${multiCrop ? 'min-h-[48px] [@media(max-height:720px)]:min-h-[42px] text-[14px]' : 'min-h-[52px] [@media(max-height:720px)]:min-h-[44px] text-[16px]'} min-w-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-500 bg-emerald-50 px-2 font-extrabold text-emerald-800 active:scale-95`}>
-                                <Check size={18} strokeWidth={3} /><span className="truncate">{labels?.allPlots}</span>
-                            </button>
-                        )}
+                        {classic ? (showAllCrops || showAllPlots) && <div className={`grid gap-2 ${cols}`}>{allButtons}</div> : allButtons}
                     </div>
                     {/* UI-9a — one count sentence, always the same words, right above the mic (the confirm). Only where a number grid is drawn. */}
                     {sectioned && gridPlots > 0 && (
