@@ -158,6 +158,11 @@ internal sealed class AiResponseNormalizer
         StrayLeadingGradeNumberGuard.Apply(root);
         BordeauxBoardGuard.Apply(root);
 
+        // R14 A2 (ruling 8 option a; doctrine P4) - a crop-work title one letter from a known farm job ("नाती लावणे" for "माती
+        // लावणे") is not stored as work: it becomes a question carrying the whole row. After the labour parts exist, so a part
+        // naming that job loses it too.
+        FarmOperationGuard.Apply(root);
+
         // spec: voice-flow-v2-2026-11-23 - false facts off the farmer's screen: a method/activity he did not say is removed, a task
         // is shown once, display text follows the transcript's script, and a grade's raw digits never reach the summary.
         UnsaidDetailGuard.Apply(root);

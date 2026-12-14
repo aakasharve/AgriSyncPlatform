@@ -157,7 +157,9 @@ public sealed class AiPromptBuilderTests
         Assert.True(prompt.Length > 2000, $"Prompt appears too short: {prompt.Length}");
         // Audit 29 Nov (lane L1): the inline prompt grew by the machinery / money / place rules and eight contrast examples.
         // The bound moved from 30000 to 40000 with it; it still catches a runaway prompt.
-        Assert.True(prompt.Length < 40000, $"Prompt appears unexpectedly long: {prompt.Length}");
+        // R14 (merge-gate ruling, A1a review 3): 40000 -> 44000 for the TOTAL WITH PARTS rule and example (A1a), the basket
+        // vocab row (A2) and the one-amount rule (A3). Older prompt text is not trimmed to fit: that risks the golden set.
+        Assert.True(prompt.Length < 44000, $"Prompt appears unexpectedly long: {prompt.Length}");
     }
 
     [Fact]

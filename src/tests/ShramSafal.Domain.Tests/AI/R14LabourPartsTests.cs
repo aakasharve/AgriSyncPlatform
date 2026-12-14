@@ -69,7 +69,13 @@ public sealed class R14LabourPartsTests
 
         var parts = Parts(Labour(root).Single());
         parts.Select(p => Text(p, "activity")).Should().NotContain("fertilizer_application");
-        Text(parts[0], "activity").Should().Be("नाती लावणे", "the crop work whose words lie inside the part's words");
+        Text(parts[1], "activity").Should().Be("सरी काढणे", "the crop work whose words lie inside the part's words, not the row's English code");
+
+        // The 5-person part's title comes the same way ("नाती लावणे"); the whole sorting then turns that title into a question and
+        // the part loses it (R14 A2, R14FarmOperationTests). Here the parts guard alone.
+        var guarded = JsonNode.Parse(R14C0Answer.StoredAnswer)!.AsObject();
+        LabourPartsGuard.Apply(guarded);
+        Text(Parts(guarded["labour"]!.AsArray().OfType<JsonObject>().Single())[0], "activity").Should().Be("नाती लावणे");
 
         // A part with an English code and no crop work in its words carries no activity at all.
         var answer = Answer("""
