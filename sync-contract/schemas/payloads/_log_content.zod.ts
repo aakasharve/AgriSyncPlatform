@@ -87,6 +87,29 @@ const ZUnclearSegment = z.object({
     reason: z.string().max(LOG_CONTENT_UNCLEAR_REASON_MAX).optional(),
 }).strict();
 
+// spec: r14-test-build-review-repair-plan-2026-12-14 (R14 A1b-contract; design R14-A0) - for a labour row said as a total ("15 जण
+// होती"), the groups he named inside it ("त्यातल्या 5 ... 10 ..."), keyed by the labour row's id (`labourAssignmentId`). Beside the
+// buckets, strict, the same bounds as the server (`LogContentDocument.LabourPartsProblem`; `labourParts.parity.test.ts`). The total keeps
+// its number and the parts never add to it (doctrine P7). `sourceText` is his words: a WordKeys entry, erased with the rest.
+export const LOG_CONTENT_LABOUR_PARTS_MAX = 50;
+export const LOG_CONTENT_LABOUR_PARTS_ENTRY_ID_MAX = 64;
+export const LOG_CONTENT_LABOUR_PARTS_PER_ENTRY_MAX = 20;
+export const LOG_CONTENT_LABOUR_PART_COUNT_MAX = 10000;
+export const LOG_CONTENT_LABOUR_PART_ACTIVITY_MAX = 200;
+export const LOG_CONTENT_LABOUR_PART_SOURCE_TEXT_MAX = 1000;
+
+const ZLabourPart = z.object({
+    id: z.string().min(1).max(LOG_CONTENT_ITEM_ID_MAX),
+    count: z.number().int().min(1).max(LOG_CONTENT_LABOUR_PART_COUNT_MAX).optional(),
+    activity: z.string().max(LOG_CONTENT_LABOUR_PART_ACTIVITY_MAX).optional(),
+    sourceText: z.string().max(LOG_CONTENT_LABOUR_PART_SOURCE_TEXT_MAX).optional(),
+}).strict();
+
+const ZLabourPartsEntry = z.object({
+    id: z.string().min(1).max(LOG_CONTENT_LABOUR_PARTS_ENTRY_ID_MAX),
+    parts: z.array(ZLabourPart).min(1).max(LOG_CONTENT_LABOUR_PARTS_PER_ENTRY_MAX),
+}).strict();
+
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder 8 Dec 2026) - the record was added later, from what. Beside the buckets,
 // strict, the same shapes as the server (`AddedFrom`): a part name only for `part`.
 const ZAddedFrom = z.union([
@@ -118,6 +141,8 @@ const LogContentObject = z.object({
     unclearSegments: z.array(ZUnclearSegment).max(LOG_CONTENT_UNCLEAR_MAX).optional(),
     /** Added later, from what (`ZAddedFrom`). RELEASE GATE: server first. */
     addedFrom: ZAddedFrom.optional(),
+    /** The groups inside a labour total, keyed by the labour row's id (`ZLabourPartsEntry`). Not a bucket. RELEASE GATE: server first. */
+    labourParts: z.array(ZLabourPartsEntry).max(LOG_CONTENT_LABOUR_PARTS_MAX).optional(),
 }).strict();
 
 /** UTF-8 bytes of the document as it goes on the wire (`JSON.stringify`, no spaces). */
@@ -160,6 +185,31 @@ export const LogContentSchema = LogContentObject.superRefine((content, ctx) => {
             break;
         }
         seenUnclear.add(part.id);
+    }
+    // The same rule for the labour parts, as the server: no two entries with one id, no two parts with one id inside one entry.
+    const seenEntries = new Set<string>();
+    for (const entry of content.labourParts ?? []) {
+        if (seenEntries.has(entry.id)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['labourParts'],
+                message: 'content labourParts holds two entries with the same id',
+            });
+            break;
+        }
+        seenEntries.add(entry.id);
+        const seenParts = new Set<string>();
+        for (const part of entry.parts) {
+            if (seenParts.has(part.id)) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ['labourParts'],
+                    message: 'content labourParts holds two parts with the same id in one entry',
+                });
+                break;
+            }
+            seenParts.add(part.id);
+        }
     }
 });
 
