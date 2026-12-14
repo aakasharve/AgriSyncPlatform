@@ -521,6 +521,17 @@
 //     staff account is the separate, founder-led step noted at ssf.control_room_people, not built here.
 //     KEEP - conscious gate-4 disposition. No scrub action, no ScrubbedColumnsFor entry.
 //
+//   - ssf.pilot_changes (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T19) — KEEP, NO SCRUB.
+//     The pilot's change log: one row is one release or change the pilot farmers got. Its build fields come exactly from an app build's
+//     release-manifest.json (app version, version code, git commit, build time, build mode, the build switches as name to true or
+//     false, and the voice model, sorting model and prompt version, today "server-config") or are typed by the team; its team fields
+//     are the India day it reached farmers, what we hoped to improve, the part of the app affected and what we saw (in our words,
+//     about the release, never about a farmer). Then who of our team entered it (an opaque id: staff, never a farmer) and when, and
+//     which row it replaces. It has NO farm column and NO person column: a record of our own releases, not anyone's data, so owner
+//     erasure (which finds data through the farm or the person) has no row to find. Append-only by GRANT (SELECT + INSERT). Erasing a
+//     staff account is the separate, founder-led step noted at ssf.control_room_people, not built here.
+//     KEEP - conscious gate-4 disposition. No scrub action, no ScrubbedColumnsFor entry.
+//
 //   - ssf.schedule_subscriptions (plr-d10 lane L8b-1) — KEEP. One row is which library
 //     schedule one plot's crop season follows and its day 0: (farm_id, plot_id,
 //     crop_cycle_id, crop_key, schedule_template_id, version tag, state, dates) — NO user

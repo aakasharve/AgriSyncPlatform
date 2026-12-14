@@ -439,6 +439,7 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
             sp.GetRequiredService<IPilotPlotsReader>(),
             sp.GetRequiredService<IPilotFarmProfileStore>(),
             sp.GetRequiredService<IPilotVoiceCheckStore>(),
+            sp.GetRequiredService<IPilotChangeStore>(),
             new FixedClock(Now),
             sp.GetRequiredService<ILogger<GetPilotOverviewHandler>>());
 

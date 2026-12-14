@@ -113,6 +113,27 @@ public sealed record AddPilotVoiceCheckRequest(
     Guid? ReplacesCheckId);
 
 /// <summary>
+/// What a team member types for one change (plan v2 T19): the build fields (each optional: a change with no app build, such as a
+/// server setting, has none), the India day it reached farmers, what we hoped to improve, the part of the app affected (a research
+/// event part word), what we saw, and the row it replaces. A row that replaces one added from a manifest sends only our fields.
+/// </summary>
+public sealed record AddPilotChangeRequest(
+    string? AppVersion,
+    long? VersionCode,
+    string? GitSha,
+    string? BuiltAtUtc,
+    string? BuildMode,
+    IReadOnlyDictionary<string, bool>? Flags,
+    string? VoiceModel,
+    string? SortingModel,
+    string? PromptVersion,
+    DateOnly? ReachedFarmersOn,
+    string? HopedToImprove,
+    string? PartAffected,
+    string? WhatWeSaw,
+    Guid? ReplacesChangeId);
+
+/// <summary>
 /// The pilot's team routes. <c>POST /admin/pilot/research-events</c> adds one research event (append-only; a correction is a
 /// new row). Gates, in order: an admin seat (<see cref="AdminScopeHelper.ResolveOrDenyAsync"/>), write on tick
 /// <c>visits.mine</c> (the founder holds it; a team member only once the founder ticks "my visits" for them), and a
@@ -129,6 +150,9 @@ public sealed record AddPilotVoiceCheckRequest(
 /// audited one-farm read. No form yet (T14).
 /// <c>POST /admin/pilot/voice-checks</c> (T18) adds one voice check of a team test recording: each call adds one row (a correction
 /// names the row it replaces, which stays). Same gates as the research events; no farm and no voice try is read. No form yet (T14).
+/// <c>POST /admin/pilot/changes</c> (T19) adds one change typed by the team, and <c>POST /admin/pilot/changes/from-manifest</c> one from
+/// an app build's <c>release-manifest.json</c> sent as it is (its keys exactly; its fields land as given). "What we saw" comes later as
+/// a row that replaces. Same gates; no farm is read. No form yet (T14).
 /// </summary>
 public static class PilotEndpoints
 {
@@ -137,6 +161,8 @@ public static class PilotEndpoints
     public const string CostsRoute = "/admin/pilot/costs";
     public const string ProfilesRoute = "/admin/pilot/profiles";
     public const string VoiceChecksRoute = "/admin/pilot/voice-checks";
+    public const string ChangesRoute = "/admin/pilot/changes";
+    public const string ChangesFromManifestRoute = "/admin/pilot/changes/from-manifest";
     public const string OverviewRoute = "/admin/pilot/overview";
     public const string FarmRoute = "/admin/pilot/farms/{farmId:guid}";
 
@@ -294,6 +320,55 @@ public static class PilotEndpoints
                 : ToErrorResult(r.Error);
         })
         .WithName("AddPilotVoiceCheck");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T19) - one change typed by the team; the T15 gates, in the same order.
+        group.MapPost(ChangesRoute, async (
+            HttpContext http,
+            IEntitlementResolver resolver,
+            AddPilotChangeHandler handler,
+            AddPilotChangeRequest request,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireWriteAsync(http, scope, ModuleKey.VisitsMine)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await handler.HandleAsync(new AddPilotChangeCommand(
+                actor, request.AppVersion, request.VersionCode, request.GitSha, request.BuiltAtUtc, request.BuildMode, request.Flags,
+                request.VoiceModel, request.SortingModel, request.PromptVersion, request.ReachedFarmersOn, request.HopedToImprove,
+                request.PartAffected, request.WhatWeSaw, request.ReplacesChangeId), ct);
+
+            return r.IsSuccess
+                ? Results.Json(r.Value, statusCode: StatusCodes.Status201Created)
+                : ToErrorResult(r.Error);
+        })
+        .WithName("AddPilotChange");
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T19) - one change from an app build's release-manifest.json, sent as it
+        // is: read as raw JSON so a key the file should not have, or a switch that is not true or false, is refused with its own code
+        // (never dropped by a typed binder). The T15 gates, in the same order.
+        group.MapPost(ChangesFromManifestRoute, async (
+            HttpContext http,
+            IEntitlementResolver resolver,
+            AddPilotChangeHandler handler,
+            [Microsoft.AspNetCore.Mvc.FromBody] System.Text.Json.JsonElement manifest,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireWriteAsync(http, scope, ModuleKey.VisitsMine)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await handler.HandleAsync(new AddPilotChangeFromManifestCommand(actor, manifest), ct);
+
+            return r.IsSuccess
+                ? Results.Json(r.Value, statusCode: StatusCodes.Status201Created)
+                : ToErrorResult(r.Error);
+        })
+        .WithName("AddPilotChangeFromManifest");
 
         // spec: trusted-control-room-2026-11-20 (pilot plan v2 T10) - the Pilot Overview, counted live on each load. The Company
         // MIS read gates: read on tick metrics.nsm (also held by FPO owners), then a Platform seat; the handler re-checks before

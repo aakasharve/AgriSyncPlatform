@@ -141,7 +141,7 @@ export const PILOT_REASONS: Readonly<Record<string, string>> = {
     "counts once voice checks are entered; farmers' own recordings wait for the legal check of the consent notice.",
   costs_not_entered: "counts once the month's costs are entered.",
   checks_not_recorded_yet: 'counts once farm starting profiles and voice checks are entered.',
-  release_checks_not_recorded_yet: 'counts once releases and voice checks are entered.',
+  change_log_not_readable: 'the change log could not be read just now. This is not a zero.',
   starting_profiles_not_readable: "the farms' starting profiles could not be read just now. This is not a zero.",
   no_test_accounts_listed:
     'test, staff and demo accounts are not listed yet, so pilot farmers cannot be told apart from our own phones.',

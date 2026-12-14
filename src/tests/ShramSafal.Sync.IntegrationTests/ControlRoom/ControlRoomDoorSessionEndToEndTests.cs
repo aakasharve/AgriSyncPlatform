@@ -146,6 +146,12 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         // is the voice check store's.
         ["POST /shramsafal/admin/pilot/voice-checks"] =
             """{"checkedOn":"2026-12-01","recordingFrom":"team_test","recordingLabel":"Example: team test","speechModel":"Example: model","speechModelVersion":"Example: v1","understandingModel":"Example: model","understandingModelVersion":"Example: v1","promptVersion":"Example: v1","whatWasSaid":"Example: made-up words.","whatTheAppGot":"Example: made-up words.","plot":"right","workers":"not_said","amount":"not_said","money":"not_said"}""",
+        // Pilot plan v2 T19: one typed change (no correction) and one release file with exactly its keys, so the first repository call
+        // is the change store's.
+        ["POST /shramsafal/admin/pilot/changes"] =
+            """{"promptVersion":"Example: prompt 1","hopedToImprove":"Example: made-up words."}""",
+        ["POST /shramsafal/admin/pilot/changes/from-manifest"] =
+            """{"appVersion":"1.0.0-example","versionCode":1,"gitSha":"0000000","builtAtUtc":"2026-12-01T00:00:00Z","buildMode":"fieldtest","flags":{"VITE_EXAMPLE":true},"voiceModel":"server-config","sortingModel":"server-config","promptVersion":"server-config"}""",
     };
 
     /// <summary>
@@ -579,6 +585,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IPilotMonthlyCostStore>(builder.Services);
         Replace<IPilotFarmProfileStore>(builder.Services);
         Replace<IPilotVoiceCheckStore>(builder.Services);
+        Replace<IPilotChangeStore>(builder.Services);
         // Pilot plan v2 T10: the Pilot Overview's readers (the event store is read even before the pilot farms are listed).
         Replace<IPilotRowsReader>(builder.Services);
         Replace<IPilotEventStoreReader>(builder.Services);

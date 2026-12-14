@@ -30,6 +30,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Pilot plan v2 T19: a copy of an app build's release-manifest.json (nothing secret in it), read by PilotChangeTests. -->
+    <None Update="Admin/Fixtures/release-manifest.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\apps\ShramSafal\ShramSafal.Application\ShramSafal.Application.csproj" />
     <ProjectReference Include="..\..\apps\ShramSafal\ShramSafal.Domain\ShramSafal.Domain.csproj" />
     <ProjectReference Include="..\..\apps\ShramSafal\ShramSafal.Infrastructure\ShramSafal.Infrastructure.csproj" />

@@ -1638,6 +1638,116 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("app_version");
+
+                    b.Property<string>("BuildMode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("build_mode");
+
+                    b.Property<string>("BuiltAtUtc")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("built_at_utc");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<string>("Flags")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("flags");
+
+                    b.Property<string>("GitSha")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("git_sha");
+
+                    b.Property<string>("HopedToImprove")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("hoped_to_improve");
+
+                    b.Property<string>("PartAffected")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("part_affected");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<DateOnly?>("ReachedFarmersOn")
+                        .HasColumnType("date")
+                        .HasColumnName("reached_farmers_on");
+
+                    b.Property<Guid?>("ReplacesChangeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_change_id");
+
+                    b.Property<string>("SortingModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("sorting_model");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("source");
+
+                    b.Property<long?>("VersionCode")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version_code");
+
+                    b.Property<string>("VoiceModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("voice_model");
+
+                    b.Property<string>("WhatWeSaw")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("what_we_saw");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnteredAtUtc")
+                        .HasDatabaseName("ix_pilot_changes_entered");
+
+                    b.HasIndex("ReplacesChangeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_changes_replaces")
+                        .HasFilter("replaces_change_id IS NOT NULL");
+
+                    b.ToTable("pilot_changes", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_changes_flags", "flags IS NULL OR jsonb_typeof(flags) = 'object'");
+
+                            t.HasCheckConstraint("ck_pilot_changes_not_self", "replaces_change_id IS NULL OR replaces_change_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_changes_part", "part_affected IS NULL OR part_affected IN ('voice_diary','attendance','labour_payment','expense','bill_photo','work_schedule','past_days','worker_invite','approval','sign_in','none')");
+
+                            t.HasCheckConstraint("ck_pilot_changes_source", "source IN ('manifest','typed')");
+
+                            t.HasCheckConstraint("ck_pilot_changes_version_code", "version_code IS NULL OR version_code >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotFarmProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10504,6 +10614,15 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ReplacesActionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_pilot_actions_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotChange", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotChange", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesChangeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_changes_replaces");
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotFarmProfile", b =>

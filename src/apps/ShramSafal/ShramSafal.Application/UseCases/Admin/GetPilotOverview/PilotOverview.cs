@@ -110,7 +110,8 @@ public sealed record PilotOverviewInputs(
     IReadOnlyList<PilotMonthlyCost>? Costs,
     PilotPlotRows? Plots,
     IReadOnlyList<PilotFarmProfile>? Profiles,
-    IReadOnlyList<PilotVoiceCheck>? VoiceChecks);
+    IReadOnlyList<PilotVoiceCheck>? VoiceChecks,
+    IReadOnlyList<PilotChange>? Changes);
 
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (pilot plan v2 §3, §4, §5; Task T10). The Pilot Overview, pure: it composes T1 (pilot
@@ -149,12 +150,7 @@ public static class PilotOverview
     public const string CostsNotEntered = "costs_not_entered";
     public const string CostsNotReadable = "costs_not_readable";
     public const string StartingProfilesNotReadable = "starting_profiles_not_readable";
-
-    /// <summary>
-    /// Not measured yet: the voice check due after a release counts once the change log and voice checks can be entered (T18, T19);
-    /// the starting-profile part of the research checks is counted (T17).
-    /// </summary>
-    public const string ReleaseChecksNotRecordedYet = "release_checks_not_recorded_yet";
+    public const string ChangeLogNotReadable = "change_log_not_readable";
     public const string PlotsNotReadable = "plots_not_readable";
     public const string NoActiveFarmThisMonth = "no_active_farm_this_month";
     public const string NoPlotArea = "no_plot_area";
@@ -753,12 +749,18 @@ public static class PilotOverview
 
         // T17: the farms whose starting profile was taken (a recorded no counts: the farmer was asked), from the team's own list.
         var profiled = c.Input.Profiles is { } profiles ? PilotFarmProfile.FarmsWithProfile(profiles, c.Now) : null;
+
+        // T19: the releases that changed the voice model, the sorting model or the prompt version with no voice check since they reached
+        // farmers, from the change log and the team's voice checks (neither names a farm). Either list unread: the count says which.
+        var releases = c.Input.Changes is { } changes && c.Input.VoiceChecks is { } checks
+            ? PilotChange.NeedingVoiceCheck(changes, checks, c.Now)
+            : null;
         var result = PilotToday.Items(new PilotTodayInputs(
             c.Farms, c.Now, alerts, c.Records ?? c.RecordsNoEvents ?? [], c.Input.Work?.FarmsNotReadable ?? c.Farms.Count,
-            c.KnownEvents ?? [], c.Input.Actions, c.Input.People, profiled, ReleasesWithoutVoiceCheck: null)
+            c.KnownEvents ?? [], c.Input.Actions, c.Input.People, profiled, releases)
         {
             StartingProfilesReason = StartingProfilesNotReadable,
-            ReleasesReason = ReleaseChecksNotRecordedYet,
+            ReleasesReason = c.Input.Changes is null ? ChangeLogNotReadable : VoiceChecksNotReadable,
         });
 
         // A list that rests on rows that could not be read is not shown as complete: its count says why and its items are left out.

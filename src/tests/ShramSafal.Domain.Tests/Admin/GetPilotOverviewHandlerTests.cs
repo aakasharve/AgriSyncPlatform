@@ -374,8 +374,9 @@ public sealed class GetPilotOverviewHandlerTests
         page.SettledAtUtc.Should().Be(Ist(new DateOnly(2026, 12, 16), 0));
         page.Main.Settled.Should().BeTrue();
         page.Today.Counts.Select(c => c.Kind).Should().Equal("urgentProblem", "farmerToContact", "readyForVisit", "followUpDue", "researchCheckDue");
-        page.Today.Counts.Single(c => c.Kind == "researchCheckDue").NotMeasuredReason.Should().Be(PilotOverview.ReleaseChecksNotRecordedYet,
-            "starting profiles are counted (T17); the voice check after a release waits for the change log and voice checks");
+        page.Today.Counts.Single(c => c.Kind == "researchCheckDue").Should().BeEquivalentTo(
+            new { Count = (int?)2, NotMeasuredReason = (string?)null },
+            "both parts are counted: two farms without a starting profile (T17), and no release in the change log yet (T19)");
         EveryBoxHasACountOrAReason(page);
     }
 
@@ -408,6 +409,58 @@ public sealed class GetPilotOverviewHandlerTests
         count.Count.Should().BeNull();
         count.NotMeasuredReason.Should().Be(PilotOverview.StartingProfilesNotReadable);
         EveryBoxHasACountOrAReason(unread);
+    }
+
+    /// <summary>
+    /// T19: a release that changed the voice model, the sorting model or the prompt version is a research check (naming no farm) until
+    /// a voice check is made on or after the day it reached farmers; a change log or voice check list the database refuses says which,
+    /// never a zero.
+    /// </summary>
+    [Fact]
+    public async Task A_release_that_changed_the_voice_is_a_research_check_until_a_voice_check_clears_it()
+    {
+        var release = PilotChange.Record(
+            Guid.NewGuid(),
+            new PilotChangeDraft(
+                PilotChangeSource.Manifest,
+                PilotReleaseFields.None with
+                {
+                    AppVersion = "1.0.18-test",
+                    VoiceModel = "server-config",
+                    SortingModel = "server-config",
+                    PromptVersion = "server-config",
+                },
+                new DateOnly(2026, 12, 14), null, null, null),
+            Ist(new DateOnly(2026, 12, 14), 9),
+            Staff,
+            null);
+        var key = PilotToday.Key(PilotToday.VoiceCheckSource, release.Id);
+        PilotVoiceCheck Check(DateOnly on) =>
+            PilotVoiceCheck.Record(Guid.NewGuid(), PilotVoiceCheckTests.Draft(on: on), Ist(new DateOnly(2026, 12, 16), 10), Staff, null);
+
+        var due = await new World { Changes = [release] }.RunAsync();
+        var item = due.Today.Items.Should().ContainSingle(i => i.Source == PilotToday.VoiceCheckSource).Subject;
+        (item.ItemKey, item.Kind, item.FarmId).Should().Be((key, "researchCheckDue", (Guid?)null));
+        due.Today.Counts.Single(c => c.Kind == "researchCheckDue").Count.Should().Be(3, "two farms without a starting profile and one release");
+
+        var before = await new World { Changes = [release], VoiceChecks = [Check(new DateOnly(2026, 12, 13))] }.RunAsync();
+        before.Today.Items.Should().Contain(i => i.ItemKey == key, "a check from before the release reached farmers does not clear it");
+
+        var cleared = await new World { Changes = [release], VoiceChecks = [Check(new DateOnly(2026, 12, 15))] }.RunAsync();
+        cleared.Today.Items.Should().NotContain(i => i.Source == PilotToday.VoiceCheckSource, "a voice check since the release clears it");
+        cleared.Today.Counts.Single(c => c.Kind == "researchCheckDue").Count.Should().Be(2);
+
+        // An unread list raises none of its items (the profile part still lists its own) and the count says why, never a number.
+        var noLog = await new World { ChangesFail = true }.RunAsync();
+        noLog.Today.Items.Where(i => i.Kind == "researchCheckDue").Select(i => i.Source).Should().Equal(
+            PilotToday.ProfileCheckSource, PilotToday.ProfileCheckSource);
+        noLog.Today.Counts.Single(c => c.Kind == "researchCheckDue").Should().BeEquivalentTo(
+            new { Count = (int?)null, NotMeasuredReason = PilotOverview.ChangeLogNotReadable });
+        EveryBoxHasACountOrAReason(noLog);
+
+        var noChecks = await new World { Changes = [release], VoiceChecksFail = true }.RunAsync();
+        noChecks.Today.Items.Should().NotContain(i => i.Source == PilotToday.VoiceCheckSource);
+        noChecks.Today.Counts.Single(c => c.Kind == "researchCheckDue").NotMeasuredReason.Should().Be(PilotOverview.VoiceChecksNotReadable);
     }
 
     private static PilotFarmProfile Profile(Guid farm, bool yes) =>
@@ -525,6 +578,8 @@ public sealed class GetPilotOverviewHandlerTests
         public IReadOnlyList<PilotFarmProfile> Profiles { get; init; } = [];
         public bool VoiceChecksFail { get; init; }
         public IReadOnlyList<PilotVoiceCheck> VoiceChecks { get; init; } = [];
+        public bool ChangesFail { get; init; }
+        public IReadOnlyList<PilotChange> Changes { get; init; } = [];
 
         private PilotPlotRows Plots() => new(PlotRows, new HashSet<Guid>());
 
@@ -543,6 +598,7 @@ public sealed class GetPilotOverviewHandlerTests
             new Fake<PilotPlotRows>(this, () => PlotsFail, Plots),
             new ProfileStore(this),
             new VoiceCheckStore(this),
+            new ChangeStore(this),
             new Clock(),
             NullLogger<GetPilotOverviewHandler>.Instance);
 
@@ -727,6 +783,18 @@ public sealed class GetPilotOverviewHandlerTests
         public Task<PilotVoiceCheck?> FindAsync(Guid checkId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> IsReplacedAsync(Guid checkId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> TryAddAsync(PilotVoiceCheck check, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class ChangeStore(World world) : IPilotChangeStore
+    {
+        public Task<IReadOnlyList<PilotChange>> ListAsync(CancellationToken ct) =>
+            world.ChangesFail
+                ? throw new FakeDbException("Example: connection lost.")
+                : Task.FromResult(world.Changes);
+
+        public Task<PilotChange?> FindAsync(Guid changeId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> IsReplacedAsync(Guid changeId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> TryAddAsync(PilotChange change, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class Clock : IClock

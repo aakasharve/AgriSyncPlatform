@@ -1,0 +1,23 @@
+{
+  "appVersion": "1.0.18-test",
+  "versionCode": 26,
+  "gitSha": "147d10046679d72d8ad371810a34dd7eb8fe4aab",
+  "builtAtUtc": "2026-12-14T04:26:32.128Z",
+  "buildMode": "fieldtest",
+  "flags": {
+    "VITE_DAILY_LOOP": true,
+    "VITE_DISCIPLINE_SYSTEM": true,
+    "VITE_FACTS_SHOW_UNTICKED": true,
+    "VITE_FIS_EXPERIMENTS": true,
+    "VITE_SIMULATE_UNLOCK": false,
+    "VITE_STAGE_QUESTIONS": true,
+    "VITE_TASK_CLOSE_CONFIRM": true,
+    "VITE_UNDERSTANDING_METER": true,
+    "VITE_UNLOCK_COUNTER_PAUSED": true,
+    "VITE_VOICE_CONTINUITY": true,
+    "VITE_VOICE_FLOW_V2": true
+  },
+  "voiceModel": "server-config",
+  "sortingModel": "server-config",
+  "promptVersion": "server-config"
+}

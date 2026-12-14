@@ -114,6 +114,9 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         // spec trusted-control-room-2026-11-20 (pilot plan v2 T18) - 20261214221218_AddPilotVoiceChecks: the team's voice checks of team test recordings; a
         // correction is a new row naming the one it replaces, both stay.
         "ssf.pilot_voice_checks",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T19) - 20261214225003_AddPilotChanges: the pilot's change log; what we saw is a new row
+        // naming the one it replaces, both stay.
+        "ssf.pilot_changes",
     ];
 
     private static readonly string[] ForbiddenPrivileges = ["UPDATE", "DELETE", "TRUNCATE"];
@@ -477,6 +480,11 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It is on AppendOnlyLedgers above; the guard raises on any other privilege. It touches no other ledger's grants. Safe to revert and re-apply.
         //    Down() refuses while any check row exists (this proof makes none) and otherwise drops the table.
         "20261214221218_AddPilotVoiceChecks",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T19); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_changes (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It is on AppendOnlyLedgers above; the guard raises on any other privilege. It touches no other ledger's grants. Safe to revert and re-apply.
+        //    Down() refuses while any change row exists (this proof makes none) and otherwise drops the table.
+        "20261214225003_AddPilotChanges",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

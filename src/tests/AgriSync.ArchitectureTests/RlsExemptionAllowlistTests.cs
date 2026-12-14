@@ -363,6 +363,15 @@ public sealed class RlsExemptionAllowlistTests
         // effective-privilege guard in migration AddPilotVoiceChecks.
         "pilot_voice_checks",
 
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T19) - the pilot's change log: one
+        // release or change the pilot farmers got, its build fields exactly from the app build's release-manifest.json or typed by the
+        // team, and our own notes on it. It has NO farm column and NO person column: a record of our own releases, not any farm's data,
+        // so there is no farm to scope it to. Written only by POST /admin/pilot/changes and /admin/pilot/changes/from-manifest (write on
+        // tick visits.mine AND a Platform seat, both answered in the route before the handler runs) and read only by the pilot page
+        // behind the Platform seat (Today's voice check after a release). The app role gets SELECT and INSERT only (append-only: what
+        // we saw is a new row), with the effective-privilege guard in migration AddPilotChanges.
+        "pilot_changes",
+
         // The idempotency store: keyed on (device id, client request id); written and read by the sync layer inside the
         // caller's request. No farm dimension.
         "sync_mutations",

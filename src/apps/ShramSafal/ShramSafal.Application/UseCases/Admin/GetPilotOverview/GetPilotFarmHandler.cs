@@ -124,7 +124,8 @@ public sealed class GetPilotFarmHandler(
             Costs: null, // tile 12 is not on the farm page: no cost and no plot is read here
             Plots: null,
             Profiles: profileRows,
-            VoiceChecks: null)); // tile 8 is not on the farm page: no voice check is read here
+            VoiceChecks: null, // tile 8 is not on the farm page: no voice check is read here
+            Changes: null)); // a release check names no farm, so it is never this farm's next action: the change log is not read here
 
         return Result.Success(PilotFarmPage.Compose(new PilotFarmPageInputs(
             new PilotCollaborationInputs(farm, seats, invited, work, events, exclusions.UserIds, now),

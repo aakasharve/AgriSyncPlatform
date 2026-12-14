@@ -1581,6 +1581,11 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches ssf.audit_events, its policies or its grants. Safe mid-proof.
         //    Down() refuses while any check row exists (this proof makes none) and otherwise drops the table.
         "20261214221218_AddPilotVoiceChecks",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T19); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_changes (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches ssf.audit_events, its policies or its grants. Safe mid-proof.
+        //    Down() refuses while any change row exists (this proof makes none) and otherwise drops the table.
+        "20261214225003_AddPilotChanges",
     ];
 
     /// <summary>

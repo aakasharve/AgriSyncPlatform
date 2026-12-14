@@ -994,6 +994,7 @@ public static class DependencyInjection
         // spec: trusted-control-room-2026-11-20 (pilot plan v2, T17) - one farm starting profile (append-only; a correction is a new row).
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotFarmProfileHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotVoiceCheckHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotChangeHandler>();
         services.AddScoped<ShramSafal.Application.Ports.IAdminMisRepository,
             ShramSafal.Infrastructure.Persistence.Repositories.AdminMisRepository>();
 
