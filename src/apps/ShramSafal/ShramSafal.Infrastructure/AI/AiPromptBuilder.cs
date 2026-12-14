@@ -148,6 +148,8 @@ internal sealed class AiPromptBuilder : IAiPromptBuilder
                           - a machine not in the list => type "other", and his word for it in implement
                           - hoursUsed, fuelQuantity + fuelUnit, rentalCost, fuelCost, ownership ("owned" | "rented"): ONLY when
                             he said them. Never from the farm profile, never a usual value.
+                          - Money said for a machine is written ONCE: rentalCost only with a hire word (भाडे, भाड्याने), fuelCost
+                            only with a fuel word (डिझेल); otherwise ONE activityExpenses row whose reason is the machine word.
                           - मोटर / पाण्याचा पंप used to give water is irrigation, NOT machinery.
                           - A bare "पंप" means what the sentence is about: said with फवारणी / औषध / a product it is the spray pump
                             (machinery, type "sprayer"); said with पाणी / मोटर / विहीर it is the water motor (irrigation, no

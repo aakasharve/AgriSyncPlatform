@@ -174,6 +174,10 @@ internal sealed class AiResponseNormalizer
         // amount is removed, tank size and tank count stay apart), and work he said was done is never a reminder to do it.
         SaidAmountGuard.Apply(root);
 
+        // R14 A3 (doctrine P4) - one amount said once is one money line: never on a machine's rent or fuel AND as an expense.
+        // After SaidAmountGuard, so only amounts he said are compared.
+        MachineCostOnceGuard.Apply(root);
+
         // Round 12 - buying, a delivery, a bill or advice is not an application: such a row is kept as what he said, not as
         // a product put on the crop. Before the planned-task guard, which reads the observations.
         BoughtNotAppliedGuard.Apply(root);

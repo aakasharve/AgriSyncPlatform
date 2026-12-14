@@ -27,59 +27,99 @@ internal static partial class SaidNumbers
         return said;
     }
 
+    /// <summary>
+    /// spec: r14-test-build-review-repair-plan-2026-12-14 (R14 A3) - how many times <paramref name="value"/> was said: the number
+    /// of separate spoken amounts that read as it. One amount is one run of number words ("एक हजार", "दोन हजार पाचशे") counted
+    /// once, whatever readings it has; "1000 आणि 1000" is two. 0 with no text.
+    /// </summary>
+    internal static int TimesSaid(string? text, decimal value)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return 0;
+        }
+
+        var tokens = Tokens(text);
+        var values = tokens.Select(ValueOf).ToArray();
+        var times = 0;
+        var i = 0;
+        while (i < tokens.Count)
+        {
+            if (values[i] is null)
+            {
+                i++;
+                continue;
+            }
+
+            var readings = new HashSet<decimal>();
+            var next = ReadRun(tokens, values, i, readings);
+            times += readings.Contains(value) ? 1 : 0;
+            i = next;
+        }
+
+        return times;
+    }
+
     private static void Collect(List<string> tokens, HashSet<decimal> said)
     {
         var values = tokens.Select(ValueOf).ToArray();
         for (var i = 0; i < tokens.Count; i++)
         {
-            if (values[i] is not { } value)
+            if (values[i] is not null)
             {
-                continue;
+                ReadRun(tokens, values, i, said);
+            }
+        }
+    }
+
+    /// <summary>Every reading of the run of number words starting at <paramref name="i"/>; returns the index after the run.</summary>
+    private static int ReadRun(List<string> tokens, decimal?[] values, int i, HashSet<decimal> said)
+    {
+        var value = values[i]!.Value;
+        said.Add(value);
+
+        // "साडे तीन" / "सव्वा दोन" / "पावणे चार" written as two words. Before a hundreds word the half belongs to the
+        // hundreds: "साडे तीनशे" is 350, never 300.5.
+        if (i > 0 && Fraction(tokens[i - 1]) is { } shift)
+        {
+            if (value >= 100m && value < 10000m && value % 100m == 0m)
+            {
+                value += shift * 100m;
+            }
+            else
+            {
+                value += shift;
             }
 
             said.Add(value);
-
-            // "साडे तीन" / "सव्वा दोन" / "पावणे चार" written as two words. Before a hundreds word the half belongs to the
-            // hundreds: "साडे तीनशे" is 350, never 300.5.
-            if (i > 0 && Fraction(tokens[i - 1]) is { } shift)
-            {
-                if (value >= 100m && value < 10000m && value % 100m == 0m)
-                {
-                    value += shift * 100m;
-                }
-                else
-                {
-                    value += shift;
-                }
-
-                said.Add(value);
-            }
-
-            // "<n> शे", "<n> हजार", "<n> लाख" as separate words, then the smaller parts that follow ("दोन हजार पाचशे पन्नास").
-            var total = value;
-            var j = i + 1;
-            while (j < tokens.Count && Scale(tokens[j]) is { } scale && total < scale)
-            {
-                total *= scale;
-                said.Add(total);
-                j++;
-            }
-
-            var running = total;
-            while (j < tokens.Count && values[j] is { } next && next < LowestPlace(running))
-            {
-                var part = next;
-                if (j + 1 < tokens.Count && Scale(tokens[j + 1]) is { } partScale && part * partScale < LowestPlace(running))
-                {
-                    part *= partScale;
-                    j++;
-                }
-
-                running += part;
-                said.Add(running);
-                j++;
-            }
         }
+
+        // "<n> शे", "<n> हजार", "<n> लाख" as separate words, then the smaller parts that follow ("दोन हजार पाचशे पन्नास").
+        var total = value;
+        var j = i + 1;
+        while (j < tokens.Count && Scale(tokens[j]) is { } scale && total < scale)
+        {
+            total *= scale;
+            said.Add(total);
+            j++;
+        }
+
+        var running = total;
+        while (j < tokens.Count && values[j] is { } next && next < LowestPlace(running))
+        {
+            var part = next;
+            if (j + 1 < tokens.Count && Scale(tokens[j + 1]) is { } partScale && part * partScale < LowestPlace(running))
+            {
+                part *= partScale;
+                j++;
+            }
+
+            running += part;
+            said.Add(running);
+            j++;
+        }
+
+        return j;
     }
 
     /// <summary>Was <paramref name="number"/> said in <paramref name="said"/>? Compared as numbers (400 == 400.0).</summary>
