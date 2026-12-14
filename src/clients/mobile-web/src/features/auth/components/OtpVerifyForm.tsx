@@ -22,6 +22,7 @@ import { getOrCreateDeviceId } from '../../../infrastructure/storage/DeviceIdSto
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { authCopy } from '../authCopy';
 import { FirstRunBack } from '../../onboarding/firstRun/FirstRunShell';
+import { noteFreshSignIn } from '../../onboarding/firstRun/freshSignIn';
 
 interface OtpVerifyFormProps {
     phone: string;
@@ -104,6 +105,9 @@ const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({ phone, otpMeta, pilotCode
                     accessToken: res.accessToken,
                     expiresAtUtc: res.expiresAtUtc,
                 });
+                // R14 B2 - an account the server already had: the first farm list after this decides whether he skips the first
+                // run (`useFarmContextState`). An account made by this very call is never a returning person, so nothing is noted.
+                if (res.createdNewUser !== true) noteFreshSignIn();
             }
             // `res.createdNewUser` is no longer read here: the name field it
             // used to reveal is now always visible, and this page unmounts on
