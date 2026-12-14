@@ -91,6 +91,17 @@ ALLOW_PRODUCTION_STARTUP_MIGRATIONS="false"
 start** in Production when it is `true` (`E2eHarnessStartupGuard`). **Check the box's environment for it BEFORE deploying a build
 that contains the guard**, or the new build will crash on boot. Unset, or any value other than `true`, is fine.
 
+Optional — how often the Company MIS views are refreshed (whole minutes, 1 to 1440; `appsettings.json` sets 60). The Control
+Room calls a number stale when it is older than twice this. Missing or invalid means 60, with one warning in the log.
+
+```bash
+CompanyMis__RefreshIntervalMinutes="60"
+```
+
+The refresh itself is done by the database owner role through `mis.refresh_views()`, made by the analytics migration
+`20261211100000_AddMisViewRefreshFunction`: run the migrations as the owner (`--migrate-only`) before starting a build that
+contains it, or `MisRefreshJob` logs that the function is missing and refreshes nothing.
+
 ## Seeding
 
 ```bash
