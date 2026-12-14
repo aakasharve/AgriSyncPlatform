@@ -39,6 +39,7 @@ import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags
 import { saidMachineWord } from '../../../../shared/names/machineWord';
 import { rateBasisWords, rateIsPerPersonDay } from './rateBasisWords';
 import { estimateWords } from '../../../finance/estimates/estimateWords';
+import { labourPartsView, type LabourPartsView } from './labourParts';
 
 export type PartKey = 'crop' | 'labour' | 'irrigation' | 'inputs' | 'expense' | 'machinery' | 'observation' | 'planned';
 
@@ -93,6 +94,8 @@ export interface PartEntry {
     verified: boolean;
     /** Lane L6b — an input's products as recorded (design ProductCard): the chip row and the spray / drip box. */
     products?: ProductBox;
+    /** R14 A1c — a labour row its record reads in parts (`labourPartsView`): the total he said and the job cards. */
+    labourParts?: LabourPartsView;
 }
 
 /**
@@ -344,8 +347,11 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         workIn(lang, a.title, ...(a.workTypes ?? [])) || firstIn(lang, a.title, a.workTypes?.filter(Boolean).join(', ')),
         inLang(a.notes),
     )));
+    // R14 A1c — a row with parts keeps its own value (the total he said); the record's parts view rides on the rows it stands for.
+    const inParts = labourPartsView(log.labour ?? [], log.cropActivities ?? [], lang);
     (log.labour ?? []).forEach((e, i) => {
         add('labour', i, e, labourValue(e, lang, num));
+        if (inParts?.rowIds.includes(e.id)) out[out.length - 1].labourParts = inParts;
         addCost('labour', i, e, '', labourMoney(e, lang, num));
     });
     (log.irrigation ?? []).forEach((e, i) => {

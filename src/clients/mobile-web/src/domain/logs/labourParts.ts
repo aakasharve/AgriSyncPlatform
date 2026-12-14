@@ -53,8 +53,8 @@ export interface LogLabourParts {
 const countOf = (value: unknown): number | undefined =>
     typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= LOG_CONTENT_LABOUR_PART_COUNT_MAX ? value : undefined;
 
-/** One row's parts by the keeping rule; `[]` when none is left. */
-function partsFrom(source: unknown): LogLabourPart[] {
+/** One row's parts by the keeping rule; `[]` when none is left. Also what a screen draws (A1c), so it never shows a part the wire drops. */
+export function partsFrom(source: unknown): LogLabourPart[] {
     if (!Array.isArray(source)) return [];
     // Pass 1: the parts that say something, each with the id the source GAVE it (if any); a repeated given id goes.
     const given = new Set<string>();
