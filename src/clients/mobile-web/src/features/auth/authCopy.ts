@@ -40,6 +40,10 @@ export interface AuthCopy {
         placeholder: string;
         hint: string;
         bad: string;
+        /** R14 B6 (D-219): the link that opens the code box; the box is not shown to everyone. */
+        link: string;
+        /** R14 B6: the server said this number needs a code (PILOT_CODE_REQUIRED) and he typed none: the box opens with this line. */
+        needed: string;
     };
     password: {
         intro: string;
@@ -105,6 +109,8 @@ const MR: AuthCopy = {
         placeholder: 'तुमचा कोड', // approved drawing plot-v2.cjs
         hint: 'हा कोड असेल तरच नवीन खातं उघडतं.', // approved drawing plot-v2.cjs
         bad: 'हा कोड चालत नाही. कोड देणाऱ्याशी बोला.', // approved drawing plot-v2.cjs and lane brief B1-2
+        link: 'माझ्याकडे पायलट कोड आहे', // APPROVED (R14 decisions page, round 1, answer 4 = C)
+        needed: 'हा नंबर अजून नोंदलेला नाही. पायलट कोड असेल तर खाली टाका.', // PROPOSED (Marathi)
     },
     password: {
         intro: 'फोन नंबर आणि पासवर्डने लॉग इन करा.', // PROPOSED (Marathi)
@@ -167,6 +173,8 @@ const EN: AuthCopy = {
         placeholder: 'Your code', // PROPOSED (English twin)
         hint: 'A new account opens only with this code.', // PROPOSED (English twin)
         bad: 'This code does not work. Talk to the person who gave it to you.', // PROPOSED (English twin)
+        link: 'I have a pilot code', // PROPOSED (English twin of the approved Marathi)
+        needed: 'This number is not registered yet. If you have a pilot code, type it below.', // PROPOSED (English twin)
     },
     password: {
         intro: 'Sign in with phone and password.',
