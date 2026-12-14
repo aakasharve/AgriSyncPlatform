@@ -10,7 +10,10 @@
 // What he answered by voice that is not written down yet is said so (register S2): an idea's answers (with the way back to its questions), a
 // conclusion or a new objective - which he may finish choosing, or say again.
 // The finish deck opens over the page. Every count here comes from `readinessOf` (reviewed observations only, P1).
-import React, { useState } from 'react';
+// R14 B11 (round 2 card 3 = A): each journey row shows HIS WORDS first (`ObservationWords`, the same as the observation deck), with the ▶ of
+// his kept recording under spoken words (B11b). Words not heard: the approved line with "परत सांगा" / "लिहा" while the experiment runs; both
+// set the kept row aside (done, never deleted) and open the observation deck ("लिहा" with the typing box open).
+import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Lock } from 'lucide-react';
 import { Mic, MIC_ORB_IDLE } from '../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
@@ -18,13 +21,16 @@ import { BigButton, Chip, GlassCard, PageBar, SANS, SectionHead, Tap } from '../
 import CollapsibleBlock from '../../../shared/components/ui/CollapsibleBlock';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { FIS_WORDS } from '../fisWords';
-import { setAsideKept } from '../data/experimentCommands';
+import { setAsideKept, setAsideKeptObservation } from '../data/experimentCommands';
+import { clipsForObservations } from '../data/observationClips';
 import type { LocalExperiment, LocalObservation } from '../data/experimentsLocal';
+import type { VoiceClipCacheRecord } from '../../../infrastructure/storage/DexieDatabase';
 import { dayIndex, dueToday, missed, nextDue, readinessOf } from '../model/experimentModel';
 import { protocolSourceOfExperiment } from '../model/protocolDoc';
 import { Tag } from '../deck/DeckBits';
 import { FinishDeck } from './FinishDeck';
 import { ObjectiveDeck } from './ObjectiveDeck';
+import { ObservationWords } from './ObservationWords';
 import { ProtocolSheet } from './ProtocolSheet';
 import { protocolWords } from './protocolWords';
 import { WorkLogReview } from './WorkLogReview';
@@ -36,7 +42,8 @@ export interface ExperimentPageProps {
     today: string;
     farmRole: string | null;
     onBack: () => void;
-    onObserve: () => void;
+    /** Opens the observation deck; R14 B11: `typingFirst` when he chose "लिहा". */
+    onObserve: (how?: { typingFirst: boolean }) => void;
     onChanged: () => void;
     /** A person's name on this farm, or null when this phone does not know it. */
     nameOf?: (userId: string | null) => string | null;
@@ -71,6 +78,24 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
     const keptObjective = e.status === 'running' ? e.keptObjective ?? null : null;
     /** Sets a kept clip aside and opens the deck, to say it again. */
     const sayAgain = (rowId: number, open: () => void) => { void setAsideKept(getDatabase(), rowId).then(() => { onChanged(); open(); }); };
+    /** R14 B11: words not heard - the kept row is set aside and the observation deck opens, to say it again or write it. */
+    const observeAgain = (o: LocalObservation, typingFirst: boolean) => {
+        void setAsideKeptObservation(getDatabase(), e.id, o.id).then(() => { onChanged(); if (typingFirst) onObserve({ typingFirst }); else onObserve(); });
+    };
+    const journey = e.observations.filter(inJourney);
+    // B11b: the kept recordings (this phone) of the spoken observations in the journey
+    const spoken = journey.filter(o => o.saidMode === 'voice' && o.said.length > 0);
+    const spokenNow = useRef(spoken);
+    spokenNow.current = spoken;
+    const spokenKey = spoken.map(o => o.id).join(',');
+    const [clips, setClips] = useState<ReadonlyMap<string, VoiceClipCacheRecord>>(() => new Map());
+    useEffect(() => {
+        let cancelled = false;
+        clipsForObservations(getDatabase(), spokenNow.current)
+            .then(found => { if (!cancelled) setClips(found); })
+            .catch(() => { if (!cancelled) setClips(new Map()); });
+        return () => { cancelled = true; };
+    }, [spokenKey]);
     const stage = readinessOf(e);
     const day = e.startDate ? Math.max(0, dayIndex(e.startDate, today)) : null;
     const due = dueToday(e, today) ?? nextDue(e, today);
@@ -91,7 +116,6 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
         return <ObjectiveDeck experiment={e} today={today} onClose={left} onDone={left} />;
     }
 
-    const journey = e.observations.filter(inJourney);
     return (
         <div data-testid="experiment-page" className="space-y-3 px-4 pb-10" style={{ fontFamily: SANS }}>
             <PageBar title={W.list.no(e.displayNo)} onBack={onBack} backLabel={backLabel} />
@@ -127,7 +151,7 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
             )}
 
             {e.status === 'running' && (
-                <Tap onClick={onObserve} data-testid="experiment-observe" rippleColor="rgba(255,255,255,0.35)"
+                <Tap onClick={() => onObserve()} data-testid="experiment-observe" rippleColor="rgba(255,255,255,0.35)"
                     className="flex min-h-[88px] w-full items-center gap-3 rounded-[20px] bg-emerald-700 px-4 py-4 text-left text-white shadow-[0_8px_20px_rgba(4,120,87,0.28)]">
                     <span className={`grid h-[48px] w-[48px] shrink-0 place-items-center rounded-full ring-2 ring-white/70 ${MIC_ORB_IDLE}`}><Mic size={26} aria-hidden="true" /></span>
                     <span className="min-w-0 flex-1">
@@ -153,7 +177,15 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
                     {journey.map(o => (
                         <div key={o.id} data-testid={`journey-${o.id}`} className="border-l-2 border-emerald-300 pl-3">
                             <p className="m-0 text-[15px] font-extrabold text-stone-900">{W.page.day(o.dayNumber)}{planWhat(o.planItemId) ? ` — ${planWhat(o.planItemId)}` : ''}</p>
-                            {o.said && <p className="m-0 mt-0.5 text-[13.5px] font-semibold leading-snug text-stone-700">{o.said}</p>}
+                            {o.said ? (
+                                <div className="mt-1"><ObservationWords said={o.said} spoken={o.saidMode === 'voice'} clip={clips.get(o.id) ?? null} testId={`journey-words-${o.id}`} /></div>
+                            ) : o.voiceKept ? (
+                                <div className="mt-1">
+                                    <ObservationWords said={null} testId={`journey-words-${o.id}`}
+                                        onSayAgain={e.status === 'running' ? () => observeAgain(o, false) : undefined}
+                                        onWrite={e.status === 'running' ? () => observeAgain(o, true) : undefined} />
+                                </div>
+                            ) : null}
                             {o.reviewed && o.reading && o.reading.measurements.length > 0 && (
                                 <div className="mt-1 flex flex-wrap gap-1.5">
                                     {o.reading.measurements.map(m => <span key={`${m.label}-${m.value}`} className="rounded-lg bg-stone-100 px-2 py-0.5 text-[12.5px] font-bold text-stone-800">{m.label} · {m.value}</span>)}
@@ -163,7 +195,7 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
                                 {o.outcome && <Tag kind="said">{F.outcomes[o.outcome]}</Tag>}
                                 <span className="text-[12.5px] font-bold text-stone-500">{whoLine(o)}</span>
                             </div>
-                            {o.voiceKept && <p data-testid={`journey-voice-kept-${o.id}`} className="m-0 mt-0.5 text-[12.5px] font-bold text-amber-800">{W.kept.voice}</p>}
+                            {o.voiceKept && o.said && <p data-testid={`journey-voice-kept-${o.id}`} className="m-0 mt-0.5 text-[12.5px] font-bold text-amber-800">{W.kept.voice}</p>}
                             {o.waitingForSathi && <p className="m-0 mt-0.5 text-[12.5px] font-semibold text-stone-500">{W.page.sathiPending}</p>}
                         </div>
                     ))}

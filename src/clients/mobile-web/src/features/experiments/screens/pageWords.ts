@@ -86,6 +86,9 @@ export interface PageWords {
         savedWhy: string;
         next: (day: number, what: string) => string;
         back: string;
+        /** R14 B11: his spoken words could not be heard (his voice is kept); "परत सांगा" is `kept.sayAgain`. */
+        notHeard: string;
+        write: string;
     };
     finish: {
         title: string;
@@ -240,6 +243,8 @@ const mr: PageWords = {
         savedWhy: 'आधीची निरीक्षणं तशीच आहेत.',
         next: (day, what) => `पुढचं: दिवस ${mrNum(day)} — ${what}`,
         back: 'प्रयोगावर परत',
+        notHeard: 'शब्द ऐकू आले नाहीत. आवाज जपून ठेवला आहे.', // APPROVED (R14 round 2, card 3)
+        write: 'लिहा', // APPROVED (R14 round 2, card 3)
     },
     finish: {
         title: 'प्रयोग पूर्ण करा',
@@ -383,6 +388,8 @@ const en: PageWords = {
         savedWhy: 'Earlier observations stay as they were.',
         next: (day, what) => `Next: day ${day} — ${what}`,
         back: 'Back to the experiment',
+        notHeard: 'The words could not be heard. Your voice is kept.', // PROPOSED (English)
+        write: 'Write', // PROPOSED (English)
     },
     finish: {
         title: 'Finish the experiment',

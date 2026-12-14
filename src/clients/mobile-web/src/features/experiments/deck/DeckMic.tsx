@@ -30,6 +30,8 @@ export interface DeckMicProps {
     /** A tile was tapped. Without it a tile answers through `onText`. */
     onChip?: (chip: string) => void;
     disabled?: boolean;
+    /** R14 B11: opens with the typing box already open ("लिहा"); the mic stays one "रद्द" away. Read when the input mounts. */
+    typingFirst?: boolean;
 }
 
 type Mode = 'idle' | 'recording' | 'typing';
@@ -43,9 +45,9 @@ function blobToBase64(blob: Blob): Promise<string> {
     });
 }
 
-export const DeckMic: React.FC<DeckMicProps> = ({ id, label, sub, chips, selected, onAudio, onText, onChip, disabled }) => {
+export const DeckMic: React.FC<DeckMicProps> = ({ id, label, sub, chips, selected, onAudio, onText, onChip, disabled, typingFirst }) => {
     const w = deckWords(useOptionalLanguage()?.language);
-    const [mode, setMode] = useState<Mode>('idle');
+    const [mode, setMode] = useState<Mode>(typingFirst ? 'typing' : 'idle');
     const [text, setText] = useState('');
     const [needText, setNeedText] = useState(false);
     const [stream, setStream] = useState<MediaStream | null>(null);

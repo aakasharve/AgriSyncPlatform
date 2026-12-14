@@ -42,6 +42,8 @@ export interface ObservationDeckSlotProps {
     today: string;
     onDone: () => void;
     onClose: () => void;
+    /** R14 B11: opened by "लिहा" - the record card starts with the typing box open. */
+    typingFirst?: boolean;
 }
 
 export interface ExperimentPageSlotProps {
@@ -49,7 +51,7 @@ export interface ExperimentPageSlotProps {
     today: string;
     farmRole: string | null;
     onBack: () => void;
-    onObserve: () => void;
+    onObserve: (how?: { typingFirst: boolean }) => void;
     onChanged: () => void;
     nameOf?: (userId: string | null) => string | null;
     meUserId?: string | null;
@@ -76,7 +78,7 @@ type View =
     | { k: 'blocked' }
     | { k: 'create'; plotId: string; cropCycleId: string | null; resume?: { id: string; from: 'list' | 'page' } }
     | { k: 'page'; id: string }
-    | { k: 'observe'; id: string };
+    | { k: 'observe'; id: string; typingFirst?: boolean };
 
 /** Where the place opens, from the request and what this phone holds. */
 export function openingView(request: ExperimentsRequest | null, list: readonly LocalExperiment[], mayStart: boolean, waitingIdeas = 0): View {
@@ -182,7 +184,7 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
             const e = find(view.id);
             if (!e) { body = null; break; }
             body = ExperimentPage
-                ? <ExperimentPage experiment={e} today={today} farmRole={farmRole} onBack={toList} onObserve={() => setView({ k: 'observe', id: e.id })} onChanged={() => { void load(); }} nameOf={nameOf} meUserId={meUserId} onReview={() => reopen(e, 'page')} />
+                ? <ExperimentPage experiment={e} today={today} farmRole={farmRole} onBack={toList} onObserve={how => setView({ k: 'observe', id: e.id, typingFirst: how?.typingFirst === true })} onChanged={() => { void load(); }} nameOf={nameOf} meUserId={meUserId} onReview={() => reopen(e, 'page')} />
                 : null;
             break;
         }
@@ -190,7 +192,7 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
             const e = find(view.id);
             if (!e) { body = null; break; }
             body = ObservationDeck
-                ? <ObservationDeck experiment={e} today={today} onDone={() => openPage(e.id)} onClose={() => setView({ k: 'page', id: e.id })} />
+                ? <ObservationDeck experiment={e} today={today} typingFirst={view.typingFirst === true} onDone={() => openPage(e.id)} onClose={() => setView({ k: 'page', id: e.id })} />
                 : null;
             break;
         }
