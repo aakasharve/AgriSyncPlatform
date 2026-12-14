@@ -46,6 +46,10 @@ vi.mock('../consentGateLinkReconciler', () => ({
     __resetConsentGateLinkReconcilerForTests: () => undefined,
 }));
 
+// spec: r14-test-build-review-repair-plan-2026-12-14 (B5) - the consent check before the page: the server does not know
+// these numbers, so the page opens as before (the skip is pinned in useConsentBeforeOtp.consentOnFile.r14.test.tsx).
+vi.mock('../../../auth/data/otpClient', () => ({ checkConsentOnFile: async () => null }));
+
 vi.mock('../../separation/coreConsentGate', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../separation/coreConsentGate')>();
     return {

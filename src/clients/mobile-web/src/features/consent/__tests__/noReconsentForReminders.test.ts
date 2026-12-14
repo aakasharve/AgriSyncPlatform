@@ -30,6 +30,10 @@ vi.mock('../gate/consentGateLinkReconciler', () => ({
     __resetConsentGateLinkReconcilerForTests: () => undefined,
 }));
 
+// spec: r14-test-build-review-repair-plan-2026-12-14 (B5) - the consent check before the page: the server does not know the
+// number, so the page opens as before.
+vi.mock('../../auth/data/otpClient', () => ({ checkConsentOnFile: async () => null }));
+
 vi.mock('@capacitor/local-notifications', () => ({
     LocalNotifications: { requestPermissions: (...a: unknown[]) => h.ask(...a), checkPermissions: (...a: unknown[]) => h.ask(...a) },
 }));

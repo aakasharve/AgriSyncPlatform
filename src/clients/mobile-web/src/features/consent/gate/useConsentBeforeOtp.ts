@@ -5,13 +5,20 @@
 // flow's own number screen. Until 27 Nov it was one tick beside the number; it is now the ONE long permissions and
 // privacy page (`features/consent/permissionsPage/PermissionsPage.tsx`), opened when he taps send.
 //
-// THE ORDER IS STILL THE WHOLE POINT. `recordIfNeeded()` is awaited BEFORE the phone number leaves the device. It opens
-// the page and settles only after his DELIBERATE tap at the end ("मी वाचलं, पुढे चला") and after the two legal records
-// landed. If they cannot be written it rejects, the caller does not send, and the farmer stays on his number. "नको"
-// rejects with `PermissionsDeclinedError`: nothing was sent, nothing was saved, and the screen says nothing.
+// THE ORDER IS STILL THE WHOLE POINT. `recordIfNeeded()` is awaited BEFORE the SMS is asked for (`start-otp`) or the
+// password sign-in is sent. It opens the page and settles only after his DELIBERATE tap at the end ("मी वाचलं, पुढे चला")
+// and after the two legal records landed. If they cannot be written it rejects, the caller does not send, and the farmer
+// stays on his number. "नको" rejects with `PermissionsDeclinedError`: nothing was saved, and the screen says nothing.
 //
-// CONSENT BELONGS TO THE PERSON LOGGING IN, NOT TO THE PHONE (founder): the page opens on every visit to a
-// phone-number screen, even on a phone that accepted before. Logins are rare (a session lasts until logout).
+// CONSENT BELONGS TO THE PERSON LOGGING IN, NOT TO THE PHONE (founder), AND IS ASKED ONCE PER PERSON, ON ANY PHONE
+// (spec: r14-test-build-review-repair-plan-2026-12-14 (B5); D-218, D-223, round 2 card 8 = B). Before the page, the number
+// leaves the phone for ONE question only, `POST /user/auth/consent-check`: has the person this number names already agreed
+// to a notice version this phone still accepts? The check stores nothing on the server, and the phone keeps no list of
+// numbers (the server is the only record, P10). A yes skips the page and writes the version he agreed to as this phone's
+// mark; no acceptance record and no switch choices are written, because nothing new was accepted. ANYTHING ELSE shows the
+// page as before: no, an unknown number, a refusal, an error, an old server's 404 (P11), or no answer within 2 s. A
+// different number on the same screen is checked again. While pilot codes are off the server answers no for every number,
+// so the page shows once on each phone.
 //
 // ONE ACCEPTANCE, ONE SESSION ID; ONE TAP, ONE RECORD; THE DEVICE MARK ON DISK BEFORE THE NUMBER IS SENT (bounded to
 // 2 s); AN ACCEPTANCE BELONGS TO THE NUMBER IT WAS GIVEN FOR - all exactly as the tick had them. A second tap on send
@@ -30,8 +37,9 @@ import { useLanguage } from '../../../i18n/LanguageContext';
 import { recordConsentGateAcceptance } from './consentGateApi';
 import { rememberConsentGateAcceptanceForLinking } from './consentGateLinkReconciler';
 import { mintPreRegistrationSessionId } from './consentAcceptance';
-import { markCoreConsentOnThisDevice } from '../separation/coreConsentGate';
-import { PAGE_NOTICE_VERSION, type NoticeLanguage } from './consentNotice';
+import { isStillCurrentNoticeVersion, markCoreConsentOnThisDevice } from '../separation/coreConsentGate';
+import { ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT, PAGE_NOTICE_VERSION, type NoticeLanguage } from './consentNotice';
+import { checkConsentOnFile } from '../../auth/data/otpClient';
 import { buildPermissionsPageAcceptance } from '../permissionsPage/permissionsPageNotice';
 import type { SwitchChoices } from '../permissionsPage/PermissionsPage';
 import { saveHeldSwitchChoices } from '../../../infrastructure/storage/HeldSwitchChoicesStore';
@@ -61,8 +69,10 @@ export interface ConsentBeforeOtp {
     /** The page is on screen. */
     pageOpen: boolean;
     /**
-     * Opens the page unless this number already accepted on this visit. Resolves once his deliberate tap's two records
-     * landed; rejects with `PermissionsDeclinedError` on "नको", or with the write's error when they did not land.
+     * Resolves at once when this number already passed on this visit. Otherwise asks the server whether this number's
+     * person already agreed: a yes resolves with no page. Anything else opens the page, and the call resolves once his
+     * deliberate tap's two records landed; rejects with `PermissionsDeclinedError` on "नको", or with the write's error when
+     * they did not land.
      */
     recordIfNeeded: () => Promise<void>;
     /** The page's green button. */
@@ -77,6 +87,49 @@ const toNoticeLanguage = (lang: string): NoticeLanguage => (lang === 'mr' ? 'mr'
 
 const MARK_WRITE_LIMIT_MS = 2000;
 const normalizePhone = (phone: string): string => phone.replace(/\D+/g, '');
+
+/** The device mark, bounded: a wedged IndexedDB must not hold him on his number (the voice guard then fails closed). */
+const markWithinLimit = async (version: string): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        await Promise.race([
+            markCoreConsentOnThisDevice(version),
+            new Promise<void>((resolve) => { timer = setTimeout(resolve, MARK_WRITE_LIMIT_MS); }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
+// spec: r14-test-build-review-repair-plan-2026-12-14 (B5) - the consent check before the page.
+const CHECK_LIMIT_MS = 2000;
+/** What the server takes as a number (`PhoneNumber.Create`: 10 to 12 digits). Anything else is not asked about. */
+const CHECKABLE_NUMBER = /^\d{10,12}$/;
+
+/**
+ * The notice version the server says this number's person agreed to, when this phone still accepts it. `null` for
+ * everything else: not on file, a version this phone no longer accepts, a refusal or error, no network, or no answer
+ * within 2 s (the request is then aborted, and a late answer is ignored). Never throws.
+ */
+async function agreedVersionOnFile(number: string): Promise<string | null> {
+    if (!CHECKABLE_NUMBER.test(number)) return null;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooSlow = new Promise<null>((resolve) => {
+        timer = setTimeout(() => { controller.abort(); resolve(null); }, CHECK_LIMIT_MS);
+    });
+    try {
+        const agreed = await Promise.race([
+            checkConsentOnFile(number, ACCEPTED_NOTICE_VERSIONS_STILL_CURRENT, controller.signal),
+            tooSlow,
+        ]);
+        return typeof agreed === 'string' && isStillCurrentNoticeVersion(agreed) ? agreed : null;
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
 
 interface PendingAsk {
     number: string;
@@ -113,8 +166,23 @@ export function useConsentBeforeOtp(phone = ''): ConsentBeforeOtp {
         let resolve!: () => void;
         let reject!: (error: unknown) => void;
         const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
-        pending.current = { number, promise, resolve, reject };
-        setPageOpen(true);
+        const ask: PendingAsk = { number, promise, resolve, reject };
+        // Held BEFORE the check: a second tap during it gets this same promise, and one check is sent.
+        pending.current = ask;
+        void (async () => {
+            const agreed = await agreedVersionOnFile(ask.number);
+            if (pending.current !== ask) return;
+            if (agreed === null) {
+                setPageOpen(true);
+                return;
+            }
+            // He agreed before (on this phone or another): his version is this phone's mark, so the latest mark still
+            // speaks for whoever signs in next. Nothing else is written - nothing new was accepted.
+            await markWithinLimit(agreed);
+            if (pending.current !== ask) return;
+            setRecordedFor(ask.number);
+            settle({ ok: true });
+        })();
         return promise;
     };
 
@@ -134,10 +202,7 @@ export function useConsentBeforeOtp(phone = ''): ConsentBeforeOtp {
                 const { reminders, voicePlayback, improvement } = choices;
                 void saveHeldSwitchChoices({ voicePlayback, improvement, language: displayed, preRegistrationSessionId: sessionId, startedOff: true });
                 if (reminders || reminderWish() === null) setReminderWish(reminders);
-                await Promise.race([
-                    markCoreConsentOnThisDevice(PAGE_NOTICE_VERSION),
-                    new Promise<void>((resolve) => setTimeout(resolve, MARK_WRITE_LIMIT_MS)),
-                ]);
+                await markWithinLimit(PAGE_NOTICE_VERSION);
                 setRecordedFor(ask.number);
                 settle({ ok: true });
             } catch (error) {
