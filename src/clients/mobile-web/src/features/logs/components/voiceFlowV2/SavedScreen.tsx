@@ -60,6 +60,7 @@ import { talkWindowFor } from './editWindow';
 import { correctionWords } from '../correction/correctionWords';
 import { finalResultWords } from './finalResultWords';
 import IdleClose from './IdleClose';
+import OperationSuggestionCard, { type OperationSuggestion, type SuggestionAnswer } from './OperationSuggestionCard';
 import ResultHead from './ResultHead';
 import { Bd, LineGlyph, SANS } from './savedBits';
 import { savedWords } from './savedCopy';
@@ -106,6 +107,10 @@ export interface SavedScreenProps {
     confirmNotSent?: readonly string[];
     onEdit: (logId: string) => void;
     onTellMore: (part: PartKey) => void;
+    /** R14 B9 - the farm jobs Sathi could not place, asked above the talk body while this screen is open; absent = none. */
+    suggestions?: readonly OperationSuggestion[];
+    /** R14 B9 - his answer to one of them: the container saves "हो" (resolving whether it was saved) and opens the other two. */
+    onSuggestion?: (s: OperationSuggestion, answer: SuggestionAnswer) => Promise<boolean> | void;
     /** The day chip opens the calendar (the container's existing move-day); absent = the day is shown, not offered. */
     onChangeDay?: () => void;
     /** The container's day sheet is open: the close clock is held. */
@@ -346,6 +351,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                     </div>
                 )}
                 {severalNote && <div className="empty:hidden">{severalNote}</div>}
+                {/* R14 B9 - asked only while this screen is open, and never on a talk he can no longer change (the server would refuse "हो"). */}
+                {!closedNow && p.onSuggestion && p.suggestions?.map(s => <OperationSuggestionCard key={s.segmentId} suggestion={s} onAnswer={a => p.onSuggestion?.(s, a)} />)}
                 <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={nowUnclear}
                     clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}
                     onTogglePlay={() => p.onTogglePlay(primary.id)} heard={heardYes.has(primary.id)} kit={kit} verdicts={verdictsOf(nowLogs)}

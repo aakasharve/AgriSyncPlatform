@@ -37,6 +37,8 @@ const FARM_GLOBAL = 'FARM_GLOBAL';
 export const MOVE_REASON = 'Moved by tap';
 /** D-204 — recorded when he says an entry whose place was not decided belongs on the plots it already sits on. */
 export const PLACE_ANSWER_REASON = 'Place chosen by tap';
+/** spec: r14-test-build-review-repair-plan-2026-12-14 (B9) — recorded when he answers "हो" to the farm job Sathi suggested. */
+export const SUGGESTION_ACCEPTED_REASON = 'Suggested job confirmed by tap';
 
 /** Can this phone move a SAVED entry to another plot / day? */
 export const canMoveSavedEntry = (): boolean => SWITCHES.moveSavedEntry;
