@@ -6,10 +6,10 @@
  * Design: emerald, one decision per screen. spec: plr-d10-redesign-real-integration-2026-10-25
  * (I16 — LANG-2): words in ONE language (`authCopy`), never Marathi and English side by side.
  */
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import PhoneField from '../../../shared/components/PhoneField';
 import { startOtp, type StartOtpResponse, type OtpError } from '../data/otpClient';
-import { isPilotCodeRefusal } from '../pilotCode';
+import { pilotCodeRefusalOf } from '../pilotCode';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { authCopy } from '../authCopy';
 import { isPermissionsDeclined } from '../../consent/gate/useConsentBeforeOtp';
@@ -54,11 +54,26 @@ const OtpLoginForm: React.FC<OtpLoginFormProps> = ({
     // screen as the number. It is optional here on purpose: a returning farmer leaves it empty and nothing blocks him; only the
     // server decides whether a number needs one (`PILOT_CODE_*`). `codeBad` is the server's answer, not a client-side rule.
     const [pilotCode, setPilotCode] = useState('');
-    const [codeBad, setCodeBad] = useState(false);
+    // R14 B6 (founder round 1, answer 4 = C, D-219): the box is not shown to everyone. A known number goes straight in; the box opens
+    // from "माझ्याकडे पायलट कोड आहे", or by itself when the server says this number needs a code. `refusal` is the server's answer under
+    // the box: 'needed' (no code was given and the number needs one) or 'bad' (the typed code is not found, revoked or used).
+    const [codeOpen, setCodeOpen] = useState(false);
+    const [refusal, setRefusal] = useState<'needed' | 'bad' | null>(null);
+    /** The typed code does not work (red box and the approved line). "Needed" is not a fault of his: no red. */
+    const codeBad = refusal === 'bad';
+    const codeInputRef = useRef<HTMLInputElement>(null);
+    // Only his own tap on the link moves the focus (and the phone's keyboard) to the box; a refusal opening it does not.
+    const focusCodeRef = useRef(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // One press = one send. State alone cannot stop two taps landing in the same tick.
     const sendingRef = useRef(false);
+
+    useEffect(() => {
+        if (!codeOpen || !focusCodeRef.current) return;
+        focusCodeRef.current = false;
+        codeInputRef.current?.focus();
+    }, [codeOpen]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -67,7 +82,7 @@ const OtpLoginForm: React.FC<OtpLoginFormProps> = ({
         sendingRef.current = true;
         setIsLoading(true);
         setError(null);
-        setCodeBad(false);
+        setRefusal(null);
         if (beforeSend) {
             try {
                 await beforeSend();
@@ -85,9 +100,13 @@ const OtpLoginForm: React.FC<OtpLoginFormProps> = ({
             onOtpSent(normalized, res, pilotCode.trim());
         } catch (err) {
             const otpErr = err as OtpError;
-            if (isPilotCodeRefusal(err)) {
-                // Required, not found, revoked or already used: ONE line, under the code. No account was made; he stays here.
-                setCodeBad(true);
+            const refused = pilotCodeRefusalOf(err);
+            if (refused) {
+                // No account was made; he stays here, with the box open and ONE line under it. A number that needs a code and gave
+                // none hears that plainly ("this code does not work" would be untrue: he typed none). A typed code that is not found,
+                // revoked or used keeps the approved line.
+                setCodeOpen(true);
+                setRefusal(refused === 'required' && !pilotCode.trim() ? 'needed' : 'bad');
             } else if (otpErr.status === 429) {
                 setError(c.tooMany);
             } else {
@@ -127,34 +146,49 @@ const OtpLoginForm: React.FC<OtpLoginFormProps> = ({
                 />
             </div>
 
-            <div className="space-y-1">
-                <label htmlFor="otp-pilot-code" className="block text-xs font-bold uppercase tracking-wide text-stone-500">
-                    {copy.pilotCode.label}
-                </label>
-                <input
-                    id="otp-pilot-code"
-                    data-testid="otp-pilot-code"
-                    type="text"
-                    value={pilotCode}
-                    onChange={e => { setPilotCode(e.target.value); setCodeBad(false); }}
-                    placeholder={copy.pilotCode.placeholder}
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    maxLength={24}
+            {!codeOpen ? (
+                <button
+                    type="button"
+                    data-testid="otp-pilot-code-link"
                     disabled={isLoading}
-                    aria-invalid={codeBad}
-                    className={`w-full rounded-xl border-[1.5px] bg-white px-3 py-2.5 text-center text-base font-extrabold uppercase tracking-[0.12em] outline-none placeholder:font-semibold placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:ring-2 ${codeBad
-                        ? 'border-red-600 focus:ring-red-200'
-                        : 'border-emerald-600 focus:ring-emerald-200/70'}`}
-                />
-                {codeBad ? (
-                    <p role="alert" data-testid="otp-pilot-code-bad" className="m-0 text-[13px] font-extrabold text-red-700">{copy.pilotCode.bad}</p>
-                ) : (
-                    <p className="m-0 text-xs text-stone-500">{copy.pilotCode.hint}</p>
-                )}
-            </div>
+                    onClick={() => { focusCodeRef.current = true; setCodeOpen(true); }}
+                    className="block w-full py-1 text-center text-sm font-bold text-emerald-700 underline underline-offset-4 disabled:opacity-60"
+                >
+                    {copy.pilotCode.link}
+                </button>
+            ) : (
+                <div className="space-y-1">
+                    <label htmlFor="otp-pilot-code" className="block text-xs font-bold uppercase tracking-wide text-stone-500">
+                        {copy.pilotCode.label}
+                    </label>
+                    <input
+                        ref={codeInputRef}
+                        id="otp-pilot-code"
+                        data-testid="otp-pilot-code"
+                        type="text"
+                        value={pilotCode}
+                        onChange={e => { setPilotCode(e.target.value); setRefusal(null); }}
+                        placeholder={copy.pilotCode.placeholder}
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        maxLength={24}
+                        disabled={isLoading}
+                        aria-invalid={codeBad}
+                        className={`w-full rounded-xl border-[1.5px] bg-white px-3 py-2.5 text-center text-base font-extrabold uppercase tracking-[0.12em] outline-none placeholder:font-semibold placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:ring-2 ${codeBad
+                            ? 'border-red-600 focus:ring-red-200'
+                            : 'border-emerald-600 focus:ring-emerald-200/70'}`}
+                    />
+                    {refusal === 'needed' ? (
+                        <p role="alert" data-testid="otp-pilot-code-needed" className="m-0 text-[13px] font-extrabold text-amber-800">{copy.pilotCode.needed}</p>
+                    ) : codeBad ? (
+                        <p role="alert" data-testid="otp-pilot-code-bad" className="m-0 text-[13px] font-extrabold text-red-700">{copy.pilotCode.bad}</p>
+                    ) : (
+                        <p className="m-0 text-xs text-stone-500">{copy.pilotCode.hint}</p>
+                    )}
+                </div>
+            )}
 
             {consentSlot}
 

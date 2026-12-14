@@ -10,6 +10,11 @@
  *   - a new person types it: both calls carry it;
  *   - PILOT_CODE_REQUIRED / INVALID / USED all read as ONE line: "हा कोड चालत नाही. कोड देणाऱ्याशी बोला." — and he stays on the
  *     number screen with his number still typed, never on a generic "failed" line.
+ *
+ * R14 B6 (founder round 1, answer 4 = C, D-219): the code box is no longer drawn for everyone. It opens from the link
+ * "माझ्याकडे पायलट कोड आहे", or by itself when the server says the number needs a code; with NO code typed that refusal reads
+ * "हा नंबर अजून नोंदलेला नाही. पायलट कोड असेल तर खाली टाका." (a typed code that fails keeps the one line above).
+ * The form's own cases are in `features/auth/components/__tests__/OtpLoginForm.pilotLink.r14.test.tsx`.
  */
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -83,9 +88,16 @@ afterEach(cleanup);
 
 const BAD_LINE = 'हा कोड चालत नाही. कोड देणाऱ्याशी बोला.';
 const HINT_LINE = 'हा कोड असेल तरच नवीन खातं उघडतं.';
+const LINK = 'माझ्याकडे पायलट कोड आहे';
+const NEEDED_LINE = 'हा नंबर अजून नोंदलेला नाही. पायलट कोड असेल तर खाली टाका.';
 
 const typePhone = () => fireEvent.change(screen.getByLabelText('मोबाईल नंबर'), { target: { value: '9876543210' } });
-const typeCode = (value: string) => fireEvent.change(screen.getByLabelText('श्रमसफलने दिलेला कोड'), { target: { value } });
+/** Opens the box from the link when it is still closed (R14 B6), then types. */
+const typeCode = (value: string) => {
+    const link = screen.queryByRole('button', { name: LINK });
+    if (link) fireEvent.click(link);
+    fireEvent.change(screen.getByLabelText('श्रमसफलने दिलेला कोड'), { target: { value } });
+};
 const send = () => fireEvent.click(screen.getByRole('button', { name: 'OTP पाठवा' }));
 const typeSmsAndVerify = async () => {
     const field = await screen.findByLabelText('६-अंकी कोड');
@@ -94,10 +106,12 @@ const typeSmsAndVerify = async () => {
 };
 
 describe('the sign-in screen: number and code on ONE screen', () => {
-    it('shows the number and the code together, with the drawing\'s words', () => {
+    it('shows the number and the code link; the link opens the box with the drawing\'s words (R14 B6)', () => {
         render(<LoginPage onBack={vi.fn()} startingNew />);
         expect(screen.getByRole('heading', { name: 'सुरू करा' })).toBeInTheDocument();
         expect(screen.getByLabelText('मोबाईल नंबर')).toBeInTheDocument();
+        expect(screen.queryByLabelText('श्रमसफलने दिलेला कोड')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: LINK }));
         const code = screen.getByLabelText('श्रमसफलने दिलेला कोड');
         expect(code).toHaveAttribute('placeholder', 'तुमचा कोड');
         expect(screen.getByText(HINT_LINE)).toBeInTheDocument();
@@ -111,12 +125,12 @@ describe('the sign-in screen: number and code on ONE screen', () => {
         expect(screen.queryByTestId('login-join')).toBeNull();
     });
 
-    it('a person who chose "login" keeps the password line and the join door, and the code field is there too', () => {
+    it('a person who chose "login" keeps the password line and the join door, and the code link is there too', () => {
         render(<LoginPage onBack={vi.fn()} />);
         expect(screen.getByRole('heading', { name: 'लॉग इन करा' })).toBeInTheDocument();
         expect(screen.getByText('पासवर्डने लॉग इन करा')).toBeInTheDocument();
         expect(screen.getByTestId('login-join')).toBeInTheDocument();
-        expect(screen.getByLabelText('श्रमसफलने दिलेला कोड')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: LINK })).toBeInTheDocument();
     });
 
     it('does not block a returning farmer: with a number and an empty code the button is live', () => {
@@ -228,11 +242,29 @@ describe('a refused code is ONE line', () => {
 
     it('English mode says it in English, and only then', async () => {
         h.language = 'en';
-        h.startAnswer = { status: 403, body: { error: 'PILOT_CODE_REQUIRED', message: 'm' } };
+        h.startAnswer = { status: 403, body: { error: 'PILOT_CODE_INVALID', message: 'm' } };
         render(<LoginPage onBack={vi.fn()} startingNew />);
         fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9876543210' } });
+        fireEvent.click(screen.getByRole('button', { name: 'I have a pilot code' }));
+        fireEvent.change(screen.getByLabelText('Code given by ShramSafal'), { target: { value: 'SS-WRONG-CODE' } });
         fireEvent.click(screen.getByRole('button', { name: 'Send OTP' }));
         expect(await screen.findByText('This code does not work. Talk to the person who gave it to you.')).toBeInTheDocument();
         expect(screen.queryByText(BAD_LINE)).toBeNull();
+    });
+});
+
+describe('a number that needs a code, sent with none (R14 B6)', () => {
+    it('PILOT_CODE_REQUIRED with no code typed opens the box with the plain line, not "this code does not work"', async () => {
+        h.startAnswer = { status: 400, body: { error: 'PILOT_CODE_REQUIRED', message: 'English server text that must never be shown' } };
+        render(<LoginPage onBack={vi.fn()} startingNew />);
+        typePhone();
+        send();
+        expect(await screen.findByText(NEEDED_LINE)).toBeInTheDocument();
+        expect(screen.getByLabelText('श्रमसफलने दिलेला कोड')).toHaveValue('');
+        expect(screen.queryByText(BAD_LINE)).toBeNull();
+        expect(screen.queryByText(HINT_LINE)).toBeNull();
+        expect(screen.getByLabelText('मोबाईल नंबर')).toHaveValue('9876543210');
+        expect(screen.queryByText('OTP टाका')).toBeNull();
+        expect(document.body.textContent).not.toContain('English server text');
     });
 });
