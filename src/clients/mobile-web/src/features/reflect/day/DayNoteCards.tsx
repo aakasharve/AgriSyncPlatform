@@ -6,10 +6,11 @@
  * note, in time order. A recording that named two plots is ONE card (its places named together), never one per plot.
  *
  * The closed card: the time, the length only when this phone knows it, the ONE status wording, the title (`noteTitleOf`), the
- * place (and "N प्लॉट एकत्र" for one record over several plots), the speaker only when two or more people recorded that day,
- * his words in up to three lines (the rule line in their place when they are withheld; "लिहिलेलं" on a typed note; no words for a
- * form entry), and the groups it has with how many lines each. A ▶ beside his words plays the note right there, only where the
- * clip is on this phone and playback is allowed (`listenModel`); never a dead ▶.
+ * place as crop · plot (`notePlacesOf`; and "N प्लॉट एकत्र" for one record over several plots), the speaker only when two or more
+ * people recorded that day, his words in up to three lines (the rule line in their place when they are withheld; "लिहिलेलं" on a
+ * typed note; no words for a form entry), and the groups it has (`groupCountsOf`: line counts, and मजूर with only the one count
+ * he said). B10b: a ▶ beside his words wherever he can listen - the clip on this phone, or the server's original voice
+ * (`listenModel`); never a dead ▶.
  * A tap opens the existing `RecordingInline` under the card (what was understood, who · पक्कं · ऐका · बदला, औषधं तपासा, photos,
  * the approval chip). One card is open at a time.
  * Fix pass D4 ("no quoted words") is reversed for THIS screen only: the founder's round-2 card 2 asks for his words on the card.
@@ -19,43 +20,39 @@ import React, { useState } from 'react';
 import { ChevronDown, MapPin, Pause, Play } from 'lucide-react';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { ruleWithheldCopy } from '../../../i18n/ruleWithheldTranslations';
-import { digitsFor } from '../../../shared/utils/marathiDigits';
 import type { DailyLog } from '../../../types';
+import OriginalVoiceButton from '../../logs/components/originalVoice/OriginalVoiceButton';
 import { mmss } from '../../logs/components/voiceResult/ClipPlayer';
 import { TimePill, TypedTag, WhoChip } from '../../logs/components/voiceResult/DayParts';
 import { PartIcon } from '../../logs/components/voiceResult/HisWords';
-import { cropNameIn } from '../../logs/components/voiceResult/partNames';
 import { usePlaybackSwitch } from '../../logs/components/voiceResult/playbackSwitch';
 import { partMeta } from '../../logs/components/voiceResult/resultModel';
 import { useResultStr } from '../../logs/components/voiceResult/resultStrings';
 import { sharedCountsOf } from '../shared/plotRecordContext';
 import { SharedTag } from '../shared/SharedRecordParts';
 import type { DayRecording } from './dayRecordings';
-import { groupCountsOf, noteTitleOf } from './dayNoteModel';
+import { groupChipText, groupCountsOf, noteTitleOf, notePlacesOf } from './dayNoteModel';
 import { StatusChip, useReflectCopy } from './RecordingParts';
-import { RecordingInline, plotOf, recId } from './RecordingTimes';
+import { RecordingInline, recId } from './RecordingTimes';
 import type { DayListen } from './useDayListen';
 
-const FARM_GLOBAL = 'FARM_GLOBAL';
-
-/** Where the note was about: its plots as named on the farm; a crop with no plot by the crop's name; else the whole farm. */
-const placeOf = (rec: DayRecording, language: string | undefined, wholeFarm: string): string => {
-    const plots = [...new Set(rec.logs.map(l => plotOf(l, language)).filter(Boolean))];
-    if (plots.length > 0) return plots.join(', ');
-    const crops = [...new Set(rec.logs
-        .flatMap(l => l.context?.selection ?? [])
-        .filter(s => s.cropId && s.cropId !== FARM_GLOBAL)
-        .map(s => cropNameIn(s.cropName, language) || s.cropName)
-        .filter(Boolean))];
-    return crops.length > 0 ? crops.join(', ') : wholeFarm;
-};
-
-/** ▶ on the closed card: only for a clip on this phone that may be played; nothing otherwise (the opened card says why). */
-const NotePlay: React.FC<{ rec: DayRecording; listen: DayListen; testId: string }> = ({ rec, listen, testId }) => {
+/**
+ * ▶ on the closed card, wherever he can listen (B10 review ruling 2): the clip on this phone (the page's one player), or, when
+ * only the server may play it, the round `OriginalVoiceButton` (it asks the server and says honestly why not). None for a typed
+ * note, a form entry or withheld words. Once the card is open, its own "मूळ आवाज ऐका" stands under it, so the round server ▶
+ * gives way (one player per note, never two).
+ */
+const NotePlay: React.FC<{ rec: DayRecording; listen: DayListen; open: boolean; testId: string }> = ({ rec, listen, open, testId }) => {
     const RS = useResultStr();
     const playbackAllowed = usePlaybackSwitch();
-    if (rec.view.wordsWithheld || rec.view.typed || playbackAllowed === false) return null;
-    if (listen.kindOf(rec) !== 'clip' || !listen.clipOf(rec)) return null;
+    const { view } = rec;
+    if (view.wordsWithheld || view.typed || view.byForm) return null;
+    const kind = listen.kindOf(rec);
+    if (kind === 'server') {
+        const farmId = listen.farmOf(rec);
+        return farmId && !open ? <OriginalVoiceButton compact dailyLogId={rec.voiceLog.id} farmId={farmId} /> : null;
+    }
+    if (kind !== 'clip' || playbackAllowed === false || !listen.clipOf(rec)) return null;
     const playing = listen.playing(rec);
     return (
         <button type="button" onClick={() => listen.toggle(rec)} aria-label={playing ? RS.stop : RS.play} data-testid={testId} data-playing={playing ? 'yes' : 'no'}
@@ -79,14 +76,15 @@ export const DayNoteCard: React.FC<{
     const { view } = rec;
     const id = `rf-note-${recId(rec)}`;
     const length = listen.lengthOf(rec);
-    const groups = groupCountsOf(view, language);
+    const groups = groupCountsOf(view, language, rec.logs);
     const words = view.byForm || view.wordsWithheld ? '' : view.transcript;
     return (
         <article data-testid={id} data-open={open ? 'yes' : 'no'} data-confirmed={view.confirmed ? 'yes' : 'no'}
             className="relative overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
             <span className={`absolute inset-y-0 left-0 w-1.5 ${rec.cropColor}`} aria-hidden="true" />
-            <div className="flex items-center gap-3 py-3 pl-4 pr-2">
-                <NotePlay rec={rec} listen={listen} testId={`${id}-play`} />
+            {/* wraps only for the server ▶'s answer line ("not on the server yet" …), which falls under the row */}
+            <div className="flex flex-wrap items-center gap-3 py-3 pl-4 pr-2">
+                <NotePlay rec={rec} listen={listen} open={open} testId={`${id}-play`} />
                 <button type="button" onClick={onToggle} aria-expanded={open} data-testid={`${id}-open`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">
@@ -97,8 +95,12 @@ export const DayNoteCard: React.FC<{
                         </span>
                         <span className="mt-1 block text-[17px] font-extrabold leading-snug text-stone-900" data-testid={`${id}-title`}>{noteTitleOf(rec, language)}</span>
                         <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span className="inline-flex min-w-0 items-center gap-1 text-[13.5px] font-bold text-stone-700" data-testid={`${id}-place`}>
-                                <MapPin size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />{placeOf(rec, language, copy.wholeFarm)}
+                            <span className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-testid={`${id}-place`}>
+                                {notePlacesOf(rec, language, copy.wholeFarm).map((place, i) => (
+                                    <span key={place} className="inline-flex min-w-0 items-center gap-1 text-[13.5px] font-bold text-stone-700" data-testid={`${id}-place-${i}`}>
+                                        <MapPin size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />{place}
+                                    </span>
+                                ))}
                             </span>
                             {sharedCountsOf(rec.logs).map(plots => <SharedTag key={plots} plots={plots} testId={`${id}-shared`} />)}
                             {showWho && <WhoChip who={view.who} testId={`${id}-who`} />}
@@ -111,7 +113,7 @@ export const DayNoteCard: React.FC<{
                                 {groups.map(g => (
                                     <span key={g.part} data-testid={`${id}-group-${g.part}`} style={{ background: partMeta(g.part).tint }}
                                         className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[12.5px] font-extrabold text-stone-800">
-                                        <PartIcon part={g.part} size={14} />{`${g.label} ${digitsFor(g.count, language)}`}
+                                        <PartIcon part={g.part} size={14} />{groupChipText(g, language)}
                                     </span>
                                 ))}
                             </span>

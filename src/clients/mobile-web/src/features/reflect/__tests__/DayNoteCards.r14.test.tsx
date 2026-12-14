@@ -16,7 +16,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const lang = vi.hoisted(() => ({ value: 'mr' as 'mr' | 'en' }));
 vi.mock('../../../i18n/LanguageContext', async (importActual) => ({
@@ -38,9 +38,12 @@ vi.mock('../overview/useMoneyLedger', () => ({ useMoneyLedger: () => ({ entries:
 vi.mock('../day/useDayListen', () => ({
     useDayListen: () => ({ kindOf: () => 'none', clipOf: () => undefined, playing: () => false, progress: 0, lengthOf: () => null, toggle: () => undefined, stop: () => undefined, farmOf: () => null }),
 }));
-vi.mock('../../../infrastructure/voice/logOriginalVoice', () => ({ fetchLogOriginalVoice: vi.fn() }));
+// B10b: the server's original voice, asked by the closed card's ▶ (a seam: what the server answers is set per test)
+const fetchVoice = vi.hoisted(() => vi.fn());
+vi.mock('../../../infrastructure/voice/logOriginalVoice', () => ({ fetchLogOriginalVoice: fetchVoice }));
 vi.mock('../../../infrastructure/sync/PayloadValidator', () => ({ validatePayload: () => ({ ok: true }) }));
 
+import { originalVoiceCopy } from '../../logs/components/originalVoice/originalVoiceCopy';
 import { LogVerificationStatus, type DailyLog } from '../../../types';
 import { clearAuthSession, setAuthSession } from '../../../infrastructure/storage/AuthTokenStore';
 import { ruleWithheldCopy } from '../../../i18n/ruleWithheldTranslations';
@@ -96,7 +99,13 @@ const chipsIn = (el: HTMLElement) => Array.from(el.querySelectorAll('[data-you]'
 const labourOf = (id: string, count: number, wage?: number) => ({ labour: [{ id: `l-${id}`, type: 'HIRED', count, ...(wage ? { totalCost: wage } : {}) }] } as Partial<DailyLog>);
 
 beforeEach(() => { lang.value = 'mr'; });
-afterEach(() => { cleanup(); resetPlaybackSwitchForTests(); clearAuthSession(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); resetPlaybackSwitchForTests(); clearAuthSession(); vi.useRealTimers(); fetchVoice.mockReset(); });
+
+/** A log whose place is named as the phone stores it: the crop's stored name and the plots as named on the farm. */
+const placed = (id: string, hhmm: string, cropId: string, cropName: string, plots: Array<[string, string]>, extra: Partial<DailyLog> = {}): DailyLog => ({
+    ...said(id, hhmm, ME, { fullTranscript: `${id} सांगितलं`, irrigation: [{ id: `w-${id}`, durationHours: 1 }], ...extra }),
+    context: { selection: [{ cropId, cropName, selectedPlotIds: plots.map(p => p[0]), selectedPlotNames: plots.map(p => p[1]) }] },
+} as DailyLog);
 
 describe('R14 B10 - आजचा आढावा: one card per voice note', () => {
     describe('on the whole आढावा page', () => {
@@ -127,8 +136,9 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
             expect(cardIds()).toEqual(['rf-note-two-plots', 'rf-note-split-g1']);
             expect(screen.getByTestId('rf-note-two-plots-place')).toHaveTextContent('g1, g2');
             expect(screen.getByTestId('rf-note-two-plots-shared')).toHaveTextContent(sharedTagText(2, 'mr'));
-            // the split recording names both of its places, and its card shows the work of both logs
-            expect(screen.getByTestId('rf-note-split-g1-place')).toHaveTextContent('g1, c1');
+            // the split recording names both of its places (one per crop, B10b), and its card shows the work of both logs
+            expect(screen.getByTestId('rf-note-split-g1-place-0')).toHaveTextContent('g1');
+            expect(screen.getByTestId('rf-note-split-g1-place-1')).toHaveTextContent('c1');
             expect(Array.from(screen.getByTestId('rf-note-split-g1-groups').children).map(c => c.getAttribute('data-testid')))
                 .toEqual(['rf-note-split-g1-group-crop', 'rf-note-split-g1-group-irrigation']);
         });
@@ -174,7 +184,7 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
             expect(screen.getByTestId('rf-note-b-words')).toHaveTextContent('पाणी दिलं');
 
             const groups = (id: string) => within(screen.getByTestId(`rf-note-${id}-groups`)).getAllByTestId(/-group-/).map(g => g.textContent);
-            expect(groups('a')).toEqual(['पीक काम १', 'मजूर १']);
+            expect(groups('a')).toEqual(['पीक काम १', 'मजूर १०']); // B10b: one labour row with a said count shows that count
             expect(groups('b')).toEqual(['पाणी १']);
             expect(groups('c')).toEqual(['पीक काम ३']);
             // ▶ beside his words (ruling 4), on every note whose clip this phone holds
@@ -193,14 +203,100 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
             expect(screen.getByTestId('rf-note-v-open')).toHaveAttribute('aria-expanded', 'false');
             expect(screen.queryByTestId('rf-note-t-play')).toBeNull(); // a typed note has nothing to hear
             cleanup();
-            // the clip is not on this phone: the closed card offers no ▶ (the opened card keeps "मूळ आवाज ऐका")
-            render(sheet(notes, { listen: listenWith('server') }));
+            // he may not hear it at all (no clip here, and the server would not play it to him): no ▶ of either kind
+            render(sheet(notes, { listen: listenWith('none') }));
             expect(screen.queryByTestId('rf-note-v-play')).toBeNull();
+            expect(screen.queryAllByTestId(/^ov-mini-play-/)).toHaveLength(0);
             cleanup();
             // the playback switch is off: no ▶
             publishPlaybackSwitch(false);
             render(sheet(notes, { listen: listenWith('clip') }));
             expect(screen.queryByTestId('rf-note-v-play')).toBeNull();
+        });
+
+        it('B10b: the closed card offers ▶ wherever he can listen - the server\'s original voice when the clip is not on this phone', async () => {
+            const notes = recsOf([
+                said('v', '03:00', SUNIL, { fullTranscript: 'पाणी दिलं', irrigation: [{ id: 'w', durationHours: 2 }] }),
+                said('t', '04:00', SUNIL, { typedEntry: true, fullTranscript: 'दोन जण आले', ...labourOf('t', 2) } as Partial<DailyLog>),
+                said('f', '05:00', SUNIL, { irrigation: [{ id: 'wf', durationHours: 1 }], meta: { createdAtISO: at('05:00'), createdByOperatorId: SUNIL, farmId: 'farm-1', provenance: { source: 'manual' } } } as Partial<DailyLog>),
+                said('m', '06:00', SUNIL, { fullTranscript: 'डिझेल 800 दिले', wordsWithheldForMoney: true, ...labourOf('m', 3) } as Partial<DailyLog>),
+            ]);
+            render(sheet(notes, { listen: listenWith('server') }));
+            // only the spoken note he may hear has one; a typed note, a form entry and withheld words have none
+            expect(screen.queryAllByTestId(/^ov-mini-play-/).map(b => b.getAttribute('data-testid'))).toEqual(['ov-mini-play-v']);
+            expect(within(screen.getByTestId('rf-note-v')).getByTestId('ov-mini-play-v')).toBeInTheDocument();
+            expect(screen.queryByTestId('rf-note-v-play')).toBeNull(); // not the on-phone clip's ▶
+
+            // a tap asks the server and does not open the card; what it answered is said on the card
+            fetchVoice.mockResolvedValue({ kind: 'pending' });
+            await act(async () => { fireEvent.click(screen.getByTestId('ov-mini-play-v')); });
+            expect(fetchVoice).toHaveBeenCalledWith('v', 'farm-1');
+            expect(screen.getByTestId('rf-note-v-open')).toHaveAttribute('aria-expanded', 'false');
+            expect(within(screen.getByTestId('rf-note-v')).getByTestId('ov-mini-pending-v')).toHaveTextContent(originalVoiceCopy('mr').pending);
+            expect(screen.getByTestId('ov-mini-play-v')).toBeInTheDocument(); // it stays for a retry
+            fetchVoice.mockResolvedValue({ kind: 'unavailable' });
+            await act(async () => { fireEvent.click(screen.getByTestId('ov-mini-play-v')); });
+            expect(within(screen.getByTestId('rf-note-v')).getByTestId('ov-mini-unavailable-v')).toHaveTextContent(originalVoiceCopy('mr').unavailable);
+            expect(screen.queryByTestId('ov-mini-play-v')).toBeNull(); // nothing he may play: never a dead ▶
+            cleanup();
+
+            // opened, the card has the full "मूळ आवाज ऐका" under it and no second player beside his words
+            render(sheet(notes, { listen: listenWith('server') }));
+            fireEvent.click(screen.getByTestId('rf-note-v-open'));
+            expect(screen.queryByTestId('ov-mini-play-v')).toBeNull();
+            expect(within(screen.getByTestId('rf-note-v')).getByTestId('ov-play-v')).toBeInTheDocument();
+        });
+
+        it('B10b: the place reads crop · plot in his language; a whole-farm note reads संपूर्ण शेत; a crop with no plot reads its name', () => {
+            const notes = recsOf([
+                placed('one', '03:00', 'grape', 'Grapes', [['g1', 'सोनाका']]),
+                placed('two', '04:00', 'grape', 'Grapes', [['g1', 'सोनाका'], ['g2', 'थॉम्पसन']]),
+                placed('farm', '05:00', 'FARM_GLOBAL', 'FARM_GLOBAL', []),
+                placed('crop', '06:00', 'cane', 'Sugarcane', []),
+            ]);
+            render(sheet(notes));
+            expect(screen.getByTestId('rf-note-one-place').textContent).toBe('द्राक्ष · सोनाका');
+            expect(screen.getByTestId('rf-note-two-place').textContent).toBe('द्राक्ष · सोनाका, थॉम्पसन');
+            expect(screen.getByTestId('rf-note-farm-place').textContent).toBe(reflectCopy('mr').wholeFarm);
+            expect(screen.getByTestId('rf-note-crop-place').textContent).toBe('ऊस');
+            cleanup();
+
+            // one recording over two crops: each crop with its own plots, never run together
+            const g = placed('split-g', '07:00', 'grape', 'Grapes', [['g1', 'सोनाका']], { fullTranscript: 'सोनाकाला आणि उसाला पाणी' });
+            const c = { ...placed('split-c', '07:00', 'cane', 'Sugarcane', [['c1', 'ऊस १']]), fullTranscript: undefined } as DailyLog;
+            render(sheet(recsOf([g, c])));
+            expect(screen.getByTestId('rf-note-split-g-place-0').textContent).toBe('द्राक्ष · सोनाका');
+            expect(screen.getByTestId('rf-note-split-g-place-1').textContent).toBe('ऊस · ऊस १');
+            cleanup();
+
+            // English mode: the crop's English name (the plot keeps the name he gave it)
+            lang.value = 'en';
+            render(sheet(recsOf([placed('one', '03:00', 'grape', 'Grapes', [['g1', 'Sonaka']]), placed('farm', '05:00', 'FARM_GLOBAL', 'FARM_GLOBAL', [])]), { dayLabel: 'Sunday' }));
+            expect(screen.getByTestId('rf-note-one-place').textContent).toBe('Grapes · Sonaka');
+            expect(screen.getByTestId('rf-note-farm-place').textContent).toBe(reflectCopy('en').wholeFarm);
+        });
+
+        it('B10b (P4): मजूर shows a number only for ONE labour row with a count he said; otherwise the name alone, never a sum', () => {
+            const notes = recsOf([
+                said('one', '03:00', ME, { fullTranscript: 'दहा जण आले', ...labourOf('one', 10) } as Partial<DailyLog>),
+                // A1's total row: one row, his total 15, with its parts on it
+                said('total', '04:00', ME, { fullTranscript: '15 जण होते. 5 जण खुरपणीला, 10 जण फवारणीला.',
+                    labour: [{ id: 'l-total', type: 'HIRED', count: 15, parts: [{ count: 5, activity: 'खुरपणी' }, { count: 10, activity: 'फवारणी' }] }] } as unknown as Partial<DailyLog>),
+                said('rows', '05:00', ME, { fullTranscript: 'पाच जण आले, मग दहा जण आले',
+                    labour: [{ id: 'l1', type: 'HIRED', count: 5 }, { id: 'l2', type: 'HIRED', count: 10 }] } as Partial<DailyLog>),
+                said('split', '06:00', ME, { fullTranscript: 'तीन पुरुष दोन बायका', labour: [{ id: 'l3', type: 'HIRED', maleCount: 3, femaleCount: 2 }] } as Partial<DailyLog>),
+                said('water', '07:00', ME, { fullTranscript: 'दोन वेळा पाणी दिलं', irrigation: [{ id: 'w1', durationHours: 1 }, { id: 'w2', durationHours: 2 }] }),
+            ]);
+            render(sheet(notes));
+            const chip = (id: string, part: string) => screen.getByTestId(`rf-note-${id}-group-${part}`).textContent;
+            expect(chip('one', 'labour')).toBe('मजूर १०');
+            expect(chip('total', 'labour')).toBe('मजूर १५');
+            expect(chip('rows', 'labour')).toBe('मजूर'); // two rows: no number, and never 15
+            expect(chip('split', 'labour')).toBe('मजूर'); // no count he said for the row: 3 + 2 is never made
+            expect(chip('water', 'irrigation')).toBe('पाणी २'); // other groups keep their line counts
+            const text = screen.getByTestId('rf-note-rows').textContent ?? '';
+            expect(text).not.toContain('१५');
+            expect(screen.getByTestId('rf-note-split').textContent).not.toContain('५');
         });
 
         it('names show only when two or more people recorded that day', () => {
@@ -309,8 +405,9 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
             render(sheet(notes));
             const cardsText = screen.getByTestId('rf-feed').textContent ?? '';
             for (const sum of ['15', '१५', '1500', '१५००', '1,500']) expect(cardsText).not.toContain(sum);
-            expect(within(screen.getByTestId('rf-note-a-groups')).getByTestId('rf-note-a-group-labour')).toHaveTextContent('मजूर १');
-            expect(within(screen.getByTestId('rf-note-b-groups')).getByTestId('rf-note-b-group-labour')).toHaveTextContent('मजूर १');
+            // B10b: each card's own one said count, never the two together
+            expect(within(screen.getByTestId('rf-note-a-groups')).getByTestId('rf-note-a-group-labour').textContent).toBe('मजूर ५');
+            expect(within(screen.getByTestId('rf-note-b-groups')).getByTestId('rf-note-b-group-labour').textContent).toBe('मजूर १०');
             fireEvent.click(screen.getByTestId('rf-feed-by-kind'));
             const kindsText = screen.getByTestId('rf-feed').textContent ?? '';
             for (const sum of ['15 जण', '१५', '1500', '१५००', '1,500']) expect(kindsText).not.toContain(sum);
@@ -357,6 +454,7 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
             expect(screen.getByTestId('rf-feed-by-talk')).toHaveTextContent('By recording');
             expect(screen.getByTestId('rf-feed-by-kind')).toHaveTextContent('By type');
             expect(screen.getByTestId('rf-note-a-group-irrigation')).toHaveTextContent(`${PART_LABEL_EN.irrigation} 1`);
+            expect(screen.getByTestId('rf-note-s-group-labour').textContent).toBe(`${PART_LABEL_EN.labour} 5`);
             expect(screen.getByTestId('rf-note-s-who')).toHaveTextContent('Sunil');
             expect(feed.textContent).not.toMatch(DEVANAGARI);
             fireEvent.click(screen.getByTestId('rf-note-s-open'));
