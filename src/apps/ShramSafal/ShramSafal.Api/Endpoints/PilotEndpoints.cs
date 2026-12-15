@@ -42,15 +42,18 @@ public sealed record AddPilotResearchEventRequest(
     DateOnly? FollowUpDue = null);
 
 /// <summary>
-/// What a team member sends to take (<c>open</c>), close (<c>done</c>) or drop (<c>dropped</c>) one Today item (plan v2 T15).
+/// What a team member sends to take (<c>open</c>), close (<c>done</c>) or drop (<c>dropped</c>) one Today item (plan v2 T15). The
+/// owner is a person of the team (<c>ownerPersonId</c>) or the founder (<c>ownerIsFounder</c> true, <c>ownerPersonId</c> null; the
+/// CTO's decision of 15 Dec).
 /// </summary>
 public sealed record AddPilotActionRequest(
     string? ItemKey,
     Guid? FarmId,
-    Guid OwnerPersonId,
+    Guid? OwnerPersonId,
     DateOnly? DueDate,
     string? Status,
-    string? Resolution);
+    string? Resolution,
+    bool OwnerIsFounder = false);
 
 /// <summary>
 /// What a team member sends for one monthly pilot cost (plan v2 T13): the month (any day of it), the kind (<c>technology</c>,
@@ -244,7 +247,8 @@ public static class PilotEndpoints
 
             var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
             var r = await handler.HandleAsync(new AddPilotActionCommand(
-                actor, request.ItemKey, request.FarmId, request.OwnerPersonId, request.DueDate, request.Status, request.Resolution), ct);
+                actor, request.ItemKey, request.FarmId, request.OwnerPersonId, request.DueDate, request.Status, request.Resolution,
+                request.OwnerIsFounder), ct);
 
             return r.IsSuccess
                 ? Results.Json(r.Value, statusCode: StatusCodes.Status201Created)

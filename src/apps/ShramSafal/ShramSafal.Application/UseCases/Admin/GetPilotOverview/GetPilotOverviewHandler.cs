@@ -20,7 +20,8 @@ public sealed record GetPilotOverviewQuery(Guid ActorId, bool IsPlatformSeat);
 /// <item>The pilot farms (T1) through <see cref="IPilotRowsReader"/>: codes and users on the ANALYTICS connection, farms through
 /// the one audited cross-farm open and each farm under its own row-level security. With no test account listed nothing is read.</item>
 /// <item>The event store's parts (T21), the work rows (T4), the alert rows (T9: sign-in codes, users and crash reports on the
-/// analytics connection), the refused uploads (T8), the research events (T3), the Today actions (T15) and the team people.</item>
+/// analytics connection), the refused uploads (T8), the research events (T3), the Today actions (T15), the team people and the
+/// founder (who holds the Platform Owner seat, named as the People page names them: Today items the founder owns).</item>
 /// <item>Tile 12 (T13): the team's monthly costs (<c>ssf.pilot_monthly_costs</c>, a staff record with no farm in it) and the pilot
 /// farms' plots, each farm under its own row-level security.</item>
 /// <item>Today's research checks (T17): the pilot farms' starting profile rows (<c>ssf.pilot_farm_profiles</c>, the team's own
@@ -45,6 +46,7 @@ public sealed class GetPilotOverviewHandler(
     IPilotResearchEventStore researchEvents,
     IPilotActionStore actions,
     IControlRoomStore people,
+    IControlRoomPhoneDirectory directory,
     IPilotMonthlyCostStore costs,
     IPilotPlotsReader plots,
     IPilotFarmProfileStore profiles,
@@ -92,6 +94,7 @@ public sealed class GetPilotOverviewHandler(
         IReadOnlyList<PilotResearchEvent>? events = null;
         IReadOnlyList<PilotAction>? actionRows = null;
         IReadOnlyList<ControlRoomPerson>? team = null;
+        PilotFounder? founder = null;
         IReadOnlyList<PilotMonthlyCost>? costRows = null;
         PilotPlotRows? plotRows = null;
         IReadOnlyList<PilotFarmProfile>? profileRows = null;
@@ -126,12 +129,17 @@ public sealed class GetPilotOverviewHandler(
 
             actionRows = await TryReadAsync("today actions", () => actions.ListAsync(ct));
             team = await TryReadAsync("team people", () => people.ListActiveAsync(ct));
+            // The founder (the CTO's decision of 15 Dec), for the Today items the founder owns: the People page's own founder read.
+            founder = await TryReadAsync("founder", () => PilotFounder.ReadAsync(people, directory, ct));
             costRows = await TryReadAsync("monthly costs", () => costs.ListAsync(ct));
         }
 
         return Result.Success(PilotOverview.Compose(new PilotOverviewInputs(
             now, cohort, exclusions.UserIds, pilotPeople, store, work, alerts, refused, events, actionRows, team, costRows, plotRows,
-            profileRows, checkRows, changeRows)));
+            profileRows, checkRows, changeRows)
+        {
+            Founder = founder,
+        }));
     }
 
     /// <summary>The part, or null when the database refused the read (logged without any row's contents).</summary>

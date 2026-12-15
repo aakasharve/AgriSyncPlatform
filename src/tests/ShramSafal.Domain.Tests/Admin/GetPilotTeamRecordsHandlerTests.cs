@@ -34,7 +34,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var correction = Event(FarmA, T0.AddMinutes(10), first.Id);
         var reader = new Reader { Events = [first, other, correction] };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).ResearchEventsAsync(Team));
+        var list = Value(await Handler(reader).ResearchEventsAsync(Team));
 
         list.Kind.Should().Be("research-events");
         list.Items.Select(i => i.Record.EventId).Should().Equal([correction.Id, other.Id, first.Id], "newest entry first");
@@ -54,7 +54,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var other = Action(PilotToday.Key(PilotToday.VisitSource, FarmB), PilotActionStatus.Open, null, T0.AddHours(1), null);
         var reader = new Reader { Actions = [take, done, other] };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).ActionsAsync(Team));
+        var list = Value(await Handler(reader).ActionsAsync(Team));
 
         list.Kind.Should().Be("actions");
         list.Items.Select(i => i.Record.ActionId).Should().Equal([done.Id, other.Id, take.Id]);
@@ -72,7 +72,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var later = Cost(900, T0.AddDays(2), null);
         var reader = new Reader { Costs = [first, correction, later] };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).CostsAsync(Team));
+        var list = Value(await Handler(reader).CostsAsync(Team));
 
         list.Kind.Should().Be("costs");
         list.Items.Select(i => i.Record.CostId).Should().Equal([later.Id, correction.Id, first.Id]);
@@ -89,7 +89,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var other = Profile(FarmB, T0.AddHours(1), null);
         var reader = new Reader { Profiles = [first, correction, other] };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).ProfilesAsync(Team));
+        var list = Value(await Handler(reader).ProfilesAsync(Team));
 
         list.Kind.Should().Be("profiles");
         list.Items.Select(i => i.Record.ProfileId).Should().Equal([correction.Id, other.Id, first.Id]);
@@ -106,7 +106,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var other = PilotVoiceCheck.Record(G("c003"), PilotVoiceCheckTests.Draft(), T0.AddMinutes(10), Staff, null);
         var reader = new Reader { VoiceChecks = [first, correction, other] };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).VoiceChecksAsync(Team));
+        var list = Value(await Handler(reader).VoiceChecksAsync(Team));
 
         list.Kind.Should().Be("voice-checks");
         list.Items.Select(i => i.Record.CheckId).Should().Equal([correction.Id, other.Id, first.Id]);
@@ -123,7 +123,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var other = Change("Example: 1.0.19", null, T0.AddDays(1), null);
         var reader = new Reader { Changes = [first, seen, other] };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).ChangesAsync(Team));
+        var list = Value(await Handler(reader).ChangesAsync(Team));
 
         list.Kind.Should().Be("changes");
         list.Items.Select(i => i.Record.ChangeId).Should().Equal([seen.Id, other.Id, first.Id]);
@@ -139,7 +139,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var rows = Enumerable.Range(0, 205).Select(i => Cost(100 + i, T0.AddMinutes(i), null)).ToList();
         var reader = new Reader { Costs = rows };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).CostsAsync(Team));
+        var list = Value(await Handler(reader).CostsAsync(Team));
 
         reader.CapsAsked.Should().Equal([200], "the reader is asked for the newest 200 only");
         list.Cap.Should().Be(200);
@@ -160,7 +160,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var kept = Event(FarmB, T0.AddHours(2), null);
         var reader = new Reader { Events = [redacted, correction, kept] };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).ResearchEventsAsync(Team));
+        var list = Value(await Handler(reader).ResearchEventsAsync(Team));
 
         foreach (var row in list.Items.Where(i => i.Record.FarmId == FarmA).Select(i => i.Record))
         {
@@ -188,7 +188,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var kept = Profile(FarmB, T0.AddHours(1), null);
         var reader = new Reader { Profiles = [erased, kept] };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).ProfilesAsync(Team));
+        var list = Value(await Handler(reader).ProfilesAsync(Team));
 
         var row = list.Items.Single(i => i.Record.ProfileId == erased.Id).Record;
         row.AnswersErased.Should().BeTrue();
@@ -217,7 +217,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         var done = Action(key, PilotActionStatus.Done, "Example: words about a farmer.", T0, null);
         typeof(PilotAction).GetProperty(nameof(PilotAction.ResolutionErasedAtUtc))!.SetValue(done, T0.AddDays(1));
 
-        var list = Value(await new GetPilotTeamRecordsHandler(new Reader { Actions = [done] }).ActionsAsync(Team));
+        var list = Value(await Handler(new Reader { Actions = [done] }).ActionsAsync(Team));
 
         var row = list.Items.Single().Record;
         (row.ResolutionErased, row.Resolution, row.Status).Should().Be((true, (string?)null, "done"));
@@ -235,13 +235,36 @@ public sealed class GetPilotTeamRecordsHandlerTests
             ],
         };
 
-        var people = Value(await new GetPilotTeamRecordsHandler(reader).PeopleAsync(Team)).People;
+        var people = Value(await Handler(reader).PeopleAsync(Team)).People;
 
         people.Should().Equal(
             new PilotTeamPersonDto(G("9e01"), "Example: Sunita", IsYou: true), new PilotTeamPersonDto(G("9e02"), "Example: Ravi", IsYou: false),
             new PilotTeamPersonDto(G("9e03"), "Example: Not signed in yet", IsYou: false));
-        typeof(PilotTeamPersonDto).GetProperties().Select(p => p.Name).Should().Equal(["PersonId", "DisplayName", "IsYou"],
+        typeof(PilotTeamPersonDto).GetProperties().Select(p => p.Name).Should().Equal(["PersonId", "DisplayName", "IsYou", "IsFounder"],
             "the owner picker carries no phone, no tick, no user id and no farmer");
+    }
+
+    [Fact]
+    public async Task The_founder_is_one_entry_first_with_no_person_id_and_is_you_only_for_the_founder()
+    {
+        var founderUser = G("f0a1");
+        var reader = new Reader { People = [new PilotTeamPerson(G("9e01"), "Example: Sunita", Staff)] };
+
+        var forFounder = Value(await Handler(reader, founderUser, "Example: Founder name").PeopleAsync(new GetPilotTeamRecordsQuery(founderUser, true))).People;
+        forFounder.Should().Equal(
+            new PilotTeamPersonDto(null, "Example: Founder name", IsYou: true, IsFounder: true),
+            new PilotTeamPersonDto(G("9e01"), "Example: Sunita", IsYou: false));
+
+        var forTeam = Value(await Handler(reader, founderUser, "Example: Founder name").PeopleAsync(Team)).People;
+        forTeam.Should().Equal(
+            new PilotTeamPersonDto(null, "Example: Founder name", IsYou: false, IsFounder: true),
+            new PilotTeamPersonDto(G("9e01"), "Example: Sunita", IsYou: true));
+
+        var unnamed = Value(await Handler(reader, founderUser, null).PeopleAsync(Team)).People;
+        unnamed[0].DisplayName.Should().Be("Founder", "the name the People page gives a founder row whose account has none");
+
+        var noSeat = Value(await Handler(reader).PeopleAsync(Team)).People;
+        noSeat.Should().NotContain(p => p.IsFounder, "nobody holds the Platform Owner seat: no founder entry");
     }
 
     [Fact]
@@ -252,7 +275,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
             People = [new PilotTeamPerson(G("9e01"), "Example: Sunita", G("5a02")), new PilotTeamPerson(G("9e02"), "Example: Ravi", null)],
         };
 
-        var people = Value(await new GetPilotTeamRecordsHandler(reader).PeopleAsync(Team)).People;
+        var people = Value(await Handler(reader).PeopleAsync(Team)).People;
 
         people.Should().OnlyContain(p => !p.IsYou, "Take is refused on the page; it never falls back to another person");
     }
@@ -280,7 +303,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
             },
         };
 
-        var list = Value(await new GetPilotTeamRecordsHandler(reader).CostsAsync(Team));
+        var list = Value(await Handler(reader).CostsAsync(Team));
 
         list.Items.Select(i => (i.Record.Rupees, i.EnteredByName, i.EnteredByYou)).Should().Equal(
             [(400L, (string?)null, false), (300L, "Example: Left the team", false), (200L, "Example: Ravi", false),
@@ -289,7 +312,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         typeof(PilotTeamRecordDto<PilotMonthlyCostDto>).GetProperties().Select(p => p.Name).Should().Equal(
             ["Record", "ReplacesId", "ReplacedById", "EnteredByName", "EnteredByYou"], "who entered it is a name and a yes or no, no user id");
 
-        var events = Value(await new GetPilotTeamRecordsHandler(new Reader { Events = [Event(FarmA, T0, null)] }).ResearchEventsAsync(Team));
+        var events = Value(await Handler(new Reader { Events = [Event(FarmA, T0, null)] }).ResearchEventsAsync(Team));
         events.Items.Single().Should().Match<PilotTeamRecordDto<PilotResearchEventDto>>(i => i.EnteredByYou && i.EnteredByName == null,
             "with no team names at all the caller's own row is still \"you\"");
     }
@@ -298,7 +321,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
     public async Task A_seat_outside_the_platform_reads_nothing()
     {
         var reader = new Reader();
-        var handler = new GetPilotTeamRecordsHandler(reader);
+        var handler = Handler(reader);
         var outside = Team with { IsPlatformSeat = false };
 
         var answers = new Result[]
@@ -396,6 +419,34 @@ public sealed class GetPilotTeamRecordsHandlerTests
     /// The reader as the real one behaves (the newest rows up to the cap, the total, the later rows that replace them) except that it
     /// hands the rows back OLDEST first, so the order the page gets is the handler's own.
     /// </summary>
+    /// <summary>The handler, with <paramref name="founderUser"/> in the Platform Owner seat (named <paramref name="founderName"/>) or nobody.</summary>
+    private static GetPilotTeamRecordsHandler Handler(IPilotTeamRecordsReader reader, Guid? founderUser = null, string? founderName = null) =>
+        new(reader, new OwnerSeat(founderUser), new Accounts(founderUser, founderName));
+
+    /// <summary>Only who holds the Platform Owner seat; nothing else of the control room is read by the lists.</summary>
+    private sealed class OwnerSeat(Guid? founderUser) : IControlRoomStore
+    {
+        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<Guid>>(founderUser is { } f ? [f] : []);
+        public Task<ControlRoomPerson?> GetAsync(Guid personId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ControlRoomPerson>> ListActiveAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomPerson?> FindActiveByUserAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomPerson?> FindActiveByPhoneAsync(string phoneE164, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Guid> PlatformOrganizationIdAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<ShramSafal.Domain.Organizations.OrganizationMembership?> ActivePlatformSeatOfAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
+        public void Add(ControlRoomPerson person) => throw new NotSupportedException();
+        public void AddSeat(ShramSafal.Domain.Organizations.OrganizationMembership seat) => throw new NotSupportedException();
+        public void Record(ControlRoomHistoryEntry entry) => throw new NotSupportedException();
+        public Task SaveChangesAsync(CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class Accounts(Guid? user, string? name) : IControlRoomPhoneDirectory
+    {
+        public Task<ControlRoomAccount?> FindByUserAsync(Guid userId, CancellationToken ct) =>
+            Task.FromResult(userId == user && name is not null ? new ControlRoomAccount(userId, "9800000000", name) : null);
+        public Task<ControlRoomAccount?> FindByPhoneAsync(string tenDigits, CancellationToken ct) => throw new NotSupportedException();
+    }
+
     private sealed class Reader : IPilotTeamRecordsReader
     {
         public IReadOnlyList<PilotResearchEvent> Events { get; init; } = [];

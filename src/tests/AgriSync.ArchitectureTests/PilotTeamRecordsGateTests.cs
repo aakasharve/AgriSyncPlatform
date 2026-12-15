@@ -33,7 +33,10 @@ public sealed class PilotTeamRecordsGateTests
     private static readonly Guid Caller = Guid.Parse("99999999-0000-0000-0000-00000000714a");
     private static readonly Guid Org = Guid.Parse("a0000000-0000-0000-0000-00000000714a");
 
-    /// <summary>Each route and the reads it makes (a list also reads the team's names, to say who entered each row).</summary>
+    /// <summary>
+    /// Each route and the reads it makes (a list also reads the team's names, to say who entered each row; the people list first
+    /// reads who holds the Platform Owner seat, so the founder can own a Today item; nobody holds it here, so no name is read).
+    /// </summary>
     public static TheoryData<string, string> Routes => new()
     {
         { "/shramsafal/admin/pilot/team-records/research-events", "research events 200, names" },
@@ -42,7 +45,7 @@ public sealed class PilotTeamRecordsGateTests
         { "/shramsafal/admin/pilot/team-records/profiles", "profiles 200, names" },
         { "/shramsafal/admin/pilot/team-records/voice-checks", "voice checks 200, names" },
         { "/shramsafal/admin/pilot/team-records/changes", "changes 200, names" },
-        { "/shramsafal/admin/pilot/team-records/people", "people" },
+        { "/shramsafal/admin/pilot/team-records/people", "founder seat, people" },
         { "/shramsafal/admin/pilot/team-records/farms", "pilot farms" },
     };
 
@@ -163,7 +166,7 @@ public sealed class PilotTeamRecordsGateTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IEntitlementResolver>(new FixedSeatResolver(ResolveResult.Resolved(scope, Array.Empty<MembershipSummary>())));
-        services.AddSingleton(new GetPilotTeamRecordsHandler(reader));
+        services.AddSingleton(new GetPilotTeamRecordsHandler(reader, reader, reader));
         services.AddSingleton(new GetPilotTeamFarmsHandler(new GetPilotCohortHandler(pilotFarms, listed)));
 
         var ctx = new DefaultHttpContext
@@ -192,9 +195,33 @@ public sealed class PilotTeamRecordsGateTests
     }
 
     /// <summary>The Team records reader, recording each read and the cap it was asked for; every list is empty.</summary>
-    private sealed class RecordingReader : IPilotTeamRecordsReader
+    private sealed class RecordingReader : IPilotTeamRecordsReader, IControlRoomStore, IControlRoomPhoneDirectory
     {
         public List<string> Reads { get; } = [];
+
+        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct)
+        {
+            Reads.Add("founder seat");
+            return Task.FromResult<IReadOnlyList<Guid>>([]);
+        }
+
+        public Task<ControlRoomAccount?> FindByUserAsync(Guid userId, CancellationToken ct)
+        {
+            Reads.Add("founder name");
+            return Task.FromResult<ControlRoomAccount?>(null);
+        }
+
+        public Task<ControlRoomAccount?> FindByPhoneAsync(string tenDigits, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomPerson?> GetAsync(Guid personId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ControlRoomPerson>> ListActiveAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomPerson?> FindActiveByUserAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomPerson?> FindActiveByPhoneAsync(string phoneE164, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Guid> PlatformOrganizationIdAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<OrganizationMembership?> ActivePlatformSeatOfAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
+        public void Add(ControlRoomPerson person) => throw new NotSupportedException();
+        public void AddSeat(OrganizationMembership seat) => throw new NotSupportedException();
+        public void Record(ControlRoomHistoryEntry entry) => throw new NotSupportedException();
+        public Task SaveChangesAsync(CancellationToken ct) => throw new NotSupportedException();
 
         public Task<PilotTeamRows<PilotResearchEvent>> ResearchEventsAsync(int cap, CancellationToken ct) => Empty<PilotResearchEvent>("research events", cap);
         public Task<PilotTeamRows<PilotAction>> ActionsAsync(int cap, CancellationToken ct) => Empty<PilotAction>("actions", cap);

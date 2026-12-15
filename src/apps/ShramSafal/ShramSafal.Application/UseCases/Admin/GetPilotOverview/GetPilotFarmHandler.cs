@@ -42,6 +42,7 @@ public sealed class GetPilotFarmHandler(
     IPilotResearchEventStore researchEvents,
     IPilotActionStore actions,
     IControlRoomStore people,
+    IControlRoomPhoneDirectory directory,
     IPilotFarmProfileStore profiles,
     IClock clock,
     ILogger<GetPilotFarmHandler> logger)
@@ -102,6 +103,8 @@ public sealed class GetPilotFarmHandler(
                       ?? PilotRefusedRows.NotReadable(PilotRefusedUploads.RefusedUploadsNotReadable);
         var actionRows = await TryReadAsync("today actions", () => actions.ListAsync(ct));
         var team = await TryReadAsync("team people", () => people.ListActiveAsync(ct));
+        // The founder (the CTO's decision of 15 Dec), for a next action the founder owns: the People page's own founder read.
+        var founder = await TryReadAsync("founder", () => PilotFounder.ReadAsync(people, directory, ct));
         // T17: this farm's starting profile rows only (the team's own list, read by this farm's id), for its research check.
         var profileRows = await TryReadAsync("starting profiles", () => profiles.ListForFarmsAsync([farmId], ct));
 
@@ -125,7 +128,10 @@ public sealed class GetPilotFarmHandler(
             Plots: null,
             Profiles: profileRows,
             VoiceChecks: null, // tile 8 is not on the farm page: no voice check is read here
-            Changes: null)); // a release check names no farm, so it is never this farm's next action: the change log is not read here
+            Changes: null) // a release check names no farm, so it is never this farm's next action: the change log is not read here
+        {
+            Founder = founder,
+        });
 
         return Result.Success(PilotFarmPage.Compose(new PilotFarmPageInputs(
             new PilotCollaborationInputs(farm, seats, invited, work, events, exclusions.UserIds, now),

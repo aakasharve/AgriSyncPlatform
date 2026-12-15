@@ -21,8 +21,10 @@ namespace ShramSafal.Sync.IntegrationTests.ControlRoom;
 /// The Today items' owners and outcomes, <c>ssf.pilot_actions</c>, on a scratch database as the application role (doctrine E3: every
 /// test opens with <see cref="AdminCountingRealPostgresHarness.GuardAsync"/>). What is proved: the app role reads and adds but can
 /// never change, remove or empty a row; the production store and handler add one row per take, close or drop, each following the
-/// item's newest row, with the owner a person of the team; the database refuses a fork of an item's history, a closed row without
-/// words, and an unknown status; <c>Down()</c> refuses while a row exists. Made-up GUIDs and dates only.
+/// item's newest row, with the owner a person of the team or the founder (T14, the CTO's decision of 15 Dec: the founder holds the
+/// Platform Owner seat and has no person row, so a founder-owned row names no person); the database refuses a fork of an item's
+/// history, a closed row without words, an unknown status, and a row with both kinds of owner or neither; <c>Down()</c> refuses while
+/// a row exists, and the founder migration's <c>Down()</c> while a row is the founder's. Made-up GUIDs and dates only.
 /// </summary>
 [Trait("Category", "RequiresPostgres")]
 public sealed class PilotActionsRealPostgresTests(Xunit.Abstractions.ITestOutputHelper output)
@@ -31,6 +33,7 @@ public sealed class PilotActionsRealPostgresTests(Xunit.Abstractions.ITestOutput
     private static readonly Guid Staff = Id("5a01");
     private static readonly Guid Person = Id("9e01");
     private static readonly Guid LeftPerson = Id("9e02");
+    private static readonly Guid FounderUser = Id("f0a1");
     private static readonly Guid FarmA = Id("fa01");
     private static readonly DateTime Now = new(2026, 12, 14, 6, 0, 0, DateTimeKind.Utc);
     private static readonly DateOnly Today = new(2026, 12, 14);
@@ -47,6 +50,15 @@ public sealed class PilotActionsRealPostgresTests(Xunit.Abstractions.ITestOutput
                    (@left, '+919800000102', 'Example: Ravi', 'viewer', false, @staff, NOW(), NOW());
             """,
             ("person", Person), ("left", LeftPerson), ("staff", Staff));
+
+        // The founder: the Owner seat of the active Platform organisation (no person row).
+        await ExecAsync(superuser, """
+            INSERT INTO ssf.organizations (id, name, type, created_at_utc, is_active)
+            VALUES (@org, 'Example: Platform', 0, NOW(), true);
+            INSERT INTO ssf.organization_memberships (id, organization_id, user_id, role, added_by_user_id, joined_at_utc, is_active)
+            VALUES (@seat, @org, @founder, 0, @founder, NOW(), true);
+            """,
+            ("org", Id("0e01")), ("seat", Id("0e02")), ("founder", FounderUser));
     }
 
     [SkippableFact]
@@ -163,6 +175,75 @@ public sealed class PilotActionsRealPostgresTests(Xunit.Abstractions.ITestOutput
         (await Refused(Id("a104"), "done", "Fixed.", first)).Should().Be("ux_pilot_actions_replaces", "one follower per row");
         (await Refused(Id("a105"), "done", null, Id("a103"))).Should().Be("ck_pilot_actions_resolution", "closing says what happened");
         (await Refused(Id("a106"), "closed", "Fixed.", Id("a103"))).Should().Be("ck_pilot_actions_status");
+    }
+
+    [SkippableFact]
+    public async Task The_founder_owns_an_item_with_no_person_and_every_row_has_exactly_one_kind_of_owner()
+    {
+        await GuardAsync();
+
+        await using var app = new NpgsqlConnection(AppConn);
+        await app.OpenAsync();
+        const string Insert = """
+            INSERT INTO ssf.pilot_actions (id, item_key, farm_id, owner_person_id, owner_is_founder, due_date, status, resolution,
+                                           entered_by_user_id, entered_at_utc)
+            VALUES (@id, @key, NULL, @person, @founder, DATE '2026-12-14', 'open', NULL, @staff, NOW());
+            """;
+        var founderRow = Id("a201");
+        await ExecAsync(app, Insert, ("id", founderRow), ("key", PilotToday.Key(PilotAlerts.EventsNotRecordedKey, null)), ("person", null),
+            ("founder", true), ("staff", FounderUser));
+        (await ScalarAsync(app, "SELECT count(*) FROM ssf.pilot_actions WHERE id = @id AND owner_person_id IS NULL AND owner_is_founder",
+                ("id", founderRow)))
+            .Should().Be(1, "the app role adds and reads a row the founder owns, with no person id");
+
+        foreach (var (what, person, founder) in new (string, object?, bool)[] { ("both kinds", Person, true), ("neither", null, false) })
+        {
+            var refused = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(app, Insert, ("id", Guid.NewGuid()),
+                ("key", "visit/" + Guid.NewGuid().ToString("D")), ("person", person), ("founder", founder), ("staff", Staff)));
+            refused.ConstraintName.Should().Be("ck_pilot_actions_one_owner_kind", what);
+        }
+
+        var personRow = Id("a202");
+        await ExecAsync(app, """
+            INSERT INTO ssf.pilot_actions (id, item_key, farm_id, owner_person_id, due_date, status, resolution, entered_by_user_id, entered_at_utc)
+            VALUES (@id, @key, NULL, @person, DATE '2026-12-14', 'open', NULL, @staff, NOW());
+            """,
+            ("id", personRow), ("key", "visit/" + Id("fff1").ToString("D")), ("person", Person), ("staff", Staff));
+        (await ScalarAsync(app, "SELECT count(*) FROM ssf.pilot_actions WHERE id = @id AND NOT owner_is_founder", ("id", personRow)))
+            .Should().Be(1, "a row that never names the new column (the binary before this release) is a person's");
+
+        var update = await Assert.ThrowsAsync<PostgresException>(() =>
+            ExecAsync(app, "UPDATE ssf.pilot_actions SET owner_is_founder = false WHERE id = @id", ("id", founderRow)));
+        update.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege, "grants unchanged: the new column is append-only too");
+
+        var down = await Assert.ThrowsAsync<PostgresException>(() => ExecAsSuperuserAsync(AddPilotActionFounderOwner.DownGuardSql));
+        down.MessageText.Should().Contain("rows the founder owns");
+        (await ScalarAsSuperuserAsync("SELECT count(*) FROM ssf.pilot_actions WHERE owner_is_founder")).Should().Be(1, "nothing changed");
+    }
+
+    [SkippableFact]
+    public async Task The_founder_takes_and_closes_as_the_founder_and_a_team_person_cannot_name_the_founder()
+    {
+        await GuardAsync();
+
+        var provider = BuildProvider();
+        var key = PilotToday.Key(PilotToday.VisitSource, FarmA);
+        await using var scope = AdminScope(provider);
+        var handler = Handler(scope);
+
+        var refused = await handler.HandleAsync(new AddPilotActionCommand(Staff, key, FarmA, null, Today, "open", null, OwnerIsFounder: true));
+        refused.Error.Code.Should().Be(AddPilotActionHandler.OwnerNotFounder, "the caller does not hold the Platform Owner seat");
+
+        var take = await handler.HandleAsync(new AddPilotActionCommand(FounderUser, key, FarmA, null, Today, "open", null, OwnerIsFounder: true));
+        take.IsSuccess.Should().BeTrue(take.IsSuccess ? "" : take.Error.Code);
+        (await handler.HandleAsync(new AddPilotActionCommand(FounderUser, key, FarmA, null, Today, "open", null, OwnerIsFounder: true)))
+            .Error.Code.Should().Be(AddPilotActionHandler.NoChange, "a second Take of the same item by the same owner saves nothing");
+        var done = await handler.HandleAsync(new AddPilotActionCommand(FounderUser, key, FarmA, null, Today, "done", "Visited.", OwnerIsFounder: true));
+        done.IsSuccess.Should().BeTrue(done.IsSuccess ? "" : done.Error.Code);
+
+        var rows = await scope.ServiceProvider.GetRequiredService<IPilotActionStore>().ListAsync(default);
+        rows.Should().HaveCount(2);
+        rows.Should().OnlyContain(r => r.OwnerIsFounder && r.OwnerPersonId == null, "the founder owns the item from Take to Done");
     }
 
     private static AddPilotActionHandler Handler(AsyncServiceScope scope) =>

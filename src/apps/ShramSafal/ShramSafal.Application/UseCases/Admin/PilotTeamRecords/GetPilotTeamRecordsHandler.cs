@@ -63,11 +63,16 @@ public sealed record PilotTeamProfileDto(
 
 /// <summary>
 /// One person of the team for the Today owner picker: id, display name, and whether it is the caller's own row (the person's
-/// linked user is the caller). The linked user itself is not sent.
+/// linked user is the caller). The linked user itself is not sent. The founder's entry (<see cref="IsFounder"/>, the CTO's decision
+/// of 15 Dec) has no person id: the founder holds the Platform Owner seat and never has a person row; its name is the one the People
+/// page gives its founder row, and <see cref="IsYou"/> is true when the caller is the founder.
 /// </summary>
-public sealed record PilotTeamPersonDto(Guid PersonId, string DisplayName, bool IsYou);
+public sealed record PilotTeamPersonDto(Guid? PersonId, string DisplayName, bool IsYou, bool IsFounder = false);
 
-/// <summary>The active people of the team, oldest added first (staff only, never a farmer).</summary>
+/// <summary>
+/// Who can own a Today item: the founder first (one entry, while someone holds the Platform Owner seat), then the active people of
+/// the team, oldest added first (staff only, never a farmer).
+/// </summary>
 public sealed record PilotTeamPeopleDto(IReadOnlyList<PilotTeamPersonDto> People);
 
 /// <summary>The six team lists' words (the route's last segment and the answer's <c>kind</c>), and the one cap they share.</summary>
@@ -143,7 +148,10 @@ public static class PilotTeamRecordList
 /// the overview's gates); the handler refuses a seat that is not the Platform's before anything is read. Farm ids only: no farm row is
 /// read, so no cross-farm audit row is written.
 /// </summary>
-public sealed class GetPilotTeamRecordsHandler(IPilotTeamRecordsReader reader)
+public sealed class GetPilotTeamRecordsHandler(
+    IPilotTeamRecordsReader reader,
+    IControlRoomStore controlRoom,
+    IControlRoomPhoneDirectory directory)
 {
     public Task<Result<PilotTeamRecordsDto<PilotResearchEventDto>>> ResearchEventsAsync(
         GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
@@ -172,8 +180,10 @@ public sealed class GetPilotTeamRecordsHandler(IPilotTeamRecordsReader reader)
             c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesChangeId, c => c.EnteredByUserId, PilotChangeDto.From, ct);
 
     /// <summary>
-    /// The Today owner picker: the active people of the team, id and display name, and which one is the caller (one-tap Take owns
-    /// the item as the caller's own row; with none, the page refuses Take and never picks another person).
+    /// The Today owner picker: the founder (one entry, no person id, while someone holds the Platform Owner seat: found and named
+    /// with the People page's own founder read), then the active people of the team, id and display name, and which one is the caller
+    /// (one-tap Take owns the item as the caller's own row, or as the founder; with neither, the page refuses Take and never picks
+    /// another person). No user id is sent.
     /// </summary>
     public async Task<Result<PilotTeamPeopleDto>> PeopleAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default)
     {
@@ -183,10 +193,17 @@ public sealed class GetPilotTeamRecordsHandler(IPilotTeamRecordsReader reader)
             return Result.Failure<PilotTeamPeopleDto>(NotPlatform());
         }
 
+        var founder = await PilotFounder.ReadAsync(controlRoom, directory, ct);
         var people = await reader.PeopleAsync(ct);
-        return Result.Success(new PilotTeamPeopleDto(people
-            .Select(p => new PilotTeamPersonDto(p.PersonId, p.DisplayName, p.UserId is { } user && user == query.ActorId))
-            .ToList()));
+        var entries = new List<PilotTeamPersonDto>();
+        if (founder.HoldsSeat)
+        {
+            entries.Add(new PilotTeamPersonDto(null, founder.DisplayName!, founder.Is(query.ActorId), IsFounder: true));
+        }
+
+        entries.AddRange(people
+            .Select(p => new PilotTeamPersonDto(p.PersonId, p.DisplayName, p.UserId is { } user && user == query.ActorId)));
+        return Result.Success(new PilotTeamPeopleDto(entries));
     }
 
     private async Task<Result<PilotTeamRecordsDto<TDto>>> ListAsync<TRow, TDto>(

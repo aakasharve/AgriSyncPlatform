@@ -259,6 +259,7 @@ public sealed class PilotFarmRealPostgresTests(Xunit.Abstractions.ITestOutputHel
             sp.GetRequiredService<IPilotResearchEventStore>(),
             sp.GetRequiredService<IPilotActionStore>(),
             sp.GetRequiredService<IControlRoomStore>(),
+            NoControlRoomAccounts.Instance,
             sp.GetRequiredService<IPilotFarmProfileStore>(),
             new FixedClock(Now),
             sp.GetRequiredService<ILogger<GetPilotFarmHandler>>());

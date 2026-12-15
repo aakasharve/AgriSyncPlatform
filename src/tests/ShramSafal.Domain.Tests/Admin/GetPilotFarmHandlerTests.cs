@@ -224,7 +224,7 @@ public sealed class GetPilotFarmHandlerTests
     /// <summary>Every port the handler reads, recording each read; which read fails.</summary>
     private sealed class World :
         IPilotRowsReader, IPilotWorkRowsReader, IPilotResearchEventStore, IClock, IPilotEventStoreReader, IPilotAlertRowsReader,
-        IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore, IPilotInvitationsReader, IPilotFarmProfileStore
+        IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore, IControlRoomPhoneDirectory, IPilotInvitationsReader, IPilotFarmProfileStore
     {
         private readonly IReadOnlyList<PilotResearchEvent> _events;
 
@@ -262,7 +262,7 @@ public sealed class GetPilotFarmHandlerTests
             PilotExclusions.From(
                 NoneListed ? CompanyMisExclusions.None : new CompanyMisExclusions(new HashSet<Guid> { TestAccount }),
                 Array.Empty<string?>()),
-            this, this, this, this, this, this, this, this, this, this,
+            this, this, this, this, this, this, this, this, this, this, this,
             NullLogger<GetPilotFarmHandler>.Instance);
 
         public async Task<PilotFarmDto> RunAsync(Guid? farmId = null)
@@ -410,7 +410,10 @@ public sealed class GetPilotFarmHandlerTests
         public Task<ControlRoomPerson?> FindActiveByUserAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
         public Task<ControlRoomPerson?> FindActiveByPhoneAsync(string phoneE164, CancellationToken ct) => throw new NotSupportedException();
         public Task<Guid> PlatformOrganizationIdAsync(CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) => throw new NotSupportedException();
+        // Nobody holds the Platform Owner seat here (the founder's read of the next action's owner finds none).
+        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
+        public Task<ControlRoomAccount?> FindByUserAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ControlRoomAccount?> FindByPhoneAsync(string tenDigits, CancellationToken ct) => throw new NotSupportedException();
         public Task<OrganizationMembership?> ActivePlatformSeatOfAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
         public void Add(ControlRoomPerson person) => throw new NotSupportedException();
         public void AddSeat(OrganizationMembership seat) => throw new NotSupportedException();

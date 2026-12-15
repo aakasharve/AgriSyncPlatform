@@ -30,6 +30,9 @@ public sealed class PilotTodayTests
 
     private static readonly ControlRoomPerson Sunita = Person(G("9e01"), "+919800000001", "Sunita", StaffUser);
 
+    /// <summary>The founder's sign-in user: the Platform Owner seat, never a person row.</summary>
+    private static readonly Guid FounderUser = G("f0a1");
+
     // ---- Farms ready for a visit ------------------------------------------------------------------------------------------
 
     [Fact]
@@ -375,7 +378,7 @@ public sealed class PilotTodayTests
         var key = PilotToday.Key(PilotAlerts.EventsNotRecordedKey, null);
 
         var first = await handler.HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today, "open", null));
-        var second = await handler.HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today.AddDays(1), "open", "Asked the orchestrator."));
+        var second = await handler.HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today.AddDays(1), "done", "Asked the orchestrator."));
 
         first.IsSuccess.Should().BeTrue();
         second.IsSuccess.Should().BeTrue();
@@ -383,15 +386,179 @@ public sealed class PilotTodayTests
         store.FarmChecks.Should().Be(0, "an item without a farm reads no farm");
 
         store.RaceNext = true;
-        var raced = await handler.HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today, "dropped", "Not ours."));
+        var raced = await handler.HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today, "open", null));
         raced.Error.Kind.Should().Be(ErrorKind.Conflict);
         raced.Error.Code.Should().Be(AddPilotActionHandler.ItemChanged);
+    }
+
+    // ---- The founder can Take (the CTO's decision of 15 Dec) ---------------------------------------------------------------
+
+    [Fact]
+    public void An_action_has_exactly_one_kind_of_owner()
+    {
+        var key = PilotToday.Key(PilotToday.VisitSource, A);
+        PilotAction.Refusal(new PilotActionDraft(key, A, Sunita.Id, Today, PilotActionStatus.Open, null)).Should().BeNull("a team person");
+        PilotAction.Refusal(new PilotActionDraft(key, A, null, Today, PilotActionStatus.Open, null, OwnerIsFounder: true))
+            .Should().BeNull("the founder, with no person id");
+        PilotAction.Refusal(new PilotActionDraft(key, A, Sunita.Id, Today, PilotActionStatus.Open, null, OwnerIsFounder: true))
+            .Should().Be(PilotAction.OwnerTwoKinds, "never both kinds");
+        PilotAction.Refusal(new PilotActionDraft(key, A, Guid.Empty, Today, PilotActionStatus.Open, null, OwnerIsFounder: true))
+            .Should().Be(PilotAction.OwnerTwoKinds, "the founder's row names no person id at all, not even an empty one");
+        PilotAction.Refusal(new PilotActionDraft(key, A, null, Today, PilotActionStatus.Open, null))
+            .Should().Be(PilotAction.OwnerRequired, "never neither");
+        PilotAction.Refusal(new PilotActionDraft(key, A, Guid.Empty, Today, PilotActionStatus.Open, null))
+            .Should().Be(PilotAction.OwnerRequired);
+
+        var founderRow = PilotAction.Record(
+            Guid.NewGuid(), new PilotActionDraft(key, A, null, Today, PilotActionStatus.Open, null, OwnerIsFounder: true), Now, FounderUser, null);
+        (founderRow.OwnerIsFounder, founderRow.OwnerPersonId).Should().Be((true, (Guid?)null));
+        var personRow = PilotAction.Record(
+            Guid.NewGuid(), new PilotActionDraft(key, A, Sunita.Id, Today, PilotActionStatus.Open, null), Now, StaffUser, null);
+        (personRow.OwnerIsFounder, personRow.OwnerPersonId).Should().Be((false, (Guid?)Sunita.Id));
+        FluentActions.Invoking(() => PilotAction.Record(Guid.NewGuid(),
+                new PilotActionDraft(key, A, Sunita.Id, Today, PilotActionStatus.Open, null, OwnerIsFounder: true), Now, FounderUser, null))
+            .Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task The_founder_takes_and_closes_an_item_as_the_founder()
+    {
+        var store = new MemoryActionStore(A);
+        var handler = Handler(store, FounderUser);
+        var key = PilotToday.Key(PilotToday.VisitSource, A);
+
+        var take = await handler.HandleAsync(new AddPilotActionCommand(FounderUser, key, A, null, Today, "open", null, OwnerIsFounder: true));
+        take.IsSuccess.Should().BeTrue(take.IsSuccess ? string.Empty : take.Error.Description);
+        (take.Value!.OwnerIsFounder, take.Value.OwnerPersonId).Should().Be((true, (Guid?)null));
+
+        var item = PilotToday.Items(Inputs(records: UsedDays(A, 8), actions: store.Rows)).Items.Single(i => i.ItemKey == key);
+        (item.OwnerIsFounder, item.OwnerPersonId, item.LatestActionId).Should().Be((true, (Guid?)null, (Guid?)take.Value.ActionId));
+
+        var done = await handler.HandleAsync(new AddPilotActionCommand(FounderUser, key, A, null, Today, "done", "Visited.", OwnerIsFounder: true));
+        done.IsSuccess.Should().BeTrue();
+        store.Rows.Select(r => (r.OwnerIsFounder, r.OwnerPersonId)).Should().Equal([(true, null), (true, null)],
+            "Done keeps the founder as the owner");
+        PilotToday.Items(Inputs(records: UsedDays(A, 8), actions: store.Rows)).Items.Should().NotContain(i => i.ItemKey == key);
+    }
+
+    [Fact]
+    public async Task A_team_person_cannot_make_the_founder_the_owner_and_is_told_in_plain_words()
+    {
+        var store = new MemoryActionStore(A);
+        var handler = Handler(store, FounderUser);
+        var key = PilotToday.Key(PilotToday.VisitSource, A);
+
+        var refused = await handler.HandleAsync(new AddPilotActionCommand(StaffUser, key, A, null, Today, "open", null, OwnerIsFounder: true));
+        refused.Error.Code.Should().Be(AddPilotActionHandler.OwnerNotFounder);
+        refused.Error.Kind.Should().Be(ErrorKind.Validation);
+        refused.Error.Description.Should().Be("Only the founder can take an item for the founder. Take it as yourself instead.");
+
+        var droppedAsFounder = await handler.HandleAsync(
+            new AddPilotActionCommand(StaffUser, key, A, null, Today, "dropped", "Not ours.", OwnerIsFounder: true));
+        droppedAsFounder.Error.Code.Should().Be(AddPilotActionHandler.OwnerNotFounder, "an item nobody has is never closed as the founder's");
+
+        var both = await handler.HandleAsync(new AddPilotActionCommand(FounderUser, key, A, Sunita.Id, Today, "open", null, OwnerIsFounder: true));
+        both.Error.Code.Should().Be(PilotAction.OwnerTwoKinds);
+        both.Error.Description.Should().Be("An item has one owner: a person of the team or the founder, not both.");
+
+        var seatGivenUp = await Handler(store).HandleAsync(new AddPilotActionCommand(FounderUser, key, A, null, Today, "open", null, OwnerIsFounder: true));
+        seatGivenUp.Error.Code.Should().Be(AddPilotActionHandler.OwnerNotFounder, "with nobody in the Owner seat there is no founder to own it");
+
+        store.Rows.Should().BeEmpty("a refused step writes nothing");
+        store.FarmChecks.Should().Be(0, "every refusal is decided before the farm's audited read");
+    }
+
+    [Fact]
+    public async Task A_team_person_closing_an_item_the_founder_has_keeps_the_founder()
+    {
+        var store = new MemoryActionStore(A);
+        var key = PilotToday.Key(PilotToday.VisitSource, A);
+        (await Handler(store, FounderUser)
+            .HandleAsync(new AddPilotActionCommand(FounderUser, key, A, null, Today, "open", null, OwnerIsFounder: true))).IsSuccess.Should().BeTrue();
+
+        var done = await Handler(store, FounderUser)
+            .HandleAsync(new AddPilotActionCommand(StaffUser, key, A, null, Today, "done", "Called them.", OwnerIsFounder: true));
+
+        done.IsSuccess.Should().BeTrue(done.IsSuccess ? string.Empty : done.Error.Description);
+        store.Rows.Last().OwnerIsFounder.Should().BeTrue();
+        store.Rows.Last().EnteredByUserId.Should().Be(StaffUser);
+    }
+
+    [Fact]
+    public void An_item_the_founder_has_shows_no_owner_once_nobody_holds_the_owner_seat()
+    {
+        var key = PilotToday.Key(PilotToday.VisitSource, A);
+        var taken = PilotAction.Record(
+            Guid.NewGuid(), new PilotActionDraft(key, A, null, Today, PilotActionStatus.Open, null, OwnerIsFounder: true), Now, FounderUser, null);
+
+        PilotToday.Items(Inputs(records: UsedDays(A, 8), actions: [taken])).Items.Single(i => i.ItemKey == key).OwnerIsFounder
+            .Should().BeTrue();
+        var noSeat = Inputs(records: UsedDays(A, 8), actions: [taken]) with { FounderHoldsSeat = false };
+        var item = PilotToday.Items(noSeat).Items.Single(i => i.ItemKey == key);
+        (item.OwnerIsFounder, item.OwnerPersonId).Should().Be((false, (Guid?)null), "as an owner who left the team shows as no owner");
+    }
+
+    // ---- No double posts: a step that repeats where the item stands is refused ---------------------------------------------
+
+    [Fact]
+    public async Task A_second_tap_that_repeats_where_the_item_stands_is_refused()
+    {
+        var store = new MemoryActionStore(A);
+        var handler = Handler(store, FounderUser);
+        var visit = PilotToday.Key(PilotToday.VisitSource, A);
+
+        (await handler.HandleAsync(new AddPilotActionCommand(StaffUser, visit, A, Sunita.Id, Today, "open", null))).IsSuccess.Should().BeTrue();
+        var takeAgain = await handler.HandleAsync(new AddPilotActionCommand(StaffUser, visit, A, Sunita.Id, Today, "open", null));
+        takeAgain.Error.Kind.Should().Be(ErrorKind.Conflict);
+        takeAgain.Error.Code.Should().Be(AddPilotActionHandler.NoChange);
+        takeAgain.Error.Description.Should().Be(
+            "This item already stands like this, so nothing was saved. The list now shows it as it is.");
+
+        (await handler.HandleAsync(new AddPilotActionCommand(StaffUser, visit, A, Sunita.Id, Today, "done", "Visited."))).IsSuccess.Should().BeTrue();
+        (await handler.HandleAsync(new AddPilotActionCommand(StaffUser, visit, A, Sunita.Id, Today, "done", "Visited.")))
+            .Error.Code.Should().Be(AddPilotActionHandler.NoChange, "done twice");
+        (await handler.HandleAsync(new AddPilotActionCommand(StaffUser, visit, A, Sunita.Id, Today, "dropped", "Not needed.")))
+            .Error.Code.Should().Be(AddPilotActionHandler.NoChange, "a done item is not dropped after it");
+        store.Rows.Should().HaveCount(2, "each repeat writes nothing");
+
+        var profile = PilotToday.Key(PilotToday.ProfileCheckSource, A);
+        (await handler.HandleAsync(new AddPilotActionCommand(FounderUser, profile, A, null, Today, "open", null, OwnerIsFounder: true)))
+            .IsSuccess.Should().BeTrue();
+        (await handler.HandleAsync(new AddPilotActionCommand(FounderUser, profile, A, null, Today, "open", null, OwnerIsFounder: true)))
+            .Error.Code.Should().Be(AddPilotActionHandler.NoChange, "the founder's Take twice");
+        (await handler.HandleAsync(new AddPilotActionCommand(StaffUser, profile, A, Sunita.Id, Today, "open", null)))
+            .IsSuccess.Should().BeTrue("another owner is a change, not a repeat");
+        store.FarmChecks.Should().Be(4, "a repeat is refused before the farm's audited read");
+    }
+
+    [Fact]
+    public async Task An_alert_closed_on_an_earlier_day_and_back_today_can_be_closed_again()
+    {
+        var store = new MemoryActionStore(A);
+        var key = PilotToday.Key(PilotAlerts.EventsNotRecordedKey, null);
+        var yesterday = HandlerAt(store, Now.AddDays(-1));
+        (await yesterday.HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today.AddDays(-1), "open", null))).IsSuccess.Should().BeTrue();
+        (await yesterday.HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today.AddDays(-1), "done", "Fixed."))).IsSuccess.Should().BeTrue();
+        (await yesterday.HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today.AddDays(-1), "dropped", "Again.")))
+            .Error.Code.Should().Be(AddPilotActionHandler.NoChange, "the same day it is still closed");
+
+        var dropped = await Handler(store).HandleAsync(new AddPilotActionCommand(StaffUser, key, null, Sunita.Id, Today, "dropped", "Seen again; not ours."));
+        dropped.IsSuccess.Should().BeTrue("the alert is back on today's list, so closing it again is a change");
+        PilotToday.ClosedItemComesBack(PilotToday.Key(PilotToday.VisitSource, A), Now.AddDays(-2), Now).Should().BeFalse("only an alert comes back");
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------------
 
     private static AddPilotActionHandler Handler(MemoryActionStore store, params PilotResearchEvent[] events) =>
         new(store, new PeopleStore(Sunita), new EventStore(events), new FixedClock(Now));
+
+    /// <summary>A handler whose Platform Owner seat is held by <paramref name="founder"/>.</summary>
+    private static AddPilotActionHandler Handler(MemoryActionStore store, Guid founder) =>
+        new(store, new PeopleStore(Sunita) { Founders = [founder] }, new EventStore(), new FixedClock(Now));
+
+    /// <summary>A handler counting at <paramref name="at"/> (nobody in the Owner seat).</summary>
+    private static AddPilotActionHandler HandlerAt(MemoryActionStore store, DateTime at) =>
+        new(store, new PeopleStore(Sunita), new EventStore(), new FixedClock(at));
 
     private static PilotFarmProfile Profile(Guid farm, DateTime enteredAtUtc, bool yes) =>
         PilotFarmProfile.Record(Guid.NewGuid(),
@@ -514,7 +681,11 @@ public sealed class PilotTodayTests
         public Task<ControlRoomPerson?> FindActiveByUserAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
         public Task<ControlRoomPerson?> FindActiveByPhoneAsync(string phoneE164, CancellationToken ct) => throw new NotSupportedException();
         public Task<Guid> PlatformOrganizationIdAsync(CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) => throw new NotSupportedException();
+        /// <summary>Who holds the Platform Owner seat (the founder); nobody unless a test says so.</summary>
+        public Guid[] Founders { get; init; } = [];
+
+        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<Guid>>(Founders);
         public Task<ShramSafal.Domain.Organizations.OrganizationMembership?> ActivePlatformSeatOfAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
         public void Add(ControlRoomPerson person) => throw new NotSupportedException();
         public void AddSeat(ShramSafal.Domain.Organizations.OrganizationMembership seat) => throw new NotSupportedException();

@@ -132,6 +132,7 @@ public sealed class PilotFarmGateTests
             NeverRead.Instance,
             NeverRead.Instance,
             NeverRead.Instance,
+            NeverRead.Instance,
             fakes,
             NullLogger<GetPilotFarmHandler>.Instance));
 
@@ -204,7 +205,7 @@ public sealed class PilotFarmGateTests
     /// <summary>The ports a pilot farm's page reads after the farm is found: never reached for a farm that is not a pilot farm.</summary>
     private sealed class NeverRead :
         IPilotEventStoreReader, IPilotAlertRowsReader, IPilotRefusedUploadsReader, IPilotActionStore, IControlRoomStore,
-        IPilotInvitationsReader, IPilotFarmProfileStore
+        IControlRoomPhoneDirectory, IPilotInvitationsReader, IPilotFarmProfileStore
     {
         public static readonly NeverRead Instance = new();
 
@@ -226,6 +227,8 @@ public sealed class PilotFarmGateTests
         public Task<ControlRoomPerson?> FindActiveByPhoneAsync(string phoneE164, CancellationToken ct) => throw Read();
         public Task<Guid> PlatformOrganizationIdAsync(CancellationToken ct) => throw Read();
         public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) => throw Read();
+        public Task<ControlRoomAccount?> FindByUserAsync(Guid userId, CancellationToken ct) => throw Read();
+        public Task<ControlRoomAccount?> FindByPhoneAsync(string tenDigits, CancellationToken ct) => throw Read();
         public Task<OrganizationMembership?> ActivePlatformSeatOfAsync(Guid userId, CancellationToken ct) => throw Read();
         public void Add(ControlRoomPerson person) => throw Read();
         public void AddSeat(OrganizationMembership seat) => throw Read();

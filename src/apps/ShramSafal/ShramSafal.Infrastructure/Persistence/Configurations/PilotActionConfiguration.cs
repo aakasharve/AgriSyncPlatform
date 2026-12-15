@@ -11,7 +11,8 @@ namespace ShramSafal.Infrastructure.Persistence.Configurations;
 /// The farm and the owner are plain columns (no foreign key): the table has no row-level security, a staff record read only
 /// through the platform-seat routes, like <c>pilot_research_events</c> and <c>control_room_people</c>. Each item has one chain:
 /// its first row replaces nothing (one per item key), and every later row names the row it follows (one follower per row), so
-/// the history never forks.
+/// the history never forks. The owner is exactly one kind (migration <c>AddPilotActionFounderOwner</c>, the CTO's decision of 15
+/// Dec): a team person (<c>owner_person_id</c>) or the founder (<c>owner_is_founder</c>, no person id), checked by the table itself.
 /// </summary>
 internal sealed class PilotActionConfiguration : IEntityTypeConfiguration<PilotAction>
 {
@@ -20,6 +21,9 @@ internal sealed class PilotActionConfiguration : IEntityTypeConfiguration<PilotA
 
     /// <summary>The unique index a racing second first row of the same item hits.</summary>
     internal const string UniqueFirstRowIndex = "ux_pilot_actions_item_first_row";
+
+    /// <summary>Exactly one kind of owner: a team person, or the founder (no person id).</summary>
+    internal const string OneOwnerKindCheck = "ck_pilot_actions_one_owner_kind";
 
     public void Configure(EntityTypeBuilder<PilotAction> builder)
     {
@@ -33,6 +37,7 @@ internal sealed class PilotActionConfiguration : IEntityTypeConfiguration<PilotA
                 "status = 'open' OR resolution IS NOT NULL OR resolution_erased_at_utc IS NOT NULL");
             t.HasCheckConstraint("ck_pilot_actions_item_key", "length(btrim(item_key)) > 0");
             t.HasCheckConstraint("ck_pilot_actions_not_self", "replaces_action_id IS NULL OR replaces_action_id <> id");
+            t.HasCheckConstraint(OneOwnerKindCheck, "(owner_person_id IS NULL) = owner_is_founder");
         });
 
         builder.HasKey(x => x.Id);
@@ -40,7 +45,8 @@ internal sealed class PilotActionConfiguration : IEntityTypeConfiguration<PilotA
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(x => x.ItemKey).HasColumnName("item_key").HasMaxLength(PilotAction.MaxItemKeyLength).IsRequired();
         builder.Property(x => x.FarmId).HasColumnName("farm_id");
-        builder.Property(x => x.OwnerPersonId).HasColumnName("owner_person_id").IsRequired();
+        builder.Property(x => x.OwnerPersonId).HasColumnName("owner_person_id");
+        builder.Property(x => x.OwnerIsFounder).HasColumnName("owner_is_founder").IsRequired();
         builder.Property(x => x.DueDate).HasColumnName("due_date").IsRequired();
         builder.Property(x => x.Status).HasColumnName("status").HasMaxLength(16)
             .HasConversion(value => PilotActionWords.Status.Word(value), word => PilotActionWords.Status.Parse(word))

@@ -485,6 +485,11 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It is on AppendOnlyLedgers above; the guard raises on any other privilege. It touches no other ledger's grants. Safe to revert and re-apply.
         //    Down() refuses while any change row exists (this proof makes none) and otherwise drops the table.
         "20261214225003_AddPilotChanges",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T14, the founder can Take); Up() and Down() read in full (by their
+        //    author): Up() changes ONE table, ssf.pilot_actions: owner_person_id drops NOT NULL, one new column owner_is_founder boolean NOT NULL DEFAULT
+        //    false, one CHECK ck_pilot_actions_one_owner_kind ((owner_person_id IS NULL) = owner_is_founder). No grant changes: the app role keeps SELECT, INSERT on the whole table (it stays on AppendOnlyLedgers above). Safe to revert and re-apply.
+        //    Down() refuses while any row is the founder's (this proof makes none) and otherwise drops the CHECK and the column and restores NOT NULL.
+        "20261215055030_AddPilotActionFounderOwner",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

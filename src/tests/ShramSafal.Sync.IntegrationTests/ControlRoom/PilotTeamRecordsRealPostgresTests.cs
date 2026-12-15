@@ -44,6 +44,7 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
     private static readonly Guid Left = Id("9e03");
     private static readonly Guid LeftUser = Id("5a03");
     private static readonly Guid Stranger = Id("5a99");
+    private static readonly Guid FounderUser = Id("f0a1");
 
     // The pilot farm pickers' farms: one pilot farm, one test account's farm (left out), one farm whose owner never joined with a code.
     private static readonly Guid PilotFarm = Id("fc01");
@@ -86,6 +87,14 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
                 ("id", id), ("phone", "+9198000014" + id.ToString("N")[^2..]), ("name", name), ("active", active), ("user", user),
                 ("staff", Staff), ("added", added));
         }
+
+        // The founder (T14, the CTO's decision of 15 Dec): the Owner seat of the active Platform organisation, with no person row.
+        await ExecAsync(db, """
+            INSERT INTO ssf.organizations (id, name, type, created_at_utc, is_active) VALUES (@org, 'Example: Platform', 0, NOW(), true);
+            INSERT INTO ssf.organization_memberships (id, organization_id, user_id, role, added_by_user_id, joined_at_utc, is_active)
+            VALUES (@seat, @org, @founder, 0, @founder, NOW(), true);
+            """,
+            ("org", Id("0e01")), ("seat", Id("0e02")), ("founder", FounderUser));
 
         const string Event = """
             INSERT INTO ssf.pilot_research_events (id, farm_id, event_date, kind, about_use, part, reason, helped, what_happened,
@@ -191,7 +200,8 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
 
         await using (var scope = AdminScope(provider))
         {
-            var handler = new GetPilotTeamRecordsHandler(scope.ServiceProvider.GetRequiredService<IPilotTeamRecordsReader>());
+            var handler = new GetPilotTeamRecordsHandler(scope.ServiceProvider.GetRequiredService<IPilotTeamRecordsReader>(),
+                scope.ServiceProvider.GetRequiredService<IControlRoomStore>(), NoControlRoomAccounts.Instance);
 
             var events = (await handler.ResearchEventsAsync(team)).Value!;
             events.Items.Select(i => (i.Record.EventId, i.ReplacesId, i.ReplacedById)).Should().Equal(
@@ -229,7 +239,10 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
 
             var people = (await handler.PeopleAsync(team)).Value!.People;
             people.Should().Equal(
+                new PilotTeamPersonDto(null, "Founder", IsYou: false, IsFounder: true),
                 new PilotTeamPersonDto(Sunita, "Example: Sunita", IsYou: true), new PilotTeamPersonDto(Ravi, "Example: Ravi", IsYou: false));
+            (await handler.PeopleAsync(team with { ActorId = FounderUser })).Value!.People.Should().ContainSingle(p => p.IsYou && p.IsFounder,
+                "the founder's own entry is \"you\" to the founder (named \"Founder\" here: the scratch database holds no accounts)");
         }
 
         var seen = witness.Take();

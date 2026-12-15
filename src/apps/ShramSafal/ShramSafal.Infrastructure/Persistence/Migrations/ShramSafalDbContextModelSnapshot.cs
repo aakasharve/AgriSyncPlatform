@@ -1588,7 +1588,11 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("item_key");
 
-                    b.Property<Guid>("OwnerPersonId")
+                    b.Property<bool>("OwnerIsFounder")
+                        .HasColumnType("boolean")
+                        .HasColumnName("owner_is_founder");
+
+                    b.Property<Guid?>("OwnerPersonId")
                         .HasColumnType("uuid")
                         .HasColumnName("owner_person_id");
 
@@ -1631,6 +1635,8 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_pilot_actions_item_key", "length(btrim(item_key)) > 0");
 
                             t.HasCheckConstraint("ck_pilot_actions_not_self", "replaces_action_id IS NULL OR replaces_action_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_actions_one_owner_kind", "(owner_person_id IS NULL) = owner_is_founder");
 
                             t.HasCheckConstraint("ck_pilot_actions_resolution", "status = 'open' OR resolution IS NOT NULL OR resolution_erased_at_utc IS NOT NULL");
 

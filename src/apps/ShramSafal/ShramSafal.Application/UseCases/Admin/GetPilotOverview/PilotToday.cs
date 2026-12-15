@@ -30,6 +30,8 @@ public enum PilotTodayKind
 /// row (null when it has none). <see cref="ResearchEventId"/> names the research event a follow-up comes from.
 /// <para>spec: plan v2 T14 (15 Dec) — every item has a <see cref="Due"/> date (<see cref="PilotToday"/> says which), and a release's
 /// voice check names its release (<see cref="ReleaseName"/>; null on every other item).</para>
+/// <para>The CTO's decision of 15 Dec: <see cref="OwnerIsFounder"/> is true when the founder has the item (the founder has no person
+/// row, so <see cref="OwnerPersonId"/> is then null); an item has one kind of owner or none.</para>
 /// </summary>
 public sealed record PilotTodayItem(
     string ItemKey,
@@ -42,7 +44,8 @@ public sealed record PilotTodayItem(
     string? WhatHappened,
     Guid? LatestActionId,
     Guid? ResearchEventId,
-    string? ReleaseName = null);
+    string? ReleaseName = null,
+    bool OwnerIsFounder = false);
 
 /// <summary>
 /// How many items of one kind are open today. <see cref="NotMeasuredReason"/> is set when the kind cannot be listed at all (never a
@@ -83,6 +86,12 @@ public sealed record PilotTodayInputs(
 
     /// <summary>Why <see cref="ReleasesWithoutVoiceCheck"/> is null; ignored when it is set.</summary>
     public string? ReleasesReason { get; init; }
+
+    /// <summary>
+    /// False when nobody holds the Platform Owner seat now: an item the founder took then shows as no owner, as an owner who left the
+    /// team does. True (the default) when someone does, or when it could not be read (the item keeps the owner its row names).
+    /// </summary>
+    public bool FounderHoldsSeat { get; init; } = true;
 }
 
 /// <summary>
@@ -105,7 +114,7 @@ public sealed record PilotTodayInputs(
 /// follow-up, its own due date; a missing starting profile, pilot day 3; a release's voice check, 2 days after the India day it
 /// reached farmers (else the India day it was first entered).</para> An alert item closed on an earlier India day comes back while the
 /// alert is still open (the problem is still there); every other item, once closed, stays closed. An owner who has left the team
-/// shows as no owner.
+/// shows as no owner, and so does the founder once nobody holds the Platform Owner seat.
 /// </summary>
 public static class PilotToday
 {
@@ -259,8 +268,7 @@ public static class PilotToday
             latest.TryGetValue(r.Key, out var last);
             if (last is not null && last.Status != PilotActionStatus.Open)
             {
-                var recurs = AlertRowOf(r.Source) is not null;
-                if (!recurs || PilotResearchEvent.IstDay(last.EnteredAtUtc) >= today)
+                if (!ClosedItemComesBack(r.Key, last.EnteredAtUtc, input.CountedAtUtc))
                 {
                     continue;
                 }
@@ -273,9 +281,10 @@ public static class PilotToday
 
             if (last is not null)
             {
-                var owner = activeIds.Contains(last.OwnerPersonId) ? last.OwnerPersonId : (Guid?)null;
+                var owner = last.OwnerPersonId is { } person && activeIds.Contains(person) ? person : (Guid?)null;
+                var founderOwns = last.OwnerIsFounder && input.FounderHoldsSeat;
                 items.Add(new PilotTodayItem(r.Key, r.Kind, r.Source, r.FarmId, owner, last.DueDate, StatusOpen, last.Resolution, last.Id, r.EventId,
-                    r.ReleaseName));
+                    r.ReleaseName, founderOwns));
                 continue;
             }
 
@@ -294,6 +303,16 @@ public static class PilotToday
             .ToList();
         return new PilotTodayResult(ordered, counts);
     }
+
+    /// <summary>
+    /// True when an item closed (done or dropped) at <paramref name="closedAtUtc"/> is back on the list at <paramref name="nowUtc"/>:
+    /// only an alert item comes back, and only on a later India day than the one it was closed on (the problem is still there). The
+    /// Today list and the action route's repeat check both ask this, so they never disagree.
+    /// </summary>
+    public static bool ClosedItemComesBack(string itemKey, DateTime closedAtUtc, DateTime nowUtc) =>
+        TryParseKey(itemKey, out var source, out _)
+        && AlertRowOf(source) is not null
+        && PilotResearchEvent.IstDay(closedAtUtc) < GetCompanyMisHandler.IstDay(nowUtc);
 
     /// <summary>The newest row of each item: the row no other row follows.</summary>
     public static IReadOnlyDictionary<string, PilotAction> Latest(IReadOnlyList<PilotAction> actions)

@@ -60,9 +60,11 @@ public sealed record PilotAlertDto(
 public sealed record PilotAlertRowDto(string Row, IReadOnlyList<PilotAlertDto> Alerts);
 
 /// <summary>
-/// One item of the Today list; <see cref="OwnerName"/> is the team person's name, null for "No owner yet". Every item has a
-/// <see cref="Due"/> date; <see cref="ReleaseName"/> names the release of a voice check after a release (its app version, else the
-/// kind of entry, such as "typed entry"), null on every other item (plan v2 T14, 15 Dec).
+/// One item of the Today list; <see cref="OwnerName"/> is the team person's name, or the founder's (the name the People page gives
+/// its founder row) when <see cref="OwnerIsFounder"/>; null for "No owner yet" (or a founder's name that could not be read). Every
+/// item has a <see cref="Due"/> date; <see cref="ReleaseName"/> names the release of a voice check after a release (its app version,
+/// else the kind of entry, such as "typed entry"), null on every other item (plan v2 T14, 15 Dec). <see cref="OwnerIsFounder"/> is
+/// true when the founder has the item (the CTO's decision of 15 Dec), so Done keeps the founder as its owner; no user id is sent.
 /// </summary>
 public sealed record PilotTodayItemDto(
     string ItemKey,
@@ -75,7 +77,8 @@ public sealed record PilotTodayItemDto(
     string Status,
     string? WhatHappened,
     Guid? LatestActionId,
-    string? ReleaseName);
+    string? ReleaseName,
+    bool OwnerIsFounder = false);
 
 /// <summary>One of the five Today counts: a count, or no count and the reason.</summary>
 public sealed record PilotTodayCountDto(string Kind, int? Count, string? NotMeasuredReason, int FarmsNotReadable);
@@ -116,7 +119,14 @@ public sealed record PilotOverviewInputs(
     PilotPlotRows? Plots,
     IReadOnlyList<PilotFarmProfile>? Profiles,
     IReadOnlyList<PilotVoiceCheck>? VoiceChecks,
-    IReadOnlyList<PilotChange>? Changes);
+    IReadOnlyList<PilotChange>? Changes)
+{
+    /// <summary>
+    /// The founder (who holds the Platform Owner seat now, and the name the People page gives them), for the Today items the founder
+    /// owns; null when it was not read (those items keep the founder as owner, with no name).
+    /// </summary>
+    public PilotFounder? Founder { get; init; }
+}
 
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (pilot plan v2 §3, §4, §5; Task T10). The Pilot Overview, pure: it composes T1 (pilot
@@ -766,6 +776,7 @@ public static class PilotOverview
         {
             StartingProfilesReason = StartingProfilesNotReadable,
             ReleasesReason = c.Input.Changes is null ? ChangeLogNotReadable : VoiceChecksNotReadable,
+            FounderHoldsSeat = c.Input.Founder?.HoldsSeat ?? true,
         });
 
         // A list that rests on rows that could not be read is not shown as complete: its count says why and its items are left out.
@@ -781,8 +792,9 @@ public static class PilotOverview
             .Where(i => Blocked(i.Kind) is null)
             .Select(i => new PilotTodayItemDto(
                 i.ItemKey, KindWord(i.Kind), i.Source, i.FarmId, i.OwnerPersonId,
-                i.OwnerPersonId is { } owner && names.TryGetValue(owner, out var name) ? name : null,
-                i.Due, i.Status, i.WhatHappened, i.LatestActionId, i.ReleaseName))
+                i.OwnerIsFounder ? c.Input.Founder?.DisplayName
+                    : i.OwnerPersonId is { } owner && names.TryGetValue(owner, out var name) ? name : null,
+                i.Due, i.Status, i.WhatHappened, i.LatestActionId, i.ReleaseName, i.OwnerIsFounder))
             .ToList();
         var counts = result.Counts
             .Select(n => Blocked(n.Kind) is { } blocked

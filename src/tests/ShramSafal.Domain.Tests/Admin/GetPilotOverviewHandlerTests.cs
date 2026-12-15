@@ -381,6 +381,24 @@ public sealed class GetPilotOverviewHandlerTests
     }
 
     [Fact]
+    public async Task An_item_the_founder_took_carries_the_founder_and_the_name_the_people_page_gives_them()
+    {
+        var key = PilotToday.Key(PilotToday.ProfileCheckSource, B);
+        var founderUser = Guid.Parse("7015f0a1-0000-4000-8000-000000000001");
+        var taken = PilotAction.Record(Guid.NewGuid(),
+            new PilotActionDraft(key, B, null, StartB.AddDays(2), PilotActionStatus.Open, null, OwnerIsFounder: true), Now.AddHours(-1), founderUser, null);
+
+        var page = await new World { ActionRows = [taken], FounderUser = founderUser, FounderName = "Example: Founder name" }.RunAsync();
+        var item = page.Today.Items.Single(i => i.ItemKey == key);
+        (item.OwnerIsFounder, item.OwnerPersonId, item.OwnerName).Should().Be((true, (Guid?)null, "Example: Founder name"));
+        page.Today.Items.Where(i => i.ItemKey != key).Should().OnlyContain(i => !i.OwnerIsFounder);
+
+        var seatGivenUp = await new World { ActionRows = [taken] }.RunAsync();
+        var left = seatGivenUp.Today.Items.Single(i => i.ItemKey == key);
+        (left.OwnerIsFounder, left.OwnerName).Should().Be((false, (string?)null), "nobody holds the Owner seat now: no owner, as for a person who left");
+    }
+
+    [Fact]
     public async Task A_pilot_farm_without_a_starting_profile_by_day_3_is_a_research_check_until_one_is_entered()
     {
         // A (day 17) and B (day 8) are both past pilot day 3; neither has a profile.
@@ -576,6 +594,14 @@ public sealed class GetPilotOverviewHandlerTests
     /// <summary>The rows every fake hands over, and which read fails.</summary>
     private sealed class World
     {
+        /// <summary>The Today action rows (none unless a test says so).</summary>
+        public IReadOnlyList<PilotAction> ActionRows { get; init; } = [];
+
+        /// <summary>Who holds the Platform Owner seat (nobody unless a test says so), and the account's display name.</summary>
+        public Guid? FounderUser { get; init; }
+
+        public string? FounderName { get; init; }
+
         public bool PilotRowsFail { get; init; }
         public bool AlertRowsFail { get; init; }
         public bool WorkFails { get; init; }
@@ -611,7 +637,8 @@ public sealed class GetPilotOverviewHandlerTests
             new Fake<PilotRefusedRows>(this, () => false, () => new PilotRefusedRows([], new HashSet<string>(), null)),
             new Events(this),
             new Actions(this),
-            new People(),
+            new People(this),
+            new FounderAccounts(this),
             new CostStore(this),
             new Fake<PilotPlotRows>(this, () => PlotsFail, Plots),
             new ProfileStore(this),
@@ -746,21 +773,29 @@ public sealed class GetPilotOverviewHandlerTests
     private sealed class Actions(World world) : IPilotActionStore
     {
         public Task<IReadOnlyList<PilotAction>> ListAsync(CancellationToken ct) =>
-            world.ActionsFail ? throw new FakeDbException("Example: connection lost.") : Task.FromResult<IReadOnlyList<PilotAction>>([]);
+            world.ActionsFail ? throw new FakeDbException("Example: connection lost.") : Task.FromResult(world.ActionRows);
 
         public Task<bool> FarmExistsAsync(Guid farmId, Guid adminUserId, CancellationToken ct) => throw new NotSupportedException();
         public Task<PilotAction?> LatestForItemAsync(string itemKey, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> TryAddAsync(PilotAction action, CancellationToken ct) => throw new NotSupportedException();
     }
 
-    private sealed class People : IControlRoomStore
+    private sealed class FounderAccounts(World world) : IControlRoomPhoneDirectory
+    {
+        public Task<ControlRoomAccount?> FindByUserAsync(Guid userId, CancellationToken ct) =>
+            Task.FromResult(userId == world.FounderUser && world.FounderName is { } name ? new ControlRoomAccount(userId, "9800000000", name) : null);
+        public Task<ControlRoomAccount?> FindByPhoneAsync(string tenDigits, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class People(World world) : IControlRoomStore
     {
         public Task<IReadOnlyList<ControlRoomPerson>> ListActiveAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ControlRoomPerson>>([]);
         public Task<ControlRoomPerson?> GetAsync(Guid personId, CancellationToken ct) => throw new NotSupportedException();
         public Task<ControlRoomPerson?> FindActiveByUserAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
         public Task<ControlRoomPerson?> FindActiveByPhoneAsync(string phoneE164, CancellationToken ct) => throw new NotSupportedException();
         public Task<Guid> PlatformOrganizationIdAsync(CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> PlatformOwnerUserIdsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<Guid>>(world.FounderUser is { } f ? [f] : []);
         public Task<ShramSafal.Domain.Organizations.OrganizationMembership?> ActivePlatformSeatOfAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
         public void Add(ControlRoomPerson person) => throw new NotSupportedException();
         public void AddSeat(ShramSafal.Domain.Organizations.OrganizationMembership seat) => throw new NotSupportedException();

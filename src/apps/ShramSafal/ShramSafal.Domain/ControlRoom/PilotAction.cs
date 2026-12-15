@@ -12,16 +12,19 @@ public enum PilotActionStatus
 }
 
 /// <summary>
-/// What a team member enters for one Today item: the item, its farm (none for an item about the whole system), the owner (a
-/// person of <c>ssf.control_room_people</c>), the due date, the status, and what happened (needed to close or drop it).
+/// What a team member enters for one Today item: the item, its farm (none for an item about the whole system), the owner (EITHER a
+/// person of <c>ssf.control_room_people</c>, <see cref="OwnerPersonId"/>, OR the founder, <see cref="OwnerIsFounder"/>: the
+/// Platform Owner seat has no person row; the CTO's decision of 15 Dec), the due date, the status, and what happened (needed to
+/// close or drop it).
 /// </summary>
 public sealed record PilotActionDraft(
     string? ItemKey,
     Guid? FarmId,
-    Guid OwnerPersonId,
+    Guid? OwnerPersonId,
     DateOnly? DueDate,
     PilotActionStatus Status,
-    string? Resolution);
+    string? Resolution,
+    bool OwnerIsFounder = false);
 
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T15). One row of
@@ -30,7 +33,9 @@ public sealed record PilotActionDraft(
 /// <item><b>Append-only (P3).</b> A row is never edited or removed by the app (the app role holds SELECT and INSERT only). Taking an
 /// item, closing it or dropping it adds a NEW row naming the row it follows (<see cref="ReplacesActionId"/>); the newest row of an
 /// item is where it stands, and every older row stays as its history.</item>
-/// <item><b>Every row has an owner and a due date.</b> The owner is a person of <c>ssf.control_room_people</c>, by its id.</item>
+/// <item><b>Every row has an owner and a due date.</b> The owner is exactly one of: a person of <c>ssf.control_room_people</c>, by
+/// its id, or the founder (<see cref="OwnerIsFounder"/>, no person id: the founder has no person row). Never both, never neither;
+/// the table's own check says the same.</item>
 /// <item><b>Closing says what happened.</b> A done or dropped row needs <see cref="Resolution"/> (500 characters at most).</item>
 /// <item><b>The privacy exception (P6).</b> <see cref="Resolution"/> is the team's free words about a farm. Owner erasure removes it in
 /// place, stamping <see cref="ResolutionErasedAtUtc"/>; the item, the farm, the owner, the dates, the status and the chain stay.</item>
@@ -45,6 +50,7 @@ public sealed class PilotAction : Entity<Guid>
     public const string ItemTooLong = "pilot.action_item_too_long";
     public const string FarmEmpty = "pilot.action_farm_empty";
     public const string OwnerRequired = "pilot.action_owner_required";
+    public const string OwnerTwoKinds = "pilot.action_owner_two_kinds";
     public const string DueRequired = "pilot.action_due_required";
     public const string ResolutionRequired = "pilot.action_resolution_required";
     public const string ResolutionTooLong = "pilot.action_resolution_too_long";
@@ -61,7 +67,11 @@ public sealed class PilotAction : Entity<Guid>
 
     public Guid? FarmId { get; private set; }
 
-    public Guid OwnerPersonId { get; private set; }
+    /// <summary>The team person who owns the item; null exactly when the founder owns it (<see cref="OwnerIsFounder"/>).</summary>
+    public Guid? OwnerPersonId { get; private set; }
+
+    /// <summary>True when the founder (the Platform Owner seat, who has no person row) owns the item.</summary>
+    public bool OwnerIsFounder { get; private set; }
 
     public DateOnly DueDate { get; private set; }
 
@@ -98,7 +108,15 @@ public sealed class PilotAction : Entity<Guid>
             return FarmEmpty;
         }
 
-        if (draft.OwnerPersonId == Guid.Empty)
+        // Exactly one kind of owner: the founder (no person id at all), or a person of the team (a real id).
+        if (draft.OwnerIsFounder)
+        {
+            if (draft.OwnerPersonId is not null)
+            {
+                return OwnerTwoKinds;
+            }
+        }
+        else if (draft.OwnerPersonId is null || draft.OwnerPersonId == Guid.Empty)
         {
             return OwnerRequired;
         }
@@ -149,7 +167,8 @@ public sealed class PilotAction : Entity<Guid>
         {
             ItemKey = draft.ItemKey!.Trim(),
             FarmId = draft.FarmId,
-            OwnerPersonId = draft.OwnerPersonId,
+            OwnerPersonId = draft.OwnerIsFounder ? null : draft.OwnerPersonId,
+            OwnerIsFounder = draft.OwnerIsFounder,
             DueDate = draft.DueDate!.Value,
             Status = draft.Status,
             Resolution = string.IsNullOrEmpty(resolution) ? null : resolution,

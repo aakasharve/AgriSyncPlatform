@@ -435,6 +435,7 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
             sp.GetRequiredService<IPilotResearchEventStore>(),
             sp.GetRequiredService<IPilotActionStore>(),
             sp.GetRequiredService<IControlRoomStore>(),
+            NoControlRoomAccounts.Instance,
             sp.GetRequiredService<IPilotMonthlyCostStore>(),
             sp.GetRequiredService<IPilotPlotsReader>(),
             sp.GetRequiredService<IPilotFarmProfileStore>(),
@@ -464,6 +465,7 @@ public sealed class PilotCrossFarmRealPostgresTests(Xunit.Abstractions.ITestOutp
             sp.GetRequiredService<IPilotResearchEventStore>(),
             sp.GetRequiredService<IPilotActionStore>(),
             sp.GetRequiredService<IControlRoomStore>(),
+            NoControlRoomAccounts.Instance,
             sp.GetRequiredService<IPilotFarmProfileStore>(),
             new FixedClock(Now),
             sp.GetRequiredService<ILogger<GetPilotFarmHandler>>());
