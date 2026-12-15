@@ -8,6 +8,7 @@
  */
 import { useMemo, type ReactNode } from 'react';
 import axios from 'axios';
+import { useQueryClient } from '@tanstack/react-query';
 import { FlaskConical } from 'lucide-react';
 import { FarmNamesNeedTick } from '@/components/FarmNamesNeedTick';
 import { LoadFailed, LoadingState, NotMeasuredPanel } from '@/components/state';
@@ -17,8 +18,9 @@ import { PILOT_ITEMS, PILOT_GROUP_TITLES, type PilotGroup } from '@/features/mis
 import { fmtIndiaTime } from '@/features/mis/misPeriod';
 import { CARD, cx } from '@/features/mis/MisUi';
 import {
-  LineReasons, NoteOpener, Pill, Reason, itemOf, lineOf, lineText, todayActionText,
+  LineReasons, NoteOpener, Pill, Reason, itemOf, lineOf, lineText,
 } from '@/features/pilot/PilotUi';
+import { PilotTodayTable } from '@/features/pilot/PilotTodayTable';
 import {
   ALERT_ROW_TITLES, MAIN_LINE_LABELS, TODAY_COUNT_LABELS, acres, perFarm, pilotReason, pilotReasonPrefix, rupees, share, usePilotOverview,
   type PilotAlertBox, type PilotMain, type PilotOverview, type PilotTile, type PilotToday,
@@ -96,12 +98,14 @@ function MainPanel({ main }: { main: PilotMain }) {
 
 // ── Today ───────────────────────────────────────────────────────────────────
 
-function TodayPanel({ today, farmName }: { today: PilotToday; farmName: (id: string) => string }) {
+function TodayPanel({ today, nameOf, onChanged }: {
+  today: PilotToday; nameOf: (id: string) => string | null; onChanged: () => void;
+}) {
   return (
     <section className={cx(CARD, 'p-6')} data-box="today.actions">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-h3 font-bold text-text-1">{itemOf('today.actions').name}</h3>
-        <span className="text-caption text-text-2">Every item has an owner, a due date, a status and what happened</span>
+        <span className="text-caption text-text-2">Every item has someone and a day</span>
       </div>
       {today.notMeasuredReason !== null && <div className="mt-2"><Reason code={today.notMeasuredReason} /></div>}
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -114,26 +118,12 @@ function TodayPanel({ today, farmName }: { today: PilotToday; farmName: (id: str
           </div>
         ))}
       </div>
-      <table className="mt-4 w-full text-left text-body">
-        <thead className="text-caption text-text-2">
-          <tr><th>What to do</th><th>Farm</th><th>Owner</th><th>Due</th><th>Status</th><th>What happened</th></tr>
-        </thead>
-        <tbody>
-          {today.items.map((i) => (
-            <tr key={i.itemKey} className="border-t border-stone-100" data-today-item={i.itemKey}>
-              <td>{todayActionText(i)}</td>
-              <td>{i.farmId === null ? '—' : farmName(i.farmId)}</td>
-              <td>{i.ownerName ?? 'No owner yet'}</td>
-              <td>{i.due ?? '—'}</td>
-              <td>{i.status === 'open' ? 'Open' : i.status}</td>
-              <td>{i.whatHappened ?? '—'}</td>
-            </tr>
-          ))}
-          {today.items.length === 0 && today.notMeasuredReason === null && (
-            <tr className="border-t border-stone-100"><td colSpan={6} className="py-2 text-text-2">No item for today.</td></tr>
-          )}
-        </tbody>
-      </table>
+      <PilotTodayTable
+        items={today.items}
+        nameOf={nameOf}
+        onChanged={onChanged}
+        empty={today.notMeasuredReason === null ? 'No item for today.' : null}
+      />
       <p className="mt-2 text-caption text-text-2">
         Items come only from the alert rules, follow-ups, visit days and checks due. Done or dropped items leave this list and stay
         in the history on Team records.
@@ -407,6 +397,12 @@ export default function PilotOverviewPage() {
   const farmIds = useMemo(() => farmIdsOf(data), [data]);
   const { contacts, refused } = useFarmContactsState(farmIds, { namesOnly: true });
   const farmName = (id: string) => contacts.get(id)?.name ?? id.slice(0, 8);
+  const nameOf = (id: string) => contacts.get(id.toLowerCase())?.name ?? null;
+  const queryClient = useQueryClient();
+  const onTodayChanged = () => {
+    void query.refetch();
+    void queryClient.invalidateQueries({ queryKey: ['pilot', 'team-records'] });
+  };
 
   const problem = query.isError ? classifyMisError(query.error) : null;
   const signedOut = query.isError && axios.isAxiosError(query.error) && query.error.response?.status === 401;
@@ -420,7 +416,7 @@ export default function PilotOverviewPage() {
     body = (
       <div className="space-y-6">
         <MainPanel main={data.main} />
-        <TodayPanel today={data.today} farmName={farmName} />
+        <TodayPanel today={data.today} nameOf={nameOf} onChanged={onTodayChanged} />
         <FarmNamesNeedTick refused={refused} />
         <AlertsPanel rows={data.alertRows} farmName={farmName} />
         <Tiles tiles={data.tiles} />

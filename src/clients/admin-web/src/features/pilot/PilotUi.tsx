@@ -74,8 +74,18 @@ export function todayActionText(item: PilotTodayItem): string {
     case 'farmerToContact': return `Call: ${alert ? lower(alert.name) : item.source}`;
     case 'readyForVisit': return 'Visit: ready after 8 days of real use';
     case 'followUpDue': return 'Follow up: a research event asks for it';
-    case 'researchCheckDue': return item.source === 'check.profile' ? 'Check: farm starting profile' : 'Check: voice after a release';
+    case 'researchCheckDue': return item.source === 'check.profile' ? 'Check: farm starting profile' : voiceCheckText(item.releaseName);
   }
+}
+
+/**
+ * A voice check after a release names its release (T14, picture of 15 Dec: "Check: voice after version 1.0.18-test"); a release
+ * entered without an app version is named by its kind of entry ("typed entry", "manifest entry").
+ */
+function voiceCheckText(releaseName: string | null | undefined): string {
+  const name = releaseName?.trim();
+  if (!name) return 'Check: voice after a release';
+  return name.endsWith(' entry') ? `Check: voice after a release (${name})` : `Check: voice after version ${name}`;
 }
 
 function lower(name: string): string {
