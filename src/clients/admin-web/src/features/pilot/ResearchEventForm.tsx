@@ -7,12 +7,17 @@
  * a demo is never about a use; the work day is not after the event's date nor after today; the jobs come both or neither and
  * found is never more than seen; the time is on the event's date and not later than now; the follow-up is due not before the
  * event; team minutes 0 to 1440; what happened is required, 2000 at most; the follow-up 500 at most. The server checks again.
+ *
+ * The event's date and the work day start empty (the picture draws them empty): a day is never filled in for the person. A
+ * follow-up needs the day it is due, so it reaches Today (review of 15 Dec; the server keeps it optional for older entries).
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAdminScope } from '@/hooks/useAdminScope';
-import { PILOT_WRITE_PATHS, indiaToday, postTeamRecord, refusalText, type ResearchEventRow } from '@/features/pilot/teamRecords';
-import { FarmPicker, farmsHint, type FarmOption } from '@/features/pilot/TeamRecordForms';
+import {
+  PILOT_WRITE_PATHS, indiaToday, postTeamRecord, refreshAfterSave, refusalText, type ResearchEventRow,
+} from '@/features/pilot/teamRecords';
+import { FarmPicker, farmsHint, type FarmNamesFailed, type FarmOption } from '@/features/pilot/TeamRecordForms';
 import { Choices, Counter, Field, FormPanel, INPUT } from '@/features/pilot/TeamRecordsUi';
 
 export const EVENT_LIMITS = { whatHappened: 2000, followUp: 500, teamMinutes: 1440 } as const;
@@ -69,11 +74,13 @@ function indiaTimeOf(at: string | null): string {
   return Number.isNaN(t.getTime()) ? '' : t.toISOString().slice(11, 16);
 }
 
-export function ResearchEventForm({ farms, farmsNote = null, fixedFarmId, replaces, onDone, onCancel }: {
+export function ResearchEventForm({ farms, farmsNote = null, namesFailed = null, fixedFarmId, replaces, onDone, onCancel }: {
   /** The pilot farms the farm picker offers (Team records), with the names the console could read; ignored when the farm is fixed. */
   farms: FarmOption[];
   /** Why the pilot farms cannot be listed just now (said under the picker), or null. */
   farmsNote?: string | null;
+  /** The farm-name read failed as a whole (the picker says so, with "Try again"), or null. */
+  namesFailed?: FarmNamesFailed;
   /** The farm page's own farm: the picker shows it and cannot change it. */
   fixedFarmId?: string | null;
   replaces: ResearchEventRow | null;
@@ -87,12 +94,12 @@ export function ResearchEventForm({ farms, farmsNote = null, fixedFarmId, replac
   const today = indiaToday();
 
   const [farmId, setFarmId] = useState(lockedFarm ?? '');
-  const [eventDate, setEventDate] = useState(replaces?.eventDate ?? today);
+  const [eventDate, setEventDate] = useState(replaces?.eventDate ?? '');
   const [kind, setKind] = useState<string>(replaces?.kind ?? 'call');
   const [role, setRole] = useState<string | null>(replaces?.personRole ?? null);
   const [evidence, setEvidence] = useState<string | null>(replaces?.evidence ?? null);
   const [aboutUse, setAboutUse] = useState<'yes' | 'no'>(replaces ? (replaces.aboutUse ? 'yes' : 'no') : 'yes');
-  const [workDay, setWorkDay] = useState(replaces?.workDay ?? today);
+  const [workDay, setWorkDay] = useState(replaces?.workDay ?? '');
   const [time, setTime] = useState(indiaTimeOf(replaces?.interactionAtUtc ?? null));
   const [trigger, setTrigger] = useState<string>(replaces?.trigger ?? 'dont_know');
   const [assistance, setAssistance] = useState<string>(replaces?.assistance ?? 'unknown');
@@ -151,7 +158,8 @@ export function ResearchEventForm({ farms, farmsNote = null, fixedFarmId, replac
     if (what.trim() === '') return say('Say what happened.');
     if (what.trim().length > EVENT_LIMITS.whatHappened) return say('What happened can be 2000 characters at most.');
     if (followUp.trim().length > EVENT_LIMITS.followUp) return say('The follow-up can be 500 characters at most.');
-    if (hasFollowUp && followUpDue !== '' && followUpDue < eventDate) return say('The follow-up cannot be due before the event.');
+    if (hasFollowUp && !/^\d{4}-\d{2}-\d{2}$/.test(followUpDue)) return say('Give the day it is due, so it shows on Today.');
+    if (hasFollowUp && followUpDue < eventDate) return say('The follow-up cannot be due before the event.');
 
     setSending(true);
     setMessage(null);
@@ -183,9 +191,9 @@ export function ResearchEventForm({ farms, farmsNote = null, fixedFarmId, replac
         usedForDecision: fromAnswer(decision),
         replacedNotebookMemoryOrCalls: fromAnswer(notebook),
         followUpOwnerUserId: hasFollowUp && followUpOwner !== '' ? followUpOwner : null,
-        followUpDue: hasFollowUp && followUpDue !== '' ? followUpDue : null,
+        followUpDue: hasFollowUp ? followUpDue : null,
       });
-      await queryClient.invalidateQueries({ queryKey: ['pilot', 'team-records'] });
+      await refreshAfterSave(queryClient);
       onDone();
     } catch (e) {
       setMessage(refusalText(e));
@@ -215,7 +223,7 @@ export function ResearchEventForm({ farms, farmsNote = null, fixedFarmId, replac
       <div className="grid gap-4 sm:grid-cols-2">
         <FarmPicker
           id="e-farm" farms={options} value={farmId} onChange={setFarmId} fixed={lockedFarm !== null}
-          hint={lockedFarm !== null ? undefined : farmsHint(options, farmsNote)}
+          hint={lockedFarm !== null ? undefined : farmsHint(options, farmsNote)} namesFailed={namesFailed}
         />
         <Field id="e-date" label="Date of the event">
           <input id="e-date" type="date" className={INPUT} value={eventDate} max={today} onChange={(e) => setEventDate(e.target.value)} />

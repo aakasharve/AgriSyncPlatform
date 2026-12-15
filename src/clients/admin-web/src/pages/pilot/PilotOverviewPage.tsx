@@ -21,6 +21,8 @@ import {
   LineReasons, NoteOpener, Pill, Reason, itemOf, lineOf, lineText,
 } from '@/features/pilot/PilotUi';
 import { PilotTodayTable } from '@/features/pilot/PilotTodayTable';
+import { refreshAfterSave } from '@/features/pilot/teamRecords';
+import { FarmCell } from '@/features/pilot/TeamRecordsUi';
 import {
   ALERT_ROW_TITLES, MAIN_LINE_LABELS, TODAY_COUNT_LABELS, acres, perFarm, pilotReason, pilotReasonPrefix, rupees, share, usePilotOverview,
   type PilotAlertBox, type PilotMain, type PilotOverview, type PilotTile, type PilotToday,
@@ -99,7 +101,7 @@ function MainPanel({ main }: { main: PilotMain }) {
 // ── Today ───────────────────────────────────────────────────────────────────
 
 function TodayPanel({ today, nameOf, onChanged }: {
-  today: PilotToday; nameOf: (id: string) => string | null; onChanged: () => void;
+  today: PilotToday; nameOf: (id: string) => string | null; onChanged: () => Promise<unknown>;
 }) {
   return (
     <section className={cx(CARD, 'p-6')} data-box="today.actions">
@@ -148,7 +150,7 @@ const ALERT_SOURCE: Record<string, string> = {
   'alert.refusedWaiting': 'real count from the test app',
 };
 
-function AlertBox({ alert, farmName }: { alert: PilotAlertBox; farmName: (id: string) => string }) {
+function AlertBox({ alert, nameOf }: { alert: PilotAlertBox; nameOf: (id: string) => string | null }) {
   const item = itemOf(alert.key);
   const events = alert.key === 'alert.eventsNotRecorded';
   let value: ReactNode;
@@ -176,7 +178,7 @@ function AlertBox({ alert, farmName }: { alert: PilotAlertBox; farmName: (id: st
       {alert.farms.length > 0 && (
         <details className="mt-1 text-caption text-text-2">
           <summary className="cursor-pointer">Which farms</summary>
-          <ul>{alert.farms.map((f) => <li key={f}>{farmName(f)}</li>)}</ul>
+          <ul>{alert.farms.map((f) => <li key={f}><FarmCell farmId={f} name={nameOf(f)} /></li>)}</ul>
         </details>
       )}
       <NoteOpener itemKey={alert.key} />
@@ -184,7 +186,7 @@ function AlertBox({ alert, farmName }: { alert: PilotAlertBox; farmName: (id: st
   );
 }
 
-function AlertsPanel({ rows, farmName }: { rows: PilotOverview['alertRows']; farmName: (id: string) => string }) {
+function AlertsPanel({ rows, nameOf }: { rows: PilotOverview['alertRows']; nameOf: (id: string) => string | null }) {
   return (
     <section className={cx(CARD, 'p-6')} data-panel="alerts">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -198,7 +200,7 @@ function AlertsPanel({ rows, farmName }: { rows: PilotOverview['alertRows']; far
             <span className="block text-caption font-normal text-text-2">{ALERT_ROW_TITLES[row.row].when}</span>
           </div>
           <div className={cx('grid gap-3', row.alerts.length === 5 ? 'md:grid-cols-5' : 'md:grid-cols-4')}>
-            {row.alerts.map((a) => <AlertBox key={a.key} alert={a} farmName={farmName} />)}
+            {row.alerts.map((a) => <AlertBox key={a.key} alert={a} nameOf={nameOf} />)}
           </div>
         </div>
       ))}
@@ -396,13 +398,11 @@ export default function PilotOverviewPage() {
   const data = query.data ?? null;
   const farmIds = useMemo(() => farmIdsOf(data), [data]);
   const { contacts, refused } = useFarmContactsState(farmIds, { namesOnly: true });
-  const farmName = (id: string) => contacts.get(id)?.name ?? id.slice(0, 8);
+  // A farm is shown by its name, or as "Open farm" (a link to its page) when no name is at hand: never by its id.
   const nameOf = (id: string) => contacts.get(id.toLowerCase())?.name ?? null;
   const queryClient = useQueryClient();
-  const onTodayChanged = () => {
-    void query.refetch();
-    void queryClient.invalidateQueries({ queryKey: ['pilot', 'team-records'] });
-  };
+  // After a Today step: this list, the team records and the farm pages are read again (the row waits for it).
+  const onTodayChanged = () => refreshAfterSave(queryClient);
 
   const problem = query.isError ? classifyMisError(query.error) : null;
   const signedOut = query.isError && axios.isAxiosError(query.error) && query.error.response?.status === 401;
@@ -418,7 +418,7 @@ export default function PilotOverviewPage() {
         <MainPanel main={data.main} />
         <TodayPanel today={data.today} nameOf={nameOf} onChanged={onTodayChanged} />
         <FarmNamesNeedTick refused={refused} />
-        <AlertsPanel rows={data.alertRows} farmName={farmName} />
+        <AlertsPanel rows={data.alertRows} nameOf={nameOf} />
         <Tiles tiles={data.tiles} />
         <p className="text-caption text-text-2">Company MIS stays one click away: <b>Company MIS › Overview</b> in the left menu.</p>
       </div>

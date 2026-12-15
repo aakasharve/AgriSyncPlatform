@@ -10,7 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   COST_KINDS, DETAIL_WORDS, MISS_WORDS, PART_WORDS, PILOT_WRITE_PATHS, PROFILE_ANSWERS, indiaToday, postManifest, postTeamRecord,
-  refusalText,
+  refreshAfterSave, refusalText,
   type ChangeRow, type CostRow, type ProfileAnswerKey, type ProfileRow, type VoiceCheckRow,
 } from '@/features/pilot/teamRecords';
 import { BTN_LINK, Choices, FarmCell, Field, FormPanel, INPUT, Warn } from '@/features/pilot/TeamRecordsUi';
@@ -41,7 +41,16 @@ export interface FarmOption {
   name: string | null;
 }
 
-/** Sends one entry: Save is off while it is in the air; a refusal is said in plain words; after a save the lists are read again. */
+/** Said under a farm picker when the console's farm-name read failed as a whole (not refused): no name could be read. */
+export const FARM_NAMES_FAILED = 'Farm names could not be read just now.';
+
+/** The farm-name read failed as a whole: the picker says so and offers to ask again. Null when it did not fail. */
+export type FarmNamesFailed = { retry: () => void } | null;
+
+/**
+ * Sends one entry: Save is off while it is in the air; a refusal is said in plain words; after a save the team lists, the Pilot
+ * Overview and the farm pages are read again (or marked stale when not on screen).
+ */
 function useSend(onDone: () => void) {
   const queryClient = useQueryClient();
   const [sending, setSending] = useState(false);
@@ -51,7 +60,7 @@ function useSend(onDone: () => void) {
     setMessage(null);
     try {
       await post();
-      await queryClient.invalidateQueries({ queryKey: ['pilot', 'team-records'] });
+      await refreshAfterSave(queryClient);
       onDone();
     } catch (e) {
       setMessage(refusalWords(e));
@@ -150,7 +159,7 @@ function answersOf(row: ProfileRow | null): Answers {
  * The farm picker of a form: the current pilot farms by name, or the one farm a correction (or the farm page) is about. A pilot
  * farm whose name cannot be read is not offered by its id: it is listed under the picker as "Open farm", a link to its page.
  */
-export function FarmPicker({ id, farms, value, onChange, fixed, hint, placeholder = 'Pick a pilot farm' }: {
+export function FarmPicker({ id, farms, value, onChange, fixed, hint, placeholder = 'Pick a pilot farm', namesFailed = null }: {
   id: string;
   farms: FarmOption[];
   value: string;
@@ -158,6 +167,8 @@ export function FarmPicker({ id, farms, value, onChange, fixed, hint, placeholde
   fixed: boolean;
   hint: ReactNode;
   placeholder?: string;
+  /** The farm-name read failed as a whole: the unnamed farms are not listed as links; it says so, with "Try again". */
+  namesFailed?: FarmNamesFailed;
 }) {
   if (fixed) {
     const name = farms.find((f) => f.farmId === value)?.name ?? null;
@@ -179,7 +190,13 @@ export function FarmPicker({ id, farms, value, onChange, fixed, hint, placeholde
         <option value="">{placeholder}</option>
         {named.map((f) => <option key={f.farmId} value={f.farmId}>{f.name}</option>)}
       </select>
-      {unnamed.length > 0 && (
+      {unnamed.length > 0 && namesFailed !== null && (
+        <p className="flex flex-wrap items-center gap-2 text-caption text-text-2" data-farm-names-failed="true">
+          {FARM_NAMES_FAILED}
+          <button type="button" className={BTN_LINK} onClick={namesFailed.retry}>Try again</button>
+        </p>
+      )}
+      {unnamed.length > 0 && namesFailed === null && (
         <p className="text-caption text-text-2" data-unnamed-farms={unnamed.length}>
           {unnamed.length === 1
             ? 'One pilot farm is not in the list because its name cannot be read here: '
@@ -200,11 +217,13 @@ export function farmsHint(farms: FarmOption[], note: string | null): string {
   return PILOT_FARMS_HINT;
 }
 
-export function ProfileForm({ replaces, farms, farmsNote = null, onDone, onCancel }: {
+export function ProfileForm({ replaces, farms, farmsNote = null, namesFailed = null, onDone, onCancel }: {
   replaces: ProfileRow | null;
   farms: FarmOption[];
   /** Why the pilot farms cannot be listed just now (said under the picker), or null. */
   farmsNote?: string | null;
+  /** The farm-name read failed as a whole (the picker says so, with "Try again"), or null. */
+  namesFailed?: FarmNamesFailed;
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -244,7 +263,7 @@ export function ProfileForm({ replaces, farms, farmsNote = null, onDone, onCance
       <div className="grid gap-4 sm:grid-cols-2">
         <FarmPicker
           id="p-f" farms={options} value={farmId} onChange={setFarmId} fixed={fixed} placeholder="Farm name (pilot farms only)"
-          hint={fixed ? 'A correction stays on the farm of the profile it corrects.' : farmsHint(options, farmsNote)}
+          hint={fixed ? 'A correction stays on the farm of the profile it corrects.' : farmsHint(options, farmsNote)} namesFailed={namesFailed}
         />
         <Field id="p-d" label="Day asked">
           <input id="p-d" type="date" className={INPUT} value={day} max={indiaToday()} onChange={(e) => setDay(e.target.value)} />
@@ -315,6 +334,9 @@ export function VoiceCheckForm({ replaces, last, onDone, onCancel }: {
   const [miss, setMiss] = useState<string | null>(replaces?.kindOfMiss ?? null);
   const [wait, setWait] = useState(replaces?.waitSeconds != null ? String(replaces.waitSeconds) : '');
   const [cost, setCost] = useState(replaces?.costUnits != null ? String(replaces.costUnits) : '');
+  // "More (optional)" keeps its own open state: open when a correction has a value in it, then only the person opens or shuts it
+  // (typing in it, or clearing a field, never snaps it shut).
+  const [moreOpen, setMoreOpen] = useState(wait !== '' || cost !== '');
   const { sending, message, setMessage, send } = useSend(onDone);
   const anyWrong = DETAILS.some(([k]) => details[k] === 'wrong');
 
@@ -425,7 +447,7 @@ export function VoiceCheckForm({ replaces, last, onDone, onCancel }: {
         ))}
       </fieldset>
       {anyWrong && <Choices name="voice-miss" legend="What kind of miss" options={MISS_WORDS} value={miss} onChange={setMiss} />}
-      <details className="rounded-lg bg-stone-50 p-3" open={wait !== '' || cost !== ''}>
+      <details className="rounded-lg bg-stone-50 p-3" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} data-more="true">
         <summary className="cursor-pointer text-caption font-semibold text-text-1">More (optional)</summary>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <Field id="v-t" label="Wait in seconds">
@@ -587,7 +609,7 @@ export function ChangeForm({ replaces, onDone, onCancel }: { replaces: ChangeRow
         (e) => {
           if (!(e instanceof WordsNotSaved)) return manifestRefusal(e);
           setSavedWithoutWords(true);
-          void queryClient.invalidateQueries({ queryKey: ['pilot', 'team-records'] });
+          void refreshAfterSave(queryClient);
           return WORDS_NOT_SAVED;
         },
       );

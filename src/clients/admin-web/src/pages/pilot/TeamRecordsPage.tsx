@@ -9,9 +9,11 @@
  * says "You", the team's name for whoever entered the row, or "Team member": the console reads no user id for it.
  * "Correct" opens the tab's form filled in and saves a new row naming the one it replaces. Actions have no Add button (they come
  * from Today) and no Correct button (the actions route has no correction: each step is a new row of the item's own history).
+ * A correction stays on its row's farm, so it reads no pilot-farm list. Changing tab, or arriving again from the menu, closes an
+ * open form. Add and Correct need the write tick the add routes need; without it they are off and one line says why.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { NotebookPen } from 'lucide-react';
 import { LoadFailed, LoadingState, NotMeasuredPanel } from '@/components/state';
@@ -21,9 +23,9 @@ import { CARD, cx } from '@/features/mis/MisUi';
 import { PILOT_ITEM_BY_KEY } from '@/features/pilot/PilotUi';
 import { pilotReason } from '@/features/pilot/pilotOverview';
 import {
-  COST_KINDS, MISS_WORDS, PART_WORDS, PROFILE_ANSWERS, dayText, enteredByText, monthText, rupeesText, splitRows, useTeamFarms,
-  useTeamList, useTeamPeople, wordOf,
-  type ActionRow, type ChangeRow, type CostRow, type ProfileRow, type ResearchEventRow, type TeamKind, type TeamPerson, type TeamRow,
+  COST_KINDS, MISS_WORDS, PART_WORDS, PROFILE_ANSWERS, dayText, enteredByText, monthText, ownerWho, rupeesText, splitRows,
+  useTeamFarms, useTeamList, useTeamPeople, useTeamWrite, wordOf,
+  type ActionRow, type ChangeRow, type CostRow, type Owner, type ProfileRow, type ResearchEventRow, type TeamKind, type TeamRow,
   type TeamRowsByKind, type VoiceCheckRow,
 } from '@/features/pilot/teamRecords';
 import { ChangeForm, CostForm, ProfileForm, VoiceCheckForm, type FarmOption } from '@/features/pilot/TeamRecordForms';
@@ -48,6 +50,7 @@ export const TEAM_TABS: readonly TabDef[] = [
   { kind: 'changes', label: 'App changes', param: 'changes', add: 'Add an app change' },
 ];
 
+/** The open form (Add when `replaces` is null, else Correct on that row), on the page visit it was opened in. */
 type Editing = { replaces: unknown } | null;
 
 // ── what a cell says ─────────────────────────────────────────────────────────
@@ -102,7 +105,8 @@ interface ListDef<T> {
 
 interface CellContext {
   farm: (farmId: string | null) => ReactNode;
-  who: (personId: string) => string;
+  /** Who owns an action (a team person or the founder), as the "Who" cell says it. */
+  who: (owner: Owner) => string;
 }
 
 const LISTS: { [K in TeamKind]: ListDef<TeamRowsByKind[K]> } = {
@@ -113,7 +117,8 @@ const LISTS: { [K in TeamKind]: ListDef<TeamRowsByKind[K]> } = {
     canCorrect: (e) => !e.wordsErased,
     cells: (e, c, by) => [
       c.farm(e.farmId),
-      dayText(e.workDay ?? e.eventDate),
+      // The work day the note is about, or a dash: never the event's own date in its place.
+      dayText(e.workDay),
       e.wordsErased ? <span className="text-text-2">The words of this note were removed.</span> : (e.whatHappened ?? '—'),
       by,
     ],
@@ -123,7 +128,7 @@ const LISTS: { [K in TeamKind]: ListDef<TeamRowsByKind[K]> } = {
     correctColumn: false,
     idOf: (a) => a.actionId,
     canCorrect: () => false,
-    cells: (a, c) => [actionText(a.itemKey), c.farm(a.farmId), c.who(a.ownerPersonId), dayText(a.dueDate), actionWhatHappened(a)],
+    cells: (a, c) => [actionText(a.itemKey), c.farm(a.farmId), c.who(a), dayText(a.dueDate), actionWhatHappened(a)],
   },
   costs: {
     head: ['Month', 'Kind', 'Rupees', 'Note', 'By', ''],
@@ -177,12 +182,14 @@ function farmIdsOfRows(kind: TeamKind, rows: TeamRow<unknown>[]): string[] {
 
 // ── the list ─────────────────────────────────────────────────────────────────
 
-function TeamList({ tab, rows, total, shown, ctx, onCorrect }: {
+function TeamList({ tab, rows, total, shown, ctx, canSave, onCorrect }: {
   tab: TabDef;
   rows: TeamRow<unknown>[];
   total: number;
   shown: number;
   ctx: CellContext;
+  /** False without the write tick: Correct is shown switched off. */
+  canSave: boolean;
   onCorrect: (row: unknown) => void;
 }) {
   const def = LISTS[tab.kind] as unknown as ListDef<unknown>;
@@ -229,7 +236,7 @@ function TeamList({ tab, rows, total, shown, ctx, onCorrect }: {
                   {def.correctColumn && (
                     <td className="py-2">
                       {old ? pill : def.canCorrect(r.record) ? (
-                        <button type="button" className={BTN_SECONDARY} onClick={() => onCorrect(r.record)}>Correct</button>
+                        <button type="button" className={BTN_SECONDARY} disabled={!canSave} onClick={() => onCorrect(r.record)}>Correct</button>
                       ) : '—'}
                     </td>
                   )}
@@ -260,12 +267,18 @@ function tabOf(param: string | null): TabDef {
 
 export default function TeamRecordsPage() {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const tab = tabOf(params.get('tab'));
-  const [editing, setEditing] = useState<Editing>(null);
+  // A form belongs to the page visit it was opened in: changing tab, going back, or arriving again from the menu (each a new
+  // location) closes it and forgets the row it was correcting.
+  const [opened, setOpened] = useState<{ at: string; replaces: unknown } | null>(null);
+  const editing: Editing = opened !== null && opened.at === location.key ? { replaces: opened.replaces } : null;
+  const setEditing = (next: Editing) => setOpened(next === null ? null : { at: location.key, replaces: next.replaces });
   const list = useTeamList(tab.kind);
   const people = useTeamPeople();
-  const needsFarms = editing !== null && (tab.kind === 'research-events' || tab.kind === 'profiles');
-  // The current pilot farms (ids only), read when a form with a farm picker opens.
+  const { canSave, note: writeNote } = useTeamWrite();
+  // The current pilot farms (ids only), read only when Add opens a form with a farm picker: a correction stays on its row's farm.
+  const needsFarms = editing !== null && editing.replaces === null && (tab.kind === 'research-events' || tab.kind === 'profiles');
   const teamFarms = useTeamFarms(needsFarms);
 
   const rows = useMemo(() => list.data?.items ?? [], [list.data]);
@@ -277,7 +290,9 @@ export default function TeamRecordsPage() {
     () => [...new Set([...farmIdsOfRows(tab.kind, rows).map((id) => id.toLowerCase()), ...pilotFarmIds])].sort(),
     [tab.kind, rows, pilotFarmIds],
   );
-  const { contacts, refused } = useFarmContactsState(farmIds, { namesOnly: true });
+  const { contacts, refused, failed: namesReadFailed, retry: retryNames } = useFarmContactsState(farmIds, { namesOnly: true });
+  // The farm-name read failed as a whole (not refused): the pickers say so, with "Try again", instead of a list of links.
+  const namesFailed = namesReadFailed && !refused ? { retry: retryNames } : null;
   const nameOf = (id: string) => contacts.get(id.toLowerCase())?.name ?? null;
   const farmOptions: FarmOption[] = pilotFarmIds.map((farmId) => ({ farmId, name: nameOf(farmId) }));
   // A correction stays on its row's farm (shown by name when the list could read it, even if it is no pilot farm now).
@@ -286,19 +301,17 @@ export default function TeamRecordsPage() {
       ? [...farmOptions, { farmId, name: nameOf(farmId) }]
       : farmOptions
   );
+  // Said under an Add form's farm picker while the pilot farms are not at hand (a correction's farm is fixed: nothing to say).
   let farmsNote: string | null = null;
-  if (teamFarms.isPending) farmsNote = 'Reading the pilot farms…';
+  if (!needsFarms) farmsNote = null;
+  else if (teamFarms.isPending) farmsNote = 'Reading the pilot farms…';
   else if (teamFarms.isError) farmsNote = 'The pilot farms could not be read just now. Close the form and open it again to retry.';
   else if (teamFarms.data?.notMeasuredReason) farmsNote = `The pilot farms are not known yet: ${pilotReason(teamFarms.data.notMeasuredReason)}`;
 
-  const byPerson = new Map<string, TeamPerson>((people.data ?? []).map((p) => [p.personId, p]));
   const ctx: CellContext = {
     farm: (farmId) => <FarmCell farmId={farmId} name={farmId ? nameOf(farmId) : null} />,
-    who: (personId) => {
-      const p = byPerson.get(personId);
-      if (!p) return 'Not on the team list now';
-      return p.isYou ? 'You' : p.displayName;
-    },
+    // "—" while the team list is being read or could not be read; never "Not on the team list now" until it was read.
+    who: (owner) => ownerWho(owner, people.data),
   };
 
   const pick = (t: TabDef) => {
@@ -317,8 +330,8 @@ export default function TeamRecordsPage() {
       case 'research-events':
         return (
           <ResearchEventForm
-            farms={withFarm((r as ResearchEventRow | null)?.farmId)} farmsNote={farmsNote} replaces={r as ResearchEventRow | null}
-            onDone={close} onCancel={close}
+            farms={withFarm((r as ResearchEventRow | null)?.farmId)} farmsNote={farmsNote} namesFailed={namesFailed}
+            replaces={r as ResearchEventRow | null} onDone={close} onCancel={close}
           />
         );
       case 'costs': return <CostForm replaces={r as CostRow | null} onDone={close} onCancel={close} />;
@@ -326,7 +339,7 @@ export default function TeamRecordsPage() {
         return (
           <ProfileForm
             replaces={r as ProfileRow | null} farms={withFarm((r as ProfileRow | null)?.farmId)} farmsNote={farmsNote}
-            onDone={close} onCancel={close}
+            namesFailed={namesFailed} onDone={close} onCancel={close}
           />
         );
       case 'voice-checks': return <VoiceCheckForm replaces={r as VoiceCheckRow | null} last={lastVoiceCheck} onDone={close} onCancel={close} />;
@@ -352,6 +365,7 @@ export default function TeamRecordsPage() {
         total={list.data.total}
         shown={list.data.shown}
         ctx={ctx}
+        canSave={canSave}
         onCorrect={(row) => setEditing({ replaces: row })}
       />
     );
@@ -369,7 +383,7 @@ export default function TeamRecordsPage() {
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-stone-100 px-3 py-1 text-caption text-text-2">Only people with pilot access</span>
           {tab.add && editing === null && (
-            <button type="button" className={BTN_PRIMARY} onClick={() => setEditing({ replaces: null })}>{tab.add}</button>
+            <button type="button" className={BTN_PRIMARY} disabled={!canSave} onClick={() => setEditing({ replaces: null })}>{tab.add}</button>
           )}
         </div>
       </div>
@@ -392,6 +406,9 @@ export default function TeamRecordsPage() {
         ))}
       </div>
       <p className="mt-2 text-caption text-text-2"><b className="text-text-1">What farmers use</b> comes later, once real records can fill it.</p>
+      {writeNote && (
+        <p className="mt-3 rounded-chip bg-stone-100 px-4 py-2 text-body text-text-1" role="note" data-write-tick-note="true">{writeNote}</p>
+      )}
       {refused && (
         <p className="mt-3 rounded-chip bg-tint-amber px-4 py-2 text-body text-text-1" role="note">
           Farm names need the All farms tick. Until then each farm shows as &ldquo;Open farm&rdquo;.

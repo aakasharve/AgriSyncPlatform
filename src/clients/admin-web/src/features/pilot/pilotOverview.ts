@@ -66,7 +66,11 @@ export interface PilotTodayItem {
   kind: PilotTodayKind;
   source: string;
   farmId: string | null;
+  /** The team person who owns the item; null when nobody has it yet or when the founder has it (`ownerIsFounder`). */
   ownerPersonId: string | null;
+  /** T14 (the CTO's decision of 15 Dec): the founder has the item (the founder has no team row, so no person id). */
+  ownerIsFounder?: boolean;
+  /** The owner's name (the founder's display name when the founder has it), or null. */
   ownerName: string | null;
   due: string | null;
   status: string;

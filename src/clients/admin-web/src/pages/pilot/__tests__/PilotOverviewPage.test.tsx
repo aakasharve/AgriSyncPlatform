@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import PilotOverviewPage from '@/pages/pilot/PilotOverviewPage';
@@ -8,7 +8,8 @@ import {
   PILOT_OVERVIEW_PATH, PILOT_REASONS, pilotReason,
   type PilotAlertBox, type PilotLine, type PilotOverview, type PilotTile,
 } from '@/features/pilot/pilotOverview';
-import { NOT_ON_TEAM, TEAM_PEOPLE_PATH, dayText, type TeamPerson } from '@/features/pilot/teamRecords';
+import { NEEDS_WRITE_TICK, NOT_ON_TEAM, TEAM_PEOPLE_PATH, dayText, type TeamPerson } from '@/features/pilot/teamRecords';
+import { ModuleKeys } from '@/lib/moduleKeys';
 import { todayActionText } from '@/features/pilot/PilotUi';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { installAdapter, type CapturedRequest, type StubbedAdapter } from '@/test/stubAdapter';
@@ -124,9 +125,24 @@ afterEach(() => {
   stub = null;
 });
 
+/** The founder's seat: reads company numbers and holds the Visits write tick the Today buttons need. */
+const SCOPE = {
+  outcome: 'Resolved',
+  scope: {
+    userId: 'u0000000-0000-0000-0000-0000000000aa', orgId: 'o1', orgType: 'Platform', orgRole: 'Owner', isPlatformAdmin: true,
+    modules: [
+      { key: ModuleKeys.MetricsNsm, canRead: true, canExport: false, canWrite: false },
+      { key: ModuleKeys.VisitsMine, canRead: true, canExport: false, canWrite: true },
+    ],
+  },
+  memberships: [],
+};
+
 function serve(body: unknown, status = 200) {
   stub = installAdapter(async (req) => {
     if (req.url.includes(PILOT_OVERVIEW_PATH)) return { status, data: body };
+    if (req.url.includes('/me/scope')) return { status: 200, data: SCOPE };
+    if (req.url.includes(TEAM_PEOPLE_PATH)) return { status: 200, data: { people: TEAM } };
     if (req.url.includes('/farms/contacts')) return { status: 200, data: [{ farmId: FARM_A, name: 'Mohite Farm', ownerPhone: '**redacted**' }] };
     return { status: 200, data: { data: null, meta: { source: 'live', window: '', lastRefreshedUtc: null, ttlSeconds: 0 } } };
   });
@@ -311,7 +327,7 @@ describe('the Pilot Overview page (plan v2 T10)', () => {
     expect(await within(call).findByText('Mohite Farm')).toBeInTheDocument();
     const visit = today.querySelector<HTMLElement>(`[data-today-item="visit/${FARM_A}"]`)!;
     expect(visit.textContent).toContain('Visit: ready after 8 days of real use');
-    expect(visit.querySelector('[data-who]')!.textContent).toBe('Sunita');
+    await waitFor(() => expect(visit.querySelector('[data-who]')!.textContent).toBe('Sunita'));
     expect(visit.querySelector('[data-due]')!.textContent).toBe('Tue, 15 Dec');
     expect(within(visit).getByRole('button', { name: 'Done' })).toBeInTheDocument();
     expect(today.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
@@ -390,27 +406,52 @@ const TEAM: TeamPerson[] = [
   { personId: ME, displayName: 'Ravi', isYou: true },
 ];
 
-/** The overview, the team people and the farm names; a POST to /actions answers with `onPost` (201 by default). */
+type Answer = { status: number; data: unknown };
+
+/**
+ * The overview, the team people and the farm names; a POST to /actions answers with `onPost` (201 by default). `people` may be
+ * an answer of its own (a failed read) or a promise that never settles (still reading); `reads` answers the overview reads
+ * after the first (the list read again after a save); `scope` is the signed-in seat.
+ */
 function serveToday(
-  people: TeamPerson[] = TEAM,
-  onPost: (req: CapturedRequest) => { status: number; data: unknown } = () => ({ status: 201, data: {} }),
+  people: TeamPerson[] | (() => Answer | Promise<Answer>) = TEAM,
+  onPost: (req: CapturedRequest) => Answer | Promise<Answer> = () => ({ status: 201, data: {} }),
+  { body = todayAnswer(), reads, scope = SCOPE }: {
+    body?: PilotOverview; reads?: () => Promise<Answer>; scope?: unknown;
+  } = {},
 ) {
-  const body = answer();
-  body.today.items[0] = { ...body.today.items[0], due: '2026-12-16' };
+  let overviewReads = 0;
   stub = installAdapter(async (req) => {
     if (req.method === 'post' && req.url.includes('/admin/pilot/actions')) return onPost(req);
-    if (req.url.includes(PILOT_OVERVIEW_PATH)) return { status: 200, data: body };
-    if (req.url.includes(TEAM_PEOPLE_PATH)) return { status: 200, data: { people } };
+    if (req.url.includes('/me/scope')) return { status: 200, data: scope };
+    if (req.url.includes(PILOT_OVERVIEW_PATH)) {
+      overviewReads += 1;
+      return overviewReads > 1 && reads ? reads() : { status: 200, data: body };
+    }
+    if (req.url.includes(TEAM_PEOPLE_PATH)) return typeof people === 'function' ? people() : { status: 200, data: { people } };
     if (req.url.includes('/farms/contacts')) return { status: 200, data: [{ farmId: FARM_A, name: 'Mohite Farm', ownerPhone: '**redacted**' }] };
     return { status: 200, data: { data: null, meta: { source: 'live', window: '', lastRefreshedUtc: null, ttlSeconds: 0 } } };
   });
   return stub;
 }
 
-async function todayRow(itemKey: string) {
+/** The overview the Today tests read: the first item (nobody has it) is due on Wed, 16 Dec. */
+function todayAnswer(): PilotOverview {
+  const body = answer();
+  body.today.items[0] = { ...body.today.items[0], due: '2026-12-16' };
+  return body;
+}
+
+/** The founder (the Platform Owner seat): one entry first, no person id. */
+const FOUNDER: TeamPerson = { personId: null, displayName: 'Example: Founder name', isYou: false, isFounder: true };
+
+/** The page and one Today row; with `ready`, once the seat is read and the row's buttons can be pressed. */
+async function todayRow(itemKey: string, ready = true) {
   renderWithProviders(<PilotOverviewPage />, { route: '/pilot' });
   await screen.findByText(/^Read from the test app: \d/, undefined, { timeout: 10_000 });
-  return document.querySelector<HTMLElement>(`[data-today-item="${itemKey}"]`)!;
+  const row = document.querySelector<HTMLElement>(`[data-today-item="${itemKey}"]`)!;
+  if (ready) await waitFor(() => expect(row.querySelector('button:not([disabled])')).not.toBeNull());
+  return row;
 }
 
 const posts = (s: StubbedAdapter) => s.requests.filter((r) => r.method === 'post');
@@ -427,7 +468,7 @@ describe('the Today buttons (plan v2 T14, picture of 15 Dec)', () => {
 
     await waitFor(() => expect(posts(s)).toHaveLength(1));
     expect(posts(s)[0].body).toEqual({
-      itemKey: TAKE_KEY, farmId: FARM_A, ownerPersonId: ME, dueDate: '2026-12-16', status: 'open',
+      itemKey: TAKE_KEY, farmId: FARM_A, ownerPersonId: ME, ownerIsFounder: false, dueDate: '2026-12-16', status: 'open',
     });
     // The list is read again after the save (a taken item then shows Done, a closed one leaves).
     await waitFor(() => expect(overviewReads(s)).toHaveLength(2));
@@ -462,7 +503,7 @@ describe('the Today buttons (plan v2 T14, picture of 15 Dec)', () => {
     await userEvent.click(within(box).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(posts(s)).toHaveLength(1));
     expect(posts(s)[0].body).toEqual({
-      itemKey: DONE_KEY, farmId: FARM_A, ownerPersonId: OWNER, dueDate: '2026-12-15', status: 'done',
+      itemKey: DONE_KEY, farmId: FARM_A, ownerPersonId: OWNER, ownerIsFounder: false, dueDate: '2026-12-15', status: 'done',
       resolution: 'Visited, the owner used the voice diary.',
     });
   });
@@ -485,7 +526,9 @@ describe('the Today buttons (plan v2 T14, picture of 15 Dec)', () => {
     await userEvent.type(why, 'The farmer called back.');
     await userEvent.click(within(box).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(posts(s)).toHaveLength(1));
-    expect(posts(s)[0].body).toMatchObject({ itemKey: TAKE_KEY, ownerPersonId: ME, dueDate: '2026-12-16', status: 'dropped', resolution: 'The farmer called back.' });
+    expect(posts(s)[0].body).toMatchObject({
+      itemKey: TAKE_KEY, ownerPersonId: ME, ownerIsFounder: false, dueDate: '2026-12-16', status: 'dropped', resolution: 'The farmer called back.',
+    });
   });
 
   it('A_refusal_shows_the_servers_plain_words_never_a_code', async () => {
@@ -519,10 +562,143 @@ describe('the Today buttons (plan v2 T14, picture of 15 Dec)', () => {
       if (req.url.includes('/farms/contacts')) return { status: 200, data: [] };
       return { status: 200, data: { data: null, meta: { source: 'live', window: '', lastRefreshedUtc: null, ttlSeconds: 0 } } };
     });
-    const row = await todayRow(`alert.signInFailed/${FARM_B}`);
+    const row = await todayRow(`alert.signInFailed/${FARM_B}`, false);
     const link = await within(row).findByRole('link', { name: 'Open farm' });
     expect(link).toHaveAttribute('href', `/farmer-health/${FARM_B}`);
     expect(row.textContent).not.toContain(FARM_B.slice(0, 8));
+  });
+
+  // ── review fixes of 15 Dec ──────────────────────────────────────────────────
+
+  it('The_founder_takes_as_the_founder_with_no_person_id_and_Not_needed_on_an_item_nobody_has_is_the_founders_step', async () => {
+    const s = serveToday([{ ...FOUNDER, isYou: true }, ...TEAM.map((p) => ({ ...p, isYou: false }))]);
+    const row = await todayRow(TAKE_KEY);
+    await waitFor(() => expect(s.requests.some((r) => r.url.includes(TEAM_PEOPLE_PATH))).toBe(true));
+    await userEvent.click(within(row).getByRole('button', { name: 'Take' }));
+    await waitFor(() => expect(posts(s)).toHaveLength(1));
+    expect(posts(s)[0].body).toEqual({
+      itemKey: TAKE_KEY, farmId: FARM_A, ownerPersonId: null, ownerIsFounder: true, dueDate: '2026-12-16', status: 'open',
+    });
+    expect(document.body.textContent).not.toContain(NOT_ON_TEAM);
+
+    await waitFor(() => expect(within(row).getByRole('button', { name: 'Not needed' })).toBeEnabled());
+    await userEvent.click(within(row).getByRole('button', { name: 'Not needed' }));
+    await userEvent.type(within(document.querySelector<HTMLElement>('[data-close-box="dropped"]')!).getByLabelText('Why'), 'Not ours.');
+    await userEvent.click(within(document.querySelector<HTMLElement>('[data-close-box="dropped"]')!).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts(s)).toHaveLength(2));
+    expect(posts(s)[1].body).toMatchObject({ ownerPersonId: null, ownerIsFounder: true, status: 'dropped' });
+  });
+
+  it('An_item_the_founder_has_says_You_to_the_founder_and_the_founders_name_to_others_and_Done_keeps_the_founder', async () => {
+    const body = todayAnswer();
+    body.today.items[1] = { ...body.today.items[1], ownerPersonId: null, ownerIsFounder: true, ownerName: 'Example: Founder name' };
+
+    const s = serveToday([{ ...FOUNDER, isYou: true }, ...TEAM.map((p) => ({ ...p, isYou: false }))], undefined, { body });
+    const row = await todayRow(DONE_KEY);
+    await waitFor(() => expect(row.querySelector('[data-who]')!.textContent).toBe('You'));
+    await userEvent.click(within(row).getByRole('button', { name: 'Done' }));
+    const box = document.querySelector<HTMLElement>('[data-close-box="done"]')!;
+    await userEvent.type(within(box).getByLabelText('What happened'), 'Visited.');
+    await userEvent.click(within(box).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts(s)).toHaveLength(1));
+    expect(posts(s)[0].body).toEqual({
+      itemKey: DONE_KEY, farmId: FARM_A, ownerPersonId: null, ownerIsFounder: true, dueDate: '2026-12-15', status: 'done', resolution: 'Visited.',
+    });
+    cleanup();
+    s.restore();
+
+    serveToday([FOUNDER, ...TEAM], undefined, { body });
+    const other = await todayRow(DONE_KEY);
+    await waitFor(() => expect(other.querySelector('[data-who]')!.textContent).toBe('Example: Founder name'));
+  });
+
+  it('A_second_tap_sends_nothing_and_the_row_stays_off_until_the_list_is_read_again', async () => {
+    let answerPost: (a: Answer) => void = () => {};
+    let answerRead: (a: Answer) => void = () => {};
+    const s = serveToday(
+      TEAM,
+      () => new Promise<Answer>((r) => { answerPost = r; }),
+      { reads: () => new Promise<Answer>((r) => { answerRead = r; }) },
+    );
+    const row = await todayRow(TAKE_KEY);
+    await waitFor(() => expect(s.requests.some((r) => r.url.includes(TEAM_PEOPLE_PATH))).toBe(true));
+    const take = within(row).getByRole('button', { name: 'Take' });
+    await waitFor(() => expect(take).toBeEnabled());
+
+    // Two taps before the screen redraws: one post.
+    fireEvent.click(take);
+    fireEvent.click(take);
+    await waitFor(() => expect(posts(s)).toHaveLength(1));
+    expect(take).toBeDisabled();
+    expect(within(row).getByRole('button', { name: 'Not needed' })).toBeDisabled();
+    await userEvent.click(take);
+    expect(posts(s)).toHaveLength(1);
+
+    // Saved: still off while the list is being read again.
+    answerPost({ status: 201, data: {} });
+    await waitFor(() => expect(overviewReads(s)).toHaveLength(2));
+    expect(take).toBeDisabled();
+    expect(posts(s)).toHaveLength(1);
+
+    answerRead({ status: 200, data: todayAnswer() });
+    await waitFor(() => expect(within(document.querySelector<HTMLElement>(`[data-today-item="${TAKE_KEY}"]`)!)
+      .getByRole('button', { name: 'Take' })).toBeEnabled());
+    expect(posts(s)).toHaveLength(1);
+  });
+
+  it('A_step_that_repeats_where_the_item_stands_is_said_plainly_and_the_list_is_read_again', async () => {
+    const s = serveToday(TEAM, () => ({
+      status: 409,
+      data: { code: 'pilot.action_no_change', message: 'This item already stands like this, so nothing was saved. The list now shows it as it is.' },
+    }));
+    const row = await todayRow(TAKE_KEY);
+    await waitFor(() => expect(s.requests.some((r) => r.url.includes(TEAM_PEOPLE_PATH))).toBe(true));
+    await userEvent.click(within(row).getByRole('button', { name: 'Take' }));
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe('This item already stands like this, so nothing was saved. The list now shows it as it is.');
+    await waitFor(() => expect(overviewReads(s)).toHaveLength(2));
+  });
+
+  it('While_the_team_list_is_being_read_or_could_not_be_read_Who_says_a_dash_never_a_name', async () => {
+    serveToday(() => ({ status: 500, data: {} }));
+    let visit = await todayRow(DONE_KEY);
+    await waitFor(() => expect(stub!.requests.some((r) => r.url.includes(TEAM_PEOPLE_PATH))).toBe(true));
+    await waitFor(() => expect(visit.querySelector('[data-who]')!.textContent).toBe('—'));
+    expect(document.body.textContent).not.toContain('Not on the team list now');
+    expect(visit.textContent).not.toContain('Sunita');
+    cleanup();
+    stub!.restore();
+
+    // Still reading: a dash too (a name could be "You").
+    serveToday(() => new Promise<Answer>(() => {}));
+    visit = await todayRow(DONE_KEY);
+    expect(visit.querySelector('[data-who]')!.textContent).toBe('—');
+  });
+
+  it('Without_the_Visits_write_tick_every_button_is_off_and_one_line_says_why', async () => {
+    const noTick = { ...SCOPE, scope: { ...SCOPE.scope, modules: [SCOPE.scope.modules[0]] } };
+    const s = serveToday(TEAM, undefined, { scope: noTick });
+    const row = await todayRow(TAKE_KEY, false);
+    const today = document.querySelector<HTMLElement>('[data-box="today.actions"]')!;
+    await waitFor(() => expect(today.querySelectorAll('[data-write-tick-note]')).toHaveLength(1));
+    expect(today.querySelector('[data-write-tick-note]')!.textContent).toBe(NEEDS_WRITE_TICK);
+    expect(NEEDS_WRITE_TICK).toBe('Saving needs the Visits write tick. Ask the founder in People and access.');
+    for (const b of within(today).getAllByRole('button', { name: /^(Take|Done|Not needed)$/ })) expect(b).toBeDisabled();
+    await userEvent.click(within(row).getByRole('button', { name: 'Take' }));
+    expect(posts(s)).toHaveLength(0);
+  });
+
+  it('Which_farms_under_an_alert_shows_the_name_or_Open_farm_never_a_piece_of_the_id', async () => {
+    const FARM_B = 'bbbbbbbb-0000-0000-0000-00000000000b';
+    const body = answer();
+    body.alertRows[1].alerts[0] = { ...body.alertRows[1].alerts[0], count: 2, farms: [FARM_A, FARM_B] };
+    const { container } = await shown(body);
+    const box = container.querySelector<HTMLElement>('[data-box="alert.signInFailed"]')!;
+    await userEvent.click(within(box).getByText('Which farms'));
+    const list = box.querySelector<HTMLElement>('details ul')!;
+    expect(await within(list).findByText('Mohite Farm')).toBeInTheDocument();
+    expect(within(list).getByRole('link', { name: 'Open farm' })).toHaveAttribute('href', `/farmer-health/${FARM_B}`);
+    expect(box.textContent).not.toContain(FARM_B.slice(0, 8));
   });
 
   it('Dates_read_like_Tue_16_Dec_never_ISO', () => {

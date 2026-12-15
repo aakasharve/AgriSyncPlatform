@@ -1,4 +1,4 @@
-import { waitFor, within } from '@testing-library/react';
+import { fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -121,10 +121,17 @@ const scope = {
   outcome: 'Resolved',
   scope: {
     userId: 'u1', orgId: ORG, orgType: 'Platform', orgRole: 'Owner', isPlatformAdmin: true,
-    modules: ['farmer.health', 'metrics.nsm'].map((key) => ({ key, canRead: true, canWrite: false, canExport: false })),
+    modules: [
+      ...['farmer.health', 'metrics.nsm'].map((key) => ({ key, canRead: true, canWrite: false, canExport: false })),
+      // T14: "Add a note" saves through a route that needs write on visits.mine.
+      { key: 'visits.mine', canRead: true, canWrite: true, canExport: false },
+    ],
   },
   memberships: [{ orgId: ORG, orgName: 'Example Platform', orgType: 'Platform', orgRole: 'Owner' }],
 };
+
+/** The same seat without the Visits write tick. */
+const scopeWithoutTick = { ...scope, scope: { ...scope.scope, modules: scope.scope.modules.filter((m) => m.key !== 'visits.mine') } };
 
 let stub: StubbedAdapter | null = null;
 afterEach(() => {
@@ -133,10 +140,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function shown(pilotAnswer: unknown) {
+async function shown(pilotAnswer: unknown, seat: unknown = scope) {
   stub = installAdapter(async (req) => {
     if (req.method === 'post') return { status: 201, data: {} };
-    if (req.url.includes('/me/scope')) return { status: 200, data: scope };
+    if (req.url.includes('/me/scope')) return { status: 200, data: seat };
     if (req.url.includes('/admin/farmer-health/')) return { status: 200, data: farmer() };
     if (req.url.includes('/admin/pilot/farms/')) return { status: 200, data: pilotAnswer };
     return { status: 404, data: {} };
@@ -228,6 +235,7 @@ describe('T11: the farm research page', () => {
     await shown(answer());
 
     const block = q('[data-pilot-status="pilot"]')!;
+    await waitFor(() => expect(within(block).getByRole('button', { name: 'Add a note' })).toBeEnabled(), WAIT);
     await userEvent.click(within(block).getByRole('button', { name: 'Add a note' }));
     const form = q('[data-form="research-event"]')!;
     expect(txt(form)).toContain('Add a research event');
@@ -235,6 +243,9 @@ describe('T11: the farm research page', () => {
     expect(farm).toBeDisabled();
     expect(farm.value).toBe(FARM);
     expect(txt(farm)).toBe('Zzfarm Example');
+    // The date of the event starts empty (review of 15 Dec): the person gives it.
+    expect(within(form).getByLabelText('Date of the event')).toHaveValue('');
+    fireEvent.change(within(form).getByLabelText('Date of the event'), { target: { value: '2026-12-10' } });
     await userEvent.selectOptions(within(form).getByLabelText('Part of the app'), 'none');
     await userEvent.click(within(form.querySelector<HTMLElement>('[data-choices="e-about"]')!).getByRole('radio', { name: 'No' }));
     await userEvent.type(within(form).getByLabelText('What happened'), 'Example: called, no answer');
@@ -243,7 +254,18 @@ describe('T11: the farm research page', () => {
     await waitFor(() => expect(stub!.requests.filter((r) => r.method === 'post')).toHaveLength(1));
     const post = stub!.requests.find((r) => r.method === 'post')!;
     expect(post.url).toContain('/admin/pilot/research-events');
-    expect(post.body).toMatchObject({ farmId: FARM, kind: 'call', aboutUse: false, part: 'none', whatHappened: 'Example: called, no answer' });
+    expect(post.body).toMatchObject({
+      farmId: FARM, eventDate: '2026-12-10', kind: 'call', aboutUse: false, part: 'none', whatHappened: 'Example: called, no answer',
+    });
     await waitFor(() => expect(q('[data-form="research-event"]')).toBeNull());
+  });
+
+  it('Without_the_Visits_write_tick_Add_a_note_is_off_and_one_line_says_why', async () => {
+    await shown(answer(), scopeWithoutTick);
+
+    const block = q('[data-pilot-status="pilot"]')!;
+    await waitFor(() => expect(block.querySelectorAll('[data-write-tick-note]')).toHaveLength(1), WAIT);
+    expect(txt(block.querySelector('[data-write-tick-note]'))).toBe('Saving needs the Visits write tick. Ask the founder in People and access.');
+    expect(within(block).getByRole('button', { name: 'Add a note' })).toBeDisabled();
   });
 });

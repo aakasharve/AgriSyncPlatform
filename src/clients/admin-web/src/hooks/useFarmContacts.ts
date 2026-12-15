@@ -61,6 +61,8 @@ export interface FarmContactsState {
    * page says so instead of silently keeping the short id.
    */
   refused: boolean;
+  /** Ask again about the ids a failed request left unnamed (a "Try again" button); nothing else is asked. */
+  retry: () => void;
 }
 
 /** A 403 as the console sees it: the module denial the interceptor raises, or a plain 403. */
@@ -76,6 +78,7 @@ export function useFarmContactsState(ids: string[], options?: FarmContactsOption
   const [contacts, setContacts] = useState<Map<string, FarmContact>>(() => new Map());
   const [failed, setFailed] = useState(false);
   const [refused, setRefused] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const asked = useRef<Set<string>>(new Set());
   const orgRef = useRef(org);
   const mounted = useRef(true);
@@ -136,7 +139,7 @@ export function useFarmContactsState(ids: string[], options?: FarmContactsOption
           if (mounted.current && orgRef.current === sessionOrg) setFailed(true);
         });
     }
-  }, [wantedKey, org, namesOnly]);
+  }, [wantedKey, org, namesOnly, attempt]);
 
-  return { contacts, failed, refused };
+  return { contacts, failed, refused, retry: () => setAttempt((n) => n + 1) };
 }

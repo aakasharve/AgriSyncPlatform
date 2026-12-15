@@ -8,11 +8,13 @@
  * shows current rows (nothing replaces them) and keeps the replaced ones one tap away. A refusal is shown in the server's own plain
  * words, never as a code. Dates read like "Tue, 16 Dec" (India days), never ISO.
  */
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { adminApi } from '@/lib/api';
 import { describeAdminDenial } from '@/lib/adminErrors';
+import { ModuleKeys } from '@/lib/moduleKeys';
 import { useOrgKey } from '@/lib/orgQuery';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import type { PilotResearchEvent } from '@/features/pilot/pilotFarm';
 
 export const TEAM_RECORDS_PATH = '/shramsafal/admin/pilot/team-records';
@@ -43,7 +45,10 @@ export interface ActionRow {
   actionId: string;
   itemKey: string;
   farmId: string | null;
-  ownerPersonId: string;
+  /** The team person who owns the item, or null when the founder owns it (`ownerIsFounder`). */
+  ownerPersonId: string | null;
+  /** T14 (the CTO's decision of 15 Dec): the founder owns the item (the founder has no team row, so no person id). */
+  ownerIsFounder?: boolean;
   dueDate: string;
   status: string;
   resolution: string | null;
@@ -167,11 +172,44 @@ export interface TeamRowsByKind {
   changes: ChangeRow;
 }
 
-/** One person of the team: id, the name the founder gave, and whether it is the signed-in person's own row. */
+/**
+ * One person of the team: id, the name the founder gave, and whether it is the signed-in person's own row. The founder (the
+ * Platform Owner seat, who can own a Today item but has no team row) is one entry first, with no person id and `isFounder`.
+ */
 export interface TeamPerson {
-  personId: string;
+  personId: string | null;
   displayName: string;
   isYou: boolean;
+  isFounder?: boolean;
+}
+
+/** The owner of a Today item or an action row: a team person, or the founder (no person id). */
+export interface Owner {
+  ownerPersonId: string | null;
+  ownerIsFounder?: boolean;
+}
+
+/** True when someone owns the item (a team person or the founder). */
+export function hasOwner(o: Owner): boolean {
+  return o.ownerIsFounder === true || o.ownerPersonId !== null;
+}
+
+/** Said in a "Who" cell when the owner is not on the team list now (removed, or the founder's seat given up). */
+export const NOT_ON_LIST_NOW = 'Not on the team list now';
+
+/**
+ * Who owns an item, as a "Who" cell says it: "You" for the signed-in person's own items (the founder's too), else the name.
+ * While the team list is being read or could not be read it says "—": it never guesses a name, and never shows a name where
+ * "You" belongs. "Not on the team list now" only when the list was read and the owner is not on it. `ownerName` is the name the
+ * server gave with the item (Today), if any.
+ */
+export function ownerWho(owner: Owner & { ownerName?: string | null }, people: TeamPerson[] | undefined): string {
+  if (people === undefined || !hasOwner(owner)) return '—';
+  const entry = owner.ownerIsFounder === true
+    ? people.find((p) => p.isFounder === true)
+    : people.find((p) => p.personId !== null && p.personId === owner.ownerPersonId);
+  if (entry?.isYou) return 'You';
+  return owner.ownerName ?? entry?.displayName ?? NOT_ON_LIST_NOW;
 }
 
 /** An answer without its parts fails closed (the list says it could not be read), never draws a row from nothing. */
@@ -206,7 +244,15 @@ export function useTeamPeople(): UseQueryResult<TeamPerson[]> {
       const { data } = await adminApi.get<unknown>(TEAM_PEOPLE_PATH);
       const people = (data as { people?: unknown } | null)?.people;
       if (!Array.isArray(people)) throw new Error('The team list did not have the expected shape.');
-      return people as TeamPerson[];
+      return people.map((p): TeamPerson => {
+        const o = (typeof p === 'object' && p !== null ? p : {}) as Record<string, unknown>;
+        return {
+          personId: typeof o.personId === 'string' ? o.personId : null,
+          displayName: typeof o.displayName === 'string' ? o.displayName : '',
+          isYou: o.isYou === true,
+          isFounder: o.isFounder === true,
+        };
+      });
     },
     staleTime: 60_000,
     refetchOnWindowFocus: false,
@@ -250,6 +296,31 @@ export function splitRows<T>(list: TeamList<T> | undefined): { current: TeamRow<
 }
 
 // ── posting ─────────────────────────────────────────────────────────────────
+
+/**
+ * What a team-records save makes stale: the team lists (and people), the Pilot Overview (Today, the tiles fed by team records)
+ * and every pilot farm page. Each is read again if it is on screen, else when it is next opened.
+ */
+export const AFTER_SAVE_KEYS = [['pilot', 'team-records'], ['pilot', 'overview'], ['pilot', 'farm']] as const;
+
+/** Marks what a save changed as stale and waits for whatever is on screen to be read again. */
+export async function refreshAfterSave(queryClient: QueryClient): Promise<void> {
+  await Promise.all(AFTER_SAVE_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey: [...queryKey] })));
+}
+
+/** Said once where saving is switched off because the signed-in person lacks the write tick the add routes need. */
+export const NEEDS_WRITE_TICK = 'Saving needs the Visits write tick. Ask the founder in People and access.';
+
+/**
+ * Whether the signed-in person may save team records: the add routes (Take, Done, Not needed, every Add and Correct, the farm
+ * page's "Add a note") need write on tick `visits.mine`. `note` is the one line to show when they may not (none while the
+ * access is still being read).
+ */
+export function useTeamWrite(): { canSave: boolean; note: string | null } {
+  const access = useAdminScope();
+  const canSave = access.canWrite(ModuleKeys.VisitsMine);
+  return { canSave, note: !canSave && access.scope !== null ? NEEDS_WRITE_TICK : null };
+}
 
 export async function postTeamRecord<T>(path: string, body: unknown): Promise<T> {
   const { data } = await adminApi.post<T>(path, body);

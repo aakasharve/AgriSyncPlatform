@@ -12,6 +12,7 @@ import { useState, type ReactNode } from 'react';
 import { LoadFailed, LoadingState } from '@/components/state';
 import { ResearchEventForm } from '@/features/pilot/ResearchEventForm';
 import { BTN_PRIMARY } from '@/features/pilot/TeamRecordsUi';
+import { useTeamWrite } from '@/features/pilot/teamRecords';
 import { CARD, cx } from '@/features/mis/MisUi';
 import {
   LineReasons, NoteOpener, Pill, Reason, itemOf, lineOf, lineText, todayActionText,
@@ -378,8 +379,10 @@ function EventsPanel({ events }: { events: NonNullable<PilotFarm['events']> }) {
 
 export function PilotFarmBlock({ farmId, ownerName, farmName = null }: { farmId: string; ownerName: string | null; farmName?: string | null }) {
   const { data, isLoading, error, refetch } = usePilotFarm(farmId, true);
-  // T14 (coordinator, 15 Dec): the team note form opens here from "Add a note", on this farm only.
+  // T14 (coordinator, 15 Dec): the team note form opens here from "Add a note", on this farm only. Saving needs the write tick
+  // the add routes need; without it the button is off and one line says why.
   const [adding, setAdding] = useState(false);
+  const { canSave, note } = useTeamWrite();
 
   if (isLoading) return <LoadingState label="Loading the pilot block" height={160} />;
   if (error || !data) {
@@ -416,16 +419,18 @@ export function PilotFarmBlock({ farmId, ownerName, farmName = null }: { farmId:
             {data.startDay && <span className="text-caption text-text-2">joined {dayText(data.startDay)}</span>}
             <Pill kind="practice">May include practice</Pill>
             {!adding && (
-              <button type="button" className={`${BTN_PRIMARY} ml-auto`} onClick={() => setAdding(true)}>Add a note</button>
+              <button type="button" className={`${BTN_PRIMARY} ml-auto`} disabled={!canSave} onClick={() => setAdding(true)}>Add a note</button>
             )}
           </div>
+          {note && <p className="text-caption font-semibold text-text-2" role="note" data-write-tick-note="true">{note}</p>}
           {adding && (
             <ResearchEventForm
               farms={[{ farmId, name: farmName }]}
               fixedFarmId={farmId}
               replaces={null}
               onCancel={() => setAdding(false)}
-              onDone={() => { setAdding(false); void refetch(); }}
+              // The form's save has already read this farm's block again (and marked Today and the team lists stale).
+              onDone={() => setAdding(false)}
             />
           )}
           {data.days && <DaysPanel days={data.days} />}
