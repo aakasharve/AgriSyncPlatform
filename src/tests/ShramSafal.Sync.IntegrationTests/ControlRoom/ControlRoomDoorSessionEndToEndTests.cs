@@ -114,10 +114,10 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
     ];
 
     /// <summary>
-    /// Pilot plan v2: the team's pilot pages (T10 the overview, T16/T11 one farm's pilot block, T14 the Team records page's read lists
-    /// and team people), named so the sweep is seen to reach them. Each passes the door rule like every company page and then reaches
-    /// its first recording fake (the one-farm page: the research event store, before any farm is read; the Team records lists: the
-    /// Team records reader).
+    /// Pilot plan v2: the team's pilot pages (T10 the overview, T16/T11 one farm's pilot block, T14 the Team records page's read lists,
+    /// team people and pilot farms), named so the sweep is seen to reach them. Each passes the door rule like every company page and
+    /// then reaches its first recording fake (the one-farm page: the research event store, before any farm is read; the Team records
+    /// lists: the Team records reader; the pilot farms: the overview's pilot-farm reader, which a listed test account lets it ask).
     /// </summary>
     private static readonly string[] PilotPages =
     [
@@ -125,7 +125,7 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         "GET /shramsafal/admin/pilot/team-records/research-events", "GET /shramsafal/admin/pilot/team-records/actions",
         "GET /shramsafal/admin/pilot/team-records/costs", "GET /shramsafal/admin/pilot/team-records/profiles",
         "GET /shramsafal/admin/pilot/team-records/voice-checks", "GET /shramsafal/admin/pilot/team-records/changes",
-        "GET /shramsafal/admin/pilot/team-records/people",
+        "GET /shramsafal/admin/pilot/team-records/people", "GET /shramsafal/admin/pilot/team-records/farms",
     ];
 
     /// <summary>
@@ -546,6 +546,9 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
             ["Jwt:Audience"] = "AgriSync.Clients",
             ["Jwt:SigningKey"] = JwtSigningKey,
             ["Jwt:AccessTokenMinutes"] = "15",
+            // Pilot plan v2 T14 (decision A): one made-up test account is listed, so the pilot farms route goes on to its reader
+            // (with none listed it answers "not known" before reading anything, and the sweep could not see it pass the gates).
+            ["CompanyMis:ExcludedUserIds:0"] = "7e57d000-0000-4000-8000-0000000000aa",
         });
 
         // The REAL token validation and the REAL token issuer, and the real /user/auth handlers, composed as Program.cs

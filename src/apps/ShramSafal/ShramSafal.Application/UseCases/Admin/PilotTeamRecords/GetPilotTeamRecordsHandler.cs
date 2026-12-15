@@ -12,9 +12,12 @@ public sealed record GetPilotTeamRecordsQuery(Guid ActorId, bool IsPlatformSeat)
 /// <summary>
 /// One row of a team list: the row's own fields (<see cref="Record"/>, as its add route sends it back), the row it replaces
 /// (<see cref="ReplacesId"/>, null for a first entry) and the later row that replaces it (<see cref="ReplacedById"/>, null while it is
-/// the current one), so the page can say "replaces an earlier record" and keep the old one in history.
+/// the current one), so the page can say "replaces an earlier record" and keep the old one in history. Who entered it (decision B of
+/// 15 Dec): <see cref="EnteredByYou"/> is true when the caller entered it; <see cref="EnteredByName"/> is the display name of the team
+/// person (active or removed) whose sign-in user entered it, null when no team row names that user. The page says "You", the name, or
+/// "Team member"; it never needs a user id for it.
 /// </summary>
-public sealed record PilotTeamRecordDto<T>(T Record, Guid? ReplacesId, Guid? ReplacedById);
+public sealed record PilotTeamRecordDto<T>(T Record, Guid? ReplacesId, Guid? ReplacedById, string? EnteredByName, bool EnteredByYou);
 
 /// <summary>
 /// One team list, newest entry first: at most <see cref="Cap"/> rows (<see cref="Shown"/>), and <see cref="Total"/> rows in all. When
@@ -58,8 +61,11 @@ public sealed record PilotTeamProfileDto(
     }
 }
 
-/// <summary>One person of the team for the Today owner picker: id and display name only.</summary>
-public sealed record PilotTeamPersonDto(Guid PersonId, string DisplayName);
+/// <summary>
+/// One person of the team for the Today owner picker: id, display name, and whether it is the caller's own row (the person's
+/// linked user is the caller). The linked user itself is not sent.
+/// </summary>
+public sealed record PilotTeamPersonDto(Guid PersonId, string DisplayName, bool IsYou);
 
 /// <summary>The active people of the team, oldest added first (staff only, never a farmer).</summary>
 public sealed record PilotTeamPeopleDto(IReadOnlyList<PilotTeamPersonDto> People);
@@ -82,7 +88,8 @@ public static class PilotTeamRecordList
 
     /// <summary>
     /// The list as the page shows it: newest entry first (entry time, then id), at most <see cref="Cap"/> rows, each with the row it
-    /// replaces and the later row that replaces it; <c>Total</c> is never less than the rows shown.
+    /// replaces, the later row that replaces it, and who entered it (the caller, <paramref name="caller"/>, is "you"; any other user is
+    /// named from <paramref name="names"/>, or not named); <c>Total</c> is never less than the rows shown.
     /// </summary>
     public static PilotTeamRecordsDto<TDto> Build<TRow, TDto>(
         string kind,
@@ -90,14 +97,22 @@ public static class PilotTeamRecordList
         Func<TRow, Guid> id,
         Func<TRow, DateTime> enteredAtUtc,
         Func<TRow, Guid?> replaces,
-        Func<TRow, TDto> map)
+        Func<TRow, Guid> enteredBy,
+        Func<TRow, TDto> map,
+        IReadOnlyDictionary<Guid, string> names,
+        Guid caller)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(names);
         var items = rows.Newest
             .OrderByDescending(enteredAtUtc).ThenByDescending(id)
             .Take(Cap)
             .Select(r => new PilotTeamRecordDto<TDto>(
-                map(r), replaces(r), rows.ReplacedBy.TryGetValue(id(r), out var by) ? by : null))
+                map(r),
+                replaces(r),
+                rows.ReplacedBy.TryGetValue(id(r), out var by) ? by : null,
+                names.TryGetValue(enteredBy(r), out var name) ? name : null,
+                caller != Guid.Empty && enteredBy(r) == caller))
             .ToList();
         return new PilotTeamRecordsDto<TDto>(kind, Math.Max(rows.Total, rows.Newest.Count), Cap, items.Count, items);
     }
@@ -123,39 +138,43 @@ public static class PilotTeamRecordList
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (pilot plan v2 T14). The read lists of the Team records page: one per kind (research events,
 /// actions, monthly costs, farm starting profiles, voice checks, change log), every row (current and corrected), newest first, capped
-/// at <see cref="PilotTeamRecordList.Cap"/> with the total beside it; and the team people for the Today owner picker. The routes gate
-/// first (read on tick <c>metrics.nsm</c> AND a Platform seat, the overview's gates); the handler refuses a seat that is not the
-/// Platform's before anything is read. Farm ids only: no farm row is read, so no cross-farm audit row is written.
+/// at <see cref="PilotTeamRecordList.Cap"/> with the total beside it, each row saying who entered it (the team's names, never a user
+/// id); and the team people for the Today owner picker. The routes gate first (read on tick <c>metrics.nsm</c> AND a Platform seat,
+/// the overview's gates); the handler refuses a seat that is not the Platform's before anything is read. Farm ids only: no farm row is
+/// read, so no cross-farm audit row is written.
 /// </summary>
 public sealed class GetPilotTeamRecordsHandler(IPilotTeamRecordsReader reader)
 {
     public Task<Result<PilotTeamRecordsDto<PilotResearchEventDto>>> ResearchEventsAsync(
         GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
         ListAsync(query, PilotTeamRecordList.ResearchEvents, () => reader.ResearchEventsAsync(PilotTeamRecordList.Cap, ct),
-            e => e.Id, e => e.EnteredAtUtc, e => e.ReplacesEventId, PilotTeamRecordList.ResearchEventRow);
+            e => e.Id, e => e.EnteredAtUtc, e => e.ReplacesEventId, e => e.EnteredByUserId, PilotTeamRecordList.ResearchEventRow, ct);
 
     public Task<Result<PilotTeamRecordsDto<PilotActionDto>>> ActionsAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
         ListAsync(query, PilotTeamRecordList.Actions, () => reader.ActionsAsync(PilotTeamRecordList.Cap, ct),
-            a => a.Id, a => a.EnteredAtUtc, a => a.ReplacesActionId, PilotTeamRecordList.ActionRow);
+            a => a.Id, a => a.EnteredAtUtc, a => a.ReplacesActionId, a => a.EnteredByUserId, PilotTeamRecordList.ActionRow, ct);
 
     public Task<Result<PilotTeamRecordsDto<PilotMonthlyCostDto>>> CostsAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
         ListAsync(query, PilotTeamRecordList.Costs, () => reader.CostsAsync(PilotTeamRecordList.Cap, ct),
-            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesCostId, PilotMonthlyCostDto.From);
+            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesCostId, c => c.EnteredByUserId, PilotMonthlyCostDto.From, ct);
 
     public Task<Result<PilotTeamRecordsDto<PilotTeamProfileDto>>> ProfilesAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
         ListAsync(query, PilotTeamRecordList.Profiles, () => reader.ProfilesAsync(PilotTeamRecordList.Cap, ct),
-            p => p.Id, p => p.EnteredAtUtc, p => p.ReplacesProfileId, PilotTeamProfileDto.From);
+            p => p.Id, p => p.EnteredAtUtc, p => p.ReplacesProfileId, p => p.EnteredByUserId, PilotTeamProfileDto.From, ct);
 
     public Task<Result<PilotTeamRecordsDto<PilotVoiceCheckDto>>> VoiceChecksAsync(
         GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
         ListAsync(query, PilotTeamRecordList.VoiceChecks, () => reader.VoiceChecksAsync(PilotTeamRecordList.Cap, ct),
-            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesCheckId, PilotVoiceCheckDto.From);
+            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesCheckId, c => c.EnteredByUserId, PilotVoiceCheckDto.From, ct);
 
     public Task<Result<PilotTeamRecordsDto<PilotChangeDto>>> ChangesAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
         ListAsync(query, PilotTeamRecordList.Changes, () => reader.ChangesAsync(PilotTeamRecordList.Cap, ct),
-            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesChangeId, PilotChangeDto.From);
+            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesChangeId, c => c.EnteredByUserId, PilotChangeDto.From, ct);
 
-    /// <summary>The Today owner picker: the active people of the team, id and display name only.</summary>
+    /// <summary>
+    /// The Today owner picker: the active people of the team, id and display name, and which one is the caller (one-tap Take owns
+    /// the item as the caller's own row; with none, the page refuses Take and never picks another person).
+    /// </summary>
     public async Task<Result<PilotTeamPeopleDto>> PeopleAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -165,17 +184,21 @@ public sealed class GetPilotTeamRecordsHandler(IPilotTeamRecordsReader reader)
         }
 
         var people = await reader.PeopleAsync(ct);
-        return Result.Success(new PilotTeamPeopleDto(people.Select(p => new PilotTeamPersonDto(p.PersonId, p.DisplayName)).ToList()));
+        return Result.Success(new PilotTeamPeopleDto(people
+            .Select(p => new PilotTeamPersonDto(p.PersonId, p.DisplayName, p.UserId is { } user && user == query.ActorId))
+            .ToList()));
     }
 
-    private static async Task<Result<PilotTeamRecordsDto<TDto>>> ListAsync<TRow, TDto>(
+    private async Task<Result<PilotTeamRecordsDto<TDto>>> ListAsync<TRow, TDto>(
         GetPilotTeamRecordsQuery query,
         string kind,
         Func<Task<PilotTeamRows<TRow>>> read,
         Func<TRow, Guid> id,
         Func<TRow, DateTime> enteredAtUtc,
         Func<TRow, Guid?> replaces,
-        Func<TRow, TDto> map)
+        Func<TRow, Guid> enteredBy,
+        Func<TRow, TDto> map,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (!query.IsPlatformSeat)
@@ -184,7 +207,8 @@ public sealed class GetPilotTeamRecordsHandler(IPilotTeamRecordsReader reader)
         }
 
         var rows = await read();
-        return Result.Success(PilotTeamRecordList.Build(kind, rows, id, enteredAtUtc, replaces, map));
+        var names = await reader.NamesByUserAsync(ct);
+        return Result.Success(PilotTeamRecordList.Build(kind, rows, id, enteredAtUtc, replaces, enteredBy, map, names, query.ActorId));
     }
 
     private static Error NotPlatform() =>

@@ -2,8 +2,9 @@
 //
 // The Team records page's read lists: every row (current and corrected), newest entry first, each with the row it replaces and the
 // later row that replaces it; at most the newest 200 with the total beside it (never cut silently); a redacted research event shows
-// no words, an erased profile no answers; the people list is id and name only. The reader below hands rows back oldest first, so
-// the order is the handler's own. Made-up ids and words only.
+// no words, an erased profile no answers; every row says who entered it ("you", a team name, or nobody named), never by user id;
+// the people list is id, name and "is you" only. The reader below hands rows back oldest first, so the order is the handler's own.
+// Made-up ids and words only.
 
 using AgriSync.BuildingBlocks.Results;
 using FluentAssertions;
@@ -223,15 +224,74 @@ public sealed class GetPilotTeamRecordsHandlerTests
     }
 
     [Fact]
-    public async Task People_are_id_and_name_only()
+    public async Task People_are_id_name_and_whether_it_is_you_only()
     {
-        var reader = new Reader { People = [new PilotTeamPerson(G("9e01"), "Example: Sunita"), new PilotTeamPerson(G("9e02"), "Example: Ravi")] };
+        var reader = new Reader
+        {
+            People =
+            [
+                new PilotTeamPerson(G("9e01"), "Example: Sunita", Staff), new PilotTeamPerson(G("9e02"), "Example: Ravi", G("5a02")),
+                new PilotTeamPerson(G("9e03"), "Example: Not signed in yet", null),
+            ],
+        };
 
         var people = Value(await new GetPilotTeamRecordsHandler(reader).PeopleAsync(Team)).People;
 
-        people.Should().Equal(new PilotTeamPersonDto(G("9e01"), "Example: Sunita"), new PilotTeamPersonDto(G("9e02"), "Example: Ravi"));
-        typeof(PilotTeamPersonDto).GetProperties().Select(p => p.Name).Should().Equal(["PersonId", "DisplayName"],
-            "the owner picker carries no phone, no tick and no farmer");
+        people.Should().Equal(
+            new PilotTeamPersonDto(G("9e01"), "Example: Sunita", IsYou: true), new PilotTeamPersonDto(G("9e02"), "Example: Ravi", IsYou: false),
+            new PilotTeamPersonDto(G("9e03"), "Example: Not signed in yet", IsYou: false));
+        typeof(PilotTeamPersonDto).GetProperties().Select(p => p.Name).Should().Equal(["PersonId", "DisplayName", "IsYou"],
+            "the owner picker carries no phone, no tick, no user id and no farmer");
+    }
+
+    [Fact]
+    public async Task A_caller_with_no_team_row_is_nobody_in_the_list()
+    {
+        var reader = new Reader
+        {
+            People = [new PilotTeamPerson(G("9e01"), "Example: Sunita", G("5a02")), new PilotTeamPerson(G("9e02"), "Example: Ravi", null)],
+        };
+
+        var people = Value(await new GetPilotTeamRecordsHandler(reader).PeopleAsync(Team)).People;
+
+        people.Should().OnlyContain(p => !p.IsYou, "Take is refused on the page; it never falls back to another person");
+    }
+
+    [Fact]
+    public async Task Each_row_says_who_entered_it_by_name_and_whether_it_was_you_never_by_user_id()
+    {
+        var removedUser = G("5a03");
+        var strangerUser = G("5a99");
+        var mine = Cost(100, T0, null);
+        var byRavi = PilotMonthlyCost.Record(Guid.NewGuid(),
+            new PilotMonthlyCostDraft(new DateOnly(2026, 12, 1), PilotCostKind.TeamTime, 200, false, null), T0.AddMinutes(1), G("5a02"), null);
+        var byRemoved = PilotMonthlyCost.Record(Guid.NewGuid(),
+            new PilotMonthlyCostDraft(new DateOnly(2026, 12, 1), PilotCostKind.TeamTime, 300, false, null), T0.AddMinutes(2), removedUser, null);
+        var byStranger = PilotMonthlyCost.Record(Guid.NewGuid(),
+            new PilotMonthlyCostDraft(new DateOnly(2026, 12, 1), PilotCostKind.TeamTime, 400, false, null), T0.AddMinutes(3), strangerUser, null);
+        var reader = new Reader
+        {
+            Costs = [mine, byRavi, byRemoved, byStranger],
+            Names = new Dictionary<Guid, string>
+            {
+                [Staff] = "Example: Sunita",
+                [G("5a02")] = "Example: Ravi",
+                [removedUser] = "Example: Left the team",
+            },
+        };
+
+        var list = Value(await new GetPilotTeamRecordsHandler(reader).CostsAsync(Team));
+
+        list.Items.Select(i => (i.Record.Rupees, i.EnteredByName, i.EnteredByYou)).Should().Equal(
+            [(400L, (string?)null, false), (300L, "Example: Left the team", false), (200L, "Example: Ravi", false),
+             (100L, "Example: Sunita", true)],
+            "the caller's own rows are \"you\"; a removed person keeps their name; a user no team row names is not named");
+        typeof(PilotTeamRecordDto<PilotMonthlyCostDto>).GetProperties().Select(p => p.Name).Should().Equal(
+            ["Record", "ReplacesId", "ReplacedById", "EnteredByName", "EnteredByYou"], "who entered it is a name and a yes or no, no user id");
+
+        var events = Value(await new GetPilotTeamRecordsHandler(new Reader { Events = [Event(FarmA, T0, null)] }).ResearchEventsAsync(Team));
+        events.Items.Single().Should().Match<PilotTeamRecordDto<PilotResearchEventDto>>(i => i.EnteredByYou && i.EnteredByName == null,
+            "with no team names at all the caller's own row is still \"you\"");
     }
 
     [Fact]
@@ -345,6 +405,7 @@ public sealed class GetPilotTeamRecordsHandlerTests
         public IReadOnlyList<PilotVoiceCheck> VoiceChecks { get; init; } = [];
         public IReadOnlyList<PilotChange> Changes { get; init; } = [];
         public IReadOnlyList<PilotTeamPerson> People { get; init; } = [];
+        public IReadOnlyDictionary<Guid, string> Names { get; init; } = new Dictionary<Guid, string>();
 
         public List<int> CapsAsked { get; } = [];
 
@@ -372,6 +433,12 @@ public sealed class GetPilotTeamRecordsHandlerTests
         {
             Reads++;
             return Task.FromResult(People);
+        }
+
+        public Task<IReadOnlyDictionary<Guid, string>> NamesByUserAsync(CancellationToken ct)
+        {
+            Reads++;
+            return Task.FromResult(Names);
         }
 
         private Task<PilotTeamRows<T>> Rows<T>(

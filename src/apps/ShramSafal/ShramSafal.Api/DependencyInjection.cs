@@ -997,6 +997,8 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotChangeHandler>();
         // spec: trusted-control-room-2026-11-20 (pilot plan v2, T14) - the Team records page's read lists and the team people (reads only).
         services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.GetPilotTeamRecordsHandler>();
+        // Decision A of 15 Dec: the pilot farms for the Team records farm pickers, ids only, through GetPilotCohortHandler.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.GetPilotTeamFarmsHandler>();
         services.AddScoped<ShramSafal.Application.Ports.IAdminMisRepository,
             ShramSafal.Infrastructure.Persistence.Repositories.AdminMisRepository>();
 

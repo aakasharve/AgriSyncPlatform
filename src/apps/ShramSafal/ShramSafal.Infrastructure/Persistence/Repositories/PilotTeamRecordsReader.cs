@@ -97,8 +97,25 @@ internal sealed class PilotTeamRecordsReader(ShramSafalDbContext db) : IPilotTea
             .AsNoTracking()
             .Where(p => p.IsActive)
             .OrderBy(p => p.AddedAtUtc).ThenBy(p => p.Id)
-            .Select(p => new PilotTeamPerson(p.Id, p.DisplayName))
+            .Select(p => new PilotTeamPerson(p.Id, p.DisplayName, p.UserId))
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyDictionary<Guid, string>> NamesByUserAsync(CancellationToken ct)
+    {
+        var people = await db.ControlRoomPeople
+            .AsNoTracking()
+            .Where(p => p.UserId != null)
+            .OrderByDescending(p => p.IsActive).ThenByDescending(p => p.AddedAtUtc).ThenByDescending(p => p.Id)
+            .Select(p => new { UserId = p.UserId!.Value, p.DisplayName })
+            .ToListAsync(ct);
+        var names = new Dictionary<Guid, string>();
+        foreach (var p in people)
+        {
+            names.TryAdd(p.UserId, p.DisplayName);
+        }
+
+        return names;
+    }
 
     /// <summary>Replaced row id to the row that replaces it (each table's unique index allows one correction per row).</summary>
     private static IReadOnlyDictionary<Guid, Guid> ByReplaced(IEnumerable<Follower> followers) =>

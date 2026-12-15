@@ -11,6 +11,8 @@ using ShramSafal.Api.Endpoints;
 using ShramSafal.Application.Admin;
 using ShramSafal.Application.Admin.Ports;
 using ShramSafal.Application.Ports;
+using ShramSafal.Application.UseCases.Admin.GetCompanyMis;
+using ShramSafal.Application.UseCases.Admin.GetPilotOverview;
 using ShramSafal.Application.UseCases.Admin.PilotTeamRecords;
 using ShramSafal.Domain.ControlRoom;
 using ShramSafal.Domain.Organizations;
@@ -19,28 +21,32 @@ using Xunit;
 namespace AgriSync.ArchitectureTests;
 
 /// <summary>
-/// spec: trusted-control-room-2026-11-20 (pilot plan v2, T14). The Team records page's seven read routes
-/// (<c>GET /admin/pilot/team-records/{research-events|actions|costs|profiles|voice-checks|changes|people}</c>) have the Pilot
+/// spec: trusted-control-room-2026-11-20 (pilot plan v2, T14). The Team records page's eight read routes
+/// (<c>GET /admin/pilot/team-records/{research-events|actions|costs|profiles|voice-checks|changes|people|farms}</c>) have the Pilot
 /// Overview's gates, in its order: an admin seat, read on tick <c>metrics.nsm</c>, then a Platform seat. The gates live in the route
-/// delegate, so these tests run the production mapping on a hand-made route builder, a fixed seat, and the real handler over a reader
-/// that records every read (the PilotFarmGateTests harness). No web server, no database. Made-up GUIDs only.
+/// delegate, so these tests run the production mapping on a hand-made route builder, a fixed seat, and the real handlers over readers
+/// that record every read (the PilotFarmGateTests harness). The farms route (decision A of 15 Dec) reads the overview's own pilot-farm
+/// list and nothing else. No web server, no database. Made-up GUIDs only.
 /// </summary>
 public sealed class PilotTeamRecordsGateTests
 {
     private static readonly Guid Caller = Guid.Parse("99999999-0000-0000-0000-00000000714a");
     private static readonly Guid Org = Guid.Parse("a0000000-0000-0000-0000-00000000714a");
 
-    /// <summary>Each route and the one read it makes.</summary>
+    /// <summary>Each route and the reads it makes (a list also reads the team's names, to say who entered each row).</summary>
     public static TheoryData<string, string> Routes => new()
     {
-        { "/shramsafal/admin/pilot/team-records/research-events", "research events 200" },
-        { "/shramsafal/admin/pilot/team-records/actions", "actions 200" },
-        { "/shramsafal/admin/pilot/team-records/costs", "costs 200" },
-        { "/shramsafal/admin/pilot/team-records/profiles", "profiles 200" },
-        { "/shramsafal/admin/pilot/team-records/voice-checks", "voice checks 200" },
-        { "/shramsafal/admin/pilot/team-records/changes", "changes 200" },
+        { "/shramsafal/admin/pilot/team-records/research-events", "research events 200, names" },
+        { "/shramsafal/admin/pilot/team-records/actions", "actions 200, names" },
+        { "/shramsafal/admin/pilot/team-records/costs", "costs 200, names" },
+        { "/shramsafal/admin/pilot/team-records/profiles", "profiles 200, names" },
+        { "/shramsafal/admin/pilot/team-records/voice-checks", "voice checks 200, names" },
+        { "/shramsafal/admin/pilot/team-records/changes", "changes 200, names" },
         { "/shramsafal/admin/pilot/team-records/people", "people" },
+        { "/shramsafal/admin/pilot/team-records/farms", "pilot farms" },
     };
+
+    private static readonly Guid TestAccount = Guid.Parse("7e57a000-0000-0000-0000-00000000714a");
 
     private static AdminScope Founder() =>
         new(Org, OrganizationType.Platform, OrganizationRole.Owner,
@@ -58,7 +64,7 @@ public sealed class PilotTeamRecordsGateTests
             .ToList();
 
         mapped.Should().BeEquivalentTo(Routes.Select(r => $"GET {r[0]}"),
-            "one read route per kind plus the people list, and no write route here (adding rows keeps its own routes)");
+"one read route per kind plus the people and the pilot farms, and no write route here (adding rows keeps its own routes)");
     }
 
     [Theory]
@@ -104,11 +110,16 @@ public sealed class PilotTeamRecordsGateTests
             var answer = await Ask(route, scope);
 
             answer.Status.Should().Be(StatusCodes.Status200OK, $"{route}, {who}: {answer.Body}");
-            answer.Reads.Should().Equal([read], $"{route}, {who}: the one list the route names, asked for the newest 200");
+            string.Join(", ", answer.Reads).Should().Be(read, $"{route}, {who}: the one list the route names, asked for the newest 200");
             using var doc = JsonDocument.Parse(answer.Body);
             if (route.EndsWith("/people", StringComparison.Ordinal))
             {
                 doc.RootElement.GetProperty("people").GetArrayLength().Should().Be(0);
+            }
+            else if (route.EndsWith("/farms", StringComparison.Ordinal))
+            {
+                doc.RootElement.GetProperty("farms").GetArrayLength().Should().Be(0, "no pilot farm in the recording reader");
+                doc.RootElement.GetProperty("notMeasuredReason").ValueKind.Should().Be(JsonValueKind.Null);
             }
             else
             {
@@ -146,11 +157,14 @@ public sealed class PilotTeamRecordsGateTests
     {
         var endpoint = Endpoint(route);
         var reader = new RecordingReader();
+        var pilotFarms = new RecordingPilotRowsReader(reader.Reads);
+        var listed = PilotExclusions.From(new CompanyMisExclusions(new HashSet<Guid> { TestAccount }), Array.Empty<string?>());
 
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IEntitlementResolver>(new FixedSeatResolver(ResolveResult.Resolved(scope, Array.Empty<MembershipSummary>())));
         services.AddSingleton(new GetPilotTeamRecordsHandler(reader));
+        services.AddSingleton(new GetPilotTeamFarmsHandler(new GetPilotCohortHandler(pilotFarms, listed)));
 
         var ctx = new DefaultHttpContext
         {
@@ -195,10 +209,32 @@ public sealed class PilotTeamRecordsGateTests
             return Task.FromResult<IReadOnlyList<PilotTeamPerson>>([]);
         }
 
+        public Task<IReadOnlyDictionary<Guid, string>> NamesByUserAsync(CancellationToken ct)
+        {
+            Reads.Add("names");
+            return Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+        }
+
         private Task<PilotTeamRows<T>> Empty<T>(string what, int cap)
         {
             Reads.Add($"{what} {cap}");
             return Task.FromResult(new PilotTeamRows<T>([], 0, new Dictionary<Guid, Guid>()));
+        }
+    }
+
+    /// <summary>The overview's pilot-farm read, recording into the same list; no code is redeemed, so no farm is a pilot farm.</summary>
+    private sealed class RecordingPilotRowsReader(List<string> reads) : IPilotRowsReader
+    {
+        public Task<PilotRows> ReadAsync(Guid adminUserId, CancellationToken ct = default)
+        {
+            reads.Add("pilot farms");
+            return Task.FromResult(new PilotRows([], new PilotFarmKeys([], FarmsNotReadable: 0, LiveCountSkipped: false)));
+        }
+
+        public Task<PilotRows> ReadForFarmAsync(Guid adminUserId, Guid farmId, CancellationToken ct = default)
+        {
+            reads.Add("one farm");
+            return Task.FromResult(new PilotRows([], new PilotFarmKeys([], FarmsNotReadable: 0, LiveCountSkipped: false)));
         }
     }
 

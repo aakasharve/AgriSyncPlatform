@@ -311,7 +311,8 @@ public sealed class RlsExemptionAllowlistTests
         // control-room numbers with the per-person ticks. A staff access list: no farm's own data, and no farm_id column, so there is nothing for
         // a farm policy to key on. Its reads happen before or outside any farm context: the anonymous sign-in door (and its code sender), the
         // entitlement resolver, /admin/me/scope, the founder-only People routes, the phones_shown History row naming the reader's person, and
-        // (pilot plan v2 T14) GET /admin/pilot/team-records/people, which reads the active people's id and display name only, behind read on
+        // (pilot plan v2 T14) GET /admin/pilot/team-records/people, which reads the active people's id and display name only, and the six
+        // GET /admin/pilot/team-records lists, which read every person's display name by linked user to say who entered a row, behind read on
         // tick metrics.nsm AND a Platform seat. It is written by the founder-only People routes and by the door when a sign-in binds a person to its account. The app role gets
         // SELECT, INSERT, UPDATE and no DELETE or TRUNCATE (removal is a flag), with the effective-privilege guard in migration
         // AddControlRoomPeople. (organization_memberships and schedule_checks are exempt for the same kind of reason.)

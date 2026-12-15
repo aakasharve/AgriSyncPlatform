@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using ShramSafal.Application.Ports;
+using ShramSafal.Application.UseCases.Admin.GetPilotOverview;
 using ShramSafal.Application.UseCases.Admin.PilotTeamRecords;
 using ShramSafal.Infrastructure.Persistence;
 using ShramSafal.Sync.IntegrationTests.Analytics;
@@ -24,9 +25,11 @@ namespace ShramSafal.Sync.IntegrationTests.ControlRoom;
 /// The Team records page's read lists on a scratch database, read through the production reader and handler as the application role
 /// (doctrine E3: the test opens with <see cref="AdminCountingRealPostgresHarness.GuardAsync"/>). What is proved: every list comes back
 /// newest entry first with the row it replaces and the later row that replaces it; the money list holds 205 rows and answers the newest
-/// 200 with the total 205; a redacted research event carries no words and an erased profile no answers; the people list is the active
-/// people only, id and name; every statement the reader sends is a read, as <c>agrisync_app</c>, and no farm row is read, so no
-/// cross-farm audit row is written. Made-up GUIDs and words only.
+/// 200 with the total 205; a redacted research event carries no words and an erased profile no answers; every row says who entered
+/// it (the caller is "you", a removed person keeps their name, a user no team row names is not named); the people list is the active
+/// people only, id, name and "is you"; every statement the reader sends is a read, as <c>agrisync_app</c>, and no farm row is read, so
+/// no cross-farm audit row is written. The pilot farms for the farm pickers (decision A of 15 Dec) are the overview's pilot farms only:
+/// a farm left out as a test account's is not among them, nor a farm whose owner never joined with a code. Made-up GUIDs and words only.
 /// </summary>
 [Trait("Category", "RequiresPostgres")]
 public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOutputHelper output)
@@ -39,6 +42,16 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
     private static readonly Guid Sunita = Id("9e01");
     private static readonly Guid Ravi = Id("9e02");
     private static readonly Guid Left = Id("9e03");
+    private static readonly Guid LeftUser = Id("5a03");
+    private static readonly Guid Stranger = Id("5a99");
+
+    // The pilot farm pickers' farms: one pilot farm, one test account's farm (left out), one farm whose owner never joined with a code.
+    private static readonly Guid PilotFarm = Id("fc01");
+    private static readonly Guid PilotOwner = Id("0c01");
+    private static readonly Guid TestAccountFarm = Id("fc02");
+    private static readonly Guid TestAccount = Id("7e57");
+    private static readonly Guid PlainFarm = Id("fc03");
+    private static readonly Guid PlainOwner = Id("0c03");
 
     private static readonly Guid E1 = Id("e001"), E2 = Id("e002"), E3 = Id("e003");
     private static readonly Guid A1 = Id("a001"), A2 = Id("a002"), A3 = Id("a003");
@@ -57,19 +70,21 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
 
     protected override async Task SeedAsync(NpgsqlConnection db)
     {
-        foreach (var (id, name, active, added) in new[]
+        // Sunita's row is the signed-in caller's own (user_id = Staff): the people list says so as "is you". The person who left the
+        // team keeps their name on the rows they entered.
+        foreach (var (id, name, active, added, user) in new[]
                  {
-                     (Sunita, "Example: Sunita", true, T0.AddDays(-2)), (Ravi, "Example: Ravi", true, T0.AddDays(-1)),
-                     (Left, "Example: Left the team", false, T0.AddDays(-3)),
+                     (Sunita, "Example: Sunita", true, T0.AddDays(-2), (Guid?)Staff), (Ravi, "Example: Ravi", true, T0.AddDays(-1), null),
+                     (Left, "Example: Left the team", false, T0.AddDays(-3), LeftUser),
                  })
         {
             await ExecAsync(db, """
                 INSERT INTO ssf.control_room_people
-                    (id, phone_e164, display_name, starting_role, is_active, added_by_user_id, added_at_utc, changed_at_utc)
-                VALUES (@id, @phone, @name, 'field_operator', @active, @staff, @added, @added);
+                    (id, phone_e164, display_name, starting_role, is_active, user_id, added_by_user_id, added_at_utc, changed_at_utc)
+                VALUES (@id, @phone, @name, 'field_operator', @active, @user, @staff, @added, @added);
                 """,
-                ("id", id), ("phone", "+9198000014" + id.ToString("N")[^2..]), ("name", name), ("active", active), ("staff", Staff),
-                ("added", added));
+                ("id", id), ("phone", "+9198000014" + id.ToString("N")[^2..]), ("name", name), ("active", active), ("user", user),
+                ("staff", Staff), ("added", added));
         }
 
         const string Event = """
@@ -82,7 +97,7 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
             ("replaces", null));
         await ExecAsync(db, Event, ("id", E2), ("farm", FarmA), ("words", "Example: called again."), ("erased", null), ("staff", Staff),
             ("at", T0.AddHours(1)), ("replaces", E1));
-        await ExecAsync(db, Event, ("id", E3), ("farm", FarmB), ("words", null), ("erased", T0.AddDays(1)), ("staff", Staff),
+        await ExecAsync(db, Event, ("id", E3), ("farm", FarmB), ("words", null), ("erased", T0.AddDays(1)), ("staff", LeftUser),
             ("at", T0.AddMinutes(30)), ("replaces", null));
 
         const string Action = """
@@ -95,7 +110,7 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
         await ExecAsync(db, Action, ("id", A2), ("key", "visit/" + FarmA.ToString("D")), ("farm", FarmA), ("person", Sunita),
             ("status", "done"), ("words", "Example: visited."), ("staff", Staff), ("at", T0.AddHours(2)), ("replaces", A1));
         await ExecAsync(db, Action, ("id", A3), ("key", "visit/" + FarmB.ToString("D")), ("farm", FarmB), ("person", Ravi),
-            ("status", "open"), ("words", null), ("staff", Staff), ("at", T0.AddHours(1)), ("replaces", null));
+            ("status", "open"), ("words", null), ("staff", Stranger), ("at", T0.AddHours(1)), ("replaces", null));
 
         // 203 older costs first, then a cost and its correction: 205 rows, more than the cap of 200.
         await ExecAsync(db, """
@@ -145,6 +160,23 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
             """;
         await ExecAsync(db, Change, ("id", G1), ("saw", null), ("staff", Staff), ("at", T0), ("replaces", null));
         await ExecAsync(db, Change, ("id", G2), ("saw", "Example: fewer voice retries."), ("staff", Staff), ("at", T0.AddDays(3)), ("replaces", G1));
+
+        // The pilot farms: the pilot owner and the test account both redeemed a pilot code; the plain farm's owner never did.
+        foreach (var (farm, owner) in new[] { (PilotFarm, PilotOwner), (TestAccountFarm, TestAccount), (PlainFarm, PlainOwner) })
+        {
+            await SeedFarmAsync(db, farm, "Example: farm", owner, Id("ac" + farm.ToString("N")[^2..]), T0.AddDays(-20));
+            await SeedMembershipAsync(db, farm, owner, Id("ac" + farm.ToString("N")[^2..]), "PrimaryOwner");
+        }
+
+        foreach (var (code, owner) in new[] { (Id("c0d1"), PilotOwner), (Id("c0d2"), TestAccount) })
+        {
+            await ExecAsync(db, """
+                INSERT INTO public.pilot_codes (id, code_hash, batch_label, created_at_utc, status, redeemed_by_user_id, redeemed_at_utc)
+                VALUES (@id, @hash, 'pilot-2026-12-01', @created, 1, @user, @redeemed);
+                """,
+                ("id", code), ("hash", code.ToString("N") + code.ToString("N")), ("created", T0.AddDays(-21)), ("user", owner),
+                ("redeemed", T0.AddDays(-19)));
+        }
     }
 
     [SkippableFact]
@@ -164,12 +196,17 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
             var events = (await handler.ResearchEventsAsync(team)).Value!;
             events.Items.Select(i => (i.Record.EventId, i.ReplacesId, i.ReplacedById)).Should().Equal(
                 [(E2, E1, null), (E3, null, null), (E1, null, E2)], "newest entry first; the corrected row stays, replaced by its correction");
+            events.Items.Select(i => (i.EnteredByName, i.EnteredByYou)).Should().Equal(
+                [("Example: Sunita", true), ("Example: Left the team", false), ("Example: Sunita", true)],
+                "the caller's own rows are \"you\"; a person who left the team keeps their name");
             var redacted = events.Items.Single(i => i.Record.EventId == E3).Record;
             (redacted.WordsErased, redacted.WhatHappened, redacted.FollowUp).Should().Be((true, (string?)null, (string?)null));
 
             var actions = (await handler.ActionsAsync(team)).Value!;
             actions.Items.Select(i => (i.Record.ActionId, i.ReplacesId, i.ReplacedById)).Should().Equal(
                 [(A2, A1, null), (A3, null, null), (A1, null, A2)]);
+            actions.Items.Select(i => (i.EnteredByName, i.EnteredByYou)).Should().Equal(
+                [("Example: Sunita", true), ((string?)null, false), ("Example: Sunita", true)], "a user no team row names is not named");
 
             var costs = (await handler.CostsAsync(team)).Value!;
             (costs.Total, costs.Cap, costs.Shown).Should().Be((205, 200, 200), "the newest 200 of 205, and the answer says so");
@@ -191,7 +228,8 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
             changes.Items.Select(i => (i.Record.ChangeId, i.ReplacesId, i.ReplacedById)).Should().Equal([(G2, G1, null), (G1, null, G2)]);
 
             var people = (await handler.PeopleAsync(team)).Value!.People;
-            people.Should().Equal(new PilotTeamPersonDto(Sunita, "Example: Sunita"), new PilotTeamPersonDto(Ravi, "Example: Ravi"));
+            people.Should().Equal(
+                new PilotTeamPersonDto(Sunita, "Example: Sunita", IsYou: true), new PilotTeamPersonDto(Ravi, "Example: Ravi", IsYou: false));
         }
 
         var seen = witness.Take();
@@ -211,6 +249,31 @@ public sealed class PilotTeamRecordsRealPostgresTests(Xunit.Abstractions.ITestOu
 
         seen.Should().NotContain(s => Regex.IsMatch(s.Sql, @"\bssf\.farms\b"), "farm ids only: no farm row is read");
         (await AllCrossFarmAuditRowsAsync()).Should().Be(auditBefore, "no cross-farm read, so no audit row");
+    }
+
+    [SkippableFact]
+    public async Task Pilot_farms_for_the_pickers_are_the_overviews_pilot_farms_only()
+    {
+        await GuardAsync();
+
+        var provider = BuildProvider(new[] { TestAccount });
+        var auditBefore = await AllCrossFarmAuditRowsAsync();
+        PilotTeamFarmsDto farms;
+        await using (var scope = AdminScope(provider))
+        {
+            var sp = scope.ServiceProvider;
+            var handler = new GetPilotTeamFarmsHandler(
+                new GetPilotCohortHandler(sp.GetRequiredService<IPilotRowsReader>(), sp.GetRequiredService<PilotExclusions>()));
+            var result = await handler.HandleAsync(new GetPilotTeamRecordsQuery(Staff, IsPlatformSeat: true));
+            result.IsSuccess.Should().BeTrue(result.IsSuccess ? string.Empty : result.Error.Description);
+            farms = result.Value!;
+        }
+
+        farms.NotMeasuredReason.Should().BeNull();
+        farms.Farms!.Select(f => f.FarmId).Should().Equal([PilotFarm],
+            "the test account's farm is left out as the overview leaves it out; a farm whose owner never joined with a code is no pilot farm");
+        (await CrossFarmAuditRowsAsync(Staff)).Should().Be(1, "the overview's one audited cross-farm read, naming the reader");
+        (await AllCrossFarmAuditRowsAsync()).Should().Be(auditBefore + 1);
     }
 
     /// <summary>A made-up id of this class (never the harness's <c>G</c> range).</summary>

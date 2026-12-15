@@ -169,8 +169,11 @@ public static class PilotEndpoints
     /// <summary>The Team records page's read lists: one route per kind, <c>/admin/pilot/team-records/{kind}</c> (T14).</summary>
     public const string TeamRecordsRoute = "/admin/pilot/team-records";
 
-    /// <summary>The team people for the Today owner picker: id and display name only (T14).</summary>
+    /// <summary>The team people for the Today owner picker: id, display name and whether it is the caller's own row (T14).</summary>
     public const string TeamPeopleRoute = TeamRecordsRoute + "/people";
+
+    /// <summary>The current pilot farms for the Team records farm pickers: farm ids only (T14, decision A of 15 Dec).</summary>
+    public const string TeamFarmsRoute = TeamRecordsRoute + "/farms";
 
     public static RouteGroupBuilder MapPilotEndpoints(this RouteGroupBuilder group)
     {
@@ -423,7 +426,8 @@ public static class PilotEndpoints
         // (research-events, actions, costs, profiles, voice-checks, changes): every row, current and corrected, newest first, at most
         // the newest 200 with the total beside it; and the team people for the Today owner picker. The overview's gates, in the same
         // order; the handler re-checks the seat before reading anything. Staff tables read on the request's own context; no farm
-        // row is read, so no cross-farm audit row is written.
+        // row is read, so no cross-farm audit row is written. The pilot farms for the farm pickers (decision A of 15 Dec) are the
+        // one exception: ids only, through the overview's own pilot-farm read (its one audited cross-farm read).
         MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.ResearchEvents, "GetPilotTeamResearchEvents",
             (h, q, ct) => h.ResearchEventsAsync(q, ct));
         MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.Actions, "GetPilotTeamActions",
@@ -437,6 +441,7 @@ public static class PilotEndpoints
         MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.Changes, "GetPilotTeamChanges",
             (h, q, ct) => h.ChangesAsync(q, ct));
         MapTeamRead(group, TeamPeopleRoute, "GetPilotTeamPeople", (h, q, ct) => h.PeopleAsync(q, ct));
+        MapTeamRead<GetPilotTeamFarmsHandler, PilotTeamFarmsDto>(group, TeamFarmsRoute, "GetPilotTeamFarms", (h, q, ct) => h.HandleAsync(q, ct));
 
         return group;
     }
@@ -449,12 +454,20 @@ public static class PilotEndpoints
         RouteGroupBuilder group,
         string route,
         string name,
-        Func<GetPilotTeamRecordsHandler, GetPilotTeamRecordsQuery, CancellationToken, Task<Result<T>>> read)
+        Func<GetPilotTeamRecordsHandler, GetPilotTeamRecordsQuery, CancellationToken, Task<Result<T>>> read) =>
+        MapTeamRead<GetPilotTeamRecordsHandler, T>(group, route, name, read);
+
+    private static void MapTeamRead<THandler, T>(
+        RouteGroupBuilder group,
+        string route,
+        string name,
+        Func<THandler, GetPilotTeamRecordsQuery, CancellationToken, Task<Result<T>>> read)
+        where THandler : class
     {
         group.MapGet(route, async (
             HttpContext http,
             IEntitlementResolver resolver,
-            GetPilotTeamRecordsHandler handler,
+            THandler handler,
             CancellationToken ct) =>
         {
             var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);

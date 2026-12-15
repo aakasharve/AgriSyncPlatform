@@ -49,7 +49,7 @@ public sealed record PilotFarmProfileDto(
 /// <summary>
 /// Adds one row to <c>ssf.pilot_farm_profiles</c> (plan v2 T17), in this order, so a refused entry reads as little as possible:
 /// <list type="number">
-/// <item>The row's own rules (the farmer's yes or no, no answer without his yes, the limits); nothing is read.</item>
+/// <item>The row's own rules (the farmer's yes or no, no answer without their yes, the limits); nothing is read.</item>
 /// <item>The team's own table only: a correction must name a row of the same farm that no other row corrects yet; a first profile
 /// must be the farm's first (one current profile per farm: a second one is a correction).</item>
 /// <item>The farm must be a pilot farm NOW, confirmed with the farm page's own path (<see cref="IPilotRowsReader.ReadForFarmAsync"/>:
@@ -86,8 +86,8 @@ public sealed class AddPilotFarmProfileHandler(
                 PilotFarmProfile.FarmRequired => "Every starting profile names its farm.",
                 PilotFarmProfile.DateRequired => "Every starting profile needs the day it was taken.",
                 PilotFarmProfile.DateInFuture => "The day a profile was taken cannot be after today.",
-                PilotFarmProfile.YesOrNoRequired => "Say whether the farmer agreed to give his profile; not knowing is never a no.",
-                PilotFarmProfile.AnswersWithoutYes => "Without the farmer's yes no answer is kept: record his no with every answer empty.",
+                PilotFarmProfile.YesOrNoRequired => "Say whether the farmer agreed to give their profile; not knowing is never a no.",
+                PilotFarmProfile.AnswersWithoutYes => "Without the farmer's yes no answer is kept: record their no with every answer empty.",
                 PilotFarmProfile.AnswersRequired => "With the farmer's yes, give at least one answer.",
                 PilotFarmProfile.AnswerTooLong => "Each answer can be 100 characters at most.",
                 PilotFarmProfile.WhyTriedTooLong => "Why they tried it can be 500 characters at most.",
