@@ -506,7 +506,7 @@ describe('the Today buttons (plan v2 T14, picture of 15 Dec)', () => {
     const said = await screen.findByRole('alert');
     expect(said.textContent).toBe('Someone changed this just now. Nothing was saved; reload and try again.');
     expect(document.body.textContent).not.toContain('pilot.action_item_changed');
-    expect(said.textContent).not.toMatch(/[a-z]+(?:[._][a-z0-9]+)+/);
+    expect(said.textContent).not.toMatch(/\b[a-z]+(?:[._][a-z0-9]+)+\b/);
   });
 
   it('A_farm_whose_name_cannot_be_read_says_Open_farm_and_links_to_its_page_never_its_id', async () => {

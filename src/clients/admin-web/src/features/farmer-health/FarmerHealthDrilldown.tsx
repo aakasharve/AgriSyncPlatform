@@ -159,7 +159,7 @@ export default function FarmerHealthDrilldown() {
             farmName={farmer.farmName}
             phone={farmer.phone}
           />
-          {showPilot && farmId && <PilotFarmBlock farmId={farmId} ownerName={farmer.farmerName} />}
+          {showPilot && farmId && <PilotFarmBlock farmId={farmId} ownerName={farmer.farmerName} farmName={farmer.farmName} />}
           <NotBuiltYet metric="fh-score" />
           <FarmerTimeline
             timeline={farmer.timeline ?? []}

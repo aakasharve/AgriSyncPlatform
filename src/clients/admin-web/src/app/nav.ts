@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   MapPinned,
+  NotebookPen,
   Repeat2,
   ShieldCheck,
   Smartphone,
@@ -113,6 +114,8 @@ export interface NavItem {
    * key and no tick: "People and access is yours only and has no tick" (D-155).
    */
   founderOnly?: boolean;
+  /** A small "New" pill beside the label (the picture's menu entry for a page just added). */
+  isNew?: boolean;
 }
 
 /**
@@ -132,6 +135,8 @@ export function navVisible(
 export const NAV: NavItem[] = [
   // Pilot plan v2 T10: the Pilot Overview is the first page (`/` lands here for a reader of the company numbers).
   { to: '/pilot', label: 'Pilot Overview', Icon: FlaskConical, group: 'Pilot', module: ModuleKeys.MetricsNsm },
+  // Pilot plan v2 T14 (picture of 15 Dec): what the team writes down, guarded like the Pilot Overview; "New" pill beside it.
+  { to: '/pilot/team-records', label: 'Team records', Icon: NotebookPen, group: 'Pilot', module: ModuleKeys.MetricsNsm, isNew: true },
   /* B24: Home lives at `/home` and holds two ideas. Since T10 `/` opens the Pilot Overview. */
   { to: '/home', label: 'Home', Icon: HomeIcon, group: 'Overview', module: null },
   // Company MIS (CR-2b): the seven pages of the approved combined look, each on the

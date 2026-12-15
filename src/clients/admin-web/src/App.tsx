@@ -42,6 +42,8 @@ const FarmerHealthDrilldown   = lazy(() => import('@/features/farmer-health/Farm
 const MisPage                 = lazy(() => import('@/features/mis/MisPage'));
 // Pilot plan v2 T10: the Pilot Overview, the console's first page.
 const PilotOverviewPage       = lazy(() => import('@/pages/pilot/PilotOverviewPage'));
+// Pilot plan v2 T14: Team records, what the team writes down for the pilot.
+const TeamRecordsPage         = lazy(() => import('@/pages/pilot/TeamRecordsPage'));
 
 /* THE ONLY CATCH SITE THAT SEES EVERY QUERY (the QueryCache that re-asks the
    scope when the server contradicts it) now lives with the console's one
@@ -280,6 +282,10 @@ export default function App() {
                     {/* Pilot plan v2 T10: the Pilot Overview, read on the Company MIS key (the server also needs a Platform seat). */}
                     <Route path="/pilot" element={
                       <EntitlementGuard module={ModuleKeys.MetricsNsm}><PilotOverviewPage /></EntitlementGuard>
+                    } />
+                    {/* Pilot plan v2 T14: Team records, guarded the same way as /pilot (the server also needs a Platform seat). */}
+                    <Route path="/pilot/team-records" element={
+                      <EntitlementGuard module={ModuleKeys.MetricsNsm}><TeamRecordsPage /></EntitlementGuard>
                     } />
 
                     <Route path="/ops/live" element={

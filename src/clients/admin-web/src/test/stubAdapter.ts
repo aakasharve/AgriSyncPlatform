@@ -21,6 +21,8 @@ export interface CapturedRequest {
   signal: AbortSignal | undefined;
   /** The JSON body that was sent, parsed (CR-3: so a test can say what a button posted). */
   body?: unknown;
+  /** The body exactly as it went on the wire (T14: a build file is sent verbatim, never re-encoded). */
+  rawBody?: unknown;
 }
 
 export interface StubbedAdapter {
@@ -49,6 +51,7 @@ export function installAdapter(
       headers: config.headers.toJSON() as Record<string, unknown>,
       signal: config.signal as AbortSignal | undefined,
       body: parseBody(config.data),
+      rawBody: config.data,
     };
     requests.push(req);
 

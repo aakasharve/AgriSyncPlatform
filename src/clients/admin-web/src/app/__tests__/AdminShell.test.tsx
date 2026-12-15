@@ -497,7 +497,8 @@ describe('the sidebar (A53, A58)', () => {
     // CR-3 (D-155 menu rule): the menu is built from what the person may open, so the count is the
     // founder's. 19 -> 20, "People and access" (founder only); "Settings" became "My access".
     // Pilot plan v2 T10: 20 -> 21, "Pilot Overview" first, in the Pilot group.
-    expect(within(sidebar).getAllByRole('link')).toHaveLength(21);
+    // Pilot plan v2 T14: 21 -> 22, "Team records" (with its "New" pill) under the Pilot Overview.
+    expect(within(sidebar).getAllByRole('link')).toHaveLength(22);
   });
 
   it('marks exactly one item current, and Home is not current on /farms (A58)', async () => {

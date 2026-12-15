@@ -247,7 +247,7 @@ export function AdminShell() {
                   to={n.to}
                   /* A58 — without `end`, Home matches every route and the
                      sidebar reports two current screens at once. */
-                  end={n.to === '/'}
+                  end={n.to === '/' || n.to === '/pilot'}
                   className={({ isActive }) =>
                     cn(
                       'flex items-center gap-3 rounded-chip px-3 py-2 text-body font-medium transition-colors lg:mb-1',
@@ -270,6 +270,11 @@ export function AdminShell() {
                         <n.Icon size={18} aria-hidden="true" />
                       </span>
                       <span className="hidden sm:inline">{n.label}</span>
+                      {n.isNew && (
+                        <span className="hidden rounded-full bg-tint-amber px-1.5 py-0.5 text-[10px] font-bold uppercase text-text-1 sm:inline" data-nav-new="true">
+                          New
+                        </span>
+                      )}
                       <NavBadge count={badges[n.to] ?? n.badge} label={n.label} />
                     </>
                   )}
@@ -679,6 +684,8 @@ function SignedIn() {
 /** A58 — the breadcrumb the top bar has always shown. */
 function humanizePath(path: string): string {
   if (path === '/') return 'Home';
+  // Pilot plan v2 T14: the Team records page's top bar says its own name (picture of 15 Dec).
+  if (path === '/pilot/team-records') return 'Team records';
   return path
     .split('/')
     .filter(Boolean)

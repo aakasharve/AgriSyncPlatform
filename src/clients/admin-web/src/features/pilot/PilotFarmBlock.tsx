@@ -8,8 +8,10 @@
  * events newest first, and the next action from the Today rules only. T16: People on this farm (counts only, and the owner's
  * name the page already shows). Every number prints its count, or "Not measured yet:" and the reason; never a 0 for an unknown.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { LoadFailed, LoadingState } from '@/components/state';
+import { ResearchEventForm } from '@/features/pilot/ResearchEventForm';
+import { BTN_PRIMARY } from '@/features/pilot/TeamRecordsUi';
 import { CARD, cx } from '@/features/mis/MisUi';
 import {
   LineReasons, NoteOpener, Pill, Reason, itemOf, lineOf, lineText, todayActionText,
@@ -374,8 +376,10 @@ function EventsPanel({ events }: { events: NonNullable<PilotFarm['events']> }) {
 
 // ── the block ───────────────────────────────────────────────────────────────
 
-export function PilotFarmBlock({ farmId, ownerName }: { farmId: string; ownerName: string | null }) {
+export function PilotFarmBlock({ farmId, ownerName, farmName = null }: { farmId: string; ownerName: string | null; farmName?: string | null }) {
   const { data, isLoading, error, refetch } = usePilotFarm(farmId, true);
+  // T14 (coordinator, 15 Dec): the team note form opens here from "Add a note", on this farm only.
+  const [adding, setAdding] = useState(false);
 
   if (isLoading) return <LoadingState label="Loading the pilot block" height={160} />;
   if (error || !data) {
@@ -411,7 +415,19 @@ export function PilotFarmBlock({ farmId, ownerName }: { farmId: string; ownerNam
             </span>
             {data.startDay && <span className="text-caption text-text-2">joined {dayText(data.startDay)}</span>}
             <Pill kind="practice">May include practice</Pill>
+            {!adding && (
+              <button type="button" className={`${BTN_PRIMARY} ml-auto`} onClick={() => setAdding(true)}>Add a note</button>
+            )}
           </div>
+          {adding && (
+            <ResearchEventForm
+              farms={[{ farmId, name: farmName }]}
+              fixedFarmId={farmId}
+              replaces={null}
+              onCancel={() => setAdding(false)}
+              onDone={() => { setAdding(false); void refetch(); }}
+            />
+          )}
           {data.days && <DaysPanel days={data.days} />}
           {data.days && <StripPanel days={data.days} />}
           <div className="grid gap-4 lg:grid-cols-2">

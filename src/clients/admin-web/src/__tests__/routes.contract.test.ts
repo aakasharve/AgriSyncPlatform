@@ -33,6 +33,8 @@ const ROUTE_GUARDS: Record<string, string | null> = {
   '/': null,                          // B24 (founder, 2026-11-17) a redirect; since pilot plan v2 T10 to the guarded /pilot (or /home)
   // Pilot plan v2 T10: the Pilot Overview, the first page, on the Company MIS key (its server route also needs a Platform seat).
   '/pilot': ModuleKeys.MetricsNsm,
+  // Pilot plan v2 T14: Team records, guarded the same way as /pilot.
+  '/pilot/team-records': ModuleKeys.MetricsNsm,
   '/home': null,                      // B24 (founder, 2026-11-17): Home moved here; two ideas, no request, so no guard
   '/ops/live': ModuleKeys.OpsLive,
   '/ops/errors': ModuleKeys.OpsErrors,
@@ -121,13 +123,13 @@ afterEach(() => {
 describe('route to module-key map (A3)', () => {
   // CR-2d join (plan D3, D14 (3)): 24 -> 26, the two ports (/ops/app-versions, /schedules/check).
   // The lane-by-lane union is pinned in joinRoutes.contract.test.ts.
-  it('declares exactly the twenty-nine routes the console has today', () => {
+  it('declares exactly the thirty routes the console has today', () => {
     const paths = declaredRoutes.map((r) => r.path);
     expect(paths.slice().sort()).toEqual(
       [...Object.keys(ROUTE_GUARDS), ...PUBLIC_ROUTES, CATCH_ALL].sort(),
     );
-    // CR-3 Task A7: 26 -> 28, /people and /people/history. Pilot plan v2 T10: 28 -> 29, /pilot.
-    expect(paths).toHaveLength(29);
+    // CR-3 Task A7: 26 -> 28, /people and /people/history. Pilot plan v2 T10: 28 -> 29, /pilot. T14: 29 -> 30, /pilot/team-records.
+    expect(paths).toHaveLength(30);
   });
 
   it('gives every guarded route its exact module key', () => {
@@ -139,11 +141,12 @@ describe('route to module-key map (A3)', () => {
     expect(actual).toEqual(ROUTE_GUARDS);
   });
 
-  it('guards twenty routes and no more', () => {
+  it('guards twenty-one routes and no more', () => {
     // B24 (founder, 2026-11-17): 17 -> 16, the /ops/voice route is removed (V1-V5 are doubles of Company MIS Quality).
     // CR-2d join (plan D3, D14 (3)): 16 -> 18, /ops/app-versions (ops.live) and /schedules/check (schedules.review).
     // CR-3 K28: 18 -> 19, /schedules/templates (schedules.review). Pilot plan v2 T10: 19 -> 20, /pilot (metrics.nsm).
-    expect(declaredRoutes.filter((r) => r.guard !== null)).toHaveLength(20);
+    // Pilot plan v2 T14: 20 -> 21, /pilot/team-records (metrics.nsm).
+    expect(declaredRoutes.filter((r) => r.guard !== null)).toHaveLength(21);
   });
 
   it('uses only module keys that exist in the ModuleKeys registry', () => {

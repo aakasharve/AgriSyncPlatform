@@ -1,4 +1,5 @@
-import { waitFor } from '@testing-library/react';
+import { waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -134,6 +135,7 @@ afterEach(() => {
 
 async function shown(pilotAnswer: unknown) {
   stub = installAdapter(async (req) => {
+    if (req.method === 'post') return { status: 201, data: {} };
     if (req.url.includes('/me/scope')) return { status: 200, data: scope };
     if (req.url.includes('/admin/farmer-health/')) return { status: 200, data: farmer() };
     if (req.url.includes('/admin/pilot/farms/')) return { status: 200, data: pilotAnswer };
@@ -220,5 +222,28 @@ describe('T11: the farm research page', () => {
     for (const re of BANNED) expect([re.source, re.test(text)]).toEqual([re.source, false]);
     expect(EMOJI.test(text)).toBe(false);
     expect(text).not.toContain('9000000044');
+  });
+
+  it('Add_a_note_opens_the_research_event_form_on_this_farm_only', async () => {
+    await shown(answer());
+
+    const block = q('[data-pilot-status="pilot"]')!;
+    await userEvent.click(within(block).getByRole('button', { name: 'Add a note' }));
+    const form = q('[data-form="research-event"]')!;
+    expect(txt(form)).toContain('Add a research event');
+    const farm = within(form).getByLabelText('Farm') as HTMLSelectElement;
+    expect(farm).toBeDisabled();
+    expect(farm.value).toBe(FARM);
+    expect(txt(farm)).toBe('Zzfarm Example');
+    await userEvent.selectOptions(within(form).getByLabelText('Part of the app'), 'none');
+    await userEvent.click(within(form.querySelector<HTMLElement>('[data-choices="e-about"]')!).getByRole('radio', { name: 'No' }));
+    await userEvent.type(within(form).getByLabelText('What happened'), 'Example: called, no answer');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save event' }));
+
+    await waitFor(() => expect(stub!.requests.filter((r) => r.method === 'post')).toHaveLength(1));
+    const post = stub!.requests.find((r) => r.method === 'post')!;
+    expect(post.url).toContain('/admin/pilot/research-events');
+    expect(post.body).toMatchObject({ farmId: FARM, kind: 'call', aboutUse: false, part: 'none', whatHappened: 'Example: called, no answer' });
+    await waitFor(() => expect(q('[data-form="research-event"]')).toBeNull());
   });
 });
