@@ -15,9 +15,11 @@ public sealed record PilotPartSource(string Table, IReadOnlyList<PilotSourceColu
 
 /// <summary>
 /// The sources of one part of the app (<see cref="Sources"/>), or, when none can be named yet, why it is not measured yet
-/// (<see cref="NotMeasuredReason"/>, a stable code). Never both empty.
+/// (<see cref="NotMeasuredReason"/>, a stable code). Never both empty. <see cref="NeedsWorkers"/> is true for a part that is only
+/// of use on a farm with workers (plan v2 §5, "farms this part fits").
 /// </summary>
-public sealed record PilotPartSourcing(PilotAppPart Part, IReadOnlyList<PilotPartSource> Sources, string? NotMeasuredReason);
+public sealed record PilotPartSourcing(
+    PilotAppPart Part, IReadOnlyList<PilotPartSource> Sources, string? NotMeasuredReason, bool NeedsWorkers = false);
 
 /// <summary>
 /// spec: trusted-control-room-2026-11-20 (pilot plan v2 T20, "capture now, table later"). For every part of the app a research event
@@ -143,17 +145,28 @@ public static class PilotPartSources
     public static IReadOnlyList<PilotPartSourcing> All { get; } =
     [
         new(PilotAppPart.VoiceDiary, [DailyLogsFromVoice], null),
-        new(PilotAppPart.Attendance, [AttendanceMarks, DailyLogsAtTheAttendanceDoor], null),
-        new(PilotAppPart.LabourPayment, [LabourMoney], null),
+        new(PilotAppPart.Attendance, [AttendanceMarks, DailyLogsAtTheAttendanceDoor], null, NeedsWorkers: true),
+        new(PilotAppPart.LabourPayment, [LabourMoney], null, NeedsWorkers: true),
         new(PilotAppPart.Expense, [ExpenseMoney], null),
         new(PilotAppPart.BillPhoto, [BillAttachments, BillReadings], null),
         new(PilotAppPart.WorkSchedule, [ScheduleTaken, OwnScheduleItems, ScheduleTaskAnswers], null),
         new(PilotAppPart.PastDays, [EarlierDayRecords], null),
-        new(PilotAppPart.WorkerInvite, [PersonalInvitations, JoinInvitations], null),
+        new(PilotAppPart.WorkerInvite, [PersonalInvitations, JoinInvitations], null, NeedsWorkers: true),
         new(PilotAppPart.Approval, [RecordApprovals, BillApprovals], null),
         new(PilotAppPart.SignIn, [Sessions], null),
     ];
 
     /// <summary>The sources of <paramref name="part"/>; null for <see cref="PilotAppPart.None"/> (an event about no part proves no use).</summary>
     public static PilotPartSourcing? For(PilotAppPart part) => All.FirstOrDefault(s => s.Part == part);
+
+    /// <summary>
+    /// Whether <paramref name="part"/> fits a pilot farm with <paramref name="workerCount"/> workers (plan v2 §5, the bottom of
+    /// "used it"): a part that needs workers (attendance, labour payment, worker invite) fits only a farm with at least one worker;
+    /// every other part fits every pilot farm; <see cref="PilotAppPart.None"/> fits no farm. A pure rule: nothing is read here.
+    /// </summary>
+    public static bool FitsFarm(PilotAppPart part, int workerCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(workerCount);
+        return For(part) is { } sourcing && (!sourcing.NeedsWorkers || workerCount > 0);
+    }
 }

@@ -46,6 +46,34 @@ public sealed class PilotPartSourcesTests
     }
 
     [Fact]
+    public void Worker_parts_fit_only_farms_with_workers()
+    {
+        PilotAppPart[] workerParts = [PilotAppPart.Attendance, PilotAppPart.LabourPayment, PilotAppPart.WorkerInvite];
+        PilotPartSources.All.Where(s => s.NeedsWorkers).Select(s => s.Part).Should().BeEquivalentTo(workerParts,
+            "attendance, labour payment and worker invite are the parts that need workers (plan v2 §5)");
+
+        foreach (var part in Enum.GetValues<PilotAppPart>())
+        {
+            var (none, one, many) = (PilotPartSources.FitsFarm(part, 0), PilotPartSources.FitsFarm(part, 1), PilotPartSources.FitsFarm(part, 12));
+            if (part == PilotAppPart.None)
+            {
+                (none, one, many).Should().Be((false, false, false), "'no part' fits no farm");
+            }
+            else if (workerParts.Contains(part))
+            {
+                (none, one, many).Should().Be((false, true, true), $"{part} fits only farms with at least one worker");
+            }
+            else
+            {
+                (none, one, many).Should().Be((true, true, true), $"{part} fits every pilot farm");
+            }
+        }
+
+        FluentActions.Invoking(() => PilotPartSources.FitsFarm(PilotAppPart.Attendance, -1))
+            .Should().Throw<ArgumentOutOfRangeException>("a farm never has fewer than no workers");
+    }
+
+    [Fact]
     public void None_part_has_no_source()
     {
         PilotPartSources.For(PilotAppPart.None).Should().BeNull("an event about no part of the app proves no use of one");
