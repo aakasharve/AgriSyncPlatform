@@ -72,6 +72,8 @@ export interface PilotTodayItem {
   status: string;
   whatHappened: string | null;
   latestActionId: string | null;
+  /** T14 (15 Dec): the release a voice check after a release is about (its app version, else e.g. "typed entry"); null on every other item. */
+  releaseName?: string | null;
 }
 
 export interface PilotTodayCount {

@@ -59,7 +59,11 @@ public sealed record PilotAlertDto(
 /// <summary>One alert row (Trust broken 5, Farmer stuck 4, Friction 4).</summary>
 public sealed record PilotAlertRowDto(string Row, IReadOnlyList<PilotAlertDto> Alerts);
 
-/// <summary>One item of the Today list; <see cref="OwnerName"/> is the team person's name, null for "No owner yet".</summary>
+/// <summary>
+/// One item of the Today list; <see cref="OwnerName"/> is the team person's name, null for "No owner yet". Every item has a
+/// <see cref="Due"/> date; <see cref="ReleaseName"/> names the release of a voice check after a release (its app version, else the
+/// kind of entry, such as "typed entry"), null on every other item (plan v2 T14, 15 Dec).
+/// </summary>
 public sealed record PilotTodayItemDto(
     string ItemKey,
     string Kind,
@@ -67,10 +71,11 @@ public sealed record PilotTodayItemDto(
     Guid? FarmId,
     Guid? OwnerPersonId,
     string? OwnerName,
-    DateOnly? Due,
+    DateOnly Due,
     string Status,
     string? WhatHappened,
-    Guid? LatestActionId);
+    Guid? LatestActionId,
+    string? ReleaseName);
 
 /// <summary>One of the five Today counts: a count, or no count and the reason.</summary>
 public sealed record PilotTodayCountDto(string Kind, int? Count, string? NotMeasuredReason, int FarmsNotReadable);
@@ -753,7 +758,7 @@ public static class PilotOverview
         // T19: the releases that changed the voice model, the sorting model or the prompt version with no voice check since they reached
         // farmers, from the change log and the team's voice checks (neither names a farm). Either list unread: the count says which.
         var releases = c.Input.Changes is { } changes && c.Input.VoiceChecks is { } checks
-            ? PilotChange.NeedingVoiceCheck(changes, checks, c.Now)
+            ? PilotChange.ReleasesNeedingVoiceCheck(changes, checks, c.Now)
             : null;
         var result = PilotToday.Items(new PilotTodayInputs(
             c.Farms, c.Now, alerts, c.Records ?? c.RecordsNoEvents ?? [], c.Input.Work?.FarmsNotReadable ?? c.Farms.Count,
@@ -777,7 +782,7 @@ public static class PilotOverview
             .Select(i => new PilotTodayItemDto(
                 i.ItemKey, KindWord(i.Kind), i.Source, i.FarmId, i.OwnerPersonId,
                 i.OwnerPersonId is { } owner && names.TryGetValue(owner, out var name) ? name : null,
-                i.Due, i.Status, i.WhatHappened, i.LatestActionId))
+                i.Due, i.Status, i.WhatHappened, i.LatestActionId, i.ReleaseName))
             .ToList();
         var counts = result.Counts
             .Select(n => Blocked(n.Kind) is { } blocked

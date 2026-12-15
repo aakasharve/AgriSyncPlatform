@@ -39,6 +39,23 @@ public sealed record PilotReleaseFields(
 }
 
 /// <summary>
+/// spec: trusted-control-room-2026-11-20 (plan v2 T14, carried from T19 on 15 Dec). A change that still needs a voice check, as Today
+/// lists it: <see cref="ReleaseName"/> names the release (its app version; a change with none says which kind of entry it is, such as
+/// "typed entry"), <see cref="CountsFrom"/> is the India day it reached farmers (or, while that is not known, the India day its line
+/// was first entered), and the check is <see cref="Due"/> <see cref="DueAfterDays"/> days after that.
+/// </summary>
+public sealed record PilotReleaseNeedingCheck(Guid ChangeId, string ReleaseName, DateOnly CountsFrom)
+{
+    /// <summary>The days a voice check has after a release reached farmers (plan v2 T14: "plus 2 days").</summary>
+    public const int DueAfterDays = 2;
+
+    /// <summary>The words after a change's entry kind when it gives no app version ("typed entry", "manifest entry").</summary>
+    public const string EntryWord = "entry";
+
+    public DateOnly Due => CountsFrom.AddDays(DueAfterDays);
+}
+
+/// <summary>
 /// What the team adds for one change: the release fields (from the manifest, or typed), and the team's own fields: the India day it
 /// reached farmers, what we hoped to improve, the part of the app affected and, later, what we saw.
 /// </summary>
@@ -225,6 +242,14 @@ public sealed class PilotChange : Entity<Guid>
     /// as said. In release order.
     /// </summary>
     public static IReadOnlyList<Guid> NeedingVoiceCheck(
+        IReadOnlyList<PilotChange> rows, IReadOnlyList<PilotVoiceCheck> checks, DateTime countedAtUtc) =>
+        ReleasesNeedingVoiceCheck(rows, checks, countedAtUtc).Select(r => r.ChangeId).ToList();
+
+    /// <summary>
+    /// <see cref="NeedingVoiceCheck"/>, each with the name Today gives its release and the India day it counts from (its check is due
+    /// <see cref="PilotReleaseNeedingCheck.DueAfterDays"/> days later). Same rule, same order.
+    /// </summary>
+    public static IReadOnlyList<PilotReleaseNeedingCheck> ReleasesNeedingVoiceCheck(
         IReadOnlyList<PilotChange> rows, IReadOnlyList<PilotVoiceCheck> checks, DateTime countedAtUtc)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -249,7 +274,7 @@ public sealed class PilotChange : Entity<Guid>
             .OrderBy(x => x.Day).ThenBy(x => x.First).ThenBy(x => x.Change.Id)
             .ToList();
 
-        var due = new List<Guid>();
+        var due = new List<PilotReleaseNeedingCheck>();
         string? voice = null, sorting = null, prompt = null;
         foreach (var (change, day, _) in ordered)
         {
@@ -257,11 +282,18 @@ public sealed class PilotChange : Entity<Guid>
             var changed = Moved(change.VoiceModel, ref voice) | Moved(change.SortingModel, ref sorting) | Moved(change.PromptVersion, ref prompt);
             if (changed && !checkedDays.Any(d => d >= day))
             {
-                due.Add(change.Id);
+                due.Add(new PilotReleaseNeedingCheck(change.Id, ReleaseNameOf(change), day));
             }
         }
 
         return due;
+    }
+
+    /// <summary>A release's name on Today: its app version, else the kind of entry it is ("typed entry"; "manifest entry").</summary>
+    public static string ReleaseNameOf(PilotChange change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        return change.AppVersion ?? PilotChangeWords.Source.Word(change.Source) + " " + PilotReleaseNeedingCheck.EntryWord;
     }
 
     /// <summary>True when <paramref name="value"/> is given and differs from <paramref name="last"/>, which then becomes it.</summary>

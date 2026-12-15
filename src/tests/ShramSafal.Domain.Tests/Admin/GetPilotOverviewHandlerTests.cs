@@ -441,7 +441,25 @@ public sealed class GetPilotOverviewHandlerTests
         var due = await new World { Changes = [release] }.RunAsync();
         var item = due.Today.Items.Should().ContainSingle(i => i.Source == PilotToday.VoiceCheckSource).Subject;
         (item.ItemKey, item.Kind, item.FarmId).Should().Be((key, "researchCheckDue", (Guid?)null));
+        // T14 (15 Dec): it names its release and is due 2 days after the day the release reached farmers.
+        item.ReleaseName.Should().Be("1.0.18-test");
+        item.Due.Should().Be(new DateOnly(2026, 12, 16));
+        due.Today.Items.Where(i => i.Source != PilotToday.VoiceCheckSource).Should().OnlyContain(i => i.ReleaseName == null);
         due.Today.Counts.Single(c => c.Kind == "researchCheckDue").Count.Should().Be(3, "two farms without a starting profile and one release");
+
+        // A typed change with no app version is named as one, and while the day it reached farmers is not known its check counts from
+        // the India day it was entered (11 Dec 23:00 India time is still 11 Dec), plus 2 days.
+        var typed = PilotChange.Record(
+            Guid.NewGuid(),
+            new PilotChangeDraft(PilotChangeSource.Typed, PilotReleaseFields.None with { PromptVersion = "example-prompt-2" }, null,
+                "Example: fewer misheard words.", null, null),
+            Ist(new DateOnly(2026, 12, 11), 23),
+            Staff,
+            null);
+        var typedItem = (await new World { Changes = [typed] }.RunAsync()).Today.Items
+            .Should().ContainSingle(i => i.Source == PilotToday.VoiceCheckSource).Subject;
+        typedItem.ReleaseName.Should().Be("typed entry");
+        typedItem.Due.Should().Be(new DateOnly(2026, 12, 13));
 
         var before = await new World { Changes = [release], VoiceChecks = [Check(new DateOnly(2026, 12, 13))] }.RunAsync();
         before.Today.Items.Should().Contain(i => i.ItemKey == key, "a check from before the release reached farmers does not clear it");

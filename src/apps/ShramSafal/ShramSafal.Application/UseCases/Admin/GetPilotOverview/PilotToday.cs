@@ -28,6 +28,8 @@ public enum PilotTodayKind
 /// <see cref="PilotToday.FollowUpSource"/>, <see cref="PilotToday.ProfileCheckSource"/> or <see cref="PilotToday.VoiceCheckSource"/>.
 /// <see cref="OwnerPersonId"/> is null when nobody has it ("No owner yet"). <see cref="LatestActionId"/> is the item's newest action
 /// row (null when it has none). <see cref="ResearchEventId"/> names the research event a follow-up comes from.
+/// <para>spec: plan v2 T14 (15 Dec) — every item has a <see cref="Due"/> date (<see cref="PilotToday"/> says which), and a release's
+/// voice check names its release (<see cref="ReleaseName"/>; null on every other item).</para>
 /// </summary>
 public sealed record PilotTodayItem(
     string ItemKey,
@@ -35,11 +37,12 @@ public sealed record PilotTodayItem(
     string Source,
     Guid? FarmId,
     Guid? OwnerPersonId,
-    DateOnly? Due,
+    DateOnly Due,
     string Status,
     string? WhatHappened,
     Guid? LatestActionId,
-    Guid? ResearchEventId);
+    Guid? ResearchEventId,
+    string? ReleaseName = null);
 
 /// <summary>
 /// How many items of one kind are open today. <see cref="NotMeasuredReason"/> is set when the kind cannot be listed at all (never a
@@ -73,7 +76,7 @@ public sealed record PilotTodayInputs(
     IReadOnlyList<PilotAction> Actions,
     IReadOnlyList<ControlRoomPerson> ActivePeople,
     IReadOnlySet<Guid>? FarmsWithStartingProfile,
-    IReadOnlyList<Guid>? ReleasesWithoutVoiceCheck)
+    IReadOnlyList<PilotReleaseNeedingCheck>? ReleasesWithoutVoiceCheck)
 {
     /// <summary>Why <see cref="FarmsWithStartingProfile"/> is null; ignored when it is set.</summary>
     public string? StartingProfilesReason { get; init; }
@@ -96,7 +99,11 @@ public sealed record PilotTodayInputs(
 /// whose voice model, sorting model or prompt version changed with no voice check entered since.</item>
 /// </list>
 /// An item's newest action row says where it stands: none = open with "No owner yet"; open = its owner and due date; done or
-/// dropped = it leaves the list (every row stays as history). An alert item closed on an earlier India day comes back while the
+/// dropped = it leaves the list (every row stays as history).
+/// <para><b>Due dates</b> (plan v2 T14, 15 Dec: every item has one). Until an action row gives it its own: an alert item is due the
+/// India day it is counted (§5: "clear it the same day"); a visit, the India day the farm reached its 8th day of real use; a
+/// follow-up, its own due date; a missing starting profile, pilot day 3; a release's voice check, 2 days after the India day it
+/// reached farmers (else the India day it was first entered).</para> An alert item closed on an earlier India day comes back while the
 /// alert is still open (the problem is still there); every other item, once closed, stays closed. An owner who has left the team
 /// shows as no owner.
 /// </summary>
@@ -184,7 +191,8 @@ public static class PilotToday
         var activeIds = active.Select(p => p.Id).ToHashSet();
         var latest = Latest(input.Actions);
 
-        var raised = new List<(PilotTodayKind Kind, string Source, Guid? FarmId, string Key, Guid? DefaultOwner, DateOnly? DefaultDue, Guid? EventId)>();
+        var raised = new List<(PilotTodayKind Kind, string Source, Guid? FarmId, string Key, Guid? DefaultOwner, DateOnly DefaultDue, Guid? EventId,
+            string? ReleaseName)>();
 
         foreach (var alert in input.Alerts)
         {
@@ -195,18 +203,18 @@ public static class PilotToday
 
             if (alert.SystemWide || alert.Farms.Count == 0)
             {
-                raised.Add((kind, alert.Key, null, Key(alert.Key, null), null, null, null));
+                raised.Add((kind, alert.Key, null, Key(alert.Key, null), null, today, null, null));
             }
 
             foreach (var farm in alert.Farms.Where(pilot.Contains))
             {
-                raised.Add((kind, alert.Key, farm, Key(alert.Key, farm), null, null, null));
+                raised.Add((kind, alert.Key, farm, Key(alert.Key, farm), null, today, null, null));
             }
         }
 
-        foreach (var farm in VisitFarms(input.Farms, input.Records, input.Events, today))
+        foreach (var (farm, reached) in VisitsDue(input.Farms, input.Records, input.Events, today))
         {
-            raised.Add((PilotTodayKind.ReadyForVisit, VisitSource, farm, Key(VisitSource, farm), null, null, null));
+            raised.Add((PilotTodayKind.ReadyForVisit, VisitSource, farm, Key(VisitSource, farm), null, reached, null, null));
         }
 
         foreach (var e in FollowUpsDue(input.Events, pilot, today))
@@ -214,7 +222,8 @@ public static class PilotToday
             var owner = e.FollowUpOwnerUserId is { } userId
                 ? active.FirstOrDefault(p => p.UserId == userId)?.Id
                 : null;
-            raised.Add((PilotTodayKind.FollowUpDue, FollowUpSource, e.FarmId, Key(FollowUpSource, e.Id), owner, e.FollowUpDue, e.Id));
+            raised.Add((PilotTodayKind.FollowUpDue, FollowUpSource, e.FarmId, Key(FollowUpSource, e.Id), owner, e.FollowUpDue!.Value, e.Id,
+                null));
         }
 
         // The two parts of the research checks, each raised on its own; a part not known raises nothing and the count says why.
@@ -227,15 +236,16 @@ public static class PilotToday
             {
                 var start = input.Farms.First(f => f.FarmId == farm).StartDay;
                 raised.Add((PilotTodayKind.ResearchCheckDue, ProfileCheckSource, farm, Key(ProfileCheckSource, farm), null,
-                    start.AddDays(ProfileDueByPilotDay - 1), null));
+                    start.AddDays(ProfileDueByPilotDay - 1), null, null));
             }
         }
 
         if (input.ReleasesWithoutVoiceCheck is { } releases)
         {
-            foreach (var release in releases.Distinct())
+            foreach (var release in releases.DistinctBy(r => r.ChangeId))
             {
-                raised.Add((PilotTodayKind.ResearchCheckDue, VoiceCheckSource, null, Key(VoiceCheckSource, release), null, null, null));
+                raised.Add((PilotTodayKind.ResearchCheckDue, VoiceCheckSource, null, Key(VoiceCheckSource, release.ChangeId), null,
+                    release.Due, null, release.ReleaseName));
             }
         }
 
@@ -255,19 +265,22 @@ public static class PilotToday
                     continue;
                 }
 
-                // An alert closed on an earlier day that is open again: a new item, nobody has it yet.
-                items.Add(new PilotTodayItem(r.Key, r.Kind, r.Source, r.FarmId, null, null, StatusOpen, null, last.Id, r.EventId));
+                // An alert closed on an earlier day that is open again: a new item, nobody has it yet, due today.
+                items.Add(new PilotTodayItem(r.Key, r.Kind, r.Source, r.FarmId, null, r.DefaultDue, StatusOpen, null, last.Id, r.EventId,
+                    r.ReleaseName));
                 continue;
             }
 
             if (last is not null)
             {
                 var owner = activeIds.Contains(last.OwnerPersonId) ? last.OwnerPersonId : (Guid?)null;
-                items.Add(new PilotTodayItem(r.Key, r.Kind, r.Source, r.FarmId, owner, last.DueDate, StatusOpen, last.Resolution, last.Id, r.EventId));
+                items.Add(new PilotTodayItem(r.Key, r.Kind, r.Source, r.FarmId, owner, last.DueDate, StatusOpen, last.Resolution, last.Id, r.EventId,
+                    r.ReleaseName));
                 continue;
             }
 
-            items.Add(new PilotTodayItem(r.Key, r.Kind, r.Source, r.FarmId, r.DefaultOwner, r.DefaultDue, StatusOpen, null, null, r.EventId));
+            items.Add(new PilotTodayItem(r.Key, r.Kind, r.Source, r.FarmId, r.DefaultOwner, r.DefaultDue, StatusOpen, null, null, r.EventId,
+                r.ReleaseName));
         }
 
         var ordered = items.OrderBy(i => i.Kind).ToList();
@@ -298,6 +311,11 @@ public static class PilotToday
     /// to today) and no current Visit research event dated on or after the day the 8th was reached.
     /// </summary>
     public static IReadOnlyList<Guid> VisitFarms(
+        IReadOnlyList<PilotFarm> farms, IReadOnlyList<PilotRecord> records, IReadOnlyList<PilotResearchEvent> events, DateOnly today) =>
+        VisitsDue(farms, records, events, today).Select(v => v.FarmId).ToList();
+
+    /// <summary><see cref="VisitFarms"/>, each with the India day the farm reached its 8th day of real use (its visit is due from then).</summary>
+    public static IReadOnlyList<(Guid FarmId, DateOnly ReachedOn)> VisitsDue(
         IReadOnlyList<PilotFarm> farms, IReadOnlyList<PilotRecord> records, IReadOnlyList<PilotResearchEvent> events, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(farms);
@@ -305,7 +323,7 @@ public static class PilotToday
         ArgumentNullException.ThrowIfNull(events);
 
         var current = Current(events);
-        var ready = new List<Guid>();
+        var ready = new List<(Guid FarmId, DateOnly ReachedOn)>();
         foreach (var farm in farms.OrderBy(f => f.FarmId))
         {
             var days = records
@@ -323,7 +341,7 @@ public static class PilotToday
             var visited = current.Any(e => e.FarmId == farm.FarmId && e.Kind == PilotEventKind.Visit && e.EventDate >= reached);
             if (!visited)
             {
-                ready.Add(farm.FarmId);
+                ready.Add((farm.FarmId, reached));
             }
         }
 

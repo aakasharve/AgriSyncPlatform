@@ -189,13 +189,66 @@ public sealed class PilotTodayTests
     [Fact]
     public void A_release_without_a_voice_check_is_a_check_due()
     {
-        var release = G("ee01");
+        var release = new PilotReleaseNeedingCheck(G("ee01"), "1.0.18-test", new DateOnly(2026, 12, 14));
         var result = PilotToday.Items(Inputs(profiles: new HashSet<Guid> { A, B }, releases: [release]));
 
         var check = result.Items.Single(i => i.Kind == PilotTodayKind.ResearchCheckDue);
         check.Source.Should().Be(PilotToday.VoiceCheckSource);
         check.FarmId.Should().BeNull();
-        check.ItemKey.Should().Be(PilotToday.Key(PilotToday.VoiceCheckSource, release));
+        check.ItemKey.Should().Be(PilotToday.Key(PilotToday.VoiceCheckSource, release.ChangeId));
+        // T14 (15 Dec): the item names its release and is due 2 days after the day it reached farmers.
+        check.ReleaseName.Should().Be("1.0.18-test");
+        check.Due.Should().Be(new DateOnly(2026, 12, 16));
+    }
+
+    /// <summary>
+    /// T14 (15 Dec): every Today item has a due date, of every kind and in every state: an alert (on a farm and about the whole system)
+    /// the India day it is counted, an alert open again after it was closed on an earlier day the same, a visit the day the 8th day of
+    /// real use was reached, a follow-up its own date, a missing starting profile pilot day 3, a release's voice check 2 days after it
+    /// reached farmers, and an item someone has taken the due date they gave it.
+    /// </summary>
+    [Fact]
+    public void Every_today_item_has_a_due_date()
+    {
+        var reopened = Alert(PilotAlerts.FailedTwiceKey, PilotAlerts.FarmerStuck, B);
+        var reopenedKey = PilotToday.Key(PilotAlerts.FailedTwiceKey, B);
+        var reopenedTake = Action(reopenedKey, B, PilotActionStatus.Open, null, Ist(12, 15, 9));
+        var reopenedDone = Action(reopenedKey, B, PilotActionStatus.Done, "Example: helped.", Ist(12, 15, 10), reopenedTake.Id);
+
+        var taken = Alert(PilotAlerts.CrashKey, PilotAlerts.FarmerStuck, A);
+        var takenKey = PilotToday.Key(PilotAlerts.CrashKey, A);
+        var takenDue = new DateOnly(2026, 12, 19);
+        var takenRow = PilotAction.Record(
+            Guid.NewGuid(), new PilotActionDraft(takenKey, A, Sunita.Id, takenDue, PilotActionStatus.Open, null), Ist(12, 17, 9), StaffUser, null);
+
+        var alerts = new[]
+        {
+            Alert(PilotAlerts.DoubleMoneyKey, PilotAlerts.TrustBroken, A),
+            PilotAlerts.EventsNotRecorded(new PilotEventStoreState(new DateOnly(2026, 12, 1), false, false, [])),
+            reopened,
+            taken,
+        };
+        var followUp = Event(A, Today.AddDays(-3), PilotEventKind.Call, followUpDue: Today.AddDays(-1));
+        var release = new PilotReleaseNeedingCheck(G("ee03"), "typed entry", new DateOnly(2026, 12, 12));
+
+        var result = PilotToday.Items(Inputs(
+            alerts: alerts, records: UsedDays(A, 9), events: [followUp], actions: [reopenedTake, reopenedDone, takenRow],
+            profiles: new HashSet<Guid> { A }, releases: [release]));
+
+        result.Items.Select(i => i.Kind).Distinct().Should().BeEquivalentTo(Enum.GetValues<PilotTodayKind>(), "every kind is raised here");
+        result.Items.Should().OnlyContain(i => i.Due != default, "every item has a due date");
+
+        DateOnly DueOf(string key) => result.Items.Single(i => i.ItemKey == key).Due;
+        DueOf(PilotToday.Key(PilotAlerts.DoubleMoneyKey, A)).Should().Be(Today, "an alert is cleared the same day");
+        DueOf(PilotToday.Key(PilotAlerts.EventsNotRecordedKey, null)).Should().Be(Today, "an alert about the whole system too");
+        DueOf(reopenedKey).Should().Be(Today, "an alert open again is due the day it is open again");
+        DueOf(takenKey).Should().Be(takenDue, "a taken item keeps the due date its owner gave it");
+        DueOf(PilotToday.Key(PilotToday.VisitSource, A)).Should().Be(FarmA.StartDay.AddDays(PilotToday.VisitFromDays - 1),
+            "a visit is due from the day the 8th day of real use was reached");
+        DueOf(PilotToday.Key(PilotToday.FollowUpSource, followUp.Id)).Should().Be(Today.AddDays(-1), "a follow-up keeps its own date");
+        DueOf(PilotToday.Key(PilotToday.ProfileCheckSource, B)).Should().Be(FarmB.StartDay.AddDays(PilotToday.ProfileDueByPilotDay - 1));
+        DueOf(PilotToday.Key(PilotToday.VoiceCheckSource, release.ChangeId)).Should().Be(new DateOnly(2026, 12, 14));
+        result.Items.Where(i => i.Source != PilotToday.VoiceCheckSource).Should().OnlyContain(i => i.ReleaseName == null);
     }
 
     [Fact]
@@ -353,7 +406,7 @@ public sealed class PilotTodayTests
         IReadOnlyList<PilotResearchEvent>? events = null,
         IReadOnlyList<PilotAction>? actions = null,
         IReadOnlySet<Guid>? profiles = null,
-        IReadOnlyList<Guid>? releases = null) =>
+        IReadOnlyList<PilotReleaseNeedingCheck>? releases = null) =>
         new(Farms, at ?? Now, alerts ?? [], records ?? [], 0, events ?? [], actions ?? [], [Sunita], profiles, releases);
 
     /// <summary>One saved real record on each of the first <paramref name="days"/> India days from the start day.</summary>
