@@ -189,7 +189,7 @@ internal static partial class LabourPartsGuard
         }
 
         var rows = labour.OfType<JsonObject>().ToList();
-        var sentenceOf = rows.ToDictionary(r => r, r => UniqueSentence(Plain(Text(r["sourceText"])), sentences), ReferenceEqualityComparer.Instance);
+        var sentenceOf = rows.ToDictionary<JsonObject, JsonObject, int>(r => r, r => UniqueSentence(Plain(Text(r["sourceText"])), sentences), ReferenceEqualityComparer.Instance);
         var asked = 0;
 
         for (var at = 0; at + 1 < sentences.Count; at++)
