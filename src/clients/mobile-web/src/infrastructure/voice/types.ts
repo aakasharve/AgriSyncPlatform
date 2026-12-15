@@ -178,6 +178,11 @@ export const DEFAULT_VOICE_CONFIG: VoicePreprocessorConfig = {
     // DO NOT flip this back until ParseVoiceStreamAsync creates an AiJob and emits
     // its id on the terminal `complete` event. Guarded by
     // __tests__/streamingParseDisabled.test.ts.
+    //
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (release gate) - a SECOND condition: the stream's final answer
+    // (AiOrchestrator.WithServerTranscript) runs only PlanHeardGuard. None of the batch path's guards run on it (labour
+    // parts, misheard farm job, one amount on one money line, unclear reasons, and the older ones), so a streamed note
+    // would skip every R14 repair. The full AiResponseNormalizer guard chain must run on it before this flag turns on.
     useStreamingParse: false,
     limits: {
         softSegmentLimit: 20,

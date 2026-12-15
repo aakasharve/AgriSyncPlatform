@@ -12,6 +12,8 @@ import { invalidateMeContext } from '../core/session/MeContextService';
 import { useLanguage } from '../i18n/LanguageContext';
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane JOIN, V6c-A) — consent is the ONE long permissions and
 // privacy page, opened when he taps send and recorded before the phone number leaves the device (replaces the tick).
+// spec: r14-test-build-review-repair-plan-2026-12-14 (B5) — the page is skipped when the server says this number's
+// person already agreed; anything else shows it (`useConsentBeforeOtp`).
 import PermissionsPageGate from '../features/consent/permissionsPage/PermissionsPageGate';
 import { isPermissionsDeclined, useConsentBeforeOtp } from '../features/consent/gate/useConsentBeforeOtp';
 // spec: plr-d7-m1-multiuser-2026-10-26 (step 1) — the join button no longer pops a

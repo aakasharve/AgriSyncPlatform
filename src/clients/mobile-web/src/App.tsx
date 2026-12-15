@@ -69,10 +69,13 @@ const AppFrame: React.FC<{
     };
 
     // spec: plr-d10-x1-consent-tick-on-phone-screen-2026-10-25 — there is no full-screen
-    // consent gate any more. Consent is one tick on every screen that takes a phone number
+    // consent gate any more. Consent is asked on every screen that takes a phone number
     // (LoginPage, both modes, and JoinFarmLandingPage), recorded before the number leaves
     // the device. That also closes X1: a QR deep link used to reach the join page — and
-    // send the number — without passing any consent at all.
+    // send the number — without passing any consent at all. Since 27 Nov it is the one
+    // permissions page, not a tick; since R14 (spec: r14-test-build-review-repair-plan-2026-12-14,
+    // B5) the page is skipped when the server says this number's person already agreed
+    // (`useConsentBeforeOtp`).
 
     // spec: 2026-08-25-prod-cutover-waves (B1) — the gate runs pre-login, so its two legal
     // records land with no user attached and are readable by nobody. This attaches them to

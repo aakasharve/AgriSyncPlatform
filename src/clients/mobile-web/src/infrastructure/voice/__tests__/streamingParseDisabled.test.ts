@@ -31,6 +31,11 @@
  *
  * Turning this back on REQUIRES the streaming path to create an AiJob and emit
  * its id on the terminal `complete` event. Until that exists, this guard stands.
+ *
+ * spec: r14-test-build-review-repair-plan-2026-12-14 (release gate) - it ALSO requires the stream's final answer
+ * (`AiOrchestrator.WithServerTranscript`) to run the full `AiResponseNormalizer` guard chain. Today it runs only
+ * PlanHeardGuard, so a streamed note would skip every R14 repair (labour parts, misheard farm job, one amount on one
+ * money line, unclear reasons) and the older batch guards.
  */
 
 import { describe, expect, it } from 'vitest';
