@@ -35,8 +35,23 @@ export interface AttributedOperator {
     displayNameAtAttach: string;
 }
 
+/**
+ * spec: R14-TEST-BUILD-REVIEW-REPAIR-PLAN-2026-12-14 (A0 / A1b-phone) - one PART of a labour total he said ("15 जण होती.
+ * त्यातल्या 5 जणांनी नाती लावली. 10 जणांनी सरी काढल्या." = the row of 15 with parts 5 and 10). An overlay on the row, never a row
+ * of its own and never a headcount (P7): the row's `count` stays what he said, and the parts are never summed into it. `count`
+ * only when he said a whole number above 0 (P4); `activity` is the Marathi job title; `sourceText` is HIS words.
+ */
+export interface LabourPart {
+    id?: string;
+    count?: number;
+    activity?: string;
+    sourceText?: string;
+}
+
 export interface LabourEvent {
     id: string;
+    /** A1b-phone - the parts of this row's total, as the sorting answered them (`labourPartsFrom` keeps them to the contract). */
+    parts?: LabourPart[];
     /**
      * wave-3.12, spec Ruling 5 — how sure the farmer was of each number on this row,
      * keyed by the sibling field it qualifies. A DIFFERENT axis from provenance (P8).

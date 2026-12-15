@@ -31,8 +31,8 @@ export interface LogUnclearSegment {
     reason?: string;
 }
 
-/** `text` cut to at most `max` UTF-16 units, never ending on half a surrogate pair. */
-const clamp = (text: string, max: number): string => {
+/** `text` cut to at most `max` UTF-16 units, never ending on half a surrogate pair. Shared with `labourParts.ts`. */
+export const clamp = (text: string, max: number): string => {
     if (text.length <= max) return text;
     let cut = text.slice(0, max);
     const last = cut.charCodeAt(cut.length - 1);
@@ -40,7 +40,7 @@ const clamp = (text: string, max: number): string => {
     return cut;
 };
 
-const textOf = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+export const textOf = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
 /**
  * The parts to keep, from anything that may hold them (a parse's `unclearSegments`, a record's, a server document's). Never throws:

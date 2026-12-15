@@ -226,7 +226,7 @@ describe('DayBar', () => {
 
 describe('निरीक्षणं व नोंदी (NotesList)', () => {
     it('nothing that day: one plain line', () => {
-        render(<NotesList notes={[]} />);
+        render(<NotesList notes={[]} showWho={false} />);
         expect(screen.getByTestId('notes-empty')).toHaveTextContent('या दिवशी कोणतीही नोंद नाही');
     });
 
@@ -235,10 +235,16 @@ describe('निरीक्षणं व नोंदी (NotesList)', () => {
             history: [log({ id: 'a', plotIds: ['g1'], meta: { createdAtISO: '', createdByOperatorId: 'op' }, observations: [{ id: 'o', plotId: 'g1', dateKey: TODAY_KEY, timestamp: '2026-10-25T03:40:00.000Z', textRaw: 'कीड दिसली', noteType: 'issue', severity: 'normal', source: 'voice' }] })],
             dateKey: TODAY_KEY, scope: all, crops: CROPS, operatorNameById: { op: 'रमेश' },
         });
-        render(<NotesList notes={notes} />);
+        // R14 B4: the name only when two or more people recorded that day (the parent's call) ...
+        const many = render(<NotesList notes={notes} showWho />);
         const note = screen.getByTestId('note-o');
         expect(note).toHaveTextContent('अडचण');
         expect(note).toHaveTextContent('सकाळी 9:10 · सोनाका · रमेश');
+        many.unmount();
+        // ... and on a day one person recorded, the time and the plot without it
+        render(<NotesList notes={notes} showWho={false} />);
+        expect(screen.getByTestId('note-o')).toHaveTextContent('सकाळी 9:10 · सोनाका');
+        expect(screen.getByTestId('note-o')).not.toHaveTextContent('रमेश');
         fireEvent.click(screen.getByTestId('note-o-toggle'));
         expect(screen.getByTestId('note-o-toggle')).toHaveAttribute('aria-expanded', 'true');
     });

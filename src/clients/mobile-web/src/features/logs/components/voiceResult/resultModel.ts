@@ -39,6 +39,7 @@ import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags
 import { saidMachineWord } from '../../../../shared/names/machineWord';
 import { rateBasisWords, rateIsPerPersonDay } from './rateBasisWords';
 import { estimateWords } from '../../../finance/estimates/estimateWords';
+import { labourPartsView, type LabourPartsView } from './labourParts';
 
 export type PartKey = 'crop' | 'labour' | 'irrigation' | 'inputs' | 'expense' | 'machinery' | 'observation' | 'planned';
 
@@ -93,6 +94,8 @@ export interface PartEntry {
     verified: boolean;
     /** Lane L6b — an input's products as recorded (design ProductCard): the chip row and the spray / drip box. */
     products?: ProductBox;
+    /** R14 A1c — a labour row its record reads in parts (`labourPartsView`): the total he said and the job cards. */
+    labourParts?: LabourPartsView;
 }
 
 /**
@@ -344,8 +347,11 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         workIn(lang, a.title, ...(a.workTypes ?? [])) || firstIn(lang, a.title, a.workTypes?.filter(Boolean).join(', ')),
         inLang(a.notes),
     )));
+    // R14 A1c — a row with parts keeps its own value (the total he said); the record's parts view rides on the rows it stands for.
+    const inParts = labourPartsView(log.labour ?? [], log.cropActivities ?? [], lang);
     (log.labour ?? []).forEach((e, i) => {
         add('labour', i, e, labourValue(e, lang, num));
+        if (inParts?.rowIds.includes(e.id)) out[out.length - 1].labourParts = inParts;
         addCost('labour', i, e, '', labourMoney(e, lang, num));
     });
     (log.irrigation ?? []).forEach((e, i) => {
@@ -426,6 +432,20 @@ export const isConfirmed = (log: DailyLog): boolean =>
 export const isTyped = (log: DailyLog): boolean => log.meta?.provenance?.source === 'manual' || log.typedEntry === true;
 
 export interface Who { name: string; you: boolean }
+
+/**
+ * R14 B4 (founder round 1, card 9 = B): a speaker's name stands on a day's lines only when TWO OR MORE people recorded that day -
+ * two or more distinct (name, you) pairs among the day's recordings. A form entry counts (it is a person's record too). On a day he
+ * alone recorded, his name on every line says nothing. Each screen's parent decides it once from that day's recordings.
+ */
+export function namesWorthShowing(whos: readonly Who[]): boolean {
+    const seen = new Set<string>();
+    for (const w of whos) {
+        seen.add(`${w.you ? 'you' : 'other'}|${w.name}`);
+        if (seen.size > 1) return true;
+    }
+    return false;
+}
 
 export interface WhoDeps {
     /** Ids that mean "the person holding this phone" (the active operator and the signed-in user). */
@@ -633,6 +653,12 @@ export interface DayView {
      * not give, the screen names it (`missingDetailOf`).
      */
     partial: PartKey[];
+    /**
+     * 15 Dec 2026 (R14 founder check): parts the day's stoppage names (`disturbance.blockedSegments`, "Motor खराब असल्यामुळे
+     * पाणी देता आलं नाही") that hold nothing else. He did say them: they did not happen. Shown as "आज झालं नाही", never in
+     * `missing` (red "सांगितलं नाही").
+     */
+    stopped: PartKey[];
     /** Parts the recording just made added to. */
     touchedNow: Set<PartKey>;
     /** Stoppages the recording just made reported. */
@@ -640,6 +666,14 @@ export interface DayView {
     /** Who told Sathi today, each counted once per RECORDING (not per plot it named); a form entry is not "said". */
     speakers: Speaker[];
 }
+
+/** R14 B4: who recorded each of the day's recordings (the one just made and the earlier ones, form entries included). */
+export const dayWhos = (day: Pick<DayView, 'current' | 'earlier'>): Who[] => [...day.current, ...day.earlier].map(r => r.who);
+
+/** A stoppage's segment (`LogSegment`) → the part it stopped. */
+const PART_OF_SEGMENT: Readonly<Record<string, PartKey>> = {
+    crop_activity: 'crop', irrigation: 'irrigation', labour: 'labour', input: 'inputs', machinery: 'machinery',
+};
 
 export function buildDayView(current: readonly DailyLog[], history: readonly DailyLog[], deps: WhoDeps): DayView {
     const currentIds = new Set(current.map(l => l.id));
@@ -665,12 +699,17 @@ export function buildDayView(current: readonly DailyLog[], history: readonly Dai
 
     const told = toldParts([...current, ...earlierLogs], current[0]?.date);
     const notTold = PARTS.map(p => p.key).filter(k => !told.has(k));
+    const blockedParts = new Set(
+        [...current, ...earlierLogs].flatMap(l => l.disturbance?.blockedSegments ?? []).map(s => PART_OF_SEGMENT[s]).filter((p): p is PartKey => !!p),
+    );
+    const empty = notTold.filter(k => byPart[k].length === 0);
     return {
         current: now,
         earlier,
         recordingByLog,
         byPart,
-        missing: notTold.filter(k => byPart[k].length === 0),
+        missing: empty.filter(k => !blockedParts.has(k)),
+        stopped: empty.filter(k => blockedParts.has(k)),
         unsure: notTold.filter(k => byPart[k].length > 0 && !byPart[k].some(e => e.verified)),
         partial: notTold.filter(k => byPart[k].some(e => e.verified)),
         touchedNow: new Set(now.flatMap(r => r.entries.map(e => e.part))),

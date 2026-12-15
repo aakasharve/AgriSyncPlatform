@@ -19,6 +19,10 @@ export interface SavedWords {
     selfTold: string;
     otherTold: (name: string) => string;
     plotsEach: (n: string) => string;
+    /** R14 A1c - the labour total he said, on top of the labour part ("एकूण मजूर: १५ जण"). */
+    labourTotal: (n: string) => string;
+    /** R14 A1c - one job card: how many, and their job; only the number when no job is known. */
+    labourPartLine: (n: string, work: string) => string;
 }
 
 export const SAVED_MR: SavedWords = {
@@ -40,6 +44,8 @@ export const SAVED_MR: SavedWords = {
     selfTold: 'तुम्ही स्वतः सांगितलं', // PROPOSED (Marathi)
     otherTold: (name: string) => `${name} यांनी सांगितलं`, // PROPOSED (Marathi)
     plotsEach: (n: string) => `${n} प्लॉट — प्रत्येक प्लॉटची वेगळी नोंद झाली`, // PROPOSED (Marathi)
+    labourTotal: (n: string) => `एकूण मजूर: ${n} जण`, // APPROVED (R14 round 1, answer 1)
+    labourPartLine: (n: string, work: string) => (work ? `${n} जण · ${work}` : `${n} जण`), // PROPOSED (Marathi) - R14 G13
 };
 
 export const SAVED_EN: SavedWords = {
@@ -61,6 +67,8 @@ export const SAVED_EN: SavedWords = {
     selfTold: 'You told it yourself', // PROPOSED (English)
     otherTold: (name: string) => `Told by ${name}`, // PROPOSED (English)
     plotsEach: (n: string) => `${n} plots — each plot got its own record`, // PROPOSED (English)
+    labourTotal: (n: string) => `Total workers: ${n}`, // PROPOSED (English)
+    labourPartLine: (n: string, work: string) => (work ? `${n} people · ${work}` : `${n} people`), // PROPOSED (English)
 };
 
 /** The words in the screen's language (Marathi unless English is chosen). */

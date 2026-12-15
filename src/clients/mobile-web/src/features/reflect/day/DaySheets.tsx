@@ -8,17 +8,18 @@
  *   - `PlotDayView` (the founder's screen 1, tap a plot card): ALL of that plot-day's work sorted into the result
  *     screen's buckets (`DayRow`, opened, each value with the time it was told), then the time chips; "आणखी सांगा"
  *     (today) asks THE ONE mic and lands back here with the new work highlighted;
- *   - `DayFeedSheet` (the founder's screen 2, behind the "आजचा आढावा" button — the founder 2026-10-30: "put it as it is,
- *     I asked you to rebuild the screen inside it"): ONE block per plot that had work that day, plus a "संपूर्ण शेत"
- *     block for work with no plot; each block its identity, "N वेळा सांगितलं" and ONE row of time chips, a tap opening
- *     that recording right there in the block.
- * No source-words panel and no quoted words on either (fix pass D4). Nothing summed across recordings (P4).
+ *   - `DayFeedSheet` (behind the "आजचा आढावा" button). R14 B10 (founder round 2, card 2; the 25 Oct picture): ONE card per
+ *     voice note (`DayNoteCards`), each with his words, and a "बोलण्यानुसार / प्रकारानुसार" switch that shows the same day by
+ *     group exactly as the plot's day does. It replaces the one-block-per-place screen, where a recording over two plots
+ *     showed in both blocks.
+ * No source-words panel and no quoted words on the plot's day (fix pass D4); the day's work screen's cards carry his words
+ * (B10 reverses D4 for that screen only). Nothing summed across recordings (P4).
  *
  * spec: plr-d10-s4p-5dec (D-205, A6, A7): a plot's day says which of its work is ONE record over several plots - the
  * note under the count (with this plot's own row) and a mark beside each of its values and its time.
  */
-import React, { useEffect, useMemo } from 'react';
-import { ArrowLeft, Map as MapIcon } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { Mic } from '../../../shared/components/ui/MicIcon';
 import { useFarmContext } from '../../../core/session/FarmContext';
 import { emitClosureSummaryViewed } from '../../../core/telemetry/eventEmitters';
@@ -29,8 +30,8 @@ import { withoutQuotes } from '../../logs/components/voiceResult/partNames';
 import { PARTS, type PartKey } from '../../logs/components/voiceResult/resultModel';
 import { sharedPlotCountOf } from '../../../domain/logs/sharedRecord';
 import type { SharedBlock } from '../overview/plotDayModel';
-import { CropPhoto } from '../overview/ui';
 import { RowContext, SharedLine, SharedTag } from '../shared/SharedRecordParts';
+import { DayNoteCards } from './DayNoteCards';
 import { dayPartsOf, type DayRecording } from './dayRecordings';
 import { RecordingTimes, recId } from './RecordingTimes';
 import { useReflectCopy } from './RecordingParts';
@@ -55,7 +56,38 @@ const Sheet: React.FC<{ testId: string; label: string; z: string; onBack: () => 
                     </button>
                     {head}
                 </div>
-                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-24 pt-3">{children}</div>
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-24 pt-3" data-testid={`${testId}-body`}>{children}</div>
+            </div>
+        </div>
+    );
+};
+
+/**
+ * The day by group: every recording's work in the result screen's rows (`DayRow`, opened, each value beside the time it was
+ * told), then its stoppages. One block for the plot's day and for the day's work screen's "प्रकारानुसार" (R14 B10), never forked.
+ */
+const DayPartsBlock: React.FC<{ testId: string; recordings: readonly DayRecording[]; isToday: boolean; showWho: boolean; fresh?: ReadonlySet<string> }> = ({ testId, recordings, isToday, showWho, fresh = NO_IDS }) => {
+    const copy = useReflectCopy();
+    const { byPart, byLog } = dayPartsOf(recordings);
+    const freshParts = useMemo(() => new Set<PartKey>(PARTS.map(p => p.key).filter(k => byPart[k].some(e => fresh.has(e.logId)))), [byPart, fresh]);
+    const blockers = withoutQuotes(recordings.flatMap(r => r.view.blockers));
+    // D-205 (A6): the values that came from a record over several plots are the whole record's, and say so.
+    const sharedPlots = new Map(recordings.flatMap(r => r.logs).flatMap(log => {
+        const plots = sharedPlotCountOf(log);
+        return plots === null ? [] : [[log.id, plots] as const];
+    }));
+    const noteOf = sharedPlots.size === 0 ? undefined : (logId: string) => {
+        const plots = sharedPlots.get(logId);
+        return plots === undefined ? null : <SharedTag plots={plots} />;
+    };
+    return (
+        <div data-testid={testId}>
+            <p className="m-0 mb-2 text-[13px] font-semibold text-stone-600">{copy.dayViewHint(isToday)}</p>
+            <div className="space-y-2">
+                {PARTS.filter(m => byPart[m.key].length > 0).map(m => (
+                    <DayRow key={m.key} part={m.key} entries={withoutQuotes(byPart[m.key])} byLog={byLog} touched={freshParts.has(m.key)} showWho={showWho} nowIds={fresh} defaultOpen noteOf={noteOf} />
+                ))}
+                {blockers.map(b => <BlockerRow key={b.id} entry={b} />)}
             </div>
         </div>
     );
@@ -79,8 +111,10 @@ export const PlotDayView: React.FC<{
     onTellMore?: () => void;
     /** The plot's records over several plots that day, with this plot's own row for each (D-205). */
     shared?: readonly SharedBlock[];
+    /** R14 B4: names on the lines only when two or more people recorded THAT DAY (all of it, not only this plot) - the parent decides. */
+    showWho: boolean;
     onClose: () => void;
-}> = ({ title, subtitle, dayLabel, dateKey, isToday, recordings, listen, openKey = null, fresh = NO_IDS, onEdit, onTellMore, shared, onClose }) => {
+}> = ({ title, subtitle, dayLabel, dateKey, isToday, recordings, listen, openKey = null, fresh = NO_IDS, onEdit, onTellMore, shared, showWho, onClose }) => {
     const copy = useReflectCopy();
     const { currentFarmId } = useFarmContext();
     const logsCount = recordings.reduce((n, r) => n + r.logs.length, 0);
@@ -89,18 +123,6 @@ export const PlotDayView: React.FC<{
         if (currentFarmId) emitClosureSummaryViewed({ farmId: currentFarmId, dateKey, logsCount, source: 'drawer_open' });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-    const { byPart, byLog } = dayPartsOf(recordings);
-    const freshParts = useMemo(() => new Set<PartKey>(PARTS.map(p => p.key).filter(k => byPart[k].some(e => fresh.has(e.logId)))), [byPart, fresh]);
-    const blockers = withoutQuotes(recordings.flatMap(r => r.view.blockers));
-    // D-205 (A6): the values that came from a record over several plots are the whole record's, and say so.
-    const sharedPlots = new Map(recordings.flatMap(r => r.logs).flatMap(log => {
-        const plots = sharedPlotCountOf(log);
-        return plots === null ? [] : [[log.id, plots] as const];
-    }));
-    const noteOf = sharedPlots.size === 0 ? undefined : (logId: string) => {
-        const plots = sharedPlots.get(logId);
-        return plots === undefined ? null : <SharedTag plots={plots} />;
-    };
     const head = (
         <span className="min-w-0 flex-1">
             <span className="block truncate text-[17px] font-extrabold leading-tight text-stone-900" data-testid="rf-day-title">{title}</span>
@@ -129,18 +151,10 @@ export const PlotDayView: React.FC<{
                             <RowContext context={block.context} />
                         </div>
                     ))}
-                    <div data-testid="rf-day-parts">
-                        <p className="m-0 mb-2 text-[13px] font-semibold text-stone-600">{copy.dayViewHint(isToday)}</p>
-                        <div className="space-y-2">
-                            {PARTS.filter(m => byPart[m.key].length > 0).map(m => (
-                                <DayRow key={m.key} part={m.key} entries={withoutQuotes(byPart[m.key])} byLog={byLog} touched={freshParts.has(m.key)} showWho nowIds={fresh} defaultOpen noteOf={noteOf} />
-                            ))}
-                            {blockers.map(b => <BlockerRow key={b.id} entry={b} />)}
-                        </div>
-                    </div>
+                    <DayPartsBlock testId="rf-day-parts" recordings={recordings} isToday={isToday} showWho={showWho} fresh={fresh} />
                     <div data-testid="rf-day-times">
                         <h3 className="m-0 mb-1.5 text-[13px] font-extrabold text-stone-700">{copy.timesTitle}</h3>
-                        <RecordingTimes recordings={recordings} listen={listen} openKey={openKey} fresh={fresh} onEdit={onEdit} />
+                        <RecordingTimes recordings={recordings} listen={listen} openKey={openKey} fresh={fresh} onEdit={onEdit} showWho={showWho} />
                     </div>
                     {tellMore}
                 </>
@@ -149,52 +163,54 @@ export const PlotDayView: React.FC<{
     );
 };
 
-/** One block of the day's work screen: a plot that had work that day, or the whole farm. */
-export interface FeedBlock {
-    key: string;
-    /** "सोनाका" (the plot), or the whole farm. */
-    title: string;
-    /** "द्राक्ष" — the crop, in his language. */
-    subtitle?: string;
-    crop?: { iconName: string; name: string };
-    recordings: DayRecording[];
-}
+type FeedMode = 'talk' | 'kind';
 
-/** The day's work (behind the "आजचा आढावा" button): one block per place, its time chips, a recording opened in place. */
+/**
+ * The day's work (behind the "आजचा आढावा" button), R14 B10: ONE card per voice note in time order (`DayNoteCards`), or, with the
+ * switch, the same day by group (`DayPartsBlock`, as the plot's day draws it). The switch starts on "बोलण्यानुसार" every time the
+ * screen opens (it is not remembered). The sheet's body is the one scroll for the whole day.
+ */
 export const DayFeedSheet: React.FC<{
-    blocks: readonly FeedBlock[];
+    /** The day's recordings the screen shows, each ONCE (a recording over two plots is one note). */
+    notes: readonly DayRecording[];
     isToday: boolean;
     dayLabel: string;
     listen: DayListen;
     onEdit?: (log: DailyLog) => void;
+    /** R14 B4: names only when two or more people recorded that day (the parent decides, from all of the day's recordings). */
+    showWho: boolean;
     onClose: () => void;
-}> = ({ blocks, isToday, dayLabel, listen, onEdit, onClose }) => {
+}> = ({ notes, isToday, dayLabel, listen, onEdit, showWho, onClose }) => {
     const copy = useReflectCopy();
+    const [mode, setMode] = useState<FeedMode>('talk');
+    const pick = (next: FeedMode) => {
+        if (next === mode) return;
+        listen.stop();
+        setMode(next);
+    };
     return (
         <Sheet testId="rf-feed" label={copy.feedTitle(isToday)} z="z-[55]" onBack={() => { listen.stop(); onClose(); }}>
             <div className="flex items-center justify-between gap-2 px-1">
                 <h3 className="m-0 text-[20px] font-extrabold tracking-tight text-stone-900" data-testid="rf-feed-title">{copy.feedTitle(isToday)}</h3>
                 <span className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[13px] font-bold text-stone-700 shadow-sm" data-testid="rf-feed-date">{dayLabel}</span>
             </div>
-            {blocks.length === 0
+            {notes.length === 0
                 ? <div className="rounded-2xl border-2 border-dashed border-stone-200 bg-stone-50 p-8 text-center text-[16px] font-semibold text-stone-600" data-testid="rf-feed-empty">{copy.feedEmpty(isToday)}</div>
-                : blocks.map(b => (
-                    <section key={b.key} className="rounded-[18px] border border-stone-200 bg-white p-3" data-testid={`rf-feed-block-${b.key}`}>
-                        <div className="mb-2.5 flex items-center gap-2.5">
-                            {b.crop
-                                ? <CropPhoto iconName={b.crop.iconName} name={b.crop.name} px={44} />
-                                : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800" aria-hidden="true"><MapIcon size={22} /></span>}
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[18px] font-extrabold leading-tight text-stone-900">{b.title}</span>
-                                <span className="block text-[13px] font-bold text-stone-500" data-testid={`rf-feed-block-${b.key}-times`}>
-                                    {[b.subtitle, copy.timesTold(b.recordings.length, isToday)].filter(Boolean).join(' · ')}
-                                </span>
-                            </span>
+                : (
+                    <>
+                        <div className="grid grid-cols-2 gap-1 rounded-full bg-stone-200 p-1" role="group" aria-label={copy.feedTitle(isToday)} data-testid="rf-feed-switch">
+                            {(['talk', 'kind'] as const).map(m => (
+                                <button key={m} type="button" onClick={() => pick(m)} aria-pressed={mode === m} data-testid={`rf-feed-by-${m}`}
+                                    className={`min-h-[44px] rounded-full px-3 text-[15px] font-extrabold ${mode === m ? 'bg-white text-emerald-800 shadow-sm' : 'text-stone-600'}`}>
+                                    {m === 'talk' ? copy.byTalk : copy.byKind}
+                                </button>
+                            ))}
                         </div>
-                        <RecordingTimes recordings={b.recordings} listen={listen} idPrefix={`${b.key}-`} onEdit={onEdit} showKey={false} />
-                    </section>
-                ))}
-            {blocks.length > 0 && <p className="m-0 px-1 text-[12.5px] font-semibold text-stone-600">{copy.timesKey}</p>}
+                        {mode === 'talk'
+                            ? <DayNoteCards notes={notes} listen={listen} showWho={showWho} onEdit={onEdit} />
+                            : <DayPartsBlock testId="rf-feed-kinds" recordings={notes} isToday={isToday} showWho={showWho} />}
+                    </>
+                )}
         </Sheet>
     );
 };

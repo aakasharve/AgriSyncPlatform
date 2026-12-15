@@ -335,7 +335,7 @@ internal sealed class OpenAiAiProvider : IAiProvider
         }
     }
 
-    /// <summary>OpenAI's own copy of the sorting prompt: the shared text plus the one rule this model needs.</summary>
+    /// <summary>OpenAI's own copy of the sorting prompt: the shared text plus the rules and examples this model needs.</summary>
     private string Adapt(string systemPrompt, bool isSortingPrompt)
     {
         var text = systemPrompt;
@@ -345,6 +345,13 @@ internal sealed class OpenAiAiProvider : IAiProvider
             text = at < 0
                 ? text + "\n\n" + NoWorkRule
                 : text.Insert(at + RuleAnchor.Length, "\n\n" + NoWorkRule);
+        }
+
+        // R14 D3 (15 Dec): the rules and worked examples that fixed OpenAI's misses on the founder's notes. OpenAI's copy
+        // only: in the shared prompt they moved Sarvam (see OpenAiSortingAdditions).
+        if (isSortingPrompt)
+        {
+            text = OpenAiSortingAdditions.InsertInto(text);
         }
 
         // JSON mode is only accepted when the input mentions JSON.

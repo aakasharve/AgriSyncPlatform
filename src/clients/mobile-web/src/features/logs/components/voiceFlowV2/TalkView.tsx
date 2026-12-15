@@ -97,10 +97,12 @@ export interface TalkViewProps extends Omit<TalkBodyProps, 'wordsTitle' | 'idPre
     now: boolean;
     /** The lines Sathi could not place: the talk he just made (the screen's own `unclear`), or what an earlier talk's record kept (register S6, D12). */
     unclear?: readonly string[];
+    /** R14 B4b: the head names who spoke (initial and name) only when two or more people recorded that day (`namesWorthShowing`). */
+    showWho: boolean;
     onClose: () => void;
 }
 
-export const TalkView: React.FC<TalkViewProps> = ({ now, onClose, unclear = [], ...body }) => {
+export const TalkView: React.FC<TalkViewProps> = ({ now, onClose, unclear = [], showWho, ...body }) => {
     const { t } = useLanguage();
     const FW = finalResultWords(useOptionalLanguage()?.language);
     useBackDismiss(true, onClose);
@@ -119,10 +121,12 @@ export const TalkView: React.FC<TalkViewProps> = ({ now, onClose, unclear = [], 
                     <section className={`flex flex-col gap-2.5 rounded-2xl border-2 p-3.5 ${primary.addedFrom ? 'border-dashed border-[#7C3AED] bg-[#F5F3FF]' : 'border-[#059669] bg-white'}`}>
                         <AddedFromMark rec={primary} testId="vr2-tv-added" />
                         <div className="flex items-center gap-2.5">
-                            <span className="grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[19px] font-extrabold text-white"
-                                style={{ background: primary.who.you ? '#0F6B3A' : '#1D4ED8' }} aria-hidden="true">{initialOf(primary.who.name)}</span>
-                            <span className="flex flex-col items-start gap-1">
-                                <b className="text-[18px] font-extrabold leading-[1.2]" data-testid="vr2-tv-who">{primary.who.name}</b>
+                            {showWho && (
+                                <span className="grid h-[46px] w-[46px] flex-none place-items-center rounded-full text-[19px] font-extrabold text-white" data-testid="vr2-tv-initial"
+                                    style={{ background: primary.who.you ? '#0F6B3A' : '#1D4ED8' }} aria-hidden="true">{initialOf(primary.who.name)}</span>
+                            )}
+                            <span className="flex flex-col items-start gap-1 empty:hidden">
+                                {showWho && <b className="text-[18px] font-extrabold leading-[1.2]" data-testid="vr2-tv-who">{primary.who.name}</b>}
                                 {primary.timeLabel && <span className="whitespace-nowrap rounded-full bg-[#065F46] px-2.5 py-px text-[12.5px] font-extrabold text-white">{primary.timeLabel}</span>}
                             </span>
                         </div>

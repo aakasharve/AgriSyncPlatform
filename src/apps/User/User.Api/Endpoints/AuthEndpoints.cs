@@ -171,6 +171,42 @@ public static class AuthEndpoints
         .WithName("StartOtp")
         .AllowAnonymous();
 
+        // spec: plr-d10 R14 B5-server (D-218 + D-223, round 2 card 8 = B) - before the permissions page, a phone asks whether this
+        // number's person already agreed to one of the notice versions it still accepts. Always 200 { agreedVersion: string | null }
+        // in the same shape (an unknown number looks exactly like a person who never agreed); 400 for a malformed request, as
+        // start-otp; 429 consent_check.rate_limited over 10 checks per address per hour (on top of this group's "auth" policy).
+        // While pilot codes are off it answers null for every number and reads nothing. It stores nothing and logs no number.
+        publicGroup.MapPost("/consent-check", async (
+            ConsentCheckRequest request,
+            HttpContext context,
+            User.Application.UseCases.Auth.ConsentCheck.ConsentCheckHandler handler,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request?.Phone))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["phone"] = ["Phone is required."],
+                });
+            }
+
+            var result = await handler.HandleAsync(
+                new User.Application.UseCases.Auth.ConsentCheck.ConsentCheckCommand(request.Phone, request.NoticeVersions, ClientKeyOf(context)),
+                ct);
+
+            if (result.IsFailure)
+            {
+                var statusCode = result.Error.Code == User.Application.UseCases.Auth.ConsentCheck.ConsentCheckHandler.RateLimitedCode ? 429 : 400;
+                return Results.Json(
+                    new { error = result.Error.Code, message = result.Error.Description },
+                    statusCode: statusCode);
+            }
+
+            return Results.Ok(new ConsentCheckResponse(result.Value!.AgreedVersion));
+        })
+        .WithName("ConsentCheck")
+        .AllowAnonymous();
+
         publicGroup.MapPost("/verify-otp", async (
             VerifyOtpRequest request,
             HttpContext context,
@@ -627,6 +663,12 @@ public sealed record RefreshRequest(
 /// <param name="PilotCode">spec: plr-d10 pilot lane A1 - optional ("pilotCode"): the code a stranger was given. A phone the server already
 /// knows needs none, and an old app that sends none keeps working (P11).</param>
 public sealed record StartOtpRequest(string? Phone, string? PilotCode = null);
+
+/// <summary>spec: plr-d10 R14 B5-server - the consent check's body: the typed number and the notice versions the phone still accepts.</summary>
+public sealed record ConsentCheckRequest(string? Phone, IReadOnlyList<string>? NoticeVersions = null);
+
+/// <summary>spec: plr-d10 R14 B5-server - the one answer shape: the version that person agreed to, or null (always written, never omitted).</summary>
+public sealed record ConsentCheckResponse(string? AgreedVersion);
 
 /// <summary>
 /// spec: plr-d10 lane NP-1 — the answer to the new-phone question: <c>"yes"</c> (होय) or <c>"no"</c> (नाही).

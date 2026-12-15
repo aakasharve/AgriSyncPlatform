@@ -42,6 +42,9 @@ public static class DependencyInjection
         services.AddScoped<RefreshTokenHandler>();
         services.AddScoped<GetMeContextHandler>();
         services.AddScoped<StartOtpHandler>();
+        // spec: plr-d10 R14 B5-server - "has this number's person already agreed?" before the permissions page. Its ledger reader
+        // (IConsentOnFileReader) is registered by the composition root; a host without it answers null for every number.
+        services.AddScoped<User.Application.UseCases.Auth.ConsentCheck.ConsentCheckHandler>();
         services.AddScoped<VerifyOtpHandler>();
         services.AddScoped<LogoutCurrentDeviceHandler>();
         services.AddScoped<RevokeAllDeviceSessionsHandler>();

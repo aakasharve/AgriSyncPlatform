@@ -14,11 +14,14 @@
  *   - unknown does NOT block (the consent read has not answered, e.g. offline at start): unknown is not OFF.
  * The switch is read from the server's consent state (`fullHistoryJournal`) and kept for a few seconds, so a screen full of players asks once.
  */
-import React, { useEffect, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { agriSyncClient } from '../../../../infrastructure/api/AgriSyncClient';
 import { onFarmerSessionEnded } from '../../../../infrastructure/storage/endFarmerSession';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { tVoiceDiary } from '../../../../i18n/voiceDiaryTranslations';
+// R14 B7: the sheet reaches back to `publishPlaybackSwitch` (through the consent switch) only inside handlers, never while modules
+// load, so this import cycle is safe.
+import { PlaybackOffSheet } from './PlaybackOffSheet';
 
 type Listener = () => void;
 
@@ -92,13 +95,23 @@ export function usePlaybackUnavailableWords(): string {
     return tVoiceDiary(language === 'en' ? 'en-IN' : 'mr-IN', 'replay.originalUnavailable');
 }
 
-/** Shown where a player would be while the switch is OFF. */
+/**
+ * Shown where a player would be while the switch is OFF.
+ *
+ * R14 B7 (D-220): it is a button now. A tap opens `PlaybackOffSheet` - the approved words and "चालू करा" / "नको" - so the switch is
+ * explained at the moment he tries to play, and nowhere else. Its callers do not change.
+ */
 export const PlaybackUnavailableNote: React.FC<{ testId: string; className?: string }> = ({ testId, className }) => {
     const words = usePlaybackUnavailableWords();
+    const [open, setOpen] = useState(false);
+    const close = useCallback(() => setOpen(false), []);
     return (
-        <p data-testid={testId} data-playback-off="yes"
-            className={className ?? 'm-0 rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2 text-[13px] font-bold text-stone-700'}>
-            {words}
-        </p>
+        <>
+            <button type="button" data-testid={testId} data-playback-off="yes" aria-haspopup="dialog" onClick={() => setOpen(true)}
+                className={className ?? 'm-0 rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2 text-left text-[13px] font-bold text-stone-700'}>
+                {words}
+            </button>
+            <PlaybackOffSheet open={open} onClose={close} />
+        </>
     );
 };

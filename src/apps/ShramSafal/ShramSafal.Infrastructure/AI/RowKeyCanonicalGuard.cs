@@ -71,7 +71,8 @@ internal static partial class RowKeyCanonicalGuard
     // ruling M7): with फवारणी / औषध it is a sprayer, with पाणी / मोटर it is the water motor, and only the sentence can tell. The
     // prompt asks the model to decide from the sentence; a bare "पंप" that reaches this guard as a type stays an unknown machine
     // with his word kept in implement.
-    private static readonly (string Kind, string[] Words)[] MachineKinds =
+    // Also read by MachineCostOnceGuard (R14 A3) to tell whether an expense's reason names the machine.
+    internal static readonly (string Kind, string[] Words)[] MachineKinds =
     [
         ("tractor", ["tractor", "ट्रॅक्टर", "ट्रक्टर", "ट्रेक्टर"]),
         ("harvester", ["harvester", "हार्वेस्टर"]),

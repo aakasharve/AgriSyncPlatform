@@ -30,4 +30,15 @@ public sealed class RetainedBlobStoreOptions
     /// Dev: null/whitespace — adapter falls back to AES256 SSE.
     /// </summary>
     public string? KmsKeyId { get; init; }
+
+    /// <summary>
+    /// TEST SERVER ONLY. When set, retained voice bytes are kept as files
+    /// under this folder (by <see cref="LocalFolderRetainedBlobStore"/>)
+    /// instead of S3, so "keep my voice" works on a PC test server that has
+    /// no cloud bucket and must never touch the live one. NEVER set in
+    /// production. Setting it together with <see cref="BucketName"/> is
+    /// refused at startup (ambiguous storage). Env var:
+    /// <c>RetainedBlobStore__LocalFolder</c>.
+    /// </summary>
+    public string? LocalFolder { get; set; }
 }

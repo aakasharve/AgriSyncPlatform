@@ -72,8 +72,7 @@ import type { ReflectPageProps } from './ReflectPageProps';
 import DwcReminderChip from './components/DwcReminderChip';
 import { useConfirmedLineStates } from '../finance/estimates/confirmState';
 import { anyLog, dayRecordings, farmLogFilter, openLogFilter, plotLogFilter, recordingOfLog, withMoneyShown, type DayRecording } from './day/dayRecordings';
-import { openPlaceWords } from '../logs/components/openPlace/openPlaceWords';
-import { DayFeedSheet, PlotDayView, type FeedBlock } from './day/DaySheets';
+import { DayFeedSheet, PlotDayView } from './day/DaySheets';
 import type { Viewer } from './day/listenModel';
 import { useReflectCopy } from './day/RecordingParts';
 import { useDayListen } from './day/useDayListen';
@@ -105,6 +104,7 @@ import { taskOnRecordPlots } from '../../domain/logs/sharedRecord';
 import { TodoCount, TodoSection } from './overview/TodoSection';
 import { Num, SANS, SectionBlock, Tap } from './overview/ui';
 import { useMoneyLedger } from './overview/useMoneyLedger';
+import { namesWorthShowing } from '../logs/components/voiceResult/resultModel';
 import { useSectionLayout } from './overview/useSectionLayout';
 import { FIXED_FIRST, type SectionId } from './overview/sectionLayout';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
@@ -204,6 +204,9 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     const shown = useCallback((r: DayRecording) => withMoneyShown(r, moneyVisible, language), [moneyVisible, language]);
     // The chosen day's recordings, farm-wide (the notes' links, the one player).
     const dayRecs = useMemo(() => dayRecordings(history, dateKey, anyLog, whoDeps, crops).map(shown), [history, dateKey, whoDeps, crops, shown]);
+    // R14 B4 (founder card 9 = B): names on the day's lines only when two or more people recorded that day - decided once, from ALL
+    // of the day's recordings (form entries too), for the plot day, the day's work screen and the notes alike (B4b: the plot cards too).
+    const showWho = useMemo(() => namesWorthShowing(dayRecs.map(r => r.view.who)), [dayRecs]);
     const listen = useDayListen(dayRecs, viewer);
 
     // ── money: the server's ledger (lane RF) ──────────────────────────────────────────────────
@@ -229,9 +232,10 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     // something told. Asked again when the day's records change.
     const hintKey = cards.map(c => `${c.recordings}${c.confirmed ? 'y' : 'n'}`).join(',');
     const { hintFor } = usePlotUnderstanding(currentFarmId ?? null, dateKey, isToday && Boolean(onSpeak), hintKey);
+    // R14 B4b, one rule everywhere: a card's "सांगितलं:" names only when two or more people recorded that day (the page's `showWho`).
     const hintedCards = useMemo(
-        () => cards.map(c => withNextHint(c, hintFor(c.ref.plotId, language))),
-        [cards, hintFor, language],
+        () => cards.map(c => withNextHint(showWho ? c : { ...c, speakers: [] }, hintFor(c.ref.plotId, language))),
+        [cards, hintFor, language, showWho],
     );
     // Lane RF2 — whole-farm work (no plot card takes it) gets its own card, when the page shows the whole farm.
     const farmFilter = useMemo(() => farmLogFilter(new Set(crops.filter(c => (c.plots ?? []).length === 0).map(c => c.id))), [crops]);
@@ -239,23 +243,15 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
         () => (wholeFarm ? buildDayCardCore(placeDayLogs(history, dateKey, farmFilter), farmWideDayMoney(ledger, dateKey, moneyVisible), language) : undefined),
         [wholeFarm, history, dateKey, farmFilter, ledger, moneyVisible, language],
     );
-    // RF2 fix pass — the "आजचा आढावा" screen (screen 2): one block per plot of the farm that had work that day, then the
-    // whole farm's block for work with no plot. Farm-wide, as the button always was (it follows the chosen day).
-    const feedBlocks = useMemo<FeedBlock[]>(() => {
+    // R14 B10 — the "आजचा आढावा" screen: ONE card per voice note, each recording once (one over two plots is one card). It takes
+    // exactly the logs the old one-block-per-place screen took (a plot of the farm, the whole farm, or not placed yet, D-204), so
+    // nothing new is shown. Farm-wide, as the button always was (it follows the chosen day).
+    const feedNotes = useMemo<DayRecording[]>(() => {
         if (!feedOpen) return [];
-        const all = plotRefsInScope(crops, toViewScope(crops, selectAll(crops)));
-        const blocks: FeedBlock[] = all.map(ref => ({
-            key: ref.key,
-            title: ref.plotName ?? (cropNameIn(ref.cropName, language) || ref.cropName),
-            subtitle: ref.plotName ? cropNameIn(ref.cropName, language) || undefined : undefined,
-            crop: { iconName: ref.crop.iconName, name: ref.cropName },
-            recordings: dayRecordings(history, dateKey, plotLogFilter(ref), whoDeps, crops).map(shown),
-        }));
-        blocks.push({ key: 'farm', title: copy.wholeFarm, recordings: dayRecordings(history, dateKey, farmFilter, whoDeps, crops).map(shown) });
-        // D-204: what he has not placed yet, in its own block — never under a plot or the whole farm.
-        blocks.push({ key: 'open', title: openPlaceWords(language).undecided, recordings: dayRecordings(history, dateKey, openLogFilter, whoDeps, crops).map(shown) });
-        return blocks.filter(b => b.recordings.length > 0);
-    }, [feedOpen, crops, history, dateKey, whoDeps, shown, farmFilter, copy, language]);
+        const plotFilters = plotRefsInScope(crops, toViewScope(crops, selectAll(crops))).map(ref => plotLogFilter(ref));
+        const inFeed = (log: DailyLog): boolean => plotFilters.some(onPlot => onPlot(log)) || farmFilter(log) || openLogFilter(log);
+        return dayRecordings(history, dateKey, inFeed, whoDeps, crops).map(shown);
+    }, [feedOpen, crops, history, dateKey, whoDeps, shown, farmFilter]);
     const placeRecs = useMemo(() => {
         if (!dayPlace) return [];
         const inView = 'farm' in dayPlace ? farmFilter : plotLogFilter(dayPlace.ref);
@@ -399,7 +395,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                 return (
                     <SectionBlock id="notes" title="निरीक्षणं व नोंदी" icon={<StickyNote size={22} aria-hidden="true" />} tone="violet" hint={relLabel(date)}
                         count={countBadge(notes.length, 'bg-violet-100 text-violet-800', 'notes-count')} {...fold}>
-                        <NotesList notes={notes} sources={{ recordingOf: logId => recordingOfLog(dayRecs, logId), listen, onOpen: openNoteRecording }} />
+                        <NotesList notes={notes} sources={{ recordingOf: logId => recordingOfLog(dayRecs, logId), listen, onOpen: openNoteRecording }} showWho={showWho} />
                     </SectionBlock>
                 );
             case 'calendar':
@@ -428,13 +424,13 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     return (
         <ProductCheckAuthority.Provider value={mayCheckProducts}>
         <div className="space-y-3 pb-20" style={{ fontFamily: SANS }} data-testid="reflect-page">
-            {/* THE DAY'S WORK — one button; it follows the day the page is on (lane RF). RF2 fix pass: the screen inside it
-                is the founder's screen 2 (one block per place, time chips). */}
+            {/* THE DAY'S WORK — one button; it follows the day the page is on (lane RF). R14 B10: the screen inside it is one card
+                per voice note, with a "बोलण्यानुसार / प्रकारानुसार" switch. */}
             <div className="px-3 pt-4">
                 <TodayActivityButton count={dayRecs.length} title={copy.feedTitle(isToday)} subtitle={copy.feedSubtitle(isToday, dayLabel)} onClick={() => setFeedOpen(true)} />
             </div>
             {feedOpen && (
-                <DayFeedSheet blocks={feedBlocks} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} onClose={() => setFeedOpen(false)} />
+                <DayFeedSheet notes={feedNotes} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} showWho={showWho} onClose={() => setFeedOpen(false)} />
             )}
 
 
@@ -484,6 +480,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                     fresh={fresh}
                     onEdit={onOpenLog ? openLog : undefined}
                     onTellMore={tellMoreFor(dayPlace)}
+                    showWho={showWho}
                     onClose={() => { setDayPlace(null); setOpenKey(null); setFresh(new Set()); }}
                 />
             )}

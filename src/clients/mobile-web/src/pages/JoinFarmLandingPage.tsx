@@ -39,6 +39,8 @@ import PhoneField from '../shared/components/PhoneField';
 // skip consent entirely: this page sent the number (startOtp) and verified it with no
 // consent anywhere. spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (lane JOIN, V6c-A): the permissions page now
 // opens from the send and is recorded before the number leaves the phone (it replaced the tick).
+// spec: r14-test-build-review-repair-plan-2026-12-14 (B5): the page is skipped when the server says this number's person
+// already agreed; anything else shows it (`useConsentBeforeOtp`).
 import PermissionsPageGate from '../features/consent/permissionsPage/PermissionsPageGate';
 import { isPermissionsDeclined, useConsentBeforeOtp } from '../features/consent/gate/useConsentBeforeOtp';
 // spec: plr-d10 lane NP-1 (founder D-56) — the one-time "is this your account?" question on a new phone.

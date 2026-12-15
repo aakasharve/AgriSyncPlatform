@@ -145,6 +145,10 @@ internal sealed class AiResponseNormalizer
         // spray's tank water is never a second, irrigation, entry. Deterministic, after the model, on
         // every provider. Before provenance so a moved "nobody came" note is checked like any other.
         LabourRowGuard.Apply(root);
+
+        // R14 A1a (doctrine P7 / P4) - a total he said and the groups he named "of them" are one row with parts, never a
+        // total plus its groups added again; only his tie word puts a group inside a total, never a sum.
+        LabourPartsGuard.Apply(root);
         SprayCarrierWaterGuard.Apply(root);
 
         // PLR lane AI-PARSE-FIX — three TAGS, never a rewrite and never a delete (a mechanical check must not destroy what the
@@ -153,6 +157,11 @@ internal sealed class AiResponseNormalizer
         FutureTenseActivityGuard.Apply(root);
         StrayLeadingGradeNumberGuard.Apply(root);
         BordeauxBoardGuard.Apply(root);
+
+        // R14 A2 (ruling 8 option a; doctrine P4) - a crop-work title one letter from a known farm job ("नाती लावणे" for "माती
+        // लावणे") is not stored as work: it becomes a question carrying the whole row. After the labour parts exist, so a part
+        // naming that job loses it too.
+        FarmOperationGuard.Apply(root);
 
         // spec: voice-flow-v2-2026-11-23 - false facts off the farmer's screen: a method/activity he did not say is removed, a task
         // is shown once, display text follows the transcript's script, and a grade's raw digits never reach the summary.
@@ -164,6 +173,14 @@ internal sealed class AiResponseNormalizer
         // Audit 29 Nov (lanes L1.4, L1.5) - no number he did not say (a wage said per person stays per person, a multiplied
         // amount is removed, tank size and tank count stay apart), and work he said was done is never a reminder to do it.
         SaidAmountGuard.Apply(root);
+
+        // 15 Dec 2026 (R14 founder check, "1000 रुपये ट्रॅक्टरला गेले is use of machinery") - money he spent on a machine today
+        // means the machine worked today: the machine row is added from his words, with no amount on it (the money stays once).
+        MachineFromExpenseGuard.Apply(root);
+
+        // R14 A3 (doctrine P4) - one amount said once is one money line: never on a machine's rent or fuel AND as an expense.
+        // After SaidAmountGuard, so only amounts he said are compared.
+        MachineCostOnceGuard.Apply(root);
 
         // Round 12 - buying, a delivery, a bill or advice is not an application: such a row is kept as what he said, not as
         // a product put on the crop. Before the planned-task guard, which reads the observations.
@@ -231,6 +248,10 @@ internal sealed class AiResponseNormalizer
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - a spoken plan keeps the place, the person and the headcount only
         // when he said them. After every step that moves or drops a planned task, and before the ID-number mask below.
         PlanHeardGuard.Apply(root);
+
+        // R14 A1a-fix-2 (merge-gate ruling) - every unclear item's reason is one the phone's closed list accepts: a model's own word
+        // ("ambiguous_quantity_or_unit") becomes "unknown" and is kept beside it as reasonSaid. After every step that adds an item.
+        UnclearReasonGuard.Apply(root);
 
         // Round 12 (decision D-55) - a spoken Aadhaar, phone or account number is hidden in every row text and in the
         // summary. Last, so each row keeps the verdict it earned against the words he really said.

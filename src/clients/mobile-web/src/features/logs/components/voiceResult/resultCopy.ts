@@ -122,6 +122,15 @@ export interface ResultCopy {
     hideWords: string;
     /** Lane RWF: under the part tiles - a word with no colour was not placed in any part (so what he said but was not noted shows). */
     plainWordsNote: string;
+
+    // ---- R14 B9 (spec: r14-test-build-review-repair-plan-2026-12-14): the farm job Sathi could not place, asked on the saved screen ----
+    /** The one known job near what was heard. */
+    opSuggestAsk: (job: string) => string;
+    opSuggestYes: string;
+    opSuggestOther: string;
+    opSuggestAgain: string;
+    /** No single job was near: his words, and that the job was not understood. */
+    opSuggestNone: (heard: string) => string;
 }
 
 const mr: ResultCopy = {
@@ -218,6 +227,13 @@ const mr: ResultCopy = {
     seeWords: 'शब्द पाहण्यासाठी दाबा',
     hideWords: 'लपवण्यासाठी दाबा', // PROPOSED (Marathi)
     plainWordsNote: 'रंग नसलेले शब्द कोणत्याही भागात घेतलेले नाहीत.', // PROPOSED (Marathi)
+
+    // R14 B9 - founder round 1, answer 2.
+    opSuggestAsk: (job: string) => `तुम्ही “${job}” म्हणताय का?`, // APPROVED
+    opSuggestYes: 'हो', // APPROVED
+    opSuggestOther: 'नाही, दुसरं काम', // APPROVED
+    opSuggestAgain: 'परत सांगा', // APPROVED
+    opSuggestNone: (heard: string) => `“${heard}” हे काम समजलं नाही`, // PROPOSED (Marathi)
 };
 
 const en: ResultCopy = {
@@ -298,6 +314,13 @@ const en: ResultCopy = {
     seeWords: 'Tap to see the words',
     hideWords: 'Tap to hide', // PROPOSED (English)
     plainWordsNote: 'Words without a colour were not placed in any part.', // PROPOSED (English)
+
+    // R14 B9 - all PROPOSED (English).
+    opSuggestAsk: (job: string) => `Did you mean “${job}”?`,
+    opSuggestYes: 'Yes',
+    opSuggestOther: 'No, another job',
+    opSuggestAgain: 'Say it again',
+    opSuggestNone: (heard: string) => `“${heard}” - this job was not understood`,
 };
 
 /** English only for 'en'; every other language (Marathi, and Hindi which is not offered) reads Marathi. */

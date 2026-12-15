@@ -25,11 +25,28 @@ export interface AnswerRecording {
     stop(): Promise<Blob | null>;
 }
 
-/** Opens the microphone (throws when it cannot). `onLimit` is told when the most the route hears is reached. */
+/**
+ * R14 B1 (14 Dec 2026): the microphone opened, but not one frame of sound came within the first second, so the sound engine never
+ * started. Said as "the mic did not start" (`notHeard why:'mic'`), never as "could not send": an empty recording is not sent.
+ * A quiet room is not this: its frames arrive, carrying silence.
+ */
+export class MicSilentError extends Error {
+    constructor() {
+        super('The microphone gave no sound within the first second.');
+        this.name = 'MicSilentError';
+    }
+}
+
+/**
+ * Opens the microphone (throws when it cannot, and `MicSilentError` when it opened but no sound came). Call it straight from the
+ * tap: the recorder makes and wakes its sound engine before anything is awaited. `onLimit` is told when the most the route hears
+ * is reached.
+ */
 export async function startAnswerRecording(onLimit: () => void): Promise<AnswerRecording> {
     const recorder = new StreamingPcmRecorder(DEFAULT_VOICE_CONFIG.streamingPcm);
     try {
         await recorder.start();
+        if (!(await recorder.waitForFirstFrame())) throw new MicSilentError();
     } catch (error) {
         await recorder.stop().catch(() => undefined); // a start that failed half way must not leave the microphone open
         throw error;

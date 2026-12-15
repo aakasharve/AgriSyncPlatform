@@ -1,0 +1,40 @@
+id: r14-1021-mati-lavne
+bucket: workDone
+description: |
+  R14 (founder's test-build review, 14 Dec 2026) - the 10:21 note. "माती लावणे" is a real
+  farm job: it must stay a crop activity, and the A2 farm-job check must NOT turn it into a
+  question. Control case for r14-1008-total-parts-tractor-tea (where "नाती लावणे" does).
+  Golden delta: OWED, live run at deployment step D3 (prompt legacy-2026-12-14).
+
+  spec: r14-test-build-review-repair-plan-2026-12-14 (A5)
+
+input:
+  transcript: "Urea टाकणे आणि माती लावणे."
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-cane
+            cropName: "Sugarcane"
+            selectedPlotIds: [plot-cane]
+            selectedPlotNames: ["ऊस प्लॉट"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  cropActivities:
+    - title: "माती लावणे"
+  inputs:
+    - productName: "Urea"
+  unclearSegments: []
+  plannedTasks: []
+
+tolerances:
+  "cropActivities[0].title":
+    regex: "माती"
+  "inputs[0].productName":
+    regex: "[Uu][Rr][Ee][Aa]|युरिया"
+
+ignore_fields:
+  - summary

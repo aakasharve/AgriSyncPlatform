@@ -17,7 +17,7 @@ import { FarmOperator } from '../../../domain/types/farm.types';
 import type { DailyLog } from '../../../domain/types/log.types';
 import { FarmSwitcherSheet } from './FarmContextSwitcher';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
-import { activeSeats, hereLineFor, ownsNoFarm, plainRoleWord, switcherRows } from '../../relationships/relationshipModel';
+import { activeSeats, hereLineFor, ownsAFarm, ownsNoFarm, plainRoleWord, switcherRows } from '../../relationships/relationshipModel';
 import { farmColoursFor } from './farmColour';
 import { FARM_SWITCH_NOTE_MS, FarmSwitchNote } from './FarmSwitchNote';
 import { showsWaitingLine, type WaitingSummary } from '../../attention/waitingSummary';
@@ -513,6 +513,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           currentFarmId={currentFarm?.farmId ?? ''}
           rows={switcherRows(meContext, currentFarm?.farmId, language)}
           ownsNoFarm={ownsNoFarm(meContext)}
+          hideCreateFarm={ownsAFarm(meContext)}
           language={language}
           colourOf={colourOf}
           onClose={() => setIsFarmSwitcherOpen(false)}

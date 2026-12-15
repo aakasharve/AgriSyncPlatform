@@ -40,7 +40,7 @@ tolerances:
   "machinery[0].type":
     exact: true
   "machinery[0].implement":
-    regex: "(?i)blower|ब्लोअर"
+    regex: "[Bb][Ll][Oo][Ww][Ee][Rr]|ब्लोअर"
   "machinery[0].hoursUsed":
     exact: true
   "machinery[0].fuelQuantity":

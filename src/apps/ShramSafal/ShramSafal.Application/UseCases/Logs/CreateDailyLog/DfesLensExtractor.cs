@@ -110,6 +110,9 @@ internal static class DfesLensExtractor
         var appliesProductId = AppliesFrom(data.ScoredUnderVersion, 5);
         // dfes-6 (part 03 B4): PURPOSE applies to a day with no aggregate and to a row stamped dfes-6 or later only.
         var appliesPurpose = AppliesFrom(data.ScoredUnderVersion, 6);
+        // dfes-7 (R14 A4): COST reads a spoken expense (totalAmount) and fuel (fuelCost) on a day with no aggregate and on a row
+        // stamped dfes-7 or later only. A row stamped dfes-1..6 keeps its own COST reading and its own version.
+        var appliesSpokenCost = AppliesFrom(data.ScoredUnderVersion, 7);
 
         var hasStructuredObs = HasStructuredObservation(data.Observations, appliesNewRules);
         var hasLearning = HasLearningFacet(data.Observations);
@@ -121,7 +124,8 @@ internal static class DfesLensExtractor
         // better answer wins (Math.Max / Best). Reading the farmer's own rows can
         // therefore never LOWER a dimension he had already been credited for.
         var what = Dim("WHAT", W_WHAT, Math.Max(CoverWhat(roots), CoverWhat(persisted)));
-        var cost = Dim("COST", W_COST, Math.Max(CoverCost(roots), CoverCost(persisted)));
+        var cost = Dim("COST", W_COST, Math.Max(
+            CoverCost(roots, appliesSpokenCost), CoverCost(persisted, appliesSpokenCost)));
         var weather = Dim("WEATHER", W_WEATHER, Math.Max(
             CoverWeather(roots, data.Observations), CoverWeather(persisted, data.Observations)));
         var obsFacet = Dim("OBS_FACET", W_OBS_FACET, hasStructuredObs ? 1.0 : 0.0);
@@ -471,11 +475,15 @@ internal static class DfesLensExtractor
             : new Cover(true, 0.0);
     }
 
-    private static double CoverCost(IReadOnlyList<JsonElement> roots)
+    /// <param name="appliesSpokenCost">dfes-7 (R14 A4) — also read the two money keys the sorting answer writes for a spoken
+    /// amount: an expense's <c>totalAmount</c> and a machine's <c>fuelCost</c>. Off for a day stamped dfes-1..6, which keeps the
+    /// reading it was scored under (Ruling 3). Only an amount above 0 that is present counts; nothing is ever assumed (P4).</param>
+    private static double CoverCost(IReadOnlyList<JsonElement> roots, bool appliesSpokenCost)
     {
         var labour = roots.SelectMany(r => Arr(r, "labour")).ToList();
         var anyTotal = roots.SelectMany(r => Arr(r, "labour").Concat(Arr(r, "machinery")).Concat(Arr(r, "activityExpenses")))
-            .Any(e => Num(e, "totalCost") is > 0 || Num(e, "rentalCost") is > 0 || Num(e, "amount") is > 0);
+            .Any(e => Num(e, "totalCost") is > 0 || Num(e, "rentalCost") is > 0 || Num(e, "amount") is > 0
+                      || (appliesSpokenCost && (Num(e, "totalAmount") is > 0 || Num(e, "fuelCost") is > 0)));
         if (labour.Count > 0)
         {
             var hasRate = labour.Any(l => Num(l, "wagePerPerson") is not null || Num(l, "rate") is not null

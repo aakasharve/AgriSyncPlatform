@@ -45,7 +45,7 @@ tolerances:
   "machinery[0].type":
     exact: true
   "machinery[0].implement":
-    regex: "(?i)hand ?pump|हात ?पंप"
+    regex: "[Hh][Aa][Nn][Dd] ?[Pp][Uu][Mm][Pp]|हात ?पंप"
 
 ignore_fields:
   - summary

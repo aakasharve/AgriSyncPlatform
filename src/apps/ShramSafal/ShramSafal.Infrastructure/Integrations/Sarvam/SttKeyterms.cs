@@ -76,7 +76,28 @@ internal static class SttKeyterms
     public static bool ModelSupports(string? model) =>
         !string.IsNullOrWhiteSpace(model) && model.Trim().StartsWith(SupportedModelPrefix, StringComparison.OrdinalIgnoreCase);
 
-    public static IReadOnlyList<string> Build(IReadOnlyList<CatalogProduct> products, IReadOnlyList<string> nonMatchingWords)
+    /// <summary>R14 A2: the farm word the weakest slot goes to ("माती" was heard as "नाती" in the 14 Dec 10:08 note).</summary>
+    internal const string SoilWord = "माती";
+
+    /// <summary>
+    /// R14 A2: the swap happens when the last-ranked ingredient name newly reaches fewer than this many library products (products
+    /// no earlier term covers). The merge gate re-measures the number on the library the test server loads before merging.
+    /// </summary>
+    internal const int SwapBelowNewProducts = 5;
+
+    /// <summary>The list, with what the swap rule measured.</summary>
+    internal sealed record KeytermList(
+        IReadOnlyList<string> Terms, string? LastIngredient, int LastIngredientNewProducts, bool SoilWordSwappedIn);
+
+    public static IReadOnlyList<string> Build(IReadOnlyList<CatalogProduct> products, IReadOnlyList<string> nonMatchingWords) =>
+        Measure(products, nonMatchingWords).Terms;
+
+    /// <summary>
+    /// The list by the rule above, then the R14 A2 swap: when all <see cref="MaxTerms"/> slots are taken and the last-ranked
+    /// ingredient name newly reaches fewer than <see cref="SwapBelowNewProducts"/> products, its slot goes to <see cref="SoilWord"/>.
+    /// A list with slots still free is left as it is (there is nothing to trade).
+    /// </summary>
+    internal static KeytermList Measure(IReadOnlyList<CatalogProduct> products, IReadOnlyList<string> nonMatchingWords)
     {
         var common = new HashSet<string>(nonMatchingWords.Select(w => w.Trim()), StringComparer.OrdinalIgnoreCase);
         var terms = new List<string>(MaxTerms);
@@ -125,6 +146,8 @@ internal static class SttKeyterms
 
         var covered = new HashSet<int>();
         var remaining = holders.Keys.Where(n => !seen.Contains(n)).ToList();
+        string? lastIngredient = null;
+        var lastGain = 0;
         while (terms.Count < MaxTerms && remaining.Count > 0)
         {
             var best = remaining
@@ -135,10 +158,22 @@ internal static class SttKeyterms
                 .First();
             remaining.Remove(best.Name);
             covered.UnionWith(holders[best.Name]);
-            Add(best.Name);
+            if (Add(best.Name))
+            {
+                lastIngredient = best.Name;
+                lastGain = best.Gain;
+            }
         }
 
-        return terms;
+        var swapped = false;
+        if (terms.Count == MaxTerms && lastIngredient is not null && lastGain < SwapBelowNewProducts
+            && string.Equals(terms[^1], lastIngredient, StringComparison.OrdinalIgnoreCase) && seen.Add(SoilWord))
+        {
+            terms[^1] = SoilWord;
+            swapped = true;
+        }
+
+        return new KeytermList(terms, lastIngredient, lastGain, swapped);
     }
 
     private static bool AddTo(List<string> terms, string term)

@@ -22,6 +22,20 @@ export const isPilotCodeRefusal = (value: unknown): boolean =>
     && (PILOT_CODE_ERRORS as readonly string[]).includes((value as { error: string }).error);
 
 /**
+ * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (R14 B6, D-219) — WHICH refusal it is, for the number screen: 'required' (this
+ * number has no account and no code was given: the code box opens with a plain line), 'invalid' or 'used' (the code he typed does not
+ * work: the approved one line). Anything else is null. Matched on the string, like `isPilotCodeRefusal`.
+ */
+export const pilotCodeRefusalOf = (value: unknown): 'required' | 'invalid' | 'used' | null => {
+    if (!isPilotCodeRefusal(value)) return null;
+    switch ((value as { error: string }).error) {
+        case 'PILOT_CODE_REQUIRED': return 'required';
+        case 'PILOT_CODE_INVALID': return 'invalid';
+        default: return 'used';
+    }
+};
+
+/**
  * The typed code, trimmed, as a body fragment. Empty when there is nothing to send: the key is then LEFT OUT of the body, so a
  * returning farmer sends exactly the body the old app sent (P11) and the server never sees "" or null.
  */

@@ -35,6 +35,7 @@ const h = vi.hoisted(() => {
         order: [] as string[],
         startOtp: vi.fn(),
         verifyOtp: vi.fn(),
+        check: vi.fn(),
         claim: vi.fn(),
         getMyFarms: vi.fn(),
         refreshSession: vi.fn(),
@@ -65,6 +66,8 @@ vi.mock('../../i18n/LanguageContext', async () => {
 vi.mock('../../features/auth/data/otpClient', () => ({
     startOtp: (...a: unknown[]) => h.startOtp(...a),
     verifyOtp: (...a: unknown[]) => h.verifyOtp(...a),
+    // R14 B5: the consent check before the page. The server does not know these numbers, so the page opens as before.
+    checkConsentOnFile: (...a: unknown[]) => h.check(...a),
     isOtpError: (v: unknown) => typeof v === 'object' && v !== null && 'error' in v && 'status' in v,
 }));
 
@@ -151,6 +154,8 @@ beforeEach(async () => {
 
     h.startOtp.mockReset();
     h.startOtp.mockImplementation(async () => { h.order.push('start-otp'); return {}; });
+    h.check.mockReset();
+    h.check.mockResolvedValue(null);
     h.verifyOtp.mockReset();
     h.verifyOtp.mockImplementation(async () => {
         h.order.push('verify-otp');
@@ -195,13 +200,16 @@ afterEach(async () => {
 
 // ─────────────────────────────────────────────────────────────────────────────────────
 describe('QR join phone step — the permissions page, as on the login card', () => {
-    it('no tick on the phone step; "OTP मिळवा" opens the page and sends NOTHING yet', async () => {
+    // R14 B5: before the tap, the number leaves the phone only for the consent check (which stores nothing); no SMS, no record.
+    it('no tick on the phone step; "OTP मिळवा" asks only the consent check, then opens the page and sends nothing else yet', async () => {
         fireEvent.change(await openToPhoneStep(), { target: { value: PHONE } });
         expect(screen.queryByTestId('consent-tick')).toBeNull();
         await waitFor(() => expect(getOtpButton()).toBeEnabled(), { timeout: 5000 });
         fireEvent.click(getOtpButton());
         await screen.findByTestId('permissions-page', {}, { timeout: 5000 });
         await settle();
+        expect(h.check).toHaveBeenCalledTimes(1);
+        expect(h.check.mock.calls[0][0]).toBe(PHONE);
         expect(acceptCalls()).toHaveLength(0);
         expect(h.startOtp).not.toHaveBeenCalled();
     });

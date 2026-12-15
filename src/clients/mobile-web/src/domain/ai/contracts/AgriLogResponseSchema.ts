@@ -437,8 +437,15 @@ export const IrrigationEventSchema = z.object({
     ...ProvenanceVerifiedField,
 }).passthrough();
 
+// R14 A1b-phone (design A0) - a part of a labour total, on the total's row. Passthrough: the server may add keys; what is KEPT is decided
+// at save and on the wire by `labourPartsFrom` (domain/logs/labourParts.ts), never by this parse. Not the content document's strict shape.
+export const LabourPartSchema = z.object({
+    id: z.string().optional(), count: z.number().optional(), activity: z.string().optional(), sourceText: z.string().optional(),
+}).passthrough();
+
 export const LabourEventSchema = z.object({
     id: z.string(),
+    parts: z.array(LabourPartSchema).optional(),
     numbers: NumericFactsSchema.optional(),
     linkedActivityId: z.string().optional(),
     type: LabourTypeSchema,

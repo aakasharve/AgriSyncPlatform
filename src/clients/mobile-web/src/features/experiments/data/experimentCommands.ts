@@ -155,6 +155,11 @@ export async function addObservation(input: AddObservationInput): Promise<string
 }
 
 export interface RecordForSathiInput {
+    /**
+     * R14 B11: the deck's own id for this observation (its photo and its kept recording carry it too); minted here when absent. A deck
+     * that restarts after "परत सांगा" / "लिहा" mints a new one, so one id never names two observations.
+     */
+    observationId?: string;
     experimentId: string;
     farmId: string;
     planItemId: string | null;
@@ -177,7 +182,7 @@ export interface RecordForSathiInput {
  * always gets the farmer's words). Either way the row asks `runFisPending` to read it later - once. Returns the observationId.
  */
 export async function recordObservationForSathi(db: AgriLogDatabase, input: RecordForSathiInput): Promise<string> {
-    const observationId = mintFisId();
+    const observationId = input.observationId ?? mintFisId();
     // a photo-only observation has no words for Sathi: it is queued now and nothing waits
     if (input.saidMode === 'photoOnly') {
         return addObservation({
@@ -231,6 +236,13 @@ async function setAsideWaiting(db: AgriLogDatabase, experimentId: string, matche
         if (r.status === 'waiting' && matches(r)) await setAsideKept(db, r.id!);
     }
 }
+
+/**
+ * R14 B11: the kept clip of one observation whose words were not heard is set aside (marked done, never deleted): he says it again or
+ * writes it, as a new observation.
+ */
+export const setAsideKeptObservation = (db: AgriLogDatabase, experimentId: string, observationId: string): Promise<void> =>
+    setAsideWaiting(db, experimentId, r => r.kind === 'observation' && r.observationId === observationId);
 
 /** The clip of one creation question still waiting is set aside: he has answered it another way. */
 export const setAsideKeptAnswer = (db: AgriLogDatabase, experimentId: string, questionKey: string): Promise<void> =>

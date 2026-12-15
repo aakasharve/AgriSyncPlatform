@@ -45,11 +45,15 @@ const madeBySomeoneElse = (log: DailyLog): boolean => {
     return !!maker && !!self && maker !== self;
 };
 
-const plotOf = (log: DailyLog, language: string | undefined): string => (isOpenPlaceLog(log) ? openPlaceWords(language).undecided
+/** The plots one log names, as named on the farm (or "not decided yet", D-204); '' for a log that names no plot. */
+export const plotOf = (log: DailyLog, language: string | undefined): string => (isOpenPlaceLog(log) ? openPlaceWords(language).undecided
     : (log.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? []).filter(Boolean).join(', '));
 
-/** One recording, opened under its time chip: one small line (who · status · ऐका · बदला), then its work as rows. */
-export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; testId: string; onEdit?: (log: DailyLog) => void }> = ({ rec, listen, testId, onEdit }) => {
+/**
+ * One recording, opened under its time chip: one small line (who · status · ऐका · बदला), then its work as rows. R14 B4: who only when
+ * `showWho` (two or more people recorded that day, `namesWorthShowing`).
+ */
+export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; testId: string; showWho: boolean; onEdit?: (log: DailyLog) => void }> = ({ rec, listen, testId, showWho, onEdit }) => {
     const language = useOptionalLanguage()?.language;
     const copy = useReflectCopy();
     const { view } = rec;
@@ -62,7 +66,7 @@ export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; t
     return (
         <div data-testid={testId} data-confirmed={view.confirmed ? 'yes' : 'no'} className="rounded-2xl border border-dashed border-stone-300 bg-white p-3">
             <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-line`}>
-                <WhoChip who={view.who} testId={`${testId}-who`} />
+                {showWho && <WhoChip who={view.who} testId={`${testId}-who`} />}
                 {view.typed && <TypedTag testId={`${testId}-typed`} />}
                 <StatusChip confirmed={view.confirmed} testId={`${testId}-state`} />
                 {/* D-204 — said about another place and not answered yet: "बदला" → "प्लॉट बदला" places it. */}
@@ -115,7 +119,9 @@ export const RecordingTimes: React.FC<{
     fresh?: ReadonlySet<string>;
     onEdit?: (log: DailyLog) => void;
     showKey?: boolean;
-}> = ({ recordings, listen, idPrefix = '', openKey = null, fresh = NO_IDS, onEdit, showKey = true }) => {
+    /** R14 B4: the opened recording names its speaker only when two or more people recorded that day (the parent decides). */
+    showWho: boolean;
+}> = ({ recordings, listen, idPrefix = '', openKey = null, fresh = NO_IDS, onEdit, showKey = true, showWho }) => {
     const copy = useReflectCopy();
     const [open, setOpen] = useState<string | null>(openKey);
     const openRef = useRef<HTMLDivElement | null>(null);
@@ -140,7 +146,7 @@ export const RecordingTimes: React.FC<{
                 })}
             </div>
             {showKey && <p className="m-0 mt-1.5 text-[12.5px] font-semibold text-stone-600">{copy.timesKey}</p>}
-            {opened && <div ref={openRef} className="mt-2"><RecordingInline rec={opened} listen={listen} testId={`rf-rec-${idPrefix}${recId(opened)}`} onEdit={onEdit} /></div>}
+            {opened && <div ref={openRef} className="mt-2"><RecordingInline rec={opened} listen={listen} testId={`rf-rec-${idPrefix}${recId(opened)}`} showWho={showWho} onEdit={onEdit} /></div>}
         </div>
     );
 };

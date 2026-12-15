@@ -62,6 +62,7 @@ import { placeAnsweredDraft } from '../../domain/logs/openPlace';
 import { BoundaryPendingError, type PendingPlotRef } from '../../features/plots/boundaryPending';
 import { announceBoundaryStop, clearBoundaryStop } from '../../features/plots/boundaryStop';
 import { FARM_GLOBAL, scopeForPlace } from '../../core/speak/speakFlow';
+import { operationSuggestionsFrom, type OperationSuggestion } from '../../features/logs/components/voiceResult/operationSuggestion';
 
 /** What the result screen needs about the recording he just made. */
 export interface VoiceResultState {
@@ -73,6 +74,12 @@ export interface VoiceResultState {
     key: string;
     /** Phrases the parse marked unclear, shown as he said them (never placed in a part by guess). */
     unclear: string[];
+    /**
+     * spec: r14-test-build-review-repair-plan-2026-12-14 (B9) — the farm jobs Sathi could not place, read off the PARSE and asked only
+     * while this result is on screen. The record keeps each as a plain unclear part; the near job and the removed row never reach it.
+     * Absent = none.
+     */
+    suggestions?: OperationSuggestion[];
     /** Lane L6b — he typed it to Sathi: there is no recording behind it. */
     typed?: boolean;
     /**
@@ -259,7 +266,8 @@ export function useVoiceAutoSave({
                     const primary = primaryLogOf(logs);
                     const clipId = primary && !typed ? await linkClip(recording, primary.id).catch(() => null) : null;
                     const unclear = (draft.unclearSegments ?? []).map(s => s.rawText?.trim() ?? '').filter(t => t.length > 0);
-                    setVoiceResult({ logIds: logs.map(l => l.id), clipId, key, unclear, written: logs, ...(typed && { typed: true }) });
+                    const suggestions = operationSuggestionsFrom(draft.unclearSegments); // R14 B9
+                    setVoiceResult({ logIds: logs.map(l => l.id), clipId, key, unclear, ...(suggestions.length > 0 && { suggestions }), written: logs, ...(typed && { typed: true }) });
                     say({ kind: 'written', logIds: logs.map(l => l.id) });
                 },
             });
@@ -343,7 +351,8 @@ export function useVoiceAutoSave({
                     const clipId = primary && recording && !typed ? await linkClip(recording, primary.id).catch((error: unknown) => { logger.warn('checked save: the recording could not be linked to its log', { error: String(error) }); return null; }) : null;
                     if (how.stayOnScreen) return;
                     const unclear = (draft.unclearSegments ?? []).map(s => s.rawText?.trim() ?? '').filter(t => t.length > 0);
-                    setVoiceResult({ logIds: logs.map(l => l.id), clipId, key: recording ? recordingKey(recording) : `checked|${Date.now()}`, unclear, written: logs, ...(typed && { typed: true }) });
+                    const suggestions = operationSuggestionsFrom(draft.unclearSegments); // R14 B9
+                    setVoiceResult({ logIds: logs.map(l => l.id), clipId, key: recording ? recordingKey(recording) : `checked|${Date.now()}`, unclear, ...(suggestions.length > 0 && { suggestions }), written: logs, ...(typed && { typed: true }) });
                 },
             });
             if (saved && heldAsFirst) handled.current.set(heldAsFirst, 'saved');

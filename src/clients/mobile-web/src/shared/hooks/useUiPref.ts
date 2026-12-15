@@ -23,7 +23,15 @@ import { onActiveDatabaseChanged } from '../../infrastructure/storage/activeData
 export function useUiPref<T>(
     key: string,
     fallback: T,
-    options?: { rereadOnDatabaseChange?: boolean },
+    options?: {
+        rereadOnDatabaseChange?: boolean;
+        /**
+         * R14 B2 - a subscription to "this row was just written elsewhere" (the first-run marks written for a returning person
+         * after his first farm list). On a call the value goes back to "not loaded" in the same breath and is read again. Pass a
+         * module-level function: a new one each render would subscribe again each render.
+         */
+        rereadOn?: (listener: () => void) => () => void;
+    },
 ): readonly [T, (next: T) => void, boolean] {
     const [value, setValue] = useState<T>(fallback);
     const [loaded, setLoaded] = useState(false);
@@ -54,6 +62,18 @@ export function useUiPref<T>(
         // fallback is a literal at the call sites that opt in
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [reread]);
+
+    const rereadOn = options?.rereadOn;
+    useEffect(() => {
+        if (!rereadOn) return;
+        return rereadOn(() => {
+            setLoaded(false);
+            setValue(fallback);
+            setDbEpoch((n) => n + 1);
+        });
+        // fallback is a literal at the call sites that opt in
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [rereadOn]);
 
     useEffect(() => {
         let cancelled = false;

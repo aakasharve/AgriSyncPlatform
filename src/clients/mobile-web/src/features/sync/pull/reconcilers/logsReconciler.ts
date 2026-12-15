@@ -24,6 +24,7 @@ import type { AgriLogDatabase } from '../../../../infrastructure/storage/DexieDa
 import { normalizeMojibakeText } from '../../../../shared/utils/textEncoding';
 import { systemClock } from '../../../../core/domain/services/Clock';
 import { keepPlaceMarks, withLabourPlace } from '../../../../domain/logs/openPlace';
+import { keepLabourParts, withLabourParts } from '../../../../domain/logs/labourParts';
 import { mapLabourEngagements } from '../helpers/mapLabourEngagements';
 import { sharedRecordFields } from '../helpers/mapSharedRecord';
 import { mapVerificationStatus } from '../helpers/mapVerificationStatus';
@@ -293,7 +294,7 @@ function preserveLocalOnlyFields(
 
     return {
         ...incoming,
-        labour: resolveLabour(incoming.labour, existing.labour),
+        labour: resolveLabour(incoming.labour, existing.labour, serverStatedDetails),
         // Lane F1 (review N9): totals are the phone's own arithmetic over a record it MADE (LogFactory is the only
         // writer). A log it did not make got its "totals" from the old rebuild — five zeros — so they are not kept.
         financialSummary: holdsOwnDetails(existing) ? (existing.financialSummary ?? incoming.financialSummary) : incoming.financialSummary,
@@ -518,10 +519,12 @@ function pickDetails(log: DailyLog): LogDetails {
 function resolveLabour(
     incoming: DailyLog['labour'],
     existing: DailyLog['labour'],
+    // R14 A1b — the parts of a labour total come from the server's stored record (`toDailyLog`); a server that states none keeps this phone's.
+    serverStatedDetails = false,
 ): DailyLog['labour'] {
     if (incoming.length > 0 || !existing?.length) {
         // D-204 — the engagement rows carry no place words: the ones this phone holds stay with the same engagement.
-        return keepPlaceMarks(incoming, existing);
+        return keepPlaceMarks(serverStatedDetails ? incoming : keepLabourParts(incoming, existing), existing);
     }
 
     console.info(
@@ -697,8 +700,11 @@ function toDailyLog(
         // log this device has never seen. `DailyLog.labour` is non-optional and
         // is dereferenced directly, so the empty array is the shape, never
         // `undefined`.
-        // register G58 — the engagement rows hold no place words; the record's own mark comes beside the buckets.
-        labour: withLabourPlace(source.labour ? mapLabourEngagements(source.labour) : [], statedDetails ? source.content.document.labourPlace : undefined),
+        // register G58 — the engagement rows hold no place words; the record's own mark comes beside the buckets. R14 A1b — nor parts:
+        // the stored ones go back on the row each entry names (entry id = `labourAssignmentId`).
+        labour: withLabourParts(
+            withLabourPlace(source.labour ? mapLabourEngagements(source.labour) : [], statedDetails ? source.content.document.labourPlace : undefined),
+            statedDetails ? source.content.document.labourParts : undefined),
         meta: {
             createdAtISO: source.createdAtUtc,
             createdByOperatorId: source.operatorUserId,

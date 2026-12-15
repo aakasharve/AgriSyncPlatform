@@ -54,8 +54,13 @@ interface Props {
 export const VoiceRetainedConsentToggleView: React.FC<Props & {
     consent: UseFullHistoryJournalConsentResult;
     turnOnRequest?: number;
+    /**
+     * R14 B7 (D-220): false = only the two confirmations are drawn, not the switch itself. The "playback off" sheet uses it: its
+     * approved picture is its words and two buttons, and its "चालू करा" goes through THIS component's first-grant step.
+     */
+    showSwitch?: boolean;
 }> = ({
-    locale, onOpenVoiceDiary, consent, turnOnRequest = 0,
+    locale, onOpenVoiceDiary, consent, turnOnRequest = 0, showSwitch = true,
 }) => {
     const { granted, loaded, state, reload } = consent;
     const [showFirstGrant, setShowFirstGrant] = useState(false);
@@ -134,7 +139,7 @@ export const VoiceRetainedConsentToggleView: React.FC<Props & {
 
     return (
         <>
-            <div
+            {showSwitch && <div
                 id="voice-retained-consent-toggle"
                 data-testid="voice-retained-consent-toggle"
                 className="glass-panel p-5"
@@ -198,7 +203,7 @@ export const VoiceRetainedConsentToggleView: React.FC<Props & {
                         )}
                     </div>
                 </label>
-            </div>
+            </div>}
             {showFirstGrant && (
                 <VoiceRetainedFirstGrantBanner
                     locale={locale}

@@ -170,6 +170,36 @@ public static class LogContentDocument
     /// <summary>Longest <c>reason</c> code of one unclear part (<c>ambiguous_verb</c>, <c>unknown_vocabulary</c>, ...), same unit.</summary>
     public const int MaxUnclearReasonLength = 40;
 
+    /// <summary>
+    /// spec: r14-test-build-review-repair-plan-2026-12-14 (R14 A1b-server) - the groups a labour total was split into ("15 जण होते.
+    /// त्यातल्या 5 जणांनी ... 10 जणांनी ..."), kept with the record. Labour rows are not part of this document, so the list travels beside
+    /// the buckets like <see cref="LabourPlaceKey"/>, NOT as a bucket: a part is never a task line, a ledger row or a score, and it never
+    /// changes the total he said (P7). Each entry names its labour row by id (its <c>labourAssignmentId</c>):
+    /// <c>[{ id, parts: [{ id, count?, activity?, sourceText? }] }]</c>, strict (<see cref="LabourPartsProblem"/>). Entries and parts both
+    /// carry an id so an edit made without his words gets them back on the same part (<see cref="CarryWordsForward"/> matches by id, never
+    /// by place). A part's <c>sourceText</c> is his words, already a <see cref="WordKeys"/> entry: erasure, the words gate and the
+    /// spoken-ID mask cover it with no new key. RELEASE GATE: server before phone.
+    /// </summary>
+    public const string LabourPartsKey = "labourParts";
+
+    /// <summary>Most labour entries with parts one record keeps (the cap refuses a broken document whole, never trims it).</summary>
+    public const int MaxLabourPartsEntries = 50;
+
+    /// <summary>Longest entry id: a labour row's id (a Guid's 36 characters fit; the bound matches <see cref="MaxPlaceAnchorIdLength"/>).</summary>
+    public const int MaxLabourPartsEntryIdLength = 64;
+
+    /// <summary>Most parts under one labour entry.</summary>
+    public const int MaxPartsPerLabourEntry = 20;
+
+    /// <summary>Largest head-count of one part.</summary>
+    public const int MaxLabourPartCount = 10000;
+
+    /// <summary>Longest job title of one part (a <c>cropActivities</c> title), UTF-16 code units.</summary>
+    public const int MaxLabourPartActivityLength = 200;
+
+    /// <summary>Longest <c>sourceText</c> (his words) of one part, UTF-16 code units.</summary>
+    public const int MaxLabourPartSourceTextLength = 1000;
+
     private static readonly HashSet<string> BucketSet = new(Buckets, StringComparer.Ordinal);
 
     private static readonly HashSet<string> ScalarKeys = new(StringComparer.Ordinal)
@@ -181,6 +211,7 @@ public static class LogContentDocument
         LabourPlaceKey,
         UnclearSegmentsKey,
         AddedFromKey,
+        LabourPartsKey,
     };
 
     private static readonly JsonSerializerOptions WriteOptions = new()
@@ -306,6 +337,13 @@ public static class LogContentDocument
                     }
 
                     break;
+                case LabourPartsKey:
+                    if (value.ValueKind != JsonValueKind.Null && LabourPartsProblem(value) is { } labourPartsProblem)
+                    {
+                        return labourPartsProblem;
+                    }
+
+                    break;
             }
         }
 
@@ -391,6 +429,169 @@ public static class LogContentDocument
         }
 
         incoming[LabourPlaceKey] = held.DeepClone();
+        return incoming.ToJsonString(WriteOptions);
+    }
+
+    /// <summary>The sentence the phone is told when <see cref="LabourPartsKey"/> has the wrong shape (pinned word for word by a test).</summary>
+    public const string LabourPartsRefused =
+        "content labourParts must be a list of at most 50 entries, each an object with a string id and 1 to 20 parts, each part an object with a string id and only the optional keys count, activity and sourceText.";
+
+    /// <summary>
+    /// R14 A1b-server - <c>null</c> when <paramref name="value"/> is an acceptable <see cref="LabourPartsKey"/> list, otherwise the reason it
+    /// is refused whole (never trimmed). Strict, like the phone's zod schema that builds it field by field: at most
+    /// <see cref="MaxLabourPartsEntries"/> entries, each <c>{ id: 1..<see cref="MaxLabourPartsEntryIdLength"/>, parts: 1..<see cref="MaxPartsPerLabourEntry"/> }</c>
+    /// with unique ids; each part <c>{ id: 1..<see cref="MaxItemIdLength"/>, count?: whole 1..<see cref="MaxLabourPartCount"/>,
+    /// activity?: ≤<see cref="MaxLabourPartActivityLength"/>, sourceText?: ≤<see cref="MaxLabourPartSourceTextLength"/> }</c>, ids unique within
+    /// the entry. No other key, at either level. <c>[]</c> is accepted: it is how an edit removes the parts.
+    /// </summary>
+    public static string? LabourPartsProblem(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > MaxLabourPartsEntries)
+        {
+            return LabourPartsRefused;
+        }
+
+        var entryIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in value.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                return LabourPartsRefused;
+            }
+
+            var sawId = false;
+            var sawParts = false;
+            foreach (var property in entry.EnumerateObject())
+            {
+                switch (property.Name)
+                {
+                    case "id":
+                        if (property.Value.ValueKind != JsonValueKind.String
+                            || property.Value.GetString() is not { Length: >= 1 and <= MaxLabourPartsEntryIdLength } entryId)
+                        {
+                            return LabourPartsRefused;
+                        }
+
+                        if (!entryIds.Add(entryId))
+                        {
+                            return "content labourParts holds two entries with the same id.";
+                        }
+
+                        sawId = true;
+                        break;
+                    case "parts":
+                        if (PartsProblem(property.Value) is { } partsProblem)
+                        {
+                            return partsProblem;
+                        }
+
+                        sawParts = true;
+                        break;
+                    default:
+                        return LabourPartsRefused;
+                }
+            }
+
+            if (!sawId || !sawParts)
+            {
+                return LabourPartsRefused;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? PartsProblem(JsonElement parts)
+    {
+        if (parts.ValueKind != JsonValueKind.Array || parts.GetArrayLength() is < 1 or > MaxPartsPerLabourEntry)
+        {
+            return LabourPartsRefused;
+        }
+
+        var partIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var part in parts.EnumerateArray())
+        {
+            if (part.ValueKind != JsonValueKind.Object)
+            {
+                return LabourPartsRefused;
+            }
+
+            var sawId = false;
+            foreach (var property in part.EnumerateObject())
+            {
+                var field = property.Value;
+                switch (property.Name)
+                {
+                    case "id":
+                        if (field.ValueKind != JsonValueKind.String || field.GetString() is not { Length: >= 1 and <= MaxItemIdLength } partId)
+                        {
+                            return LabourPartsRefused;
+                        }
+
+                        if (!partIds.Add(partId))
+                        {
+                            return "content labourParts holds two parts with the same id in one entry.";
+                        }
+
+                        sawId = true;
+                        break;
+                    case "count":
+                        if (field.ValueKind != JsonValueKind.Number
+                            || !field.TryGetInt32(out var count)
+                            || count is < 1 or > MaxLabourPartCount)
+                        {
+                            return $"content labourParts part count must be a whole number from 1 to {MaxLabourPartCount}.";
+                        }
+
+                        break;
+                    case "activity":
+                        if (field.ValueKind != JsonValueKind.String || field.GetString()!.Length > MaxLabourPartActivityLength)
+                        {
+                            return $"content labourParts part activity must be a string of at most {MaxLabourPartActivityLength} characters.";
+                        }
+
+                        break;
+                    case "sourceText":
+                        if (field.ValueKind != JsonValueKind.String || field.GetString()!.Length > MaxLabourPartSourceTextLength)
+                        {
+                            return $"content labourParts part sourceText must be a string of at most {MaxLabourPartSourceTextLength} characters.";
+                        }
+
+                        break;
+                    default:
+                        return LabourPartsRefused;
+                }
+            }
+
+            if (!sawId)
+            {
+                return LabourPartsRefused;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// R14 A1b-server - a revision whose document says nothing of the labour parts keeps what the record holds, every entry WHOLE (his words in
+    /// them included), exactly as <see cref="CarryLabourPlaceForward"/> keeps the place mark: a phone that does not know the key drops it when
+    /// it re-sends the document, and that is not his removal (P3, P4). The revise path holds no labour rows to check an entry against; an
+    /// entry whose labour row is gone is never drawn or counted, while dropping a real one would lose his words. A key that is SENT, <c>[]</c>
+    /// included, is kept as sent, so <c>[]</c> removes the parts; <c>null</c> is the key unsaid, as for the place mark. Returns
+    /// <paramref name="incomingJson"/> itself when there is nothing to carry.
+    /// </summary>
+    public static string CarryLabourPartsForward(string currentJson, string incomingJson)
+    {
+        if (!currentJson.Contains(LabourPartsKey, StringComparison.Ordinal)
+            || JsonNode.Parse(currentJson) is not JsonObject current
+            || current[LabourPartsKey] is not JsonArray { Count: > 0 } held
+            || JsonNode.Parse(incomingJson) is not JsonObject incoming
+            || incoming[LabourPartsKey] is not null)
+        {
+            return incomingJson;
+        }
+
+        incoming[LabourPartsKey] = held.DeepClone();
         return incoming.ToJsonString(WriteOptions);
     }
 

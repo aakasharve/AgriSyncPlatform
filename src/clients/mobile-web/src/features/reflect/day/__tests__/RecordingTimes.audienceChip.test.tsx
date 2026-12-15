@@ -34,10 +34,10 @@ afterEach(() => cleanup());
 
 describe('the recording\'s lock chip (fix pass 1, L5)', () => {
     it('says the maker keeps it on someone else\'s record, and "फक्त मी" on his own', () => {
-        render(<RecordingInline rec={rec('mukadam')} listen={{} as DayListen} testId="r" />);
+        render(<RecordingInline rec={rec('mukadam')} listen={{} as DayListen} testId="r" showWho />);
         expect(screen.getByTestId('r-audience')).toHaveTextContent('फक्त मी व नोंद करणारा');
         cleanup();
-        render(<RecordingInline rec={rec('holder')} listen={{} as DayListen} testId="r" />);
+        render(<RecordingInline rec={rec('holder')} listen={{} as DayListen} testId="r" showWho />);
         expect(screen.getByTestId('r-audience').textContent).toBe('फक्त मी');
     });
 });

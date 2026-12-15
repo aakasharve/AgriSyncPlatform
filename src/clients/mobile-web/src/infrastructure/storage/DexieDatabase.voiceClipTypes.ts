@@ -127,6 +127,14 @@ export interface VoiceClipCacheRecord {
      * table is small enough to scan for a day's handful of logs.
      */
     dailyLogId?: string;
+    /**
+     * R14 B11b (merge-gate ruling 2, 14 Dec 2026) - THE MARK of an experiment observation's recording: the id of the observation whose
+     * heard words this is the voice of (`features/experiments/data/observationClips.ts`). Written only while voice keeping is on; the
+     * row is otherwise a day-log clip in every way (same table, same plain copy on the phone, the same archive seal and upload under
+     * the same consent). A marked row is never a log's recording: `findClipForRecording` and `latestUnlinkedClipSince` skip it.
+     * Never deleted. NON-INDEXED on purpose, like `dailyLogId` - no Dexie version bump.
+     */
+    experimentObservationId?: string;
     status: VoiceClipStatus;
     retentionPolicy: VoiceClipRetentionPolicy;
     expiresAtUtc: string;

@@ -131,6 +131,14 @@ export function ownsNoFarm(me: MeContext | null | undefined): boolean {
     return seats.length > 0 && !seats.some(isPrimarySeat);
 }
 
+/**
+ * R14 B8 (founder round 1, answer 10 = A) - a person with a farm of his own among his ACTIVE seats: the switcher then hides
+ * "शेती तयार करा" (he already has one). Before /me/context answers this is false, so nothing is hidden on a guess.
+ */
+export function ownsAFarm(me: MeContext | null | undefined): boolean {
+    return activeSeats(me).some(isPrimarySeat);
+}
+
 export type CardState = 'active' | 'waiting' | 'paused';
 
 export interface RelationshipCardModel {

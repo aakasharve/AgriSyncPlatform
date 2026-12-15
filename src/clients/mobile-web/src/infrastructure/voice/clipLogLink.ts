@@ -49,8 +49,9 @@ export async function findClipForRecording(ref: RecordingRef): Promise<VoiceClip
     const db = getDatabase();
     let row: VoiceClipCacheRecord | undefined = ref.clipId ? await db.voiceClips.get(ref.clipId) : undefined;
     if (!row && ref.recordedAtUtc) {
+        // R14 B11b: an experiment observation's recording (marked) is never a log's
         const sameInstant = await db.voiceClips
-            .filter(c => c.recordedAtUtc === ref.recordedAtUtc && !c.dailyLogId)
+            .filter(c => c.recordedAtUtc === ref.recordedAtUtc && !c.dailyLogId && !c.experimentObservationId)
             .toArray();
         row = sameInstant.length === 1 ? sameInstant[0] : undefined;
     }
@@ -141,9 +142,11 @@ export async function readClipAudio(row: VoiceClipCacheRecord): Promise<Blob | n
 /**
  * spec: voice-flow-v2-2026-11-23 (F7) - the newest clip on this phone recorded since `sinceUtc` that holds audio and is not
  * linked to any log (an answer with no work saves no log; its clip is kept on the phone all the same, `BackendAiClient.
- * persistProcessingVoiceClip` writes it before the parse). Undefined when there is none. Reads only.
+ * persistProcessingVoiceClip` writes it before the parse). Undefined when there is none. Reads only. An experiment observation's
+ * recording (R14 B11b, marked `experimentObservationId`) is never an answer's clip, so it is skipped.
  */
 export async function latestUnlinkedClipSince(sinceUtc: string): Promise<VoiceClipCacheRecord | undefined> {
-    const rows = await getDatabase().voiceClips.where('recordedAtUtc').aboveOrEqual(sinceUtc).filter(c => !c.dailyLogId && hasAudio(c)).toArray();
+    const rows = await getDatabase().voiceClips.where('recordedAtUtc').aboveOrEqual(sinceUtc)
+        .filter(c => !c.dailyLogId && !c.experimentObservationId && hasAudio(c)).toArray();
     return rows.sort((a, b) => b.recordedAtUtc.localeCompare(a.recordedAtUtc))[0];
 }

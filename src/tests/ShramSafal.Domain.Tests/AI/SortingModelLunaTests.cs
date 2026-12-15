@@ -182,9 +182,11 @@ public sealed class SortingModelLunaTests
         var anchorEnd = sent.IndexOf(OpenAiAiProvider.RuleAnchor, StringComparison.Ordinal) + OpenAiAiProvider.RuleAnchor.Length;
         var between = sent[anchorEnd..sent.IndexOf("--- NO WORK TODAY IS A RECORD ---", StringComparison.Ordinal)];
         Assert.True(string.IsNullOrWhiteSpace(between), between);
-        // nothing of the shared prompt is lost or reworded
-        Assert.StartsWith(shared[..shared.IndexOf(OpenAiAiProvider.RuleAnchor, StringComparison.Ordinal)], sent, StringComparison.Ordinal);
-        Assert.EndsWith(shared[(shared.IndexOf(OpenAiAiProvider.RuleAnchor, StringComparison.Ordinal) + OpenAiAiProvider.RuleAnchor.Length)..], sent, StringComparison.Ordinal);
+        // nothing of the shared prompt is lost or reworded: the copy is the shared text plus the rule, plus the R14 D3 block
+        // before the last rule (OpenAiSortingAdditions), and nothing else
+        var anchorAt = shared.IndexOf(OpenAiAiProvider.RuleAnchor, StringComparison.Ordinal) + OpenAiAiProvider.RuleAnchor.Length;
+        var expected = OpenAiSortingAdditions.InsertInto(shared.Insert(anchorAt, "\n\n" + OpenAiAiProvider.NoWorkRule));
+        Assert.Equal(expected, sent);
     }
 
     [Fact]

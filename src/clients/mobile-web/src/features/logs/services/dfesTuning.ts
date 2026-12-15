@@ -22,8 +22,10 @@ export const DFES_TUNING = {
   /** Stamped onto every aggregate row (ScoreEngineVersion). Backend source of
    *  truth: ShramSafal.Domain.Dfes.DfesTuning.ScoreEngineVersion.
    *  'dfes-6' (28 Nov, B4): a product's purpose answered for a record counts toward its score (server branch
-   *  task/plr-d10-sathi-product-q). dfesTuning.test.ts reads the server's DfesTuning.cs, so it passes only once that branch is merged. */
-  scoreEngineVersion: 'dfes-6',
+   *  task/plr-d10-sathi-product-q). dfesTuning.test.ts reads the server's DfesTuning.cs, so it passes only once that branch is merged.
+   *  'dfes-7' (14 Dec, R14 A4/A34p): a spoken expense (`totalAmount`, `fuelCost`) counts toward COST; days stamped dfes-1..6 keep
+   *  their old reading (founder D-221: the day score counts cost only). */
+  scoreEngineVersion: 'dfes-7',
   /** Max Shram points a single local date can earn after bonuses. */
   dailyPointCap: 15,
   /** Reward point values. */

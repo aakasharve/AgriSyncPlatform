@@ -14,6 +14,9 @@
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (Part 03, B1 + B3) — `look="rows"`: the same reading drawn as the final design's
  * rows under "यातून काय समजलं" (result-v12-final.html `.ar2`): only the parts told, each value big with HIS verified phrases under it
  * (`entry.quote`, his transcript's own stretch), the stoppage only when told, then the red buttons. The default tiles are unchanged.
+ *
+ * spec: R14-TEST-BUILD-REVIEW-REPAIR-PLAN-2026-12-14 (A1c) — in both looks, labour said in parts reads "एकूण मजूर: १५ जण" (the total he
+ * said) with one job card per part (`LabourPartsCards`); parts with no said total show only the cards. Never a sum (P4, P7).
  */
 import React from 'react';
 import { HelpCircle } from 'lucide-react';
@@ -21,10 +24,13 @@ import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
 import { PartIcon } from '../voiceResult/HisWords';
+import { labourShownOf, type LabourCard } from '../voiceResult/labourParts';
 import { entryText, partNameIn } from '../voiceResult/partNames';
 import { PARTS, type DayView, type PartEntry, type PartKey } from '../voiceResult/resultModel';
 import { useResultStr } from '../voiceResult/resultStrings';
+import LabourPartsCards from './LabourPartsCards';
 import { RbSec, SaidLine, Tick } from './savedBits';
+import { savedWords } from './savedCopy';
 import { CategoryIcon } from '../shramsathi/understandingRing/CategoryIcon';
 
 /** The design's `.b8t` frame, and its icon tile (`.bi`). */
@@ -51,6 +57,18 @@ export interface SavedPartsGridProps {
 const wordsOf = (entries: readonly PartEntry[]): string[] =>
     entries.filter(e => e.verified).flatMap(e => (e.quoteParts && e.quoteParts.length > 0 ? e.quoteParts : e.quote ? [e.quote] : []));
 
+/**
+ * A part's value line, its "+N" and (R14 A1c) the labour job cards. A labour record read in parts shows the total he said
+ * ("एकूण मजूर: १५ जण") or, with no said total, no value line; the cards stand for their rows, so "+N" counts only the others.
+ */
+const valueOf = (day: DayView, key: PartKey, language: string | undefined): { text: string; more: number; cards: readonly LabourCard[] } => {
+    const entries = day.byPart[key];
+    const inParts = key === 'labour' ? labourShownOf(entries) : null;
+    if (inParts) return { text: inParts.total ? savedWords(language).labourTotal(inParts.total) : '', more: inParts.more, cards: inParts.cards };
+    const shown = entries.find(e => e.verified) ?? entries[0];
+    return { text: shown ? entryText(shown, language, true) : '', more: Math.max(0, entries.length - 1), cards: [] };
+};
+
 /** An untold part: the red "सांगितलं नाही" button that opens the ONE mic for it (`.b8t.miss`). */
 const UntoldTile: React.FC<{ part: PartKey; wide?: boolean; onTellMore?: (part: PartKey) => void }> = ({ part, wide = false, onTellMore }) => {
     const RS = useResultStr();
@@ -65,6 +83,25 @@ const UntoldTile: React.FC<{ part: PartKey; wide?: boolean; onTellMore?: (part: 
                 <span className={`${VALUE} text-[#B4232A]`}>{RS.noneYet}</span>
             </span>
         </button>
+    );
+};
+
+/**
+ * 15 Dec 2026 (R14 founder check): a part his stoppage names ("Motor खराब असल्यामुळे पाणी देता आलं नाही"). He said it: it did not
+ * happen. A quiet tile, not a button (asking for it again would ask what he already told), never the red "सांगितलं नाही".
+ */
+const StoppedTile: React.FC<{ part: PartKey; wide?: boolean }> = ({ part, wide = false }) => {
+    const RS = useResultStr();
+    const name = partNameIn(part, useOptionalLanguage()?.language);
+    return (
+        <span data-testid={`vr2-part-${part}`} data-told="stopped"
+            className={`${TILE} border-2 border-dashed border-[#F59E0B] bg-[#FFF7E6] ${wide ? 'col-span-2' : ''}`}>
+            <span className={ICON}><PartIcon part={part} size={20} /></span>
+            <span className="min-w-0 flex-1">
+                <span className={NAME}>{name}</span>
+                <span className={`${VALUE} text-[#92400E]`}>{RS.stoppedPart}</span>
+            </span>
+        </span>
     );
 };
 
@@ -99,8 +136,9 @@ const PartRows: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void; s
     const missingAmount = day.byPart.inputs.some(e => e.verified && (e.products?.items ?? []).some(i => !i.amount));
     const told = PARTS.filter(p => !left.has(p.key) && !missing.has(p.key) && day.byPart[p.key].length > 0);
     const untold = onTellMore ? PARTS.filter(p => !left.has(p.key) && missing.has(p.key)) : [];
+    const stopped = PARTS.filter(p => !left.has(p.key) && (day.stopped ?? []).includes(p.key));
     const blocker = day.blockersNow.find(e => e.verified) ?? day.blockersNow[0];
-    if (told.length === 0 && untold.length === 0 && !blocker) return null;
+    if (told.length === 0 && untold.length === 0 && stopped.length === 0 && !blocker) return null;
     return (
         <div className="flex flex-col gap-2" data-testid="vr2-parts" data-look="rows">
             {told.map(p => {
@@ -114,13 +152,12 @@ const PartRows: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void; s
                     );
                 }
                 const entries = day.byPart[p.key];
-                const shown = entries.find(e => e.verified) ?? entries[0];
-                const text = shown ? entryText(shown, language, true) : '';
-                const more = Math.max(0, entries.length - 1);
+                const { text, more, cards } = valueOf(day, p.key, language);
                 return (
                     <RowFrame key={p.key} testId={`vr2-part-${p.key}`} told={partial.has(p.key) ? 'partial' : 'yes'} icon={icon} tint={p.tint} name={name}
                         said={<SaidLine quotes={wordsOf(entries)} tint={p.tint} className="ml-[50px]" testId={`vr2-part-said-${p.key}`} />}>
                         {text && <b className={ROW_VALUE} data-testid={`vr2-part-value-${p.key}`}>{text}</b>}
+                        <LabourPartsCards cards={cards} language={language} />
                         {(partial.has(p.key) || missingAmount) && p.key === 'inputs' && <span className="block text-[12.5px] font-bold text-amber-800" data-testid="vr2-part-detail-inputs">{RS.giveHowMuch}</span>}
                         {more > 0 && <span className="block text-[12.5px] font-bold text-[#57534E]">{digitsFor(`+${more}`, language)}</span>}
                     </RowFrame>
@@ -134,8 +171,9 @@ const PartRows: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void; s
                     {day.blockersNow.length > 1 && <span className="block text-[12.5px] font-bold text-[#57534E]">{digitsFor(`+${day.blockersNow.length - 1}`, language)}</span>}
                 </RowFrame>
             )}
-            {untold.length > 0 && (
+            {(stopped.length > 0 || untold.length > 0) && (
                 <div className="grid grid-cols-2 items-start gap-1.5" data-testid="vr2-parts-untold">
+                    {stopped.map(p => <StoppedTile key={p.key} part={p.key} />)}
                     {untold.map(p => <UntoldTile key={p.key} part={p.key} onTellMore={onTellMore} />)}
                 </div>
             )}
@@ -153,11 +191,6 @@ const PartTiles: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void }
     // F1: a product Sathi understood without its amount ("0-52-34", no dose) is shown as understood AND the missing amount is named.
     const missingAmount = day.byPart.inputs.some(e => e.verified && (e.products?.items ?? []).some(i => !i.amount));
     const filled = PARTS.filter(p => !missing.has(p.key) && !unsure.has(p.key)).length;
-    const valueOf = (key: PartKey): { text: string; more: number } => {
-        const entries = day.byPart[key];
-        const shown = entries.find(e => e.verified) ?? entries[0];
-        return { text: shown ? entryText(shown, language, true) : '', more: Math.max(0, entries.length - 1) };
-    };
     return (
         <RbSec testId="vr2-parts" title={W.partsTitle} hint={W.partsCount(filled, PARTS.length)} hintTestId="vr2-parts-count">
             <div className="grid grid-flow-row-dense grid-cols-2 items-start gap-1.5">
@@ -165,6 +198,7 @@ const PartTiles: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void }
                     const name = partNameIn(p.key, language);
                     const wide = p.key === 'inputs' ? 'col-span-2' : '';
                     if (missing.has(p.key)) return <UntoldTile key={p.key} part={p.key} wide={p.key === 'inputs'} onTellMore={onTellMore} />;
+                    if ((day.stopped ?? []).includes(p.key)) return <StoppedTile key={p.key} part={p.key} wide={p.key === 'inputs'} />;
                     if (unsure.has(p.key)) {
                         return (
                             <span key={p.key} data-testid={`vr2-part-${p.key}`} data-told="unsure" className={`${TILE} border-2 border-amber-300 bg-amber-50 ${wide}`}>
@@ -177,13 +211,14 @@ const PartTiles: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void }
                             </span>
                         );
                     }
-                    const { text, more } = valueOf(p.key);
+                    const { text, more, cards } = valueOf(day, p.key, language);
                     return (
-                        <span key={p.key} data-testid={`vr2-part-${p.key}`} data-told={partial.has(p.key) ? 'partial' : 'yes'} className={`${TILE} ${wide}`} style={{ background: p.tint }}>
+                        <span key={p.key} data-testid={`vr2-part-${p.key}`} data-told={partial.has(p.key) ? 'partial' : 'yes'} className={`${TILE} ${cards.length > 0 ? 'col-span-2' : wide}`} style={{ background: p.tint }}>
                             <span className={ICON}><PartIcon part={p.key} size={20} /></span>
                             <span className="min-w-0 flex-1">
                                 <span className={NAME}>{name}</span>
                                 {text && <span className={VALUE} data-testid={`vr2-part-value-${p.key}`}>{text}</span>}
+                                <LabourPartsCards cards={cards} language={language} />
                                 {(partial.has(p.key) || missingAmount) && p.key === 'inputs' && <span className="block text-[11.5px] font-bold text-amber-800" data-testid="vr2-part-detail-inputs">{RS.giveHowMuch}</span>}
                                 {more > 0 && <span className="block text-[11.5px] font-bold text-[#57534E]">{digitsFor(`+${more}`, language)}</span>}
                             </span>

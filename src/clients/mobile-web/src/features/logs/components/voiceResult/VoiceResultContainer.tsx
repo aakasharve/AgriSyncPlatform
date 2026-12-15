@@ -48,7 +48,11 @@ import { clipSeconds, useClipPlayback, useLogClips, type AudioFactory } from './
 import { useConfirmRecording, useLastSyncAt, useLogSyncState } from './useRecordingTrust';
 import VoiceResultScreen from './VoiceResultScreen';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
-import { canMoveSavedEntry } from '../correction/correctionCapabilities';
+import { canMoveSavedEntry, SUGGESTION_ACCEPTED_REASON } from '../correction/correctionCapabilities';
+import { saveSpokenCorrection } from '../correction/saveCorrection';
+import { useRateConfirmSaver } from '../../../finance/estimates/rateConfirmSaver';
+import { getDatabase } from '../../../../infrastructure/storage/DexieDatabase';
+import { acceptSuggestedOperation, type OperationSuggestion, type SuggestionAnswer } from './operationSuggestion';
 import { isLabourDoorLog } from '../correction/correctionModel';
 import { readRefusedChange, refusalLines, useRefusedChangeOf } from '../correction/refusedRevision';
 import { moneyNotFollowedLines, useMoneyNotFollowedOf } from '../correction/moneyNotFollowed';
@@ -125,6 +129,10 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     const [detailOf, setDetailOf] = useState<string | null>(null);
     const detail = FEATURE_FLAGS.voiceFlowV2 === true && detailOf === result.key;
     const closeDetail = useCallback(() => setDetailOf(null), []);
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (B9) - his answers to the farm-job questions, per recording (the ids repeat
+    // across recordings), and the app router's ONE edit path "हो" saves through (`rateConfirmSaver`: updateLog + the record list).
+    const [answered, setAnswered] = useState<ReadonlyMap<string, SuggestionAnswer>>(() => new Map());
+    const editSaver = useRateConfirmSaver();
     useBackDismiss(detail, closeDetail);
     useEffect(() => (detail ? holdDetailBack(closeDetail) : undefined), [detail, closeDetail]);
     const sessionUserId = getSessionUserId();
@@ -290,12 +298,35 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     const onEditOne = (id: string) => leave(() => onEdit(current.find(l => l.id === id) ?? primary))();
     const onTellPart = (part: PartKey) => leave(() => (onTellMore ? onTellMore(part) : onAddAnother()))();
 
+    // R14 B9 - the farm jobs Sathi could not place: asked while this screen is open, until he answers "हो" or "नाही, दुसरं काम".
+    const answerKey = (s: OperationSuggestion): string => `${result.key}|${s.segmentId}`;
+    const openSuggestions = (result.suggestions ?? []).filter(s => !answered.has(answerKey(s)));
+    const markAnswered = (s: OperationSuggestion, answer: SuggestionAnswer) => setAnswered(prev => new Map(prev).set(answerKey(s), answer));
+    // After "हो" his words are understood: they leave this screen's "not understood" list (one copy each, as the record drops one part).
+    const unclearShown = (() => {
+        const placed = (result.suggestions ?? []).filter(s => answered.get(answerKey(s)) === 'yes').map(s => s.heard);
+        return result.unclear.filter(words => { const i = placed.indexOf(words); if (i >= 0) placed.splice(i, 1); return i < 0; });
+    })();
+    const answerSuggestion = async (s: OperationSuggestion, answer: SuggestionAnswer): Promise<boolean> => {
+        const log = current.find(l => l.unclearSegments?.some(u => u.id === s.segmentId)) ?? primary;
+        if (answer === 'again') { onTellPart('crop'); return true; }
+        if (answer === 'other') { markAnswered(s, 'other'); onEditOne(log.id); return true; }
+        if (!editSaver || !s.suggested) return false;
+        // A new record version (P3) through the ONE edit path, from the record as this phone holds it NOW.
+        const now = (await getDatabase().logs.get(log.id).catch(() => undefined))?.log ?? log;
+        const outcome = await saveSpokenCorrection({ ...editSaver, language: language === 'en' ? 'en' : 'mr' }, now, acceptSuggestedOperation(now, s), SUGGESTION_ACCEPTED_REASON);
+        if (outcome.ok) markAnswered(s, 'yes');
+        return outcome.ok;
+    };
+
     if (FEATURE_FLAGS.voiceFlowV2 && !detail) {
         // H2 / P10: it closes itself only when nothing on it still needs him or says something is wrong. R1-g 1b: nor while the
         // first record's setup-hub line shows (ruling 3).
         const autoCloseOff = current.some(l => syncQueuedById.get(l.id) !== true) ? 'not_queued'
             : sync === 'needsFix' ? 'needs_fix' : trust.notSent.length > 0 ? 'confirm_not_sent' : refused ? 'refused' : notSaved.length > 0 ? 'kinds_not_saved' : moneyNotFollowed.length > 0 ? 'money_not_followed'
-            : open.length > 0 ? 'place_not_decided' : firstRecordOffer ? 'first_record_offer' : null;
+            : open.length > 0 ? 'place_not_decided'
+            : openSuggestions.length > 0 && talkWindowFor(current, sessionUserId) !== 'closed' ? 'operation_question_open' // R14 B9
+            : firstRecordOffer ? 'first_record_offer' : null;
         return (
             <>
             {bannersV2}
@@ -308,7 +339,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 placeLabel={placeLabel}
                 farmId={farmId}
                 nodes={nodes}
-                unclear={result.unclear}
+                unclear={unclearShown}
                 clips={clips}
                 playingId={playback.playingId}
                 progress={playback.progress}
@@ -320,6 +351,8 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 confirmNotSent={trust.notSent}
                 onEdit={onEditOne}
                 onTellMore={onTellPart}
+                suggestions={openSuggestions}
+                onSuggestion={answerSuggestion}
                 onChangeDay={moveDay ? () => setPickingDay(true) : undefined}
                 pickingDay={pickingDay}
                 questionPanel={questionPanel}

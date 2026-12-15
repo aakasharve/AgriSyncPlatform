@@ -52,7 +52,7 @@ import type { ProductAnswerKit } from '../voiceResult/ProductCard';
 import { productBoxesOf, type ProductItem } from '../voiceResult/productModel';
 import { answersOf, identityOf } from '../voiceResult/inputIdentityModel';
 import { resultCopy } from '../voiceResult/resultCopy';
-import type { DayView, PartKey, RecordingView } from '../voiceResult/resultModel';
+import { dayWhos, namesWorthShowing, type DayView, type PartKey, type RecordingView } from '../voiceResult/resultModel';
 import { resultDayStr, useResultStr, type ResultStr } from '../voiceResult/resultStrings';
 import { scrollBelowHeader } from '../voiceResult/scrollBelowHeader';
 import type { LogSyncState } from '../voiceResult/useRecordingTrust';
@@ -60,6 +60,7 @@ import { talkWindowFor } from './editWindow';
 import { correctionWords } from '../correction/correctionWords';
 import { finalResultWords } from './finalResultWords';
 import IdleClose from './IdleClose';
+import OperationSuggestionCard, { type OperationSuggestion, type SuggestionAnswer } from './OperationSuggestionCard';
 import ResultHead from './ResultHead';
 import { Bd, LineGlyph, SANS } from './savedBits';
 import { savedWords } from './savedCopy';
@@ -106,6 +107,10 @@ export interface SavedScreenProps {
     confirmNotSent?: readonly string[];
     onEdit: (logId: string) => void;
     onTellMore: (part: PartKey) => void;
+    /** R14 B9 - the farm jobs Sathi could not place, asked above the talk body while this screen is open; absent = none. */
+    suggestions?: readonly OperationSuggestion[];
+    /** R14 B9 - his answer to one of them: the container saves "हो" (resolving whether it was saved) and opens the other two. */
+    onSuggestion?: (s: OperationSuggestion, answer: SuggestionAnswer) => Promise<boolean> | void;
     /** The day chip opens the calendar (the container's existing move-day); absent = the day is shown, not offered. */
     onChangeDay?: () => void;
     /** The container's day sheet is open: the close clock is held. */
@@ -248,7 +253,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const logById = (id: string): DailyLog | undefined => kit?.logById.get(id) ?? [...day.current, ...day.earlier].find(r => r.log.id === id)?.log;
     const verdictsOf = (logs: readonly DailyLog[]): TankVerdict[] => { const ids = new Set(logs.map(l => l.id)); return verdicts.filter(v => ids.has(v.logId)); };
     const nowLogs = logsOfTalk(day.current, logById);
-    const nowTalk = talkDayOf(day.current, nowLogs, day.missing);
+    const nowTalk = talkDayOf(day.current, nowLogs, day.missing, day.stopped);
     // Register S6 (D12): what Sathi did not understand, as the record keeps it (so after a reload, a pull or on another phone
     // too), in the place that always listed it; the just-made talk's own list while it has one. Never with words withheld.
     const keptUnclear = (recs: readonly RecordingView[], logs: readonly DailyLog[]): string[] => (recs.some(r => r.wordsWithheld) ? [] : unclearWordsOf(logs));
@@ -301,11 +306,14 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const openedLogs = opened ? (opened.now ? nowLogs : logsOfTalk(opened.recs, logById)) : [];
     const asking = p.heard ? [...p.heard].map(id => (id === primary.id ? primary : day.earlier.find(r => r.id === id))).find(r => !!r && !asked.has(r.id)) : undefined;
     const answerHeard = (id: string, yes: boolean) => { setAsked(s => addTo(s, id)); if (yes) setHeardYes(s => addTo(s, id)); };
+    // R14 B4 / B4b, one rule everywhere: a name stands only when two or more people recorded that day (form entries too) - the head's
+    // "who spoke today" strip, "आजची बोलणी" and the opened talk alike.
+    const showWho = namesWorthShowing(dayWhos(day));
 
     return (
         <div ref={root} className="space-y-3 pt-2" style={{ fontFamily: SANS }} data-testid="vr2-saved">
             <MixBanner reds={reds} hint={redHint} onOpen={openRed} />
-            <ResultHead logs={nowLogs} crops={p.crops} placeLabel={placeText} speakers={day.speakers} whoLabel={onDay ? DS.who(onDay) : RS.todayWho}
+            <ResultHead logs={nowLogs} crops={p.crops} placeLabel={placeText} speakers={day.speakers} whoLabel={onDay ? DS.who(onDay) : RS.todayWho} showWho={showWho}
                 onChangePlot={!severalPlots && !closedNow && canMoveSavedEntry() ? () => p.onEdit(primary.id) : undefined} dayChip={dayChip} />
 
             {(showMeter || streak) && (
@@ -343,6 +351,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                     </div>
                 )}
                 {severalNote && <div className="empty:hidden">{severalNote}</div>}
+                {/* R14 B9 - asked only while this screen is open, and never on a talk he can no longer change (the server would refuse "हो"). */}
+                {!closedNow && p.onSuggestion && p.suggestions?.map(s => <OperationSuggestionCard key={s.segmentId} suggestion={s} onAnswer={a => p.onSuggestion?.(s, a)} />)}
                 <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={nowUnclear}
                     clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}
                     onTogglePlay={() => p.onTogglePlay(primary.id)} heard={heardYes.has(primary.id)} kit={kit} verdicts={verdictsOf(nowLogs)}
@@ -373,7 +383,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
             </section>
 
             <SavedScreenLower onDay={onDay} questionPanel={p.questionPanel} extras={p.extras} talks={talks} onOpenTalk={setOpenTalk}
-                editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
+                showWho={showWho} editable={editableNow} onFinish={p.onFinish ?? p.onAutoClose} />
 
             <IdleClose key={p.recordingKey} rootRef={root} waitMs={INACTIVITY_TIMEOUT_MS} pauseReason={pauseReason} overlayOpen={overlayOpen} offReason={p.autoCloseOff}
                 onClose={p.onAutoClose} />
@@ -384,7 +394,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                     editable={talkWindowFor(openedLogs, p.viewerUserId) === 'open'} unclear={opened.now ? nowUnclear : keptUnclear(opened.recs, openedLogs)} clip={p.clips.get(opened.rec.id)}
                     durationSec={p.lengthOf(opened.rec.id)} playing={p.playingId === opened.rec.id} onTogglePlay={() => p.onTogglePlay(opened.rec.id)}
                     heard={heardYes.has(opened.rec.id)} kit={kit} verdicts={verdictsOf(openedLogs)} onOpenProduct={openProduct}
-                    onClose={() => setOpenTalk(null)} />
+                    showWho={showWho} onClose={() => setOpenTalk(null)} />
             )}
             {card && kit && (() => {
                 // Part 03 B2: a library product opens the flash card, grown out of its row; a product the library does not know keeps the

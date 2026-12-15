@@ -1,7 +1,8 @@
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane JOIN, V6c-A; R1 item 02)
 //
 // THE ONE LONG PERMISSIONS AND PRIVACY PAGE, opened when he taps "OTP पाठवा" (and the password sign-in, and the QR join
-// page) - BEFORE his number leaves the phone. Founder V6c-A:
+// page) - BEFORE his number leaves the phone. Not opened when the server says this number's person already agreed
+// (spec: r14-test-build-review-repair-plan-2026-12-14, B5; `useConsentBeforeOtp`). Founder V6c-A:
 //   - one plain text, no section titles, in his language (मराठी / English at the top);
 //   - the three optional switches OFF when the page opens, and the words say so (founder, 7 Dec 2026). They appear ONCE,
 //     here (10 Dec, pilot lane B1: the second step that showed them again is gone). At the end the ONE footer has a line

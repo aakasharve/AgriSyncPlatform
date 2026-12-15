@@ -424,7 +424,7 @@ describe('the ONE result screen — one recording, several plots; a stoppage; a 
         });
         mount(p);
         expect(screen.getByTestId('vr-count').textContent).toBe('आज पहिल्यांदा सांगितलं');
-        expect(screen.getByTestId('vr-speakers').textContent).toContain('सुनील · १ वेळा');
+        expect(screen.queryByTestId('vr-speakers')).toBeNull(); // R14 B4b: only he recorded today - no "who spoke" strip
         expect(screen.queryByTestId('vr-edit')).toBeNull();
         expect(within(screen.getByTestId(`vr-plot-${NOW}`)).queryByText(/जाणार नाही/)).toBeNull();
         expect(screen.getByTestId(`vr-plot-${PLOT2}`).textContent).toContain('जाणार नाही');
@@ -487,7 +487,9 @@ describe('the ONE result screen — one recording, several plots; a stoppage; a 
         expect(screen.queryByTestId(`vr-earlier-typed-${NOW}`)).toBeNull();
         // Round 3 (I13-V2-m5): an entry typed on the form is not a time he SAID it.
         expect(screen.getByTestId('vr-count').textContent).toBe('आज पहिल्यांदा सांगितलं');
-        expect(screen.getByTestId('vr-speakers').textContent).toContain('सुनील · १ वेळा');
+        // R14 B4b: he alone recorded today (by voice and on the form) - no "who spoke" strip, no name on the earlier entry
+        expect(screen.queryByTestId('vr-speakers')).toBeNull();
+        expect(screen.queryByTestId(`vr-earlier-who-${NOON}`)).toBeNull();
     });
 
     it('the money he said with the labour makes खर्च told on the screen and shows the ₹ as he said it (round 3)', () => {
@@ -614,7 +616,11 @@ describe('lane OF fix 1 (L2) — a recording saved for a PAST day never says "�
         lng.v = language;
         const w = WORDS[language];
         const past = HISTORY.filter(l => l.id === NOW).map(l => ({ ...l, date: '2026-10-24' }));
-        mount(props({ history: past }));
+        // R14 B4b: the "who told" strip stands only when two or more people recorded that day - Ramesh filled in the form for it too
+        // (a form entry is not a time anyone told Sathi, so the count still says "first time").
+        const rameshForm = log(NOON, { date: '2026-10-24', labour: [{ id: 'lab-f', count: 2 }],
+            meta: { createdAtISO: '2026-10-26T06:30:00.000Z', createdByOperatorId: RAMESH, provenance: { source: 'manual', timestamp: 'T' } } });
+        mount(props({ history: [...past, rameshForm] }));
         expect(screen.getByTestId('vr-count').textContent).toBe(w.count);
         expect(screen.getByTestId('vr-speakers').textContent).toContain(w.who);
         expect(screen.getByTestId('vr-day-title').textContent).toBe(w.title);

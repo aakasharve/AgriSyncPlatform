@@ -212,6 +212,24 @@ describe('after a switch', () => {
     });
 });
 
+// R14 B8 (founder round 1, answer 10 = A): the header passes `ownsAFarm` to the sheet. The sheet's own cases are in
+// FarmContextSwitcher.hideCreate.r14.test.tsx.
+describe('"शेती तयार करा" in the sheet the board opens', () => {
+    it('an owner (farm-1 is his) sees no create button; the join button stays', async () => {
+        await draw({ farms: [ARVE, BHOSALE], start: 'farm-2' });
+        fireEvent.click(board());
+        expect(screen.queryByTestId('farm-switcher-create')).toBeNull();
+        expect(screen.queryByText('शेती तयार करा')).toBeNull();
+        expect(screen.getByTestId('farm-switcher-join')).toBeInTheDocument();
+    });
+
+    it('a मुकादम and कामगार with no farm of his own still sees it', async () => {
+        await draw({ farms: [BHOSALE, KADAM], start: 'farm-2' });
+        fireEvent.click(board());
+        expect(screen.getByTestId('farm-switcher-create')).toHaveTextContent('शेती तयार करा');
+    });
+});
+
 describe('English mode', () => {
     it('"Owner · All plots", "Now: ‹farm›", "Current"; no Devanagari but the names', async () => {
         h.lang = 'en';

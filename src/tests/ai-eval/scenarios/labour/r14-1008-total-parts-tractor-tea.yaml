@@ -1,0 +1,90 @@
+id: r14-1008-total-parts-tractor-tea
+bucket: labour
+description: |
+  R14 (founder's test-build review, 14 Dec 2026) - the 10:08 voice note, words exactly as the
+  server heard them (C0 answer, R14C0Answer.cs). Live answer before R14: three labour rows
+  (15, 5, 10) that added to 30 people; "नाती लावणे" saved as a crop job; the tractor's 1000
+  counted twice; "10 पाट्यात" left as an unclear amount.
+  Correct (doctrine P7: the total keeps its number, the parts never add to it):
+    - ONE labour row, count 15, with parts 5 then 10 (A1a; the 5-person part has no job);
+    - one crop activity, सरी काढणे; "नाती लावणे" is not a job: it comes back as ONE unclear
+      item of kind farmOperation suggesting माती लावणे (A2);
+    - one irrigation row; one urea input carrying 10 पाटी (the basket word, A2 vocab);
+    - expenses: tractor 1000 once and चहा पाणी 500 once (A3).
+  Machinery is not pinned: the tractor may stay as a machinery row, but its 1000 is counted
+  once, on the expense.
+  The 10 पाटी is said PER ROW ("प्रत्येक ओळीला"), so it carries basisQty 1 + basisUnit "row" (D3).
+  Live, prompt legacy-2026-12-14: OpenAI asked "rent or fuel?" for the tractor and split urea into
+  "Urea" + "खत 10 पाट्या". Live with OpenAI's own additions (OpenAiSortingAdditions, D3, words only,
+  15 Dec): tractor 1000 on the expense 13 of 13; the 10 पाटी on the ONE urea row 12 of 13, a second
+  "खत" row 1 of 13. Sarvam gets the shared prompt unchanged, so its answer here is as before D3.
+
+  spec: r14-test-build-review-repair-plan-2026-12-14 (A5)
+
+input:
+  transcript: "15 जण होती. त्यातल्या 5 जणांनी नाती लावून घेतली. 10 जणांनी सरी काढून घेतल्या आणि urea-चं खत सोडलं. त्याच्यानंतर नेहमीप्रमाणे पाणी दिलं. आणि tractor-चे ₹1000 झाले. चहा पाण्याला ₹500 गेले. आणि प्रत्येक ओळीला 10 पाट्यात खत गेलं."
+
+context:
+  fixture: farmer-four-plots
+  override:
+      farmContext:
+        selection:
+          - cropId: crop-cane
+            cropName: "Sugarcane"
+            selectedPlotIds: [plot-cane]
+            selectedPlotNames: ["ऊस प्लॉट"]
+
+expected:
+  dayOutcome: "WORK_RECORDED"
+  labour:
+    - count: 15
+      parts:
+        - count: 5
+        - count: 10
+  cropActivities:
+    - title: "सरी काढणे"
+  irrigation:
+    - sourceText: "नेहमीप्रमाणे पाणी दिलं"
+  inputs:
+    - productName: "Urea"
+      quantity: 10
+      unit: "पाटी"
+      basisUnit: "row"
+  activityExpenses:
+    - totalAmount: 1000
+    - totalAmount: 500
+  unclearSegments:
+    - kind: "farmOperation"
+      suggestedRephrase: "माती लावणे"
+  plannedTasks: []
+
+tolerances:
+  "labour[0].count":
+    exact: true
+  "labour[0].parts[0].count":
+    exact: true
+  "labour[0].parts[1].count":
+    exact: true
+  "cropActivities[0].title":
+    regex: "सरी"
+  "irrigation[0].sourceText":
+    regex: "पाणी दिलं"
+  "inputs[0].productName":
+    regex: "[Uu][Rr][Ee][Aa]|युरिया"
+  "inputs[0].quantity":
+    exact: true
+  "inputs[0].unit":
+    regex: "[Bb][Aa][Ss][Kk][Ee][Tt]|पाट"
+  "inputs[0].basisUnit":
+    regex: "^row$|ओळ"
+  "activityExpenses[0].totalAmount":
+    exact: true
+  "activityExpenses[1].totalAmount":
+    exact: true
+  "unclearSegments[0].kind":
+    exact: true
+  "unclearSegments[0].suggestedRephrase":
+    regex: "माती"
+
+ignore_fields:
+  - summary

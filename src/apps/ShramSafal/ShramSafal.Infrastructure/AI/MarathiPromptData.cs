@@ -37,6 +37,7 @@ internal static class MarathiPromptData
             ["litre"] = ["लिटर", "लीटर"],
             ["kg"] = ["किलो", "किलोग्राम", "के.जी"],
             ["bag"] = ["पोती", "बॅग"],
+            ["basket"] = ["पाटी", "पाट्या", "पाट्यात"],
             ["rupees"] = ["रुपये", "रुपया", "₹"],
             ["cost"] = ["खर्च", "किंमत", "लागले"],
             ["morning"] = ["सकाळ", "सकाळी"],
@@ -120,6 +121,10 @@ internal static class MarathiPromptData
         """
         Input: "दोन माणसांनी छाटणी केली, चार बायकांनी पाने काढली."
         Output: {"dayOutcome":"WORK_RECORDED","labour":[{"type":"HIRED","count":2,"activity":"pruning","sourceText":"दोन माणसांनी छाटणी केली"},{"type":"HIRED","count":4,"activity":"leaf_removal","sourceText":"चार बायकांनी पाने काढली"}],"cropActivities":[{"title":"छाटणी","workTypes":["Pruning"]},{"title":"पाने काढणे","workTypes":["Leaf Removal"]}],"confidence":0.95}
+        """,
+        """
+        Input: "9 जण होते. त्यापैकी 6 जणांनी पाने काढली. 3 जणांनी निंदणी केली."
+        Output: {"dayOutcome":"WORK_RECORDED","cropActivities":[{"title":"पाने काढणे","sourceText":"6 जणांनी पाने काढली"},{"title":"निंदणी","sourceText":"3 जणांनी निंदणी केली"}],"labour":[{"type":"HIRED","count":9,"sourceText":"9 जण होते","parts":[{"id":"part_1","count":6,"activity":"पाने काढणे","sourceText":"6 जणांनी पाने काढली"},{"id":"part_2","count":3,"activity":"निंदणी","sourceText":"3 जणांनी निंदणी केली"}]}],"confidence":0.93}
         """,
         """
         Input: "सकाळी चार माणसांनी आणि संध्याकाळी दोन माणसांनी फवारणी केली."

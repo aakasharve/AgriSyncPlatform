@@ -406,6 +406,17 @@ public sealed class ReviseLogContentHandler(
                 logger.LogWarning("revise_log_content for {LogId} refused after carrying the labour place forward: {Problem}", log.Id, carriedPlace);
                 return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
             }
+
+            // spec: r14-test-build-review-repair-plan-2026-12-14 (R14 A1b-server; P3, P7) - the same for the groups a labour total was
+            // split into: an edit that does not send labourParts keeps every stored entry whole, for every editor; [] removes them.
+            var beforeLabourParts = documentJson;
+            documentJson = LogContentDocument.CarryLabourPartsForward(current.DocumentJson, documentJson);
+            if (!ReferenceEquals(documentJson, beforeLabourParts) && Problem(documentJson) is { } carriedParts)
+            {
+                // Only the size cap can refuse here: the record's labour parts plus this edit no longer fit.
+                logger.LogWarning("revise_log_content for {LogId} refused after carrying the labour parts forward: {Problem}", log.Id, carriedParts);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+            }
         }
 
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder 8 Dec 2026; P3, P8) - "added later, from what" is how the

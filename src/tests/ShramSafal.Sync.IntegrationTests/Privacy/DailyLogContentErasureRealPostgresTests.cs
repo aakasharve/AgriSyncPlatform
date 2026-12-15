@@ -88,7 +88,8 @@ public sealed class DailyLogContentErasureRealPostgresTests(Xunit.Abstractions.I
                           "placeWords":"विहिरीजवळ","assigneeWords":"रमेश","headcount":4}],
          "disturbance":{"scope":"PARTIAL","group":"weather","reason":"पाऊस","note":"दुपारी थांबलो","impact":"अर्धा दिवस गेला",
                         "blockedSegments":["irrigation"]},
-         "unclearSegments":[{"id":"u1","rawText":"त्या गोळ्या","reason":"unknown_vocabulary"}]}
+         "unclearSegments":[{"id":"u1","rawText":"त्या गोळ्या","reason":"unknown_vocabulary"}],
+         "labourParts":[{"id":"la-1","parts":[{"id":"part_1","count":5,"activity":"सरी काढणे","sourceText":"5 जणांनी सरी काढल्या"}]}]}
         """;
 
     private const string OtherDocument = """
@@ -219,6 +220,15 @@ public sealed class DailyLogContentErasureRealPostgresTests(Xunit.Abstractions.I
             unclear.TryGetProperty("rawText", out _).Should().BeFalse($"his words inside an unclear part are erased too (v{version})");
             unclear.GetProperty("id").GetString().Should().Be("u1");
             unclear.GetProperty("reason").GetString().Should().Be("unknown_vocabulary");
+            // R14 A1b-server: a labour part's sourceText is his words (labourParts[].parts[].sourceText) - erased with the rest; the entry and
+            // part ids, the head-count and the job title are values and stay.
+            var labourEntry = doc.RootElement.GetProperty("labourParts")[0];
+            var labourPart = labourEntry.GetProperty("parts")[0];
+            labourPart.TryGetProperty("sourceText", out _).Should().BeFalse($"his words inside a labour part are erased too (v{version})");
+            labourEntry.GetProperty("id").GetString().Should().Be("la-1");
+            labourPart.GetProperty("id").GetString().Should().Be("part_1");
+            labourPart.GetProperty("count").GetInt32().Should().Be(5);
+            labourPart.GetProperty("activity").GetString().Should().Be("सरी काढणे");
             erasedAt.Should().NotBeNull();
             if (version == 1)
             {

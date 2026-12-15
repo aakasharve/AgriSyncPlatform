@@ -273,26 +273,66 @@ try
         });
     });
 
+    // R14 C1: one startup choice, pinned by TenantDekServiceChoiceTests.
+    // Production -> KmsTenantDekService always (unchanged: with no master key
+    // it throws at its first use). Outside Production: a master key -> KMS;
+    // else a 32-byte TenantDek:LocalTestKeyBase64 -> the TEST-ONLY local key
+    // service (PC test stack); else the NullTenantDekService stub as before.
     var tenantDekMasterKeyId = builder.Configuration["TenantDek:MasterKeyId"];
-    if (string.IsNullOrWhiteSpace(tenantDekMasterKeyId) && !builder.Environment.IsProduction())
+    var tenantDekLocalTestKey = builder.Configuration["TenantDek:LocalTestKeyBase64"];
+    var tenantDekKind = AgriSync.BuildingBlocks.Security.TenantDekServiceChoice.Choose(
+        builder.Environment.EnvironmentName,
+        tenantDekMasterKeyId,
+        tenantDekLocalTestKey);
+    switch (tenantDekKind)
     {
-        // Dev/CI fallback (mirrors Phase 04 IpHasher recovery pattern).
-        // NullTenantDekService throws NotSupportedException on use so any
-        // dev codepath that accidentally exercises the DEK port surfaces
-        // a loud failure without bringing down the whole API.
-        Log.Warning(
-            "TenantDek:MasterKeyId is not configured in {Environment}. "
-            + "Registering NullTenantDekService stub — any call to the tenant "
-            + "DEK endpoints will throw NotSupportedException. Production MUST "
-            + "set TenantDek:MasterKeyId via AWS SecretsManager.",
-            builder.Environment.EnvironmentName);
-        builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
-            AgriSync.BuildingBlocks.Security.NullTenantDekService>();
-    }
-    else
-    {
-        builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
-            AgriSync.BuildingBlocks.Security.KmsTenantDekService>();
+        case AgriSync.BuildingBlocks.Security.TenantDekServiceKind.LocalTest:
+            Log.Warning(
+                "TenantDek: TEST-ONLY LocalTestTenantDekService registered in {Environment} "
+                + "(no TenantDek:MasterKeyId; TenantDek:LocalTestKeyBase64 is set). "
+                + "Voice keys are wrapped with the local test key, not AWS KMS. "
+                + "This service is never chosen in Production.",
+                builder.Environment.EnvironmentName);
+            builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
+                AgriSync.BuildingBlocks.Security.LocalTestTenantDekService>();
+            break;
+
+        case AgriSync.BuildingBlocks.Security.TenantDekServiceKind.Null:
+            // Dev/CI fallback (mirrors Phase 04 IpHasher recovery pattern).
+            // NullTenantDekService throws NotSupportedException on use so any
+            // dev codepath that accidentally exercises the DEK port surfaces
+            // a loud failure without bringing down the whole API.
+            if (!string.IsNullOrWhiteSpace(tenantDekLocalTestKey))
+            {
+                // The value is a key: only its shape is reported, never the value.
+                Log.Warning(
+                    "TenantDek:LocalTestKeyBase64 is set in {Environment} but is not "
+                    + "a Base64 encoding of exactly 32 bytes; it is ignored.",
+                    builder.Environment.EnvironmentName);
+            }
+
+            Log.Warning(
+                "TenantDek:MasterKeyId is not configured in {Environment}. "
+                + "Registering NullTenantDekService stub — any call to the tenant "
+                + "DEK endpoints will throw NotSupportedException. Production MUST "
+                + "set TenantDek:MasterKeyId via AWS SecretsManager.",
+                builder.Environment.EnvironmentName);
+            builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
+                AgriSync.BuildingBlocks.Security.NullTenantDekService>();
+            break;
+
+        default:
+            if (!string.IsNullOrWhiteSpace(tenantDekLocalTestKey))
+            {
+                Log.Warning(
+                    "TenantDek:LocalTestKeyBase64 is set in {Environment} and is ignored: "
+                    + "the KMS key service is registered here.",
+                    builder.Environment.EnvironmentName);
+            }
+
+            builder.Services.AddScoped<AgriSync.BuildingBlocks.Security.ITenantDekService,
+                AgriSync.BuildingBlocks.Security.KmsTenantDekService>();
+            break;
     }
 
     // DATA_PRINCIPLE_SPINE 06.3 — HS256 consent token service (OQ-2
@@ -362,6 +402,10 @@ try
     // spec: plr-d10 pilot lane IDENT (S3) — his own face for his identity card (ShramSafal's ssf.pictures, read under his own user scope).
     builder.Services.AddScoped<User.Application.Ports.IMePictureSnapshotReader,
         AgriSync.Bootstrapper.Adapters.MePictureSnapshotReader>();
+    // spec: plr-d10 R14 B5-server — POST /user/auth/consent-check reads the person's own consent ledger row (ssf.consent_grant_events)
+    // under his own RLS identity, resolved by the server from the number. Reads only; writes nothing.
+    builder.Services.AddScoped<User.Application.Ports.IConsentOnFileReader,
+        AgriSync.Bootstrapper.Adapters.ConsentOnFileReader>();
     // spec: plr-d10 pilot lane NO-TRIAL — /me/context's plan alerts follow Pilot:TrialEnforcementEnabled (off = none).
     builder.Services.AddSingleton<User.Application.Ports.ITrialEnforcementReader,
         AgriSync.Bootstrapper.Adapters.PilotTrialEnforcementReader>();
@@ -519,9 +563,37 @@ try
     // no longer needs to catch NotImplementedException; the real
     // adapter deletes rows + S3 objects atomically and is idempotent
     // on a re-run.
-    builder.Services.AddScoped<
-        ShramSafal.Application.Privacy.Ports.IRetainedBlobStore,
-        ShramSafal.Infrastructure.Privacy.S3RetainedBlobStore>();
+    //
+    // 15 Dec 2026 (R14 test check G12): the PC test server has no cloud
+    // bucket and must never use the live one, so "keep my voice" answered
+    // 500 there. When RetainedBlobStore:LocalFolder is set (TEST SERVER
+    // ONLY) the bytes go to files under that folder instead; otherwise the
+    // S3 adapter is registered exactly as before. Both set = ambiguous
+    // storage: refuse to start rather than guess which store holds a
+    // farmer's voice.
+    var retainedLocalFolder = builder.Configuration["RetainedBlobStore:LocalFolder"];
+    var retainedBucketName = builder.Configuration["RetainedBlobStore:BucketName"];
+    if (!string.IsNullOrWhiteSpace(retainedLocalFolder)
+        && !string.IsNullOrWhiteSpace(retainedBucketName))
+    {
+        throw new InvalidOperationException(
+            "Ambiguous retained voice storage: both RetainedBlobStore:LocalFolder and "
+            + "RetainedBlobStore:BucketName are set. LocalFolder is for the test server only "
+            + "and must never be set together with a bucket. Clear one of them.");
+    }
+
+    if (!string.IsNullOrWhiteSpace(retainedLocalFolder))
+    {
+        builder.Services.AddScoped<
+            ShramSafal.Application.Privacy.Ports.IRetainedBlobStore,
+            ShramSafal.Infrastructure.Privacy.LocalFolderRetainedBlobStore>();
+    }
+    else
+    {
+        builder.Services.AddScoped<
+            ShramSafal.Application.Privacy.Ports.IRetainedBlobStore,
+            ShramSafal.Infrastructure.Privacy.S3RetainedBlobStore>();
+    }
     // Voice Diary ship (voice-diary-e2e-2026-05-17 §B.3) — Phase 06.2's
     // long-promised consent enforcer. Reads UserConsentState via
     // IShramSafalRepository.GetUserConsentStateAsync and emits a

@@ -58,6 +58,19 @@ const record: DailyLog = {
     meta: { createdAtISO: '2026-10-26T10:00:00.000Z', createdByOperatorId: ME, farmId: FARM },
 } as unknown as DailyLog;
 
+/**
+ * R14 B4b: names (the card's chip, the "who spoke today" strip) stand only when two or more people recorded that day, so the checks
+ * of how a name reads add a second person's record the same day.
+ */
+const RAMESH = 'b2b2b2b2-0000-4000-8000-000000000002';
+const rameshToday = {
+    id: 'd4d4d4d4-0000-4000-8000-000000000004', date: '2026-10-26', dayOutcome: 'WORK_RECORDED',
+    context: { selection: [{ cropId: 'c1', cropName: 'Grapes', selectedPlotIds: ['plot-1'], selectedPlotNames: ['Plot 1'] }] },
+    cropActivities: [], irrigation: [], labour: [{ id: 'lab-r', count: 2 }], machinery: [], inputs: [],
+    verification: { status: LogVerificationStatus.DRAFT, required: true },
+    meta: { createdAtISO: '2026-10-26T06:00:00.000Z', createdByOperatorId: RAMESH, farmId: FARM },
+} as unknown as DailyLog;
+
 const props = (over: Partial<VoiceResultContainerProps> = {}): VoiceResultContainerProps => ({
     result: { logIds: [NOW], clipId: null, key: 'k|T', unclear: [] },
     history: [record],
@@ -79,7 +92,7 @@ afterEach(() => { cleanup(); clearAuthSession(); lng.v = 'mr'; });
 describe('the new parts of the result screen speak one language (lane IT4)', () => {
     it('English mode: the banner, the lines, the rows, the card and the mix box show English only, with the holder named', () => {
         lng.v = 'en';
-        render(<VoiceResultContainer {...props()} />);
+        render(<VoiceResultContainer {...props({ history: [record, rameshToday], operatorNameById: new Map([[RAMESH, 'Ramesh']]) })} />);
         fireEvent.click(screen.getByTestId('vr-mix-banner'));
         fireEvent.click(screen.getByTestId('vr-line-row-inputs:ev-spray'));
         const scope = [screen.getByTestId('vr-mix-banner'), screen.getByTestId('vr-lines'), screen.getByTestId('vr-latest-who')];
@@ -106,7 +119,8 @@ describe('the new parts of the result screen speak one language (lane IT4)', () 
 
     it('Marathi mode: the same parts hold no English letters, no emoji, no "AI", no "तुम्ही" for who said it', () => {
         lng.v = 'mr';
-        render(<VoiceResultContainer {...props({ farmerProfile: { name: 'सुनील', activeOperatorId: ME, operators: [] } as unknown as FarmerProfile })} />);
+        render(<VoiceResultContainer {...props({ farmerProfile: { name: 'सुनील', activeOperatorId: ME, operators: [] } as unknown as FarmerProfile,
+            history: [record, rameshToday], operatorNameById: new Map([[RAMESH, 'रमेश']]) })} />);
         fireEvent.click(screen.getByTestId('vr-mix-banner'));
         fireEvent.click(screen.getByTestId('vr-line-row-inputs:ev-spray'));
         fireEvent.click(screen.getByTestId('vr-prow-m-conf'));
