@@ -166,6 +166,12 @@ public static class PilotEndpoints
     public const string OverviewRoute = "/admin/pilot/overview";
     public const string FarmRoute = "/admin/pilot/farms/{farmId:guid}";
 
+    /// <summary>The Team records page's read lists: one route per kind, <c>/admin/pilot/team-records/{kind}</c> (T14).</summary>
+    public const string TeamRecordsRoute = "/admin/pilot/team-records";
+
+    /// <summary>The team people for the Today owner picker: id and display name only (T14).</summary>
+    public const string TeamPeopleRoute = TeamRecordsRoute + "/people";
+
     public static RouteGroupBuilder MapPilotEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost(ResearchEventsRoute, async (
@@ -413,7 +419,54 @@ public static class PilotEndpoints
         })
         .WithName("GetPilotFarm");
 
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T14) - the Team records page's read lists, one route per kind
+        // (research-events, actions, costs, profiles, voice-checks, changes): every row, current and corrected, newest first, at most
+        // the newest 200 with the total beside it; and the team people for the Today owner picker. The overview's gates, in the same
+        // order; the handler re-checks the seat before reading anything. Staff tables read on the request's own context; no farm
+        // row is read, so no cross-farm audit row is written.
+        MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.ResearchEvents, "GetPilotTeamResearchEvents",
+            (h, q, ct) => h.ResearchEventsAsync(q, ct));
+        MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.Actions, "GetPilotTeamActions",
+            (h, q, ct) => h.ActionsAsync(q, ct));
+        MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.Costs, "GetPilotTeamCosts",
+            (h, q, ct) => h.CostsAsync(q, ct));
+        MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.Profiles, "GetPilotTeamProfiles",
+            (h, q, ct) => h.ProfilesAsync(q, ct));
+        MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.VoiceChecks, "GetPilotTeamVoiceChecks",
+            (h, q, ct) => h.VoiceChecksAsync(q, ct));
+        MapTeamRead(group, TeamRecordsRoute + "/" + PilotTeamRecordList.Changes, "GetPilotTeamChanges",
+            (h, q, ct) => h.ChangesAsync(q, ct));
+        MapTeamRead(group, TeamPeopleRoute, "GetPilotTeamPeople", (h, q, ct) => h.PeopleAsync(q, ct));
+
         return group;
+    }
+
+    /// <summary>
+    /// One read route of the Team records page with the Pilot Overview's gates, in its order: an admin seat, read on tick
+    /// <c>metrics.nsm</c>, then a Platform seat. A refused caller reaches no handler, so nothing is read.
+    /// </summary>
+    private static void MapTeamRead<T>(
+        RouteGroupBuilder group,
+        string route,
+        string name,
+        Func<GetPilotTeamRecordsHandler, GetPilotTeamRecordsQuery, CancellationToken, Task<Result<T>>> read)
+    {
+        group.MapGet(route, async (
+            HttpContext http,
+            IEntitlementResolver resolver,
+            GetPilotTeamRecordsHandler handler,
+            CancellationToken ct) =>
+        {
+            var scope = await AdminScopeHelper.ResolveOrDenyAsync(http, resolver, ct);
+            if (scope is null) return Results.Empty;
+            if (!await AdminScopeHelper.RequireReadAsync(http, scope, ModuleKey.MetricsNsm)) return Results.Empty;
+            if (!await AdminScopeHelper.RequirePlatformSeatAsync(http, scope)) return Results.Empty;
+
+            var actor = EndpointActorContext.TryGetUserId(http.User, out var id) ? id : Guid.Empty;
+            var r = await read(handler, new GetPilotTeamRecordsQuery(actor, scope.IsPlatformSeat), ct);
+            return r.IsSuccess ? Results.Ok(r.Value) : ToErrorResult(r.Error);
+        })
+        .WithName(name);
     }
 
     private static IResult ToErrorResult(Error error)

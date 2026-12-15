@@ -1,0 +1,192 @@
+// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T14, read lists)
+using AgriSync.BuildingBlocks.Results;
+using ShramSafal.Application.Ports;
+using ShramSafal.Application.UseCases.Admin.GetPilotOverview;
+using ShramSafal.Domain.ControlRoom;
+
+namespace ShramSafal.Application.UseCases.Admin.PilotTeamRecords;
+
+/// <summary>ActorId is the staff member reading; IsPlatformSeat is true when the caller's seat is the Platform's.</summary>
+public sealed record GetPilotTeamRecordsQuery(Guid ActorId, bool IsPlatformSeat);
+
+/// <summary>
+/// One row of a team list: the row's own fields (<see cref="Record"/>, as its add route sends it back), the row it replaces
+/// (<see cref="ReplacesId"/>, null for a first entry) and the later row that replaces it (<see cref="ReplacedById"/>, null while it is
+/// the current one), so the page can say "replaces an earlier record" and keep the old one in history.
+/// </summary>
+public sealed record PilotTeamRecordDto<T>(T Record, Guid? ReplacesId, Guid? ReplacedById);
+
+/// <summary>
+/// One team list, newest entry first: at most <see cref="Cap"/> rows (<see cref="Shown"/>), and <see cref="Total"/> rows in all. When
+/// <see cref="Total"/> is more than <see cref="Shown"/> the list was cut at the cap, and the answer says so; it is never cut silently.
+/// </summary>
+public sealed record PilotTeamRecordsDto<T>(string Kind, int Total, int Cap, int Shown, IReadOnlyList<PilotTeamRecordDto<T>> Items);
+
+/// <summary>
+/// One farm starting profile row on the Team records page. When owner erasure cleared the answers (<see cref="AnswersErased"/>) every
+/// answer is null: the farm, the day, the yes or no, who entered it and the chain stay.
+/// </summary>
+public sealed record PilotTeamProfileDto(
+    Guid ProfileId,
+    Guid FarmId,
+    DateOnly RecordedOn,
+    bool FarmerSaidYes,
+    bool AnswersErased,
+    string? AgeGroup,
+    string? PhoneComfort,
+    string? ReadingComfortAndLanguage,
+    string? MainCropAndStage,
+    string? PlotsUsed,
+    string? LabourDependency,
+    string? RecordsKeptBefore,
+    string? WhoManagesTheFarm,
+    string? NetworkAtTheFarm,
+    string? WhyTheyTriedIt,
+    Guid EnteredByUserId,
+    DateTime EnteredAtUtc,
+    Guid? ReplacesProfileId)
+{
+    public static PilotTeamProfileDto From(PilotFarmProfile p)
+    {
+        // Erased answers are never sent, whatever the row holds (the table's own check keeps them empty as well).
+        var answers = p.AnswersErasedAtUtc is null ? p.Answers : PilotFarmProfileAnswers.None;
+        return new PilotTeamProfileDto(
+            p.Id, p.FarmId, p.RecordedOn, p.FarmerSaidYes, p.AnswersErasedAtUtc is not null, answers.AgeGroup, answers.PhoneComfort,
+            answers.ReadingComfortAndLanguage, answers.MainCropAndStage, answers.PlotsUsed, answers.LabourDependency,
+            answers.RecordsKeptBefore, answers.WhoManagesTheFarm, answers.NetworkAtTheFarm, answers.WhyTheyTriedIt, p.EnteredByUserId,
+            p.EnteredAtUtc, p.ReplacesProfileId);
+    }
+}
+
+/// <summary>One person of the team for the Today owner picker: id and display name only.</summary>
+public sealed record PilotTeamPersonDto(Guid PersonId, string DisplayName);
+
+/// <summary>The active people of the team, oldest added first (staff only, never a farmer).</summary>
+public sealed record PilotTeamPeopleDto(IReadOnlyList<PilotTeamPersonDto> People);
+
+/// <summary>The six team lists' words (the route's last segment and the answer's <c>kind</c>), and the one cap they share.</summary>
+public static class PilotTeamRecordList
+{
+    /// <summary>The newest rows a list answers with; the total beside it says how many there are in all.</summary>
+    public const int Cap = 200;
+
+    public const string ResearchEvents = "research-events";
+    public const string Actions = "actions";
+    public const string Costs = "costs";
+    public const string Profiles = "profiles";
+    public const string VoiceChecks = "voice-checks";
+    public const string Changes = "changes";
+
+    /// <summary>The six kinds, in the order the page's tabs show them.</summary>
+    public static IReadOnlyList<string> Kinds { get; } = [ResearchEvents, Actions, Costs, Profiles, VoiceChecks, Changes];
+
+    /// <summary>
+    /// The list as the page shows it: newest entry first (entry time, then id), at most <see cref="Cap"/> rows, each with the row it
+    /// replaces and the later row that replaces it; <c>Total</c> is never less than the rows shown.
+    /// </summary>
+    public static PilotTeamRecordsDto<TDto> Build<TRow, TDto>(
+        string kind,
+        PilotTeamRows<TRow> rows,
+        Func<TRow, Guid> id,
+        Func<TRow, DateTime> enteredAtUtc,
+        Func<TRow, Guid?> replaces,
+        Func<TRow, TDto> map)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var items = rows.Newest
+            .OrderByDescending(enteredAtUtc).ThenByDescending(id)
+            .Take(Cap)
+            .Select(r => new PilotTeamRecordDto<TDto>(
+                map(r), replaces(r), rows.ReplacedBy.TryGetValue(id(r), out var by) ? by : null))
+            .ToList();
+        return new PilotTeamRecordsDto<TDto>(kind, Math.Max(rows.Total, rows.Newest.Count), Cap, items.Count, items);
+    }
+
+    /// <summary>
+    /// A research event as the farm page shows it (<see cref="PilotResearchEventDto.From"/>): after owner erasure or the founder's
+    /// redaction <c>wordsErased</c> is true and the words are null; the redacted words are never sent.
+    /// </summary>
+    public static PilotResearchEventDto ResearchEventRow(PilotResearchEvent e)
+    {
+        var dto = PilotResearchEventDto.From(e);
+        return e.WordsErasedAtUtc is null ? dto : dto with { WhatHappened = null, FollowUp = null };
+    }
+
+    /// <summary>An action row; after owner erasure <c>resolutionErased</c> is true and the resolution is null.</summary>
+    public static PilotActionDto ActionRow(PilotAction a)
+    {
+        var dto = PilotActionDto.From(a);
+        return a.ResolutionErasedAtUtc is null ? dto : dto with { Resolution = null };
+    }
+}
+
+/// <summary>
+/// spec: trusted-control-room-2026-11-20 (pilot plan v2 T14). The read lists of the Team records page: one per kind (research events,
+/// actions, monthly costs, farm starting profiles, voice checks, change log), every row (current and corrected), newest first, capped
+/// at <see cref="PilotTeamRecordList.Cap"/> with the total beside it; and the team people for the Today owner picker. The routes gate
+/// first (read on tick <c>metrics.nsm</c> AND a Platform seat, the overview's gates); the handler refuses a seat that is not the
+/// Platform's before anything is read. Farm ids only: no farm row is read, so no cross-farm audit row is written.
+/// </summary>
+public sealed class GetPilotTeamRecordsHandler(IPilotTeamRecordsReader reader)
+{
+    public Task<Result<PilotTeamRecordsDto<PilotResearchEventDto>>> ResearchEventsAsync(
+        GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
+        ListAsync(query, PilotTeamRecordList.ResearchEvents, () => reader.ResearchEventsAsync(PilotTeamRecordList.Cap, ct),
+            e => e.Id, e => e.EnteredAtUtc, e => e.ReplacesEventId, PilotTeamRecordList.ResearchEventRow);
+
+    public Task<Result<PilotTeamRecordsDto<PilotActionDto>>> ActionsAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
+        ListAsync(query, PilotTeamRecordList.Actions, () => reader.ActionsAsync(PilotTeamRecordList.Cap, ct),
+            a => a.Id, a => a.EnteredAtUtc, a => a.ReplacesActionId, PilotTeamRecordList.ActionRow);
+
+    public Task<Result<PilotTeamRecordsDto<PilotMonthlyCostDto>>> CostsAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
+        ListAsync(query, PilotTeamRecordList.Costs, () => reader.CostsAsync(PilotTeamRecordList.Cap, ct),
+            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesCostId, PilotMonthlyCostDto.From);
+
+    public Task<Result<PilotTeamRecordsDto<PilotTeamProfileDto>>> ProfilesAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
+        ListAsync(query, PilotTeamRecordList.Profiles, () => reader.ProfilesAsync(PilotTeamRecordList.Cap, ct),
+            p => p.Id, p => p.EnteredAtUtc, p => p.ReplacesProfileId, PilotTeamProfileDto.From);
+
+    public Task<Result<PilotTeamRecordsDto<PilotVoiceCheckDto>>> VoiceChecksAsync(
+        GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
+        ListAsync(query, PilotTeamRecordList.VoiceChecks, () => reader.VoiceChecksAsync(PilotTeamRecordList.Cap, ct),
+            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesCheckId, PilotVoiceCheckDto.From);
+
+    public Task<Result<PilotTeamRecordsDto<PilotChangeDto>>> ChangesAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default) =>
+        ListAsync(query, PilotTeamRecordList.Changes, () => reader.ChangesAsync(PilotTeamRecordList.Cap, ct),
+            c => c.Id, c => c.EnteredAtUtc, c => c.ReplacesChangeId, PilotChangeDto.From);
+
+    /// <summary>The Today owner picker: the active people of the team, id and display name only.</summary>
+    public async Task<Result<PilotTeamPeopleDto>> PeopleAsync(GetPilotTeamRecordsQuery query, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!query.IsPlatformSeat)
+        {
+            return Result.Failure<PilotTeamPeopleDto>(NotPlatform());
+        }
+
+        var people = await reader.PeopleAsync(ct);
+        return Result.Success(new PilotTeamPeopleDto(people.Select(p => new PilotTeamPersonDto(p.PersonId, p.DisplayName)).ToList()));
+    }
+
+    private static async Task<Result<PilotTeamRecordsDto<TDto>>> ListAsync<TRow, TDto>(
+        GetPilotTeamRecordsQuery query,
+        string kind,
+        Func<Task<PilotTeamRows<TRow>>> read,
+        Func<TRow, Guid> id,
+        Func<TRow, DateTime> enteredAtUtc,
+        Func<TRow, Guid?> replaces,
+        Func<TRow, TDto> map)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!query.IsPlatformSeat)
+        {
+            return Result.Failure<PilotTeamRecordsDto<TDto>>(NotPlatform());
+        }
+
+        var rows = await read();
+        return Result.Success(PilotTeamRecordList.Build(kind, rows, id, enteredAtUtc, replaces, map));
+    }
+
+    private static Error NotPlatform() =>
+        Error.Forbidden(GetPilotCohortHandler.PlatformOnlyCode, "This is for ShramSafal's own team only.");
+}

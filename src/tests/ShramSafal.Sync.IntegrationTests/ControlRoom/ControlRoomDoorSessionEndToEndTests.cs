@@ -114,13 +114,18 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
     ];
 
     /// <summary>
-    /// Pilot plan v2: the team's pilot pages (T10 the overview, T16/T11 one farm's pilot block), named so the sweep is seen to reach
-    /// them. Each passes the door rule like every company page and then reaches its first recording fake (the one-farm page: the
-    /// research event store, before any farm is read).
+    /// Pilot plan v2: the team's pilot pages (T10 the overview, T16/T11 one farm's pilot block, T14 the Team records page's read lists
+    /// and team people), named so the sweep is seen to reach them. Each passes the door rule like every company page and then reaches
+    /// its first recording fake (the one-farm page: the research event store, before any farm is read; the Team records lists: the
+    /// Team records reader).
     /// </summary>
     private static readonly string[] PilotPages =
     [
         "GET /shramsafal/admin/pilot/overview", "GET /shramsafal/admin/pilot/farms/{farmId:guid}",
+        "GET /shramsafal/admin/pilot/team-records/research-events", "GET /shramsafal/admin/pilot/team-records/actions",
+        "GET /shramsafal/admin/pilot/team-records/costs", "GET /shramsafal/admin/pilot/team-records/profiles",
+        "GET /shramsafal/admin/pilot/team-records/voice-checks", "GET /shramsafal/admin/pilot/team-records/changes",
+        "GET /shramsafal/admin/pilot/team-records/people",
     ];
 
     /// <summary>
@@ -369,7 +374,8 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
     /// <summary>
     /// Pilot plan v2 T12: a team seat without the company numbers tick (metrics.nsm), through the real door, token and resolver, is
     /// refused on both pilot pages with 403 and nothing is read (no repository, so no cross-farm open and no audit row). The same
-    /// two pages answer a seat that has the tick (the sweep above).
+    /// two pages answer a seat that has the tick (the sweep above). T14: the Team records read lists and team people are pilot pages
+    /// too, refused here the same way.
     /// </summary>
     [Fact]
     public async Task Without_company_numbers_both_pilot_pages_403_and_nothing_is_read()
@@ -596,6 +602,8 @@ public sealed class ControlRoomDoorSessionEndToEndTests : IAsyncLifetime
         Replace<IPilotPlotsReader>(builder.Services);
         // Pilot plan v2 T16 decision of 14 Dec: the farm page's personal-invitations read.
         Replace<IPilotInvitationsReader>(builder.Services);
+        // Pilot plan v2 T14: the Team records page's read lists and team people.
+        Replace<IPilotTeamRecordsReader>(builder.Services);
         builder.Services.RemoveAll<ISubscriptionReader>();
         builder.Services.AddSingleton<ISubscriptionReader, NoSubscriptions>();
 
