@@ -120,10 +120,26 @@ function recordAcres(log: DailyLog, plotAreas: ReadonlyMap<string, PlotAreaState
     return Math.round(sum * 10000) / 10000;
 }
 
+const wordsOf = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/**
+ * 15 Dec 2026 (R14 founder check): "ट्रॅक्टरचे ₹1000 गेले" is one expense line AND, from the same words, the tractor line (the server's
+ * MachineFromExpenseGuard). That expense carries no category, so `statesMachineExpense` cannot see it: an expense line in the SAME words as
+ * the machine line (one holds the other) is that machine's money, and an estimate over it would count it twice.
+ */
+const saysThisMachinesMoney = (log: DailyLog, line: MachineryEvent): boolean => {
+    const said = wordsOf((line as { sourceText?: unknown }).sourceText);
+    if (said.length === 0) return false;
+    return (log.activityExpenses ?? []).some(e => {
+        const words = wordsOf((e as { sourceText?: unknown }).sourceText);
+        return !e.rateConfirmed && stated(e.totalAmount) && words.length > 0 && (words.includes(said) || said.includes(words));
+    });
+};
+
 function estimateOfLine(log: DailyLog, line: MachineryEvent, index: number, dateKey: string, input: RecordEstimateInput): RecordEstimate | null {
     const forLineId = line.id || String(index);
     const common: EstimateCommon = { key: `${log.id}:${forLineId}`, logId: log.id, dateKey, forBucket: 'machinery', forLineId };
-    if (statesMachineMoney(line) || confirmedFor(log, forLineId)) return null;
+    if (statesMachineMoney(line) || confirmedFor(log, forLineId) || saysThisMachinesMoney(log, line)) return null;
     const match = matchFarmMachine(line, input.machines);
     if (match.kind === 'none') return null;
     if (match.kind === 'several') {

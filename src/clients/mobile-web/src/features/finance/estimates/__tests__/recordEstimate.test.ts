@@ -122,6 +122,16 @@ describe('the money is somewhere else: no estimate at all', () => {
         expect(recordEstimates(input({ logs: [withExpense('Labour')] }))[0]).toMatchObject({ kind: 'estimate', amount: 1800 });
     });
 
+    // 15 Dec 2026 (R14 founder check): "ट्रॅक्टरचे ₹1000 गेले" now writes the tractor line from the same words as the ₹1000 expense line,
+    // and that expense carries no category. The record already says that machine's money: an estimate there would count it twice.
+    it('an expense in the SAME words as the machine line is that machine\'s money (no category needed); other words do not stop it', () => {
+        const said = 'ट्रॅक्टरचे ₹1000 गेले';
+        const withSaid = (sourceText: string) => log([machine({ hoursUsed: undefined, sourceText: said })],
+            { activityExpenses: [{ id: 'e1', reason: 'ट्रॅक्टर', items: [], totalAmount: 1000, sourceText }] as unknown as ActivityExpenseEvent[] });
+        expect(recordEstimates(input({ logs: [withSaid(said)] }))).toEqual([]);
+        expect(recordEstimates(input({ logs: [withSaid('चहा पाण्याला ₹500 गेले')] }))[0]).toMatchObject({ kind: 'noQuantity' });
+    });
+
     it('the double-count guard: a confirmed line for THIS machine line ends its estimate; one for another line does not', () => {
         const confirmed = (forLineId: string): ActivityExpenseEvent => ({
             id: 'c1', reason: 'जॉन डियर — दरपत्रकातून', category: 'Machinery', items: [], totalAmount: 1800, provenance: 'confirmed',
