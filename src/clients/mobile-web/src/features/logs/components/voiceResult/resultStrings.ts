@@ -51,6 +51,8 @@ export const RESULT_STR = {
     dayTitle: 'आजचं आतापर्यंत',
     tapForHistory: 'दाबा — आधी काय सांगितलं ते दिसेल',
     noneYet: 'सांगितलं नाही',
+    // PROPOSED (Marathi) — 15 Dec 2026 (R14 founder check): a part his stoppage names; he said it did not happen.
+    stoppedPart: 'आज झालं नाही',
     tellMore: 'दाबा आणि बोला',
     earlierTitle: 'आधीची बोलणी',
     listenAndConfirm: 'ऐका आणि पक्कं करा',
@@ -122,6 +124,7 @@ export const RESULT_STR_EN: ResultStr = {
     dayTitle: 'Today so far',
     tapForHistory: 'Tap — see what was told earlier',
     noneYet: 'Not told',
+    stoppedPart: 'Did not happen today', // PROPOSED (English) — 15 Dec R14
     tellMore: 'Tap and speak',
     earlierTitle: 'Earlier today',
     listenAndConfirm: 'Listen and confirm',

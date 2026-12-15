@@ -21,6 +21,7 @@ import { TenantProvider } from './core/tenant/TenantContext'; // Correct path
 import { NotificationService } from './shared/services/NotificationService';
 import { eventBus } from './core/telemetry/AnalyticsEventBus';
 import { emitClientError } from './core/telemetry/eventEmitters';
+import { installStylesheetPreloadHeal } from './core/navigation/pageLoadHealing';
 import { initSentry } from './lib/sentry';
 import { BUILD_TAG } from './buildInfo';
 
@@ -61,6 +62,12 @@ window.addEventListener('error', (e) => {
 });
 window.addEventListener('unhandledrejection', (e) => {
     emitClientError({ message: String(e.reason) });
+});
+
+// 15 Dec 2026 (R14 founder check): a screen whose style file did not arrive still opens, and the style file is asked for
+// again (pageLoadHealing.ts). Reported, so a test round can see it happened.
+installStylesheetPreloadHeal(window, {
+    onHeal: (url) => emitClientError({ message: `vite:preloadError healed: style file asked for again ${url}` }),
 });
 
 const rootElement = document.getElementById('root');

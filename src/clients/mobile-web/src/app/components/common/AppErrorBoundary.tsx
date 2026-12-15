@@ -3,6 +3,7 @@ import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { logger } from '../../../infrastructure/observability/Logger';
 import { CorrelationId } from '../../../infrastructure/observability/CorrelationContext';
 import { reportClientError } from '../../../infrastructure/telemetry/ClientErrorReporter';
+import { isPageLoadError } from '../../../core/navigation/pageLoadHealing';
 
 const CRASH_REPORT_MAX = 1500;
 
@@ -85,6 +86,24 @@ export class AppErrorBoundary extends Component<Props, State> {
     };
 
     public render() {
+        // 15 Dec founder check: a screen whose files did not arrive is the connection, not a bug. It used to show
+        // "Something went wrong" with the file name. Say it in Marathi and offer one retry (it is still reported above).
+        if (this.state.hasError && isPageLoadError(this.state.error)) {
+            return (
+                <div className="min-h-screen flex items-center justify-center bg-stone-50 p-4">
+                    <div className="max-w-md w-full bg-white rounded-2xl shadow p-8 text-center border border-stone-200">
+                        <h1 className="text-2xl font-bold text-stone-900 mb-2">हा भाग उघडता आला नाही</h1>
+                        <p className="text-stone-600 mb-6">फोनला सर्व्हर थोडा वेळ मिळाला नाही. तुमच्या नोंदी सुरक्षित आहेत.</p>
+                        <button
+                            onClick={this.handleReload}
+                            className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl"
+                        >
+                            पुन्हा प्रयत्न करा
+                        </button>
+                    </div>
+                </div>
+            );
+        }
         if (this.state.hasError) {
             return (
                 <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">

@@ -86,6 +86,25 @@ const UntoldTile: React.FC<{ part: PartKey; wide?: boolean; onTellMore?: (part: 
     );
 };
 
+/**
+ * 15 Dec 2026 (R14 founder check): a part his stoppage names ("Motor खराब असल्यामुळे पाणी देता आलं नाही"). He said it: it did not
+ * happen. A quiet tile, not a button (asking for it again would ask what he already told), never the red "सांगितलं नाही".
+ */
+const StoppedTile: React.FC<{ part: PartKey; wide?: boolean }> = ({ part, wide = false }) => {
+    const RS = useResultStr();
+    const name = partNameIn(part, useOptionalLanguage()?.language);
+    return (
+        <span data-testid={`vr2-part-${part}`} data-told="stopped"
+            className={`${TILE} border-2 border-dashed border-[#F59E0B] bg-[#FFF7E6] ${wide ? 'col-span-2' : ''}`}>
+            <span className={ICON}><PartIcon part={part} size={20} /></span>
+            <span className="min-w-0 flex-1">
+                <span className={NAME}>{name}</span>
+                <span className={`${VALUE} text-[#92400E]`}>{RS.stoppedPart}</span>
+            </span>
+        </span>
+    );
+};
+
 /** The final design's row frame (`.ar2`): emerald-50, the emerald left edge, a tinted icon square, the small name and the big value. */
 const RowFrame: React.FC<{ testId: string; told: string; tone?: 'told' | 'unsure'; icon: React.ReactNode; tint: string; name: string; children?: React.ReactNode; said?: React.ReactNode }> = ({
     testId, told, tone = 'told', icon, tint, name, children, said,
@@ -117,8 +136,9 @@ const PartRows: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void; s
     const missingAmount = day.byPart.inputs.some(e => e.verified && (e.products?.items ?? []).some(i => !i.amount));
     const told = PARTS.filter(p => !left.has(p.key) && !missing.has(p.key) && day.byPart[p.key].length > 0);
     const untold = onTellMore ? PARTS.filter(p => !left.has(p.key) && missing.has(p.key)) : [];
+    const stopped = PARTS.filter(p => !left.has(p.key) && (day.stopped ?? []).includes(p.key));
     const blocker = day.blockersNow.find(e => e.verified) ?? day.blockersNow[0];
-    if (told.length === 0 && untold.length === 0 && !blocker) return null;
+    if (told.length === 0 && untold.length === 0 && stopped.length === 0 && !blocker) return null;
     return (
         <div className="flex flex-col gap-2" data-testid="vr2-parts" data-look="rows">
             {told.map(p => {
@@ -151,8 +171,9 @@ const PartRows: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void; s
                     {day.blockersNow.length > 1 && <span className="block text-[12.5px] font-bold text-[#57534E]">{digitsFor(`+${day.blockersNow.length - 1}`, language)}</span>}
                 </RowFrame>
             )}
-            {untold.length > 0 && (
+            {(stopped.length > 0 || untold.length > 0) && (
                 <div className="grid grid-cols-2 items-start gap-1.5" data-testid="vr2-parts-untold">
+                    {stopped.map(p => <StoppedTile key={p.key} part={p.key} />)}
                     {untold.map(p => <UntoldTile key={p.key} part={p.key} onTellMore={onTellMore} />)}
                 </div>
             )}
@@ -177,6 +198,7 @@ const PartTiles: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void }
                     const name = partNameIn(p.key, language);
                     const wide = p.key === 'inputs' ? 'col-span-2' : '';
                     if (missing.has(p.key)) return <UntoldTile key={p.key} part={p.key} wide={p.key === 'inputs'} onTellMore={onTellMore} />;
+                    if ((day.stopped ?? []).includes(p.key)) return <StoppedTile key={p.key} part={p.key} wide={p.key === 'inputs'} />;
                     if (unsure.has(p.key)) {
                         return (
                             <span key={p.key} data-testid={`vr2-part-${p.key}`} data-told="unsure" className={`${TILE} border-2 border-amber-300 bg-amber-50 ${wide}`}>

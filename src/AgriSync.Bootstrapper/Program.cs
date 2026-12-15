@@ -549,9 +549,37 @@ try
     // no longer needs to catch NotImplementedException; the real
     // adapter deletes rows + S3 objects atomically and is idempotent
     // on a re-run.
-    builder.Services.AddScoped<
-        ShramSafal.Application.Privacy.Ports.IRetainedBlobStore,
-        ShramSafal.Infrastructure.Privacy.S3RetainedBlobStore>();
+    //
+    // 15 Dec 2026 (R14 test check G12): the PC test server has no cloud
+    // bucket and must never use the live one, so "keep my voice" answered
+    // 500 there. When RetainedBlobStore:LocalFolder is set (TEST SERVER
+    // ONLY) the bytes go to files under that folder instead; otherwise the
+    // S3 adapter is registered exactly as before. Both set = ambiguous
+    // storage: refuse to start rather than guess which store holds a
+    // farmer's voice.
+    var retainedLocalFolder = builder.Configuration["RetainedBlobStore:LocalFolder"];
+    var retainedBucketName = builder.Configuration["RetainedBlobStore:BucketName"];
+    if (!string.IsNullOrWhiteSpace(retainedLocalFolder)
+        && !string.IsNullOrWhiteSpace(retainedBucketName))
+    {
+        throw new InvalidOperationException(
+            "Ambiguous retained voice storage: both RetainedBlobStore:LocalFolder and "
+            + "RetainedBlobStore:BucketName are set. LocalFolder is for the test server only "
+            + "and must never be set together with a bucket. Clear one of them.");
+    }
+
+    if (!string.IsNullOrWhiteSpace(retainedLocalFolder))
+    {
+        builder.Services.AddScoped<
+            ShramSafal.Application.Privacy.Ports.IRetainedBlobStore,
+            ShramSafal.Infrastructure.Privacy.LocalFolderRetainedBlobStore>();
+    }
+    else
+    {
+        builder.Services.AddScoped<
+            ShramSafal.Application.Privacy.Ports.IRetainedBlobStore,
+            ShramSafal.Infrastructure.Privacy.S3RetainedBlobStore>();
+    }
     // Voice Diary ship (voice-diary-e2e-2026-05-17 §B.3) — Phase 06.2's
     // long-promised consent enforcer. Reads UserConsentState via
     // IShramSafalRepository.GetUserConsentStateAsync and emits a

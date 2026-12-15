@@ -25,7 +25,8 @@ export function logsOfTalk(recs: readonly RecordingView[], logById: (id: string)
     return out;
 }
 
-export function talkDayOf(recs: readonly RecordingView[], logs: readonly DailyLog[], missing: readonly PartKey[] = []): DayView {
+/** `stopped`: the DAY's stopped parts (15 Dec R14), passed like `missing`; a talk opened from the list passes none. */
+export function talkDayOf(recs: readonly RecordingView[], logs: readonly DailyLog[], missing: readonly PartKey[] = [], stopped: readonly PartKey[] = []): DayView {
     const byPart = Object.fromEntries(PARTS.map(p => [p.key, [] as PartEntry[]])) as Record<PartKey, PartEntry[]>;
     for (const r of recs) for (const e of r.entries) byPart[e.part].push(e);
     const told = toldParts(logs, recs[0]?.log.date);
@@ -38,6 +39,7 @@ export function talkDayOf(recs: readonly RecordingView[], logs: readonly DailyLo
         recordingByLog,
         byPart,
         missing: missing.filter(k => byPart[k].length === 0),
+        stopped: stopped.filter(k => byPart[k].length === 0),
         unsure: notTold.filter(k => byPart[k].length > 0 && !byPart[k].some(e => e.verified)),
         partial: notTold.filter(k => byPart[k].some(e => e.verified)),
         touchedNow: new Set(recs.flatMap(r => r.entries.map(e => e.part))),

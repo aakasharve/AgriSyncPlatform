@@ -174,6 +174,10 @@ internal sealed class AiResponseNormalizer
         // amount is removed, tank size and tank count stay apart), and work he said was done is never a reminder to do it.
         SaidAmountGuard.Apply(root);
 
+        // 15 Dec 2026 (R14 founder check, "1000 रुपये ट्रॅक्टरला गेले is use of machinery") - money he spent on a machine today
+        // means the machine worked today: the machine row is added from his words, with no amount on it (the money stays once).
+        MachineFromExpenseGuard.Apply(root);
+
         // R14 A3 (doctrine P4) - one amount said once is one money line: never on a machine's rent or fuel AND as an expense.
         // After SaidAmountGuard, so only amounts he said are compared.
         MachineCostOnceGuard.Apply(root);

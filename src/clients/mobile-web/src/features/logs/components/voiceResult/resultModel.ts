@@ -653,6 +653,12 @@ export interface DayView {
      * not give, the screen names it (`missingDetailOf`).
      */
     partial: PartKey[];
+    /**
+     * 15 Dec 2026 (R14 founder check): parts the day's stoppage names (`disturbance.blockedSegments`, "Motor खराब असल्यामुळे
+     * पाणी देता आलं नाही") that hold nothing else. He did say them: they did not happen. Shown as "आज झालं नाही", never in
+     * `missing` (red "सांगितलं नाही").
+     */
+    stopped: PartKey[];
     /** Parts the recording just made added to. */
     touchedNow: Set<PartKey>;
     /** Stoppages the recording just made reported. */
@@ -663,6 +669,11 @@ export interface DayView {
 
 /** R14 B4: who recorded each of the day's recordings (the one just made and the earlier ones, form entries included). */
 export const dayWhos = (day: Pick<DayView, 'current' | 'earlier'>): Who[] => [...day.current, ...day.earlier].map(r => r.who);
+
+/** A stoppage's segment (`LogSegment`) → the part it stopped. */
+const PART_OF_SEGMENT: Readonly<Record<string, PartKey>> = {
+    crop_activity: 'crop', irrigation: 'irrigation', labour: 'labour', input: 'inputs', machinery: 'machinery',
+};
 
 export function buildDayView(current: readonly DailyLog[], history: readonly DailyLog[], deps: WhoDeps): DayView {
     const currentIds = new Set(current.map(l => l.id));
@@ -688,12 +699,17 @@ export function buildDayView(current: readonly DailyLog[], history: readonly Dai
 
     const told = toldParts([...current, ...earlierLogs], current[0]?.date);
     const notTold = PARTS.map(p => p.key).filter(k => !told.has(k));
+    const blockedParts = new Set(
+        [...current, ...earlierLogs].flatMap(l => l.disturbance?.blockedSegments ?? []).map(s => PART_OF_SEGMENT[s]).filter((p): p is PartKey => !!p),
+    );
+    const empty = notTold.filter(k => byPart[k].length === 0);
     return {
         current: now,
         earlier,
         recordingByLog,
         byPart,
-        missing: notTold.filter(k => byPart[k].length === 0),
+        missing: empty.filter(k => !blockedParts.has(k)),
+        stopped: empty.filter(k => blockedParts.has(k)),
         unsure: notTold.filter(k => byPart[k].length > 0 && !byPart[k].some(e => e.verified)),
         partial: notTold.filter(k => byPart[k].some(e => e.verified)),
         touchedNow: new Set(now.flatMap(r => r.entries.map(e => e.part))),

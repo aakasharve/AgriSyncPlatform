@@ -253,7 +253,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const logById = (id: string): DailyLog | undefined => kit?.logById.get(id) ?? [...day.current, ...day.earlier].find(r => r.log.id === id)?.log;
     const verdictsOf = (logs: readonly DailyLog[]): TankVerdict[] => { const ids = new Set(logs.map(l => l.id)); return verdicts.filter(v => ids.has(v.logId)); };
     const nowLogs = logsOfTalk(day.current, logById);
-    const nowTalk = talkDayOf(day.current, nowLogs, day.missing);
+    const nowTalk = talkDayOf(day.current, nowLogs, day.missing, day.stopped);
     // Register S6 (D12): what Sathi did not understand, as the record keeps it (so after a reload, a pull or on another phone
     // too), in the place that always listed it; the just-made talk's own list while it has one. Never with words withheld.
     const keptUnclear = (recs: readonly RecordingView[], logs: readonly DailyLog[]): string[] => (recs.some(r => r.wordsWithheld) ? [] : unclearWordsOf(logs));
