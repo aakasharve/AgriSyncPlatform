@@ -196,7 +196,7 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
             schedule: instance
         };
 
-        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links } : undefined;
+        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links, ...(water.method !== 'none' && water.newSources?.length ? { newSources: water.newSources } : {}) } : undefined;
         onSave(newPlot, { scheduleTemplateId: checkedSchedule?.templateId ?? null, referenceDate: chosenKey }, waterAnswer);
     };
 
@@ -421,6 +421,7 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
                                 earlierKey={earlierKey}
                                 onEarlierKey={setEarlierKey}
                                 minKey={earliestPlantingDate(todayKey)}
+                                todayKey={todayKey}
                                 maxKey={todayKey}
                                 problem={earlierProblem}
                                 dayCount={chosenKey ? dayCountOn(chosenKey, todayKey) : null}

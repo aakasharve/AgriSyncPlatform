@@ -235,7 +235,7 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
             };
             crop = { id: profile.id, name: profile.name, isNew: true, profile };
         }
-        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links } : undefined;
+        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links, ...(water.method !== 'none' && water.newSources?.length ? { newSources: water.newSources } : {}) } : undefined;
         const result: MadePlot = {
             crop, plot, start: { scheduleTemplateId: checkedSchedule?.templateId ?? null, referenceDate: chosenKey },
             ...(waterAnswer ? { water: waterAnswer } : {}),
@@ -485,7 +485,7 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
                         {errors.variety && <p className="m-0 flex items-center gap-1 rounded-xl bg-red-50 p-2.5 text-[13.5px] font-bold text-red-700" data-testid="variety-error"><AlertTriangle size={14} aria-hidden="true" />{errors.variety}</p>}
                         {cropChoice && (
                             <PlotStartQuestion language={language ?? 'mr'} wordKey={plantingWordKey(checkedSchedule?.referenceType)} mode={startMode} onMode={setStartMode}
-                                earlierKey={earlierKey} onEarlierKey={setEarlierKey} minKey={earliestPlantingDate(todayKey)} maxKey={todayKey} problem={earlierProblem}
+                                earlierKey={earlierKey} onEarlierKey={setEarlierKey} minKey={earliestPlantingDate(todayKey)} maxKey={todayKey} todayKey={todayKey} problem={earlierProblem}
                                 dayCount={chosenKey ? dayCountOn(chosenKey, todayKey) : null} checked={checkedSchedule} />
                         )}
                         {server && (
