@@ -27,6 +27,7 @@ import {
 } from '../../../infrastructure/reference/TemplateCatalog';
 import { idGenerator } from '../../../core/domain/services/IdGenerator';
 import { defaultScheduleForCrop } from './followableDefault';
+import { isInLandPreparation } from '../../../domain/schedule/landPreparation';
 
 // ============================================
 // 1. OPERATION REGISTRY
@@ -109,8 +110,11 @@ export const isPlotChoice = (stored: unknown): boolean =>
  */
 export const scheduleTemplateForPlot = (
     crop: { name: string; activeScheduleId?: string | null },
-    plot: { schedule?: { templateId?: string } | null },
+    plot: { schedule?: { templateId?: string } | null; startDate?: string; landPrep?: { startedAt?: string } | null },
 ): CropScheduleTemplate | undefined =>
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - a plot still in land preparation has no day 1, so it follows NO
+    // schedule (nothing is reminded before day 1), whatever its crop's own schedule says.
+    isInLandPreparation(plot) ? undefined :
     (isPlotChoice(plot.schedule) ? getTemplateById(plot.schedule?.templateId || '') : undefined)
     || getTemplateById(crop.activeScheduleId || '')
     || getTemplateById(plot.schedule?.templateId || '')

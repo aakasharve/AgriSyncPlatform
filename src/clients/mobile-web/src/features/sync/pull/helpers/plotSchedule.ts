@@ -15,6 +15,7 @@ import type { CropProfile, Plot } from '../../../../types';
 import type { CropCycleDto, PlotDto } from '../../../../infrastructure/api/AgriSyncClient';
 import { pickIconName, toCropId } from './cropIdentity';
 import { areaInAcres } from '../../plots/plotArea';
+import { plotSeasonDaysFromServer } from '../../../../domain/schedule/landPreparation';
 
 export const CROP_COLORS = [
     'bg-emerald-500',
@@ -71,10 +72,15 @@ export function upsertPlot(crop: CropProfile, plotDto: PlotDto, cycle: CropCycle
     // spec: plr-d10 lane GRP-1a - the owner's group label, as the server says it now (missing / blank = none). Display only.
     const groupName = typeof plotDto.groupName === 'string' && plotDto.groupName.trim() ? normalizeMojibakeText(plotDto.groupName.trim()) : null;
 
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - the server's season, as the plot keeps it: a season that began with land
+    // preparation has its preparation day in `landPrep` and its day 1 (none yet = no start date) as the plot's start. Ordinary: as before.
+    const season = plotSeasonDaysFromServer(cycle);
+
     const existingPlot = crop.plots.find(p => p.id === plotDto.id);
     if (existingPlot) {
         existingPlot.name = normalizedPlotName;
-        existingPlot.startDate = cycle.startDate;
+        if (season.startDate) existingPlot.startDate = season.startDate; else delete existingPlot.startDate;
+        if (season.preparationStartedOn) existingPlot.landPrep = { ...existingPlot.landPrep, startedAt: season.preparationStartedOn };
         // Written only when it differs, so a plot that never had a group keeps its exact shape (no `groupName: null` appears).
         if ((existingPlot.groupName ?? null) !== groupName) existingPlot.groupName = groupName;
         // spec: plr-d10-redesign-real-integration (I9). A plot made on this phone carries
@@ -103,13 +109,14 @@ export function upsertPlot(crop: CropProfile, plotDto: PlotDto, cycle: CropCycle
         id: plotDto.id,
         name: normalizedPlotName,
         variety: normalizedCropName,
-        startDate: cycle.startDate,
+        ...(season.startDate ? { startDate: season.startDate } : {}),
+        ...(season.preparationStartedOn ? { landPrep: { startedAt: season.preparationStartedOn } } : {}),
         createdAt: plotDto.createdAtUtc,
         baseline: {
             totalArea: plotDto.areaInAcres,
             unit: 'Acre',
         },
-        schedule: defaultPlotSchedule(plotDto.id, cycle.startDate, templateId),
+        schedule: defaultPlotSchedule(plotDto.id, season.startDate ?? '', templateId),
         ...(groupName ? { groupName } : {}),
     };
 

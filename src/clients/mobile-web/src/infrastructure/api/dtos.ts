@@ -108,6 +108,12 @@ export interface CropCycleDto {
     endDate?: string;
     createdAtUtc: string;
     modifiedAtUtc: string;
+    /**
+     * spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - the season began with land preparation on this day (then `startDate`
+     * is that day) and `dayOneOn` is the crop's day 1 once told. Absent or null on an ordinary season and from an older server.
+     */
+    preparationStartedOn?: string | null;
+    dayOneOn?: string | null;
 }
 
 export interface LocationDto {

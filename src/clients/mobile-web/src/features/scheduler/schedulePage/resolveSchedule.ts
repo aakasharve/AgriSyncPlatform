@@ -26,6 +26,7 @@ import { createInitialScheduleInstance, getScheduleById, isPlotChoice } from '..
 import { defaultScheduleForCrop, type DefaultKind } from '../planning/followableDefault';
 import { isFallbackTemplate } from '../../../infrastructure/reference/TemplateCatalog';
 import { toDayKey } from './scheduleDates';
+import { isInLandPreparation } from '../../../domain/schedule/landPreparation';
 import { normalizeInstance } from './scheduleModel';
 import type { ScheduleChoice } from './scheduleSubscriptions';
 
@@ -93,6 +94,9 @@ const followedPlaces = (choice: ScheduleChoice | null | undefined): FollowedPlac
     });
 
 export function resolvePlotSchedule(crop: CropProfile, plot: Plot, todayKey: string, choice?: ScheduleChoice | null): ResolvedSchedule | null {
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - a plot still in land preparation follows no schedule until day 1 is
+    // picked (the server refuses an adopt then too), so no day of a schedule is shown or reminded before day 1.
+    if (isInLandPreparation(plot)) return null;
     const stored = plot.schedule as Partial<PlotScheduleInstance> | undefined;
     // spec: plr-d10 lane L8b-2 (founder D-32) - what the plot's schedule SUBSCRIPTION says comes first: the choice the server
     // keeps for this plot (or this phone's own, not yet answered). A download or a crop-type default never outranks it. A choice
