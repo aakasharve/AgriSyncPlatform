@@ -1538,6 +1538,11 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         //    touches ssf.audit_events, its policies or its grants. Down() refuses while any farm states an area (counted with row security off; this
         //    proof states none) and otherwise drops the CHECK and both columns. Safe mid-proof.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
+        //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, with no back-fill,
+        //    policy or grant. It never touches ssf.audit_events, its policies or its grants. Down() refuses while any season carries either column
+        //    (counted with row security off; this proof makes none) and otherwise drops the CHECK and both columns. Safe mid-proof.
+        "20261216093454_AddCropCyclePreparation",
     ];
 
     /// <summary>

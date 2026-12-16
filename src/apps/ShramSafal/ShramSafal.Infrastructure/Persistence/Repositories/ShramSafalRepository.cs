@@ -1413,6 +1413,10 @@ internal sealed partial class ShramSafalRepository(
         var cyclePlotId = cycle.PlotId;
         var cycleStart = cycle.StartDate;
         var cycleEnd = cycle.EndDate;
+        // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5, founder rule) - work told for the WHOLE FARM while this plot's land
+        // was being made ready is not moved onto the plot: a farm-wide record counts here from the crop's day 1 only (none while
+        // there is no day 1). A record that NAMES this plot keeps the season's window, preparation included.
+        var farmWideFrom = cycle.DayOne ?? DateOnly.MaxValue;
 
         var executed = await (
             from task in db.LogTasks
@@ -1425,8 +1429,8 @@ internal sealed partial class ShramSafalRepository(
                     && log.FarmId == cycleFarmId
                     && log.LogDate >= cycleStart
                     && (cycleEnd == null || log.LogDate <= cycleEnd)
-                    && (log.Scope == DailyLogScope.Farm
-                        || EF.Property<List<Guid>>(log, "_plotIds").Contains(cyclePlotId)))
+                    && ((log.Scope == DailyLogScope.Farm && log.LogDate >= farmWideFrom)
+                        || (log.Scope != DailyLogScope.Farm && EF.Property<List<Guid>>(log, "_plotIds").Contains(cyclePlotId))))
             select task)
             .ToListAsync(ct);
         // plr-d10 register G25 (D-204) - a record whose "which plot" is not answered is done on no plot's season yet.

@@ -764,6 +764,11 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         //    farm_join_requests object, no seat. Down() refuses while any farm states an area (this proof states none) and otherwise drops the CHECK
         //    and both columns.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
+        //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, with no back-fill.
+        //    It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses while any season carries
+        //    either column (this proof makes none) and otherwise drops the CHECK and both columns.
+        "20261216093454_AddCropCyclePreparation",
     ];
 
     /// <summary>

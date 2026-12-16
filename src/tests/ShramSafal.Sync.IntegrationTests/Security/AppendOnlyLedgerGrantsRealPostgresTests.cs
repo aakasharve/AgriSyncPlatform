@@ -419,6 +419,11 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    (stated_area_acres, stated_area_set_at_utc) and one CHECK, and nothing else: it grants and revokes nothing and touches no ledger asserted
         //    here. Down() refuses while any farm states an area (this proof states none) and otherwise drops the CHECK and both columns.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
+        //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, and nothing else:
+        //    it grants and revokes nothing and touches no ledger asserted here. Down() refuses while any season carries either column (this proof
+        //    makes none) and otherwise drops the CHECK and both columns.
+        "20261216093454_AddCropCyclePreparation",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");
