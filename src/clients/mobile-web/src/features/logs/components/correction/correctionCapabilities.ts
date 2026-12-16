@@ -39,6 +39,8 @@ export const MOVE_REASON = 'Moved by tap';
 export const PLACE_ANSWER_REASON = 'Place chosen by tap';
 /** spec: r14-test-build-review-repair-plan-2026-12-14 (B9) — recorded when he answers "हो" to the farm job Sathi suggested. */
 export const SUGGESTION_ACCEPTED_REASON = 'Suggested job confirmed by tap';
+/** spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L3) — recorded when he answers a saved-screen question card (D-226/227/228). */
+export const QUESTION_ANSWERED_REASON = 'Saved-screen question answered by tap';
 
 /** Can this phone move a SAVED entry to another plot / day? */
 export const canMoveSavedEntry = (): boolean => SWITCHES.moveSavedEntry;
