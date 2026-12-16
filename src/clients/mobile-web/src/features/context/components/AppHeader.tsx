@@ -411,6 +411,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             disabled={disabled}
             showSubtitle={false}
             hereLine={hereLine}
+            colour={currentColour}
             /* Task 12's rule, carried over: only a real second farm turns the
                board into a control. See the prop doc in `FarmNameBoard.tsx`. */
             canSwitch={farmCount > 1}
