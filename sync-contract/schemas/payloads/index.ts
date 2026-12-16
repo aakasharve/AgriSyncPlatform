@@ -114,6 +114,8 @@ export { ExperimentObservationReviewPayload } from './experiment_observation_rev
 export { ExperimentClosePayload } from './experiment_close.zod';
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field)
 export { SetPlotBoundaryPayload } from './set_plot_boundary.zod';
+// spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5 land preparation) - the crop's day 1 told later, once.
+export { CropcycleDayOneSetPayload } from './cropcycle_day_one_set.zod';
 // Labour V2 R1 Task 3.5a — attendance.mark. The parity gate resolves
 // '<payloadSchema>Payload' against this barrel and fails OPEN on a miss
 // (PayloadValidator.ts), so the export name must stay exactly
