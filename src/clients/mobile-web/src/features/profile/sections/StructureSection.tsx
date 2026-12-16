@@ -52,6 +52,9 @@ import { boundaryWords } from '../../mapping/boundary/boundaryWords';
 import { usePlotBoundarySendStates } from '../../sync/plots/usePlotBoundarySendStates';
 import { isBoundaryPending } from '../../plots/boundaryPending';
 import { plotCardsWords } from '../../plots/plotCardsWords';
+import { isInLandPreparation } from '../../../domain/schedule/landPreparation';
+import { PlotDayOneAsk } from '../plotStart/PlotDayOneAsk';
+import { checkedScheduleForCrop, plantingWordKey } from '../plotStart/plotStartChoice';
 
 /**
  * Repair FIX-1 item 5 (founder's word: RED) - the small red mark on a plot that still misses a link: the app's danger colour
@@ -95,6 +98,11 @@ interface StructureSectionProps {
     onOpenWaterPage?: () => void;
     /** repair D-9 - may change a plot's water (the farm-setup authority on a seat that covers every plot). Absent = `canAddPlot`. */
     canEditWater?: boolean;
+    /**
+     * spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - "लागवड झाली? दिवस १ निवडा" on a plot in land preparation: queue the crop's
+     * day 1 (resolves false when it could not be). Absent, or a seat that may not change the setup: the "तयारी · दिवस N" mark only.
+     */
+    onRecordDayOne?: (cropId: string, plotId: string, dayOneKey: string) => Promise<boolean>;
 }
 
 /** The hook's error strings are English; the farmer reads one of these two instead. */
@@ -138,6 +146,7 @@ const StructureSection: React.FC<StructureSectionProps> = ({
     crops, isAddingCrop, setIsAddingCrop, newCropData, setNewCropData, cropNameError, setCropNameError,
     normalizedNewCropName, isDuplicateCropName, handleAddCrop,
     setMappingPlotId, deletePlot, setWizardCropId, onOpenScheduleLibrary, onOpenSchedule, canAddPlot = true, farmSetup, onOpenWaterPage, canEditWater,
+    onRecordDayOne,
 }) => {
     const farmSet = farmSetup?.received ? farmSetup : null;
     const [confirmPlot, setConfirmPlot] = useState<string | null>(null);
@@ -200,6 +209,14 @@ const StructureSection: React.FC<StructureSectionProps> = ({
                         {p.geoData && <PlotBoundaryChip geoData={p.geoData} lang={lineLanguage} />}
                     </p>
                     <PlotBoundaryStatus geoData={p.geoData} state={boundaryStates.get(p.id)} lang={lineLanguage} />
+                    {/* R16 L5 (picture r16-prep): before day 1 the plot is in तयारी, and asks once for its day 1. */}
+                    {isInLandPreparation(p) && (
+                        <div className="mt-2">
+                            <PlotDayOneAsk plotId={p.id} prepKey={p.landPrep!.startedAt!.slice(0, 10)} todayKey={todayKey} language={lineLanguage}
+                                wordKey={plantingWordKey(checkedScheduleForCrop(crop.name)?.referenceType)}
+                                onSave={onRecordDayOne && canAddPlot ? key => onRecordDayOne(crop.id, p.id, key) : undefined} />
+                        </div>
+                    )}
                     {/* lane B2: no boundary of its own = pending - marked, and said in words what it costs (no spoken record on this plot). */}
                     {isBoundaryPending(p) && (
                         <>
