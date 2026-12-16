@@ -127,10 +127,13 @@ export const FarmWideTodayPanel: React.FC<FarmWideTodayPanelProps> = ({ summary,
                     <p className="text-[10px] font-black uppercase tracking-[0.18em] text-stone-500">
                         {resolveOversightString(language, 'entireFarmLabel')}
                     </p>
-                    <p className="text-[13px] font-bold leading-snug text-stone-800">
+                    {/* R16 (founder 16 Dec): the figures read in the screen's digits, as the chips below do - Devanagari in Marathi
+                        mode ("आजची ६ कामे, खर्च रु. १,५००"), 0-9 in English. Only the digits change: the money the page hands in ("—"
+                        too) and the approved words stay as they are. */}
+                    <p data-testid="farm-wide-headline" className="text-[13px] font-bold leading-snug text-stone-800">
                         {tf('dfes.todaySummary', language, {
-                            activities: activityCount,
-                            cost: cost ?? formatCurrencyINR(statedSpend),
+                            activities: digitsFor(activityCount, language),
+                            cost: digitsFor(cost ?? formatCurrencyINR(statedSpend), language),
                         })}
                     </p>
                 </div>
@@ -138,7 +141,7 @@ export const FarmWideTodayPanel: React.FC<FarmWideTodayPanelProps> = ({ summary,
                     data-testid="farm-wide-record-count"
                     className="flex-shrink-0 rounded-lg bg-stone-100 px-2 py-1 text-[11px] font-bold text-stone-500"
                 >
-                    {recordCount}
+                    {digitsFor(recordCount, language)}
                 </span>
             </div>
 

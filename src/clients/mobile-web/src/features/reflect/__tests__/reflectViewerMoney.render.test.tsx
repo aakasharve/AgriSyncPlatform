@@ -130,7 +130,8 @@ describe('a WORKER\'s phone (review B001, B002)', () => {
         fireEvent.click(screen.getByTestId('activity-feed-button')); // R16 P4: the panel sits at the top of आजचा आढावा
         const panel = screen.getByTestId('farm-wide-today-panel');
         expect(panel).toHaveTextContent('रु. —');
-        expect(screen.getByTestId('farm-wide-record-count')).toHaveTextContent('1');
+        // R16 (founder 16 Dec): the panel's figures read Devanagari in Marathi mode, as its chips do.
+        expect(screen.getByTestId('farm-wide-record-count')).toHaveTextContent('१');
         const page = document.body.textContent ?? '';
         for (const amount of ['800', '9,999', '9999', '5,555', '5555', '८००', '९,९९९', '९९९९', '५,५५५', '५५५५']) expect(page).not.toContain(amount);
     });
@@ -159,8 +160,8 @@ describe('the OWNER\'s phone, the same day', () => {
         renderAs('owner');
         fireEvent.click(screen.getByTestId('activity-feed-button'));
         const panel = screen.getByTestId('farm-wide-today-panel');
-        expect(panel).toHaveTextContent('रु. 800');
-        expect(screen.getByTestId('farm-wide-record-count')).toHaveTextContent('1');
+        expect(panel).toHaveTextContent('रु. ८००');
+        expect(screen.getByTestId('farm-wide-record-count')).toHaveTextContent('१');
         const page = document.body.textContent ?? '';
         for (const total of ['9,999', '9999', '5,555', '5555']) expect(page).not.toContain(total);
     });
@@ -181,5 +182,6 @@ describe('the OWNER\'s phone, the same day', () => {
         const panel = screen.getByTestId('farm-wide-today-panel');
         expect(panel).toHaveTextContent('रु. —');
         expect(panel.textContent).not.toContain('रु. 0');
+        expect(panel.textContent).not.toContain('रु. ०');
     });
 });
