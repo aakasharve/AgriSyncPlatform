@@ -68,12 +68,16 @@ export function labourPartsView(rows: readonly Row[], cropActivities: readonly C
     return view && view.cards.every(c => c.count || c.work) ? view : null;
 }
 
-/** What the labour part shows from its entries: the first record read in parts, and how many entries are left out of it ("+N"). */
-export interface LabourShown { total: string | null; cards: LabourCard[]; more: number }
+/**
+ * What the labour part shows from its entries: the first record read in parts, the entries left out of it (`others`, written out
+ * after it since R15: no "+N", founder 16 Dec) and how many they are (`more`).
+ */
+export interface LabourShown { total: string | null; cards: LabourCard[]; more: number; others: PartEntry[] }
 
 export function labourShownOf(entries: readonly PartEntry[]): LabourShown | null {
     const host = entries.find(e => e.labourParts);
     if (!host?.labourParts) return null;
     const inView = (e: PartEntry): boolean => e.logId === host.logId && !!e.labourParts;
-    return { total: host.labourParts.total, cards: host.labourParts.cards, more: entries.filter(e => !inView(e)).length };
+    const others = entries.filter(e => !inView(e));
+    return { total: host.labourParts.total, cards: host.labourParts.cards, more: others.length, others };
 }

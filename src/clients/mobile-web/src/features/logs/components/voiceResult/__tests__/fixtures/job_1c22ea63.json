@@ -1,0 +1,122 @@
+{
+  "note": "R15 founder PC test 16 Dec 2026 09:16 IST, test stack job 1c22ea63-0c3b-4541-bc2f-2d5af85b9e9d (ssf.ai_jobs.normalized_result_json, sorted by OpenAI)",
+  "jobId": "1c22ea63-0c3b-4541-bc2f-2d5af85b9e9d",
+  "result": {
+    "_meta": {
+      "promptVersion": "legacy-2026-12-14;hash:39a10be2499cd568",
+      "schemaVersion": "1.0.0",
+      "pipelineVersion": "openai-server-v1"
+    },
+    "inputs": [
+      {
+        "type": "fertilizer",
+        "unit": "पाटी",
+        "basisQty": 1,
+        "quantity": 5,
+        "basisUnit": "application",
+        "sourceText": "Urea-चं खत सोडलं. प्रत्येक वेळेला 5 पाट्या खत गेलं",
+        "productName": "Urea",
+        "rawProductName": "Urea",
+        "provenanceVerified": true,
+        "systemInterpretation": "युरिया खत जमिनीत सोडले; प्रत्येक वेळेला ५ पाट्या वापरल्या."
+      }
+    ],
+    "labour": [
+      {
+        "type": "HIRED",
+        "count": 10,
+        "activity": "fertilizer_application",
+        "sourceText": "10 जणांनी Urea-चं खत सोडलं",
+        "provenanceVerified": true,
+        "systemInterpretation": "१० जणांनी खत सोडण्याचे काम केले."
+      },
+      {
+        "type": "HIRED",
+        "count": 5,
+        "activity": "furrow_making",
+        "sourceText": "5 जणांनी सऱ्या सोडल्या",
+        "provenanceVerified": true,
+        "systemInterpretation": "५ जणांनी सऱ्या सोडण्याचे काम केले."
+      }
+    ],
+    "summary": "आज माती लावून घेतली. १० जणांनी युरियाचं खत सोडलं; ५ जणांनी सऱ्या सोडल्या. प्रत्येक वेळेला ५ पाट्या खत गेलं. मोटर खराब झाल्यामुळे पाणी देता आलं नाही. ट्रॅक्टरचं भाडं ₹१००० आणि चहापाण्याला ₹५०० गेले.",
+    "machinery": [
+      {
+        "type": "tractor",
+        "ownership": "rented",
+        "sourceText": "Tractor-चे भाडं ₹1000 गेले",
+        "machineKind": "tractor",
+        "provenanceVerified": true,
+        "systemInterpretation": "ट्रॅक्टर भाड्याने वापरला."
+      }
+    ],
+    "confidence": 0.92,
+    "dayOutcome": "WORK_RECORDED",
+    "irrigation": [],
+    "disturbance": {
+      "note": "Motor खराब झाल्यामुळे पाणी देता आलं नाही",
+      "group": "equipment",
+      "scope": "PARTIAL",
+      "reason": "motor_failure",
+      "severity": "HIGH",
+      "blockedSegments": [
+        "irrigation"
+      ],
+      "systemInterpretation": "मोटर बिघाडामुळे सिंचन करता आले नाही."
+    },
+    "observations": [
+      {
+        "textRaw": "Motor खराब झाल्यामुळे पाणी देता आलं नाही",
+        "noteType": "issue",
+        "sourceText": "Motor खराब झाल्यामुळे पाणी देता आलं नाही",
+        "textCleaned": "मोटर खराब झाल्यामुळे पाणी देता आलं नाही",
+        "provenanceVerified": true,
+        "systemInterpretation": "मोटर खराब असल्याने पाणी देता आले नाही."
+      }
+    ],
+    "plannedTasks": [],
+    "cropActivities": [
+      {
+        "title": "माती लावणे",
+        "sourceText": "माती लावून घेतली",
+        "provenanceVerified": true,
+        "systemInterpretation": "माती लावण्याचे काम झाले."
+      },
+      {
+        "title": "सऱ्या सोडणे",
+        "sourceText": "सऱ्या सोडल्या",
+        "provenanceVerified": true,
+        "systemInterpretation": "सऱ्या सोडण्याचे काम झाले."
+      }
+    ],
+    "fullTranscript": "आज माती लावून घेतली. 10 जणांनी Urea-चं खत सोडलं, 5 जणांनी सऱ्या सोडल्या. प्रत्येक वेळेला 5 पाट्या खत गेलं. Motor खराब झाल्यामुळे पाणी देता आलं नाही. Tractor-चे भाडं ₹1000 गेले आणि चहापाण्याला ₹500 गेले आणि.",
+    "missingSegments": [],
+    "unclearSegments": [],
+    "activityExpenses": [
+      {
+        "reason": "Tractor",
+        "sourceText": "Tractor-चे भाडं ₹1000 गेले",
+        "totalAmount": 1000,
+        "provenanceVerified": true,
+        "systemInterpretation": "ट्रॅक्टरच्या भाड्यासाठी ₹१००० खर्च झाले."
+      },
+      {
+        "reason": "चहापाणी",
+        "sourceText": "चहापाण्याला ₹500 गेले",
+        "totalAmount": 500,
+        "provenanceVerified": true,
+        "systemInterpretation": "चहापाण्यासाठी ₹५०० खर्च झाले."
+      }
+    ],
+    "fieldConfidences": {
+      "inputs": 0.91,
+      "labour": 0.94,
+      "machinery": 0.94,
+      "dayOutcome": 0.96,
+      "disturbance": 0.97,
+      "cropActivities": 0.89,
+      "activityExpenses": 0.94
+    },
+    "questionsForUser": []
+  }
+}

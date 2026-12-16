@@ -127,12 +127,12 @@ describe('withMoneyShown — money he may not see is "—"', () => {
         expect(JSON.stringify(hidden.view.entries)).not.toContain('900');
     });
 
-    it('review B002: "डिझेल 800 दिले" headlines as "खर्च" once hidden — never "डिझेल · ₹800"', () => {
+    it('review B002: "डिझेल 800 दिले" headlines as "इतर खर्च" once hidden — never "डिझेल · ₹800"', () => {
         const diesel = said('dz', at('07:00'), 'op-sunil', { activityExpenses: [{ id: 'x', reason: 'डिझेल', totalAmount: 800, items: [] }] } as Partial<DailyLog>);
         const [rec] = dayRecordings([diesel], TODAY_KEY, anyLog, mr, CROPS);
         expect(rec.headline).toBe('डिझेल · ₹800'); // the owner (money visible) reads it as said
         const hidden = withMoneyShown(rec, false);
-        expect(hidden.headline).toBe('खर्च');
+        expect(hidden.headline).toBe('इतर खर्च'); // R15: the part's name since 16 Dec
         expect(JSON.stringify({ headline: hidden.headline, entries: hidden.view.entries })).not.toContain('800');
     });
 

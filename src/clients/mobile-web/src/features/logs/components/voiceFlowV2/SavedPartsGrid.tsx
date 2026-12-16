@@ -6,8 +6,8 @@
  *
  * Re-uses the result screen's own pieces: the parts and their tints (`PARTS`), the icons (`PartIcon`), the names (`partNameIn`)
  * and an entry's text as recorded (`entryText`). Two columns, so the values are readable at 320 px, drawn with the approved design's
- * sizes and colours (`.rb-sec.b8`, `.b8g`, `.b8t`; F3): the औषध / खत tile spans the row and the grid packs densely. Nothing is summed or worked out (P4): a told part shows the day's newest verified entry as it was recorded, and "+N"
- * counts the screen's own rows. A part he mentioned that the server could not find in his words is "स्पष्ट समजू शकले नाही" (amber,
+ * sizes and colours (`.rb-sec.b8`, `.b8g`, `.b8t`; F3): the औषध / खत tile spans the row and the grid packs densely. Nothing is summed or worked out (P4): a told part shows every verified entry it holds, as recorded, in one line (R15: no "+N").
+ * A part he mentioned that the server could not find in his words is "स्पष्ट समजू शकले नाही" (amber,
  * not a button: saying it again would record it twice — the rule of `ResultHero.tsx`). An untold part is a real red button
  * that opens the ONE mic for that part (`onTellMore`).
  *
@@ -21,7 +21,6 @@
 import React from 'react';
 import { HelpCircle } from 'lucide-react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
-import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
 import { PartIcon } from '../voiceResult/HisWords';
 import { labourShownOf, type LabourCard } from '../voiceResult/labourParts';
@@ -58,16 +57,28 @@ const wordsOf = (entries: readonly PartEntry[]): string[] =>
     entries.filter(e => e.verified).flatMap(e => (e.quoteParts && e.quoteParts.length > 0 ? e.quoteParts : e.quote ? [e.quote] : []));
 
 /**
- * A part's value line, its "+N" and (R14 A1c) the labour job cards. A labour record read in parts shows the total he said
- * ("एकूण मजूर: १५ जण") or, with no said total, no value line; the cards stand for their rows, so "+N" counts only the others.
+ * R15 (founder 16 Dec 2026: "plus one sign are being shown there. I don't want like that. Add whatever possible into one line"):
+ * no "+N". Everything a part holds is written out, each once, in one line: "माती लावणे, सऱ्या सोडणे". The entries the server
+ * verified when it has any (an unverified one is never a plain fact), else all of them, as recorded.
  */
-const valueOf = (day: DayView, key: PartKey, language: string | undefined): { text: string; more: number; cards: readonly LabourCard[] } => {
+const oneLine = (texts: readonly string[]): string => [...new Set(texts.map(t => t.trim()).filter(Boolean))].join(', ');
+const shownOf = <T extends { verified: boolean }>(entries: readonly T[]): readonly T[] => (entries.some(e => e.verified) ? entries.filter(e => e.verified) : entries);
+
+/**
+ * A part's value line and (R14 A1c) the labour job cards. A labour record read in parts shows the total he said
+ * ("एकूण मजूर: १५ जण") or, with no said total, no value line; the cards stand for their rows, and any other labour entry follows the total.
+ */
+const valueOf = (day: DayView, key: PartKey, language: string | undefined): { text: string; cards: readonly LabourCard[] } => {
     const entries = day.byPart[key];
     const inParts = key === 'labour' ? labourShownOf(entries) : null;
-    if (inParts) return { text: inParts.total ? savedWords(language).labourTotal(inParts.total) : '', more: inParts.more, cards: inParts.cards };
-    const shown = entries.find(e => e.verified) ?? entries[0];
-    return { text: shown ? entryText(shown, language, true) : '', more: Math.max(0, entries.length - 1), cards: [] };
+    if (inParts) {
+        return { text: oneLine([inParts.total ? savedWords(language).labourTotal(inParts.total) : '', ...shownOf(inParts.others).map(e => entryText(e, language, true))]), cards: inParts.cards };
+    }
+    return { text: oneLine(shownOf(entries).map(e => entryText(e, language, true))), cards: [] };
 };
+
+/** The stoppage line: every stoppage he told, each once (the same words from the disturbance and the water row read once). */
+const blockersLine = (day: DayView): string => oneLine(shownOf(day.blockersNow).map(b => b.value ?? b.quote ?? ''));
 
 /** An untold part: the red "सांगितलं नाही" button that opens the ONE mic for it (`.b8t.miss`). */
 const UntoldTile: React.FC<{ part: PartKey; wide?: boolean; onTellMore?: (part: PartKey) => void }> = ({ part, wide = false, onTellMore }) => {
@@ -152,14 +163,13 @@ const PartRows: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void; s
                     );
                 }
                 const entries = day.byPart[p.key];
-                const { text, more, cards } = valueOf(day, p.key, language);
+                const { text, cards } = valueOf(day, p.key, language);
                 return (
                     <RowFrame key={p.key} testId={`vr2-part-${p.key}`} told={partial.has(p.key) ? 'partial' : 'yes'} icon={icon} tint={p.tint} name={name}
                         said={<SaidLine quotes={wordsOf(entries)} tint={p.tint} className="ml-[50px]" testId={`vr2-part-said-${p.key}`} />}>
                         {text && <b className={ROW_VALUE} data-testid={`vr2-part-value-${p.key}`}>{text}</b>}
                         <LabourPartsCards cards={cards} language={language} />
                         {(partial.has(p.key) || missingAmount) && p.key === 'inputs' && <span className="block text-[12.5px] font-bold text-amber-800" data-testid="vr2-part-detail-inputs">{RS.giveHowMuch}</span>}
-                        {more > 0 && <span className="block text-[12.5px] font-bold text-[#57534E]">{digitsFor(`+${more}`, language)}</span>}
                     </RowFrame>
                 );
             })}
@@ -167,8 +177,7 @@ const PartRows: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void; s
                 <RowFrame testId="vr2-part-blockers" told={blocker.verified ? 'yes' : 'unsure'} tone={blocker.verified ? 'told' : 'unsure'}
                     icon={<CategoryIcon name="blockers" size={24} />} tint="#FFE4D6" name={W.blockerTitle}
                     said={blocker.verified ? <SaidLine quotes={day.blockersNow.filter(b => b.verified && b.quote).map(b => b.quote as string)} tint="#FFE4D6" className="ml-[50px]" testId="vr2-part-said-blockers" /> : undefined}>
-                    <b className={ROW_VALUE} data-testid="vr2-part-value-blockers">{blocker.value ?? blocker.quote ?? ''}</b>
-                    {day.blockersNow.length > 1 && <span className="block text-[12.5px] font-bold text-[#57534E]">{digitsFor(`+${day.blockersNow.length - 1}`, language)}</span>}
+                    <b className={ROW_VALUE} data-testid="vr2-part-value-blockers">{blockersLine(day)}</b>
                 </RowFrame>
             )}
             {(stopped.length > 0 || untold.length > 0) && (
@@ -211,7 +220,7 @@ const PartTiles: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void }
                             </span>
                         );
                     }
-                    const { text, more, cards } = valueOf(day, p.key, language);
+                    const { text, cards } = valueOf(day, p.key, language);
                     return (
                         <span key={p.key} data-testid={`vr2-part-${p.key}`} data-told={partial.has(p.key) ? 'partial' : 'yes'} className={`${TILE} ${cards.length > 0 ? 'col-span-2' : wide}`} style={{ background: p.tint }}>
                             <span className={ICON}><PartIcon part={p.key} size={20} /></span>
@@ -220,7 +229,6 @@ const PartTiles: React.FC<{ day: DayView; onTellMore?: (part: PartKey) => void }
                                 {text && <span className={VALUE} data-testid={`vr2-part-value-${p.key}`}>{text}</span>}
                                 <LabourPartsCards cards={cards} language={language} />
                                 {(partial.has(p.key) || missingAmount) && p.key === 'inputs' && <span className="block text-[11.5px] font-bold text-amber-800" data-testid="vr2-part-detail-inputs">{RS.giveHowMuch}</span>}
-                                {more > 0 && <span className="block text-[11.5px] font-bold text-[#57534E]">{digitsFor(`+${more}`, language)}</span>}
                             </span>
                             <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#16A34A]" aria-hidden="true"><Tick size={11} /></span>
                         </span>
@@ -264,8 +272,7 @@ const BlockerTile: React.FC<{ day: DayView; language: string | undefined }> = ({
             <span className={ICON}><CategoryIcon name="blockers" size={20} /></span>
             <span className="min-w-0 flex-1">
                 <span className={NAME}>{W.blockerTitle}</span>
-                <span className={VALUE} data-testid="vr2-part-value-blockers">{shown.value ?? shown.quote ?? ''}</span>
-                {entries.length > 1 && <span className="block text-[11.5px] font-bold text-[#57534E]">{digitsFor(`+${entries.length - 1}`, language)}</span>}
+                <span className={VALUE} data-testid="vr2-part-value-blockers">{blockersLine(day)}</span>
             </span>
             {unsure ? <HelpCircle size={18} className="shrink-0 text-amber-600" aria-hidden="true" />
                 : <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#16A34A]" aria-hidden="true"><Tick size={11} /></span>}
