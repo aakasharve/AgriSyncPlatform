@@ -130,6 +130,8 @@ describe('IT-D2 - पूर्ण शेतीचा आढावा: the plot c
         // The money chip, its spoken label, the file count with its label and the temperature are on the card (and in the scan).
         expect(screen.getByTestId('plot-money-grape:g1')).toHaveTextContent('₹ १,८००');
         expect(screen.getByTestId('plot-money-grape:g1').getAttribute('aria-label')).toContain('₹ १,८००');
+        // R15 (16 Dec): the chip is ALL the day's money from the accounts, never the "इतर खर्च" part's name.
+        expect(screen.getByTestId('plot-money-grape:g1').getAttribute('aria-label')).toMatch(/^एकूण खर्च /);
         expect(screen.getByTestId('plot-files-grape:g1').getAttribute('aria-label')).toBe('जोडलेल्या फाइल २');
         expect(card).toHaveTextContent('२८.५°C');
         const cards = screen.getAllByTestId(/^plot-card-/);

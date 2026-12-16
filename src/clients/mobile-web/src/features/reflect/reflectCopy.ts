@@ -70,6 +70,8 @@ export interface ReflectCopy {
     stoppage: string;
     /** Lane RF2 fix pass (D5): the money chip says it is the accounts' figure, and a day with money but no words says so. */
     fromLedger: string;
+    /** R15 (16 Dec): the money chip's spoken name - ALL the day's money, never the "इतर खर्च" part's name. */
+    moneyChipName: string;
     nothingSpoken: string;
     /** "दिवस 25" of the plot's season. */
     seasonDay: (n: number) => string;
@@ -143,6 +145,8 @@ const mr: ReflectCopy = {
     stoppage: RESULT_STR.blockers,
     // PROPOSED (Marathi) — the orchestrator's call (RF2 fix pass D5).
     fromLedger: 'हिशोबातून',
+    // REUSED — translations reflectPage.totalCost ("एकूण खर्च"); R15: the chip is all money, not the इतर खर्च part.
+    moneyChipName: 'एकूण खर्च',
     nothingSpoken: 'बोलून काही सांगितलं नाही',
     // REUSED — the plot card's own words for a season day (plotDayModel dayLabelOf, "दिवस 25").
     seasonDay: (n: number) => `दिवस ${toDevanagariDigits(n)}`,
@@ -203,6 +207,7 @@ const en: ReflectCopy = {
     unsure: 'Not sure', // PROPOSED (English)
     stoppage: 'Stoppage', // PROPOSED (English)
     fromLedger: 'from the accounts', // PROPOSED (English)
+    moneyChipName: 'Total spent', // PROPOSED (English)
     nothingSpoken: 'Nothing was said', // PROPOSED (English)
     seasonDay: (n: number) => `Day ${n}`, // PROPOSED (English)
     noteSource: 'See where it came from', // PROPOSED (English)

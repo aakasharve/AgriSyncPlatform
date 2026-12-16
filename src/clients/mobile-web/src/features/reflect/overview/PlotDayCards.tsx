@@ -92,7 +92,7 @@ const Chips: React.FC<{ card: DayCardCore; testKey: string; onCost?: () => void 
             {money.partial.length > 0 && <span className="text-[11px] text-amber-800" data-testid={`plot-money-partial-${testKey}`}>· {copy.partialTag}</span>}
         </>
     );
-    const label = money ? `${partNameIn('expense', language)} ${digitsFor(rupees(money.amount as number), language)} ${copy.fromLedger}` : '';
+    const label = money ? `${copy.moneyChipName} ${digitsFor(rupees(money.amount as number), language)} ${copy.fromLedger}` : '';
     const look = 'inline-flex items-center gap-1.5 rounded-xl px-2 py-1 text-[14.5px] font-extrabold text-stone-900';
     return (
         <span className="mt-2.5 flex flex-wrap gap-1.5 empty:hidden" data-testid={`plot-chips-${testKey}`}>
