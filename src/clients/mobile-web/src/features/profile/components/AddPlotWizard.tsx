@@ -421,6 +421,7 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
                                 earlierKey={earlierKey}
                                 onEarlierKey={setEarlierKey}
                                 minKey={earliestPlantingDate(todayKey)}
+                                todayKey={todayKey}
                                 maxKey={todayKey}
                                 problem={earlierProblem}
                                 dayCount={chosenKey ? dayCountOn(chosenKey, todayKey) : null}
