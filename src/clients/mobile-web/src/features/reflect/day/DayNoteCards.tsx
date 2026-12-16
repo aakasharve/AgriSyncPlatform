@@ -2,47 +2,43 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * spec: R14 B10 (founder round 2, card 2; the 25 Oct picture; merge-gate round 2 ruling 4) - "आजचा आढावा", ONE card per voice
- * note, in time order. A recording that named two plots is ONE card (its places named together), never one per plot.
+ * spec: R14 B10 (founder round 2, card 2; the 25 Oct picture; merge-gate round 2 ruling 4) - "आजचा आढावा", ONE card per voice note, in time order.
+ * A recording that named two plots is ONE card (its places named together), never one per plot.
  *
- * The closed card: the time, the length only when this phone knows it, the ONE status wording, the title (`noteTitleOf`), the
- * place as crop · plot (`notePlacesOf`; and "N प्लॉट एकत्र" for one record over several plots), the speaker only when two or more
- * people recorded that day, his words in up to three lines (the rule line in their place when they are withheld; "लिहिलेलं" on a
- * typed note; no words for a form entry), and the groups it has (`groupCountsOf`: line counts, and मजूर with only the one count
- * he said). B10b: a ▶ beside his words wherever he can listen - the clip on this phone, or the server's original voice
- * (`listenModel`); never a dead ▶.
- * A tap opens the existing `RecordingInline` under the card (what was understood, who · पक्कं · ऐका · बदला, औषधं तपासा, photos,
- * the approval chip). One card is open at a time.
- * Fix pass D4 ("no quoted words") is reversed for THIS screen only: the founder's round-2 card 2 asks for his words on the card.
+ * spec: r14-test-build-review-repair-plan-2026-12-14 (R16 lane L1, P5, picture r16-review, founder 16 Dec 2026: "the words were repeated") - the card is
+ * now what the picture shows: the time, the length only when this phone knows it, ▶ that plays the clip right here (this sheet is THE place voice notes
+ * play; `NotePlay`, never a dead ▶), the ONE status wording, then ONE line per part that was understood, written exactly as the saved screen writes it
+ * (`partLineOf`: a machine's money with the machine, इतर खर्च the rest, every item in one line, no "+N"), the stoppage in red. The word-for-word
+ * transcript is folded under "पूर्ण बोलणं वाचा" (it is no longer repeated on the card). Where the card sits (crop · plot) is the band above it
+ * (`DayFeedSheet`), so the card no longer repeats its place. Under the lines, only what the old opened card also held and is still real: बदला, the audience
+ * mark, the approval chip, औषधं तपासा, photos, the notes about the record (`RecordingInline` `extrasOnly`) - moved, not dropped.
  * Nothing is added up across cards (P4).
  */
-import React, { useState } from 'react';
-import { ChevronDown, MapPin, Pause, Play } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Pause, Play } from 'lucide-react';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { ruleWithheldCopy } from '../../../i18n/ruleWithheldTranslations';
 import type { DailyLog } from '../../../types';
 import OriginalVoiceButton from '../../logs/components/originalVoice/OriginalVoiceButton';
 import { mmss } from '../../logs/components/voiceResult/ClipPlayer';
 import { TimePill, TypedTag, WhoChip } from '../../logs/components/voiceResult/DayParts';
-import { PartIcon } from '../../logs/components/voiceResult/HisWords';
 import { usePlaybackSwitch } from '../../logs/components/voiceResult/playbackSwitch';
-import { partMeta } from '../../logs/components/voiceResult/resultModel';
+import { partNameIn } from '../../logs/components/voiceResult/partNames';
+import { blockersLineOf, partLineOf } from '../../logs/components/voiceResult/partLines';
+import { PARTS } from '../../logs/components/voiceResult/resultModel';
 import { useResultStr } from '../../logs/components/voiceResult/resultStrings';
 import { sharedCountsOf } from '../shared/plotRecordContext';
 import { SharedTag } from '../shared/SharedRecordParts';
 import type { DayRecording } from './dayRecordings';
-import { groupChipText, groupCountsOf, noteTitleOf, notePlacesOf } from './dayNoteModel';
 import { StatusChip, useReflectCopy } from './RecordingParts';
 import { RecordingInline, recId } from './RecordingTimes';
 import type { DayListen } from './useDayListen';
 
 /**
- * ▶ on the closed card, wherever he can listen (B10 review ruling 2): the clip on this phone (the page's one player), or, when
- * only the server may play it, the round `OriginalVoiceButton` (it asks the server and says honestly why not). None for a typed
- * note, a form entry or withheld words. Once the card is open, its own "मूळ आवाज ऐका" stands under it, so the round server ▶
- * gives way (one player per note, never two).
+ * ▶ on the card, wherever he can listen (B10 review ruling 2): the clip on this phone (the page's one player), or, when only the server may play it, the
+ * round `OriginalVoiceButton` (it asks the server and says honestly why not). None for a typed note, a form entry or withheld words.
  */
-const NotePlay: React.FC<{ rec: DayRecording; listen: DayListen; open: boolean; testId: string }> = ({ rec, listen, open, testId }) => {
+const NotePlay: React.FC<{ rec: DayRecording; listen: DayListen; testId: string }> = ({ rec, listen, testId }) => {
     const RS = useResultStr();
     const playbackAllowed = usePlaybackSwitch();
     const { view } = rec;
@@ -50,7 +46,7 @@ const NotePlay: React.FC<{ rec: DayRecording; listen: DayListen; open: boolean; 
     const kind = listen.kindOf(rec);
     if (kind === 'server') {
         const farmId = listen.farmOf(rec);
-        return farmId && !open ? <OriginalVoiceButton compact dailyLogId={rec.voiceLog.id} farmId={farmId} /> : null;
+        return farmId ? <OriginalVoiceButton compact dailyLogId={rec.voiceLog.id} farmId={farmId} /> : null;
     }
     if (kind !== 'clip' || playbackAllowed === false || !listen.clipOf(rec)) return null;
     const playing = listen.playing(rec);
@@ -67,84 +63,84 @@ export const DayNoteCard: React.FC<{
     listen: DayListen;
     /** R14 B4: the speaker only when two or more people recorded that day (the parent decides). */
     showWho: boolean;
-    open: boolean;
-    onToggle: () => void;
+    /** R16 P6: the note the observations list sent him to - scrolled to and ringed. */
+    focused?: boolean;
     onEdit?: (log: DailyLog) => void;
-}> = ({ rec, listen, showWho, open, onToggle, onEdit }) => {
+}> = ({ rec, listen, showWho, focused = false, onEdit }) => {
     const language = useOptionalLanguage()?.language;
     const copy = useReflectCopy();
     const { view } = rec;
     const id = `rf-note-${recId(rec)}`;
     const length = listen.lengthOf(rec);
-    const groups = groupCountsOf(view, language, rec.logs);
     const words = view.byForm || view.wordsWithheld ? '' : view.transcript;
+    const [wordsOpen, setWordsOpen] = useState(false);
+    const ref = useRef<HTMLElement | null>(null);
+    useEffect(() => { if (focused) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focused]);
+    const lines = PARTS.flatMap(p => {
+        const entries = view.entries.filter(e => e.part === p.key);
+        const text = entries.length > 0 ? partLineOf(entries, p.key, language) : '';
+        return text ? [{ part: p.key, tint: p.tint, text }] : [];
+    });
+    const stoppage = blockersLineOf(view.blockers);
     return (
-        <article data-testid={id} data-open={open ? 'yes' : 'no'} data-confirmed={view.confirmed ? 'yes' : 'no'}
-            className="relative overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+        <article ref={ref} data-testid={id} data-focused={focused ? 'yes' : 'no'} data-confirmed={view.confirmed ? 'yes' : 'no'}
+            className={`relative overflow-hidden rounded-2xl border bg-white shadow-sm ${focused ? 'border-amber-500 ring-2 ring-amber-400' : 'border-stone-200'}`}>
             <span className={`absolute inset-y-0 left-0 w-1.5 ${rec.cropColor}`} aria-hidden="true" />
-            {/* wraps only for the server ▶'s answer line ("not on the server yet" …), which falls under the row */}
-            <div className="flex flex-wrap items-center gap-3 py-3 pl-4 pr-2">
-                <NotePlay rec={rec} listen={listen} open={open} testId={`${id}-play`} />
-                <button type="button" onClick={onToggle} aria-expanded={open} data-testid={`${id}-open`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                    <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-1.5">
-                            {view.timeLabel && <span className="inline-flex" data-testid={`${id}-time`}><TimePill label={view.timeLabel} /></span>}
-                            {length != null && <span className="text-[12.5px] font-extrabold tabular-nums text-stone-700" data-testid={`${id}-length`}>{mmss(length)}</span>}
-                            <StatusChip confirmed={view.confirmed} testId={`${id}-state`} />
-                            {view.typed && <TypedTag testId={`${id}-typed`} />}
-                        </span>
-                        <span className="mt-1 block text-[17px] font-extrabold leading-snug text-stone-900" data-testid={`${id}-title`}>{noteTitleOf(rec, language)}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-testid={`${id}-place`}>
-                                {notePlacesOf(rec, language, copy.wholeFarm).map((place, i) => (
-                                    <span key={place} className="inline-flex min-w-0 items-center gap-1 text-[13.5px] font-bold text-stone-700" data-testid={`${id}-place-${i}`}>
-                                        <MapPin size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />{place}
-                                    </span>
-                                ))}
-                            </span>
-                            {sharedCountsOf(rec.logs).map(plots => <SharedTag key={plots} plots={plots} testId={`${id}-shared`} />)}
-                            {showWho && <WhoChip who={view.who} testId={`${id}-who`} />}
-                        </span>
-                        {view.wordsWithheld
-                            ? <span className="mt-1.5 block rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-[13.5px] font-bold leading-snug text-stone-700" data-testid={`${id}-withheld`}>{ruleWithheldCopy(language).recordWords}</span>
-                            : words && <span className="mt-1.5 block line-clamp-3 text-[14.5px] leading-snug text-stone-800" data-testid={`${id}-words`}>{words}</span>}
-                        {groups.length > 0 && (
-                            <span className="mt-2 flex flex-wrap gap-1.5" data-testid={`${id}-groups`}>
-                                {groups.map(g => (
-                                    <span key={g.part} data-testid={`${id}-group-${g.part}`} style={{ background: partMeta(g.part).tint }}
-                                        className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[12.5px] font-extrabold text-stone-800">
-                                        <PartIcon part={g.part} size={14} />{groupChipText(g, language)}
-                                    </span>
-                                ))}
-                            </span>
-                        )}
+            <div className="space-y-2 py-3 pl-4 pr-3">
+                {/* wraps only for the server ▶'s answer line ("not on the server yet" …), which falls under the row */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <NotePlay rec={rec} listen={listen} testId={`${id}-play`} />
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                        {view.timeLabel && <span className="inline-flex" data-testid={`${id}-time`}><TimePill label={view.timeLabel} strong /></span>}
+                        {length != null && <span className="text-[12.5px] font-extrabold tabular-nums text-stone-700" data-testid={`${id}-length`}>{mmss(length)}</span>}
+                        <StatusChip confirmed={view.confirmed} testId={`${id}-state`} />
+                        {view.typed && <TypedTag testId={`${id}-typed`} />}
+                        {showWho && <WhoChip who={view.who} testId={`${id}-who`} />}
+                        {sharedCountsOf(rec.logs).map(plots => <SharedTag key={plots} plots={plots} testId={`${id}-shared`} />)}
                     </span>
-                    <ChevronDown size={20} className={`shrink-0 text-stone-500 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-                </button>
-            </div>
-            {open && (
-                <div className="px-3 pb-3">
-                    <RecordingInline rec={rec} listen={listen} testId={`rf-feed-rec-${recId(rec)}`} showWho={showWho} onEdit={onEdit} />
                 </div>
-            )}
+                <div className="space-y-1.5" data-testid={`${id}-lines`}>
+                    {lines.map(l => (
+                        <div key={l.part} data-testid={`${id}-line-${l.part}`} className="flex items-start gap-2">
+                            <span className="mt-0.5 inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-[12px] font-extrabold text-stone-800" style={{ background: l.tint }}>{partNameIn(l.part, language)}</span>
+                            <span className="min-w-0 flex-1 text-[15px] font-bold leading-snug text-stone-900 [overflow-wrap:anywhere]">{l.text}</span>
+                        </div>
+                    ))}
+                    {stoppage && (
+                        <div data-testid={`${id}-line-blockers`} className="flex items-start gap-2">
+                            <span className="mt-0.5 inline-flex shrink-0 rounded-md bg-rose-100 px-1.5 py-0.5 text-[12px] font-extrabold text-rose-800">{copy.stoppage}</span>
+                            <span className="min-w-0 flex-1 text-[15px] font-bold leading-snug text-rose-800 [overflow-wrap:anywhere]">{stoppage}</span>
+                        </div>
+                    )}
+                    {lines.length === 0 && !stoppage && <p className="m-0 text-[14px] font-semibold text-stone-600" data-testid={`${id}-nothing`}>{copy.nothingUnderstood}</p>}
+                </div>
+                {view.wordsWithheld
+                    ? <p className="m-0 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-[13.5px] font-bold leading-snug text-stone-700" data-testid={`${id}-withheld`}>{ruleWithheldCopy(language).recordWords}</p>
+                    : words && (
+                        <div>
+                            <button type="button" onClick={() => setWordsOpen(o => !o)} aria-expanded={wordsOpen} data-testid={`${id}-words-toggle`}
+                                className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-stone-300 bg-white px-3 text-[13.5px] font-extrabold text-stone-700 active:scale-95">
+                                {copy.readWords}
+                                <ChevronDown size={16} className={`transition-transform ${wordsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                            </button>
+                            {wordsOpen && <p className="m-0 mt-1.5 text-[14.5px] leading-snug text-stone-800" data-testid={`${id}-words`}>{words}</p>}
+                        </div>
+                    )}
+                <RecordingInline rec={rec} listen={listen} testId={`rf-feed-rec-${recId(rec)}`} showWho={showWho} onEdit={onEdit} extrasOnly />
+            </div>
         </article>
     );
 };
 
-/** The day's notes as cards, in time order; one open at a time (a second tap closes it). */
+/** A run of notes as cards, in the order given (time order). */
 export const DayNoteCards: React.FC<{
     notes: readonly DayRecording[];
     listen: DayListen;
     showWho: boolean;
+    focusKey?: string | null;
     onEdit?: (log: DailyLog) => void;
-}> = ({ notes, listen, showWho, onEdit }) => {
-    const [open, setOpen] = useState<string | null>(null);
-    return (
-        <div className="space-y-2.5" data-testid="rf-notes">
-            {notes.map(rec => (
-                <DayNoteCard key={rec.key} rec={rec} listen={listen} showWho={showWho} open={open === rec.key}
-                    onToggle={() => setOpen(o => (o === rec.key ? null : rec.key))} onEdit={onEdit} />
-            ))}
-        </div>
-    );
-};
+}> = ({ notes, listen, showWho, focusKey = null, onEdit }) => (
+    <div className="space-y-2.5">
+        {notes.map(rec => <DayNoteCard key={rec.key} rec={rec} listen={listen} showWho={showWho} focused={focusKey === rec.key} onEdit={onEdit} />)}
+    </div>
+);

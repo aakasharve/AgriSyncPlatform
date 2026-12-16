@@ -24,10 +24,10 @@ vi.mock('../../../i18n/LanguageContext', async () => {
 
 import { ActivityCalendar } from '../overview/ActivityCalendar';
 import { buildCalendarDay } from '../overview/calendarModel';
-import { CostSection, InHandCard } from '../overview/CostSection';
+import { CostSection } from '../overview/CostSection';
 import { DayBar } from '../overview/DayBar';
 import { FarmStatus } from '../overview/FarmStatus';
-import { EMPTY_LEDGER, buildInHand, buildSeasonTotals, buildSpend, spendRange, type Ledger } from '../overview/moneyModel';
+import { EMPTY_LEDGER, buildSeasonTotals, buildSpend, spendRange, type Ledger } from '../overview/moneyModel';
 import { buildDayNotes } from '../overview/notesModel';
 import { NotesList } from '../overview/NotesList';
 import { buildPlotDayCard } from '../overview/plotDayModel';
@@ -284,14 +284,13 @@ describe('कामाचं कॅलेंडर (ActivityCalendar)', () => {
     });
 });
 
-describe('उत्पन्न आणि खर्च (CostSection + InHandCard) — the server ledger', () => {
+describe('उत्पन्न आणि खर्च (CostSection) — the server ledger', () => {
     const range = spendRange('week', TODAY, TODAY);
     const noSessions = () => [];
 
     it('nothing recorded: "—" everywhere and a line saying why; no ₹ 0', () => {
         const totals = buildSeasonTotals(EMPTY_LEDGER, CROPS, all, noSessions, true);
-        render(<><InHandCard figure={buildInHand(EMPTY_LEDGER, CROPS, all, true)} /><CostSection totals={totals} spend={buildSpend(EMPTY_LEDGER, CROPS, all, range, true)} range={range} /></>);
-        expect(screen.getByTestId('in-hand-amount')).toHaveTextContent('—');
+        render(<CostSection totals={totals} spend={buildSpend(EMPTY_LEDGER, CROPS, all, range, true)} range={range} />);
         expect(screen.getByTestId('season-cost')).toHaveTextContent('—');
         expect(screen.getByTestId('season-income')).toHaveTextContent('—');
         expect(screen.getByTestId('season-net')).toHaveTextContent('—');
@@ -315,11 +314,7 @@ describe('उत्पन्न आणि खर्च (CostSection + InHandCard
         };
         const totals = buildSeasonTotals(ledger, CROPS, all, noSessions, true);
         const onOpenFinance = vi.fn();
-        const onOpenIncome = vi.fn();
-        render(<><InHandCard figure={buildInHand(ledger, CROPS, all, true)} onOpen={onOpenIncome} /><CostSection totals={totals} spend={buildSpend(ledger, CROPS, all, range, true)} range={range} onOpenFinance={onOpenFinance} /></>);
-        expect(screen.getByTestId('in-hand-amount')).toHaveTextContent('₹ 42,500');
-        fireEvent.click(screen.getByTestId('overview-money'));
-        expect(onOpenIncome).toHaveBeenCalled();
+        render(<CostSection totals={totals} spend={buildSpend(ledger, CROPS, all, range, true)} range={range} onOpenFinance={onOpenFinance} />);
         expect(screen.getByTestId('season-cost')).toHaveTextContent('₹ 4,000');
         expect(screen.getByTestId('week-total')).toHaveTextContent('₹ 4,000');
         expect(screen.getByTestId('cost-bars-day')).toBeInTheDocument();

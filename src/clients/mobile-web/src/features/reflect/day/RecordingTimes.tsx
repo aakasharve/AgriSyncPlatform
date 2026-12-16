@@ -53,7 +53,14 @@ export const plotOf = (log: DailyLog, language: string | undefined): string => (
  * One recording, opened under its time chip: one small line (who · status · ऐका · बदला), then its work as rows. R14 B4: who only when
  * `showWho` (two or more people recorded that day, `namesWorthShowing`).
  */
-export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; testId: string; showWho: boolean; onEdit?: (log: DailyLog) => void }> = ({ rec, listen, testId, showWho, onEdit }) => {
+export const RecordingInline: React.FC<{
+    rec: DayRecording; listen: DayListen; testId: string; showWho: boolean; onEdit?: (log: DailyLog) => void;
+    /**
+     * R16 P5: "आजचा आढावा" draws the work lines, who / status / ▶ itself (the saved screen's lines, on the note's card); this is then ONLY what the
+     * old opened card also held - बदला, the audience mark, the approval chip, औषधं तपासा, the photos, the notes about the record - moved, not dropped.
+     */
+    extrasOnly?: boolean;
+}> = ({ rec, listen, testId, showWho, onEdit, extrasOnly = false }) => {
     const language = useOptionalLanguage()?.language;
     const copy = useReflectCopy();
     const { view } = rec;
@@ -64,11 +71,11 @@ export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; t
     const boxes = entries.flatMap(e => (boxed(e) && e.products ? [e.products] : []));
     const nothing = others.length === 0 && boxes.length === 0 && blockers.length === 0;
     return (
-        <div data-testid={testId} data-confirmed={view.confirmed ? 'yes' : 'no'} className="rounded-2xl border border-dashed border-stone-300 bg-white p-3">
-            <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-line`}>
-                {showWho && <WhoChip who={view.who} testId={`${testId}-who`} />}
-                {view.typed && <TypedTag testId={`${testId}-typed`} />}
-                <StatusChip confirmed={view.confirmed} testId={`${testId}-state`} />
+        <div data-testid={testId} data-confirmed={view.confirmed ? 'yes' : 'no'} className={extrasOnly ? 'empty:hidden' : 'rounded-2xl border border-dashed border-stone-300 bg-white p-3'}>
+            <div className="flex flex-wrap items-center gap-1.5 empty:hidden" data-testid={`${testId}-line`}>
+                {!extrasOnly && showWho && <WhoChip who={view.who} testId={`${testId}-who`} />}
+                {!extrasOnly && view.typed && <TypedTag testId={`${testId}-typed`} />}
+                {!extrasOnly && <StatusChip confirmed={view.confirmed} testId={`${testId}-state`} />}
                 {/* D-204 — said about another place and not answered yet: "बदला" → "प्लॉट बदला" places it. */}
                 {rec.logs.some(isOpenPlaceLog) && (
                     <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[12.5px] font-extrabold text-amber-900" data-testid={`${testId}-undecided`}>
@@ -77,7 +84,7 @@ export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; t
                 )}
                 {/* lane PRV — a record the holder narrowed shows it in his list (only the holder is told). */}
                 <AudienceLockChip audience={rec.voiceLog.audience} madeBySomeoneElse={madeBySomeoneElse(rec.voiceLog)} testId={`${testId}-audience`} />
-                {!view.typed && <ListenControl rec={rec} listen={listen} testId={`${testId}-play`} />}
+                {!extrasOnly && !view.typed && <ListenControl rec={rec} listen={listen} testId={`${testId}-play`} />}
                 {onEdit && rec.logs.map(l => (
                     <button key={l.id} type="button" onClick={() => { listen.stop(); onEdit(l); }} data-testid={`${testId}-edit-${l.id}`}
                         className="ml-auto inline-flex min-h-[40px] items-center gap-1 rounded-full border border-stone-300 bg-white px-3 text-[14px] font-extrabold text-stone-700">
@@ -97,12 +104,14 @@ export const RecordingInline: React.FC<{ rec: DayRecording; listen: DayListen; t
                 </p>
             )}
             {sharedCountsOf(rec.logs).map(plots => <div key={plots} className="mt-2"><SharedLine plots={plots} testId={`${testId}-shared`} /></div>)}
-            <div className="mt-2 space-y-1.5" data-testid={`${testId}-parts`}>
-                {nothing && <p className="m-0 text-[14px] font-semibold text-stone-600" data-testid={`${testId}-nothing`}>{copy.nothingUnderstood}</p>}
-                {others.map(e => <AddedRow key={`${e.logId}:${e.id}`} entry={e} />)}
-                {boxes.map(b => <ProductBoxCard key={b.id} box={b} />)}
-                {blockers.map(b => <BlockerRow key={b.id} entry={b} />)}
-            </div>
+            {!extrasOnly && (
+                <div className="mt-2 space-y-1.5" data-testid={`${testId}-parts`}>
+                    {nothing && <p className="m-0 text-[14px] font-semibold text-stone-600" data-testid={`${testId}-nothing`}>{copy.nothingUnderstood}</p>}
+                    {others.map(e => <AddedRow key={`${e.logId}:${e.id}`} entry={e} />)}
+                    {boxes.map(b => <ProductBoxCard key={b.id} box={b} />)}
+                    {blockers.map(b => <BlockerRow key={b.id} entry={b} />)}
+                </div>
+            )}
             {rec.logs.map(l => <LogPhotos key={l.id} logId={l.id} />)}
         </div>
     );

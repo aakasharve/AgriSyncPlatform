@@ -67,6 +67,7 @@ import { useFirstRecordOffer } from '../voiceFlowV2/useFirstRecordOffer';
 import { holdDetailBack } from '../voiceFlowV2/detailBack';
 import { talkWindowFor } from '../voiceFlowV2/editWindow';
 import { useConfirmedLineStates } from '../../../finance/estimates/confirmState';
+import { useSavedQuestions } from '../voiceFlowV2/savedQuestions';
 
 /** The holder's own name from the session profile; the app's placeholder for "no name yet" is not a name. */
 const ownNameOf = (name: string | undefined): string | undefined => {
@@ -230,6 +231,13 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
             },
         };
     }, [dayLogs, current, farmId, canCheck, canSeeMoney, operatorNameById, sessionUserId, ownName, RS, crops, scheduleChoices, storedScopes]);
+    // R16 L3 (D-226 / D-227 / D-228) - the saved screen's question cards about the talk he just made, answered through the same edit path.
+    const asks = useSavedQuestions({
+        recordingKey: result.key, logs: current, language, saver: editSaver, farmId,
+        place: typeof placeLabel === 'function' ? placeLabel(language) : placeLabel, seesMoney: canSeeMoney,
+        onEdit: id => { playback.stop(); onEdit(current.find(l => l.id === id) ?? current[0]); },
+        onTellMore: part => { playback.stop(); if (onTellMore) onTellMore(part); else onAddAnother(); },
+    });
 
     if (current.length === 0) return null;
     // Only a log KNOWN to be on its way to the server can be verified there. `null` (the write held but the
@@ -326,6 +334,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
             : sync === 'needsFix' ? 'needs_fix' : trust.notSent.length > 0 ? 'confirm_not_sent' : refused ? 'refused' : notSaved.length > 0 ? 'kinds_not_saved' : moneyNotFollowed.length > 0 ? 'money_not_followed'
             : open.length > 0 ? 'place_not_decided'
             : openSuggestions.length > 0 && talkWindowFor(current, sessionUserId) !== 'closed' ? 'operation_question_open' // R14 B9
+            : asks.open && talkWindowFor(current, sessionUserId) !== 'closed' ? 'saved_question_open' // R16 L3
             : firstRecordOffer ? 'first_record_offer' : null;
         return (
             <>
@@ -353,6 +362,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 onTellMore={onTellPart}
                 suggestions={openSuggestions}
                 onSuggestion={answerSuggestion}
+                askCards={asks.cards}
                 onChangeDay={moveDay ? () => setPickingDay(true) : undefined}
                 pickingDay={pickingDay}
                 questionPanel={questionPanel}

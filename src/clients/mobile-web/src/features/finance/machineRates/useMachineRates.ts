@@ -25,6 +25,8 @@ export interface MachineRatesView {
     /** The server answered this time: "no rate" can be said truthfully. */
     known: boolean;
     rows: FarmRateRow[];
+    /** R16 L3: this phone's copy of the rates is still being read (nothing about a rate can be said yet). */
+    loading?: boolean;
     lineOf: (machineId: string) => FarmRateLine | undefined;
     queuedOf: (machineId: string) => QueuedFarmRate | undefined;
     /** Queue one change of a machine's rate (offline first). False = refused before the outbox (nothing was queued; the form keeps it). */
@@ -55,6 +57,7 @@ export function useMachineRates(farmId: string | null): MachineRatesView {
         readsRates,
         known: view.fromServer,
         rows: view.rows,
+        loading: view.loading,
         lineOf: machineId => machineRateLine(view.rows, machineId),
         queuedOf: machineId => queuedMachineRate(view.queued, machineId),
         save,

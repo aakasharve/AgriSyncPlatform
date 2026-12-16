@@ -95,9 +95,11 @@ const renderPage = (over: Partial<React.ComponentProps<typeof ReflectPage>> = {}
     return props;
 };
 
-/** Open every folded section (the content tests below read all six). */
+/** Open every folded section (the content tests below read all five). */
+/** R16 P4: the to-do list is no longer a section: the amber card opens it in a sheet. */
+const openTodo = () => fireEvent.click(screen.getByTestId('todo-card-button'));
 const openAll = () => {
-    for (const id of ['status', 'todo', 'day', 'notes', 'calendar', 'cost']) {
+    for (const id of ['status', 'day', 'notes', 'calendar', 'cost']) {
         const toggle = screen.getByTestId(`reflect-section-${id}-toggle`);
         if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
     }
@@ -115,12 +117,13 @@ const pickOct21 = () => {
 };
 
 describe('ReflectPage (redesigned, real data)', () => {
-    it('six sections in their first-use order; no move buttons until "क्रम बदला" is on', () => {
+    it('five sections in their first-use order (R16 P4: the to-do list left them); no move buttons until "क्रम बदला" is on', () => {
         renderPage();
         expect(sectionOrder()).toEqual([
             'reflect-section-status', 'reflect-section-calendar', 'reflect-section-day',
-            'reflect-section-notes', 'reflect-section-todo', 'reflect-section-cost',
+            'reflect-section-notes', 'reflect-section-cost',
         ]);
+        expect(screen.queryByTestId('reflect-section-todo')).toBeNull();
         expect(document.querySelector('[data-testid$="-reorder"]')).toBeNull();
         expect(screen.queryByRole('button', { name: /move (up|down)/i })).toBeNull();
         // folding a section hides its body; the section stays where it is
@@ -129,33 +132,43 @@ describe('ReflectPage (redesigned, real data)', () => {
         expect(sectionOrder()[2]).toBe('reflect-section-day');
     });
 
-    it('D-4 first use: शेताची स्थिती, करायची कामे, प्लॉटनिहाय काम open; notes, calendar, money folded — their headers keep the count', () => {
+    it('D-4 first use: शेताची स्थिती, प्लॉटनिहाय काम, the calendar open; notes and money folded — their headers keep the count; the to-do card says how many are left', () => {
         renderPage();
         const expanded = (id: string) => screen.getByTestId(`reflect-section-${id}-toggle`).getAttribute('aria-expanded');
-        expect(['status', 'todo', 'day', 'notes', 'calendar', 'cost'].map(expanded)).toEqual(['true', 'true', 'true', 'false', 'true', 'false']); // founder 2026-11-19: the calendar is the day chooser, open from the start
+        expect(['status', 'day', 'notes', 'calendar', 'cost'].map(expanded)).toEqual(['true', 'true', 'false', 'true', 'false']); // founder 2026-11-19: the calendar is the day chooser, open from the start
         expect(screen.queryByTestId('notes-list')).toBeNull();
         expect(screen.getByTestId('notes-count')).toHaveTextContent('1'); // the folded section still says how many
-        expect(screen.getByTestId('todo-count')).toBeInTheDocument();
+        expect(screen.getByTestId('todo-card-count')).toHaveTextContent('बाकी');
     });
 
     it('D-4 reopening: his folds and his order are remembered', () => {
         renderPage();
         fireEvent.click(screen.getByTestId('reflect-section-notes-toggle')); // open notes
-        fireEvent.click(screen.getByTestId('reflect-section-todo-toggle')); // fold to-dos
+        fireEvent.click(screen.getByTestId('reflect-section-day-toggle')); // fold the plots' day
         fireEvent.click(screen.getByTestId('reflect-reorder-toggle'));
         expect(screen.queryByTestId('reflect-section-status-reorder')).toBeNull(); // शेताची स्थिती never moves
         expect(screen.getByTestId('reflect-section-calendar-up')).toBeDisabled(); // already first of the movable ones
         fireEvent.click(screen.getByTestId('reflect-section-cost-up'));
-        expect(sectionOrder().slice(-2)).toEqual(['reflect-section-cost', 'reflect-section-todo']);
+        expect(sectionOrder().slice(-2)).toEqual(['reflect-section-cost', 'reflect-section-notes']);
         cleanup();
 
         renderPage(); // the page opened again
         expect(screen.getByTestId('notes-list')).toBeInTheDocument();
-        expect(screen.getByTestId('reflect-section-todo-toggle')).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.getByTestId('reflect-section-day-toggle')).toHaveAttribute('aria-expanded', 'false');
         expect(sectionOrder()).toEqual([
             'reflect-section-status', 'reflect-section-calendar', 'reflect-section-day',
-            'reflect-section-notes', 'reflect-section-cost', 'reflect-section-todo',
+            'reflect-section-cost', 'reflect-section-notes',
         ]);
+    });
+
+    it('R16 P4: an order remembered from before (it still holds the to-do list) does not break the page; the other sections keep his order', () => {
+        prefs.set('reflect-section-order', ['todo', 'cost', 'calendar', 'day', 'notes']);
+        prefs.set('reflect-folds', { todo: false, notes: true });
+        renderPage();
+        expect(sectionOrder()).toEqual([
+            'reflect-section-status', 'reflect-section-cost', 'reflect-section-calendar', 'reflect-section-day', 'reflect-section-notes',
+        ]);
+        expect(screen.getByTestId('reflect-section-notes-toggle')).toHaveAttribute('aria-expanded', 'true');
     });
 
     it('D-4 upgrade from LIVE (P11): his LIVE fold and order choices are kept until he makes new ones', () => {
@@ -165,7 +178,7 @@ describe('ReflectPage (redesigned, real data)', () => {
         renderPage();
         expect(screen.getByTestId('reflect-section-day-toggle')).toHaveAttribute('aria-expanded', 'false');
         expect(screen.getByTestId('reflect-section-notes-toggle')).toHaveAttribute('aria-expanded', 'true');
-        expect(sectionOrder().slice(0, 4)).toEqual(['reflect-section-status', 'reflect-section-calendar', 'reflect-section-notes', 'reflect-section-day']);
+        expect(sectionOrder()).toEqual(['reflect-section-status', 'reflect-section-calendar', 'reflect-section-notes', 'reflect-section-day', 'reflect-section-cost']);
     });
 
     it('founder 2026-11-19: the test-only layout switch with its "नमुना" owner block is gone, and so are the duplicate approval and लक्ष द्या blocks (the header chips and the लक्ष द्या page hold them)', () => {
@@ -187,14 +200,16 @@ describe('ReflectPage (redesigned, real data)', () => {
         expect(screen.getByTestId('plot-card-grape:g1').querySelector('[data-kind="crop"]')).toHaveTextContent('छाटणी');
         expect(screen.getByTestId('notes-count')).toHaveTextContent('1');
         expect(within(screen.getByTestId('notes-list')).getByText('कीड दिसली')).toBeInTheDocument();
+        openTodo();
         expect(within(screen.getByTestId('todo-group-today')).getByText('फवारणी')).toBeInTheDocument();
         expect(screen.getByTestId('cal-chip-g1-today')).toBeInTheDocument();
         expect(screen.getByTestId('week-total')).toHaveTextContent('₹ 1,500');
         expect(screen.getByTestId('plot-money-grape:g1')).toHaveTextContent('₹ १,५००'); // IT-D2: the card's chip; the week total is not on the plot card
         expect(document.body.textContent).not.toContain('9,999'); // the log's own guessed total is gone
         expect(screen.getByTestId('plot-state-grape:g1')).toHaveTextContent('पक्कं नाही');
-        // no income in the ledger: "—", not ₹ 0
-        expect(screen.getByTestId('in-hand-amount')).toHaveTextContent('—');
+        // R16 P4 (founder: "completely remove the हातात आलेलं उत्पन्न, उत्पन्न आणि खर्च is below"): no in-hand card any more
+        expect(screen.queryByTestId('in-hand-amount')).toBeNull();
+        expect(screen.queryByTestId('overview-money')).toBeNull();
     });
 
     it('picking a crop narrows every section', () => {
@@ -232,17 +247,16 @@ describe('ReflectPage (redesigned, real data)', () => {
 
     it('ticking a to-do hands the whole updated task to onUpdateTask (what the app\'s task store expects)', () => {
         const props = renderPage();
+        openTodo();
         fireEvent.click(screen.getByTestId('todo-tick-t1'));
         expect(props.onUpdateTask).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', title: 'फवारणी', status: 'done', completedAt: expect.any(String) }));
         fireEvent.click(screen.getByTestId('todo-add'));
         expect(props.onAddTask).toHaveBeenCalled();
     });
 
-    it('the in-hand card opens the income page; the ledger link opens the finance ledger', () => {
+    it('the ledger link opens the finance ledger', () => {
         const props = renderPage();
         openAll();
-        fireEvent.click(screen.getByTestId('overview-money'));
-        expect(props.navigate).toHaveBeenCalledWith('income');
         fireEvent.click(screen.getByTestId('open-finance'));
         expect(props.navigate).toHaveBeenCalledWith('finance-ledger');
     });
@@ -253,6 +267,7 @@ describe('ReflectPage (redesigned, real data)', () => {
         openAll();
         expect(screen.getByTestId('farm-status-empty')).toBeInTheDocument();
         expect(screen.getByTestId('plot-cards-empty')).toBeInTheDocument();
+        openTodo();
         expect(screen.getByTestId('todo-empty')).toBeInTheDocument();
         expect(screen.getByTestId('season-cost')).toHaveTextContent('—');
         expect(document.body.textContent).not.toContain('₹ 0');
@@ -307,10 +322,11 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
         expect(lens).toEqual({ fromDate: TODAY_KEY, toDate: TODAY_KEY, plotId: 'g1' });
     });
 
-    it('RF2 fix pass: the "आजचा आढावा" button is back as it was (title, count, it follows the chosen day)', () => {
+    it('R16 P4: the green card says "आज बोलून सांगितलेली कामे / आणि त्यांचा आढावा" with the count, and follows the chosen day with its past-day titles', () => {
         renderPage();
-        expect(screen.getByTestId('activity-feed-button')).toHaveTextContent('आजचा आढावा');
-        expect(screen.getByTestId('activity-feed-count')).toHaveTextContent('1');
+        expect(screen.getByTestId('activity-feed-button')).toHaveTextContent('आज बोलून सांगितलेली कामे');
+        expect(screen.getByTestId('activity-feed-button')).toHaveTextContent('आणि त्यांचा आढावा');
+        expect(screen.getByTestId('activity-feed-count')).toHaveTextContent('१');
         pickOct21();
         expect(screen.getByTestId('activity-feed-button')).toHaveTextContent('दिवसाचा आढावा');
         expect(screen.getByTestId('activity-feed-button')).toHaveTextContent('बुधवार, 21 ऑक्टो');
@@ -325,23 +341,21 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
         const farmWide = log({ id: 'farm-today', cropId: 'FARM_GLOBAL', plotIds: [], labour: [{ id: 'l', type: 'HIRED', count: 3 }],
             meta: { createdAtISO: '2026-10-25T04:00:00.000Z', createdByOperatorId: 'op-sunil' } });
         const props = renderPage({ history: [...history, farmWide] });
-        expect(screen.getByTestId('activity-feed-count')).toHaveTextContent('2');
+        expect(screen.getByTestId('activity-feed-count')).toHaveTextContent('२');
         fireEvent.click(screen.getByTestId('activity-feed-button'));
         const cards = within(screen.getByTestId('rf-notes')).getAllByRole('article').map(a => a.getAttribute('data-testid'));
         expect(cards).toEqual(['rf-note-g1-today', 'rf-note-farm-today']); // only the day's notes, in time order
-        expect(screen.getByTestId('rf-note-farm-today-place')).toHaveTextContent('संपूर्ण शेत');
-        // a tap opens that recording under its card: its work as rows, and one small line
-        fireEvent.click(screen.getByTestId('rf-note-g1-today-open'));
+        expect(screen.getAllByTestId('rf-group-band').map(x => x.textContent)).toEqual(['द्राक्ष · सोनाका१ नोंद', 'संपूर्ण शेत१ नोंद']);
+        // each card carries its own lines, who and state; बदला opens the record
         const card = screen.getByTestId('rf-note-g1-today');
-        expect(within(card).getByTestId('rf-feed-rec-g1-today-who')).toHaveTextContent('प्रकाश');
-        expect(within(card).getByTestId('rf-feed-rec-g1-today-state')).toHaveTextContent('पक्कं नाही');
-        expect(within(card).getByTestId('rf-feed-rec-g1-today-parts')).toHaveTextContent('छाटणी');
+        expect(within(card).getByTestId('rf-note-g1-today-who')).toHaveTextContent('प्रकाश');
+        expect(within(card).getByTestId('rf-note-g1-today-state')).toHaveTextContent('पक्कं नाही');
+        expect(within(card).getByTestId('rf-note-g1-today-line-crop')).toHaveTextContent('छाटणी');
         expect(within(card).queryByTestId('vr-words')).toBeNull(); // no source-words panel
         fireEvent.click(within(card).getByTestId('rf-feed-rec-g1-today-edit-g1-today'));
         expect(props.onOpenLog).toHaveBeenCalledWith(expect.objectContaining({ id: 'g1-today' }));
-        fireEvent.click(screen.getByTestId('rf-note-farm-today-open'));
-        expect(screen.getByTestId('rf-feed-rec-farm-today-who')).toHaveTextContent('सुनील');
-        expect(screen.getByTestId('rf-feed-rec-farm-today-parts')).toHaveTextContent('3 जण');
+        expect(screen.getByTestId('rf-note-farm-today-who')).toHaveTextContent('सुनील');
+        expect(screen.getByTestId('rf-note-farm-today-line-labour')).toHaveTextContent('3 जण');
     });
 
     it('the plot cards stay as built: whole-farm work also has its "संपूर्ण शेत" card', () => {
@@ -359,15 +373,14 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
         expect(props.onSpeak).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'addToDay', context: {} }));
     });
 
-    it('a note opens its recording through the same plot-day view', () => {
+    it('R16 P6: the hear link on a note opens the day review at that note, highlighted', () => {
         renderPage({ history: [...history, sunilOnFarmToday()] }); // R14 B4: two people recorded today, so the note names its teller
         fireEvent.click(screen.getByTestId('reflect-section-notes-toggle'));
         expect(screen.getByTestId('note-o1-who')).toHaveTextContent('प्रकाश');
-        fireEvent.click(screen.getByTestId('note-o1-source'));
-        expect(screen.getByTestId('rf-day-title')).toHaveTextContent('सोनाका');
-        expect(screen.getByTestId('rf-rec-g1-today')).toBeInTheDocument();
-        expect(screen.queryByTestId('rf-glance')).toBeNull();
-        expect(screen.queryByTestId('rf-rec-g1-today-play-listen')).toBeNull(); // ▶ only where it may be offered
+        fireEvent.click(screen.getByTestId('note-o1-hear'));
+        expect(screen.getByTestId('rf-feed')).toBeInTheDocument();
+        expect(screen.getByTestId('rf-note-g1-today')).toHaveAttribute('data-focused', 'yes');
+        expect(screen.getByTestId('rf-note-farm-today')).toHaveAttribute('data-focused', 'no');
     });
 
     it('money a worker may not see: "—", one line saying why, no money doors anywhere', () => {
@@ -375,13 +388,12 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
         openAll();
         expect(screen.getByTestId('season-cost')).toHaveTextContent('—');
         expect(screen.getByTestId('season-hidden')).toBeInTheDocument();
-        expect(screen.getByTestId('in-hand-amount')).toHaveTextContent('—');
+        expect(screen.queryByTestId('in-hand-amount')).toBeNull();
         expect(screen.queryByTestId('week-total')).toBeNull();
         expect(screen.queryByTestId('plot-money-grape:g1')).toBeNull();
         expect(screen.queryByTestId('open-finance')).toBeNull();
         expect(document.body.textContent).not.toContain('1,500');
         expect(document.body.textContent).not.toContain('१,५००'); // IT-D2: nor in the card's Devanagari digits
-        fireEvent.click(screen.getByTestId('overview-money'));
         expect(props.navigate).not.toHaveBeenCalled();
     });
 
@@ -457,14 +469,25 @@ describe('the day card on the page', () => {
     const ABK = [mk('g', 'द्राक्ष', 'Grapes', 'bg-green-500', 'G', 6), mk('p', 'डाळिंब', 'Pomegranate', 'bg-red-500', 'P', 4), mk('s', 'ऊस', 'Sugarcane', 'bg-pink-500', 'S', 2), mk('o', 'कांदा', 'Onion', 'bg-amber-500', 'O', 2)];
     const told = ['g1', 'g2', 'g3', 'p1', 'p2', 's1', 'o1'].map(id => log({ id: `t-${id}`, cropId: id[0], plotIds: [id], cropActivities: [{ id: `a-${id}`, title: 'काम' }] }));
 
-    it('14 plots over 4 crops: the sentence, the bar and the two buttons, and it sits above शेताची स्थिती', () => {
+    it('R16 P4: शेताची स्थिती has a solid green header (white words, the grid icon, its hint) and the day card sits INSIDE it, above the picker', () => {
+        renderPage({ crops: ABK, history: told });
+        const section = screen.getByTestId('reflect-section-status');
+        const header = screen.getByTestId('reflect-section-status-toggle');
+        expect(header.className).toContain('bg-emerald-700');
+        expect(header.className).toContain('text-white');
+        expect(header).toHaveTextContent('शेताची स्थिती');
+        expect(header).toHaveTextContent('कोणत्या पिकाचं, कोणत्या प्लॉटचं पाहायचं ते निवडा');
+        const card = within(section).getByTestId('day-count-card');
+        const picker = within(section).getByTestId('farm-status');
+        expect(card.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('14 plots over 4 crops: the sentence, the bar and the two buttons, inside शेताची स्थिती (R16 P4)', () => {
         renderPage({ crops: ABK, history: told });
         expect(screen.getByTestId('day-count-sentence')).toHaveTextContent('आज १४ पैकी ७ सांगितले');
         expect(screen.getByTestId('farm-quick-todayLeft')).toHaveTextContent('आज बाकी ७');
         expect(screen.getByTestId('farm-quick-toldToday')).toHaveTextContent('आज सांगितलेले ७');
-        const card = screen.getByTestId('day-count-card');
-        const status = screen.getByTestId('reflect-section-status');
-        expect(card.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(screen.getByTestId('reflect-section-status')).getByTestId('day-count-card')).toBeInTheDocument();
         // the buttons left the picker: the picker holds no quick row of its own
         expect(within(screen.getByTestId('farm-status')).queryByTestId('plot-quick-row')).toBeNull();
     });

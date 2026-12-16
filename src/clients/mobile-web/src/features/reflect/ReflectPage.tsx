@@ -33,6 +33,11 @@
  * starts on every crop and every plot: `sel === null`), and the closed "उत्पन्न आणि खर्च" header is a dark money strip with the spent-so-far figure
  * (`overview/CostSection.tsx` `MoneyStripFace`), absent for a seat that may not see money. Folds, order and reorder are untouched (D-4).
  *
+ * spec: r14-test-build-review-repair-plan-2026-12-14 (R16 lane L1, P4, founder 16 Dec 2026) — the top of the page: the "हातात आलेलं उत्पन्न" card is GONE
+ * (उत्पन्न आणि खर्च below already says it); two cards side by side replace the full-width button — the green "आज बोलून सांगितलेली कामे" (opens
+ * आजचा आढावा) and the amber "करायची कामे" (opens the to-do list in a sheet; it is no longer a section); शेताची स्थिती has a solid green header and the day
+ * card moved inside it; the whole-farm panel moved to the top of आजचा आढावा.
+ *
  * Lane RF2 (the founder's screen 1, 2026-10-30): the plot cards show only what happened, as chips in the result
  * screen's colours (no numbered squares, no colour key), plus a "संपूर्ण शेत" card for whole-farm work; a card opens
  * the plot's day (`day/DaySheets.PlotDayView`: buckets, then the time chips, each opening its recording inline). The
@@ -43,7 +48,7 @@
  * करायची कामे's "बोलून सांगा" go through THE ONE mic and come back here, the new work highlighted (lane MIC-1).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CalendarRange, LayoutGrid, ListChecks, PieChart, StickyNote } from 'lucide-react';
+import { CalendarDays, CalendarRange, LayoutGrid, PieChart, StickyNote } from 'lucide-react';
 import type { DailyLog } from '../../types';
 import { isWholeFarmSelection } from '../analysis/components/costAnalysisHelpers';
 import { getHarvestSessions } from '../../services/harvestService';
@@ -62,7 +67,6 @@ import { scopeForFarm } from '../../infrastructure/storage/accessScopeStore';
 import { plotScopeCopy } from '../profile/team/plotScopeCopy';
 import { emitClosureSummaryViewed, emitNextActionCreated } from '../../core/telemetry/eventEmitters';
 import FarmWideTodayPanel from '../logs/components/FarmWideTodayPanel';
-import { TodayActivityButton } from '../logs/components/TodayActivityFeed';
 import { getFarmWideDaySummary } from '../../app/helpers/appContentDailyCounts';
 // The stylesheet this page has always loaded (the analysis cards are styled by it). Kept: lane RF only replaced the
 // English log drawer, and nothing here proves no other analysis card still needs it.
@@ -78,15 +82,16 @@ import { useReflectCopy } from './day/RecordingParts';
 import { useDayListen } from './day/useDayListen';
 import { ActivityCalendar, type CalendarMode } from './overview/ActivityCalendar';
 import { buildCalendarDay } from './overview/calendarModel';
-import { CostSection, InHandCard, MoneyStripFace } from './overview/CostSection';
+import { CostSection, MoneyStripFace } from './overview/CostSection';
 import { PastDayTell } from './overview/PastDayTell';
 import { isBeforeFarmToday } from '../../core/domain/services/farmDay';
 import { DayCountCard } from './overview/DayCountCard';
 import { FarmStatus } from './overview/FarmStatus';
 import { plotIdsWithWorkOn } from '../context/components/plotSelectorRules';
-import { buildInHand, buildSeasonTotals, buildSpend, farmWideDayMoney, plotDayMoney, spendRange, type MoneyFigure } from './overview/moneyModel';
+import { buildSeasonTotals, buildSpend, farmWideDayMoney, plotDayMoney, spendRange, type MoneyFigure } from './overview/moneyModel';
 import { buildDayNotes } from './overview/notesModel';
 import { NotesList } from './overview/NotesList';
+import { groupNotesByPlace } from './day/dayGroupModel';
 import { buildDayCardCore, buildPlotDayCard, placeDayLogs, withNextHint } from './overview/plotDayModel';
 import { plotDayLabelOf } from './shared/plotRecordContext';
 import { useSubscriptionTemplates } from './shared/useSubscriptionTemplates';
@@ -101,7 +106,8 @@ import { buildTodoList, isHeldByList, mergeTasks, newTodoTask, tickableIds, togg
 import { spokenTaskId } from '../plannedWork/data/plannedWorkIds';
 import { reminderTasksOf } from '../../core/domain/helpers/plannedTaskTags';
 import { taskOnRecordPlots } from '../../domain/logs/sharedRecord';
-import { TodoCount, TodoSection } from './overview/TodoSection';
+import { TodoSheet } from './overview/TodoSheet';
+import { TopCards } from './overview/TopCards';
 import { Num, SANS, SectionBlock, Tap } from './overview/ui';
 import { useMoneyLedger } from './overview/useMoneyLedger';
 import { namesWorthShowing } from '../logs/components/voiceResult/resultModel';
@@ -156,6 +162,9 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     // logs just told through the ONE mic from it (highlighted on landing).
     const [dayPlace, setDayPlace] = useState<DayPlace | null>(null);
     const [feedOpen, setFeedOpen] = useState(false);
+    /** R16 P6: the note "आढाव्यात ऐका" sent him to (its recording key) - the day review opens scrolled to it. */
+    const [feedFocus, setFeedFocus] = useState<string | null>(null);
+    const [todoOpen, setTodoOpen] = useState(false);
     const [openKey, setOpenKey] = useState<string | null>(null);
     const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
     const [moneyLensOpen, setMoneyLensOpen] = useState(false);
@@ -214,7 +223,6 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     const money = useMemo(() => {
         const range = spendRange(calMode, date, calView);
         return {
-            inHand: buildInHand(ledger, crops, scope, moneyVisible),
             totals: buildSeasonTotals(ledger, crops, scope, getHarvestSessions, moneyVisible),
             range,
             spend: buildSpend(ledger, crops, scope, range, moneyVisible),
@@ -310,15 +318,9 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     } : undefined;
     const openLog = (log: DailyLog) => { listen.stop(); onOpenLog?.(log); };
     const openPlace = (place: DayPlace, recordingKey: string | null = null) => { listen.stop(); setFresh(new Set()); setOpenKey(recordingKey); setDayPlace(place); };
-    // A note opens its recording through the same plot-day view: its plot's card (in view), else the whole farm's.
-    const openNoteRecording = (rec: DayRecording) => {
-        const placed = rec.logs.filter(l => !openLogFilter(l));
-        // D-204: nothing of it is placed yet: it is opened in the day's work screen, under its own block.
-        if (placed.length === 0) { listen.stop(); setFeedOpen(true); return; }
-        const plotIds = placed.flatMap(l => l.context?.selection?.flatMap(s => s.selectedPlotIds ?? []) ?? []);
-        const ref = refs.find(r => (r.plotId ? plotIds.includes(r.plotId) : placed.some(plotLogFilter(r))));
-        openPlace(ref ? { ref } : { farm: true }, rec.key);
-    };
+    // R16 P6: an observation's "आढाव्यात ऐका ›" opens the day review at its note (the one place voice notes play), highlighted.
+    const hearNote = (rec: DayRecording) => { listen.stop(); setFeedFocus(rec.key); setFeedOpen(true); };
+    const noteTag = useMemo(() => groupNotesByPlace(dayRecs, crops, language, copy.wholeFarm).tagOf, [dayRecs, crops, language, copy.wholeFarm]);
     // "आणखी सांगा" from a day view: THE ONE mic for that place (a recording is always today's: today only), landing back
     // on this view with the new work highlighted.
     // Review B006: a crop with no plot cannot be the recorder's place (it records on a plot or the whole farm), so its day
@@ -358,22 +360,19 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
         switch (id) {
             case 'status':
                 return (
-                    <SectionBlock id="status" title="शेताची स्थिती" icon={<LayoutGrid size={22} aria-hidden="true" />} tone="green" hint="कोणत्या पिकाचं, कोणत्या प्लॉटचं पाहायचं ते निवडा" {...fold}>
-                        <FarmStatus crops={crops} sel={selection} onSel={setSel} />
-                    </SectionBlock>
-                );
-            case 'todo':
-                return (
-                    <SectionBlock id="todo" title="करायची कामे" icon={<ListChecks size={22} aria-hidden="true" />} tone="amber"
-                        hint="कामं आणि आठवणी — वेळ उलटली की लाल" count={<TodoCount list={todoList} />} {...fold}>
-                        <TodoSection list={todoList} onToggle={toggleTask} onAdd={onAddTask} onAddTodo={addTodo} onTell={tellTodo} onRemove={removeTask} />
+                    <SectionBlock id="status" title="शेताची स्थिती" icon={<LayoutGrid size={22} aria-hidden="true" />} tone="green" solid hint="कोणत्या पिकाचं, कोणत्या प्लॉटचं पाहायचं ते निवडा" {...fold}>
+                        <div className="space-y-3">
+                            {/* Lane UI-9a (founder D-172 = B): how the day stands in one sentence. R16 P4: it moved INSIDE the green header, above the picker;
+                                its own show / hide rule is unchanged (nothing for fewer plots; no "today" facts on another day). */}
+                            <DayCountCard crops={crops} sel={selection} onSel={setSel} toldTodayPlotIds={toldTodayPlotIds} />
+                            <FarmStatus crops={crops} sel={selection} onSel={setSel} />
+                        </div>
                     </SectionBlock>
                 );
             case 'day':
                 return (
                     <SectionBlock id="day" title="प्लॉटनिहाय काम" icon={<CalendarDays size={22} aria-hidden="true" />} tone="blue" hint={`${relLabel(date)} — प्रत्येक प्लॉटवर काय झालं`} {...fold}>
                         <div className="space-y-3">
-                            <InHandCard figure={money.inHand} onOpen={navigate ? () => navigate('income') : undefined} />
                             {/* DWC v2 §2.9 — renders nothing unless FEATURE_FLAGS.DwcChip is on. */}
                             {currentFarmId && <DwcReminderChip farmId={currentFarmId} history={history} />}
                             {/* Founder 2026-11-19: the day is chosen in the calendar above; here is only which day is on show, and one way back to today. */}
@@ -395,7 +394,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                 return (
                     <SectionBlock id="notes" title="निरीक्षणं व नोंदी" icon={<StickyNote size={22} aria-hidden="true" />} tone="violet" hint={relLabel(date)}
                         count={countBadge(notes.length, 'bg-violet-100 text-violet-800', 'notes-count')} {...fold}>
-                        <NotesList notes={notes} sources={{ recordingOf: logId => recordingOfLog(dayRecs, logId), listen, onOpen: openNoteRecording }} showWho={showWho} />
+                        <NotesList notes={notes} sources={{ recordingOf: logId => recordingOfLog(dayRecs, logId), tagOf: noteTag, onHear: hearNote }} showWho={showWho} />
                     </SectionBlock>
                 );
             case 'calendar':
@@ -424,30 +423,23 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     return (
         <ProductCheckAuthority.Provider value={mayCheckProducts}>
         <div className="space-y-3 pb-20" style={{ fontFamily: SANS }} data-testid="reflect-page">
-            {/* THE DAY'S WORK — one button; it follows the day the page is on (lane RF). R14 B10: the screen inside it is one card
-                per voice note, with a "बोलण्यानुसार / प्रकारानुसार" switch. */}
+            {/* THE TOP — two cards side by side (R16 P4). Green: the day's voice notes; it follows the day the page is on (lane RF) and opens
+                आजचा आढावा (R14 B10: one card per voice note, now grouped by crop · plot, R16 P5). Amber: करायची कामे, in a sheet. */}
             <div className="px-3 pt-4">
-                <TodayActivityButton count={dayRecs.length} title={copy.feedTitle(isToday)} subtitle={copy.feedSubtitle(isToday, dayLabel)} onClick={() => setFeedOpen(true)} />
+                <TopCards voiceCount={dayRecs.length} voiceTitle={copy.feedCardTitle(isToday)} voiceSubtitle={copy.feedCardSubtitle(isToday, dayLabel)} onOpenVoice={() => setFeedOpen(true)}
+                    todoList={todoList} onOpenTodo={() => setTodoOpen(true)} />
             </div>
             {feedOpen && (
-                <DayFeedSheet notes={feedNotes} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} showWho={showWho} onClose={() => setFeedOpen(false)} />
+                <DayFeedSheet notes={feedNotes} crops={crops} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} showWho={showWho} focusKey={feedFocus} onClose={() => { setFeedOpen(false); setFeedFocus(null); }}
+                    // LABOUR_PHASE2 P2.4 — the whole-farm day, now at the top of this sheet (R16 P4). Only when the chosen day IS today: its line reads "आज: …".
+                    // Review B004 — its money is the server ledger's whole-farm spend that day, for whoever may see money; "—" otherwise. Never the records' own totals.
+                    farmWide={isToday ? <FarmWideTodayPanel summary={getFarmWideDaySummary(history, dateKey)} cost={panelCost(farmWideDayMoney(ledger, dateKey, moneyVisible), copy.partialTag)} /> : undefined} />
             )}
-
-
-            {/* LABOUR_PHASE2 P2.4 — the whole-farm day. Only when the chosen day IS today: its line reads "आज: …". */}
-            {isToday && (
-                <div className="px-3">
-                    {/* Review B004 — its money is the server ledger's whole-farm spend that day, for whoever may see
-                        money; "—" otherwise. Never the records' own totals. */}
-                    <FarmWideTodayPanel summary={getFarmWideDaySummary(history, dateKey)} cost={panelCost(farmWideDayMoney(ledger, dateKey, moneyVisible), copy.partialTag)} />
-                </div>
+            {todoOpen && (
+                <TodoSheet list={todoList} onToggle={toggleTask} onAdd={onAddTask} onAddTodo={addTodo} onTell={tellTodo} onRemove={removeTask} onClose={() => setTodoOpen(false)} />
             )}
-
 
             <div className="space-y-3 px-3">
-                {/* Lane UI-9a (founder D-172 = B, 2026-11-22): how the day stands in one sentence, above शेताची स्थिती, from 7 plots in view. Its buttons
-                    left the picker; the card itself draws nothing for fewer plots. */}
-                <DayCountCard crops={crops} sel={selection} onSel={setSel} toldTodayPlotIds={toldTodayPlotIds} />
                 {[FIXED_FIRST, ...layout.order].map(id => {
                     const at = layout.order.indexOf(id);
                     const reorder = reordering && layout.move && id !== FIXED_FIRST ? {

@@ -23,13 +23,13 @@ import { HelpCircle } from 'lucide-react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
 import { PartIcon } from '../voiceResult/HisWords';
-import { labourShownOf, type LabourCard } from '../voiceResult/labourParts';
-import { entryText, partNameIn } from '../voiceResult/partNames';
+import type { LabourCard } from '../voiceResult/labourParts';
+import { partNameIn } from '../voiceResult/partNames';
+import { blockersLineOf, partValueOf } from '../voiceResult/partLines';
 import { PARTS, type DayView, type PartEntry, type PartKey } from '../voiceResult/resultModel';
 import { useResultStr } from '../voiceResult/resultStrings';
 import LabourPartsCards from './LabourPartsCards';
 import { RbSec, SaidLine, Tick } from './savedBits';
-import { savedWords } from './savedCopy';
 import { CategoryIcon } from '../shramsathi/understandingRing/CategoryIcon';
 
 /** The design's `.b8t` frame, and its icon tile (`.bi`). */
@@ -56,29 +56,11 @@ export interface SavedPartsGridProps {
 const wordsOf = (entries: readonly PartEntry[]): string[] =>
     entries.filter(e => e.verified).flatMap(e => (e.quoteParts && e.quoteParts.length > 0 ? e.quoteParts : e.quote ? [e.quote] : []));
 
-/**
- * R15 (founder 16 Dec 2026: "plus one sign are being shown there. I don't want like that. Add whatever possible into one line"):
- * no "+N". Everything a part holds is written out, each once, in one line: "माती लावणे, सऱ्या सोडणे". The entries the server
- * verified when it has any (an unverified one is never a plain fact), else all of them, as recorded.
- */
-const oneLine = (texts: readonly string[]): string => [...new Set(texts.map(t => t.trim()).filter(Boolean))].join(', ');
-const shownOf = <T extends { verified: boolean }>(entries: readonly T[]): readonly T[] => (entries.some(e => e.verified) ? entries.filter(e => e.verified) : entries);
-
-/**
- * A part's value line and (R14 A1c) the labour job cards. A labour record read in parts shows the total he said
- * ("एकूण मजूर: १५ जण") or, with no said total, no value line; the cards stand for their rows, and any other labour entry follows the total.
- */
-const valueOf = (day: DayView, key: PartKey, language: string | undefined): { text: string; cards: readonly LabourCard[] } => {
-    const entries = day.byPart[key];
-    const inParts = key === 'labour' ? labourShownOf(entries) : null;
-    if (inParts) {
-        return { text: oneLine([inParts.total ? savedWords(language).labourTotal(inParts.total) : '', ...shownOf(inParts.others).map(e => entryText(e, language, true))]), cards: inParts.cards };
-    }
-    return { text: oneLine(shownOf(entries).map(e => entryText(e, language, true))), cards: [] };
-};
+/** A part's value line and (R14 A1c) the labour job cards - the pure rule is shared with "आजचा आढावा" (`voiceResult/partLines.ts`, R16 P5). */
+const valueOf = (day: DayView, key: PartKey, language: string | undefined): { text: string; cards: readonly LabourCard[] } => partValueOf(day.byPart[key], key, language);
 
 /** The stoppage line: every stoppage he told, each once (the same words from the disturbance and the water row read once). */
-const blockersLine = (day: DayView): string => oneLine(shownOf(day.blockersNow).map(b => b.value ?? b.quote ?? ''));
+const blockersLine = (day: DayView): string => blockersLineOf(day.blockersNow);
 
 /** An untold part: the red "सांगितलं नाही" button that opens the ONE mic for it (`.b8t.miss`). */
 const UntoldTile: React.FC<{ part: PartKey; wide?: boolean; onTellMore?: (part: PartKey) => void }> = ({ part, wide = false, onTellMore }) => {

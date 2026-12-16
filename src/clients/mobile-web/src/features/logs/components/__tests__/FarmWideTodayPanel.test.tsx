@@ -171,9 +171,34 @@ describe('the numbers', () => {
             },
         })} />);
         const panel = screen.getByTestId('farm-wide-today-panel');
-        expect(panel).toHaveTextContent('Labour ×3');
-        expect(panel).not.toHaveTextContent('Irrigation');
-        expect(panel).not.toHaveTextContent('Machinery');
+        expect(panel).toHaveTextContent('मजूर ×३');
+        expect(panel).not.toHaveTextContent('पाणी');
+        expect(panel).not.toHaveTextContent('यंत्र');
+    });
+
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 lane L1, P4): the chips read ENGLISH in Marathi mode ("Labour ×2", "Inputs ×1",
+    // "Machinery ×1", "Crop Work ×2") - a fault. In Marathi mode they are the saved screen's part names with Devanagari digits; English mode keeps English.
+    it('Marathi mode: every chip is Marathi, the saved screen part names, in Devanagari digits', () => {
+        render(<FarmWideTodayPanel summary={summary({
+            counts: {
+                cropActivities: 2, irrigation: 1, labour: 2, inputs: 1, machinery: 1,
+                activityExpenses: 3, observations: 0, reminders: 0, disturbance: 0, harvest: 0,
+            },
+        })} />);
+        const chips = screen.getAllByTestId('farm-wide-chip').map(c => c.textContent);
+        expect(chips).toEqual(['मजूर ×२', 'पाणी ×१', 'औषध / खत ×१', 'यंत्र ×१', 'पीक काम ×२', 'इतर खर्च ×३']);
+        expect(screen.getByTestId('farm-wide-today-panel').textContent).not.toMatch(/Labour|Inputs|Machinery|Crop Work|Irrigation/);
+    });
+
+    it('English mode keeps its English chips', () => {
+        langRef.current = 'en';
+        render(<FarmWideTodayPanel summary={summary({
+            counts: {
+                cropActivities: 2, irrigation: 0, labour: 2, inputs: 1, machinery: 1,
+                activityExpenses: 0, observations: 0, reminders: 0, disturbance: 0, harvest: 0,
+            },
+        })} />);
+        expect(screen.getAllByTestId('farm-wide-chip').map(c => c.textContent)).toEqual(['Labour ×2', 'Inputs ×1', 'Machinery ×1', 'Crop Work ×2']);
     });
 });
 

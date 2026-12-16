@@ -110,13 +110,6 @@ function figureOf(entries: readonly LedgerEntry[], gaps: readonly LedgerGap[], d
     return { amount: own.length > 0 ? Math.round(own.reduce((s, e) => s + e.amount, 0)) : null, hidden: false, partial };
 }
 
-/** The in-hand card: everything received on the picked plots (the whole farm's too when nothing is narrowed). */
-export function buildInHand(ledger: Ledger, crops: readonly CropProfile[], scope: ViewScope, visible: boolean): MoneyFigure {
-    if (!visible) return HIDDEN;
-    const inScope = inScopeOf(crops, scope);
-    return figureOf(ledger.entries.filter(inScope), ledger.gaps.filter(inScope), 'Income', ledger.complete);
-}
-
 export interface SeasonTotals {
     cost: MoneyFigure;
     income: MoneyFigure;

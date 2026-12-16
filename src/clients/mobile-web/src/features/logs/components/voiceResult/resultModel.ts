@@ -168,14 +168,15 @@ const HOURS = 'तास'; // PROPOSED (Marathi) — "2 तास"
 const LITRES = 'लिटर'; // PROPOSED (Marathi) — "600 लिटर"
 // EACH ('प्रत्येकी', PROPOSED (Marathi) — a wage per person, "₹400 प्रत्येकी") lives in `productModel` (the tank pill uses the same word).
 const RATE = 'दर'; // PROPOSED (Marathi) — a rate he stated, "₹30 दर"
+const DRIVER_WAGE = 'चालकाची मजुरी'; // PROPOSED (Marathi) — R16 D-226 (R15 A1 drawing): money for a machine's driver, with the machine
 
 /** spec I18 — the unit words of this screen per language (English: APPROVED where the app has them, else PROPOSED (English)). */
-interface Units { male: string; female: string; rent: string; fuel: string; dayTotal: string; people: string; hours: string; litres: string; each: string; rate: string; machine: Partial<Record<string, string>> }
-const UNITS_MR: Units = { male: MALE, female: FEMALE, rent: RENT, fuel: FUEL, dayTotal: DAY_TOTAL, people: PEOPLE, hours: HOURS, litres: LITRES, each: EACH, rate: RATE, machine: MACHINE };
+interface Units { male: string; female: string; rent: string; fuel: string; driver: string; dayTotal: string; people: string; hours: string; litres: string; each: string; rate: string; machine: Partial<Record<string, string>> }
+const UNITS_MR: Units = { male: MALE, female: FEMALE, rent: RENT, fuel: FUEL, driver: DRIVER_WAGE, dayTotal: DAY_TOTAL, people: PEOPLE, hours: HOURS, litres: LITRES, each: EACH, rate: RATE, machine: MACHINE };
 const UNITS_EN: Units = {
     male: t('workSummary.maleWorkers', 'en'), female: t('workSummary.femaleWorkers', 'en'), // APPROVED
     rent: t('workSummary.rentalCost', 'en'), fuel: t('workSummary.fuelCost', 'en'), dayTotal: t('reflectPage.totalCost', 'en'), // APPROVED
-    people: 'people', hours: 'hours', litres: 'litres', each: 'each', rate: 'rate', // PROPOSED (English)
+    people: 'people', hours: 'hours', litres: 'litres', each: 'each', rate: 'rate', driver: "driver's wage", // PROPOSED (English)
     machine: MACHINE_EN,
 };
 const unitsIn = (language: string): Units => (language === 'en' ? UNITS_EN : UNITS_MR);
@@ -372,7 +373,7 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
     });
     // R15 (founder 16 Dec): a machine's money is shown WITH the machine ("ट्रॅक्टर · भाडे खर्च ₹1000"), never under इतर खर्च (`machineMoney`).
     const machineMoney = machineMoneyLines(log);
-    const moneyOn = (kind: 'rent' | 'fuel' | null, n: number | undefined): string => (rupees(n) ? [kind && u[kind], rupees(n, '', num)].filter(Boolean).join(' ') : '');
+    const moneyOn = (kind: 'rent' | 'fuel' | 'driver' | null, n: number | undefined): string => (rupees(n) ? [kind && u[kind], rupees(n, '', num)].filter(Boolean).join(' ') : '');
     (log.activityExpenses ?? []).forEach((e, i) => {
         if (!machineMoney.has(i)) add('expense', i, e, join(e.rateConfirmed ? confirmedLineLabel(log, e, lang, confirms) : inLang(e.reason), rupees(e.totalAmount, '', num)));
     });

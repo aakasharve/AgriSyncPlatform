@@ -220,7 +220,8 @@ describe('the calendar chip', () => {
 describe('the to-do list (G11)', () => {
     it('places an item said inside the shared record on its plots, not on the whole farm', () => {
         renderPage([shared({ plannedTasks: [{ id: 'p1', title: 'पाणी द्यायचं', plotId: 'FARM_GLOBAL', priority: 'normal', status: 'pending', sourceType: 'ai_extracted', createdAt: '2026-10-25T04:00:00.000Z' }] })]);
-        const list = screen.getByTestId('reflect-section-todo');
+        fireEvent.click(screen.getByTestId('todo-card-button')); // R16 P4: the list opens from the amber card
+        const list = screen.getByTestId('rf-todo');
         expect(list).toHaveTextContent('पाणी द्यायचं');
         expect(list).toHaveTextContent('सोनाका, थॉम्पसन, ऊस १');
         expect(list).not.toHaveTextContent('पूर्ण शेत');

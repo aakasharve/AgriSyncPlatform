@@ -12,7 +12,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 
 const lang = vi.hoisted(() => ({ value: 'mr' as 'mr' | 'en' }));
 vi.mock('../../../i18n/LanguageContext', () => {
@@ -20,8 +20,8 @@ vi.mock('../../../i18n/LanguageContext', () => {
     return { useLanguage: ctx, useOptionalLanguage: ctx };
 });
 
-import { CostSection, InHandCard } from '../overview/CostSection';
-import { buildInHand, buildSeasonTotals, buildSpend, spendRange, type Ledger } from '../overview/moneyModel';
+import { CostSection } from '../overview/CostSection';
+import { buildSeasonTotals, buildSpend, spendRange, type Ledger } from '../overview/moneyModel';
 import { selectAll, toViewScope } from '../overview/reflectSelection';
 import { reflectCopy } from '../reflectCopy';
 import { CROPS, TODAY, TODAY_KEY } from './reflectFixtures';
@@ -39,12 +39,11 @@ const ledger: Ledger = {
     complete: true,
 };
 
-const draw = (visible: boolean, onOpenFinance = vi.fn(), onOpenIncome = vi.fn()) => {
+const draw = (visible: boolean, onOpenFinance = vi.fn()) => {
     render(<>
-        <InHandCard figure={buildInHand(ledger, CROPS, all, visible)} onOpen={onOpenIncome} />
         <CostSection totals={buildSeasonTotals(ledger, CROPS, all, noSessions, visible)} spend={buildSpend(ledger, CROPS, all, range, visible)} range={range} onOpenFinance={onOpenFinance} />
     </>);
-    return { onOpenFinance, onOpenIncome };
+    return { onOpenFinance };
 };
 
 afterEach(cleanup);
@@ -54,23 +53,15 @@ describe.each(['mr', 'en'] as const)('the money section on the ledger (%s)', lan
     const copy = () => reflectCopy(language);
 
     it('money he may not see: "—" everywhere, one line saying why, no chart, no door into the money pages', () => {
-        const { onOpenFinance, onOpenIncome } = draw(false);
-        for (const id of ['in-hand-amount', 'season-cost', 'season-income', 'season-net']) expect(screen.getByTestId(id)).toHaveTextContent('—');
+        const { onOpenFinance } = draw(false);
+        for (const id of ['season-cost', 'season-income', 'season-net']) expect(screen.getByTestId(id)).toHaveTextContent('—');
         expect(screen.getByTestId('season-hidden')).toHaveTextContent(copy().moneyHidden);
-        expect(screen.getByTestId('in-hand-hidden')).toHaveTextContent(copy().moneyHidden);
         expect(screen.queryByTestId('week-total')).toBeNull();
         expect(screen.queryByTestId('cost-mix')).toBeNull();
         expect(screen.queryByTestId('open-finance')).toBeNull();
-        fireEvent.click(screen.getByTestId('overview-money'));
-        expect(onOpenIncome).not.toHaveBeenCalled();
         expect(onOpenFinance).not.toHaveBeenCalled();
         const text = document.body.textContent ?? '';
         for (const amount of ['2,000', '5,000', '777']) expect(text).not.toContain(amount);
-    });
-
-    it('review B008: the in-hand card\'s label follows his language', () => {
-        draw(true);
-        expect(screen.getByTestId('in-hand-label')).toHaveTextContent(language === 'en' ? 'Income received · so far' : 'हातात आलेलं उत्पन्न · आतापर्यंत');
     });
 
     it('review B003: a ledger not yet read in full says so, in his language', () => {
