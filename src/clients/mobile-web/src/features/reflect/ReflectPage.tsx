@@ -91,6 +91,7 @@ import { plotIdsWithWorkOn } from '../context/components/plotSelectorRules';
 import { buildSeasonTotals, buildSpend, farmWideDayMoney, plotDayMoney, spendRange, type MoneyFigure } from './overview/moneyModel';
 import { buildDayNotes } from './overview/notesModel';
 import { NotesList } from './overview/NotesList';
+import { groupNotesByPlace } from './day/dayGroupModel';
 import { buildDayCardCore, buildPlotDayCard, placeDayLogs, withNextHint } from './overview/plotDayModel';
 import { plotDayLabelOf } from './shared/plotRecordContext';
 import { useSubscriptionTemplates } from './shared/useSubscriptionTemplates';
@@ -161,6 +162,8 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     // logs just told through the ONE mic from it (highlighted on landing).
     const [dayPlace, setDayPlace] = useState<DayPlace | null>(null);
     const [feedOpen, setFeedOpen] = useState(false);
+    /** R16 P6: the note "आढाव्यात ऐका" sent him to (its recording key) - the day review opens scrolled to it. */
+    const [feedFocus, setFeedFocus] = useState<string | null>(null);
     const [todoOpen, setTodoOpen] = useState(false);
     const [openKey, setOpenKey] = useState<string | null>(null);
     const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
@@ -315,15 +318,9 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     } : undefined;
     const openLog = (log: DailyLog) => { listen.stop(); onOpenLog?.(log); };
     const openPlace = (place: DayPlace, recordingKey: string | null = null) => { listen.stop(); setFresh(new Set()); setOpenKey(recordingKey); setDayPlace(place); };
-    // A note opens its recording through the same plot-day view: its plot's card (in view), else the whole farm's.
-    const openNoteRecording = (rec: DayRecording) => {
-        const placed = rec.logs.filter(l => !openLogFilter(l));
-        // D-204: nothing of it is placed yet: it is opened in the day's work screen, under its own block.
-        if (placed.length === 0) { listen.stop(); setFeedOpen(true); return; }
-        const plotIds = placed.flatMap(l => l.context?.selection?.flatMap(s => s.selectedPlotIds ?? []) ?? []);
-        const ref = refs.find(r => (r.plotId ? plotIds.includes(r.plotId) : placed.some(plotLogFilter(r))));
-        openPlace(ref ? { ref } : { farm: true }, rec.key);
-    };
+    // R16 P6: an observation's "आढाव्यात ऐका ›" opens the day review at its note (the one place voice notes play), highlighted.
+    const hearNote = (rec: DayRecording) => { listen.stop(); setFeedFocus(rec.key); setFeedOpen(true); };
+    const noteTag = useMemo(() => groupNotesByPlace(dayRecs, crops, language, copy.wholeFarm).tagOf, [dayRecs, crops, language, copy.wholeFarm]);
     // "आणखी सांगा" from a day view: THE ONE mic for that place (a recording is always today's: today only), landing back
     // on this view with the new work highlighted.
     // Review B006: a crop with no plot cannot be the recorder's place (it records on a plot or the whole farm), so its day
@@ -397,7 +394,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                 return (
                     <SectionBlock id="notes" title="निरीक्षणं व नोंदी" icon={<StickyNote size={22} aria-hidden="true" />} tone="violet" hint={relLabel(date)}
                         count={countBadge(notes.length, 'bg-violet-100 text-violet-800', 'notes-count')} {...fold}>
-                        <NotesList notes={notes} sources={{ recordingOf: logId => recordingOfLog(dayRecs, logId), listen, onOpen: openNoteRecording }} showWho={showWho} />
+                        <NotesList notes={notes} sources={{ recordingOf: logId => recordingOfLog(dayRecs, logId), tagOf: noteTag, onHear: hearNote }} showWho={showWho} />
                     </SectionBlock>
                 );
             case 'calendar':
@@ -433,7 +430,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                     todoList={todoList} onOpenTodo={() => setTodoOpen(true)} />
             </div>
             {feedOpen && (
-                <DayFeedSheet notes={feedNotes} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} showWho={showWho} onClose={() => setFeedOpen(false)}
+                <DayFeedSheet notes={feedNotes} crops={crops} isToday={isToday} dayLabel={dayLabel} listen={listen} onEdit={onOpenLog ? openLog : undefined} showWho={showWho} focusKey={feedFocus} onClose={() => { setFeedOpen(false); setFeedFocus(null); }}
                     // LABOUR_PHASE2 P2.4 — the whole-farm day, now at the top of this sheet (R16 P4). Only when the chosen day IS today: its line reads "आज: …".
                     // Review B004 — its money is the server ledger's whole-farm spend that day, for whoever may see money; "—" otherwise. Never the records' own totals.
                     farmWide={isToday ? <FarmWideTodayPanel summary={getFarmWideDaySummary(history, dateKey)} cost={panelCost(farmWideDayMoney(ledger, dateKey, moneyVisible), copy.partialTag)} /> : undefined} />

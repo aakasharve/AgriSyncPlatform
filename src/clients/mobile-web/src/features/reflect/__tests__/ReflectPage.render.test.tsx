@@ -345,19 +345,17 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
         fireEvent.click(screen.getByTestId('activity-feed-button'));
         const cards = within(screen.getByTestId('rf-notes')).getAllByRole('article').map(a => a.getAttribute('data-testid'));
         expect(cards).toEqual(['rf-note-g1-today', 'rf-note-farm-today']); // only the day's notes, in time order
-        expect(screen.getByTestId('rf-note-farm-today-place')).toHaveTextContent('संपूर्ण शेत');
-        // a tap opens that recording under its card: its work as rows, and one small line
-        fireEvent.click(screen.getByTestId('rf-note-g1-today-open'));
+        expect(screen.getAllByTestId('rf-group-band').map(x => x.textContent)).toEqual(['द्राक्ष · सोनाका१ नोंद', 'संपूर्ण शेत१ नोंद']);
+        // each card carries its own lines, who and state; बदला opens the record
         const card = screen.getByTestId('rf-note-g1-today');
-        expect(within(card).getByTestId('rf-feed-rec-g1-today-who')).toHaveTextContent('प्रकाश');
-        expect(within(card).getByTestId('rf-feed-rec-g1-today-state')).toHaveTextContent('पक्कं नाही');
-        expect(within(card).getByTestId('rf-feed-rec-g1-today-parts')).toHaveTextContent('छाटणी');
+        expect(within(card).getByTestId('rf-note-g1-today-who')).toHaveTextContent('प्रकाश');
+        expect(within(card).getByTestId('rf-note-g1-today-state')).toHaveTextContent('पक्कं नाही');
+        expect(within(card).getByTestId('rf-note-g1-today-line-crop')).toHaveTextContent('छाटणी');
         expect(within(card).queryByTestId('vr-words')).toBeNull(); // no source-words panel
         fireEvent.click(within(card).getByTestId('rf-feed-rec-g1-today-edit-g1-today'));
         expect(props.onOpenLog).toHaveBeenCalledWith(expect.objectContaining({ id: 'g1-today' }));
-        fireEvent.click(screen.getByTestId('rf-note-farm-today-open'));
-        expect(screen.getByTestId('rf-feed-rec-farm-today-who')).toHaveTextContent('सुनील');
-        expect(screen.getByTestId('rf-feed-rec-farm-today-parts')).toHaveTextContent('3 जण');
+        expect(screen.getByTestId('rf-note-farm-today-who')).toHaveTextContent('सुनील');
+        expect(screen.getByTestId('rf-note-farm-today-line-labour')).toHaveTextContent('3 जण');
     });
 
     it('the plot cards stay as built: whole-farm work also has its "संपूर्ण शेत" card', () => {
@@ -375,15 +373,14 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
         expect(props.onSpeak).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'addToDay', context: {} }));
     });
 
-    it('a note opens its recording through the same plot-day view', () => {
+    it('R16 P6: the hear link on a note opens the day review at that note, highlighted', () => {
         renderPage({ history: [...history, sunilOnFarmToday()] }); // R14 B4: two people recorded today, so the note names its teller
         fireEvent.click(screen.getByTestId('reflect-section-notes-toggle'));
         expect(screen.getByTestId('note-o1-who')).toHaveTextContent('प्रकाश');
-        fireEvent.click(screen.getByTestId('note-o1-source'));
-        expect(screen.getByTestId('rf-day-title')).toHaveTextContent('सोनाका');
-        expect(screen.getByTestId('rf-rec-g1-today')).toBeInTheDocument();
-        expect(screen.queryByTestId('rf-glance')).toBeNull();
-        expect(screen.queryByTestId('rf-rec-g1-today-play-listen')).toBeNull(); // ▶ only where it may be offered
+        fireEvent.click(screen.getByTestId('note-o1-hear'));
+        expect(screen.getByTestId('rf-feed')).toBeInTheDocument();
+        expect(screen.getByTestId('rf-note-g1-today')).toHaveAttribute('data-focused', 'yes');
+        expect(screen.getByTestId('rf-note-farm-today')).toHaveAttribute('data-focused', 'no');
     });
 
     it('money a worker may not see: "—", one line saying why, no money doors anywhere', () => {
