@@ -7,8 +7,10 @@
  * founder gate G2), each until he answers it. Read from the RECORDS this phone holds (nothing from the parse, nothing new from the
  * server), and every answer that changes the record is a new record version (P3) through the app router's ONE edit path
  * (`rateConfirmSaver` -> `saveSpokenCorrection`), from the record as this phone holds it at the tap - the B9 card's path.
+ *   - D-227 spray tanks (`sprayTankQuestion`);
+ *   - D-228 "सरी सोडल्या" on a no-water day (`furrowQuestion`).
  */
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { getDatabase } from '../../../../infrastructure/storage/DexieDatabase';
 import type { DailyLog } from '../../../../types';
 import type { RateConfirmSaver } from '../../../finance/estimates/rateConfirmSaver';
@@ -16,7 +18,9 @@ import { QUESTION_ANSWERED_REASON } from '../correction/correctionCapabilities';
 import { saveSpokenCorrection } from '../correction/saveCorrection';
 import { furrowQuestionsOf, furrowWaterUpdates, type FurrowAnswer, type FurrowQuestion } from '../voiceResult/furrowQuestion';
 import type { PartKey } from '../voiceResult/resultModel';
+import { sprayTankQuestionsOf, sprayTankUpdates, type SprayTankQuestion } from '../voiceResult/sprayTankQuestion';
 import FurrowQuestionCard from './FurrowQuestionCard';
+import { SprayTankAsk, type SprayTankReply } from './SprayTankCard';
 
 export interface SavedQuestionsInput {
     /** The recording on screen: an answer is remembered for it alone. */
@@ -28,6 +32,10 @@ export interface SavedQuestionsInput {
     saver: RateConfirmSaver | null;
     /** "परत सांगा": the microphone for that part. */
     onTellMore: (part: PartKey) => void;
+    /** The farm: its setup gives the spray tank. */
+    farmId: string | null;
+    /** Where the talk was, in the screen's words ("द्राक्ष · G1"). */
+    place: string;
 }
 
 export interface SavedQuestions {
@@ -64,26 +72,41 @@ export async function saveRecordEdits(saver: RateConfirmSaver | null, language: 
 }
 
 export function useSavedQuestions(input: SavedQuestionsInput): SavedQuestions {
-    const { recordingKey, logs, language, saver, onTellMore } = input;
+    const { recordingKey, logs, language, saver, onTellMore, farmId, place } = input;
     const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
     const keyOf = (key: string): string => `${recordingKey}|${key}`;
-    const markDone = (key: string) => setDone(prev => new Set(prev).add(`${recordingKey}|${key}`));
+    const markDone = useCallback((key: string) => setDone(prev => {
+        const k = `${recordingKey}|${key}`;
+        return prev.has(k) ? prev : new Set(prev).add(k);
+    }), [recordingKey]);
+    const saveThenClose = async (key: string, edits: readonly RecordEdit[]): Promise<boolean> => {
+        const saved = await saveRecordEdits(saver, language, logs, edits);
+        if (saved) markDone(key);
+        return saved;
+    };
 
+    const tanksAll = useMemo(() => sprayTankQuestionsOf(logs), [logs]);
     const furrowsAll = useMemo(() => furrowQuestionsOf(logs, language), [logs, language]);
+    const tanks = tanksAll.filter(q => !done.has(keyOf(q.key)));
     const furrows = furrowsAll.filter(q => !done.has(keyOf(q.key)));
 
+    // D-227: "आठवत नाही" writes nothing (an unknown is never a number).
+    const answerTanks = async (q: SprayTankQuestion, reply: SprayTankReply): Promise<boolean> => {
+        if (reply.kind === 'dontRemember') { markDone(q.key); return true; }
+        return saveThenClose(q.key, q.targets.map(t => ({ logId: t.logId, updatesOf: log => sprayTankUpdates(log, t.rowIds, reply) })));
+    };
+    // D-228.
     const answerFurrow = async (q: FurrowQuestion, answer: FurrowAnswer): Promise<boolean> => {
         if (answer === 'again') { onTellMore('crop'); return true; }
         if (answer === 'work') { markDone(q.key); return true; }
-        const saved = await saveRecordEdits(saver, language, logs, q.targets.map(t => ({ logId: t.logId, updatesOf: log => furrowWaterUpdates(log, t.rowIds) })));
-        if (saved) markDone(q.key);
-        return saved;
+        return saveThenClose(q.key, q.targets.map(t => ({ logId: t.logId, updatesOf: log => furrowWaterUpdates(log, t.rowIds) })));
     };
 
     const cards = (
         <>
+            {tanks.map(q => <SprayTankAsk key={q.key} farmId={farmId} logs={logs} question={q} place={place} onAnswer={r => answerTanks(q, r)} />)}
             {furrows.map(q => <FurrowQuestionCard key={q.key} question={q} onAnswer={a => answerFurrow(q, a)} />)}
         </>
     );
-    return { open: furrows.length > 0, cards };
+    return { open: tanks.length + furrows.length > 0, cards };
 }

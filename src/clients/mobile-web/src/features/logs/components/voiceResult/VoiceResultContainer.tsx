@@ -233,7 +233,8 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     }, [dayLogs, current, farmId, canCheck, canSeeMoney, operatorNameById, sessionUserId, ownName, RS, crops, scheduleChoices, storedScopes]);
     // R16 L3 (D-226 / D-227 / D-228) - the saved screen's question cards about the talk he just made, answered through the same edit path.
     const asks = useSavedQuestions({
-        recordingKey: result.key, logs: current, language, saver: editSaver,
+        recordingKey: result.key, logs: current, language, saver: editSaver, farmId,
+        place: typeof placeLabel === 'function' ? placeLabel(language) : placeLabel,
         onTellMore: part => { playback.stop(); if (onTellMore) onTellMore(part); else onAddAnother(); },
     });
 
