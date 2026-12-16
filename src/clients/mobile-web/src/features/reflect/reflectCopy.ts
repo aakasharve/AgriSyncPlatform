@@ -38,6 +38,9 @@ export interface ReflectCopy {
     feedTitle: (isToday: boolean) => string;
     feedSubtitle: (isToday: boolean, day: string) => string;
     feedEmpty: (isToday: boolean) => string;
+    /** R16 P4 — the green card at the top of the page (its sheet keeps `feedTitle`): the founder's words for today, the old words for another day. */
+    feedCardTitle: (isToday: boolean) => string;
+    feedCardSubtitle: (isToday: boolean, day: string) => string;
     /** R14 B10 — the day's work screen's switch: one card per voice note, or the same day by group. */
     byTalk: string;
     byKind: string;
@@ -89,8 +92,6 @@ export interface ReflectCopy {
     partialUnknownDirection: string;
     /** Review B003: the ledger is not read in full yet (or could not be). */
     partialUnchecked: string;
-    /** Review B008: the in-hand card's label. */
-    inHandLabel: string;
 }
 
 const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -113,6 +114,8 @@ const mr: ReflectCopy = {
     feedTitle: (isToday: boolean) => (isToday ? FEED_STR.title : 'दिवसाचा आढावा'),
     feedSubtitle: (isToday: boolean, day: string) => (isToday ? FEED_STR.subtitle : `${day} — कोणी काय केलं ते पाहा`),
     feedEmpty: (isToday: boolean) => (isToday ? FEED_STR.empty : 'या दिवशी काहीही सांगितलं नाही'),
+    feedCardTitle: (isToday: boolean) => (isToday ? 'आज बोलून सांगितलेली कामे' : 'दिवसाचा आढावा'), // PROPOSED (Marathi) - the founder's picture r16-top
+    feedCardSubtitle: (isToday: boolean, day: string) => (isToday ? 'आणि त्यांचा आढावा' : `${day} — कोणी काय केलं ते पाहा`), // PROPOSED (Marathi)
     byTalk: 'बोलण्यानुसार', // APPROVED (founder R14 round 2, card 2)
     byKind: 'प्रकारानुसार', // APPROVED (founder R14 round 2, card 2)
     // REUSED — reflectDates.relLabel (आज / काल / परवा / उद्या, else "बुधवार, 21 ऑक्टो").
@@ -166,8 +169,6 @@ const mr: ReflectCopy = {
     partialUnknownDirection: 'अपूर्ण — काही जुन्या रकमा आल्या की गेल्या ते सांगितलेलं नाही, त्या यात मोजल्या नाहीत',
     // PROPOSED (Marathi)
     partialUnchecked: 'अपूर्ण — या फोनने अजून सगळा हिशोब तपासलेला नाही',
-    // PROPOSED (Marathi) — the card's old "हातात आलेलं उत्पन्न · या हंगामात"; "आतापर्यंत": the ledger cannot be cut to one season here.
-    inHandLabel: 'हातात आलेलं उत्पन्न · आतापर्यंत',
 };
 
 const en: ReflectCopy = {
@@ -190,6 +191,8 @@ const en: ReflectCopy = {
     feedTitle: (isToday: boolean) => (isToday ? "Today's work" : "The day's work"), // PROPOSED (English)
     feedSubtitle: (isToday: boolean, day: string) => (isToday ? 'See who did what today' : `${day} — see who did what`), // PROPOSED (English)
     feedEmpty: (isToday: boolean) => (isToday ? 'Nothing has been told today yet' : 'Nothing was told on this day'), // PROPOSED (English)
+    feedCardTitle: (isToday: boolean) => (isToday ? 'Work told today' : "The day's work"), // PROPOSED (English)
+    feedCardSubtitle: (isToday: boolean, day: string) => (isToday ? 'and its review' : `${day} — see who did what`), // PROPOSED (English)
     byTalk: 'By recording', // PROPOSED (English)
     byKind: 'By type', // PROPOSED (English)
     nothingUnderstood: 'Nothing has been understood from this yet', // PROPOSED (English)
@@ -219,7 +222,6 @@ const en: ReflectCopy = {
     partialNotOnServer: 'Partial — some money has not reached the farm account on the server yet', // PROPOSED (English)
     partialUnknownDirection: 'Partial — some older amounts do not say whether money came in or went out; they are not counted here', // PROPOSED (English)
     partialUnchecked: 'Partial — this phone has not finished checking the whole account yet', // PROPOSED (English)
-    inHandLabel: 'Income received · so far', // PROPOSED (English)
 };
 
 /** English only for 'en'; every other language (Marathi, and Hindi which is not offered) reads Marathi. */

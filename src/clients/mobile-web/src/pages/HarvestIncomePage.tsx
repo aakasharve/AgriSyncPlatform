@@ -16,7 +16,7 @@
  * There is no "tell a sale" button: the log flow does not record a sale or any income, so it would promise a
  * record nobody keeps. A button whose handler the route did not give is not drawn (P5).
  *
- * Route: 'income'. Reached from BottomNavigation's "Income" tab and from the overview's in-hand card.
+ * Route: 'income'. Reached from BottomNavigation's "Income" tab (the overview's in-hand card, its other door, was removed in R16 P4).
  *
  * Task 6 (spec D4): the harvest sale/session/config tracking that used to
  * live on this page had no backend at all, and its save handler wrote to

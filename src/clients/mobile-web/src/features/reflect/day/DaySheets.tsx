@@ -43,7 +43,7 @@ const SANS = "'Noto Sans Devanagari', sans-serif";
 const NO_IDS: ReadonlySet<string> = new Set();
 
 /** The frame of a full-screen view here: one big back, a head, a scrolling body. */
-const Sheet: React.FC<{ testId: string; label: string; z: string; onBack: () => void; head?: React.ReactNode; children: React.ReactNode }> = ({ testId, label, z, onBack, head, children }) => {
+export const Sheet: React.FC<{ testId: string; label: string; z: string; onBack: () => void; head?: React.ReactNode; children: React.ReactNode }> = ({ testId, label, z, onBack, head, children }) => {
     const copy = useReflectCopy();
     return (
         <div className={`fixed inset-0 ${z} flex justify-center bg-stone-900/30`}>
@@ -179,8 +179,10 @@ export const DayFeedSheet: React.FC<{
     onEdit?: (log: DailyLog) => void;
     /** R14 B4: names only when two or more people recorded that day (the parent decides, from all of the day's recordings). */
     showWho: boolean;
+    /** R16 P4 (founder 16 Dec): the whole-farm panel ("संपूर्ण शेत · आजची N कामे") lives here, at the top of the sheet - drawn by the page (it holds the ledger). */
+    farmWide?: React.ReactNode;
     onClose: () => void;
-}> = ({ notes, isToday, dayLabel, listen, onEdit, showWho, onClose }) => {
+}> = ({ notes, isToday, dayLabel, listen, onEdit, showWho, farmWide, onClose }) => {
     const copy = useReflectCopy();
     const [mode, setMode] = useState<FeedMode>('talk');
     const pick = (next: FeedMode) => {
@@ -194,6 +196,7 @@ export const DayFeedSheet: React.FC<{
                 <h3 className="m-0 text-[20px] font-extrabold tracking-tight text-stone-900" data-testid="rf-feed-title">{copy.feedTitle(isToday)}</h3>
                 <span className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[13px] font-bold text-stone-700 shadow-sm" data-testid="rf-feed-date">{dayLabel}</span>
             </div>
+            {farmWide}
             {notes.length === 0
                 ? <div className="rounded-2xl border-2 border-dashed border-stone-200 bg-stone-50 p-8 text-center text-[16px] font-semibold text-stone-600" data-testid="rf-feed-empty">{copy.feedEmpty(isToday)}</div>
                 : (

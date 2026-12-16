@@ -4,14 +4,14 @@
  *
  * spec: plr-d10-redesign-real-integration-2026-10-25 (I6; lane RF)
  *
- * उत्पन्न आणि खर्च — the in-hand income card, the totals so far, the recent-days chart (by day / crop / plot), the
+ * उत्पन्न आणि खर्च — the totals so far, the recent-days chart (by day / crop / plot), the
  * spend mix and a plot card's day money — from the SERVER's cost ledger (lane RF), never a log's own total. The
  * rules under test as much as the arithmetic (P4): nothing recorded → `null` ("—"), never ₹ 0; money he may not see
  * → hidden, no amount; a total from an incomplete set → `partial`, with why.
  */
 import { describe, expect, it } from 'vitest';
 import {
-    EMPTY_LEDGER, buildInHand, buildSeasonTotals, buildSpend, farmWideDayMoney, plotDayMoney, spendRange, topOf,
+    EMPTY_LEDGER, buildSeasonTotals, buildSpend, farmWideDayMoney, plotDayMoney, spendRange, topOf,
     type Ledger, type LedgerEntry, type LedgerGap,
 } from '../overview/moneyModel';
 import { pickCrop, selectAll, togglePlot, toViewScope } from '../overview/reflectSelection';
@@ -27,23 +27,6 @@ const spent = (id: string, amount: number, dateKey: string, plotId?: string, cat
 const received = (id: string, amount: number, dateKey: string, plotId?: string): LedgerEntry =>
     ({ id, amount, dateKey, direction: 'Income', category: 'Other', ...(plotId ? { plotId } : {}) });
 const ledgerOf = (entries: LedgerEntry[], gaps: LedgerGap[] = [], complete = true): Ledger => ({ entries, gaps, complete });
-
-describe('buildInHand (the in-hand income card) — the ledger\'s income', () => {
-    const ledger = ledgerOf([received('s1', 40000, '2026-10-01', 'g1'), received('s2', 90000, '2026-10-02', 'c1'), received('o1', 2500, '2026-10-03')]);
-
-    it('whole farm: every income entry, the whole-farm one too; one crop: only its plots\' income', () => {
-        expect(buildInHand(ledger, CROPS, all, true)).toEqual({ amount: 132500, hidden: false, partial: [] });
-        expect(buildInHand(ledger, CROPS, grapeOnly, true).amount).toBe(40000);
-    });
-
-    it('nothing received yet → null, not ₹ 0', () => {
-        expect(buildInHand(EMPTY_LEDGER, CROPS, all, true)).toEqual({ amount: null, hidden: false, partial: [] });
-    });
-
-    it('money he may not see → hidden, no amount at all', () => {
-        expect(buildInHand(ledger, CROPS, all, false)).toEqual({ amount: null, hidden: true, partial: [] });
-    });
-});
 
 describe('buildSeasonTotals (आतापर्यंत)', () => {
     const ledger = ledgerOf([
@@ -193,13 +176,12 @@ describe('review B003 — a ledger not yet read in full is never presented as co
     const notRead = ledgerOf([spent('a', 1500, TODAY_KEY, 'g1'), spent('f', 800, TODAY_KEY), received('r', 4000, TODAY_KEY, 'g1')], [], false);
     const week = spendRange('week', TODAY, TODAY);
 
-    it('every figure says "unchecked" — the totals, the week, a plot\'s day, the whole-farm day, the in-hand card', () => {
+    it('every figure says "unchecked" — the totals, the week, a plot\'s day, the whole-farm day', () => {
         const t = buildSeasonTotals(notRead, CROPS, all, noSessions, true);
         expect([t.cost, t.income, t.net].map(f => f.partial)).toEqual([['unchecked'], ['unchecked'], ['unchecked']]);
         expect(buildSpend(notRead, CROPS, all, week, true).total.partial).toEqual(['unchecked']);
         expect(plotDayMoney(notRead, 'g1', TODAY_KEY, true).partial).toEqual(['unchecked']);
         expect(farmWideDayMoney(notRead, TODAY_KEY, true).partial).toEqual(['unchecked']);
-        expect(buildInHand(notRead, CROPS, all, true).partial).toEqual(['unchecked']);
         // the same set, read in full: complete
         expect(buildSeasonTotals({ ...notRead, complete: true }, CROPS, all, noSessions, true).cost.partial).toEqual([]);
     });
