@@ -45,7 +45,7 @@ export const AskSaid: React.FC<{ label: string; words: string; testId: string; l
     </div>
 );
 
-/** A fact the question is about: a small label and the value ("दरपत्रकात" / "ट्रॅक्टर · ₹९०० तासाला"). */
+/** A fact the question is about: a small label and the value ("दरपत्रकात" / "ट्रॅक्टर · ₹९०० / तास"). */
 export const AskFact: React.FC<{ label?: string; value: React.ReactNode; testId: string }> = ({ label, value, testId }) => (
     <div data-testid={testId}>
         {label && <p className="m-0 text-[13px] font-bold text-amber-900">{label}</p>}

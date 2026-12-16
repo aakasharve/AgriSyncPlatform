@@ -8,6 +8,7 @@
  * "AI", no price of ShramSafal: only his own amounts and his farm's own rate list. No number is ever written here: every number
  * a card shows is his (said, typed or in his own setup / rate list), passed in already written in the screen's digits.
  */
+import type { FarmRateBasis } from '../../../finance/farmRates/farmRateSchema';
 
 export interface AskCardWords {
     /** "तुम्ही सांगितलं" over his words (A1). */
@@ -20,7 +21,8 @@ export interface AskCardWords {
     sayAgain: string;
     // A1 - machine money (D-226)
     inRateList: string;
-    rateLine: (machine: string, amount: string, per: string) => string;
+    /** "ट्रॅक्टर · ₹900 / तास": the rate as the rate list holds it, per its basis. */
+    rateLine: (machine: string, amount: string, basis: FarmRateBasis) => string;
     forTheWork: (amount: string, machine: string) => string;
     yesWork: string;
     noOther: string;
@@ -48,13 +50,22 @@ export interface AskCardWords {
     furrowWater: string;
 }
 
+/** The unit a rate is per, short, after "/" as drawn ("₹900 / तास"). */
+const PER_MR: Readonly<Record<FarmRateBasis, string>> = {
+    PerHour: 'तास', // PROPOSED (Marathi) - R15 A1 drawing
+    PerDay: 'दिवस', PerAcre: 'एकर', PerTrip: 'खेप', PerTask: 'काम', PerUnit: 'माप', // PROPOSED (Marathi) - not drawn
+};
+const PER_EN: Readonly<Record<FarmRateBasis, string>> = {
+    PerHour: 'hour', PerDay: 'day', PerAcre: 'acre', PerTrip: 'trip', PerTask: 'job', PerUnit: 'unit', // PROPOSED (English)
+};
+
 const MR: AskCardWords = {
     youSaid: 'तुम्ही सांगितलं', // PROPOSED (Marathi) - R15 A1 drawing (D-226)
     youSaidIt: 'तुम्ही म्हणालात', // PROPOSED (Marathi) - R15 A3 drawing (D-228)
     later: 'नंतर सांगतो', // PROPOSED (Marathi) - R15 A1 drawing
     sayAgain: 'परत सांगा', // REUSED (R14 B9 card, approved)
     inRateList: 'दरपत्रकात', // PROPOSED (Marathi) - R15 A1 drawing
-    rateLine: (machine, amount, per) => `${machine} · ${amount} ${per}`, // PROPOSED (Marathi) - the drawing's line, the rate card's own basis word
+    rateLine: (machine, amount, basis) => `${machine} · ${amount} / ${PER_MR[basis]}`, // PROPOSED (Marathi) - R15 A1 drawing ("₹900 / तास")
     forTheWork: (amount, machine) => `हे ${amount} ${machine}च्या कामाचे का?`, // PROPOSED (Marathi) - R15 A1 drawing
     yesWork: 'हो, कामाचे', // PROPOSED (Marathi) - R15 A1 drawing
     noOther: 'नाही, दुसरं कशाचे', // PROPOSED (Marathi) - R15 A1 drawing
@@ -89,7 +100,7 @@ const EN: AskCardWords = {
     later: 'Tell later', // PROPOSED (English)
     sayAgain: 'Say again', // PROPOSED (English)
     inRateList: 'In the rate list', // PROPOSED (English)
-    rateLine: (machine, amount, per) => `${machine} · ${amount} ${per}`, // PROPOSED (English)
+    rateLine: (machine, amount, basis) => `${machine} · ${amount} / ${PER_EN[basis]}`, // PROPOSED (English)
     forTheWork: (amount, machine) => `Was this ${amount} for the ${machine} work?`, // PROPOSED (English)
     yesWork: 'Yes, for the work', // PROPOSED (English)
     noOther: 'No, for something else', // PROPOSED (English)
