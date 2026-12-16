@@ -319,6 +319,13 @@ export class ConflictResolutionService {
         if (mutationType && FARM_SETUP_TYPES.has(mutationType)) {
             return farmSetupWords(lang).refused[refusalKindOf(errorCode ?? reason)];
         }
+        // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - a refused day 1, in words. PROPOSED (Marathi / English)
+        if (mutationType === SyncMutationName.CropcycleDayOneSet) {
+            const kind = refusalKindOf(errorCode ?? reason);
+            if (kind === 'stale') return lang === 'en' ? 'A different day 1 is already recorded for this crop.' : 'या पिकाचा दिवस १ आधीच वेगळा नोंदलेला आहे.';
+            if (kind === 'forbidden') return lang === 'en' ? 'You may not change this plot.' : 'हा प्लॉट बदलण्याची परवानगी नाही.';
+            return lang === 'en' ? 'This day 1 cannot be used: it is before the preparation day or after today.' : 'हा दिवस १ चालत नाही: तो तयारीच्या आधीचा किंवा आजनंतरचा आहे.';
+        }
         // spec: plr-d10 (plot boundary measured in the field) - a refused boundary, in words. PROPOSED (Marathi / English)
         if (mutationType === SyncMutationName.SetPlotBoundary) {
             const words = boundaryWords(lang);

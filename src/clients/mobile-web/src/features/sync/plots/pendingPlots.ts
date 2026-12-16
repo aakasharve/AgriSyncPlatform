@@ -25,6 +25,17 @@ export interface PendingPlotRegistration {
      * made with no checked schedule, and on every record written before this lane.
      */
     schedule?: { templateId: string; referenceDate: string };
+    /**
+     * spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - the season began with land preparation: `startDate` is then the
+     * preparation day, and `dayOneOn` the crop's day 1 once he picked it. Both absent on an ordinary plot and on every older record.
+     */
+    preparationStartedOn?: string;
+    dayOneOn?: string;
+}
+
+/** The crop's day 1 of a phone-made plot: its start, unless the season began with preparation (then the day 1 he picked, or none yet). */
+export function dayOneOfRegistration(reg: Pick<PendingPlotRegistration, 'startDate' | 'preparationStartedOn' | 'dayOneOn'>): string | null {
+    return reg.preparationStartedOn ? reg.dayOneOn ?? null : reg.startDate;
 }
 
 export const PENDING_PLOT_REGISTRATIONS_KEY = 'agrisync_pending_plot_registrations_v1';

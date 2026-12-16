@@ -35,8 +35,16 @@ import { describe, it, expect } from 'vitest';
 
 import { SYNC_MUTATION_TYPES, SyncMutationName } from '../../../../infrastructure/sync/SyncMutationCatalog';
 
-/** The only crop-cycle mutation the client may have while the above holds. */
-const ALLOWED_CROP_CYCLE_MUTATIONS: ReadonlySet<string> = new Set([SyncMutationName.CreateCropCycle]);
+/**
+ * The only crop-cycle mutations the client may have while the above holds.
+ *
+ * spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - `cropcycle.day_one.set` is let in, read against the header first: it
+ * writes the crop's DAY 1 only (`CropCycle.RecordDayOne`), never `startDate` or `endDate`. The season's window - the dates the stranded-log
+ * reconciler's containment reads - is fixed at creation (a season that began with land preparation starts on its preparation day and
+ * keeps that start), so no log is ever re-attributed by it. Its payload allow-list on the server is the four keys
+ * `cropCycleId, farmId, plotId, dayOneOn`; a date key the window depends on cannot ride on it.
+ */
+const ALLOWED_CROP_CYCLE_MUTATIONS: ReadonlySet<string> = new Set([SyncMutationName.CreateCropCycle, SyncMutationName.CropcycleDayOneSet]);
 
 describe('§P0.7 N2 — recovery assumes crop cycles are immutable', () => {
     it('the sync catalog still has no way to change an existing crop cycle', () => {
