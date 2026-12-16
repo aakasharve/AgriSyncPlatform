@@ -120,8 +120,8 @@ export const ObjectiveDeck: React.FC<ObjectiveDeckProps> = ({ experiment: e, tod
         });
     }
     return (
-        <div data-testid="objective-deck" className="px-4" style={{ fontFamily: SANS }}>
-            <PageBar title={W.title} onBack={onClose} backLabel={language === 'en' ? 'Back' : 'मागे'} />
+        <div data-testid="objective-deck" className="relative flex h-[100dvh] flex-col overflow-hidden bg-stone-50" style={{ fontFamily: SANS }}>
+            <div className="shrink-0 px-4"><PageBar title={W.title} onBack={onClose} backLabel={language === 'en' ? 'Back' : 'मागे'} /></div>
             <StoryDeck cards={cards} progress={saved ? 100 : Math.round((cards.length / 3) * 100)} goTo={cards[cards.length - 1]?.id ?? null} testId="objective-story" />
         </div>
     );
