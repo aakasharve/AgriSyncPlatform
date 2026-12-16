@@ -423,7 +423,12 @@ export function blockersOf(log: DailyLog, language: string | null | undefined = 
     (log.observations ?? []).forEach((o, i) => {
         if (o.noteType !== 'issue' || !stopped) return;
         const quote = verifiedPhrase(o, transcript);
-        out.push({ id: `${o.id || `${log.id}:issue:${i}`}:issue`, logId: log.id, value: saidIn(lang)(o.textRaw) || quote || null, quote, verified: o.provenanceVerified !== false });
+        const value = saidIn(lang)(o.textRaw) || quote || null;
+        // R15 (founder 16 Dec, "the same entry counted twice"): his one sentence stored as the day's stoppage AND as an issue note
+        // beside it is listed once. A different wording stays its own line.
+        const same = value ? out.find(b => b.value?.trim() === value.trim()) : undefined;
+        if (same) { same.verified ||= o.provenanceVerified !== false; same.quote ??= quote; return; }
+        out.push({ id: `${o.id || `${log.id}:issue:${i}`}:issue`, logId: log.id, value, quote, verified: o.provenanceVerified !== false });
     });
     return out;
 }

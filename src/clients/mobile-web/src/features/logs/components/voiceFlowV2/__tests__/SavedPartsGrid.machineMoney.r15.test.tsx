@@ -80,6 +80,10 @@ describe('R15 16 Dec: machine money with the machine, इतर खर्च for
         expect(screen.getByTestId('vr2-part-blockers').textContent).not.toMatch(/\+[०-९0-9]/);
     });
 
+    it('his stored note itself holds the motor stoppage once (every screen that lists a record\'s stoppages)', () => {
+        expect(dayOfJob().blockersNow.map(b => b.value).filter(v => v?.includes('Motor'))).toEqual(['Motor खराब झाल्यामुळे पाणी देता आलं नाही']);
+    });
+
     it('a machine\'s own rent and fuel fields are shown with the machine too, not under इतर खर्च', () => {
         const log = {
             id: 'L1', date: '2026-12-16', dayOutcome: 'WORK_RECORDED', fullTranscript: 'ट्रॅक्टर आणला भाडं 800 डिझेल 300',
