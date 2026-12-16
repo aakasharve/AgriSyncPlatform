@@ -56,6 +56,16 @@ const fillStep = () => {
 const finish = () => screen.getByRole('button', { name: /profile\.finishSetup/ }) as HTMLButtonElement;
 const byId = (id: string) => screen.getByTestId(id);
 
+/** Taps a day on the step-3 calendar, paging back through months until the day is on screen. */
+const pickDay = (key: string) => {
+    const monthKey = key.slice(0, 7);
+    for (let i = 0; i < 40 && !screen.queryByTestId(`plot-start-cal-${key}`); i++) {
+        const sample = (screen.getAllByTestId(/^plot-start-cal-\d{4}-/)[0].getAttribute('data-testid') ?? '').slice(15, 22);
+        fireEvent.click(screen.getByTestId(sample > monthKey ? 'plot-start-cal-prev' : 'plot-start-cal-next'));
+    }
+    fireEvent.click(screen.getByTestId(`plot-start-cal-${key}`));
+};
+
 /** Opens the wizard and walks to step 3 with valid answers on steps 1 and 2. */
 function openStep3(onSave = vi.fn(), cropProp: CropProfile = crop) {
     render(<AddPlotWizard crop={cropProp} profile={profile} onSave={onSave} onCancel={vi.fn()} />);
@@ -85,7 +95,7 @@ describe('add-plot wizard, step 3 - the one date question (F2)', () => {
         expect(byId('plot-start-earlier')).toHaveAttribute('aria-pressed', 'false');
         expect(byId('plot-start-today')).toHaveTextContent('आज');
         expect(byId('plot-start-earlier')).toHaveTextContent('आधी केली');
-        expect(screen.queryByTestId('plot-start-date')).toBeNull();
+        expect(screen.queryByTestId('plot-start-cal')).toBeNull();
         expect(screen.queryByTestId('plot-start-day')).toBeNull();
     });
 
@@ -120,11 +130,11 @@ describe('add-plot wizard, step 3 - the one date question (F2)', () => {
         expect(onSave).not.toHaveBeenCalled();
     });
 
-    it('"आज" enables finish and the counter reads आज दिवस १ in Devanagari digits (the schedule tab\'s own count: the chosen day is day 1)', () => {
+    it('"आज" enables finish and the line reads आज पिकाचा दिवस १ in Devanagari digits (the schedule tab\'s own count: the chosen day is day 1)', () => {
         openStep3();
         fireEvent.click(byId('plot-start-today'));
         expect(byId('plot-start-today')).toHaveAttribute('aria-pressed', 'true');
-        expect(byId('plot-start-day')).toHaveTextContent(/आज दिवस १(?![०-९])/); // day 1, not 10-19
+        expect(byId('plot-start-day')).toHaveTextContent(/आज पिकाचा दिवस १(?![०-९])/); // day 1, not 10-19
         expect(finish()).not.toBeDisabled();
     });
 
@@ -132,51 +142,48 @@ describe('add-plot wizard, step 3 - the one date question (F2)', () => {
         openStep3();
         fireEvent.click(byId('plot-start-earlier'));
         expect(byId('plot-start-earlier')).toHaveAttribute('aria-pressed', 'true');
-        const date = byId('plot-start-date') as HTMLInputElement;
-        expect(date).toHaveAttribute('type', 'date');
-        expect(date).toHaveAttribute('max', '2026-11-19');
-        expect(date).toHaveAttribute('min', '2023-11-19');
-        expect(date.value).toBe('');
+        expect(byId('plot-start-cal-title')).toHaveTextContent('नोव्हेंबर २०२६');
+        expect(byId('plot-start-cal-2026-11-20')).toBeDisabled();
         expect(finish()).toBeDisabled();
         expect(screen.queryByTestId('plot-start-day')).toBeNull();
     });
 
-    it('an earlier date gives the right "आज दिवस N" live, and turns finish on', () => {
+    it('an earlier date gives the right "आज पिकाचा दिवस N" live, and turns finish on', () => {
         openStep3();
         fireEvent.click(byId('plot-start-earlier'));
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2026-10-12' } });
-        expect(byId('plot-start-day')).toHaveTextContent('आज दिवस ३९');
+        pickDay('2026-10-12');
+        expect(byId('plot-start-day')).toHaveTextContent('आज पिकाचा दिवस ३९');
         expect(finish()).not.toBeDisabled();
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2026-11-09' } });
-        expect(byId('plot-start-day')).toHaveTextContent('आज दिवस ११');
+        pickDay('2026-11-09');
+        expect(byId('plot-start-day')).toHaveTextContent('आज पिकाचा दिवस ११');
     });
 
-    it('a date after today is refused in words and finish stays off', () => {
+    it('a day after today cannot be tapped, so finish stays off', () => {
         openStep3();
         fireEvent.click(byId('plot-start-earlier'));
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2026-11-20' } });
-        expect(byId('plot-start-problem')).toHaveTextContent('आजपर्यंतची तारीख निवडा');
+        fireEvent.click(byId('plot-start-cal-2026-11-20'));
+        expect(byId('plot-start-cal-2026-11-20')).toBeDisabled();
         expect(screen.queryByTestId('plot-start-day')).toBeNull();
         expect(finish()).toBeDisabled();
     });
 
-    it('a date more than three years back is refused in words and finish stays off', () => {
+    it('a day more than three years back cannot be tapped; the last allowed day can', () => {
         openStep3();
         fireEvent.click(byId('plot-start-earlier'));
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2023-11-18' } });
-        expect(byId('plot-start-problem')).toHaveTextContent('३ वर्षांपेक्षा जुनी तारीख चालत नाही');
+        for (let i = 0; i < 36; i++) fireEvent.click(byId('plot-start-cal-prev'));
+        expect(byId('plot-start-cal-2023-11-18')).toBeDisabled();
         expect(finish()).toBeDisabled();
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2023-11-19' } });
+        pickDay('2023-11-19');
         expect(finish()).not.toBeDisabled();
     });
 
     it('switching back from a picked date to "आज" counts from today again, never from the old date', () => {
         openStep3();
         fireEvent.click(byId('plot-start-earlier'));
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2026-10-12' } });
+        pickDay('2026-10-12');
         fireEvent.click(byId('plot-start-today'));
-        expect(byId('plot-start-day')).toHaveTextContent(/आज दिवस १(?![०-९])/); // day 1, not 39
-        expect(screen.queryByTestId('plot-start-date')).toBeNull();
+        expect(byId('plot-start-day')).toHaveTextContent(/आज पिकाचा दिवस १(?![०-९])/); // day 1, not 39
+        expect(screen.queryByTestId('plot-start-cal')).toBeNull();
     });
 
     it('shows the checked schedule that will follow by itself, in plain words', () => {
@@ -207,7 +214,7 @@ describe('add-plot wizard, step 3 - the one date question (F2)', () => {
     it('an earlier date: the plot\'s start date, the schedule\'s day 0 and the choice sent with the plot are ALL the chosen day', () => {
         const onSave = openStep3();
         fireEvent.click(byId('plot-start-earlier'));
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2026-10-12' } });
+        pickDay('2026-10-12');
         fireEvent.click(finish());
         const [plot, start] = onSave.mock.calls[0] as [Plot, { scheduleTemplateId: string | null; referenceDate: string }];
         expect(plot.startDate).toBe('2026-10-12');
@@ -222,7 +229,7 @@ describe('add-plot wizard, step 3 - the one date question (F2)', () => {
         expect(screen.queryByTestId('plot-start-schedule')).toBeNull();
         expect(byId('plot-start-question')).toHaveTextContent('ही लागवड केव्हा केली?'); // no schedule to name the date after: planting
         fireEvent.click(byId('plot-start-earlier'));
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2026-09-01' } });
+        pickDay('2026-09-01');
         fireEvent.click(finish());
         const [plot, start] = onSave.mock.calls[0] as [Plot, { scheduleTemplateId: string | null; referenceDate: string }];
         expect(start).toEqual({ scheduleTemplateId: null, referenceDate: '2026-09-01' });
@@ -256,8 +263,8 @@ describe('add-plot wizard, step 3 - the one date question (F2)', () => {
         expect(byId('plot-start-today')).toHaveTextContent('Today');
         expect(byId('plot-start-earlier')).toHaveTextContent('Earlier');
         fireEvent.click(byId('plot-start-earlier'));
-        fireEvent.change(byId('plot-start-date'), { target: { value: '2026-10-12' } });
-        expect(byId('plot-start-day')).toHaveTextContent('Day 39 today');
+        pickDay('2026-10-12');
+        expect(byId('plot-start-day')).toHaveTextContent('today is day 39 of the crop');
         expect(byId('plot-start-schedule')).toHaveTextContent('Schedule will start by itself');
         expect(byId('plot-start-schedule')).toHaveTextContent('Checked by ShramSafal');
         expect(within(byId('plot-start-schedule')).getByText(/Grapes - Standard Seasonal Template/)).toBeInTheDocument();
@@ -277,7 +284,7 @@ describe('add-plot wizard, step 3 - the one date question (F2)', () => {
         for (const id of ['plot-start-today', 'plot-start-earlier']) {
             expect(byId(id).className).toMatch(/min-h-\[(4[4-9]|[5-9]\d)px\]/);
         }
-        expect(byId('plot-start-date').className).toMatch(/min-h-\[(4[4-9]|[5-9]\d)px\]/);
+        expect(byId('plot-start-cal-2026-11-19').className).toMatch(/min-h-\[(4[4-9]|[5-9]\d)px\]/);
         const tiny = Array.from(byId('plot-start-section').querySelectorAll('*')).filter(el => /text-\[(\d|1[0-3])(\.\d+)?px\]|text-xs\b/.test(el.getAttribute('class') ?? ''));
         expect(tiny).toEqual([]);
         expect(byId('plot-start-section').className).not.toMatch(/overflow-x/);

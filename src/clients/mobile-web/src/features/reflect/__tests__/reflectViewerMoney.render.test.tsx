@@ -127,6 +127,7 @@ describe('a WORKER\'s phone (review B001, B002)', () => {
 
     it('the whole-farm panel: "—" for money he may not see; the deleted record is not counted; no record\'s own total', () => {
         renderAs('worker');
+        fireEvent.click(screen.getByTestId('activity-feed-button')); // R16 P4: the panel sits at the top of आजचा आढावा
         const panel = screen.getByTestId('farm-wide-today-panel');
         expect(panel).toHaveTextContent('रु. —');
         expect(screen.getByTestId('farm-wide-record-count')).toHaveTextContent('1');
@@ -156,6 +157,7 @@ describe('the OWNER\'s phone, the same day', () => {
 
     it('the whole-farm panel shows the LEDGER\'s whole-farm spend (800), never the records\' own totals', () => {
         renderAs('owner');
+        fireEvent.click(screen.getByTestId('activity-feed-button'));
         const panel = screen.getByTestId('farm-wide-today-panel');
         expect(panel).toHaveTextContent('रु. 800');
         expect(screen.getByTestId('farm-wide-record-count')).toHaveTextContent('1');
@@ -175,6 +177,7 @@ describe('the OWNER\'s phone, the same day', () => {
     it('nothing spent at farm scope in the ledger: "—", never रु. 0', () => {
         ledger.entries = [];
         renderAs('owner');
+        fireEvent.click(screen.getByTestId('activity-feed-button'));
         const panel = screen.getByTestId('farm-wide-today-panel');
         expect(panel).toHaveTextContent('रु. —');
         expect(panel.textContent).not.toContain('रु. 0');

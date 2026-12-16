@@ -79,7 +79,9 @@ export const SectionBlock: React.FC<{
      * unchanged. Omit it and the header is exactly what it was.
      */
     strip?: React.ReactNode;
-}> = ({ id, title, icon, tone, hint, count, children, open: openProp, onToggle, reorder, strip }) => {
+    /** R16 lane L1 (P4, founder 16 Dec) - the header is SOLID GREEN with white words (शेताची स्थिती, the picker for everything under it). */
+    solid?: boolean;
+}> = ({ id, title, icon, tone, hint, count, children, open: openProp, onToggle, reorder, strip, solid }) => {
     const [ownOpen, setOwnOpen] = useState(true);
     const open = openProp ?? ownOpen;
     const toggle = onToggle ?? (() => setOwnOpen(o => !o));
@@ -89,18 +91,20 @@ export const SectionBlock: React.FC<{
             <div className="flex items-center">
                 <Tap onClick={toggle} aria-expanded={open} data-testid={`reflect-section-${id}-toggle`}
                     rippleColor={strip ? 'rgba(252,211,77,0.25)' : undefined}
-                    className="flex min-h-[64px] min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left">
+                    className={`flex min-h-[64px] min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left ${solid && !strip ? 'bg-emerald-700 text-white' : ''}`}>
                     {strip ?? (
                         <>
-                            <IconDot tone={tone}>{icon}</IconDot>
+                            {solid
+                                ? <span className="grid shrink-0 place-items-center rounded-2xl bg-white/20 text-white" style={{ width: 42, height: 42 }}>{icon}</span>
+                                : <IconDot tone={tone}>{icon}</IconDot>}
                             <span className="min-w-0 flex-1">
-                                <span className="block text-[17.5px] font-extrabold leading-tight text-stone-900">{title}</span>
-                                {hint && <span className="block text-[12.5px] font-semibold leading-snug text-stone-500">{hint}</span>}
+                                <span className={`block text-[17.5px] font-extrabold leading-tight ${solid ? 'text-white' : 'text-stone-900'}`}>{title}</span>
+                                {hint && <span className={`block text-[12.5px] font-semibold leading-snug ${solid ? 'text-emerald-50' : 'text-stone-500'}`}>{hint}</span>}
                             </span>
                             {count}
                         </>
                     )}
-                    <ChevronDown size={22} className={`shrink-0 text-stone-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    <ChevronDown size={22} className={`shrink-0 transition-transform ${solid && !strip ? 'text-white' : 'text-stone-400'} ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
                 </Tap>
                 {reorder && (
                     <span className="flex shrink-0 gap-1.5 pr-3" data-testid={`reflect-section-${id}-reorder`}>

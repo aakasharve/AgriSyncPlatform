@@ -39,6 +39,12 @@ export interface FarmSetupWords {
         cancel: string;
         line: (method: string, links: number) => string;
         notSet: string;
+        /** R16 P3: the five kinds of source as tick boxes (the farm has none saved, or "+ नवीन स्रोत"). */
+        sourceQuestion: string;
+        sourceHint: string;
+        sourceKinds: Record<'well' | 'borewell' | 'canal' | 'farm_pond' | 'tanker', string>;
+        sourceNote: string;
+        newSource: string;
     };
     /** The move of what this phone held before (§6). */
     move: {
@@ -89,6 +95,12 @@ const MR: FarmSetupWords = {
         cancel: 'रद्द',
         line: (method, links) => (links > 0 ? `${method} · ${digitsFor(links, 'mr')} जोडणी` : method),
         notSet: 'पाण्याची सोय बाकी',
+        // PROPOSED (Marathi): the words of the founder-approved picture (r16-water); the kind names are the farm setup's own (setupLabels).
+        sourceQuestion: 'या प्लॉटला पाणी कुठून येतं?',
+        sourceHint: 'एक किंवा जास्त निवडा',
+        sourceKinds: { well: 'विहीर', borewell: 'बोअरवेल', canal: 'कालवा', farm_pond: 'शेततळं', tanker: 'टँकर' },
+        sourceNote: 'निवडलेले स्रोत शेताच्या यादीतही जातात. मोटर नंतर जोडता येते.',
+        newSource: '+ नवीन स्रोत',
     },
     move: {
         sendAsk: farmName => `या फोनवर भरलेली पाणी, मोटर, वीज आणि यंत्रांची माहिती ${farmName} या शेतासाठी सर्व्हरवर पाठवायची का?`,
@@ -138,6 +150,11 @@ const EN: FarmSetupWords = {
         cancel: 'Cancel',
         line: (method, links) => (links > 0 ? `${method} · ${links} ${links === 1 ? 'link' : 'links'}` : method),
         notSet: 'Water not set',
+        sourceQuestion: 'Where does this plot get its water?',
+        sourceHint: 'Choose one or more',
+        sourceKinds: { well: 'Well', borewell: 'Borewell', canal: 'Canal', farm_pond: 'Farm pond', tanker: 'Tanker' },
+        sourceNote: "The sources you choose are added to the farm's own list too. A motor can be added later.",
+        newSource: '+ New source',
     },
     move: {
         sendAsk: farmName => `Send the water, motor, power and machine details filled on this phone to the server for the farm ${farmName}?`,

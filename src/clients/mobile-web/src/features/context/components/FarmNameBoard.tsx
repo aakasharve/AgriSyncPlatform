@@ -52,8 +52,9 @@
  * element under it, or it is decoration too.
  */
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import type { Language } from '../../../i18n/language';
+import type { FarmColour } from './farmColour';
 import { BOARD_SHADOW, BRASS, BRASS_FRAME, GREEN_FACE, chamfer } from './boardStyle';
 
 const DEVANAGARI_PATTERN = /[ऀ-ॿ]/;
@@ -160,9 +161,12 @@ export interface FarmNameBoardProps {
      *  this is false, and only becomes a button when there is a second farm to
      *  reach. */
     canSwitch?: boolean;
-    /** "मालक · सर्व प्लॉट": who he is on this farm (founder, 7 Dec 2026: it moved here from the card under the three buttons).
-     *  With a second farm a small arrow follows it, the visible sign that the board opens the switcher. */
+    /** "मालक · सर्व प्लॉट": who he is on this farm (founder, 7 Dec 2026: it moved here from the card under the three buttons). */
     hereLine?: string | null;
+    /** R16 P7 (founder, 16 Dec): the open farm's own colour (`farmColour.ts`, the one the header's edge, the switcher rows and the switch note
+     *  carry). The role is written in a line of that colour under the name, for one farm as well as many, so after a switch the colour and the
+     *  role change with the farm. Absent (no farm list yet) = the role as plain text, as before. */
+    colour?: Pick<FarmColour, 'name' | 'ink'> | null;
 }
 
 /**
@@ -181,6 +185,8 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
     disabled = false,
     canSwitch = false,
     hereLine = null,
+    colour = null,
+    language,
 }) => {
     const rowRef = React.useRef<HTMLSpanElement>(null);
     const markRef = React.useRef<HTMLSpanElement>(null);
@@ -200,7 +206,7 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
             {...controlProps}
             data-testid="farm-nameboard"
             data-can-switch={canSwitch ? 'true' : 'false'}
-            className="min-w-0 flex-1 text-left"
+            className={`relative min-w-0 flex-1 text-left ${canSwitch ? 'mb-[9px]' : ''}`}
             // The board's shadow lives HERE, as a drop-shadow on the unclipped parent. It used to be a box-shadow on the clipped brass layer,
             // and a clip-path cuts away its own element's box-shadow, so the board never had the shadow it was given.
             style={{ filter: BOARD_SHADOW }}
@@ -314,7 +320,26 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
                                         {farmName}
                                     </span>
                                 </span>
-                                {hereLine && (
+                                {colour ? (
+                                    // R16 P7: the farm's colour line, with the role in it. White on the strong colour (the palette's ink); a flat, thin ribbon so
+                                    // the board keeps its height (it takes the row the plain role text had).
+                                    <span
+                                        data-testid="farm-nameboard-line"
+                                        data-farm-colour={colour.name}
+                                        className="relative mt-[3px] flex w-full max-w-full items-center justify-center rounded-full px-2.5 py-[1.5px] transition-colors duration-200 motion-reduce:transition-none"
+                                        style={{ background: colour.ink, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.28)' }}
+                                    >
+                                        {hereLine && (
+                                            <span
+                                                data-testid="farm-nameboard-here"
+                                                className="min-w-0 text-balance text-center text-[11.5px] font-bold leading-[1.3]"
+                                                style={{ color: '#FFFFFF', ...bodyFontFor(hereLine) }}
+                                            >
+                                                {hereLine}
+                                            </span>
+                                        )}
+                                    </span>
+                                ) : hereLine && (
                                     <span className="relative mt-[3px] flex w-full max-w-full items-center justify-center gap-0.5">
                                         <span
                                             data-testid="farm-nameboard-here"
@@ -323,9 +348,6 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
                                         >
                                             {hereLine}
                                         </span>
-                                        {canSwitch && (
-                                            <ChevronDown data-testid="farm-nameboard-switch-mark" size={13} strokeWidth={3} aria-hidden="true" className="shrink-0" style={{ color: '#EAD9A8' }} />
-                                        )}
                                     </span>
                                 )}
                                 {showSubtitle && (
@@ -383,6 +405,18 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
                     </span>
                 </span>
             </span>
+            {/* R16 P7: the small switcher, at the board's bottom edge - a pill with a two-way arrow, only when there is a second farm.
+                A span, not a button: the whole board is the one button (a button inside a button is invalid). */}
+            {canSwitch && (
+                <span
+                    data-testid="farm-nameboard-switch"
+                    className="absolute bottom-0 left-1/2 z-[4] flex -translate-x-1/2 translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-[2px] text-[11.5px] font-extrabold leading-[1.3]"
+                    style={{ background: BRASS, color: '#1F2A20', boxShadow: '0 1px 3px rgba(4,24,12,.45)', ...(language === 'en' ? ENGLISH_FONT : MARATHI_BODY_FONT) }}
+                >
+                    <ArrowLeftRight size={12} strokeWidth={3} aria-hidden="true" />
+                    {language === 'en' ? 'Switch farm' : 'शेत बदला'}
+                </span>
+            )}
         </Tag>
     );
 };

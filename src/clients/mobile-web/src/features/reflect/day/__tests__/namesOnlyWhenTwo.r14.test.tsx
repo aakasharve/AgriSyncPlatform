@@ -111,8 +111,7 @@ describe('R14 B4: names only when two or more people recorded that day', () => {
         fireEvent.click(screen.getByTestId('rf-day-back'));
         // the day's work screen (R14 B10: one card per voice note, opened under its card)
         fireEvent.click(screen.getByTestId('activity-feed-button'));
-        fireEvent.click(screen.getByTestId('rf-note-g1-me-open'));
-        expect(within(screen.getByTestId('rf-note-g1-me')).getByTestId('rf-feed-rec-g1-me-state')).toBeInTheDocument();
+        expect(within(screen.getByTestId('rf-note-g1-me')).getByTestId('rf-note-g1-me-state')).toBeInTheDocument();
         expect(screen.queryByTestId('rf-note-g1-me-who')).toBeNull();
         expect(chipsIn(screen.getByTestId('rf-feed'))).toEqual([]);
         fireEvent.click(screen.getByTestId('rf-feed-back'));
@@ -135,8 +134,7 @@ describe('R14 B4: names only when two or more people recorded that day', () => {
         fireEvent.click(screen.getByTestId('rf-day-back'));
         fireEvent.click(screen.getByTestId('activity-feed-button'));
         expect(screen.getByTestId('rf-note-g1-me-who')).toHaveTextContent('प्रकाश');
-        fireEvent.click(screen.getByTestId('rf-note-g1-sunil-open'));
-        expect(within(screen.getByTestId('rf-note-g1-sunil')).getByTestId('rf-feed-rec-g1-sunil-who')).toHaveTextContent('सुनील');
+        expect(screen.getByTestId('rf-note-g1-sunil-who')).toHaveTextContent('सुनील');
         fireEvent.click(screen.getByTestId('rf-feed-back'));
         fireEvent.click(screen.getByTestId('reflect-section-notes-toggle'));
         expect(screen.getByTestId('note-o1-who')).toHaveTextContent('प्रकाश');

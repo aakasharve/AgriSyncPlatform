@@ -35,7 +35,7 @@ export const PlotWaterCard: React.FC<Props> = ({ plotId, farmSetup, canEdit, lan
     const save = async () => {
         if (!editing?.method) return;
         try {
-            await setPlotWater({ farmId: farmSetup.farmId, plotId, method: editing.method, links: editing.links });
+            await setPlotWater({ farmId: farmSetup.farmId, plotId, method: editing.method, links: editing.links, ...(editing.method !== 'none' && editing.newSources?.length ? { newSources: editing.newSources } : {}) });
         } catch (error) {
             const said = saveProblemWords(error, language);
             if (!said) throw error;

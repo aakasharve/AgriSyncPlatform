@@ -41,7 +41,28 @@ export interface PlotStartWords {
     checkedBy: string;
     changeLater: string;
     noChecked: string;
+    // R16 P1 (founder-approved picture, 16 Dec)
+    whyTitle: string;
+    whyLines: readonly string[];
+    weekdays: readonly string[];
+    monthName: (month0: number) => string;
+    monthShort: (month0: number) => string;
+    year: (y: number) => string;
+    prevMonth: string;
+    nextMonth: string;
+    day1: string;
+    todayCell: string;
+    dayN: (n: number) => string;
+    /** "छाटणी: ९ नोव्हें · आज पिकाचा दिवस ११" */
+    resultLine: (dateKey: string, n: number) => string;
+    calendarHint: string;
 }
+
+const MONTHS_MR = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'] as const; // PROPOSED (Marathi)
+const MONTHS_MR_SHORT = ['जाने', 'फेब्रु', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑग', 'सप्टें', 'ऑक्टो', 'नोव्हें', 'डिसें'] as const; // PROPOSED (Marathi)
+const WEEKDAYS_MR = ['रवि', 'सोम', 'मंगळ', 'बुध', 'गुरु', 'शुक्र', 'शनि'] as const; // PROPOSED (Marathi)
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const;
+const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 export function plotStartWords(language: string | null | undefined, word: PlantingWordKey): PlotStartWords {
     const en = language === 'en';
@@ -68,5 +89,35 @@ export function plotStartWords(language: string | null | undefined, word: Planti
         noChecked: en
             ? 'No checked schedule for this crop yet; the plot will be made without a schedule'
             : 'या पिकासाठी अजून तपासलेलं शेड्यूल नाही, प्लॉट शेड्यूलशिवाय बनेल',
+        // PROPOSED (Marathi): the blue box before the question, the words of the founder-approved picture (r16-dayone).
+        whyTitle: en ? 'Why does the crop need a day 1?' : 'पिकाचा दिवस १ का लागतो?',
+        whyLines: en
+            ? [
+                `The day you did the ${act} is the crop's day 1. The crop's days are counted from it:`,
+                'Schedule jobs (fertiliser, spray) are reminded on the right day',
+                'Each plot shows which day it is on today',
+            ]
+            : [
+                `ज्या दिवशी ${act} केली, तो पिकाचा दिवस १. त्या दिवसापासून पिकाचे दिवस मोजले जातात:`,
+                'वेळापत्रकातली कामं (खत, फवारणी) योग्य दिवशी आठवतात',
+                'प्रत्येक प्लॉटवर “आज दिवस किती” दिसतो',
+            ],
+        weekdays: en ? WEEKDAYS_EN : WEEKDAYS_MR,
+        monthName: m => (en ? MONTHS_EN[m] : MONTHS_MR[m]),
+        monthShort: m => (en ? MONTHS_EN[m].slice(0, 3) : MONTHS_MR_SHORT[m]),
+        year: y => digitsFor(y, language),
+        prevMonth: en ? 'Previous month' : 'मागचा महिना',
+        nextMonth: en ? 'Next month' : 'पुढचा महिना',
+        day1: en ? 'Day 1' : 'दिवस १',
+        todayCell: en ? 'Today' : 'आज',
+        dayN: n => (en ? `Day ${n}` : `दिवस ${digitsFor(n, language)}`),
+        resultLine: (dateKey, n) => {
+            const [, m, d] = dateKey.split('-').map(Number);
+            const date = `${digitsFor(d, language)} ${en ? MONTHS_EN[m - 1].slice(0, 3) : MONTHS_MR_SHORT[m - 1]}`;
+            return en
+                ? `${act[0].toUpperCase()}${act.slice(1)}: ${date} · today is day ${n} of the crop`
+                : `${act}: ${date} · आज पिकाचा दिवस ${digitsFor(n, language)}`;
+        },
+        calendarHint: en ? 'Tap the day on the calendar' : 'खाली तारीख दाबा',
     };
 }

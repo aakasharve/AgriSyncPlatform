@@ -48,6 +48,7 @@ describe('ReflectPage — the in-place add reaches the task store', () => {
         const onSaveTask = vi.fn();
         const onAddTask = vi.fn();
         render(<ReflectPage history={[]} crops={CROPS} tasks={[]} onUpdateTask={vi.fn()} onAddTask={onAddTask} onSaveTask={onSaveTask} onSpeak={vi.fn()} />);
+        fireEvent.click(screen.getByTestId('todo-card-button')); // R16 P4: the list opens from the amber card
         fireEvent.click(screen.getByTestId('todo-add'));
         fireEvent.change(screen.getByTestId('todo-input'), { target: { value: 'खत आणायचं' } });
         fireEvent.click(screen.getByTestId('todo-save'));
@@ -62,6 +63,7 @@ describe('ReflectPage — the in-place add reaches the task store', () => {
     it('lane MIC-1: "बोलून सांगा" asks THE ONE mic for a to-do, for the whole farm (the typed to-do\'s own place)', () => {
         const onSpeak = vi.fn();
         render(<ReflectPage history={[]} crops={CROPS} tasks={[]} onUpdateTask={vi.fn()} onSaveTask={vi.fn()} onSpeak={onSpeak} />);
+        fireEvent.click(screen.getByTestId('todo-card-button'));
         fireEvent.click(screen.getByTestId('todo-tell'));
         expect(onSpeak).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'addTodo', context: { place: { cropId: 'FARM_GLOBAL' } } }));
     });
@@ -69,13 +71,16 @@ describe('ReflectPage — the in-place add reaches the task store', () => {
     it('lane MIC-1: narrowed to ONE plot, the spoken to-do is for that plot', () => {
         const onSpeak = vi.fn();
         render(<ReflectPage history={[]} crops={CROPS} tasks={[]} onUpdateTask={vi.fn()} onSaveTask={vi.fn()} onSpeak={onSpeak} focusPlotId="g2" />);
+        fireEvent.click(screen.getByTestId('todo-card-button'));
         fireEvent.click(screen.getByTestId('todo-tell'));
         expect(onSpeak).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'addTodo', context: { place: { cropId: 'grape', plotId: 'g2' } } }));
     });
 
     it('no mic wired: no "बोलून सांगा" at all (never a dead button, P5)', () => {
         render(<ReflectPage history={[]} crops={CROPS} tasks={[]} onUpdateTask={vi.fn()} onSaveTask={vi.fn()} />);
-        expect(screen.queryByTestId('todo-tell')).toBeNull();
+        fireEvent.click(screen.getByTestId('todo-card-button'));
+        expect(screen.getByTestId('todo-add')).toBeInTheDocument(); // the list is open ...
+        expect(screen.queryByTestId('todo-tell')).toBeNull(); // ... and has no mic button
     });
 
     it('what "आठवण जोडा" saved shows in the list as an आठवण, never as a "काम" (I14-V2-02)', () => {
@@ -84,6 +89,7 @@ describe('ReflectPage — the in-place add reaches the task store', () => {
             return <ReflectPage history={[]} crops={CROPS} tasks={tasks} onUpdateTask={vi.fn()} onSaveTask={t => setTasks(prev => [...prev, t])} />;
         };
         render(<WithStore />);
+        fireEvent.click(screen.getByTestId('todo-card-button')); // R16 P4: the list opens from the amber card
         fireEvent.click(screen.getByTestId('todo-add'));
         fireEvent.change(screen.getByTestId('todo-input'), { target: { value: 'ठिबकची नळी तपासायची' } });
         fireEvent.click(screen.getByTestId('todo-save'));

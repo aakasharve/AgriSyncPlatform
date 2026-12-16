@@ -340,8 +340,8 @@ export const ObservationDeck: React.FC<ObservationDeckProps> = ({ experiment: e,
     const progress = stage === 'saved' ? 100 : Math.round(((asking + 1 || cards.length) / Math.max(cards.length, 1)) * 100);
     const backLabel = language === 'en' ? 'Back' : 'मागे';
     return (
-        <div data-testid="observation-deck" className="px-4" style={{ fontFamily: SANS }}>
-            <PageBar title={W.obs.title} onBack={onClose} backLabel={backLabel} />
+        <div data-testid="observation-deck" className="relative flex h-[100dvh] flex-col overflow-hidden bg-stone-50" style={{ fontFamily: SANS }}>
+            <div className="shrink-0 px-4"><PageBar title={W.obs.title} onBack={onClose} backLabel={backLabel} /></div>
             <StoryDeck cards={cards} progress={progress} goTo={cards[cards.length - 1]?.id ?? null} testId="obs-deck" />
         </div>
     );

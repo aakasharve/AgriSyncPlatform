@@ -119,7 +119,8 @@ describe('look D: who he is on this farm is written on the nameboard', () => {
         expect(within(board()).getByTestId('farm-nameboard-name')).toHaveTextContent('Arve Farm');
         expect(here().textContent).toBe('मालक · सर्व प्लॉट');
         expect(board().tagName).toBe('DIV');
-        expect(within(board()).queryByTestId('farm-nameboard-switch-mark')).toBeNull();
+        expect(within(board()).queryByTestId('farm-nameboard-switch')).toBeNull();
+        expect(within(board()).getByTestId('farm-nameboard-line')).toBeInTheDocument(); // the colour line is there for one farm too
         expect(screen.queryByTestId('farm-here-card')).toBeNull();
         expect(screen.queryByText('तुम्ही इथे')).toBeNull();
         expect(screen.queryByText(/Managed by/)).toBeNull();
@@ -137,7 +138,7 @@ describe('look D: who he is on this farm is written on the nameboard', () => {
         await draw({ farms: [ARVE, BHOSALE, KADAM], start: 'farm-2' });
         expect(board().tagName).toBe('BUTTON');
         expect(board()).toHaveAccessibleName(/Bhosale Vasti.*मुकादम/);
-        expect(within(board()).getByTestId('farm-nameboard-switch-mark')).toBeInTheDocument();
+        expect(within(board()).getByTestId('farm-nameboard-switch')).toHaveTextContent('शेत बदला');
         expect(screen.queryByTestId('farm-switcher-sheet')).toBeNull();
         fireEvent.click(board());
         expect(screen.getByTestId('farm-switcher-sheet')).toBeInTheDocument();
@@ -197,6 +198,9 @@ describe('after a switch', () => {
         // drawn outside the header: a fixed note inside the blurred sticky header would be trapped in it
         expect(note.closest('header')).toBeNull();
         expect(screen.getByTestId('farm-colour-edge').style.background).toBe(BROWN.ink);
+        // R16 P7: the line on the board takes the new farm's colour and role as well
+        expect(screen.getByTestId('farm-nameboard-line').style.background).toBe(BROWN.ink);
+        expect(screen.getByTestId('farm-nameboard-here')).toHaveTextContent('मुकादम');
 
         await act(async () => { vi.advanceTimersByTime(1700); });
         expect(screen.getByTestId('farm-switch-note')).toBeInTheDocument();

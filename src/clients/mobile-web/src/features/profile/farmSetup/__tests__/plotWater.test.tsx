@@ -73,10 +73,12 @@ beforeEach(async () => {
 afterEach(() => cleanup());
 
 describe('add plot, step 3: the plot\'s water (P7)', () => {
-    it('no source shows the door, and the plot still saves as बाकी', async () => {
+    it('no source shows the kinds to tick and the door, and the plot still saves as बाकी', async () => {
         const { onSave, onOpenWaterPage } = openStep3(await local(FARM_B));
-        expect(screen.getByTestId('plot-water-question')).toHaveTextContent('या प्लॉटला पाण्याची सोय कशी केली आहे?');
-        expect(screen.getByTestId('plot-water-no-source')).toHaveTextContent('आधी पाण्याचा स्रोत जोडा');
+        // R16 P3: the farm has no source, so the five kinds show as tick boxes (the "add a source first" box is gone); the door stays beneath them
+        expect(screen.getByTestId('plot-water-question')).toHaveTextContent('या प्लॉटला पाणी कुठून येतं?');
+        expect(screen.getByTestId('plot-water-kind-well')).toHaveTextContent('विहीर');
+        expect(screen.queryByTestId('plot-water-no-source')).toBeNull();
         // the door saves the plot first (his typed plot is never lost), then opens पाणी आणि वीज
         fireEvent.click(screen.getByTestId('plot-water-open-water-page'));
         expect(onSave).toHaveBeenCalledTimes(1);
@@ -85,6 +87,19 @@ describe('add plot, step 3: the plot\'s water (P7)', () => {
         const [plot, , water] = onSave.mock.calls[0] as [Plot, unknown, unknown];
         expect(water).toBeUndefined(); // never asked = बाकी: nothing is sent for its water
         expect(plot.infrastructure).toBeUndefined(); // the old irrigationMethod 'None' default is no longer written
+    });
+
+    it('R16 P3: a farm with no source - ticked kinds travel with the plot water as new sources linked without a motor', async () => {
+        const { onSave } = openStep3(await local(FARM_B));
+        fireEvent.click(screen.getByTestId('plot-water-kind-well'));
+        fireEvent.click(screen.getByTestId('plot-water-kind-canal'));
+        fireEvent.click(screen.getByTestId('plot-water-method-flood'));
+        finish();
+        const water = onSave.mock.calls[0][2] as { farmId: string; method: string; links: { waterSourceId: string; motorId: string | null }[]; newSources: { waterSourceId: string; name: string; sourceType: string }[] };
+        expect(water.farmId).toBe(FARM_B);
+        expect(water.method).toBe('flood');
+        expect(water.newSources.map(n => [n.name, n.sourceType])).toEqual([['विहीर', 'well'], ['कालवा', 'canal']]);
+        expect(water.links).toEqual(water.newSources.map(n => ({ waterSourceId: n.waterSourceId, motorId: null })));
     });
 
     it('with sources: one or more ticks and the method; "पाण्याची सोय नाही" takes no link', async () => {
