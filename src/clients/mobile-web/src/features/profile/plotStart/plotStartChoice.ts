@@ -66,11 +66,52 @@ export function plantingWordKey(referenceType: string | null | undefined): Plant
 /**
  * What the wizard hands on with the new plot besides the plot itself: the schedule it follows by itself (`null` for a crop with no checked
  * schedule - then NO adopt is made) and the day that schedule counts from, which is also the plot's own start date.
+ *
+ * spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - a plot added during land preparation has no day 1 yet: `referenceDate` is
+ * `null` and no schedule is named (nothing is adopted, so nothing is reminded before day 1); `preparationStartedOn` is the preparation day.
  */
 export interface NewPlotStart {
     scheduleTemplateId: string | null;
-    /** YYYY-MM-DD */
-    referenceDate: string;
+    /** YYYY-MM-DD: the crop's day 1; `null` while the land is still being made ready. */
+    referenceDate: string | null;
+    /** YYYY-MM-DD: the day land preparation started, when he said so. */
+    preparationStartedOn?: string | null;
+}
+
+/** "आज", "आधी केली", or (R16 L5) "अजून नाही - जमिनीची तयारी चालू आहे"; `null` until he chooses. */
+export type PlotStartMode = 'today' | 'earlier' | 'preparing' | null;
+
+/** What the date question's answer comes to. */
+export interface PlotStartOutcome {
+    /** The crop's day 1 (YYYY-MM-DD), or `null` while in preparation or not answered. */
+    dayOneKey: string | null;
+    /** The day land preparation started (YYYY-MM-DD), or `null` when none was told. */
+    preparationKey: string | null;
+    /** Answered with days that can be kept: the plot may be made. */
+    ready: boolean;
+    /** Why the picked day 1 (or, in preparation, the preparation day) cannot be used; `null` when it can. */
+    problem: PlantingDateProblem | null;
+}
+
+/**
+ * R16 L5 - the date question's answer, from what he picked. "आज": day 1 is today. "आधी केली": day 1 is the picked day, and a preparation
+ * day may be picked too, BEFORE day 1 (one on or after it is not kept). "अजून नाही": no day 1; the preparation day is the picked one,
+ * today until he picks another. Nothing is guessed: an unusable day answers nothing.
+ */
+export function plotStartOutcome(mode: PlotStartMode, earlierKey: string, prepKey: string, todayKey: string): PlotStartOutcome {
+    if (mode === 'today') return { dayOneKey: todayKey, preparationKey: null, ready: true, problem: null };
+    if (mode === 'preparing') {
+        const prep = prepKey || todayKey;
+        const problem = plantingDateProblem(prep, todayKey);
+        return { dayOneKey: null, preparationKey: problem ? null : prep, ready: problem === null, problem };
+    }
+    if (mode === 'earlier') {
+        const problem = earlierKey !== '' ? plantingDateProblem(earlierKey, todayKey) : null;
+        const dayOne = earlierKey !== '' && problem === null ? earlierKey : null;
+        const prepUsable = dayOne !== null && prepKey !== '' && plantingDateProblem(prepKey, todayKey) === null && prepKey < dayOne;
+        return { dayOneKey: dayOne, preparationKey: prepUsable ? prepKey : null, ready: dayOne !== null, problem };
+    }
+    return { dayOneKey: null, preparationKey: null, ready: false, problem: null };
 }
 
 export interface CheckedScheduleForCrop {
