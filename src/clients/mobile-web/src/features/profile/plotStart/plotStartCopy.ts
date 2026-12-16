@@ -126,7 +126,7 @@ export function plotStartWords(language: string | null | undefined, word: Planti
             ]
             : [
                 `ज्या दिवशी ${act} केली, तो पिकाचा दिवस १. त्या दिवसापासून पिकाचे दिवस मोजले जातात:`,
-                'वेळापत्रकातली कामं (खत, फवारणी) योग्य दिवशी आठवतात',
+                'शेड्यूलमधली कामं (खत, फवारणी) योग्य दिवशी आठवतात', // R16: one word, शेड्यूल (item 9)
                 'प्रत्येक प्लॉटवर “आज दिवस किती” दिसतो',
             ],
         weekdays: en ? WEEKDAYS_EN : WEEKDAYS_MR,
