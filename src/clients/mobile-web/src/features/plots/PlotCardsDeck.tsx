@@ -235,7 +235,7 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
             };
             crop = { id: profile.id, name: profile.name, isNew: true, profile };
         }
-        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links } : undefined;
+        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links, ...(water.method !== 'none' && water.newSources?.length ? { newSources: water.newSources } : {}) } : undefined;
         const result: MadePlot = {
             crop, plot, start: { scheduleTemplateId: checkedSchedule?.templateId ?? null, referenceDate: chosenKey },
             ...(waterAnswer ? { water: waterAnswer } : {}),

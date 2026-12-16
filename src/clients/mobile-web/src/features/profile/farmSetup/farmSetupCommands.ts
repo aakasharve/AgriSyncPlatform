@@ -79,6 +79,17 @@ export interface PlotWaterInput {
     plotId: string;
     method: PlotWaterMethod;
     links: readonly { waterSourceId: string; motorId?: string | null }[];
+    /**
+     * R16 P3: kinds of source ticked on the plot's form that the farm did not have yet. Each is saved as a farm source (no motor, available) just
+     * before the plot's water, so the plot's links to it (no motor) find it on the server.
+     */
+    newSources?: readonly NewSourceInput[];
+}
+
+export interface NewSourceInput {
+    waterSourceId: string;
+    name: string;
+    sourceType: FarmWaterSourceType;
 }
 
 export interface QueuedFarmSetupChange {
@@ -239,6 +250,10 @@ export async function removeMachine(input: { farmId: string; machineId: string }
 
 /** "या प्लॉटला पाण्याची सोय कशी केली आहे?": the plot's method and its WHOLE link list (a canal by gravity: no motor). */
 export async function setPlotWater(input: PlotWaterInput): Promise<QueuedFarmSetupChange> {
+    // The ticked new sources first, in the order ticked: the server refuses a plot's link to a source it does not hold yet.
+    for (const source of input.newSources ?? []) {
+        await saveWaterSource({ farmId: input.farmId, waterSourceId: source.waterSourceId, name: source.name, sourceType: source.sourceType, isAvailable: true, motors: [] });
+    }
     const body = {
         farmId: input.farmId, plotId: input.plotId, method: input.method,
         links: input.links.map(l => known({ waterSourceId: l.waterSourceId, motorId: l.motorId ?? undefined })),

@@ -8,16 +8,27 @@
  * refuses `none` with links). The farm has no source yet: "आधी पाण्याचा स्रोत जोडा" with a door to पाणी आणि वीज - the method can still be said, and
  * the plot is still saved (बाकी). Used by add plot (step 3) and by the plot card. The page's font is inherited.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { Check, Droplets } from 'lucide-react';
 import { Tap } from '../../../shared/components/ui/placeUi';
-import type { FarmSetupWaterSource, PlotWaterLink, PlotWaterMethod } from '../../../domain/types/farmSetup.types';
-import { PLOT_WATER_METHODS } from '../../../domain/types/farmSetup.types';
+import type { FarmSetupWaterSource, FarmWaterSourceType, PlotWaterLink, PlotWaterMethod } from '../../../domain/types/farmSetup.types';
+import { FARM_WATER_SOURCE_TYPES, PLOT_WATER_METHODS } from '../../../domain/types/farmSetup.types';
+import { idGenerator } from '../../../core/domain/services/IdGenerator';
+import { digitsFor } from '../../../shared/utils/marathiDigits';
 import { farmSetupWords } from './farmSetupWords';
+
+/** A kind of source ticked on this form that the farm does not hold yet (its link, with no motor, is in `links`). */
+export interface TickedNewSource {
+    waterSourceId: string;
+    name: string;
+    sourceType: FarmWaterSourceType;
+}
 
 export interface PlotWaterAnswer {
     method: PlotWaterMethod | null;
     links: PlotWaterLink[];
+    /** R16 P3: kinds ticked as new farm sources; saved with the plot's water (`setPlotWater`). Absent = none. */
+    newSources?: TickedNewSource[];
 }
 
 interface Props {
@@ -37,27 +48,41 @@ function ticksOf(source: FarmSetupWaterSource): PlotWaterLink[] {
     return [...motors, ...gravity];
 }
 
+/** The name a new source gets: the kind's own word; "विहीर २" when the farm (or this form) already holds that name. */
+function nameForNew(kind: FarmWaterSourceType, taken: readonly string[], language: string | null | undefined, base: string): string {
+    if (!taken.includes(base)) return base;
+    for (let n = 2; ; n++) {
+        const candidate = `${base} ${digitsFor(n, language)}`;
+        if (!taken.includes(candidate)) return candidate;
+    }
+}
+
 export const PlotWaterQuestion: React.FC<Props> = ({ sources, value, onChange, language, onOpenWaterPage }) => {
     const w = farmSetupWords(language).plotWater;
     const noWater = value.method === 'none';
+    const ticked = value.newSources ?? [];
+    const [addingNew, setAddingNew] = useState(false);
+    const showKinds = sources.length === 0 || addingNew || ticked.length > 0;
+    const tickKind = (kind: FarmWaterSourceType) => {
+        const on = ticked.find(t => t.sourceType === kind);
+        if (on) {
+            onChange({ ...value, newSources: ticked.filter(t => t !== on), links: value.links.filter(l => l.waterSourceId !== on.waterSourceId) });
+            return;
+        }
+        const taken = [...sources.map(s => s.name), ...ticked.map(t => t.name)];
+        const added: TickedNewSource = { waterSourceId: idGenerator.generate(), sourceType: kind, name: nameForNew(kind, taken, language, w.sourceKinds[kind]) };
+        onChange({ ...value, newSources: [...ticked, added], links: [...value.links, { waterSourceId: added.waterSourceId, motorId: null }] });
+    };
     const toggle = (link: PlotWaterLink) => {
         const has = value.links.some(l => sameLink(l, link));
         onChange({ ...value, links: has ? value.links.filter(l => !sameLink(l, link)) : [...value.links, link] });
     };
-    const pickMethod = (method: PlotWaterMethod) => onChange({ method, links: method === 'none' ? [] : value.links });
+    const pickMethod = (method: PlotWaterMethod) => onChange(method === 'none' ? { method, links: [] } : { ...value, method });
 
     return (
         <div className="space-y-2.5" data-testid="plot-water-question">
-            <p className="m-0 text-[16px] font-extrabold text-stone-800">{w.question}</p>
-            {sources.length === 0 ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-orange-50 p-3 ring-1 ring-orange-300" data-testid="plot-water-no-source">
-                    <p className="m-0 min-w-0 flex-1 basis-[9rem] text-[14.5px] font-extrabold text-orange-900">{w.noSourceYet}</p>
-                    {onOpenWaterPage && (
-                        <Tap onClick={onOpenWaterPage} data-testid="plot-water-open-water-page"
-                            className="min-h-[44px] shrink-0 rounded-full bg-orange-700 px-4 text-[14px] font-extrabold text-white">{w.openWaterPage}</Tap>
-                    )}
-                </div>
-            ) : (
+            <p className="m-0 text-[16px] font-extrabold text-stone-800">{sources.length === 0 ? w.sourceQuestion : w.question}</p>
+            {sources.length > 0 && (
                 <>
                     <p className="m-0 text-[13.5px] font-semibold text-stone-600">{w.sourcesHint}</p>
                     {sources.map(source => (
@@ -80,7 +105,36 @@ export const PlotWaterQuestion: React.FC<Props> = ({ sources, value, onChange, l
                             </div>
                         </div>
                     ))}
+                    {!showKinds && (
+                        <Tap onClick={() => setAddingNew(true)} disabled={noWater} data-testid="plot-water-new-source"
+                            className="min-h-[44px] self-start rounded-full bg-white px-4 text-[14px] font-extrabold text-blue-800 ring-1 ring-blue-200 disabled:opacity-40">{w.newSource}</Tap>
+                    )}
                 </>
+            )}
+            {showKinds && (
+                <div className="space-y-1.5" data-testid="plot-water-kinds">
+                    {sources.length === 0 && <p className="m-0 text-[13.5px] font-semibold text-stone-600">{w.sourceHint}</p>}
+                    {sources.length > 0 && <p className="m-0 text-[13.5px] font-extrabold text-stone-700" data-testid="plot-water-new-source">{w.newSource}</p>}
+                    <div className="grid grid-cols-2 gap-1.5">
+                        {FARM_WATER_SOURCE_TYPES.map(kind => {
+                            const on = ticked.some(t => t.sourceType === kind);
+                            return (
+                                <Tap key={kind} onClick={() => tickKind(kind)} disabled={noWater} aria-pressed={on} data-testid={`plot-water-kind-${kind}`}
+                                    className={`flex min-h-[48px] items-center gap-2 rounded-xl px-2.5 text-left text-[15px] font-extrabold disabled:opacity-40 ${on ? 'bg-blue-50 text-blue-900 ring-2 ring-blue-700' : 'bg-white text-stone-800 ring-2 ring-stone-300'}`}>
+                                    <span aria-hidden="true" className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-md border-2 ${on ? 'border-blue-700 bg-blue-700 text-white' : 'border-stone-400'}`}>
+                                        {on && <Check size={14} />}
+                                    </span>
+                                    {w.sourceKinds[kind]}
+                                </Tap>
+                            );
+                        })}
+                    </div>
+                    <p className="m-0 text-[13.5px] font-semibold text-stone-600">{w.sourceNote}</p>
+                    {sources.length === 0 && onOpenWaterPage && (
+                        <Tap onClick={onOpenWaterPage} data-testid="plot-water-open-water-page"
+                            className="min-h-[44px] rounded-full bg-white px-4 text-[14px] font-extrabold text-orange-800 ring-1 ring-orange-300">{w.openWaterPage}</Tap>
+                    )}
+                </div>
             )}
             <p className="m-0 text-[13.5px] font-extrabold text-stone-700">{w.method}</p>
             <div className="flex flex-wrap gap-1.5">
