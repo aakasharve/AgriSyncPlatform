@@ -200,7 +200,8 @@ public sealed class ScheduleFeed(IShramSafalRepository repository, IOwnScheduleS
     {
         var places = await repository.GetActiveScheduleSubscriptionsAsync(plotId, season.Id, ct);
         var dated = places.Where(p => p.ReferenceDate is not null).OrderBy(p => p.Slot ?? short.MaxValue).FirstOrDefault();
-        return dated?.ReferenceDate ?? season.StartDate;
+        // R16 L5: day 1, never the preparation day; null while the season is still in preparation (it follows no schedule then).
+        return dated?.ReferenceDate ?? season.DayOne;
     }
 
     private static IReadOnlyList<Guid> AllLogs(Domain.Planning.PlannedWork plan) =>

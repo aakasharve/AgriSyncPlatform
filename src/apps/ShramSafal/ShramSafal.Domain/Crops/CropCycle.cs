@@ -78,6 +78,14 @@ public sealed class CropCycle : Entity<Guid>
     /// <summary>True while the season has a preparation start and no day 1 yet (तयारी): no day count, no schedule.</summary>
     public bool InPreparation => PreparationStartedOn is not null && DayOneOn is null;
 
+    /// <summary>
+    /// The day a schedule or plan of this season counts from when it has no day of its own: day 1. Read ONLY where a schedule or
+    /// a plan already exists. A season in preparation can follow no schedule (adopt refuses it, <c>CropCycleInPreparation</c>),
+    /// so its preparation day never stands in as a day count where a farmer reads one; a reader that can meet such a season with
+    /// nothing followed asks <see cref="InPreparation"/> / <see cref="DayOne"/> instead.
+    /// </summary>
+    public DateOnly CountsFrom => DayOne ?? StartDate;
+
     public static CropCycle Create(
         Guid id,
         FarmId farmId,
@@ -106,41 +114,9 @@ public sealed class CropCycle : Entity<Guid>
         }
 
         // R16 L5 - the preparation day and a day 1 told with it. Only a new phone sends them; an ordinary season is unchanged.
-        var farmToday = FarmLocalDay.From(createdAtUtc);
-        if (dayOneOn is not null && preparationStartedOn is null)
+        if (PreparationProblem(startDate, endDate, preparationStartedOn, dayOneOn, createdAtUtc) is { } problem)
         {
-            throw new ArgumentException("Day 1 is told separately only after a preparation day.", nameof(dayOneOn));
-        }
-
-        if (preparationStartedOn is { } prep)
-        {
-            if (prep != startDate)
-            {
-                throw new ArgumentException("Preparation day must be the season's start date.", nameof(preparationStartedOn));
-            }
-
-            if (prep > farmToday)
-            {
-                throw new ArgumentException("Preparation day cannot be in the future.", nameof(preparationStartedOn));
-            }
-        }
-
-        if (dayOneOn is { } one)
-        {
-            if (one < preparationStartedOn!.Value)
-            {
-                throw new ArgumentException("Day 1 cannot be before the preparation day.", nameof(dayOneOn));
-            }
-
-            if (one > farmToday)
-            {
-                throw new ArgumentException("Day 1 cannot be in the future.", nameof(dayOneOn));
-            }
-
-            if (endDate is not null && one > endDate.Value)
-            {
-                throw new ArgumentException("Day 1 cannot be after the season's end.", nameof(dayOneOn));
-            }
+            throw new ArgumentException(problem, preparationStartedOn is null || dayOneOn is not null ? nameof(dayOneOn) : nameof(preparationStartedOn));
         }
 
         return new CropCycle(
@@ -154,6 +130,47 @@ public sealed class CropCycle : Entity<Guid>
             createdAtUtc,
             preparationStartedOn,
             dayOneOn);
+    }
+
+    /// <summary>
+    /// R16 L5 - why a preparation day / day 1 told at creation cannot be kept, or null when they can (both absent included). "Today" is the
+    /// farm's India day (<see cref="FarmLocalDay"/>). The one rule the domain and the create handler share.
+    /// </summary>
+    public static string? PreparationProblem(
+        DateOnly startDate, DateOnly? endDate, DateOnly? preparationStartedOn, DateOnly? dayOneOn, DateTime nowUtc)
+    {
+        var farmToday = FarmLocalDay.From(nowUtc);
+        if (preparationStartedOn is not { } prep)
+        {
+            return dayOneOn is null ? null : "Day 1 is told separately only after a preparation day.";
+        }
+
+        if (prep != startDate)
+        {
+            return "Preparation day must be the season's start date.";
+        }
+
+        if (prep > farmToday)
+        {
+            return "Preparation day cannot be in the future.";
+        }
+
+        if (dayOneOn is not { } one)
+        {
+            return null;
+        }
+
+        if (one < prep)
+        {
+            return "Day 1 cannot be before the preparation day.";
+        }
+
+        if (one > farmToday)
+        {
+            return "Day 1 cannot be in the future.";
+        }
+
+        return endDate is not null && one > endDate.Value ? "Day 1 cannot be after the season's end." : null;
     }
 
     /// <summary>

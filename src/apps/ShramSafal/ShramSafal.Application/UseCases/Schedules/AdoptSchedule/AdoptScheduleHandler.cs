@@ -62,6 +62,13 @@ public sealed class AdoptScheduleHandler(
             return Result.Failure<ScheduleSubscriptionDto>(ShramSafalErrors.Forbidden);
         }
 
+        // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - no schedule (and so no reminder) before day 1: a season still in
+        // land preparation has no day to count from. The new phone sends the day 1 first, then the schedule.
+        if (cropCycle.InPreparation)
+        {
+            return Result.Failure<ScheduleSubscriptionDto>(ShramSafalErrors.CropCycleInPreparation);
+        }
+
         // spec: plr-d10 lane L8b-1 Task 3 (founder D-73) — who may change a plot's schedule: the primary owner, or a seat the
         // owner gave "कामाचं नियोजन करणे" (PlanWork), with the MU-4 plot rule inside the gate. A change made offline before
         // the authority ended counts inside the late window and is flagged for the owner below (MU design §11.2).
@@ -176,8 +183,8 @@ public sealed class AdoptScheduleHandler(
                     await Services.MainScheduleFactsReader.FromRepositoryAsync(
                         repository, followed.Select(s => s.ScheduleTemplateId).ToList(), ct),
                     farm.OwnerUserId.Value);
-            // A main schedule with no date of its own counts from the season's start.
-            return (main?.ReferenceDate ?? cropCycle.StartDate) == sent;
+            // A main schedule with no date of its own counts from the crop's day 1 (R16 L5: not the preparation day).
+            return (main?.ReferenceDate ?? cropCycle.DayOne) == sent;
         }
 
         var origin = choice.Value.Origin;

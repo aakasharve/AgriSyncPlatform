@@ -40,12 +40,12 @@ public sealed class ScheduleComplianceService(IShramSafalRepository repo) : ISch
         {
             // spec: plr-d10 lane CMP-D2 - a LIBRARY schedule (schedule_templates) is not in the old model: it used to stamp every record
             // "Unscheduled". It is read from its row, counting from the subscription's own day 0.
-            return await EvaluateLibraryAsync(query, active, query.Against?.DayZero ?? active.ReferenceDate ?? cycle.StartDate, ct);
+            return await EvaluateLibraryAsync(query, active, query.Against?.DayZero ?? active.ReferenceDate ?? cycle.CountsFrom, ct);
         }
 
         var normalizedType = query.TaskType.Trim().ToLowerInvariant();
         var normalizedStage = query.Stage.Trim().ToLowerInvariant();
-        var loggedDayOffset = query.LoggedOn.DayNumber - cycle.StartDate.DayNumber;
+        var loggedDayOffset = query.LoggedOn.DayNumber - cycle.CountsFrom.DayNumber;
 
         PrescribedTask? bestMatch = null;
         var bestAbsDelta = int.MaxValue;

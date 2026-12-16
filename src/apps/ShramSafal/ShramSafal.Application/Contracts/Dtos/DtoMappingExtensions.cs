@@ -43,7 +43,9 @@ internal static class DtoMappingExtensions
             cropCycle.StartDate,
             cropCycle.EndDate,
             cropCycle.CreatedAtUtc,
-            cropCycle.ModifiedAtUtc);
+            cropCycle.ModifiedAtUtc,
+            cropCycle.PreparationStartedOn,
+            cropCycle.DayOneOn);
 
     public static LocationDto ToDto(this LocationSnapshot location) =>
         new(

@@ -134,6 +134,8 @@ public static class DependencyInjection
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (plot boundary measured in the field): reached by sync push only.
         services.AddScoped<ShramSafal.Application.UseCases.Farms.SetPlotBoundary.SetPlotBoundaryHandler>();
         services.AddScoped<CreateCropCycleHandler>();
+        // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - land preparation: the crop's day 1 told later (sync cropcycle.day_one.set).
+        services.AddScoped<ShramSafal.Application.UseCases.CropCycles.SetCropCycleDayOne.SetCropCycleDayOneHandler>();
 
         // AI Intelligence Plan WP-2c — confirm-time Track-B ledger derivation
         // (parses AiJob.NormalizedResultJson into typed ssf rows inside

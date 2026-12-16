@@ -41,12 +41,12 @@ public sealed class GetStagePlanHandler(
         var stageName = string.IsNullOrWhiteSpace(query.StageFilter)
             ? PlanDerivationEngine.GetCurrentStage(
                 template,
-                DateOnly.FromDateTime(clock.UtcNow).DayNumber - cropCycle.StartDate.DayNumber)
+                DateOnly.FromDateTime(clock.UtcNow).DayNumber - cropCycle.CountsFrom.DayNumber)
             : query.StageFilter.Trim();
 
         var derived = PlanDerivationEngine.DerivePlannedItemsForStage(
             template,
-            cropCycle.StartDate,
+            cropCycle.CountsFrom,
             stageName);
 
         var result = derived

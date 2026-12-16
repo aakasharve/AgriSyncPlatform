@@ -39,7 +39,7 @@ public sealed class GetTodaysPlanHandler(
         var template = PlanTemplateFactory.BuildProjectedTemplate(cropCycle, plannedActivities, clock.UtcNow);
         var targetDate = query.TargetDate ?? DateOnly.FromDateTime(clock.UtcNow);
 
-        var derived = PlanDerivationEngine.DerivePlannedItemsForDay(template, cropCycle.StartDate, targetDate);
+        var derived = PlanDerivationEngine.DerivePlannedItemsForDay(template, cropCycle.CountsFrom, targetDate);
         var result = derived
             .Select(x => new PlannedActivityDto(
                 x.Id,
