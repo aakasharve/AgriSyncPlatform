@@ -35,7 +35,13 @@ public sealed class ExperimentMigrationRealPostgresTests(ITestOutputHelper outpu
     // refuses while any farm has it on (this proof turns none on) and otherwise drops the column.
     // 20261207094705_AddPlotBoundaries (plr-d10 plot boundary): one new table ssf.plot_boundaries; nothing of the experiments. Down() refuses while any boundary
     // row exists (this proof makes none) and otherwise drops the table.
-    private static readonly string[] ReviewedLaterMigrations = ["20261207094705_AddPlotBoundaries", "20261204225411_AddDailyLogPlotEntries", "20261206005239_AddAuditEventsFarmActionIndex", "20261206010521_AddTestSampleSent", "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields", "20261206091706_AddFarmRatePurpose"];
+    // 20261210040035_AddPilotCodes (plr-d10 pilot codes, 10 Dec): a User-context migration (public schema): one new table public.pilot_codes; nothing of the
+    // experiments. Down() refuses while any code exists (this proof makes none) and otherwise drops the table.
+    // 20261210191525_AddFarmStatedArea (plr-d10 farm stated area, 10 Dec): two nullable columns and one CHECK on ssf.farms, no back-fill; nothing of the
+    // experiments. Down() refuses while any farm states an area (this proof states none) and otherwise drops exactly those.
+    // 20261216093454_AddCropCyclePreparation (R16 L5 land preparation, 16 Dec): two nullable date columns and one CHECK on ssf.crop_cycles, no back-fill;
+    // nothing of the experiments. Down() refuses while any season carries either column (this proof makes none) and otherwise drops exactly those.
+    private static readonly string[] ReviewedLaterMigrations = ["20261207094705_AddPlotBoundaries", "20261204225411_AddDailyLogPlotEntries", "20261206005239_AddAuditEventsFarmActionIndex", "20261206010521_AddTestSampleSent", "20261206011602_AddFarmPacketPhotoAskSwitch", "20261206042119_AddLabourAssignmentStatedFields", "20261206091706_AddFarmRatePurpose", "20261210040035_AddPilotCodes", "20261210191525_AddFarmStatedArea", "20261216093454_AddCropCyclePreparation"];
     private const string AppRole = TestRoleCredentials.AppRoleUser;
 
     private static readonly string[] AppendOnly =

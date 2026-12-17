@@ -41,7 +41,7 @@ public sealed class CropCyclePreparationHandlerTests
         saved.StartDate.Should().Be(prep);
         saved.PreparationStartedOn.Should().Be(prep);
         saved.DayOne.Should().BeNull();
-        result.Value.PreparationStartedOn.Should().Be(prep);
+        result.Value!.PreparationStartedOn.Should().Be(prep);
         result.Value.DayOneOn.Should().BeNull();
         repo.Audit.Should().ContainSingle();
     }
@@ -55,7 +55,7 @@ public sealed class CropCyclePreparationHandlerTests
         var result = await CreateHandler(repo).HandleAsync(Create(prep, prep, Today.AddDays(-14)));
 
         result.IsSuccess.Should().BeTrue();
-        result.Value.DayOneOn.Should().Be(Today.AddDays(-14));
+        result.Value!.DayOneOn.Should().Be(Today.AddDays(-14));
         repo.Added.Single().DayOne.Should().Be(Today.AddDays(-14));
     }
 
@@ -95,7 +95,7 @@ public sealed class CropCyclePreparationHandlerTests
         var result = await CreateHandler(repo).HandleAsync(Create(Today.AddDays(-10), null));
 
         result.IsSuccess.Should().BeTrue();
-        result.Value.StartDate.Should().Be(Today.AddDays(-10));
+        result.Value!.StartDate.Should().Be(Today.AddDays(-10));
         result.Value.PreparationStartedOn.Should().BeNull();
         result.Value.DayOneOn.Should().BeNull();
     }
@@ -111,7 +111,7 @@ public sealed class CropCyclePreparationHandlerTests
         var result = await DayOneHandler(repo).HandleAsync(DayOne(Today.AddDays(-1)));
 
         result.IsSuccess.Should().BeTrue(result.IsFailure ? result.Error.Description : "");
-        result.Value.DayOneOn.Should().Be(Today.AddDays(-1));
+        result.Value!.DayOneOn.Should().Be(Today.AddDays(-1));
         result.Value.StartDate.Should().Be(prep);
         repo.Cycle!.DayOne.Should().Be(Today.AddDays(-1));
         repo.Audit.Should().ContainSingle().Which.Action.Should().Be("DayOneRecorded");
