@@ -133,6 +133,20 @@ describe('the legal documents exist at all', () => {
         for (const body of TERMS_DOCS) expect(body).toContain(TERMS_DOC_VERSION);
         for (const body of PRIVACY_DOCS) expect(body).toContain(PRIVACY_DOC_VERSION);
     });
+
+    // R17 (Play readiness): the store listing and anyone outside the app read the WEBSITE copy
+    // (shramsafal.in/privacy, generated from these files by Static_V2/scripts/render-privacy.mjs).
+    // On 17 Dec it still said privacy-2026-08-17.1 - Gemini hearing the voice, no OpenAI - while the
+    // app asked people to accept privacy-2026-12-07.3. Regenerating it in the same commit is the rule;
+    // this is what notices when that is skipped.
+    it('the website copy of the privacy notice is the same edition the app asks people to accept', () => {
+        const SITE = resolve(__dirname, '../../../../../Static_V2/public');
+        for (const page of ['privacy/index.html', 'privacy-mr/index.html']) {
+            const html = readFileSync(resolve(SITE, page), 'utf8');
+            const editions = [...new Set(html.match(/privacy-\d{4}-\d{2}-\d{2}\.\d+/g) ?? [])];
+            expect(editions, `${page}: regenerate it with Static_V2/scripts/render-privacy.mjs`).toEqual([PRIVACY_DOC_VERSION]);
+        }
+    });
 });
 
 describe('the privacy notice absorbs what the gate deliberately dropped', () => {
