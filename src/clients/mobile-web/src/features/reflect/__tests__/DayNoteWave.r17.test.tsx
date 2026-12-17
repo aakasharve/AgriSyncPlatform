@@ -11,7 +11,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const lang = vi.hoisted(() => ({ value: 'mr' as 'mr' | 'en' }));
 vi.mock('../../../i18n/LanguageContext', async (importActual) => ({
@@ -116,11 +116,26 @@ describe('R17 sound wave C - the pill in the note card\'s top line', () => {
         expect(barsOf('a')).toEqual(a1);
     });
 
-    it('a note whose sound is only on the server keeps its own round button and shows no clip pill; its length stays plain text', () => {
+    it('a note whose sound is only on the server gets the SAME pill (bars, length in Marathi digits); its ▶ asks the server', async () => {
+        const fetchVoice = vi.mocked((await import('../../../infrastructure/voice/logOriginalVoice')).fetchLogOriginalVoice);
+        fetchVoice.mockResolvedValue({ kind: 'pending' } as never);
         const notes = recsOf([said('a', '09:16')]);
         cards(notes, listenWith({ kind: 'server', lengthOf: () => 12 }));
-        expect(screen.queryByTestId('rf-note-a-pill')).toBeNull();
-        expect(screen.getByTestId('rf-note-a-length')).toHaveTextContent('०:१२');
+        const pill = screen.getByTestId('rf-note-a-pill');
+        expect(within(pill).getByTestId('rf-note-a-bars').children.length).toBeGreaterThanOrEqual(10);
+        expect(within(pill).getByTestId('rf-note-a-length')).toHaveTextContent('०:१२');
+        expect(pill.textContent).not.toMatch(LATIN_DIGIT);
+        const play = within(pill).getByTestId('ov-mini-play-a');
+        await act(async () => { fireEvent.click(play); });
+        expect(fetchVoice).toHaveBeenCalledWith('a', 'farm-1');
+        expect(screen.getByTestId('ov-mini-pending-a')).toBeInTheDocument();
+        expect(screen.getByTestId('rf-note-a-pill')).toBeInTheDocument(); // it stays for a retry
+    });
+
+    it('a server note with an unknown length shows — in its pill, never a made-up number', () => {
+        const notes = recsOf([said('a', '09:16')]);
+        cards(notes, listenWith({ kind: 'server', lengthOf: () => null }));
+        expect(within(screen.getByTestId('rf-note-a-pill')).getByTestId('rf-note-a-length-unknown')).toHaveTextContent('—');
     });
 
     it('a note with nothing to hear has no pill and no made-up length', () => {

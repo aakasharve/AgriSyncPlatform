@@ -35,6 +35,11 @@ export interface OriginalVoiceButtonProps {
      * under it. "Nothing he may play" takes the ▶ away and says so, as the full button does.
      */
     compact?: boolean;
+    /**
+     * R17 (sound wave C, founder 17 Dec): with `compact`, the screen draws the control itself (आजचा आढावा's sound-wave pill). The asking, the
+     * playing and the honest answer lines stay here; `progress` (0-1) and `duration` (seconds) are read from the player only, null until it knows.
+     */
+    renderCompact?: (p: CompactPlay) => React.ReactNode;
     /** Test seams. */
     fetchVoice?: (dailyLogId: string, farmId: string) => Promise<OriginalVoiceOutcome>;
     createAudio?: (url: string) => HTMLAudioElement;
@@ -42,13 +47,26 @@ export interface OriginalVoiceButtonProps {
 
 const defaultAudio = (url: string): HTMLAudioElement => new Audio(url);
 
+/** What a screen-drawn compact control needs (`renderCompact`). */
+export interface CompactPlay {
+    playing: boolean;
+    loading: boolean;
+    progress: number;
+    duration: number | null;
+    label: string;
+    testId: string;
+    onTap: () => void;
+}
+
 export const OriginalVoiceButton: React.FC<OriginalVoiceButtonProps> = ({
-    dailyLogId, farmId, onHeard, playLabel, compact = false, fetchVoice = fetchLogOriginalVoice, createAudio = defaultAudio,
+    dailyLogId, farmId, onHeard, playLabel, compact = false, renderCompact, fetchVoice = fetchLogOriginalVoice, createAudio = defaultAudio,
 }) => {
     // No provider (a screen mounted on its own) reads Marathi, the app's default language.
     const language = useOptionalLanguage()?.language;
     const copy = originalVoiceCopy(language);
     const [state, setState] = useState<State>('idle');
+    const [progress, setProgress] = useState(0);
+    const [duration, setDuration] = useState<number | null>(null);
     const audio = useRef<HTMLAudioElement | null>(null);
     const url = useRef<string | null>(null);
     const mounted = useRef(true);
@@ -66,7 +84,7 @@ export const OriginalVoiceButton: React.FC<OriginalVoiceButtonProps> = ({
     }, []);
 
     const onTap = async () => {
-        if (state === 'playing') { release(); setState('idle'); return; }
+        if (state === 'playing') { release(); setProgress(0); setState('idle'); return; }
         if (state === 'loading') return;
         setState('loading');
         const outcome = await fetchVoice(dailyLogId, farmId).catch((): OriginalVoiceOutcome => ({ kind: 'failed' }));
@@ -77,7 +95,15 @@ export const OriginalVoiceButton: React.FC<OriginalVoiceButtonProps> = ({
             url.current = URL.createObjectURL(outcome.blob);
             const player = createAudio(url.current);
             audio.current = player;
-            player.onended = () => { release(); onHeard?.(dailyLogId); if (mounted.current) setState('idle'); };
+            player.onended = () => { release(); onHeard?.(dailyLogId); if (mounted.current) { setProgress(0); setState('idle'); } };
+            if (renderCompact) {
+                // the pill's clock: only what the player itself reports, never a guess
+                player.ontimeupdate = () => {
+                    if (!mounted.current || !Number.isFinite(player.duration) || player.duration <= 0) return;
+                    setDuration(player.duration);
+                    setProgress(Math.min(1, player.currentTime / player.duration));
+                };
+            }
             await player.play();
             if (mounted.current) setState('playing');
         } catch {
@@ -95,11 +121,18 @@ export const OriginalVoiceButton: React.FC<OriginalVoiceButtonProps> = ({
         if (state === 'unavailable') return line('ov-mini-unavailable', copy.unavailable, 'text-stone-600');
         return (
             <>
-                <button type="button" onClick={() => { void onTap(); }} disabled={state === 'loading'} aria-busy={state === 'loading'} aria-label={label}
-                    data-testid={`ov-mini-play-${dailyLogId}`} data-state={state}
-                    className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-emerald-800 text-white shadow-[0_6px_14px_rgba(6,78,59,0.35)] active:scale-95 disabled:opacity-60">
-                    {state === 'playing' ? <Pause size={24} fill="currentColor" aria-hidden="true" /> : <Play size={24} fill="currentColor" className="ml-1" aria-hidden="true" />}
-                </button>
+                {renderCompact
+                    ? renderCompact({
+                        playing: state === 'playing', loading: state === 'loading', progress, duration, label,
+                        testId: `ov-mini-play-${dailyLogId}`, onTap: () => { void onTap(); },
+                    })
+                    : (
+                        <button type="button" onClick={() => { void onTap(); }} disabled={state === 'loading'} aria-busy={state === 'loading'} aria-label={label}
+                            data-testid={`ov-mini-play-${dailyLogId}`} data-state={state}
+                            className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-emerald-800 text-white shadow-[0_6px_14px_rgba(6,78,59,0.35)] active:scale-95 disabled:opacity-60">
+                            {state === 'playing' ? <Pause size={24} fill="currentColor" aria-hidden="true" /> : <Play size={24} fill="currentColor" className="ml-1" aria-hidden="true" />}
+                        </button>
+                    )}
                 {state === 'failed' && line('ov-mini-failed', copy.failed, 'text-amber-800')}
                 {state === 'pending' && line('ov-mini-pending', copy.pending, 'text-amber-800')}
             </>

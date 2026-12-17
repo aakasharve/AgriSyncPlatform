@@ -59,7 +59,11 @@ export const waveHeights = (id: string): number[] => {
  * R17 (sound wave C, founder 17 Dec): ONE pill in the card's top line - ▶ (or pause), short bars and the length. While it plays the pill is green and
  * reads elapsed / total (०:१२ / ०:३०). The whole pill is the button (48 px to touch). The length is shown only when this phone knows it, else —.
  */
-const ClipPill: React.FC<{ id: string; seedId: string; playing: boolean; progress: number; length: number | null; language?: string; onToggle: () => void }> = ({ id, seedId, playing, progress, length, language, onToggle }) => {
+const ClipPill: React.FC<{
+    id: string; seedId: string; playing: boolean; progress: number; length: number | null; language?: string; onToggle: () => void;
+    /** A server note (drawn through `OriginalVoiceButton`): its own button id, its own words and "still asking" state. */
+    playTestId?: string; label?: string; busy?: boolean;
+}> = ({ id, seedId, playing, progress, length, language, onToggle, playTestId, label, busy = false }) => {
     const RS = useResultStr();
     const heights = useMemo(() => waveHeights(seedId), [seedId]);
     const lit = playing ? Math.round(progress * WAVE_BARS) : WAVE_BARS;
@@ -69,8 +73,9 @@ const ClipPill: React.FC<{ id: string; seedId: string; playing: boolean; progres
         <span data-testid={`${id}-pill`} data-playing={playing ? 'yes' : 'no'}
             className={`relative inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-full border-[1.5px] pl-1.5 pr-3.5 text-[13px] font-extrabold tabular-nums ${playing ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
             {/* the whole pill is the button: it lies over the pictures, so any tap on the pill plays or stops */}
-            <button type="button" onClick={onToggle} aria-label={playing ? RS.stop : RS.play} data-testid={`${id}-play`} data-playing={playing ? 'yes' : 'no'}
-                className="absolute inset-0 z-10 rounded-full active:bg-emerald-900/20" />
+            <button type="button" onClick={onToggle} aria-label={label ?? (playing ? RS.stop : RS.play)} aria-busy={busy || undefined} disabled={busy}
+                data-testid={playTestId ?? `${id}-play`} data-playing={playing ? 'yes' : 'no'}
+                className="absolute inset-0 z-10 rounded-full active:bg-emerald-900/20 disabled:cursor-wait" />
             <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${playing ? 'bg-white text-emerald-700' : 'bg-emerald-800 text-white'}`}>
                 {playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ml-0.5" />}
             </span>
@@ -88,8 +93,8 @@ const ClipPill: React.FC<{ id: string; seedId: string; playing: boolean; progres
 
 /**
  * What he can play on the card, wherever he can listen (B10 review ruling 2): the clip on this phone (the page's one player, drawn as the pill),
- * or, when only the server may play it, the round `OriginalVoiceButton` (it asks the server and says honestly why not). None for a typed note, a
- * form entry or withheld words.
+ * or, when only the server may play it, the SAME pill drawn through `OriginalVoiceButton` (R17: it asks the server and says honestly why not; its
+ * clock is the player's own). None for a typed note, a form entry or withheld words.
  */
 const NotePlay: React.FC<{ rec: DayRecording; listen: DayListen; testId: string; language?: string }> = ({ rec, listen, testId, language }) => {
     const playbackAllowed = usePlaybackSwitch();
@@ -98,7 +103,16 @@ const NotePlay: React.FC<{ rec: DayRecording; listen: DayListen; testId: string;
     const kind = listen.kindOf(rec);
     if (kind === 'server') {
         const farmId = listen.farmOf(rec);
-        return farmId ? <OriginalVoiceButton compact dailyLogId={rec.voiceLog.id} farmId={farmId} /> : null;
+        if (!farmId) return null;
+        const known = listen.lengthOf(rec);
+        return (
+            <OriginalVoiceButton compact dailyLogId={rec.voiceLog.id} farmId={farmId}
+                renderCompact={p => (
+                    <ClipPill id={testId.replace(/-play$/, '')} seedId={rec.voiceLog.id} playing={p.playing} progress={p.progress}
+                        length={known ?? (p.duration != null ? Math.round(p.duration) : null)} language={language} onToggle={p.onTap}
+                        playTestId={p.testId} label={p.label} busy={p.loading} />
+                )} />
+        );
     }
     if (kind !== 'clip' || playbackAllowed === false || !listen.clipOf(rec)) return null;
     const playing = listen.playing(rec);
@@ -118,8 +132,10 @@ export const DayNoteCard: React.FC<{
     const copy = useReflectCopy();
     const { view } = rec;
     const id = `rf-note-${recId(rec)}`;
-    // the length stands as plain text only where there is no pill (a note played from the server); the pill carries it otherwise
-    const plainLength = listen.kindOf(rec) === 'clip' && !view.typed && !view.byForm && !view.wordsWithheld && listen.clipOf(rec) ? null : listen.lengthOf(rec);
+    // the length stands as plain text only where there is no pill; the pill (a clip on this phone, or a note the server plays) carries it otherwise
+    const kind = listen.kindOf(rec);
+    const pilled = !view.typed && !view.byForm && !view.wordsWithheld && ((kind === 'clip' && !!listen.clipOf(rec)) || (kind === 'server' && !!listen.farmOf(rec)));
+    const plainLength = pilled ? null : listen.lengthOf(rec);
     const words = view.byForm || view.wordsWithheld ? '' : view.transcript;
     const [wordsOpen, setWordsOpen] = useState(false);
     const ref = useRef<HTMLElement | null>(null);
