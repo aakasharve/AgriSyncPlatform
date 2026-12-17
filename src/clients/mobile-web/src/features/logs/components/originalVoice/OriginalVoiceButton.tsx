@@ -47,6 +47,34 @@ export interface OriginalVoiceButtonProps {
 
 const defaultAudio = (url: string): HTMLAudioElement => new Audio(url);
 
+/**
+ * R17: the phone's recorder writes webm, whose length the player reports only once it has read to the end. Before playing, ask the player for it
+ * the usual way (a jump to the far end, then back to the start). Waits at most 1.5 s and never invents a length: if the player cannot say, it stays
+ * unknown and the pill shows —.
+ */
+const learnLength = (player: HTMLAudioElement): Promise<void> => new Promise(resolve => {
+    const known = () => Number.isFinite(player.duration) && player.duration > 0;
+    if (known() || typeof player.addEventListener !== 'function') { resolve(); return; }
+    let jumped = false;
+    const check = () => { if (known()) done(); };
+    const start = () => {
+        if (known()) { done(); return; }
+        jumped = true;
+        try { player.currentTime = 1e101; } catch { done(); }
+    };
+    // set before anything can call done(): the listeners and the jump below come after it
+    const timer = setTimeout(done, 1500);
+    function done() {
+        clearTimeout(timer);
+        player.removeEventListener('durationchange', check);
+        player.removeEventListener('loadedmetadata', start);
+        if (jumped) { try { player.currentTime = 0; } catch { /* the player refused: it plays from where it is */ } }
+        resolve();
+    }
+    player.addEventListener('durationchange', check);
+    if (player.readyState >= 1) start(); else player.addEventListener('loadedmetadata', start);
+});
+
 /** What a screen-drawn compact control needs (`renderCompact`). */
 export interface CompactPlay {
     playing: boolean;
@@ -95,11 +123,16 @@ export const OriginalVoiceButton: React.FC<OriginalVoiceButtonProps> = ({
             url.current = URL.createObjectURL(outcome.blob);
             const player = createAudio(url.current);
             audio.current = player;
-            player.onended = () => { release(); onHeard?.(dailyLogId); if (mounted.current) { setProgress(0); setState('idle'); } };
+            // a player already stopped or replaced says nothing more (its last events must not end or move the new one)
+            player.onended = () => { if (audio.current !== player) return; release(); onHeard?.(dailyLogId); if (mounted.current) { setProgress(0); setState('idle'); } };
             if (renderCompact) {
                 // the pill's clock: only what the player itself reports, never a guess
+                await learnLength(player);
+                if (!mounted.current || audio.current !== player) return;
+                if (Number.isFinite(player.duration) && player.duration > 0) setDuration(player.duration);
+                setProgress(0);
                 player.ontimeupdate = () => {
-                    if (!mounted.current || !Number.isFinite(player.duration) || player.duration <= 0) return;
+                    if (!mounted.current || audio.current !== player || !Number.isFinite(player.duration) || player.duration <= 0) return;
                     setDuration(player.duration);
                     setProgress(Math.min(1, player.currentTime / player.duration));
                 };

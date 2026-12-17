@@ -132,6 +132,46 @@ describe('R17 sound wave C - the pill in the note card\'s top line', () => {
         expect(screen.getByTestId('rf-note-a-pill')).toBeInTheDocument(); // it stays for a retry
     });
 
+    it('a server note recorded as webm (no length until read): the pill learns it from the player before playing and reads ०:१२ / ०:३०', async () => {
+        // the phone's recorder writes webm, whose length the player reports only after a jump to its far end
+        class WebmAudio extends EventTarget {
+            static last: WebmAudio | null = null;
+            duration = Infinity; readyState = 1; paused = true; private t = 0;
+            ontimeupdate: (() => void) | null = null; onended: (() => void) | null = null;
+            constructor() { super(); WebmAudio.last = this; }
+            get currentTime() { return this.t; }
+            set currentTime(v: number) {
+                this.t = v > 1e10 ? 30 : v;
+                // as a browser does: the length becomes known, and the event comes as its own task, never inside the jump
+                if (v > 1e10 && !Number.isFinite(this.duration)) { this.duration = 30; setTimeout(() => this.dispatchEvent(new Event('durationchange')), 0); }
+            }
+            play() { this.paused = false; return Promise.resolve(); }
+            pause() { this.paused = true; }
+        }
+        vi.stubGlobal('Audio', WebmAudio);
+        const createUrl = URL.createObjectURL; const revokeUrl = URL.revokeObjectURL;
+        URL.createObjectURL = () => 'blob:note'; URL.revokeObjectURL = () => undefined;
+        try {
+            const fetchVoice = vi.mocked((await import('../../../infrastructure/voice/logOriginalVoice')).fetchLogOriginalVoice);
+            fetchVoice.mockResolvedValue({ kind: 'audio', blob: new Blob(['x'], { type: 'audio/webm' }) } as never);
+            const notes = recsOf([said('a', '09:16')]);
+            cards(notes, listenWith({ kind: 'server', lengthOf: () => null }));
+            await act(async () => {
+                fireEvent.click(screen.getByTestId('ov-mini-play-a'));
+                await new Promise(r => setTimeout(r, 20));
+            });
+            const player = WebmAudio.last!;
+            expect(player.currentTime).toBe(0); // back at the start before it plays
+            expect(player.paused).toBe(false);
+            await act(async () => { player.currentTime = 12; player.ontimeupdate?.(); });
+            expect(screen.getByTestId('rf-note-a-pill')).toHaveAttribute('data-playing', 'yes');
+            expect(screen.getByTestId('rf-note-a-length')).toHaveTextContent('०:१२ / ०:३०');
+        } finally {
+            URL.createObjectURL = createUrl; URL.revokeObjectURL = revokeUrl;
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('a server note with an unknown length shows — in its pill, never a made-up number', () => {
         const notes = recsOf([said('a', '09:16')]);
         cards(notes, listenWith({ kind: 'server', lengthOf: () => null }));
