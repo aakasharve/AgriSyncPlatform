@@ -55,6 +55,7 @@ function openPlot(onOpenSchedule?: () => void) {
     const view = render(<ComparePage crops={cropsOf()} onOpenSchedule={onOpenSchedule} />);
     fireEvent.click(screen.getByTestId(`flow-crop-${CROP_ID}`));
     fireEvent.click(screen.getByTestId(`flow-plot-${PLOT_ID}`));
+    fireEvent.click(screen.getByTestId('compare-tray-go'));
     return view;
 }
 const screenText = () => screen.getByTestId('compare-screen').textContent ?? '';
@@ -83,12 +84,13 @@ describe('screen 1: the selector (the log page\'s own CropSelector)', () => {
         expect(screen.getByTestId('compare-chip').textContent).toContain('डाळिंब · प्लॉट 3');
     });
 
-    it('a crop with several plots asks the plot, and the plot tap opens the compare; the chip goes back to the selector', () => {
+    it('a crop with several plots asks the plot, and a tick, then तुलना बघा, opens the compare; the chip goes back to the selector', () => {
         render(<ComparePage crops={cropsOf()} />);
         fireEvent.click(screen.getByTestId(`flow-crop-${CROP_ID}`));
-        expect(screen.getByTestId('flow-sathi-hint').textContent).toBe('प्लॉट निवडला की तुलना उघडेल.');
+        expect(screen.getByTestId('flow-sathi-hint').textContent).toBe('एक किंवा जास्त प्लॉट निवडा, मग तुलना बघा.');
         expect(screen.queryByTestId('compare-screen')).toBeNull();
         fireEvent.click(screen.getByTestId(`flow-plot-${PLOT_ID}`));
+        fireEvent.click(screen.getByTestId('compare-tray-go'));
         expect(screen.getByTestId('compare-chip').textContent).toContain('द्राक्ष · सोनाका');
         fireEvent.click(screen.getByTestId('compare-chip'));
         expect(screen.getByTestId('compare-selector')).toBeInTheDocument();
@@ -613,6 +615,7 @@ describe('words: the plan\'s, in two colours, in one language', () => {
         render(<ComparePage crops={english} />);
         fireEvent.click(screen.getByTestId(`flow-crop-${CROP_ID}`));
         fireEvent.click(screen.getByTestId(`flow-plot-${PLOT_ID}`));
+        fireEvent.click(screen.getByTestId('compare-tray-go'));
         const all = stripAllowed(everyViewText());
         expect(all.match(/[ऀ-ॿ]/g)).toBeNull();
         expect(all).not.toMatch(/amber|partial|day changed|behind|missed|\blate\b|\bfailed\b|not done\b(?!\.)/i);

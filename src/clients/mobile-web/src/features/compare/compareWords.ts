@@ -28,6 +28,15 @@ export interface CompareWords {
     askCrop: string; // plan/v4 heading
     askCropHint: string;
     askPlotHint: string;
+    // --- several plots (R17): the tray under the picker and the card per plot
+    trayTitle: (count: number) => string;
+    trayRemove: (plot: string) => string;
+    goCompare: string;
+    fullCompare: string;
+    nextStageIs: (name: string) => string;
+    lastStage: string;
+    backToCards: string;
+    dueWorks: string;
     cropNoPlots: string;
     noCropsAtAll: string;
     // --- chrome
@@ -129,7 +138,15 @@ export interface CompareWords {
 const MR: CompareWords = {
     askCrop: 'कोणत्या पिकाची तुलना पाहायची ?', // the earlier approved heading (L8-R3, D-68)
     askCropHint: 'आधी पीक निवडा, मग प्लॉट.', // PROPOSED (Marathi)
-    askPlotHint: 'प्लॉट निवडला की तुलना उघडेल.', // PROPOSED (Marathi)
+    askPlotHint: 'एक किंवा जास्त प्लॉट निवडा, मग तुलना बघा.', // R17 prototype (founder-approved)
+    trayTitle: c => `निवडलेले प्लॉट · ${n('mr', c)}`, // R17 prototype
+    trayRemove: p => `${p} काढा`, // PROPOSED (Marathi)
+    goCompare: 'तुलना बघा', // R17 prototype
+    fullCompare: 'पूर्ण तुलना', // R17 prototype
+    nextStageIs: name => `पुढची स्टेज: ${name}`, // R17 prototype
+    lastStage: 'ही शेवटची स्टेज आहे', // PROPOSED (Marathi)
+    backToCards: 'मागे', // R17: the word the app already uses for back
+    dueWorks: 'अजून नोंद नाही:', // R17 prototype
     cropNoPlots: 'या पिकाचा अजून प्लॉट नाही.', // PROPOSED (Marathi)
     noCropsAtAll: 'अजून पीक किंवा प्लॉट नोंदलेला नाही. पीक आणि प्लॉट जोडले की इथे शेड्यूलशी तुलना दिसेल.', // the old page's words (PLR-D9 T7)
     change: 'बदला', // PROPOSED (Marathi)
@@ -225,7 +242,15 @@ const MR: CompareWords = {
 const EN: CompareWords = {
     askCrop: 'Which crop do you want to compare?', // PROPOSED (English)
     askCropHint: 'Choose the crop first, then the plot.', // PROPOSED (English)
-    askPlotHint: 'The comparison opens when you choose a plot.', // PROPOSED (English)
+    askPlotHint: 'Choose one or more plots, then see the comparison.', // PROPOSED (English)
+    trayTitle: c => `Chosen plots · ${n('en', c)}`, // PROPOSED (English)
+    trayRemove: p => `Remove ${p}`, // PROPOSED (English)
+    goCompare: 'See comparison', // PROPOSED (English)
+    fullCompare: 'Full comparison', // PROPOSED (English)
+    nextStageIs: name => `Next stage: ${name}`, // PROPOSED (English)
+    lastStage: 'This is the last stage', // PROPOSED (English)
+    backToCards: 'Back', // PROPOSED (English)
+    dueWorks: 'No record yet:', // PROPOSED (English)
     cropNoPlots: 'This crop has no plot yet.', // PROPOSED (English)
     noCropsAtAll: 'No crop or plot is recorded yet. Once you add a crop and a plot, the comparison with the schedule shows here.', // PROPOSED (English)
     change: 'Change', // PROPOSED (English)
