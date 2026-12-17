@@ -17,6 +17,8 @@
  *   - spec: plr-d10 lane MU-1 (MU design §6, role-shaped doors) - a door this seat cannot use is not drawn: a worker's bar is
  *     लक्ष द्या and शेड्यूल only (no खरेदी / उत्पन्न / चाचण्या); the columns share the width and शेड्यूल keeps its raised place
  *     (`doors`, read from the seat's authorities by `core/session/seatDoors.ts`; absent = every door, as before).
+ *   - R17 (more room B, founder 17 Dec 2026): the home line scrolls away with the page, so while it is OUT OF SIGHT its number shows on लक्ष द्या
+ *     here (`oversight/redLineVisibility.ts`, published by the header); when the line is in sight again the badge goes. The bar itself never hides on scroll.
  *   - lane FX-1 (founder rule FOOT-1, 2026-10-31: nothing may sit behind the bar): while any sheet, pop-up or full-screen
  *     overlay is open the bar steps away, exactly as it does for the keyboard (`useOverlayOverBar`; the rule is
  *     `shared/utils/bottomBar.ts`). It is also the app's base layer (z-40): every sheet is drawn above it. The room it
@@ -33,6 +35,7 @@ import { resolveOversightString } from '../../../i18n/oversightTranslations';
 import { numberIn } from '../../approval/approvalWords';
 import { showsWaitingLine, type WaitingSummary } from '../../attention/waitingSummary';
 import type { SeatDoors } from '../../../core/session/seatDoors';
+import { useRedLineOutOfSight } from '../../oversight/redLineVisibility';
 
 /** One column per place drawn (2 to 5): whole class names, so the style sheet keeps them. */
 const BAR_COLUMNS: Record<number, string> = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' };
@@ -56,8 +59,10 @@ interface BottomNavigationProps {
 const BottomNavigation: React.FC<BottomNavigationProps> = ({ currentRoute, currentView, onNavigate, hidden = false, attentionLabel = 'लक्ष द्या', waiting, doors }) => {
     const show: SeatDoors = doors ?? { procurement: true, money: true, tests: true };
     const { t, language } = useLanguage();
+    // R17 (more room B): the home line scrolls away with the page. While it is out of sight its number shows here; in sight it shows there, never both.
+    const redLineOut = useRedLineOutOfSight();
     // Already on screen as the home line or the लक्ष द्या page: never a second time here.
-    const said = currentRoute === 'attention' || showsWaitingLine(currentRoute, currentView) ? undefined : waiting;
+    const said = currentRoute === 'attention' || (showsWaitingLine(currentRoute, currentView) && !redLineOut) ? undefined : waiting;
     const count = said?.total ? numberIn(said.total, language) : null;
     const dot = said?.state === 'waiting' && said.total === null;
     const attentionAria = count ? `${attentionLabel}, ${count}`

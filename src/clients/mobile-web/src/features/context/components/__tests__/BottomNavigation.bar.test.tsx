@@ -9,13 +9,16 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 import BottomNavigation from '../BottomNavigation';
+import { resetRedLineVisibilityForTests, setRedLineOutOfSight } from '../../../oversight/redLineVisibility';
+import { act } from '@testing-library/react';
 
 const lang = vi.hoisted(() => ({ current: 'mr' as 'mr' | 'en' }));
 vi.mock('../../../../i18n/LanguageContext', () => ({ useLanguage: () => ({ t: (k: string) => k, language: lang.current }) }));
 vi.mock('../../../../shared/utils/haptics', () => ({ hapticFeedback: { medium: () => undefined } }));
 
-afterEach(() => { cleanup(); lang.current = 'mr'; });
+afterEach(() => { cleanup(); lang.current = 'mr'; resetRedLineVisibilityForTests(); });
 const props = (over = {}) => ({ currentRoute: 'main' as never, currentView: 'log' as never, onNavigate: vi.fn(), onViewChange: vi.fn(), ...over });
 
 describe('bottom bar', () => {
@@ -93,5 +96,40 @@ describe('bottom bar', () => {
             expect(screen.getByTestId('nav-attention')).toBeTruthy();
             cleanup();
         }
+    });
+
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R17 more room B): the red line scrolls away with the page; while it is out of sight its
+    // number shows on लक्ष द्या, when it is in sight again the badge goes - the one number is never lost and never shown twice.
+    describe('R17: the red line out of sight', () => {
+        it('on a home page the badge appears while the red line is out of sight and goes when it is back', () => {
+            render(<BottomNavigation {...props({ ...count(7), currentView: 'reflect' })} />);
+            expect(screen.queryByTestId('nav-attention-count')).toBeNull();
+            act(() => setRedLineOutOfSight(true));
+            expect(screen.getByTestId('nav-attention-count').textContent).toBe('७');
+            expect(screen.getByTestId('nav-attention').getAttribute('aria-label')).toBe('लक्ष द्या, ७');
+            act(() => setRedLineOutOfSight(false));
+            expect(screen.queryByTestId('nav-attention-count')).toBeNull();
+        });
+
+        it('a plain dot when it is out of sight and not all could be read', () => {
+            render(<BottomNavigation {...props({ ...count(null), currentView: 'log' })} />);
+            act(() => setRedLineOutOfSight(true));
+            expect(screen.getByTestId('nav-attention-dot')).toBeTruthy();
+        });
+
+        it('never on लक्ष द्या itself, and never when nothing waits', () => {
+            act(() => setRedLineOutOfSight(true));
+            render(<BottomNavigation {...props({ ...count(7), currentRoute: 'attention' as never })} />);
+            expect(screen.queryByTestId('nav-attention-count')).toBeNull();
+            cleanup();
+            render(<BottomNavigation {...props({ ...count(0, 'quiet'), currentView: 'log' })} />);
+            expect(screen.queryByTestId('nav-attention-count')).toBeNull();
+        });
+
+        it('the bar never hides by itself: it stays on screen with the red line out of sight', () => {
+            render(<BottomNavigation {...props({ ...count(7), currentView: 'log' })} />);
+            act(() => setRedLineOutOfSight(true));
+            expect(screen.getByTestId('bottom-nav')).toHaveAttribute('data-hidden', 'no');
+        });
     });
 });
