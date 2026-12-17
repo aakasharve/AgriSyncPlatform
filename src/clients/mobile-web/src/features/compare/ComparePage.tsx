@@ -96,7 +96,7 @@ export const ComparePage: React.FC<Props> = ({ crops = [], onOpenSchedule, farme
     };
 
     const tray = ticked.length > 0 ? (
-        <div className="sticky bottom-0 z-10 -mx-3 mt-3 flex items-center gap-2 border-t-2 border-emerald-700 bg-white px-3 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]" data-testid="compare-tray">
+        <div className="mt-3 flex items-center gap-2 rounded-2xl border-2 border-emerald-700 bg-white px-3 py-2 shadow-md" data-testid="compare-tray">
             <div className="min-w-0 flex-1">
                 <b className="block text-[14px] text-stone-800">{words.trayTitle(ticked.length)}</b>
                 <div className="mt-1 flex flex-wrap gap-1.5">
