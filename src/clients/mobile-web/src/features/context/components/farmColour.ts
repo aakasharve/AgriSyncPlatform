@@ -4,7 +4,8 @@
  *
  * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - repair R3, lane S1 (V3-D, CTO ruling 1). Each farm has its own colour, so a
  * person who works on two or three farms sees at a glance which one is open: the header's bottom edge, the "तुम्ही इथे" card, the
- * switcher's rows and the "आता: ‹शेत›" note all carry it.
+ * switcher's rows and the "आता: ‹शेत›" note all carry it. (R17 E, 17 Dec 2026: now the role line under the board and its underline,
+ * the round marks on the farms screen and the round seal after a switch carry it; the card and the note are gone.)
  *
  * THE RULE
  *  - A fixed palette of eight clear colours (the ruling's order).

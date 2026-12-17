@@ -1,0 +1,31 @@
+/* spec: r14-test-build-review-repair-plan-2026-12-14 - R17 lane L1, the founder's farm switch "E" (17 Dec 2026).
+   The motion of E, copied from the approved prototype: the farms screen slides up (0.26 s), the seal fades in and out over its own
+   time (--seal-ms, 2.4 s or 1.6 s) and lands like a stamp (0.4 s). Every animation sits inside the no-preference block, so on a phone
+   set to "reduce motion" nothing moves: the screen and the seal simply appear and go. */
+@media (prefers-reduced-motion: no-preference) {
+  .farm-switch-screen {
+    animation: farm-switch-up 0.26s ease-out;
+  }
+  .farm-seal-veil {
+    animation: farm-seal-fade var(--seal-ms, 1.6s) ease both;
+  }
+  .farm-seal {
+    animation: farm-seal-stamp 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  }
+}
+
+@keyframes farm-switch-up {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes farm-seal-fade {
+  0% { opacity: 0; }
+  10%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes farm-seal-stamp {
+  from { opacity: 0; transform: scale(1.4); }
+  to { opacity: 1; transform: none; }
+}

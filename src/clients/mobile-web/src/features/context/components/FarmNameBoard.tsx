@@ -50,17 +50,34 @@
  * name produced "Managed by Shram Saf...". Whatever must give way here, it is
  * never the text. State a rule in this header and it has to hold for every
  * element under it, or it is decoration too.
+ *
+ * R17 E - THE QUIET LINE (founder, 17 Dec 2026; spec r14-test-build-review-repair-plan-2026-12-14, lane L1)
+ * ------------------------------------------------------------------------
+ * The board itself is unchanged. Who he is on this farm left the board: R16's
+ * colour line inside it and its gold "शेत बदला" pill are gone, and the role is
+ * written ONCE, in one quiet line under the board - the role word in the farm's
+ * colour, underlined in that colour, the plots beside it in grey, a small ⌄.
+ * With a second farm the line is a button (48 px tall) and it, or the board,
+ * opens the farms screen; with one farm it is plain text, for the same reason
+ * the board is (`canSwitch`).
  */
 import React from 'react';
-import { ArrowLeftRight } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import type { Language } from '../../../i18n/language';
 import type { FarmColour } from './farmColour';
 import { BOARD_SHADOW, BRASS, BRASS_FRAME, GREEN_FACE, chamfer } from './boardStyle';
+import { splitHereLine, type HereLineParts } from './farmSwitchModel';
+import { ROLE_LINE_TEST_ID } from './farmSwitchMoment';
+import { toDevanagariDigits } from '../../../shared/utils/marathiDigits';
 
 const DEVANAGARI_PATTERN = /[ऀ-ॿ]/;
 const MARATHI_HEAD_FONT = { fontFamily: "'Noto Serif Devanagari', serif" } as const;
 const MARATHI_BODY_FONT = { fontFamily: "'Noto Sans Devanagari', sans-serif" } as const;
 const ENGLISH_FONT = { fontFamily: "'DM Sans', sans-serif" } as const;
+/** R17 E: the ring a keyboard user sees on the board and the role line (the prototype's 3 px blue). */
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-600 focus-visible:ring-offset-2';
+/** The role line's ink before the farm's colour is known (stone-700). */
+const NO_COLOUR_INK = '#44403C';
 
 /** Headings take the serif, body text the sans — the project font rule. */
 function headFontFor(text: string): React.CSSProperties {
@@ -142,7 +159,8 @@ export interface FarmNameBoardProps {
     /** The farm's own name — the only identity on this board. */
     farmName: string;
     /** Opens the farm switcher. The WHOLE board is the control: the founder
-     *  removed the chevron, so there is no separate affordance to miss. */
+     *  removed the chevron, so there is no separate affordance to miss.
+     *  R17 E: the role line under the board opens it too. */
     onOpenFarmSwitcher: () => void;
     /** Reserved for future per-language copy; the subtitle below is a proper
      *  noun plus one English verb and does not vary by language today. */
@@ -161,11 +179,12 @@ export interface FarmNameBoardProps {
      *  this is false, and only becomes a button when there is a second farm to
      *  reach. */
     canSwitch?: boolean;
-    /** "मालक · सर्व प्लॉट": who he is on this farm (founder, 7 Dec 2026: it moved here from the card under the three buttons). */
+    /** "मालक · सर्व प्लॉट": who he is on this farm (founder, 7 Dec 2026: it moved here from the card under the three buttons). R17 E: it is
+     *  drawn as the quiet line UNDER the board - the role word big in the farm's colour, the plots small in grey. Absent = no line. */
     hereLine?: string | null;
-    /** R16 P7 (founder, 16 Dec): the open farm's own colour (`farmColour.ts`, the one the header's edge, the switcher rows and the switch note
-     *  carry). The role is written in a line of that colour under the name, for one farm as well as many, so after a switch the colour and the
-     *  role change with the farm. Absent (no farm list yet) = the role as plain text, as before. */
+    /** The open farm's own colour (`farmColour.ts`, the one the header's edge, the farms screen and the seal carry): the role word and its
+     *  underline take it, for one farm as well as many, so after a switch the colour and the role change with the farm. Absent (no farm
+     *  list yet) = a plain dark ink. */
     colour?: Pick<FarmColour, 'name' | 'ink'> | null;
 }
 
@@ -200,13 +219,16 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
     const controlProps = canSwitch
         ? { type: 'button' as const, onClick: onOpenFarmSwitcher, disabled, 'aria-label': hereLine ? `${farmName} · ${hereLine}` : farmName }
         : {};
+    // R17 E: who he is on this farm is no longer written inside the board; it is the one quiet line under it.
+    const role = splitHereLine(hereLine);
 
-    return (
+    const board = (
         <Tag
             {...controlProps}
             data-testid="farm-nameboard"
             data-can-switch={canSwitch ? 'true' : 'false'}
-            className={`relative min-w-0 flex-1 text-left ${canSwitch ? 'mb-[9px]' : ''}`}
+            // Alone, the board takes the header row's middle (flex-1); with the line under it, the column does, and the board fills it.
+            className={`relative min-w-0 text-left ${role ? 'w-full self-stretch' : 'flex-1'} ${canSwitch ? FOCUS_RING : ''}`}
             // The board's shadow lives HERE, as a drop-shadow on the unclipped parent. It used to be a box-shadow on the clipped brass layer,
             // and a clip-path cuts away its own element's box-shadow, so the board never had the shadow it was given.
             style={{ filter: BOARD_SHADOW }}
@@ -320,36 +342,6 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
                                         {farmName}
                                     </span>
                                 </span>
-                                {colour ? (
-                                    // R16 P7: the farm's colour line, with the role in it. White on the strong colour (the palette's ink); a flat, thin ribbon so
-                                    // the board keeps its height (it takes the row the plain role text had).
-                                    <span
-                                        data-testid="farm-nameboard-line"
-                                        data-farm-colour={colour.name}
-                                        className="relative mt-[3px] flex w-full max-w-full items-center justify-center rounded-full px-2.5 py-[1.5px] transition-colors duration-200 motion-reduce:transition-none"
-                                        style={{ background: colour.ink, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.28)' }}
-                                    >
-                                        {hereLine && (
-                                            <span
-                                                data-testid="farm-nameboard-here"
-                                                className="min-w-0 text-balance text-center text-[11.5px] font-bold leading-[1.3]"
-                                                style={{ color: '#FFFFFF', ...bodyFontFor(hereLine) }}
-                                            >
-                                                {hereLine}
-                                            </span>
-                                        )}
-                                    </span>
-                                ) : hereLine && (
-                                    <span className="relative mt-[3px] flex w-full max-w-full items-center justify-center gap-0.5">
-                                        <span
-                                            data-testid="farm-nameboard-here"
-                                            className="min-w-0 text-balance text-center text-[11.5px] font-bold leading-[1.3]"
-                                            style={{ color: '#EAD9A8', ...bodyFontFor(hereLine) }}
-                                        >
-                                            {hereLine}
-                                        </span>
-                                    </span>
-                                )}
                                 {showSubtitle && (
                                     /* The ornaments yield, the words never do. Previously this was
                                      * exactly inverted: the two rules were `shrink-0` and the text
@@ -405,19 +397,80 @@ const FarmNameBoard: React.FC<FarmNameBoardProps> = ({
                     </span>
                 </span>
             </span>
-            {/* R16 P7: the small switcher, at the board's bottom edge - a pill with a two-way arrow, only when there is a second farm.
-                A span, not a button: the whole board is the one button (a button inside a button is invalid). */}
-            {canSwitch && (
-                <span
-                    data-testid="farm-nameboard-switch"
-                    className="absolute bottom-0 left-1/2 z-[4] flex -translate-x-1/2 translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-[2px] text-[11.5px] font-extrabold leading-[1.3]"
-                    style={{ background: BRASS, color: '#1F2A20', boxShadow: '0 1px 3px rgba(4,24,12,.45)', ...(language === 'en' ? ENGLISH_FONT : MARATHI_BODY_FONT) }}
-                >
-                    <ArrowLeftRight size={12} strokeWidth={3} aria-hidden="true" />
-                    {language === 'en' ? 'Switch farm' : 'शेत बदला'}
+        </Tag>
+    );
+
+    if (!role) return board;
+    return (
+        // E: the board, and under it the one quiet line. The column takes the board's place in the header's row.
+        <div data-testid="farm-nameboard-column" className="flex min-w-0 flex-1 flex-col items-center">
+            {board}
+            <RoleLine role={role} canSwitch={canSwitch} disabled={disabled} colour={colour} language={language} onOpen={onOpenFarmSwitcher} />
+        </div>
+    );
+};
+
+/**
+ * R17 E - the quiet line under the board: the role word in the farm's colour (18 px, black weight), the plots beside it in grey
+ * (13 px), a 3 px line under both in the farm's colour, and a small ⌄. With a second farm it is a button, at least 48 px tall, that
+ * opens the farms (as the board does); with one farm it is plain text - a control that can do nothing is not drawn as one.
+ */
+const RoleLine: React.FC<{
+    role: HereLineParts;
+    canSwitch: boolean;
+    disabled: boolean;
+    colour: Pick<FarmColour, 'name' | 'ink'> | null;
+    language?: Language;
+    onOpen: () => void;
+}> = ({ role, canSwitch, disabled, colour, language, onOpen }) => {
+    const ink = colour?.ink ?? NO_COLOUR_INK;
+    // Marathi mode prints its numbers in Devanagari digits ("३ प्लॉट"), as the approved picture does (D-123b).
+    const scope = role.scope ? (language === 'en' ? role.scope : toDevanagariDigits(role.scope)) : null;
+    const content = (
+        <>
+            <span
+                data-testid="farm-role-line-word"
+                className="whitespace-nowrap text-[18px] font-black leading-[1.45] transition-colors duration-200 motion-reduce:transition-none"
+                style={{ color: ink }}
+            >
+                {role.role}
+            </span>
+            {scope && (
+                <span data-testid="farm-role-line-scope" className="min-w-0 text-balance text-[13px] font-bold leading-[1.25]" style={{ color: '#57534E' }}>
+                    {scope}
                 </span>
             )}
-        </Tag>
+            {canSwitch && (
+                <ChevronDown data-testid="farm-role-line-chevron" size={15} strokeWidth={3} className="shrink-0" style={{ color: ink }} aria-hidden="true" />
+            )}
+            {/* the underline: the prototype's 3 px rule, 7 px above the bottom, as wide as the words (10 px in from each side) */}
+            <span
+                aria-hidden="true"
+                data-testid="farm-role-line-underline"
+                className="pointer-events-none absolute inset-x-2.5 bottom-[7px] h-[3px] rounded-full transition-colors duration-200 motion-reduce:transition-none"
+                style={{ background: ink }}
+            />
+        </>
+    );
+    const shared = {
+        'data-testid': ROLE_LINE_TEST_ID,
+        'data-farm-colour': colour?.name,
+        style: bodyFontFor(`${role.role}${role.scope ?? ''}`),
+    };
+    // The prototype's .rb-e: 6 px under the board, 48 px tall, 10 px at the sides, the words centred on the height.
+    const look = 'relative mt-1.5 inline-flex min-h-[48px] max-w-full items-center justify-center gap-1.5 self-center px-2.5';
+    if (!canSwitch) return <div {...shared} className={look}>{content}</div>;
+    return (
+        <button
+            {...shared}
+            type="button"
+            onClick={onOpen}
+            disabled={disabled}
+            aria-haspopup="dialog"
+            className={`${look} rounded-xl text-left ${FOCUS_RING}`}
+        >
+            {content}
+        </button>
     );
 };
 

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * spec: r14-test-build-review-repair-plan-2026-12-14 (R16 lane L4, P7 as the founder changed it, 16 Dec): "show more aesthetic design, just a
- * small switcher at the bottom, and the line and colour design that you had built earlier - a certain colour will always be there for a
- * different role / different farm when it's switched."
- * The board shows (1) a line in the farm's own colour carrying the role ("मालक · सर्व प्लॉट"), always, and (2) only for an account with more
- * than one farm, a small "शेत बदला" pill with a two-way arrow at the board's bottom edge.
+ * spec: r14-test-build-review-repair-plan-2026-12-14 (R17 lane L1, the founder's farm switch "E", 17 Dec 2026; it replaces R16 P7's
+ * colour line inside the board and its gold "शेत बदला" pill).
+ * The board stays as it is: the farm's name on the green and brass. Under it, ONE quiet line: the role word in the farm's own colour,
+ * underlined in that colour, the plots beside it in grey. The role is written once. With a second farm the line is a button (a tap area
+ * of at least 48 px, a small ⌄) and it, or the board, opens the farms; with one farm it is plain text.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -19,60 +19,115 @@ const GREEN = FARM_PALETTE[0]!;
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
 const base = { farmName: 'Arve Farm', onOpenFarmSwitcher: vi.fn(), hereLine: 'मालक · सर्व प्लॉट', language: 'mr' as const };
 
-describe('FarmNameBoard: the farm colour line and the small switcher', () => {
-    it('the role is written in a line in the farm\'s own colour, for one farm as well as many', () => {
-        render(<FarmNameBoard {...base} colour={BROWN} />);
-        const line = screen.getByTestId('farm-nameboard-line');
-        expect(line.style.background).toBe(rgb(BROWN.ink));
-        expect(line).toHaveAttribute('data-farm-colour', 'brown');
-        expect(screen.getByTestId('farm-nameboard-here')).toHaveTextContent('मालक · सर्व प्लॉट');
-        expect(line).toContainElement(screen.getByTestId('farm-nameboard-here'));
+const line = () => screen.getByTestId('farm-role-line');
+const word = () => screen.getByTestId('farm-role-line-word');
+const underline = () => screen.getByTestId('farm-role-line-underline');
+
+describe('FarmNameBoard (E): the board as today, one quiet role line under it', () => {
+    it('the board no longer carries the colour line or the "शेत बदला" pill; the role is written once, under the board', () => {
+        render(<FarmNameBoard {...base} colour={BROWN} canSwitch />);
+        const board = screen.getByTestId('farm-nameboard');
+        expect(board).toHaveTextContent('Arve Farm');
+        expect(screen.queryByTestId('farm-nameboard-line')).toBeNull();
         expect(screen.queryByTestId('farm-nameboard-switch')).toBeNull();
+        expect(screen.queryByTestId('farm-nameboard-here')).toBeNull();
+        expect(screen.queryByText('शेत बदला')).toBeNull();
+        // the line is outside the board, after it
+        expect(board).not.toContainElement(line());
+        expect(board.compareDocumentPosition(line()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getAllByText('मालक')).toHaveLength(1);
+    });
+
+    it('the role word is in the farm\'s colour and underlined in it; the plots beside it in grey', () => {
+        render(<FarmNameBoard {...base} colour={BROWN} canSwitch />);
+        expect(word()).toHaveTextContent('मालक');
+        expect(word().style.color).toBe(rgb(BROWN.ink));
+        expect(underline().style.background).toBe(rgb(BROWN.ink));
+        expect(underline()).toHaveAttribute('aria-hidden', 'true');
+        expect(screen.getByTestId('farm-role-line-scope')).toHaveTextContent('सर्व प्लॉट');
+        expect(screen.getByTestId('farm-role-line-scope').style.color).toBe('rgb(87, 83, 78)');
+        expect(line()).toHaveAttribute('data-farm-colour', 'brown');
+    });
+
+    it('two farms: the line is a button of at least 48 px with a ⌄; it opens the farms, and so does the board', () => {
+        const onOpen = vi.fn();
+        render(<FarmNameBoard {...base} colour={BROWN} canSwitch onOpenFarmSwitcher={onOpen} />);
+        expect(line().tagName).toBe('BUTTON');
+        expect(line()).toHaveAttribute('type', 'button');
+        expect(line()).toHaveAttribute('aria-haspopup', 'dialog');
+        expect(line().className).toContain('min-h-[48px]');
+        expect(screen.getByTestId('farm-role-line-chevron')).toBeInTheDocument();
+        fireEvent.click(line());
+        expect(onOpen).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByTestId('farm-nameboard'));
+        expect(onOpen).toHaveBeenCalledTimes(2);
+    });
+
+    it('the line shows a clear ring when reached with the keyboard', () => {
+        render(<FarmNameBoard {...base} colour={BROWN} canSwitch />);
+        expect(line().className).toContain('focus-visible:ring-[3px]');
+        expect(line().className).toContain('focus-visible:ring-blue-600');
+    });
+
+    it('one farm: the line still says who he is, but it is plain text, no ⌄, nothing to tap', () => {
+        const onOpen = vi.fn();
+        render(<FarmNameBoard {...base} colour={GREEN} onOpenFarmSwitcher={onOpen} />);
+        expect(line().tagName).toBe('DIV');
+        expect(word()).toHaveTextContent('मालक');
+        expect(word().style.color).toBe(rgb(GREEN.ink));
+        expect(screen.queryByTestId('farm-role-line-chevron')).toBeNull();
+        expect(screen.queryByRole('button')).toBeNull();
+        fireEvent.click(line());
+        expect(onOpen).not.toHaveBeenCalled();
     });
 
     it('after a switch the line takes the new farm\'s colour and role', () => {
         const { rerender } = render(<FarmNameBoard {...base} colour={GREEN} canSwitch />);
-        expect(screen.getByTestId('farm-nameboard-line').style.background).toBe(rgb(GREEN.ink));
+        expect(underline().style.background).toBe(rgb(GREEN.ink));
         rerender(<FarmNameBoard {...base} farmName="Bhosale Vasti" hereLine="मुकादम · 2 प्लॉट" colour={BROWN} canSwitch />);
-        expect(screen.getByTestId('farm-nameboard-line').style.background).toBe(rgb(BROWN.ink));
-        expect(screen.getByTestId('farm-nameboard-here')).toHaveTextContent('मुकादम · 2 प्लॉट');
+        expect(word()).toHaveTextContent('मुकादम');
+        expect(word().style.color).toBe(rgb(BROWN.ink));
+        expect(underline().style.background).toBe(rgb(BROWN.ink));
+        // Marathi mode prints its numbers in Devanagari digits
+        expect(screen.getByTestId('farm-role-line-scope')).toHaveTextContent('२ प्लॉट');
     });
 
-    it('a small pill "शेत बदला" with a two-way arrow sits at the bottom edge, only when there is a second farm; the old tiny chevron is gone', () => {
-        const onOpen = vi.fn();
-        render(<FarmNameBoard {...base} colour={BROWN} canSwitch onOpenFarmSwitcher={onOpen} />);
-        const pill = screen.getByTestId('farm-nameboard-switch');
-        expect(pill).toHaveTextContent('शेत बदला');
-        expect(pill.querySelector('svg')).not.toBeNull();
-        expect(screen.queryByTestId('farm-nameboard-switch-mark')).toBeNull();
-        expect(screen.getByTestId('farm-nameboard').tagName).toBe('BUTTON');
-        fireEvent.click(pill);
-        expect(onOpen).toHaveBeenCalledTimes(1);
-        // at the bottom: it follows the name and the line in the board
-        const board = screen.getByTestId('farm-nameboard');
-        const all = Array.from(board.querySelectorAll('[data-testid]')).map(e => e.getAttribute('data-testid'));
-        expect(all.indexOf('farm-nameboard-switch')).toBeGreaterThan(all.indexOf('farm-nameboard-line'));
+    it('the role word alone (before the farm\'s plots are known): no plots, no stray dot', () => {
+        render(<FarmNameBoard {...base} hereLine="कामगार" colour={BROWN} canSwitch />);
+        expect(word()).toHaveTextContent('कामगार');
+        expect(screen.queryByTestId('farm-role-line-scope')).toBeNull();
+        expect(line().textContent).not.toContain('·');
     });
 
-    it('English twin, and a disabled board keeps the pill but opens nothing', () => {
+    it('no role known: no line at all (the board alone)', () => {
+        render(<FarmNameBoard {...base} hereLine={null} colour={BROWN} canSwitch />);
+        expect(screen.queryByTestId('farm-role-line')).toBeNull();
+        expect(screen.getByTestId('farm-nameboard')).toBeInTheDocument();
+    });
+
+    it('a disabled header keeps the line but opens nothing', () => {
         const onOpen = vi.fn();
-        render(<FarmNameBoard {...base} language="en" hereLine="Owner · All plots" colour={GREEN} canSwitch disabled onOpenFarmSwitcher={onOpen} />);
-        expect(screen.getByTestId('farm-nameboard-switch')).toHaveTextContent('Switch farm');
-        fireEvent.click(screen.getByTestId('farm-nameboard-switch'));
+        render(<FarmNameBoard {...base} colour={GREEN} canSwitch disabled onOpenFarmSwitcher={onOpen} />);
+        fireEvent.click(line());
         expect(onOpen).not.toHaveBeenCalled();
     });
 
-    it('the pill and the line use the project fonts (Devanagari sans for Marathi), 11 px or more', () => {
-        render(<FarmNameBoard {...base} colour={BROWN} canSwitch />);
-        expect(screen.getByTestId('farm-nameboard-switch').getAttribute('style')).toContain('Noto Sans Devanagari');
-        for (const id of ['farm-nameboard-switch', 'farm-nameboard-here']) {
-            expect(screen.getByTestId(id).className).not.toMatch(/text-\[(\d|10)(\.\d+)?px\]/);
-        }
+    it('English twin in DM Sans; Marathi in Noto Sans Devanagari; big letters (18 px role, 13 px plots)', () => {
+        render(<FarmNameBoard {...base} language="en" hereLine="Owner · All plots" colour={GREEN} canSwitch />);
+        expect(word()).toHaveTextContent('Owner');
+        expect(screen.getByTestId('farm-role-line-scope')).toHaveTextContent('All plots');
+        expect(line().style.fontFamily).toContain('DM Sans');
+        expect(word().className).toContain('text-[18px]');
+        expect(screen.getByTestId('farm-role-line-scope').className).toContain('text-[13px]');
+        cleanup();
+        render(<FarmNameBoard {...base} colour={GREEN} canSwitch />);
+        expect(line().style.fontFamily).toContain('Noto Sans Devanagari');
     });
 
-    it('without a colour (no farm list yet) the role line is as it was: plain text, no coloured bar', () => {
+    it('without a colour (no farm list yet) the line is drawn in a plain dark ink', () => {
         render(<FarmNameBoard {...base} />);
-        expect(screen.getByTestId('farm-nameboard-here')).toHaveTextContent('मालक · सर्व प्लॉट');
-        expect(screen.queryByTestId('farm-nameboard-line')).toBeNull();
+        expect(word()).toHaveTextContent('मालक');
+        expect(word().style.color).toBe('rgb(68, 64, 60)');
+        expect(underline().style.background).toBe('rgb(68, 64, 60)');
     });
 });

@@ -89,7 +89,10 @@ describe('the farm switcher sheet', () => {
         expect(within(sheet).getByTestId('farm-switcher-title')).toHaveTextContent('तुमच्या शेती');
         const text = sheet.textContent ?? '';
         expect(text).not.toMatch(/Your farms|Create farm|Join via QR/);
-        expect(text.replace(/QR/g, '').replace(/Arve Farm|Patil Farm/g, '')).not.toMatch(/[A-Za-z]/);
+        // R17 E: each farm's round mark carries the first letter of its NAME (a name, not an English word), so it is left out here
+        const clone = sheet.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll('[data-testid="farm-switcher-row-mark"]').forEach(m => m.remove());
+        expect((clone.textContent ?? '').replace(/QR/g, '').replace(/Arve Farm|Patil Farm/g, '')).not.toMatch(/[A-Za-z]/);
     });
 
     it('one row per Active relationship: name, word, scope summary, expiry only when near, the open one marked "सध्या इथे"', () => {
@@ -102,20 +105,25 @@ describe('the farm switcher sheet', () => {
         expect(within(rowA).queryByTestId('farm-switcher-row-until')).toBeNull();
         expect(within(rowA).queryByTestId('farm-switcher-row-current')).toBeNull();
         expect(within(rowB).getByTestId('farm-switcher-row-word')).toHaveTextContent('मुकादम');
-        expect(within(rowB).getByTestId('farm-switcher-row-plots')).toHaveTextContent('2 प्लॉट');
+        // R17 E: Marathi mode prints its numbers in Devanagari digits (D-123b), as the approved picture does ("३ प्लॉट")
+        expect(within(rowB).getByTestId('farm-switcher-row-plots')).toHaveTextContent('२ प्लॉट');
         expect(within(rowB).getByTestId('farm-switcher-row-until')).toHaveTextContent(/पर्यंत$/);
         expect(within(rowB).getByTestId('farm-switcher-row-current')).toHaveTextContent('सध्या इथे');
         expect(screen.getByTestId('farm-switcher-sheet').textContent).not.toContain('सध्या उघडलेली');
     });
 
-    it('the current farm comes first; every row has a bar in its farm\'s colour; the current one is tinted, its pill in its colour', () => {
+    // R17 E (17 Dec 2026): the farms stand in groups by his role ("मालक म्हणून" before "मुकादम म्हणून"), so the open farm is no longer
+    // moved to the top; its own colour is on a round mark (the left bar is gone); the open one is tinted and edged in its colour.
+    it('the farms are grouped by his role; every row has a round mark in its farm\'s colour; the current one is tinted, its pill in its colour', () => {
         open(ctx([OWNER_FARM, MUKADAM_FARM]), 'b');
         const rows = screen.getAllByTestId(/^farm-switcher-row-[ab]$/);
-        expect(rows.map(r => r.getAttribute('data-testid'))).toEqual(['farm-switcher-row-b', 'farm-switcher-row-a']);
+        expect(rows.map(r => r.getAttribute('data-testid'))).toEqual(['farm-switcher-row-a', 'farm-switcher-row-b']);
+        expect(screen.getAllByTestId('farm-switcher-group-heading').map(h => h.textContent)).toEqual(['मालक म्हणून', 'मुकादम म्हणून']);
 
         const rowB = screen.getByTestId('farm-switcher-row-b');
         expect(rowB).toHaveAttribute('data-farm-colour', 'indigo');
-        expect(within(rowB).getByTestId('farm-switcher-row-bar').style.background).toBe(INDIGO.ink);
+        expect(within(rowB).getByTestId('farm-switcher-row-mark').style.color).toBe(INDIGO.ink);
+        expect(within(rowB).getByTestId('farm-switcher-row-mark').style.background).toBe(INDIGO.tint);
         expect(rowB.style.background).toBe(INDIGO.tint);
         expect(rowB.style.borderColor).toBe(INDIGO.ink);
         const pill = within(rowB).getByTestId('farm-switcher-row-current');
@@ -124,15 +132,16 @@ describe('the farm switcher sheet', () => {
 
         const rowA = screen.getByTestId('farm-switcher-row-a');
         expect(rowA).toHaveAttribute('data-farm-colour', 'teal');
-        expect(within(rowA).getByTestId('farm-switcher-row-bar').style.background).toBe(TEAL.ink);
+        expect(within(rowA).getByTestId('farm-switcher-row-mark').style.color).toBe(TEAL.ink);
         expect(rowA.style.background).toBe('rgb(255, 255, 255)');
+        expect(screen.queryByTestId('farm-switcher-row-bar')).toBeNull();
 
         // the two buttons stay at the bottom
         expect(screen.getByText('शेती तयार करा')).toBeInTheDocument();
         expect(screen.getByText('कोड किंवा QR ने सामील व्हा')).toBeInTheDocument();
     });
 
-    it('before /me/context answers, the plain farm list is ordered and coloured the same way', () => {
+    it('before /me/context answers, the plain farm list is grouped and coloured the same way', () => {
         render(
             <FarmSwitcherSheet
                 farms={[
@@ -143,8 +152,10 @@ describe('the farm switcher sheet', () => {
             />,
         );
         const rows = screen.getAllByTestId(/^farm-switcher-row-[ab]$/);
-        expect(rows.map(r => r.getAttribute('data-farm-colour'))).toEqual(['indigo', 'teal']);
-        expect(within(rows[0]!).getByTestId('farm-switcher-row-current')).toHaveTextContent('सध्या इथे');
+        // मालक म्हणून (Arve, teal) before कामगार म्हणून (Patil, indigo, the open one)
+        expect(rows.map(r => r.getAttribute('data-farm-colour'))).toEqual(['teal', 'indigo']);
+        expect(screen.getAllByTestId('farm-switcher-group-heading').map(h => h.textContent)).toEqual(['मालक म्हणून', 'कामगार म्हणून']);
+        expect(within(rows[1]!).getByTestId('farm-switcher-row-current')).toHaveTextContent('सध्या इथे');
     });
 
     it('the whole card is the button: a tap on the row switches', () => {
