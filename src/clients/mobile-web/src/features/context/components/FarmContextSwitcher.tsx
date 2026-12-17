@@ -16,9 +16,13 @@
  * Data source: the caller passes the farms array, current index, and the
  * three action callbacks. This component doesn't fetch — keeps it
  * trivially testable and reusable on ProfilePage + AppHeader.
+ *
+ * R17 lane L1 (the founder's farm switch "E", 17 Dec 2026): the sheet the
+ * header and the setup hub open (`FarmSwitcherSheet`, below) is now a full
+ * screen of his farms grouped by his role there. See its own comment.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronRight, Sprout, Plus, QrCode, X } from 'lucide-react';
 import type { MyFarmDto } from '../../onboarding/qr/inviteApi';
@@ -27,7 +31,11 @@ import { getRoleLabel } from '../../../shared/roles/roleLabels';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { relationshipCopy, toRelationshipLanguage } from '../../relationships/relationshipCopy';
 import { plainRoleWord, type SwitcherRow } from '../../relationships/relationshipModel';
+import { toDevanagariDigits } from '../../../shared/utils/marathiDigits';
 import { farmColoursFor, type FarmColour } from './farmColour';
+import { farmInitial, groupRowsByRole } from './farmSwitchModel';
+import { noteSwitchMoment } from './farmSwitchMoment';
+import './farmSwitch.css';
 
 interface FarmContextSwitcherProps {
     farms: MyFarmDto[];
@@ -159,19 +167,36 @@ export interface FarmSwitcherSheetProps {
     colourOf?: (farmId: string) => FarmColour;
 }
 
+/** R17 E: the ring a keyboard user sees on ✕, every farm and the doors (the prototype's 3 px blue). */
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-600 focus-visible:ring-offset-2';
+const DEVANAGARI = /[ऀ-ॿ]/;
+/** A farm's name is a heading: Noto Serif Devanagari for Marathi, DM Sans otherwise (the project font rule). */
+const nameFont = (name: string): React.CSSProperties => (
+    DEVANAGARI.test(name) ? { fontFamily: "'Noto Serif Devanagari', serif" } : { fontFamily: "'DM Sans', sans-serif" }
+);
+/** The letter in a farm's round mark: the sans face, as the prototype draws it. */
+const markFont = (name: string): React.CSSProperties => (
+    DEVANAGARI.test(name) ? { fontFamily: "'Noto Sans Devanagari', sans-serif" } : { fontFamily: "'DM Sans', sans-serif" }
+);
+
 /**
- * Exported (spec: owner-oversight-loop, §2.1/task-6 brief) so `AppHeader`'s
- * `CanonicalStrip` farm chip can open the SAME sheet — "Only the trigger's
- * shell changes" — by lifting this open/close state up to `AppHeader`,
- * instead of copying this markup into a second sheet. `FarmContextSwitcher`
- * below (the pill + its own internal `isOpen` state) is untouched; this is
- * an additive export, not a behaviour change to the default export.
+ * Exported (spec: owner-oversight-loop, §2.1/task-6 brief) so `AppHeader` - and the setup hub's "तुमच्या शेती" - open the SAME screen,
+ * with the open/close state lifted to them. `FarmContextSwitcher` above (the pill + its own internal `isOpen` state) is untouched.
  *
- * spec: plr-d10 lane MU-1 - one language at a time (Marathi mode shows only Marathi: today's "Your farms · N" English is
- * gone), the whole row is the button, and the rows come from the relationship read model.
+ * spec: plr-d10 lane MU-1 - one language at a time, the whole row is the button, and the rows come from the relationship read model.
  *
- * Repair R3 lane S1 (V3-D, 27 Nov 2026) - the open farm is listed first; every row has a bar in its farm's colour on the left; the
- * open row is tinted in that colour with a "सध्या इथे" pill in it (the tick and the sprout tile are gone). The two buttons stay.
+ * R17 lane L1 - the founder's farm switch "E" (17 Dec 2026; spec r14-test-build-review-repair-plan-2026-12-14). Only the look and the
+ * grouping changed; the rows, the colours, the buttons and what a tap does are as before.
+ *  - A FULL screen (white, a title bar with "तुमच्या शेती" and a round ✕), sliding up (no motion under "reduce motion").
+ *  - The farms stand in groups by his role there: "मालक म्हणून", then सहमालक, कुटुंब, मुकादम, कामगार (`groupRowsByRole`), only groups
+ *    that have a farm. So the open farm is no longer moved to the top; it is marked where it stands.
+ *  - Each farm: a round mark in its colour with its first letter, its name, his role and plots (and the near end, as before); the open
+ *    one is tinted and edged in its colour with "सध्या इथे"; the others a ›.
+ *    (The prototype's third line, what that role may do, is NOT drawn: the rows carry no such fact, and the picture's lines were samples.)
+ *  - The join door stays at the end; "शेती तयार करा" stays hidden for someone who owns a farm (R14 B8), exactly as before.
+ *  - Keyboard: the focus starts on ✕; ✕, every farm and the doors are buttons in order, with a ring; Tab stays inside; Escape closes;
+ *    closing gives the focus back to what opened it.
+ *  - A tap on a DIFFERENT farm first leaves a note for the seal (which role, and whether it changed: `farmSwitchMoment.ts`).
  */
 export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
     farms,
@@ -188,6 +213,9 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
 }) => {
     const language = toRelationshipLanguage(languageProp);
     const copy = relationshipCopy(language);
+    const screenRef = useRef<HTMLDivElement>(null);
+    const closeRef = useRef<HTMLButtonElement>(null);
+
     useEffect(() => {
         const handleKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
@@ -198,6 +226,15 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
     }, [onClose]);
+
+    // The focus starts on ✕ and goes back to what opened the screen (the board or the role line) when it closes.
+    useEffect(() => {
+        const opener = typeof document !== 'undefined' ? document.activeElement as HTMLElement | null : null;
+        closeRef.current?.focus({ preventScroll: true });
+        return () => {
+            if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
+        };
+    }, []);
 
     if (typeof document === 'undefined') {
         return null;
@@ -215,117 +252,171 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
             current: farm.farmId === currentFarmId,
         }));
     const isCurrentRow = (row: SwitcherRow) => row.farmId === currentFarmId || row.current;
-    // V3-D: the open farm first; the others keep their order (a stable sort).
-    const ordered = [...listed].sort((a, b) => Number(isCurrentRow(b)) - Number(isCurrentRow(a)));
     const colourOf = colourOfProp ?? farmColoursFor([...farms.map(f => f.farmId), ...listed.map(r => r.farmId)]);
+    const groups = groupRowsByRole(listed, language);
+    const openRow = listed.find(r => r.farmId === currentFarmId) ?? listed.find(r => r.current) ?? null;
+    const digits = (text: string) => (language === 'en' ? text : toDevanagariDigits(text));
+
+    const choose = (row: SwitcherRow) => {
+        if (!isCurrentRow(row)) {
+            noteSwitchMoment({
+                farmId: row.farmId,
+                name: row.name,
+                role: row.word || null,
+                roleChanged: !openRow || openRow.word !== row.word,
+            });
+        }
+        onSwitch(row.farmId);
+    };
+
+    // Tab stays inside the screen: past the last button back to ✕, and Shift+Tab from ✕ to the last button.
+    const keepFocusInside = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (event.key !== 'Tab' || !screenRef.current) return;
+        const buttons = Array.from(screenRef.current.querySelectorAll<HTMLElement>('button:not([disabled])'));
+        if (buttons.length === 0) return;
+        const first = buttons[0]!;
+        const last = buttons[buttons.length - 1]!;
+        if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+        }
+    };
 
     return createPortal(
         <div
+            ref={screenRef}
             data-testid="farm-switcher-sheet"
-            className="fixed inset-0 z-[100] flex items-end justify-center bg-stone-900/50 backdrop-blur-sm sm:items-center"
-            onClick={onClose}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="farm-switcher-title"
+            onKeyDown={keepFocusInside}
+            className="farm-switch-screen fixed inset-0 z-[100] flex flex-col bg-white pt-safe-area pb-safe-area"
         >
-            <div
-                className="relative w-full max-w-md rounded-t-[2rem] bg-white shadow-2xl sm:rounded-3xl"
-                onClick={e => e.stopPropagation()}
-            >
-                <button
-                    type="button"
-                    onClick={onClose}
-                    data-testid="farm-switcher-close"
-                    aria-label={copy.switcher.close}
-                    className="absolute right-3 top-3 rounded-full bg-stone-100 p-2 text-stone-600 hover:bg-stone-200"
-                >
-                    <X size={16} />
-                </button>
+            <div className="mx-auto flex min-h-0 w-full max-w-[480px] flex-1 flex-col">
+                <div className="flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-[#EEECE8] pl-[18px] pr-3">
+                    <h2
+                        id="farm-switcher-title"
+                        data-testid="farm-switcher-title"
+                        className="min-w-0 text-[22px] font-extrabold leading-[1.2] text-stone-900"
+                        style={language === 'en' ? { fontFamily: "'DM Sans', sans-serif" } : { fontFamily: "'Noto Serif Devanagari', serif" }}
+                    >
+                        {copy.switcher.title}
+                    </h2>
+                    <button
+                        ref={closeRef}
+                        type="button"
+                        onClick={onClose}
+                        data-testid="farm-switcher-close"
+                        aria-label={copy.switcher.close}
+                        className={`grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#F0EEEA] text-stone-700 ${FOCUS_RING}`}
+                    >
+                        <X size={22} strokeWidth={2.6} aria-hidden="true" />
+                    </button>
+                </div>
 
-                <div className="px-6 pb-6 pt-8">
-                    <div className="text-center">
-                        <h2 className="font-display text-2xl font-black text-stone-900" data-testid="farm-switcher-title">
-                            {copy.switcher.title}
-                        </h2>
-                    </div>
-
-                    <div className="mt-5 space-y-2">
-                        {ordered.map(row => {
-                            const isCurrent = isCurrentRow(row);
-                            const colour = colourOf(row.farmId);
-                            return (
-                                <button
-                                    key={row.farmId}
-                                    type="button"
-                                    data-testid={`farm-switcher-row-${row.farmId}`}
-                                    data-farm-colour={colour.name}
-                                    aria-current={isCurrent ? 'true' : undefined}
-                                    onClick={() => onSwitch(row.farmId)}
-                                    className="group flex w-full items-center gap-3 overflow-hidden rounded-2xl border py-3 pl-0 pr-3 text-left transition-colors"
-                                    style={{ background: isCurrent ? colour.tint : '#FFFFFF', borderColor: isCurrent ? colour.ink : '#E7E5E4' }}
-                                >
-                                    <span aria-hidden="true" data-testid="farm-switcher-row-bar" className="w-1.5 shrink-0 self-stretch" style={{ background: colour.ink }} />
-                                    <div className="min-w-0 flex-1">
-                                        <div className="truncate font-bold text-stone-900" data-testid="farm-switcher-row-name">{row.name}</div>
-                                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                            <span className="inline-flex items-center rounded-md border border-stone-200 bg-stone-100 px-1.5 py-0.5 text-[11px] font-bold text-stone-700" data-testid="farm-switcher-row-word">
-                                                {row.word}
-                                            </span>
-                                            {row.plots && (
-                                                <span className="text-[12px] font-semibold text-stone-600" data-testid="farm-switcher-row-plots">{row.plots}</span>
-                                            )}
-                                            {row.until && (
-                                                <span className="text-[12px] font-extrabold text-amber-800" data-testid="farm-switcher-row-until">{row.until}</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                    {isCurrent ? (
-                                        <span
-                                            className="shrink-0 rounded-full px-[9px] py-0.5 text-[11px] font-extrabold"
-                                            style={{ background: colour.ink, color: '#FFFFFF' }}
-                                            data-testid="farm-switcher-row-current"
+                <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2 pt-1">
+                    {groups.map(group => (
+                        <section key={group.word} data-testid="farm-switcher-group" data-role-word={group.word}>
+                            <h3 data-testid="farm-switcher-group-heading" className="mx-1 mb-2 mt-[18px] text-[15px] font-extrabold leading-[1.3] text-stone-700">
+                                {group.heading}
+                            </h3>
+                            <div className="space-y-1">
+                                {group.rows.map(row => {
+                                    const isCurrent = isCurrentRow(row);
+                                    const colour = colourOf(row.farmId);
+                                    return (
+                                        <button
+                                            key={row.farmId}
+                                            type="button"
+                                            data-testid={`farm-switcher-row-${row.farmId}`}
+                                            data-farm-colour={colour.name}
+                                            aria-current={isCurrent ? 'true' : undefined}
+                                            onClick={() => choose(row)}
+                                            className={`flex min-h-[76px] w-full items-center gap-3 rounded-2xl border-[1.5px] px-3 py-2.5 text-left transition-colors ${FOCUS_RING}`}
+                                            style={{ background: isCurrent ? colour.tint : '#FFFFFF', borderColor: isCurrent ? colour.ink : 'transparent' }}
                                         >
-                                            {copy.switcher.current}
-                                        </span>
-                                    ) : (
-                                        <ChevronRight size={20} className="shrink-0 text-stone-400" aria-hidden="true" />
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
+                                            <span
+                                                aria-hidden="true"
+                                                data-testid="farm-switcher-row-mark"
+                                                className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[19px] font-extrabold leading-none"
+                                                style={{ background: colour.tint, color: colour.ink, boxShadow: `inset 0 0 0 2px ${colour.ink}`, ...markFont(row.name) }}
+                                            >
+                                                {farmInitial(row.name)}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span
+                                                    className="block text-[17px] font-extrabold leading-[1.25] text-stone-900 [overflow-wrap:anywhere]"
+                                                    data-testid="farm-switcher-row-name"
+                                                    style={nameFont(row.name)}
+                                                >
+                                                    {row.name}
+                                                </span>
+                                                <span className="mt-0.5 block text-[12.5px] font-semibold leading-[1.35]" style={{ color: '#57534E' }}>
+                                                    <span className="font-extrabold" data-testid="farm-switcher-row-word">{row.word}</span>
+                                                    {row.plots && (
+                                                        <> · <span data-testid="farm-switcher-row-plots">{digits(row.plots)}</span></>
+                                                    )}
+                                                    {row.until && (
+                                                        <> · <span className="font-extrabold text-amber-800" data-testid="farm-switcher-row-until">{row.until}</span></>
+                                                    )}
+                                                </span>
+                                            </span>
+                                            {isCurrent ? (
+                                                <span
+                                                    className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-[3px] text-[12px] font-extrabold"
+                                                    style={{ background: colour.ink, color: '#FFFFFF' }}
+                                                    data-testid="farm-switcher-row-current"
+                                                >
+                                                    {copy.switcher.current}
+                                                </span>
+                                            ) : (
+                                                <ChevronRight size={20} strokeWidth={2.4} className="shrink-0 text-stone-400" aria-hidden="true" />
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    ))}
 
                     {ownsNoFarm && (
                         <button
                             type="button"
                             onClick={onCreateFarm}
                             data-testid="farm-switcher-own-farm"
-                            className="mt-4 w-full rounded-2xl bg-amber-50 px-3 py-3 text-center text-[14px] font-extrabold text-amber-900 ring-1 ring-amber-200"
+                            className={`mt-4 w-full rounded-2xl bg-amber-50 px-3 py-3 text-center text-[14px] font-extrabold text-amber-900 ring-1 ring-amber-200 ${FOCUS_RING}`}
                         >
                             {copy.switcher.workerOwnFarm}
                         </button>
                     )}
+                </div>
 
-                    <div className={`mt-5 grid gap-2 ${hideCreateFarm ? 'grid-cols-1' : 'grid-cols-2'}`} data-testid="farm-switcher-actions">
-                        {!hideCreateFarm && (
-                            <button
-                                type="button"
-                                onClick={onCreateFarm}
-                                data-testid="farm-switcher-create"
-                                className="flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-bold text-emerald-700 hover:border-emerald-300"
-                            >
-                                <Plus size={15} />
-                                {copy.switcher.createFarm}
-                            </button>
-                        )}
+                {/* The doors stay at the end, under the list: join by code or QR (and create, only for someone with no farm of his own). */}
+                <div className={`grid shrink-0 gap-2 px-3.5 pb-[18px] pt-3 ${hideCreateFarm ? 'grid-cols-1' : 'grid-cols-2'}`} data-testid="farm-switcher-actions">
+                    {!hideCreateFarm && (
                         <button
                             type="button"
-                            onClick={onJoinViaQr}
-                            data-testid="farm-switcher-join"
-                            className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3 py-3 text-sm font-bold text-stone-700 hover:border-stone-300"
+                            onClick={onCreateFarm}
+                            data-testid="farm-switcher-create"
+                            className={`flex min-h-[52px] items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-[15px] font-extrabold text-emerald-800 ${FOCUS_RING}`}
                         >
-                            <QrCode size={15} className="shrink-0" />
-                            {/* spec: plr-d7-m1-multiuser-2026-10-26 (step 1) — the join door takes the typed farm code too. */}
-                            {language === 'en' ? 'Join with a code or QR' : JOIN_DOOR_LABEL}
+                            <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
+                            {copy.switcher.createFarm}
                         </button>
-                    </div>
+                    )}
+                    <button
+                        type="button"
+                        onClick={onJoinViaQr}
+                        data-testid="farm-switcher-join"
+                        className={`flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-stone-400 bg-white px-3 py-3 text-[15px] font-extrabold text-stone-700 ${FOCUS_RING}`}
+                    >
+                        <QrCode size={18} strokeWidth={2.2} className="shrink-0" aria-hidden="true" />
+                        {/* spec: plr-d7-m1-multiuser-2026-10-26 (step 1) — the join door takes the typed farm code too. */}
+                        {language === 'en' ? 'Join with a code or QR' : JOIN_DOOR_LABEL}
+                    </button>
                 </div>
             </div>
         </div>,

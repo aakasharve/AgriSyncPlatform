@@ -128,6 +128,8 @@ const wordsOf = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
  * the machine line (one holds the other) is that machine's money, and an estimate over it would count it twice.
  */
 const saysThisMachinesMoney = (log: DailyLog, line: MachineryEvent): boolean => {
+    // R16 D-226: money he typed for this machine on the saved screen (the driver's wage, the diesel) is tied to it by `machineLineId`.
+    if (line.id && (log.activityExpenses ?? []).some(e => !e.rateConfirmed && stated(e.totalAmount) && (e as { machineLineId?: unknown }).machineLineId === line.id)) return true;
     const said = wordsOf((line as { sourceText?: unknown }).sourceText);
     if (said.length === 0) return false;
     return (log.activityExpenses ?? []).some(e => {

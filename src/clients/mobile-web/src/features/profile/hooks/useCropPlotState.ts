@@ -20,6 +20,8 @@ import { setPlotWater, type PlotWaterInput } from '../farmSetup/farmSetupCommand
 import type { NewPlotStart } from '../plotStart/plotStartChoice';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
 import { saveMeasuredPlotBoundary, type PlotBoundaryChoice } from '../../sync/plots/saveMeasuredPlotBoundary';
+import { plotWithDayOne, recordPlotDayOne } from '../../sync/plots/recordPlotDayOne';
+import { getDateKey } from '../../../core/domain/services/DateKeyService';
 
 export interface UseCropPlotStateInput {
     crops: CropProfile[];
@@ -45,6 +47,8 @@ export interface UseCropPlotStateResult {
     handleSaveMap: (cropId: string, plotId: string, geoData: PlotGeoData, choice: PlotBoundaryChoice) => Promise<boolean>;
     deleteCrop: (id: string) => void;
     deletePlot: (cId: string, pId: string) => void;
+    /** R16 L5 - "लागवड झाली? दिवस १ निवडा": resolves true once day 1 is queued and the plot here took it. */
+    recordDayOne: (cropId: string, plotId: string, dayOneKey: string) => Promise<boolean>;
 }
 
 const normalizeCropName = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -107,7 +111,8 @@ export function useCropPlotState({ crops, onUpdateCrops }: UseCropPlotStateInput
             const registered = registerNewPlotOnServer({
                 plot,
                 cropName,
-                schedule: start?.scheduleTemplateId ? { templateId: start.scheduleTemplateId, referenceDate: start.referenceDate } : null,
+                // R16 L5 - a plot in land preparation has no day 1 and adopts nothing yet (no reminder before day 1).
+                schedule: start?.scheduleTemplateId && start.referenceDate ? { templateId: start.scheduleTemplateId, referenceDate: start.referenceDate } : null,
                 ...(openFarmId ? { farmId: openFarmId } : {}),
             });
             // repair D-9 (P7) - the plot's water goes AFTER the plot (`create_plot` first, then `farmsetup.plot_water.set`; refused PlotNotFound while the
@@ -147,6 +152,20 @@ export function useCropPlotState({ crops, onUpdateCrops }: UseCropPlotStateInput
         }
     };
 
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - "लागवड झाली? दिवस १ निवडा": day 1 is queued for the server (then the crop's
+    // checked schedule counting from it); only once queued does the plot on this phone take day 1 as its start (no reminder before it).
+    const recordDayOne = async (cropId: string, plotId: string, dayOneKey: string): Promise<boolean> => {
+        const crop = latestCrops.current.find(c => c.id === cropId);
+        const plot = crop?.plots.find(p => p.id === plotId);
+        if (!crop || !plot) return false;
+        const outcome = await recordPlotDayOne({ plot, cropName: crop.name, dayOneKey, todayKey: getDateKey() });
+        if (outcome !== 'queued') return false;
+        onUpdateCrops(latestCrops.current.map(c => (c.id !== cropId
+            ? c
+            : { ...c, plots: c.plots.map(p => (p.id === plotId ? plotWithDayOne(p, crop.name, dayOneKey) : p)) })));
+        return true;
+    };
+
     const deleteCrop = (id: string) => onUpdateCrops(crops.filter(c => c.id !== id));
     const deletePlot = (cId: string, pId: string) => onUpdateCrops(
         crops.map(c => c.id === cId ? { ...c, plots: c.plots.filter(p => p.id !== pId) } : c),
@@ -160,6 +179,6 @@ export function useCropPlotState({ crops, onUpdateCrops }: UseCropPlotStateInput
         mappingPlotId, setMappingPlotId,
         normalizeCropName, normalizedNewCropName, isDuplicateCropName,
         handleAddCrop, handleAddPlot, handleSaveMap,
-        deleteCrop, deletePlot,
+        deleteCrop, deletePlot, recordDayOne,
     };
 }

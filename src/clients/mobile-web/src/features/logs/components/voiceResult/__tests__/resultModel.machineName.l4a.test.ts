@@ -18,7 +18,7 @@ const values = (machinery: unknown[], language: 'mr' | 'en' = 'mr') => partEntri
 describe('a machine row with a type this screen names is unchanged', () => {
     it('the app name, hours and money, as before - `implement` / `machineKind` beside it change nothing', () => {
         const plain = { id: 'm', type: 'tractor', hoursUsed: 2, rentalCost: 1200, fuelCost: 300 };
-        const expected = [['expense', 'ट्रॅक्टर · भाडे खर्च ₹1200 · इंधन खर्च ₹300'], ['machinery', 'ट्रॅक्टर · 2 तास']]; // खर्च sorts first
+        const expected = [['machinery', 'ट्रॅक्टर · 2 तास · भाडे खर्च ₹1200 · इंधन खर्च ₹300']]; // R15: a machine's money is shown with the machine
         expect(values([plain])).toEqual(expected);
         expect(values([{ ...plain, machineKind: 'blower', implement: 'ब्लोअर' }])).toEqual(expected);
         expect(values([{ id: 's', type: 'sprayer', implement: 'हातपंप' }])).toEqual([['machinery', 'फवारणी यंत्र']]);
@@ -27,9 +27,7 @@ describe('a machine row with a type this screen names is unchanged', () => {
 
 describe('a machine row with no name for its type shows his own word', () => {
     it('no `type`, `implement` पंप: the line reads पंप', () => {
-        expect(values([{ id: 'p', implement: 'पंप', hoursUsed: 2, rentalCost: 300 }])).toEqual([
-            ['expense', 'पंप · भाडे खर्च ₹300'], ['machinery', 'पंप · 2 तास'],
-        ]);
+        expect(values([{ id: 'p', implement: 'पंप', hoursUsed: 2, rentalCost: 300 }])).toEqual([['machinery', 'पंप · 2 तास · भाडे खर्च ₹300']]);
     });
 
     it('`type` unknown: `implement` first, else `machineKind`', () => {

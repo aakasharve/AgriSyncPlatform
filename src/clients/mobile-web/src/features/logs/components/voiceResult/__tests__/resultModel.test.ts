@@ -318,9 +318,9 @@ describe('round 3 — ONE rule for the ring and the eight parts (I13-V2-M1)', ()
         const day = buildDayView([withMoney], [withMoney], deps);
         expect(day.missing).not.toContain('expense');
         expect(day.unsure).not.toContain('expense');
-        expect(day.byPart.expense.map(e => e.value)).toEqual([
-            'मजूर · ₹1600 · ₹400 प्रत्येकी', 'इथरेल · ₹500', 'ट्रॅक्टर · भाडे खर्च ₹1200 · इंधन खर्च ₹300',
-        ]);
+        // R15 (founder 16 Dec): a machine's money is shown with the machine, not under इतर खर्च.
+        expect(day.byPart.expense.map(e => e.value)).toEqual(['मजूर · ₹1600 · ₹400 प्रत्येकी', 'इथरेल · ₹500']);
+        expect(day.byPart.machinery.map(e => e.value)).toEqual(['ट्रॅक्टर · 2 तास · भाडे खर्च ₹1200 · इंधन खर्च ₹300']);
         expect(ringTold([withMoney]).has('expense')).toBe(true); // the ring on the same screen says the same
         // Nothing summed, and the money never marks his words a second time (the labour part already does).
         expect(JSON.stringify(day.byPart.expense)).not.toMatch(/₹(2100|3600|1500|3100)/);

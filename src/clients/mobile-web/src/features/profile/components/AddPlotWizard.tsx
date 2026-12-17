@@ -29,7 +29,7 @@ import { digitsFor } from '../../../shared/utils/marathiDigits';
 import PlotStartQuestion, { type PlotStartMode } from '../plotStart/PlotStartQuestion';
 import { nextPlotName, plotWizardWords } from './addPlotWords';
 import {
-    checkedScheduleForCrop, dayCountOn, earliestPlantingDate, plantingDateProblem, plantingWordKey,
+    checkedScheduleForCrop, dayCountOn, earliestPlantingDate, plantingWordKey, plotStartOutcome,
     type NewPlotStart,
 } from '../plotStart/plotStartChoice';
 import type { LocalFarmSetup } from '../farmSetup/farmSetupLocal';
@@ -84,13 +84,16 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
     // The schedule is not chosen here: the crop's ShramSafal-checked one follows by itself, or none when the crop has none.
     const [startMode, setStartMode] = useState<PlotStartMode>(null);
     const [earlierKey, setEarlierKey] = useState('');
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - the day land preparation started ('' = none; "अजून नाही" = today).
+    const [prepKey, setPrepKey] = useState('');
     const todayKey = getDateKey();
     const checkedSchedule = checkedScheduleForCrop(crop.name);
-    const earlierProblem = startMode === 'earlier' && earlierKey !== '' ? plantingDateProblem(earlierKey, todayKey) : null;
-    /** The day he named (YYYY-MM-DD), or null while nothing usable is chosen. */
-    const chosenKey: string | null = startMode === 'today'
-        ? todayKey
-        : startMode === 'earlier' && earlierKey !== '' && earlierProblem === null ? earlierKey : null;
+    const outcome = plotStartOutcome(startMode, earlierKey, prepKey, todayKey);
+    const earlierProblem = startMode === 'earlier' ? outcome.problem : null;
+    /** The crop's day 1 he named (YYYY-MM-DD), or null while nothing usable is chosen or the land is still being prepared. */
+    const chosenKey: string | null = outcome.dayOneKey;
+    /** The date question is answered with days that can be kept (day 1, or in "अजून नाही" the preparation day). */
+    const startReady = outcome.ready;
 
     // repair D-9 - the plot's water, asked only when the server has sent the farm's set.
     const server = farmSetup?.received ? farmSetup : null;
@@ -142,7 +145,7 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
             return;
         }
         // The finish button is off until the date question is answered; this keeps a stray call from making a plot with a guessed day.
-        if (!chosenKey) return;
+        if (!startReady) return;
 
         const plantingMaterial: PlantingMaterial = materialType === 'Seed' ? {
             type: 'Seed',
@@ -169,9 +172,11 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
 
         // spec: plr-d10 lane WIZARD-F2 - the plot's start date (and so its crop cycle's), the schedule's day 0 and the choice sent with the
         // plot are ONE day: the one he named. A plain YYYY-MM-DD, the app's own day, never a timestamp ("now" was the old, silent answer).
-        const startDate = chosenKey;
-        const instance = createInitialScheduleInstance(plotId, crop.name, chosenKey);
-        if (checkedSchedule) {
+        // R16 L5: in land preparation there is no day 1 yet - no start date and no schedule (nothing is reminded before day 1); the
+        // preparation day is kept in `landPrep` (the plot then reads "तयारी · दिवस N").
+        const startDate = chosenKey ?? undefined;
+        const instance = createInitialScheduleInstance(plotId, crop.name, chosenKey ?? '');
+        if (checkedSchedule && chosenKey) {
             instance.templateId = checkedSchedule.templateId;
             instance.referenceType = checkedSchedule.referenceType;
         } else {
@@ -185,7 +190,8 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
             id: plotId,
             name: plotName,
             variety,
-            startDate,
+            ...(startDate ? { startDate } : {}),
+            ...(outcome.preparationKey ? { landPrep: { startedAt: outcome.preparationKey } } : {}),
             createdAt: systemClock.nowISO(),
             baseline: {
                 totalArea: Number(area),
@@ -196,8 +202,12 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
             schedule: instance
         };
 
-        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links } : undefined;
-        onSave(newPlot, { scheduleTemplateId: checkedSchedule?.templateId ?? null, referenceDate: chosenKey }, waterAnswer);
+        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links, ...(water.method !== 'none' && water.newSources?.length ? { newSources: water.newSources } : {}) } : undefined;
+        onSave(newPlot, {
+            scheduleTemplateId: chosenKey ? checkedSchedule?.templateId ?? null : null,
+            referenceDate: chosenKey,
+            ...(outcome.preparationKey ? { preparationStartedOn: outcome.preparationKey } : {}),
+        }, waterAnswer);
     };
 
     const nextStep = () => {
@@ -421,16 +431,19 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
                                 earlierKey={earlierKey}
                                 onEarlierKey={setEarlierKey}
                                 minKey={earliestPlantingDate(todayKey)}
+                                todayKey={todayKey}
                                 maxKey={todayKey}
                                 problem={earlierProblem}
                                 dayCount={chosenKey ? dayCountOn(chosenKey, todayKey) : null}
                                 checked={checkedSchedule}
+                                prepKey={prepKey}
+                                onPrepKey={setPrepKey}
                             />
                             {/* Repair FIX-1 item 4 (R2-A 14): no machines question here. Machines belong to the whole farm,
                                 not to one plot. Repair D-9: the plot's water question, from the farm's own sources and motors. */}
                             {server && (
                                 <PlotWaterQuestion sources={server.waterSources.map(s => s.item)} value={water} onChange={setWater} language={language}
-                                    onOpenWaterPage={onOpenWaterPage && chosenKey ? () => { handleSave(); onOpenWaterPage(); } : undefined} />
+                                    onOpenWaterPage={onOpenWaterPage && startReady ? () => { handleSave(); onOpenWaterPage(); } : undefined} />
                             )}
                         </div>
                     )}
@@ -454,7 +467,7 @@ const AddPlotWizard: React.FC<PlotWizardProps> = ({ crop, onSave, onCancel, farm
                             {t('profile.nextStep')} <ArrowRight size={16} className="ml-2" />
                         </Button>
                     ) : (
-                        <Button onClick={handleSave} disabled={!chosenKey} className="flex-1 py-3 text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg">
+                        <Button onClick={handleSave} disabled={!startReady} className="flex-1 py-3 text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg">
                             <Save size={16} className="mr-2" /> {t('profile.finishSetup')}
                         </Button>
                     )}

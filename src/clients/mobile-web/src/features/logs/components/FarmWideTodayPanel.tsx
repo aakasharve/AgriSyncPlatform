@@ -61,11 +61,13 @@
  * home — `DayLedger` / `ExpenseAllocationPolicy` — and it is a Finance ticket.
  */
 import React from 'react';
-import { Droplets, Users, Package, Tractor, Sprout, Warehouse } from 'lucide-react';
+import { Droplets, Users, Package, Tractor, Sprout, Wallet, Warehouse } from 'lucide-react';
 import { useLanguage } from '../../../i18n/LanguageContext';
 import { tf } from '../../../i18n/translations';
 import { resolveOversightString } from '../../../i18n/oversightTranslations';
 import { formatCurrencyINR } from '../../../shared/utils/dayState';
+import { digitsFor } from '../../../shared/utils/marathiDigits';
+import { partNameIn } from './voiceResult/partNames';
 import type { FarmWideDaySummary } from '../../../app/helpers/appContentDailyCounts';
 
 interface FarmWideTodayPanelProps {
@@ -94,12 +96,17 @@ export const FarmWideTodayPanel: React.FC<FarmWideTodayPanelProps> = ({ summary,
         counts.cropActivities + counts.irrigation + counts.labour
         + counts.inputs + counts.machinery;
 
+    // R16 lane L1 (P4, founder 16 Dec): in Marathi mode the chips read the saved screen's part names (मजूर, पाणी, औषध / खत, यंत्र, पीक काम,
+    // इतर खर्च) with Devanagari digits - they used to read English there. English mode keeps its English words.
+    const en = language === 'en';
     const buckets = [
-        { key: 'labour', count: counts.labour, icon: <Users size={13} />, label: 'Labour', color: 'bg-amber-100 text-amber-700' },
-        { key: 'irrigation', count: counts.irrigation, icon: <Droplets size={13} />, label: 'Irrigation', color: 'bg-blue-100 text-blue-700' },
-        { key: 'inputs', count: counts.inputs, icon: <Package size={13} />, label: 'Inputs', color: 'bg-purple-100 text-purple-700' },
-        { key: 'machinery', count: counts.machinery, icon: <Tractor size={13} />, label: 'Machinery', color: 'bg-stone-100 text-stone-700' },
-        { key: 'crop', count: counts.cropActivities, icon: <Sprout size={13} />, label: 'Crop Work', color: 'bg-emerald-100 text-emerald-700' },
+        { key: 'labour', count: counts.labour, icon: <Users size={13} />, label: en ? 'Labour' : partNameIn('labour', language), color: 'bg-amber-100 text-amber-700' },
+        { key: 'irrigation', count: counts.irrigation, icon: <Droplets size={13} />, label: en ? 'Irrigation' : partNameIn('irrigation', language), color: 'bg-blue-100 text-blue-700' },
+        { key: 'inputs', count: counts.inputs, icon: <Package size={13} />, label: en ? 'Inputs' : partNameIn('inputs', language), color: 'bg-purple-100 text-purple-700' },
+        { key: 'machinery', count: counts.machinery, icon: <Tractor size={13} />, label: en ? 'Machinery' : partNameIn('machinery', language), color: 'bg-stone-100 text-stone-700' },
+        { key: 'crop', count: counts.cropActivities, icon: <Sprout size={13} />, label: en ? 'Crop Work' : partNameIn('crop', language), color: 'bg-emerald-100 text-emerald-700' },
+        // the day's money lines that are not a machine's (a machine's money shows with the machine); an English line only where the page already had one
+        ...(en ? [] : [{ key: 'expense', count: counts.activityExpenses, icon: <Wallet size={13} />, label: partNameIn('expense', language), color: 'bg-sky-100 text-sky-700' }]),
     ].filter(bucket => bucket.count > 0);
 
     return (
@@ -120,10 +127,13 @@ export const FarmWideTodayPanel: React.FC<FarmWideTodayPanelProps> = ({ summary,
                     <p className="text-[10px] font-black uppercase tracking-[0.18em] text-stone-500">
                         {resolveOversightString(language, 'entireFarmLabel')}
                     </p>
-                    <p className="text-[13px] font-bold leading-snug text-stone-800">
+                    {/* R16 (founder 16 Dec): the figures read in the screen's digits, as the chips below do - Devanagari in Marathi
+                        mode ("आजची ६ कामे, खर्च रु. १,५००"), 0-9 in English. Only the digits change: the money the page hands in ("—"
+                        too) and the approved words stay as they are. */}
+                    <p data-testid="farm-wide-headline" className="text-[13px] font-bold leading-snug text-stone-800">
                         {tf('dfes.todaySummary', language, {
-                            activities: activityCount,
-                            cost: cost ?? formatCurrencyINR(statedSpend),
+                            activities: digitsFor(activityCount, language),
+                            cost: digitsFor(cost ?? formatCurrencyINR(statedSpend), language),
                         })}
                     </p>
                 </div>
@@ -131,7 +141,7 @@ export const FarmWideTodayPanel: React.FC<FarmWideTodayPanelProps> = ({ summary,
                     data-testid="farm-wide-record-count"
                     className="flex-shrink-0 rounded-lg bg-stone-100 px-2 py-1 text-[11px] font-bold text-stone-500"
                 >
-                    {recordCount}
+                    {digitsFor(recordCount, language)}
                 </span>
             </div>
 
@@ -140,10 +150,11 @@ export const FarmWideTodayPanel: React.FC<FarmWideTodayPanelProps> = ({ summary,
                     {buckets.map(bucket => (
                         <span
                             key={bucket.key}
+                            data-testid="farm-wide-chip"
                             className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${bucket.color}`}
                         >
                             {bucket.icon}
-                            {bucket.label} ×{bucket.count}
+                            {bucket.label} ×{digitsFor(bucket.count, language)}
                         </span>
                     ))}
                 </div>

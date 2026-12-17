@@ -39,7 +39,8 @@ export async function commitMadePlot(made: MadePlot, deps: CommitDeps): Promise<
     const registered: Promise<RegisterPlotOutcome | 'failed'> = Promise.resolve()
         .then(() => deps.register({
             plot, cropName: crop.name, ...(deps.farmId ? { farmId: deps.farmId } : {}),
-            schedule: start.scheduleTemplateId ? { templateId: start.scheduleTemplateId, referenceDate: start.referenceDate } : null,
+            // R16 L5 - a plot in land preparation has no day 1 and adopts nothing yet (no reminder before day 1).
+            schedule: start.scheduleTemplateId && start.referenceDate ? { templateId: start.scheduleTemplateId, referenceDate: start.referenceDate } : null,
         }))
         .catch((error: unknown) => { console.error('[commitMadePlot] the new plot could not be queued for the server', plot.id, error); return 'failed' as const; });
 

@@ -37,6 +37,34 @@ public sealed class AdoptScheduleHandlerTests
     private static readonly Guid ActorIdVal = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private static readonly DateTime Now = new(2026, 4, 19, 12, 0, 0, DateTimeKind.Utc);
 
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - no schedule, and so no reminder, before day 1.
+    [Fact]
+    public async Task HandleAsync_SeasonStillInLandPreparation_IsRefusedAndNothingIsWritten()
+    {
+        var repo = BuildRepoWithBasics();
+        var prep = new DateOnly(2026, 4, 10);
+        repo.CropCycles[CycleIdVal] = CropCycle.Create(
+            CycleIdVal, FarmIdVal, PlotIdVal, cropName: "Grapes", stage: CropCycle.UnstatedStage,
+            startDate: prep, endDate: null, createdAtUtc: Now.AddDays(-5), preparationStartedOn: prep);
+        var template = BuildPublishedTemplate(cropKey: "grapes");
+        repo.Templates[template.TemplateId] = template;
+
+        var result = await CreateHandler(repo).HandleAsync(new AdoptScheduleCommand(
+            FarmId: FarmIdVal.Value,
+            PlotId: PlotIdVal,
+            CropCycleId: CycleIdVal,
+            ScheduleTemplateId: template.Id,
+            ActorUserId: ActorIdVal,
+            ActorRole: "primaryowner",
+            ReferenceDate: prep));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ShramSafalErrors.CropCycleInPreparation, result.Error);
+        Assert.Empty(repo.Subscriptions);
+        Assert.Empty(repo.AuditEvents);
+        Assert.Equal(0, repo.SaveCalls);
+    }
+
     [Fact]
     public async Task HandleAsync_PublishedTemplate_AdoptsSubscription()
     {

@@ -38,9 +38,18 @@ export interface ReflectCopy {
     feedTitle: (isToday: boolean) => string;
     feedSubtitle: (isToday: boolean, day: string) => string;
     feedEmpty: (isToday: boolean) => string;
+    /** R16 P4 — the green card at the top of the page (its sheet keeps `feedTitle`): the founder's words for today, the old words for another day. */
+    feedCardTitle: (isToday: boolean) => string;
+    feedCardSubtitle: (isToday: boolean, day: string) => string;
     /** R14 B10 — the day's work screen's switch: one card per voice note, or the same day by group. */
     byTalk: string;
     byKind: string;
+    /** R16 P5 - the one line under the two buttons, saying what is shown. */
+    feedHintTalk: string;
+    feedHintKind: string;
+    /** R16 P5 - the words said, folded on a note (they were repeated on the card), and how many notes a place has. */
+    readWords: string;
+    notesCount: (n: number) => string;
     /** आज / काल / … or the weekday and date, in this language. */
     dayName: (date: Date, today?: Date) => string;
     nothingUnderstood: string;
@@ -70,11 +79,14 @@ export interface ReflectCopy {
     stoppage: string;
     /** Lane RF2 fix pass (D5): the money chip says it is the accounts' figure, and a day with money but no words says so. */
     fromLedger: string;
+    /** R15 (16 Dec): the money chip's spoken name - ALL the day's money, never the "इतर खर्च" part's name. */
+    moneyChipName: string;
     nothingSpoken: string;
     /** "दिवस 25" of the plot's season. */
     seasonDay: (n: number) => string;
     /** A note's link to the recording it came from. */
-    noteSource: string;
+    /** R16 P6 - the small link on an observation that opens आजचा आढावा at its note. */
+    noteHear: string;
     photos: (n: number) => string;
     /** Money the person holding this phone may not see. */
     moneyHidden: string;
@@ -87,8 +99,6 @@ export interface ReflectCopy {
     partialUnknownDirection: string;
     /** Review B003: the ledger is not read in full yet (or could not be). */
     partialUnchecked: string;
-    /** Review B008: the in-hand card's label. */
-    inHandLabel: string;
 }
 
 const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -111,8 +121,14 @@ const mr: ReflectCopy = {
     feedTitle: (isToday: boolean) => (isToday ? FEED_STR.title : 'दिवसाचा आढावा'),
     feedSubtitle: (isToday: boolean, day: string) => (isToday ? FEED_STR.subtitle : `${day} — कोणी काय केलं ते पाहा`),
     feedEmpty: (isToday: boolean) => (isToday ? FEED_STR.empty : 'या दिवशी काहीही सांगितलं नाही'),
-    byTalk: 'बोलण्यानुसार', // APPROVED (founder R14 round 2, card 2)
-    byKind: 'प्रकारानुसार', // APPROVED (founder R14 round 2, card 2)
+    feedCardTitle: (isToday: boolean) => (isToday ? 'आज बोलून सांगितलेली कामे' : 'दिवसाचा आढावा'), // PROPOSED (Marathi) - the founder's picture r16-top
+    feedCardSubtitle: (isToday: boolean, day: string) => (isToday ? 'आणि त्यांचा आढावा' : `${day} — कोणी काय केलं ते पाहा`), // PROPOSED (Marathi)
+    byTalk: 'प्रत्येक नोंद', // PROPOSED (Marathi) - founder 16 Dec picture r16-review (was "बोलण्यानुसार")
+    byKind: 'कामाच्या प्रकारानुसार', // PROPOSED (Marathi) - founder 16 Dec picture r16-review (was "प्रकारानुसार")
+    feedHintTalk: 'प्रत्येक वेळी बोललेलं वेगळं, पीक आणि प्लॉटनुसार', // PROPOSED (Marathi)
+    feedHintKind: 'सगळ्या नोंदींमधलं एकाच प्रकारचं काम एकत्र', // PROPOSED (Marathi)
+    readWords: 'पूर्ण बोलणं वाचा', // PROPOSED (Marathi)
+    notesCount: (n: number) => `${toDevanagariDigits(n)} नोंद`, // PROPOSED (Marathi)
     // REUSED — reflectDates.relLabel (आज / काल / परवा / उद्या, else "बुधवार, 21 ऑक्टो").
     dayName: (date: Date, today?: Date) => relLabel(date, today),
     // PROPOSED (Marathi) — the same words ClipGlance shows for this case (its constant is not exported).
@@ -143,11 +159,13 @@ const mr: ReflectCopy = {
     stoppage: RESULT_STR.blockers,
     // PROPOSED (Marathi) — the orchestrator's call (RF2 fix pass D5).
     fromLedger: 'हिशोबातून',
+    // REUSED — translations reflectPage.totalCost ("एकूण खर्च"); R15: the chip is all money, not the इतर खर्च part.
+    moneyChipName: 'एकूण खर्च',
     nothingSpoken: 'बोलून काही सांगितलं नाही',
     // REUSED — the plot card's own words for a season day (plotDayModel dayLabelOf, "दिवस 25").
     seasonDay: (n: number) => `दिवस ${toDevanagariDigits(n)}`,
     // PROPOSED (Marathi)
-    noteSource: 'कुठून आलं ते पाहा',
+    noteHear: 'आढाव्यात ऐका', // PROPOSED (Marathi)
     // PROPOSED (Marathi) — the feed card's existing words (ActivityFeedCard CARD_STR.attachments).
     photos: (n: number) => `जोडलेले फोटो ${toDevanagariDigits(n)}`,
     // Founder W2 (MU-3 fix 1, item 16) — founder D-22 "work access ≠ money access"; the server's see-money answer
@@ -162,8 +180,6 @@ const mr: ReflectCopy = {
     partialUnknownDirection: 'अपूर्ण — काही जुन्या रकमा आल्या की गेल्या ते सांगितलेलं नाही, त्या यात मोजल्या नाहीत',
     // PROPOSED (Marathi)
     partialUnchecked: 'अपूर्ण — या फोनने अजून सगळा हिशोब तपासलेला नाही',
-    // PROPOSED (Marathi) — the card's old "हातात आलेलं उत्पन्न · या हंगामात"; "आतापर्यंत": the ledger cannot be cut to one season here.
-    inHandLabel: 'हातात आलेलं उत्पन्न · आतापर्यंत',
 };
 
 const en: ReflectCopy = {
@@ -186,8 +202,14 @@ const en: ReflectCopy = {
     feedTitle: (isToday: boolean) => (isToday ? "Today's work" : "The day's work"), // PROPOSED (English)
     feedSubtitle: (isToday: boolean, day: string) => (isToday ? 'See who did what today' : `${day} — see who did what`), // PROPOSED (English)
     feedEmpty: (isToday: boolean) => (isToday ? 'Nothing has been told today yet' : 'Nothing was told on this day'), // PROPOSED (English)
-    byTalk: 'By recording', // PROPOSED (English)
-    byKind: 'By type', // PROPOSED (English)
+    feedCardTitle: (isToday: boolean) => (isToday ? 'Work told today' : "The day's work"), // PROPOSED (English)
+    feedCardSubtitle: (isToday: boolean, day: string) => (isToday ? 'and its review' : `${day} — see who did what`), // PROPOSED (English)
+    byTalk: 'Each recording', // PROPOSED (English)
+    byKind: 'By type of work', // PROPOSED (English)
+    feedHintTalk: 'Each time you spoke, on its own, by crop and plot', // PROPOSED (English)
+    feedHintKind: 'The same kind of work from all the recordings, together', // PROPOSED (English)
+    readWords: 'Read everything you said', // PROPOSED (English)
+    notesCount: (n: number) => `${n} ${n === 1 ? 'note' : 'notes'}`, // PROPOSED (English)
     nothingUnderstood: 'Nothing has been understood from this yet', // PROPOSED (English)
     nothingTold: (isToday: boolean) => (isToday ? 'Nothing told yet today' : 'Nothing told on this day'), // PROPOSED (English)
     timesTold: (n: number, isToday: boolean) => `Told ${n} ${n === 1 ? 'time' : 'times'}${isToday ? ' today' : ''}`, // PROPOSED (English)
@@ -203,9 +225,10 @@ const en: ReflectCopy = {
     unsure: 'Not sure', // PROPOSED (English)
     stoppage: 'Stoppage', // PROPOSED (English)
     fromLedger: 'from the accounts', // PROPOSED (English)
+    moneyChipName: 'Total spent', // PROPOSED (English)
     nothingSpoken: 'Nothing was said', // PROPOSED (English)
     seasonDay: (n: number) => `Day ${n}`, // PROPOSED (English)
-    noteSource: 'See where it came from', // PROPOSED (English)
+    noteHear: 'Listen in the review', // PROPOSED (English)
     photos: (n: number) => `Photos attached ${n}`, // PROPOSED (English)
     moneyHidden: ruleWithheldCopy('en').moneyAccounts, // Founder W2 (MU-3 fix 1, item 16)
     moneyStripTitle: 'Income and spending', // PROPOSED (English)
@@ -214,7 +237,6 @@ const en: ReflectCopy = {
     partialNotOnServer: 'Partial — some money has not reached the farm account on the server yet', // PROPOSED (English)
     partialUnknownDirection: 'Partial — some older amounts do not say whether money came in or went out; they are not counted here', // PROPOSED (English)
     partialUnchecked: 'Partial — this phone has not finished checking the whole account yet', // PROPOSED (English)
-    inHandLabel: 'Income received · so far', // PROPOSED (English)
 };
 
 /** English only for 'en'; every other language (Marathi, and Hindi which is not offered) reads Marathi. */

@@ -469,6 +469,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({
                                 farmSetup={farmSetup}
                                 canEditWater={canEditFarmSetupWhole}
                                 onOpenWaterPage={openWaterPage}
+                                onRecordDayOne={cropPlot.recordDayOne}
                             />
                         ),
                     },

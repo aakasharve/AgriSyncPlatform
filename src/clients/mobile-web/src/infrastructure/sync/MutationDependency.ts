@@ -386,6 +386,12 @@ export function plotParentsOf(mutationType: string, payload: unknown): QueuedPar
         const plotId = readStringField(payload, 'plotId');
         return plotId ? [{ kind: 'plot', id: plotId, clientRequestId: plotParentClientRequestId(plotId) }] : [];
     }
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - day 1 of a season added a moment ago: refused `CropCycleNotFound` while
+    // that season is still on its way, it WAITS for it, uncharged.
+    if (mutationType === SyncMutationName.CropcycleDayOneSet) {
+        const cropCycleId = readStringField(payload, 'cropCycleId');
+        return cropCycleId ? [{ kind: 'crop cycle', id: cropCycleId, clientRequestId: cropCycleParentClientRequestId(cropCycleId) }] : [];
+    }
     if (mutationType !== SyncMutationName.CreateDailyLog) {
         return [];
     }

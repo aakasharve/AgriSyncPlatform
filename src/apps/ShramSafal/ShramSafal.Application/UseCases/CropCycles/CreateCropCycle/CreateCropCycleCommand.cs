@@ -19,4 +19,8 @@ public sealed record CreateCropCycleCommand(
     // unit tests stay green.
     string ClientAppVersion = "unknown",
     string AuditDeviceId = "unknown",
-    string AuditIpHash = "sha256:unknown");
+    string AuditIpHash = "sha256:unknown",
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - land preparation before day 1. When set, StartDate is the
+    // preparation day (the season's first day) and DayOneOn, if told, the crop's day 1. Absent = an ordinary season, as before.
+    DateOnly? PreparationStartedOn = null,
+    DateOnly? DayOneOn = null);

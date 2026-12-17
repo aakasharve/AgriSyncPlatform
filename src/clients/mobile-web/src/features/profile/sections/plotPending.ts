@@ -17,6 +17,7 @@
  * (`farmSetup/hubFacts.plotWaterPendingFor`); without the farm's set it passes nothing and there is no water reason, as before.
  */
 import type { CropProfile, Plot } from '../../../domain/types/farm.types';
+import { isInLandPreparation } from '../../../domain/schedule/landPreparation';
 import { digitsFor } from '../../../shared/utils/marathiDigits';
 import { sortedNaturally } from '../../context/components/plotSelectorRules';
 import { resolvePlotSchedule } from '../../scheduler/schedulePage/resolveSchedule';
@@ -38,7 +39,8 @@ export type PlotWaterPendingRule = ((plotId: string) => boolean) | undefined;
 /** Each link a plot needs, in the order its reasons are said. */
 const PLOT_LINKS: readonly { reason: PlotPendingReason; missing: (facts: PlotFacts) => boolean }[] = [
     { reason: 'boundary', missing: ({ plot }) => !plot.geoData },
-    { reason: 'schedule', missing: ({ followsSchedule }) => !followsSchedule },
+    // R16 L5: a plot in land preparation is not missing a schedule - it gets one with its day 1.
+    { reason: 'schedule', missing: ({ plot, followsSchedule }) => !followsSchedule && !isInLandPreparation(plot) },
     { reason: 'water', missing: ({ waterPending }) => waterPending },
 ];
 

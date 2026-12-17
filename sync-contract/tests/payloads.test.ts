@@ -1569,3 +1569,33 @@ describe('plot boundary - SetPlotBoundaryPayload', () => {
         expect(accepts({ farmId: VALID_GUID_A, boundary: ring, source: 'gps_walk' })).toBe(false);
     });
 });
+
+// spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5, land preparation) - a season may begin with land preparation: create_crop_cycle
+// may carry the preparation day (= startDate) and a day 1 known at once; "लागवड झाली? दिवस १ निवडा" sends cropcycle.day_one.set later.
+describe('land preparation - CreateCropCyclePayload and CropcycleDayOneSetPayload', () => {
+    const season = { farmId: VALID_GUID_A, plotId: VALID_GUID_B, cropName: 'ऊस', stage: 'unstated', startDate: '2026-12-11' };
+    const acceptsSeason = (value: unknown) => payloads.CreateCropCyclePayload.safeParse(value).success;
+    const dayOne = { cropCycleId: VALID_GUID_C, farmId: VALID_GUID_A, plotId: VALID_GUID_B, dayOneOn: '2026-12-16' };
+    const acceptsDayOne = (value: unknown) => payloads.CropcycleDayOneSetPayload.safeParse(value).success;
+
+    it('keeps an ordinary season as it was and accepts the preparation day with or without day 1', () => {
+        expect(acceptsSeason(season)).toBe(true);
+        expect(acceptsSeason({ ...season, preparationStartedOn: '2026-12-11' })).toBe(true);
+        expect(acceptsSeason({ ...season, preparationStartedOn: '2026-12-11', dayOneOn: '2026-12-15' })).toBe(true);
+    });
+
+    it('refuses a preparation day or day 1 that is not a plain date', () => {
+        expect(acceptsSeason({ ...season, preparationStartedOn: '2026-12-11T00:00:00Z' })).toBe(false);
+        expect(acceptsSeason({ ...season, dayOneOn: 'today' })).toBe(false);
+    });
+
+    it('day 1 later: the four keys only, all required', () => {
+        expect(acceptsDayOne(dayOne)).toBe(true);
+        expect(acceptsDayOne({ ...dayOne, startDate: '2026-12-11' })).toBe(false);
+        expect(acceptsDayOne({ ...dayOne, dayOneOn: '16-12-2026' })).toBe(false);
+        for (const key of Object.keys(dayOne)) {
+            const { [key as keyof typeof dayOne]: _dropped, ...rest } = dayOne;
+            expect(acceptsDayOne(rest), key).toBe(false);
+        }
+    });
+});

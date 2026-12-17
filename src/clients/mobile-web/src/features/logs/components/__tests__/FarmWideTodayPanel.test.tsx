@@ -122,7 +122,7 @@ describe('the numbers', () => {
         // `O-2`: a per-plot share of a farm-wide amount would invent an
         // allocation the farmer never gave.
         render(<FarmWideTodayPanel summary={summary({ statedSpend: 2400 })} />);
-        expect(screen.getByTestId('farm-wide-today-panel')).toHaveTextContent('2,400');
+        expect(screen.getByTestId('farm-wide-today-panel')).toHaveTextContent('२,४००');
     });
 
     it('shows the count and the spend in BOTH languages, with nothing dangling', () => {
@@ -136,8 +136,9 @@ describe('the numbers', () => {
                 },
             })} />);
             const panel = screen.getByTestId('farm-wide-today-panel');
-            expect(panel, language).toHaveTextContent('2,400');
-            expect(panel, language).toHaveTextContent('7');
+            // R16: Marathi mode reads Devanagari digits (the chips already did); English keeps 0-9.
+            expect(panel, language).toHaveTextContent(language === 'en' ? '2,400' : '२,४००');
+            expect(panel, language).toHaveTextContent(language === 'en' ? '7' : '७');
             // An unfilled `{cost}` on screen is the other way a placeholder
             // edit goes wrong: `tf` leaves unknown names STANDING rather than
             // blanking them, so a typo in a key renders braces at a farmer.
@@ -148,7 +149,7 @@ describe('the numbers', () => {
 
     it('reports the record count as given, never a per-plot multiple', () => {
         render(<FarmWideTodayPanel summary={summary({ recordCount: 2 })} />);
-        expect(screen.getByTestId('farm-wide-record-count')).toHaveTextContent('2');
+        expect(screen.getByTestId('farm-wide-record-count')).toHaveTextContent('२');
     });
 
     it('counts activities across buckets, once each', () => {
@@ -160,7 +161,7 @@ describe('the numbers', () => {
         })} />);
         // 1 + 2 + 3 + 0 + 1 = 7. Observations and reminders are NOTES, not work,
         // and are excluded so the figure matches the chips listed beneath it.
-        expect(screen.getByTestId('farm-wide-today-panel')).toHaveTextContent('7');
+        expect(screen.getByTestId('farm-wide-today-panel')).toHaveTextContent('७');
     });
 
     it('lists only the buckets that carry something', () => {
@@ -171,9 +172,65 @@ describe('the numbers', () => {
             },
         })} />);
         const panel = screen.getByTestId('farm-wide-today-panel');
-        expect(panel).toHaveTextContent('Labour ×3');
-        expect(panel).not.toHaveTextContent('Irrigation');
-        expect(panel).not.toHaveTextContent('Machinery');
+        expect(panel).toHaveTextContent('मजूर ×३');
+        expect(panel).not.toHaveTextContent('पाणी');
+        expect(panel).not.toHaveTextContent('यंत्र');
+    });
+
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 lane L1, P4): the chips read ENGLISH in Marathi mode ("Labour ×2", "Inputs ×1",
+    // "Machinery ×1", "Crop Work ×2") - a fault. In Marathi mode they are the saved screen's part names with Devanagari digits; English mode keeps English.
+    it('Marathi mode: every chip is Marathi, the saved screen part names, in Devanagari digits', () => {
+        render(<FarmWideTodayPanel summary={summary({
+            counts: {
+                cropActivities: 2, irrigation: 1, labour: 2, inputs: 1, machinery: 1,
+                activityExpenses: 3, observations: 0, reminders: 0, disturbance: 0, harvest: 0,
+            },
+        })} />);
+        const chips = screen.getAllByTestId('farm-wide-chip').map(c => c.textContent);
+        expect(chips).toEqual(['मजूर ×२', 'पाणी ×१', 'औषध / खत ×१', 'यंत्र ×१', 'पीक काम ×२', 'इतर खर्च ×३']);
+        expect(screen.getByTestId('farm-wide-today-panel').textContent).not.toMatch(/Labour|Inputs|Machinery|Crop Work|Irrigation/);
+    });
+
+    it('English mode keeps its English chips', () => {
+        langRef.current = 'en';
+        render(<FarmWideTodayPanel summary={summary({
+            counts: {
+                cropActivities: 2, irrigation: 0, labour: 2, inputs: 1, machinery: 1,
+                activityExpenses: 0, observations: 0, reminders: 0, disturbance: 0, harvest: 0,
+            },
+        })} />);
+        expect(screen.getAllByTestId('farm-wide-chip').map(c => c.textContent)).toEqual(['Labour ×2', 'Inputs ×1', 'Machinery ×1', 'Crop Work ×2']);
+    });
+});
+
+// spec: r14-test-build-review-repair-plan-2026-12-14 (R16, founder 16 Dec): at the top of आजचा आढावा the headline read
+// "आजची 6 कामे, खर्च रु. 1,500" and the record count "1" in Latin digits in Marathi mode, while the chips beside them read Devanagari.
+describe("the headline and the count follow the chips' digits", () => {
+    const six = {
+        cropActivities: 1, irrigation: 1, labour: 2, inputs: 1, machinery: 1,
+        activityExpenses: 0, observations: 0, reminders: 0, disturbance: 0, harvest: 0,
+    };
+
+    it('Marathi mode: the count of work, the money the page hands in, and the record count are Devanagari', () => {
+        render(<FarmWideTodayPanel summary={summary({ counts: six })} cost="1,500" />);
+        expect(screen.getByTestId('farm-wide-headline').textContent).toBe('आजची ६ कामे, खर्च रु. १,५००');
+        expect(screen.getByTestId('farm-wide-record-count').textContent).toBe('१');
+        expect(screen.getByTestId('farm-wide-today-panel').textContent).not.toMatch(/[0-9]/);
+    });
+
+    it(`Marathi mode: the records' own spend (no money handed in) reads Devanagari too; "—" stays "—"`, () => {
+        render(<FarmWideTodayPanel summary={summary({ counts: six, statedSpend: 1500 })} />);
+        expect(screen.getByTestId('farm-wide-headline').textContent).toBe('आजची ६ कामे, खर्च रु. १,५००');
+        cleanup();
+        render(<FarmWideTodayPanel summary={summary({ counts: six })} cost="—" />);
+        expect(screen.getByTestId('farm-wide-headline').textContent).toBe('आजची ६ कामे, खर्च रु. —');
+    });
+
+    it('English mode is unchanged', () => {
+        langRef.current = 'en';
+        render(<FarmWideTodayPanel summary={summary({ counts: six })} cost="1,500" />);
+        expect(screen.getByTestId('farm-wide-headline').textContent).toBe('Today: 6 activities, Rs. 1,500 cost.');
+        expect(screen.getByTestId('farm-wide-record-count').textContent).toBe('1');
     });
 });
 

@@ -33,7 +33,7 @@ import type { BoundarySaveDetails } from '../mapping/boundary/BoundaryScreen';
 import { createInitialScheduleInstance } from '../scheduler/planning/ClientPlanEngine';
 import PlotStartQuestion, { type PlotStartMode } from '../profile/plotStart/PlotStartQuestion';
 import {
-    checkedScheduleForCrop, dayCountOn, earliestPlantingDate, plantingDateProblem, plantingWordKey, type NewPlotStart,
+    checkedScheduleForCrop, dayCountOn, earliestPlantingDate, plantingWordKey, plotStartOutcome, type NewPlotStart,
 } from '../profile/plotStart/plotStartChoice';
 import type { LocalFarmSetup } from '../profile/farmSetup/farmSetupLocal';
 import type { PlotWaterInput } from '../profile/farmSetup/farmSetupCommands';
@@ -126,6 +126,8 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
     const [plantAge, setPlantAge] = useState<number | ''>('');
     const [startMode, setStartMode] = useState<PlotStartMode>(null);
     const [earlierKey, setEarlierKey] = useState('');
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - the day land preparation started ('' = none; "अजून नाही" = today).
+    const [prepKey, setPrepKey] = useState('');
     const [water, setWater] = useState<PlotWaterAnswer>({ method: null, links: [] });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [made, setMade] = useState<MadePlot | null>(null);
@@ -133,9 +135,11 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
     const todayKey = getDateKey();
     const cropName = cropChoice ? (cropChoice.kind === 'existing' ? cropChoice.crop.name : cropChoice.name) : '';
     const checkedSchedule = cropName ? checkedScheduleForCrop(cropName) : null;
-    const earlierProblem = startMode === 'earlier' && earlierKey !== '' ? plantingDateProblem(earlierKey, todayKey) : null;
-    const chosenKey: string | null = startMode === 'today' ? todayKey
-        : startMode === 'earlier' && earlierKey !== '' && earlierProblem === null ? earlierKey : null;
+    const outcome = plotStartOutcome(startMode, earlierKey, prepKey, todayKey);
+    const earlierProblem = startMode === 'earlier' ? outcome.problem : null;
+    /** The crop's day 1 (null while nothing usable is chosen, or while the land is still being prepared). */
+    const chosenKey: string | null = outcome.dayOneKey;
+    const startReady = outcome.ready;
     const server = farmSetup?.received ? farmSetup : null;
     const existingNames = useMemo(() => (cropChoice?.kind === 'existing' ? cropChoice.crop.plots.map(p => p.name) : []), [cropChoice]);
     const nextName = nextPlotName(existingNames);
@@ -196,7 +200,7 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
         if (materialType === 'Nursery' && !(Number(plantAge) > 0)) next.plantAge = ww.plantAgeNeeded;
         if (Object.keys(next).length > 0) { setErrors(next); return; }
         // The finish button is off until the date question is answered; this keeps a stray call from making a plot with a guessed day.
-        if (!chosenKey) return;
+        if (!startReady) return;
 
         const plantingMaterial: PlantingMaterial = materialType === 'Seed'
             ? { type: 'Seed', seedCompany, seedQuantity: Number(seedQty), seedUnit }
@@ -204,8 +208,9 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
         const infrastructure: PlotInfrastructure | undefined = server ? undefined : { irrigationMethod: 'None', linkedMachineryIds: [] };
         // A bare GUID, the id the server will keep (a `p_` prefix failed the sync contract's GUID check).
         const plotId = idGenerator.generate();
-        const instance = createInitialScheduleInstance(plotId, cropName, chosenKey);
-        if (checkedSchedule) {
+        // R16 L5: in land preparation there is no day 1 yet - no start date and no schedule; the preparation day is kept in `landPrep`.
+        const instance = createInitialScheduleInstance(plotId, cropName, chosenKey ?? '');
+        if (checkedSchedule && chosenKey) {
             instance.templateId = checkedSchedule.templateId;
             instance.referenceType = checkedSchedule.referenceType;
         } else {
@@ -213,7 +218,8 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
             instance.referenceType = 'PLANTING';
         }
         let plot: Plot = {
-            id: plotId, name: plotName, variety, startDate: chosenKey, createdAt: systemClock.nowISO(),
+            id: plotId, name: plotName, variety, ...(chosenKey ? { startDate: chosenKey } : {}),
+            ...(outcome.preparationKey ? { landPrep: { startedAt: outcome.preparationKey } } : {}), createdAt: systemClock.nowISO(),
             baseline: { totalArea: areaShown, unit: areaUnitShown }, plantingMaterial,
             ...(infrastructure ? { infrastructure } : {}), schedule: instance,
         };
@@ -235,9 +241,12 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
             };
             crop = { id: profile.id, name: profile.name, isNew: true, profile };
         }
-        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links } : undefined;
+        const waterAnswer = server && water.method ? { farmId: server.farmId, method: water.method, links: water.method === 'none' ? [] : water.links, ...(water.method !== 'none' && water.newSources?.length ? { newSources: water.newSources } : {}) } : undefined;
         const result: MadePlot = {
-            crop, plot, start: { scheduleTemplateId: checkedSchedule?.templateId ?? null, referenceDate: chosenKey },
+            crop, plot, start: {
+                scheduleTemplateId: chosenKey ? checkedSchedule?.templateId ?? null : null, referenceDate: chosenKey,
+                ...(outcome.preparationKey ? { preparationStartedOn: outcome.preparationKey } : {}),
+            },
             ...(waterAnswer ? { water: waterAnswer } : {}),
             ...(walked ? { boundary: walked } : {}),
         };
@@ -485,16 +494,16 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
                         {errors.variety && <p className="m-0 flex items-center gap-1 rounded-xl bg-red-50 p-2.5 text-[13.5px] font-bold text-red-700" data-testid="variety-error"><AlertTriangle size={14} aria-hidden="true" />{errors.variety}</p>}
                         {cropChoice && (
                             <PlotStartQuestion language={language ?? 'mr'} wordKey={plantingWordKey(checkedSchedule?.referenceType)} mode={startMode} onMode={setStartMode}
-                                earlierKey={earlierKey} onEarlierKey={setEarlierKey} minKey={earliestPlantingDate(todayKey)} maxKey={todayKey} problem={earlierProblem}
-                                dayCount={chosenKey ? dayCountOn(chosenKey, todayKey) : null} checked={checkedSchedule} />
+                                earlierKey={earlierKey} onEarlierKey={setEarlierKey} minKey={earliestPlantingDate(todayKey)} maxKey={todayKey} todayKey={todayKey} problem={earlierProblem}
+                                dayCount={chosenKey ? dayCountOn(chosenKey, todayKey) : null} checked={checkedSchedule} prepKey={prepKey} onPrepKey={setPrepKey} />
                         )}
                         {server && (
                             <PlotWaterQuestion sources={server.waterSources.map(s => s.item)} value={water} onChange={setWater} language={language ?? 'mr'}
-                                onOpenWaterPage={onOpenWaterPage && chosenKey ? () => { create(); onOpenWaterPage(); } : undefined} />
+                                onOpenWaterPage={onOpenWaterPage && startReady ? () => { create(); onOpenWaterPage(); } : undefined} />
                         )}
                     </div>
                     <div className="flex-1" />
-                    <Tap onClick={create} disabled={!chosenKey} data-testid="plot-create" className={`${BTN_GO} flex items-center justify-center gap-2`}><Check size={18} aria-hidden="true" />{w.details.create}</Tap>
+                    <Tap onClick={create} disabled={!startReady} data-testid="plot-create" className={`${BTN_GO} flex items-center justify-center gap-2`}><Check size={18} aria-hidden="true" />{w.details.create}</Tap>
                 </Card>
             </div>
             <p className="m-0 bg-stone-50 pb-2 text-center text-[12.5px] font-semibold text-stone-400">{w.hint}</p>

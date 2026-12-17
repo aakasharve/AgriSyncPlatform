@@ -109,7 +109,7 @@ public sealed class MoveScheduleStepHandler(
         }
 
         var definition = ScheduleDefinitionMapper.From(template);
-        var dayZero = subscription.ReferenceDate ?? cycle.StartDate;
+        var dayZero = subscription.ReferenceDate ?? cycle.CountsFrom;
         var asked = ScheduleFollowEngine.Expand(definition, dayZero)
             .Any(s => s.ActivityId == command.ActivityId && s.Date == command.OriginalDate);
         if (!asked)

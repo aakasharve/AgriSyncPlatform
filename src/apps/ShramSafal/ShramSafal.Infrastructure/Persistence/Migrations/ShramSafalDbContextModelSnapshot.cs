@@ -2335,6 +2335,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("crop_name");
 
+                    b.Property<DateOnly?>("DayOneOn")
+                        .HasColumnType("date")
+                        .HasColumnName("day_one_on");
+
                     b.Property<DateOnly?>("EndDate")
                         .HasColumnType("date")
                         .HasColumnName("end_date");
@@ -2350,6 +2354,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PlotId")
                         .HasColumnType("uuid")
                         .HasColumnName("plot_id");
+
+                    b.Property<DateOnly?>("PreparationStartedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("preparation_started_on");
 
                     b.Property<string>("Stage")
                         .IsRequired()
@@ -2367,7 +2375,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("FarmId", "PlotId", "StartDate");
 
-                    b.ToTable("crop_cycles", "ssf");
+                    b.ToTable("crop_cycles", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_crop_cycles_preparation", "(preparation_started_on IS NULL AND day_one_on IS NULL) OR (preparation_started_on = start_date AND (day_one_on IS NULL OR day_one_on >= preparation_started_on))");
+                        });
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.Dfes.DailyRichnessAggregate", b =>

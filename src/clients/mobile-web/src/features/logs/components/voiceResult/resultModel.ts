@@ -18,7 +18,7 @@
  *     never "not said" (PLR-D1 LP-19: never tell him he did not say what the screen shows he said).
  *   - ONE rule for the ring and the eight parts (round 3): a part is "told" exactly when the ring's own coverage
  *     says so (`toldParts`). So the money he states on labour, a spray or a machine makes खर्च told (and is shown
- *     there, as he said it), water that was not given is a stoppage (not पाणी ✓), a spray tank's water belongs
+ *     there, as he said it; since R15, 16 Dec, a machine's money is shown with the machine and खर्च reads इतर खर्च), water that was not given is a stoppage (not पाणी ✓), a spray tank's water belongs
  *     to the spray, and an "issue" note is a stoppage — each exactly where the ring puts it.
  *   - The screen is the plot's WHOLE DAY: the recording just made, and the day's earlier ones newest first.
  *     One recording that named several plots became several logs; it is still ONE recording here.
@@ -38,6 +38,7 @@ import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
 import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags';
 import { saidMachineWord } from '../../../../shared/names/machineWord';
 import { rateBasisWords, rateIsPerPersonDay } from './rateBasisWords';
+import { machineMoneyKind, machineMoneyLines } from './machineMoney';
 import { estimateWords } from '../../../finance/estimates/estimateWords';
 import { labourPartsView, type LabourPartsView } from './labourParts';
 
@@ -58,7 +59,7 @@ export const PARTS: readonly PartMeta[] = [
     { key: 'labour', label: 'मजूर', tint: '#fef3c7', icon: 'labour' },
     { key: 'irrigation', label: 'पाणी', tint: '#cffafe', icon: 'water' },
     { key: 'inputs', label: 'औषध / खत', tint: '#ede9fe', icon: 'inputs' },
-    { key: 'expense', label: 'खर्च', tint: '#e0f2fe', icon: 'expenses' },
+    { key: 'expense', label: 'इतर खर्च', tint: '#e0f2fe', icon: 'expenses' }, // R15 founder 16 Dec: a machine's money shows with the machine
     { key: 'machinery', label: 'यंत्र', tint: '#fee2e2', icon: 'machinery' },
     { key: 'observation', label: 'निरीक्षण', tint: '#fce7f3', icon: 'observations' },
     { key: 'planned', label: 'उद्याचं काम', tint: '#ffedd5', icon: 'reminders' },
@@ -72,7 +73,7 @@ export const PART_LABEL_EN: Readonly<Record<PartKey, string>> = {
     labour: 'Labour', // PROPOSED (English)
     irrigation: 'Water', // PROPOSED (English)
     inputs: 'Sprays / fertiliser', // PROPOSED (English)
-    expense: 'Expenses', // PROPOSED (English)
+    expense: 'Other expenses', // PROPOSED (English) — R15: a machine's money shows with the machine
     machinery: 'Machines', // PROPOSED (English)
     observation: 'Observation', // PROPOSED (English)
     planned: 'Planned work', // PROPOSED (English)
@@ -167,14 +168,15 @@ const HOURS = 'तास'; // PROPOSED (Marathi) — "2 तास"
 const LITRES = 'लिटर'; // PROPOSED (Marathi) — "600 लिटर"
 // EACH ('प्रत्येकी', PROPOSED (Marathi) — a wage per person, "₹400 प्रत्येकी") lives in `productModel` (the tank pill uses the same word).
 const RATE = 'दर'; // PROPOSED (Marathi) — a rate he stated, "₹30 दर"
+const DRIVER_WAGE = 'चालकाची मजुरी'; // PROPOSED (Marathi) — R16 D-226 (R15 A1 drawing): money for a machine's driver, with the machine
 
 /** spec I18 — the unit words of this screen per language (English: APPROVED where the app has them, else PROPOSED (English)). */
-interface Units { male: string; female: string; rent: string; fuel: string; dayTotal: string; people: string; hours: string; litres: string; each: string; rate: string; machine: Partial<Record<string, string>> }
-const UNITS_MR: Units = { male: MALE, female: FEMALE, rent: RENT, fuel: FUEL, dayTotal: DAY_TOTAL, people: PEOPLE, hours: HOURS, litres: LITRES, each: EACH, rate: RATE, machine: MACHINE };
+interface Units { male: string; female: string; rent: string; fuel: string; driver: string; dayTotal: string; people: string; hours: string; litres: string; each: string; rate: string; machine: Partial<Record<string, string>> }
+const UNITS_MR: Units = { male: MALE, female: FEMALE, rent: RENT, fuel: FUEL, driver: DRIVER_WAGE, dayTotal: DAY_TOTAL, people: PEOPLE, hours: HOURS, litres: LITRES, each: EACH, rate: RATE, machine: MACHINE };
 const UNITS_EN: Units = {
     male: t('workSummary.maleWorkers', 'en'), female: t('workSummary.femaleWorkers', 'en'), // APPROVED
     rent: t('workSummary.rentalCost', 'en'), fuel: t('workSummary.fuelCost', 'en'), dayTotal: t('reflectPage.totalCost', 'en'), // APPROVED
-    people: 'people', hours: 'hours', litres: 'litres', each: 'each', rate: 'rate', // PROPOSED (English)
+    people: 'people', hours: 'hours', litres: 'litres', each: 'each', rate: 'rate', driver: "driver's wage", // PROPOSED (English)
     machine: MACHINE_EN,
 };
 const unitsIn = (language: string): Units => (language === 'en' ? UNITS_EN : UNITS_MR);
@@ -333,7 +335,7 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
             verified: item.provenanceVerified !== false, ...(products && { products }),
         });
     };
-    // Money he said on ANOTHER part (a wage, a spray's cost, a machine's rent) is listed under खर्च too, as he said
+    // Money he said on ANOTHER part (a wage, a spray's cost) is listed under खर्च too, as he said
     // it and named by what it paid for. Without its phrase: that phrase already marks the other part in his words.
     const addCost = (src: PartKey, index: number, item: Sourced & { id?: string }, what: string, money: string) => {
         if (!money) return;
@@ -369,10 +371,16 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
         add('inputs', i, e, what, boxes[i]);
         addCost('inputs', i, e, what, rupees(e.cost, '', num));
     });
-    (log.activityExpenses ?? []).forEach((e, i) => add('expense', i, e, join(e.rateConfirmed ? confirmedLineLabel(log, e, lang, confirms) : inLang(e.reason), rupees(e.totalAmount, '', num))));
+    // R15 (founder 16 Dec): a machine's money is shown WITH the machine ("ट्रॅक्टर · भाडे खर्च ₹1000"), never under इतर खर्च (`machineMoney`).
+    const machineMoney = machineMoneyLines(log);
+    const moneyOn = (kind: 'rent' | 'fuel' | 'driver' | null, n: number | undefined): string => (rupees(n) ? [kind && u[kind], rupees(n, '', num)].filter(Boolean).join(' ') : '');
+    (log.activityExpenses ?? []).forEach((e, i) => {
+        if (!machineMoney.has(i)) add('expense', i, e, join(e.rateConfirmed ? confirmedLineLabel(log, e, lang, confirms) : inLang(e.reason), rupees(e.totalAmount, '', num)));
+    });
     (log.machinery ?? []).forEach((e, i) => {
-        add('machinery', i, e, join(machineNameOf(e, lang), positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : ''));
-        addCost('machinery', i, e, machineNameOf(e, lang), join(rupees(e.rentalCost) && `${u.rent} ${rupees(e.rentalCost, '', num)}`, rupees(e.fuelCost) && `${u.fuel} ${rupees(e.fuelCost, '', num)}`));
+        const said = [...machineMoney].filter(([, at]) => at === i).map(([x]) => log.activityExpenses![x]);
+        add('machinery', i, e, join(machineNameOf(e, lang), positive(e.hoursUsed) ? `${num(e.hoursUsed)} ${u.hours}` : '',
+            moneyOn('rent', e.rentalCost), moneyOn('fuel', e.fuelCost), ...said.map(x => moneyOn(machineMoneyKind(x, e), x.totalAmount))));
     });
     // A day total he typed on the form (no voice behind it): shown as typed, under its approved name.
     if (positive(log.manualTotalCost)) costs.push({ id: `${log.id}:manualTotal`, logId: log.id, part: 'expense', value: `${u.dayTotal} ${rupees(log.manualTotalCost, '', num)}`, verified: true });
@@ -416,7 +424,12 @@ export function blockersOf(log: DailyLog, language: string | null | undefined = 
     (log.observations ?? []).forEach((o, i) => {
         if (o.noteType !== 'issue' || !stopped) return;
         const quote = verifiedPhrase(o, transcript);
-        out.push({ id: `${o.id || `${log.id}:issue:${i}`}:issue`, logId: log.id, value: saidIn(lang)(o.textRaw) || quote || null, quote, verified: o.provenanceVerified !== false });
+        const value = saidIn(lang)(o.textRaw) || quote || null;
+        // R15 (founder 16 Dec, "the same entry counted twice"): his one sentence stored as the day's stoppage AND as an issue note
+        // beside it is listed once. A different wording stays its own line.
+        const same = value ? out.find(b => b.value?.trim() === value.trim()) : undefined;
+        if (same) { same.verified ||= o.provenanceVerified !== false; same.quote ??= quote; return; }
+        out.push({ id: `${o.id || `${log.id}:issue:${i}`}:issue`, logId: log.id, value, quote, verified: o.provenanceVerified !== false });
     });
     return out;
 }

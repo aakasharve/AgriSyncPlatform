@@ -94,6 +94,13 @@ public sealed class CreateCropCycleHandler(
         var resolvedActorRole = await repository.GetUserRoleForFarmAsync(
             command.FarmId, command.ActorUserId, ct);
 
+        // R16 L5 - the preparation day and a day 1 told with it: the domain's one rule, refused here as a result, never thrown.
+        if (Domain.Crops.CropCycle.PreparationProblem(
+                command.StartDate, command.EndDate, command.PreparationStartedOn, command.DayOneOn, clock.UtcNow) is not null)
+        {
+            return Result.Failure<CropCycleDto>(ShramSafalErrors.CropCyclePreparationInvalid);
+        }
+
         var requestedEndDate = command.EndDate ?? DateOnly.MaxValue;
         var overlappingCycleExists = (await repository.GetCropCyclesByPlotIdAsync(command.PlotId, ct))
             .Where(existing => !command.CropCycleId.HasValue || existing.Id != command.CropCycleId.Value)
@@ -117,7 +124,9 @@ public sealed class CreateCropCycleHandler(
             command.Stage,
             command.StartDate,
             command.EndDate,
-            nowUtc);
+            nowUtc,
+            command.PreparationStartedOn,
+            command.DayOneOn);
 
         await repository.AddCropCycleAsync(cycle, ct);
         // DATA_PRINCIPLE_SPINE sub-phase 04.3b — migrate from AuditEvent.Create
@@ -139,7 +148,9 @@ public sealed class CreateCropCycleHandler(
                     cycle.CropName,
                     cycle.Stage,
                     cycle.StartDate,
-                    cycle.EndDate
+                    cycle.EndDate,
+                    cycle.PreparationStartedOn,
+                    cycle.DayOneOn
                 },
                 farmId: command.FarmId,
                 clientCommandId: command.ClientCommandId,

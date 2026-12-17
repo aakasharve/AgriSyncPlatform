@@ -142,7 +142,7 @@ public sealed class BoardScheduleSource
         if (main is not null && templates.TryGetValue(main.ScheduleTemplateId.Value, out var mainTemplate))
         {
             windows = ScheduleFollowEngine.StageWindows(
-                ScheduleDefinitionMapper.From(mainTemplate), main.ReferenceDate ?? cycle.StartDate);
+                ScheduleDefinitionMapper.From(mainTemplate), main.ReferenceDate ?? cycle.CountsFrom);
         }
 
         var ordered = followed
@@ -162,7 +162,7 @@ public sealed class BoardScheduleSource
             }
 
             var definition = ScheduleDefinitionMapper.From(template);
-            var dayZero = sub.ReferenceDate ?? cycle.StartDate;
+            var dayZero = sub.ReferenceDate ?? cycle.CountsFrom;
             // slice 6: a step his own version wrote from one of his works carries the work's key (the plan of that work and this step are one line).
             var keyOf = sub.Origin == ScheduleOrigin.Own && ownVersions.TryGetValue(template.Id, out var version)
                 ? version.ProjectedTaskKeyByActivity()

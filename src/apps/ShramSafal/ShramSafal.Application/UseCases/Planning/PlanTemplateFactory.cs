@@ -31,8 +31,8 @@ internal static class PlanTemplateFactory
             .GroupBy(p => p.Stage.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
-                var startDay = g.Min(x => x.PlannedDate.DayNumber - cropCycle.StartDate.DayNumber);
-                var endDay = g.Max(x => x.PlannedDate.DayNumber - cropCycle.StartDate.DayNumber);
+                var startDay = g.Min(x => x.PlannedDate.DayNumber - cropCycle.CountsFrom.DayNumber);
+                var endDay = g.Max(x => x.PlannedDate.DayNumber - cropCycle.CountsFrom.DayNumber);
                 var name = g.First().Stage.Trim();
                 return new StageDefinition(name, startDay, endDay);
             })
@@ -46,7 +46,7 @@ internal static class PlanTemplateFactory
         }
 
         var fallbackEndDay = plannedActivities.Count > 0
-            ? plannedActivities.Max(x => x.PlannedDate.DayNumber - cropCycle.StartDate.DayNumber)
+            ? plannedActivities.Max(x => x.PlannedDate.DayNumber - cropCycle.CountsFrom.DayNumber)
             : 120;
 
         return [new StageDefinition(cropCycle.Stage, 0, Math.Max(0, fallbackEndDay))];
@@ -66,7 +66,7 @@ internal static class PlanTemplateFactory
         foreach (var group in groupedActivities)
         {
             var orderedOffsets = group
-                .Select(p => p.PlannedDate.DayNumber - cropCycle.StartDate.DayNumber)
+                .Select(p => p.PlannedDate.DayNumber - cropCycle.CountsFrom.DayNumber)
                 .Distinct()
                 .OrderBy(x => x)
                 .ToList();

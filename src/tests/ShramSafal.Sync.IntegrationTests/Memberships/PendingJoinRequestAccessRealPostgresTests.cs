@@ -813,6 +813,11 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         //    false, one CHECK ck_pilot_actions_one_owner_kind ((owner_person_id IS NULL) = owner_is_founder). No grant or policy changes; it creates and alters no policy, no farm_memberships or farm_join_requests object, no seat.
         //    Down() refuses while any row is the founder's (this proof makes none) and otherwise drops the CHECK and the column and restores NOT NULL.
         "20261215055030_AddPilotActionFounderOwner",
+        // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
+        //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, with no back-fill.
+        //    It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses while any season carries
+        //    either column (this proof makes none) and otherwise drops the CHECK and both columns.
+        "20261216093454_AddCropCyclePreparation",
     ];
 
     /// <summary>

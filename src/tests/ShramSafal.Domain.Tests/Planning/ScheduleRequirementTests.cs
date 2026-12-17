@@ -1,6 +1,7 @@
 using AgriSync.SharedKernel.Contracts.Ids;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Services;
+using ShramSafal.Domain.Crops;
 using ShramSafal.Domain.Planning;
 using ShramSafal.Domain.Schedules;
 using Xunit;
@@ -152,6 +153,35 @@ public sealed class ScheduleRequirementTests
         Assert.False(state.FollowsAllowed);
         Assert.True(state.CanFollowSomething);
         Assert.True(state.NeedsSchedule);
+    }
+
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - no schedule asked or followed before day 1.
+    [Fact]
+    public void A_season_still_in_land_preparation_asks_for_no_schedule_and_follows_nothing()
+    {
+        var state = ScheduleRequirement.Decide(Facts(Expired, [CheckedOutside()],
+            season: new PlanningSeason(Cycle, "Grapes", Today.AddDays(-4), InPreparation: true)));
+
+        Assert.Equal(Cycle, state.CropCycleId);
+        Assert.False(state.NeedsSchedule);
+        Assert.False(state.FollowsAllowed);
+        Assert.False(state.CanFollowSomething);
+        Assert.Null(state.TrialStage);
+    }
+
+    [Fact]
+    public void The_current_season_counts_from_day_one_not_the_preparation_day()
+    {
+        var prep = Today.AddDays(-20);
+        var cycle = CropCycle.Create(Cycle, new FarmId(Guid.NewGuid()), Plot, "Grapes", CropCycle.UnstatedStage, prep, null,
+            Now.AddDays(-20), preparationStartedOn: prep);
+        Assert.True(ScheduleRequirement.CurrentSeason([cycle])!.InPreparation);
+
+        cycle.RecordDayOne(Today.AddDays(-6), Now);
+        var season = ScheduleRequirement.CurrentSeason([cycle])!;
+
+        Assert.False(season.InPreparation);
+        Assert.Equal(Today.AddDays(-6), season.StartDate);
     }
 
     [Fact]

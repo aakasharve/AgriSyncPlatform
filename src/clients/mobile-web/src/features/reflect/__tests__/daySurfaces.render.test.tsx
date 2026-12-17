@@ -42,6 +42,7 @@ import type { ListenKind } from '../day/listenModel';
 import type { DayListen } from '../day/useDayListen';
 import { buildDayNotes } from '../overview/notesModel';
 import { NotesList } from '../overview/NotesList';
+import { groupNotesByPlace } from '../day/dayGroupModel';
 import { selectAll, toViewScope } from '../overview/reflectSelection';
 import { reflectCopy } from '../reflectCopy';
 import { CROPS, TODAY_KEY, log } from './reflectFixtures';
@@ -219,17 +220,15 @@ describe.each(['mr', 'en'] as const)('DayFeedSheet — the "आजचा आढ�
     const g1 = (id: string, hhmm: string, who: string, count: number) => said(id, at(hhmm), who, { labour: [{ id: `l-${id}`, type: 'HIRED', count }] });
 
     // R14 B10: one card per voice note in time order (was: one block per place with a row of time chips)
-    it('one card per voice note, in time order; a tap opens that recording under its card', () => {
+    it('one card per voice note, in time order; each card carries its own lines and बदला', () => {
         const onEdit = vi.fn();
         const recs = recsOf([g1('a', '03:00', ME, 5), g1('b', '08:00', 'op-sunil', 10)]);
-        render(<DayFeedSheet notes={recs} isToday dayLabel="x" listen={listenWith('none')} onEdit={onEdit} showWho onClose={vi.fn()} />);
+        render(<DayFeedSheet notes={recs} crops={CROPS} isToday dayLabel="x" listen={listenWith('none')} onEdit={onEdit} showWho onClose={vi.fn()} />);
         const cards = within(screen.getByTestId('rf-notes')).getAllByRole('article').map(a => a.getAttribute('data-testid'));
         expect(cards).toEqual(['rf-note-a', 'rf-note-b']);
-        fireEvent.click(screen.getByTestId('rf-note-b-open'));
-        const card = screen.getByTestId('rf-note-b');
-        expect(within(card).getByTestId('rf-feed-rec-b-who')).toHaveTextContent('सुनील');
-        expect(within(card).getByTestId('rf-feed-rec-b-state')).toHaveTextContent(copy().notConfirmed);
-        expect(within(card).getByTestId('rf-feed-rec-b-parts')).toHaveTextContent('10 जण');
+        expect(screen.getByTestId('rf-note-b-who')).toHaveTextContent('सुनील');
+        expect(screen.getByTestId('rf-note-b-state')).toHaveTextContent(copy().notConfirmed);
+        expect(screen.getByTestId('rf-note-b-line-labour')).toHaveTextContent('10 जण');
         // nothing summed across recordings
         expect(screen.getByTestId('rf-feed').textContent).not.toContain('15');
         fireEvent.click(screen.getByTestId('rf-feed-rec-b-edit-b'));
@@ -237,7 +236,7 @@ describe.each(['mr', 'en'] as const)('DayFeedSheet — the "आजचा आढ�
     });
 
     it('nothing told that day: says so plainly', () => {
-        render(<DayFeedSheet notes={[]} isToday={false} dayLabel="x" listen={listenWith('none')} showWho={false} onClose={vi.fn()} />);
+        render(<DayFeedSheet notes={[]} crops={CROPS} isToday={false} dayLabel="x" listen={listenWith('none')} showWho={false} onClose={vi.fn()} />);
         expect(screen.getByTestId('rf-feed-empty')).toHaveTextContent(copy().feedEmpty(false));
     });
 });
@@ -266,32 +265,38 @@ describe.each(['mr', 'en'] as const)('NotesList — each note links to its recor
         observations: [{ id: 'o1', plotId: 'g1', dateKey: TODAY_KEY, timestamp: at('03:40'), textRaw: 'बांधाजवळ कीड दिसली', noteType: 'issue', severity: 'normal', source: 'voice' }],
     });
 
-    const renderNotes = (kind: ListenKind) => {
+    const renderNotes = (_kind: ListenKind) => {
         const history = [noted()];
         const recs: DayRecording[] = recsOf(history);
         const onOpen = vi.fn();
         const notes = buildDayNotes({ history, dateKey: TODAY_KEY, scope: toViewScope(CROPS, selectAll(CROPS)), crops: CROPS, operatorNameById: {}, whoDeps: depsFor() });
         // R14 B4: the page names who told a note only when two or more people recorded that day; here the parent says they did.
-        render(<NotesList notes={notes} sources={{ recordingOf: id => recs.find(r => r.view.logIds.includes(id)), listen: listenWith(kind), onOpen }} showWho />);
+        const tagOf = groupNotesByPlace(recs, CROPS, language, copy().wholeFarm).tagOf;
+        render(<NotesList notes={notes} sources={{ recordingOf: id => recs.find(r => r.view.logIds.includes(id)), tagOf, onHear: onOpen }} showWho />);
         return { onOpen, recs };
     };
 
-    it('who (the result screen\'s chip), when, confirmed or not, and "where it came from" opens its recording', () => {
+    it('R16 P6: who, when, the crop-plot tag, and only the hear link - no play button, no where-it-came-from', () => {
         const { onOpen, recs } = renderNotes('none');
         expect(screen.getByTestId('note-o1-who')).toHaveTextContent('सुनील');
         expect(screen.getByTestId('note-o1')).toHaveTextContent('सकाळी 9:10');
         expect(screen.getByTestId('note-o1-state')).toHaveTextContent(copy().notConfirmed);
-        fireEvent.click(screen.getByTestId('note-o1-source'));
+        expect(screen.getByTestId('note-o1-place').textContent).toContain('सोनाका');
+        expect(screen.getByTestId('note-o1-place').className).toContain('bg-'); // the crop's colour
+        expect(screen.queryByTestId('note-o1-source')).toBeNull();
+        expect(screen.queryByTestId('note-o1-play-listen')).toBeNull();
+        expect(screen.getByTestId('note-o1')).not.toHaveTextContent('मूळ आवाज ऐका');
+        expect(screen.getByTestId('note-o1')).not.toHaveTextContent('कुठून आलं ते पाहा');
+        expect(screen.getByTestId('note-o1-hear')).toHaveTextContent(`${copy().noteHear} ›`);
+        fireEvent.click(screen.getByTestId('note-o1-hear'));
         expect(onOpen).toHaveBeenCalledWith(recs[0]);
-        expect(screen.getByTestId('note-o1-source')).toHaveTextContent(copy().noteSource);
-        expect(screen.queryByTestId('note-o1-play-listen')).toBeNull(); // ▶ hidden where not allowed
         fireEvent.click(screen.getByTestId('note-o1-toggle'));
         expect(screen.getByTestId('note-o1-toggle')).toHaveAttribute('aria-expanded', 'true');
     });
 
-    it('▶ where the server allows it', () => {
+    it('voice notes do not play here, whatever the server allows', () => {
         renderNotes('server');
-        expect(screen.getByTestId('note-o1-play-listen')).toHaveAttribute('data-listen', 'server');
-        expect(screen.getByTestId('ov-play-n1')).toBeInTheDocument();
+        expect(screen.queryByTestId('note-o1-play-listen')).toBeNull();
+        expect(screen.queryByTestId('ov-play-n1')).toBeNull();
     });
 });

@@ -490,6 +490,11 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    false, one CHECK ck_pilot_actions_one_owner_kind ((owner_person_id IS NULL) = owner_is_founder). No grant changes: the app role keeps SELECT, INSERT on the whole table (it stays on AppendOnlyLedgers above). Safe to revert and re-apply.
         //    Down() refuses while any row is the founder's (this proof makes none) and otherwise drops the CHECK and the column and restores NOT NULL.
         "20261215055030_AddPilotActionFounderOwner",
+        // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
+        //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, and nothing else:
+        //    it grants and revokes nothing and touches no ledger asserted here. Down() refuses while any season carries either column (this proof
+        //    makes none) and otherwise drops the CHECK and both columns.
+        "20261216093454_AddCropCyclePreparation",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

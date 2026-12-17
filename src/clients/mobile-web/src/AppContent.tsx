@@ -227,12 +227,11 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
     // Voice repair round 2 (4 Dec): while any recorder holds the microphone the header's switches are off and the bar steps away.
     const micOpen = useMicOpen();
 
-    return (
-        <div className={`relative flex h-full flex-col bg-transparent text-stone-800 font-sans selection:bg-emerald-200 ${fullScreenTrial ? 'overflow-hidden' : ''}`}>
-            {/* Everything above the page. `contents` = no box at all, exactly as before; in the trial it lies over the page. */}
-            <div ref={topRef} className={fullScreenTrial ? 'absolute inset-x-0 top-0 z-50' : 'contents'}>
-            {!voiceFull && <AiTestModeBanner />}
-            {!voiceFull && <AppHeader
+    // R17 (more room B, founder 17 Dec 2026): on the home tabs the header lives INSIDE the page's one scroll area, so the name board and the red
+    // line scroll away with the page and the slim tab row sticks at the top. Places (no tab row) and the full-screen trial keep the header above the page.
+    const headerScrolls = !fullScreenTrial && navigation.currentRoute === 'main';
+    const appHeader = (
+        <AppHeader
                 currentRoute={navigation.currentRoute}
                 currentView={navigation.mainView}
                 // spec: plr-d10-redesign-real-integration-2026-10-25 (I17, PLR-D9 N3) — the header's
@@ -281,7 +280,16 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
                     boundaryUnset: weather.boundaryUnset,
                     onRetry: weather.refetchWeather,
                 }}
-            />}
+            scrollsWithPage={headerScrolls}
+        />
+    );
+
+    return (
+        <div className={`relative flex h-full flex-col bg-transparent text-stone-800 font-sans selection:bg-emerald-200 ${fullScreenTrial ? 'overflow-hidden' : ''}`}>
+            {/* Everything above the page. `contents` = no box at all, exactly as before; in the trial it lies over the page. */}
+            <div ref={topRef} className={fullScreenTrial ? 'absolute inset-x-0 top-0 z-50' : 'contents'}>
+            {!voiceFull && <AiTestModeBanner />}
+            {!voiceFull && !headerScrolls && appHeader}
 
             {!voiceFull && <MeAlertRail />}
             {/* spec: plr-d7-m1-multiuser-2026-10-26 (step 2) — a waiting request / a paused seat, said plainly. */}
@@ -305,6 +313,7 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
             <main
                 ref={pageScrollRef}
                 data-top-away={fullScreenTrial ? 'yes' : undefined}
+                data-header-tabs={!voiceFull && headerScrolls ? 'yes' : undefined}
                 className="page-content relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-none"
                 style={{
                     paddingBottom: isKeyboardOpen ? '1.5rem' : BOTTOM_BAR_CLEARANCE,
@@ -312,6 +321,7 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
                     ...(fullScreenTrial ? { paddingTop: awayTop.height, scrollPaddingTop: 'var(--top-shown, 0px)' } : null),
                 }}
             >
+                {!voiceFull && headerScrolls && appHeader}
                 <AppFeatureProviders app={app} helpers={featureHelpers}>
                     {/* While the join door is open its own answer is on screen ("तुम्ही आधीच या
                         शेतात आहात"…); the first-run steps wait until it is closed. */}

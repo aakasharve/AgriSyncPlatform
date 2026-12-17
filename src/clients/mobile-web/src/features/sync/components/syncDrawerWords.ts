@@ -161,6 +161,8 @@ const MUTATION_LABEL: Record<string, { mr: string; en: string }> = {
     [SyncMutationName.ComplianceAcknowledge]: { mr: 'चुकीच्या मिश्रणाचं पाहिलं', en: 'Wrong-mix alert seen' },
     // spec: plr-d10 (plot boundary measured in the field). PROPOSED.
     [SyncMutationName.SetPlotBoundary]: { mr: 'प्लॉटची हद्द', en: 'Plot boundary' },
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - the crop's day 1 after land preparation. PROPOSED (Marathi)
+    [SyncMutationName.CropcycleDayOneSet]: { mr: 'पिकाचा दिवस १', en: 'Crop day 1' },
 };
 
 export function mutationLabel(mutationType: string, language: Language | null | undefined): string {

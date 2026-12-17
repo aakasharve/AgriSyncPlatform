@@ -163,9 +163,9 @@ public sealed class FarmCompareService(
 
     internal static PlotPlan? Prepare(PlanningFacts facts, DateOnly today)
     {
-        if (facts.Season is not { } season)
+        if (facts.Season is not { } season || season.InPreparation)
         {
-            return null; // no crop season: nothing to compare
+            return null; // no crop season, or (R16 L5) one still in land preparation with no day 1: nothing to compare
         }
 
         var state = ScheduleRequirement.Decide(facts);

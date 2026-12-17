@@ -64,6 +64,7 @@ import { useOversightAcknowledgement } from '../../oversight/useOversightAcknowl
 import { LocalOversightAcknowledgementStore } from '../../../infrastructure/storage/LocalOversightAcknowledgementStore';
 import { systemClock } from '../../../core/domain/services/Clock';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
+import { setRedLineOutOfSight } from '../../oversight/redLineVisibility';
 
 interface AppHeaderProps {
   currentRoute: AppRoute;
@@ -77,6 +78,12 @@ interface AppHeaderProps {
   navCardsOnlyOnMain?: boolean;
   /** Pages the page switcher leaves out for this person (preview: a worker gets no तुलना). Default: none. */
   hiddenViews?: readonly PageView[];
+  /**
+   * R17 (more room B): the header is drawn INSIDE the scrolling page (the page's one scroll area is its parent). Then the name board and the red line scroll
+   * away with the page and only the slim tab row stays at the top. The header makes no box of its own (`display: contents`), because a sticky row only
+   * sticks inside its parent. Default false: the header is one sticky card above the page, as for the places without tabs and for the preview.
+   */
+  scrollsWithPage?: boolean;
   onVoiceTrigger?: () => void;
   /** Phase 6 — farm context strip below the main bar. Omit to hide. */
   farmContext?: {
@@ -169,6 +176,18 @@ const PAGE_TOGGLE_ROUTES: readonly AppRoute[] = [
   'finance-review-inbox', 'finance-reports',
 ];
 
+/** The slim tab row's height (its 52 px track and 2 px above and below): the red line counts as out of sight once it is under it. */
+const TABS_ROW_PX = 56;
+
+/** The nearest ancestor that scrolls (the page's one scroll area), or null (the screen). */
+function scrollParentOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const overflowY = window.getComputedStyle(p).overflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll') return p;
+  }
+  return null;
+}
+
 const NOT_KNOWN: WaitingSummary = { rows: [], total: null, state: 'unknown' };
 
 const AppHeader: React.FC<AppHeaderProps> = ({
@@ -179,6 +198,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   disabled,
   navCardsOnlyOnMain = false,
   hiddenViews,
+  scrollsWithPage = false,
   onVoiceTrigger,
   farmContext,
   oversightData,
@@ -340,6 +360,23 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   // the farmer never loses sight of which farm he is looking at.
   const showOversightStrip = showsWaitingLine(currentRoute, currentView);
 
+  // R17 (more room B): in the scrolling page the board and the red line scroll away, the slim tab row sticks at the top.
+  const scrolls = scrollsWithPage && showNavCards;
+  const hasRedLine = !!farmContext && showOversightStrip;
+  const redLineRef = React.useRef<HTMLDivElement>(null);
+  // While the red line is out of sight its number shows on लक्ष द्या in the bottom bar (`redLineVisibility.ts`). It counts as out of sight once it has
+  // slid under the tab row (the watch box starts below the row). No IntersectionObserver (an old webview, a test): the line is taken as in sight.
+  React.useEffect(() => {
+    const el = redLineRef.current;
+    if (!scrolls || !hasRedLine || !el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => { const last = entries[entries.length - 1]; if (last) setRedLineOutOfSight(!last.isIntersecting); },
+      { root: scrollParentOf(el), rootMargin: `-${TABS_ROW_PX}px 0px 0px 0px`, threshold: 0 },
+    );
+    io.observe(el);
+    return () => { io.disconnect(); setRedLineOutOfSight(false); };
+  }, [scrolls, hasRedLine]);
+
   // FOUNDER RULING 2026-08-27 — THE STRIP'S COUNT NO LONGER LEAVES THIS FILE,
   // BECAUSE NOTHING OUTSIDE IT MAKES A CLAIM ABOUT IT ANY MORE.
   //
@@ -360,13 +397,50 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   // `features/oversight/__tests__/oneAllClearSurface.test.tsx` mounts this
   // header above the real hero and holds that.
 
+  const navCards = showNavCards ? (
+    <OversightNavCards
+      language={language}
+      view={currentView}
+      onChange={(v) => {
+        onViewChange(v);
+        if (currentRoute !== 'main') onNavigate('main');
+      }}
+      disabled={disabled}
+      hiddenViews={hiddenViews}
+      plotsOnly={plotsOnly}
+    />
+  ) : null;
+  const strip = hasRedLine ? (
+    <StripSignals
+      language={language}
+      farmId={currentFarmId || null}
+      waiting={oversightData?.waiting ?? NOT_KNOWN}
+      onOpenAttention={() => onNavigate('attention')}
+      lastSyncAt={queueStatus.lastSyncAt}
+    />
+  ) : null;
+  const farmColourEdge = farmContext && currentColour ? (
+    <span
+      aria-hidden="true"
+      data-testid="farm-colour-edge"
+      className="pointer-events-none absolute inset-x-7 bottom-0 h-1 rounded-t transition-colors duration-200 motion-reduce:transition-none"
+      style={{ background: currentColour.ink }}
+    />
+  ) : null;
+  const wrapBoard = (row: React.ReactNode) => (scrolls ? <div className="-mx-4 bg-white">{row}</div> : row);
+
   return (
     // Task 12 (`G:\VALIDATION\farm-selector-contextual.html`'s `.hdr` rule):
     // "the header becomes a card" — a rounded bottom + a soft downward
     // shadow so it reads as a surface floating over content, not a stacked
     // band. Still sticky. The old flat `border-b` is gone — a floating card
     // doesn't carry a hairline seam, only its own shadow.
-    <header className="sticky top-0 z-50 rounded-b-3xl bg-white/95 backdrop-blur" style={{ boxShadow: '0 8px 22px -12px rgba(28,25,23,0.34)' }}>
+    <header
+      className={scrolls ? undefined : 'sticky top-0 z-50 rounded-b-3xl bg-white/95 backdrop-blur'}
+      style={scrolls ? { display: 'contents' } : { boxShadow: '0 8px 22px -12px rgba(28,25,23,0.34)' }}
+    >
+      {/* R17: in the scrolling page the board is a plain white row that scrolls away (full width: it cancels the page's own side padding). */}
+      {wrapBoard(
       <div className="page-content pl-safe-area pr-safe-area flex min-h-[56px] items-center justify-between gap-2.5 py-2">
 
         {/* LEFT — the Setup Hub. Founder ruling 2026-08-30: this button used
@@ -411,6 +485,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             disabled={disabled}
             showSubtitle={false}
             hereLine={hereLine}
+            colour={currentColour}
             /* Task 12's rule, carried over: only a real second farm turns the
                board into a control. See the prop doc in `FarmNameBoard.tsx`. */
             canSwitch={farmCount > 1}
@@ -453,6 +528,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
 
       </div>
+      )}
 
       {/* Task 13 (founder reference image + his own Marathi table) — the
           nav-cards row. Renders "in its own row below the header, not
@@ -461,21 +537,16 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           flex layout with the avatar/farm/weather elements. Same route
           gate `PageToggle` used to render on (`showNavCards`), so every
           page that could reach Log/Reflect/Compare before still can. */}
-      {showNavCards && (
-        <div className="mx-auto w-full max-w-[480px] px-3 pb-2.5 md:max-w-[600px] xl:max-w-[640px]">
-          <OversightNavCards
-            language={language}
-            view={currentView}
-            onChange={(v) => {
-              onViewChange(v);
-              if (currentRoute !== 'main') onNavigate('main');
-            }}
-            disabled={disabled}
-            hiddenViews={hiddenViews}
-            plotsOnly={plotsOnly}
-          />
+      {showNavCards && (scrolls ? (
+        // R17 (more room B): the slim tab row stays at the top of the page while everything above and below it scrolls. Inline style, not the
+        // `sticky top-0` classes: pages draw their own sticky titles under it (index.css `data-header-tabs`), and those rules must not catch this row.
+        <div data-testid="app-header-tabs" className="-mx-4 rounded-b-[18px] bg-white py-0.5" style={{ position: 'sticky', top: 0, zIndex: 30, boxShadow: '0 8px 18px -12px rgba(28,25,23,0.4)' }}>
+          <div className="mx-auto w-full max-w-[480px] px-3 md:max-w-[600px] xl:max-w-[640px]">{navCards}</div>
+          {!hasRedLine && farmColourEdge}
         </div>
-      )}
+      ) : (
+        <div className="mx-auto w-full max-w-[480px] px-3 pb-2 md:max-w-[600px] xl:max-w-[640px]">{navCards}</div>
+      ))}
 
       {/* Owner Oversight Loop (spec §2) — the canonical strip, row 2: the
           waiting button alone, full width (Task 11 founder restructure).
@@ -490,18 +561,18 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           breakpoints (480/600/640) so it stays concentric with row 1
           above it, but with Tailwind's `px-3` (12px) instead of
           `.page-content`'s hardcoded 16px — deliberate, not a rounding
-          error, per the task-12 brief's "inset ~12px from both edges". */}
-      {farmContext && showOversightStrip && (
-        <div className="mx-auto w-full max-w-[480px] px-3 pb-3 md:max-w-[600px] xl:max-w-[640px]">
-          <StripSignals
-            language={language}
-            farmId={currentFarmId || null}
-            waiting={oversightData?.waiting ?? NOT_KNOWN}
-            onOpenAttention={() => onNavigate('attention')}
-            lastSyncAt={queueStatus.lastSyncAt}
-          />
+          error, per the task-12 brief's "inset ~12px from both edges".
+          R17: in the scrolling page it is the red line that scrolls away; the bar's badge takes its number while it is out of sight. */}
+      {hasRedLine && (scrolls ? (
+        <div className="relative -mx-4 rounded-b-3xl bg-white pb-3 pt-2" style={{ boxShadow: '0 8px 22px -12px rgba(28,25,23,0.34)' }}>
+          <div ref={redLineRef} data-testid="app-header-redline" className="mx-auto w-full max-w-[480px] px-3 md:max-w-[600px] xl:max-w-[640px]">
+            {strip}
+          </div>
+          {farmColourEdge}
         </div>
-      )}
+      ) : (
+        <div className="mx-auto w-full max-w-[480px] px-3 pb-3 md:max-w-[600px] xl:max-w-[640px]">{strip}</div>
+      ))}
 
       {/* Farm switcher — reuses the EXISTING `FarmSwitcherSheet` unchanged
           (spec §2.1: "Only the trigger's shell changes"). AppHeader now owns
@@ -545,14 +616,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
       )}
 
       {/* V3-D - a 4 px strip in the open farm's colour along the header's bottom edge (inset clear of the rounded corners). */}
-      {farmContext && currentColour && (
-        <span
-          aria-hidden="true"
-          data-testid="farm-colour-edge"
-          className="pointer-events-none absolute inset-x-7 bottom-0 h-1 rounded-t transition-colors duration-200 motion-reduce:transition-none"
-          style={{ background: currentColour.ink }}
-        />
-      )}
+      {!scrolls && farmColourEdge}
 
       {/* Task 14, change 9 — the oversight "page" itself, as a distinct
           overlay/sheet, NOT a route change (see `OversightOverlay.tsx`'s

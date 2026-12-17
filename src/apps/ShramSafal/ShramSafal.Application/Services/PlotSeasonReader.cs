@@ -136,7 +136,7 @@ public sealed class PlotSeasonReader(ScheduleRequirement requirement) : IPlotSea
             }
 
             return Following(
-                season.CropName, season.Id, season.StartDate, followed.ScheduleTemplateId.Value, held.ReferenceDate, held.StatedLater,
+                season.CropName, season.Id, season.CountsFrom, followed.ScheduleTemplateId.Value, held.ReferenceDate, held.StatedLater,
                 _byId) with
             { FollowedThen = followed };
         }

@@ -80,6 +80,7 @@
     { "name": "experiment.observation.structure", "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentObservationStructure" },
     { "name": "experiment.observation.review",    "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentObservationReview" },
     { "name": "experiment.close",                 "ownerAggregate": "Experiment",      "sinceVersion": "1.0.18", "payloadSchema": "ExperimentClose" },
-    { "name": "set_plot_boundary",                "ownerAggregate": "PlotBoundary",    "sinceVersion": "1.0.18", "payloadSchema": "SetPlotBoundary" }
+    { "name": "set_plot_boundary",                "ownerAggregate": "PlotBoundary",    "sinceVersion": "1.0.18", "payloadSchema": "SetPlotBoundary" },
+    { "name": "cropcycle.day_one.set",            "ownerAggregate": "CropCycle",       "sinceVersion": "1.0.18", "payloadSchema": "CropcycleDayOneSet" }
   ]
 }

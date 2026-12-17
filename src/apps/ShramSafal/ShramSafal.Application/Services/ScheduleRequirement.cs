@@ -16,7 +16,12 @@ namespace ShramSafal.Application.Services;
 // spec: plr-d10-redesign-real-integration-2026-10-25 (lane SCH-GATE-a; D-76, D-82 = 3, D-83 = 1, D-91 = 1, R6, R7, R9, R10)
 
 /// <summary>The newest crop season of a plot: its id, its crop name and its start date (the default day 0).</summary>
-public sealed record PlanningSeason(Guid CycleId, string CropName, DateOnly StartDate);
+/// <summary>
+/// The season a plot's schedule is judged on. <see cref="StartDate"/> is the day its schedules count from when they carry no day of
+/// their own: the crop's day 1 (R16 L5: never the preparation day once day 1 is told). <see cref="InPreparation"/>: the land is
+/// still being made ready - no day 1, so nothing is followed, asked or compared (P4).
+/// </summary>
+public sealed record PlanningSeason(Guid CycleId, string CropName, DateOnly StartDate, bool InPreparation = false);
 
 /// <summary>Every following one farm ever had, in any state, the library entries describing them, and the farm's owner.</summary>
 public sealed record FarmFollowHistory(
@@ -124,6 +129,12 @@ public sealed class ScheduleRequirement(
             return new PlotPlanningState(facts.PlotId, null, inTrial, false, false, null, false);
         }
 
+        if (season.InPreparation)
+        {
+            // R16 L5: the land is being made ready - no day 1 yet, so no schedule is followed or asked for (no reminder before day 1).
+            return new PlotPlanningState(facts.PlotId, season.CycleId, inTrial, false, false, null, false);
+        }
+
         var followed = FollowedNow(facts, season);
         var byId = facts.Listing.GroupBy(t => t.Id).ToDictionary(g => g.Key, g => g.First());
 
@@ -197,7 +208,7 @@ public sealed class ScheduleRequirement(
         cycles
             .OrderByDescending(c => c.StartDate)
             .ThenBy(c => c.Id.ToString(), StringComparer.Ordinal)
-            .Select(c => new PlanningSeason(c.Id, c.CropName, c.StartDate))
+            .Select(c => new PlanningSeason(c.Id, c.CropName, c.CountsFrom, c.InPreparation))
             .FirstOrDefault();
 
     // ---- the loaders (gather facts; no rule lives here) ------------------------------------------------------

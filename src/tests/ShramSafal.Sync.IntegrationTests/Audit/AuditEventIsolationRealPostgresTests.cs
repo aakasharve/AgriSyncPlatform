@@ -1591,6 +1591,11 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         //    false, one CHECK ck_pilot_actions_one_owner_kind ((owner_person_id IS NULL) = owner_is_founder). No grant, policy or index changes; it never touches ssf.audit_events, its policies or its grants. Safe mid-proof.
         //    Down() refuses while any row is the founder's (this proof makes none) and otherwise drops the CHECK and the column and restores NOT NULL.
         "20261215055030_AddPilotActionFounderOwner",
+        // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
+        //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, with no back-fill,
+        //    policy or grant. It never touches ssf.audit_events, its policies or its grants. Down() refuses while any season carries either column
+        //    (counted with row security off; this proof makes none) and otherwise drops the CHECK and both columns. Safe mid-proof.
+        "20261216093454_AddCropCyclePreparation",
     ];
 
     /// <summary>

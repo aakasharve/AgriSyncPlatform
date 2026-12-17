@@ -148,8 +148,8 @@ export const FinishDeck: React.FC<FinishDeckProps> = ({ experiment: e, onDone, o
     }
     const progress = saved ? 100 : Math.round((cards.length / 4) * 100);
     return (
-        <div data-testid="finish-deck" ref={host} className="px-4" style={{ fontFamily: SANS }}>
-            <PageBar title={W.finish.title} onBack={onClose} backLabel={language === 'en' ? 'Back' : 'मागे'} />
+        <div data-testid="finish-deck" ref={host} className="relative flex h-[100dvh] flex-col overflow-hidden bg-stone-50" style={{ fontFamily: SANS }}>
+            <div className="shrink-0 px-4"><PageBar title={W.finish.title} onBack={onClose} backLabel={language === 'en' ? 'Back' : 'मागे'} /></div>
             <StoryDeck cards={cards} progress={progress} goTo={cards[cards.length - 1]?.id ?? null} testId="finish-story" />
         </div>
     );

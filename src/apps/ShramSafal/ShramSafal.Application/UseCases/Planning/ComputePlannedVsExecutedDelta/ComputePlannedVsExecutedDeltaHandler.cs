@@ -82,11 +82,11 @@ public sealed class ComputePlannedVsExecutedDeltaHandler(IShramSafalRepository r
 
         var startDay = stageStartDate is null
             ? 0
-            : stageStartDate.Value.DayNumber - cropCycle.StartDate.DayNumber;
+            : stageStartDate.Value.DayNumber - cropCycle.CountsFrom.DayNumber;
 
         var endDay = stageEndDate is null
             ? 0
-            : stageEndDate.Value.DayNumber - cropCycle.StartDate.DayNumber;
+            : stageEndDate.Value.DayNumber - cropCycle.CountsFrom.DayNumber;
 
         return Result.Success(stageComparison with
         {

@@ -98,6 +98,8 @@ async function enqueueRegistration(reg: PendingPlotRegistration): Promise<void> 
     await CreatePlotCommand.enqueue({ plotId: reg.plotId, farmId: reg.farmId, name: reg.name, areaInAcres: reg.areaInAcres });
     await CreateCropCycleCommand.enqueue({
         cropCycleId, farmId: reg.farmId, plotId: reg.plotId, cropName: reg.cropName, stage: UNSTATED_STAGE, startDate: reg.startDate,
+        // R16 L5 - a season that began with land preparation says so (its start IS the preparation day); an ordinary one sends neither.
+        ...(reg.preparationStartedOn ? { preparationStartedOn: reg.preparationStartedOn, ...(reg.dayOneOn ? { dayOneOn: reg.dayOneOn } : {}) } : {}),
     });
     await queueScheduleChoice(reg);
 }
@@ -131,8 +133,14 @@ export async function registerNewPlotOnServer(args: {
         return 'no-farm';
     }
 
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - a plot added during land preparation: the season starts on the
+    // preparation day, and day 1 is sent only when he has picked it (never today in its place).
+    const prep = plot.landPrep?.startedAt && DAY_KEY_RE.test(plot.landPrep.startedAt.slice(0, 10)) ? plot.landPrep.startedAt.slice(0, 10) : null;
+    const dayOne = plot.startDate && DAY_KEY_RE.test(plot.startDate.slice(0, 10)) ? plot.startDate.slice(0, 10) : null;
+    const usablePrep = prep && (!dayOne || prep < dayOne) ? prep : null;
     const reg: PendingPlotRegistration = {
-        plotId: plot.id, farmId, name: plot.name, areaInAcres: acres, cropName, startDate: toDateKey(plot.startDate),
+        plotId: plot.id, farmId, name: plot.name, areaInAcres: acres, cropName, startDate: usablePrep ?? toDateKey(plot.startDate),
+        ...(usablePrep ? { preparationStartedOn: usablePrep, ...(dayOne ? { dayOneOn: dayOne } : {}) } : {}),
         ...(args.schedule && GUID_RE.test(args.schedule.templateId) && DAY_KEY_RE.test(args.schedule.referenceDate)
             ? { schedule: { templateId: args.schedule.templateId, referenceDate: args.schedule.referenceDate } }
             : {}),

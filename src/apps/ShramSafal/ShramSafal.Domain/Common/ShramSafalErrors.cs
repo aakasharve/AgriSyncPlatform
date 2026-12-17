@@ -99,6 +99,23 @@ public static class ShramSafalErrors
 
     // --- Conflict (state preconditions / duplication) ---------------------------------------
     public static readonly Error CropCycleOverlap = Error.Conflict("ShramSafal.CropCycleOverlap", "Crop cycle dates overlap an existing cycle on this plot.");
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - land preparation before day 1. THREE SEGMENTS: every shipped phone
+    // keeps the tail after the last dot (InvalidCommand / Conflict are permanent there), the middle lets a new phone say why.
+    public static readonly Error CropCyclePreparationInvalid = Error.Validation(
+        "ShramSafal.CropCyclePreparation.InvalidCommand",
+        "The preparation day and day 1 must be real days up to today, day 1 not before the preparation day. Nothing was saved.");
+    public static readonly Error CropCycleNoPreparation = Error.Validation(
+        "ShramSafal.CropCycleNoPreparation.InvalidCommand",
+        "This crop season has no preparation time, so its day 1 is its start day. Nothing was changed.");
+    public static readonly Error CropCycleDayOneInvalid = Error.Validation(
+        "ShramSafal.CropCycleDayOne.InvalidCommand",
+        "Day 1 must be a day up to today, not before the preparation day and not after the season ended. Nothing was changed.");
+    public static readonly Error CropCycleDayOneAlreadyRecorded = Error.Conflict(
+        "ShramSafal.CropCycleDayOne.Conflict",
+        "Day 1 of this crop was already recorded as another day. Nothing was changed.");
+    public static readonly Error CropCycleInPreparation = Error.Validation(
+        "ShramSafal.CropCycleInPreparation.InvalidCommand",
+        "This plot is still being made ready: pick its day 1 first, then a schedule. Nothing was changed.");
     public static readonly Error DuplicateLogRequest = Error.Conflict("ShramSafal.DuplicateLogRequest", "A log already exists for this idempotency key.");
     public static readonly Error AttachmentAlreadyFinalized = Error.Conflict("ShramSafal.AttachmentAlreadyFinalized", "Attachment is already finalized and immutable.");
     // Part 03 B4 — a product's purpose is answered once per record; the first answer stands (append-only, P3). A replay of the

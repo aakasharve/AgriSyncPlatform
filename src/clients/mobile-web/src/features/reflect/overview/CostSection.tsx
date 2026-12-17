@@ -4,7 +4,8 @@
  *
  * spec: plr-d10-redesign-real-integration-2026-10-25 (I6, WP-3)
  *
- * उत्पन्न आणि खर्च — the old "Yield & Cost Analysis" block (and its "In hand income" card) in plain words,
+ * उत्पन्न आणि खर्च — the old "Yield & Cost Analysis" block in plain words (R16 P4: the "हातात आलेलं उत्पन्न" card above it was removed,
+ * founder 16 Dec: उत्पन्न आणि खर्च already says it),
  * on the real records (figures: `moneyModel.ts`):
  *   - आतापर्यंत: total spent, total received, received − spent, and how far each crop's harvest is recorded;
  *   - the spend chart: by day (week view) or by week (month view) — the calendar's switch drives it, as it
@@ -18,7 +19,7 @@
  * says it is partial, and why, in his language (`reflectCopy`).
  */
 import React, { useState } from 'react';
-import { ChevronRight, IndianRupee, TrendingUp, Wallet } from 'lucide-react';
+import { ChevronRight, IndianRupee, Wallet } from 'lucide-react';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { reflectCopy } from '../reflectCopy';
 import { topOf, type MoneyFigure, type PartialReason, type SeasonTotals, type Spend, type SpendBar, type SpendPoint, type SpendRange } from './moneyModel';
@@ -42,7 +43,7 @@ const PartialTag: React.FC<{ figure: MoneyFigure; testId: string }> = ({ figure,
 /** Why the figures above are partial (each reason once), or why they are hidden. */
 export const MoneyNotes: React.FC<{ figures: readonly MoneyFigure[]; testId: string }> = ({ figures, testId }) => {
     const copy = reflectCopy(useOptionalLanguage()?.language);
-    // Spans, not paragraphs: these lines also sit inside the in-hand card, which is a button.
+    // Spans, not paragraphs: these lines also sit inside a button (the header strip's face).
     if (figures.some(f => f.hidden)) return <span className="block text-[12.5px] font-bold text-stone-600" data-testid={`${testId}-hidden`}>{copy.moneyHidden}</span>;
     // Also when the total is still "—": money he told that has not reached the ledger is why, and he should know.
     const reasons = [...new Set(figures.flatMap(f => f.partial))];
@@ -74,26 +75,6 @@ export const MoneyStripFace: React.FC<{ figure: MoneyFigure; hint?: string }> = 
                 {hint && <span className="block text-[11.5px] font-semibold leading-snug text-stone-500">{hint}</span>}
             </span>
         </span>
-    );
-};
-
-/** The old "In hand income" card, in words. Opens उत्पन्न — never for money he may not see. */
-export const InHandCard: React.FC<{ figure: MoneyFigure; onOpen?: () => void }> = ({ figure, onOpen }) => {
-    const open = figure.hidden ? undefined : onOpen;
-    const copy = reflectCopy(useOptionalLanguage()?.language);
-    return (
-        <Tap onClick={open} disabled={!open} data-testid="overview-money"
-            className="flex w-full items-center gap-3 rounded-3xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50 p-3.5 text-left shadow-[0_8px_22px_-14px_rgba(4,120,87,0.5)]">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow"><TrendingUp size={24} aria-hidden="true" /></span>
-            <span className="min-w-0 flex-1">
-                {/* Review B008 — in his language (`reflectCopy.inHandLabel`): the ledger's income so far. */}
-                <span className="block text-[13px] font-extrabold text-emerald-800" data-testid="in-hand-label">{copy.inHandLabel}</span>
-                <span className="block"><Num className="text-[22px] font-extrabold leading-tight text-stone-900" testId="in-hand-amount">{money(figure.amount)}</Num><PartialTag figure={figure} testId="in-hand-partial" /></span>
-                {figure.amount === null && !figure.hidden && <span className="block text-[12.5px] font-semibold text-stone-500">अजून विक्री किंवा उत्पन्न नोंदलेलं नाही</span>}
-                <MoneyNotes figures={[figure]} testId="in-hand" />
-            </span>
-            {open && <ChevronRight size={22} className="shrink-0 text-emerald-700" aria-hidden="true" />}
-        </Tap>
     );
 };
 

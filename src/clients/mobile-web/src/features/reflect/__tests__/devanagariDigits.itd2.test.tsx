@@ -109,12 +109,12 @@ const renderPage = () => {
 /**
  * EXCEPTIONS - on the same page, not changed by this lane (D-128). Each is a test id (or prefix) and WHY it keeps its digits:
  *   day-label                         the page's day label ("25 ऑक्टो"): the shared reflect date formatter
- *   activity-feed-count               the page's own recording counter
+ *   (activity-feed-count left this list in R16 P4: the green card's count is in Devanagari digits in Marathi mode)
  *   (farm-crop-*, the crop picker's plot counts, left this list in lane UI-9a: `PlotCount` now prints Devanagari digits)
  *   vr-day-*                          the day view's rows (`DayParts`, shared with the check and correction screens)
  *   rf-time-*                         the day view's time chips (`formatFarmerLogTime`, the app's fixed Marathi time words)
  */
-const EXCEPTIONS = ['day-label', 'activity-feed-count', 'vr-day-head-labour', 'rf-time-g1-me'];
+const EXCEPTIONS = ['day-label', 'vr-day-head-labour', 'rf-time-g1-me'];
 
 describe('IT-D2 - पूर्ण शेतीचा आढावा: the plot card in Marathi mode', () => {
     it('every plot card and the day view header hold no Latin digit', async () => {
@@ -130,6 +130,8 @@ describe('IT-D2 - पूर्ण शेतीचा आढावा: the plot c
         // The money chip, its spoken label, the file count with its label and the temperature are on the card (and in the scan).
         expect(screen.getByTestId('plot-money-grape:g1')).toHaveTextContent('₹ १,८००');
         expect(screen.getByTestId('plot-money-grape:g1').getAttribute('aria-label')).toContain('₹ १,८००');
+        // R15 (16 Dec): the chip is ALL the day's money from the accounts, never the "इतर खर्च" part's name.
+        expect(screen.getByTestId('plot-money-grape:g1').getAttribute('aria-label')).toMatch(/^एकूण खर्च /);
         expect(screen.getByTestId('plot-files-grape:g1').getAttribute('aria-label')).toBe('जोडलेल्या फाइल २');
         expect(card).toHaveTextContent('२८.५°C');
         const cards = screen.getAllByTestId(/^plot-card-/);
@@ -199,6 +201,21 @@ describe('UI-9a - the counts on the crop picker are in Devanagari digits in Mara
             expect(el.textContent, id).toMatch(/[०-९]/);
             expect(latinDigitFindings(el), id).toEqual([]);
         }
+    });
+});
+
+describe('R16 P4 - the count on the green card', () => {
+    it('is in Devanagari digits in Marathi mode and Latin in English', async () => {
+        lang.value = 'mr';
+        renderPage();
+        await waitFor(() => expect(screen.getByTestId('plot-hint-grape:g1')).toBeInTheDocument());
+        expect(latinDigitFindings(screen.getByTestId('activity-feed-count'))).toEqual([]);
+        expect(screen.getByTestId('activity-feed-count').textContent).toMatch(/[०-९]/);
+        cleanup();
+        lang.value = 'en';
+        renderPage();
+        await waitFor(() => expect(screen.getByTestId('plot-card-grape:g1')).toBeInTheDocument());
+        expect(screen.getByTestId('activity-feed-count').textContent).toMatch(/[0-9]/);
     });
 });
 

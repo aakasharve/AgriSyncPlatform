@@ -236,7 +236,9 @@ public sealed class PushSyncBatchHandler(
     FisCases.CloseExperimentHandler closeExperimentHandler,
     IExperimentStore experimentStore,
     // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - a plot's boundary measured in the field.
-    ShramSafal.Application.UseCases.Farms.SetPlotBoundary.SetPlotBoundaryHandler setPlotBoundaryHandler)
+    ShramSafal.Application.UseCases.Farms.SetPlotBoundary.SetPlotBoundaryHandler setPlotBoundaryHandler,
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - land preparation: the crop's day 1 told later, once.
+    ShramSafal.Application.UseCases.CropCycles.SetCropCycleDayOne.SetCropCycleDayOneHandler setCropCycleDayOneHandler)
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -1355,6 +1357,9 @@ public sealed class PushSyncBatchHandler(
             // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 - a plot's measured boundary.
             case "set_plot_boundary":
                 return await HandleSetPlotBoundaryAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
+            // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - "लागवड झाली? दिवस १ निवडा".
+            case "cropcycle.day_one.set":
+                return await HandleCropCycleDayOneSetAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
             // spec: farmer-experiments-fis-2026-11-30 (Task S4) - शेतीतील प्रयोग. NEW names for EVERY farm; each change carries its own id (FIS_REQUEST_ID_KEY).
             case "experiment.create":
                 return await HandleExperimentCreateAsync(deviceId, clientRequestId, payload, actorUserId, appVersion, ct);
@@ -1481,7 +1486,7 @@ public sealed class PushSyncBatchHandler(
         string actorRole,
         CancellationToken ct)
     {
-        if (!PayloadHasOnly(payload, "cropCycleId", "farmId", "plotId", "cropName", "stage", "startDate", "endDate"))
+        if (!PayloadHasOnly(payload, "cropCycleId", "farmId", "plotId", "cropName", "stage", "startDate", "endDate", "preparationStartedOn", "dayOneOn"))
         {
             return MutationExecutionOutcome.Failure(
                 "ShramSafal.SyncInvalidPayload",
@@ -1521,7 +1526,10 @@ public sealed class PushSyncBatchHandler(
                 // Stage A0 / A3 — ActorRole no longer travels on the command; the handler
                 // resolves the role on the target farm. This argument's removal was caught
                 // by the compiler ONLY because Task 3 made this call named first.
-                ClientCommandId: clientRequestId),
+                ClientCommandId: clientRequestId,
+                // R16 L5 - land preparation before day 1 (absent from every older phone: an ordinary season).
+                PreparationStartedOn: request.PreparationStartedOn,
+                DayOneOn: request.DayOneOn),
             ct);
 
         return ToOutcome(result);
@@ -4133,6 +4141,44 @@ public sealed class PushSyncBatchHandler(
                     .ToList(),
                 request.Source,
                 request.UseAsPlotArea ?? false,
+                actorUserId,
+                ClientCommandId: clientRequestId,
+                ClientAppVersion: string.IsNullOrWhiteSpace(appVersion) ? "unknown" : appVersion,
+                AuditDeviceId: deviceId),
+            ct);
+        return ToOutcome(result);
+    }
+
+    // ── spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5, land preparation). A NEW name: the crop's day 1 on a season that began with
+    // preparation. It writes day 1 only, never the season's start or end. Who may and which day are the handler's rules; a chosen-plots seat
+    // naming another plot was already refused above. The allow-list is one line: allowlist-parity.test.ts parses it.
+    private async Task<MutationExecutionOutcome> HandleCropCycleDayOneSetAsync(
+        string deviceId, string clientRequestId, JsonElement payload, Guid actorUserId, string? appVersion, CancellationToken ct)
+    {
+        if (!PayloadHasOnly(payload, "cropCycleId", "farmId", "plotId", "dayOneOn"))
+        {
+            return MutationExecutionOutcome.Failure("ShramSafal.SyncInvalidPayload", "cropcycle.day_one.set payload contains unsupported fields.");
+        }
+
+        if (!PayloadHasAll(payload, "cropCycleId", "farmId", "plotId", "dayOneOn")
+            || !TryDeserializeSchedulePayload<CropcycleDayOneSetPayload>(payload, out var request) || request is null
+            || request.CropCycleId == Guid.Empty || request.FarmId == Guid.Empty || request.PlotId == Guid.Empty)
+        {
+            return MutationExecutionOutcome.Failure("ShramSafal.SyncInvalidPayload", "Invalid payload for cropcycle.day_one.set.");
+        }
+
+        var (isMember, _) = await EstablishFarmScopeForDerivationAsync(request.FarmId, actorUserId, ct);
+        if (!isMember)
+        {
+            return MutationExecutionOutcome.Failure(Domain.Common.ShramSafalErrors.Forbidden.Code, "User is not a member of the target farm.");
+        }
+
+        var result = await setCropCycleDayOneHandler.HandleAsync(
+            new ShramSafal.Application.UseCases.CropCycles.SetCropCycleDayOne.SetCropCycleDayOneCommand(
+                request.FarmId,
+                request.PlotId,
+                request.CropCycleId,
+                request.DayOneOn,
                 actorUserId,
                 ClientCommandId: clientRequestId,
                 ClientAppVersion: string.IsNullOrWhiteSpace(appVersion) ? "unknown" : appVersion,

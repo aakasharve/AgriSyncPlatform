@@ -17,5 +17,8 @@ public sealed record CreateCropCyclePayload(
     string Stage,
     DateOnly StartDate,
     Guid? CropCycleId = null,
-    DateOnly? EndDate = null
+    DateOnly? EndDate = null,
+    // Hand-added (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5): the generator writes no record under zod 4. Regenerate -> re-apply.
+    DateOnly? PreparationStartedOn = null,
+    DateOnly? DayOneOn = null
 );

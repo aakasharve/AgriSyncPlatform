@@ -10,20 +10,27 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { getDatabase, type AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
-import { findSendablePendingPlot } from '../../sync/plots/pendingPlots';
+import { dayOneOfRegistration, findSendablePendingPlot } from '../../sync/plots/pendingPlots';
 import { toDayKey } from './scheduleDates';
 import { currentCycleByPlot, isNeverSent, mainRow, readFollowedByPlot } from './scheduleSubscriptions';
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The current season's start: the server's newest season of the plot, else the one a plot made on this phone is on its way with. */
+/**
+ * The current season's day 1: the server's newest season of the plot, else the one a plot made on this phone is on its way with. R16 L5:
+ * a season that began with land preparation counts from the day 1 he picked (none yet = no day), never from its preparation day.
+ */
 async function seasonStart(db: AgriLogDatabase, plotId: string): Promise<string | null> {
-    const starts = (await db.cropCycles.where('plotId').equals(plotId).toArray().catch(() => []))
-        .map(record => toDayKey((record.payload as { startDate?: string }).startDate))
-        .filter((day): day is string => !!day)
-        .sort();
-    if (starts.length > 0) return starts[starts.length - 1];
-    return toDayKey((await findSendablePendingPlot(plotId).catch(() => null))?.startDate) ?? null;
+    const seasons = (await db.cropCycles.where('plotId').equals(plotId).toArray().catch(() => []))
+        .map(record => record.payload as { startDate?: string; preparationStartedOn?: string | null; dayOneOn?: string | null })
+        .filter(season => !!toDayKey(season.startDate))
+        .sort((a, b) => (toDayKey(a.startDate) ?? '').localeCompare(toDayKey(b.startDate) ?? ''));
+    if (seasons.length > 0) {
+        const newest = seasons[seasons.length - 1];
+        return toDayKey(newest.preparationStartedOn ? newest.dayOneOn ?? undefined : newest.startDate) ?? null;
+    }
+    const pending = await findSendablePendingPlot(plotId).catch(() => null);
+    return pending ? toDayKey(dayOneOfRegistration(pending) ?? undefined) ?? null : null;
 }
 
 /** null = a plot of this phone only (no server counts for it); '' = the phone cannot know the server's day. */

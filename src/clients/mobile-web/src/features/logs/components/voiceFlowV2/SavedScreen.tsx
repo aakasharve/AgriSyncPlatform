@@ -111,6 +111,8 @@ export interface SavedScreenProps {
     suggestions?: readonly OperationSuggestion[];
     /** R14 B9 - his answer to one of them: the container saves "हो" (resolving whether it was saved) and opens the other two. */
     onSuggestion?: (s: OperationSuggestion, answer: SuggestionAnswer) => Promise<boolean> | void;
+    /** R16 L3 (D-226 / D-227 / D-228) - the question cards about the talk he just made, drawn under the farm-job card; absent = none. */
+    askCards?: React.ReactNode;
     /** The day chip opens the calendar (the container's existing move-day); absent = the day is shown, not offered. */
     onChangeDay?: () => void;
     /** The container's day sheet is open: the close clock is held. */
@@ -353,6 +355,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                 {severalNote && <div className="empty:hidden">{severalNote}</div>}
                 {/* R14 B9 - asked only while this screen is open, and never on a talk he can no longer change (the server would refuse "हो"). */}
                 {!closedNow && p.onSuggestion && p.suggestions?.map(s => <OperationSuggestionCard key={s.segmentId} suggestion={s} onAnswer={a => p.onSuggestion?.(s, a)} />)}
+                {!closedNow && p.askCards}
                 <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={nowUnclear}
                     clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}
                     onTogglePlay={() => p.onTogglePlay(primary.id)} heard={heardYes.has(primary.id)} kit={kit} verdicts={verdictsOf(nowLogs)}

@@ -16,6 +16,11 @@ export const CreateCropCyclePayload = z.object({
     stage: z.string().min(1),
     startDate: ZLogDate,
     endDate: ZLogDate.optional(),
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R16 L5) - land preparation before day 1. When sent, preparationStartedOn
+    // equals startDate (the season's first day) and dayOneOn, if known, is the crop's day 1 (not before it, not in the future).
+    // Absent = an ordinary season whose day 1 is startDate, exactly as before.
+    preparationStartedOn: ZLogDate.optional(),
+    dayOneOn: ZLogDate.optional(),
 });
 
 export type CreateCropCyclePayloadType = z.infer<typeof CreateCropCyclePayload>;

@@ -119,9 +119,14 @@ describe('FOOT-1 — every page\'s last line can scroll clear of the bar', () =>
     it("F2: while the voice journey's full-screen layer is open, AppContent draws no header, tabs, notices or bottom bar", () => {
         const app = readFileSync(resolve(SRC, 'AppContent.tsx'), 'utf-8');
         expect(app).toContain('useVoiceLayerOpen()');
-        for (const chrome of ['<AppHeader', '<MeAlertRail', '<AccessStatusNotice', '<HeldWorkNotice', '<AiTestModeBanner']) {
+        for (const chrome of ['<MeAlertRail', '<AccessStatusNotice', '<HeldWorkNotice', '<AiTestModeBanner']) {
             expect(app).toContain(`{!voiceFull && ${chrome}`);
         }
+        // R17 (more room B): the header is one element drawn in one of two places (above the page, or inside the page's scroll area on the home tabs);
+        // both places stay behind the same rule
+        expect(app).toContain('<AppHeader');
+        expect(app).toContain('{!voiceFull && !headerScrolls && appHeader}');
+        expect(app).toContain('{!voiceFull && headerScrolls && appHeader}');
         // voice repair round 2 (4 Dec): the bar also steps away while a recorder holds the microphone
         expect(app).toContain('hidden={isKeyboardOpen || voiceFull || micOpen}');
     });
