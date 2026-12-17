@@ -243,9 +243,12 @@ public sealed class LocalFolderRetainedBlobStore : IRetainedBlobStore
     }
 
     /// <summary>
-    /// LocalFolder + key (with '/' as the OS separator). Refuses any key whose
-    /// resolved full path is not strictly inside the LocalFolder (e.g. "..",
-    /// a rooted path, or a drive-relative path).
+    /// LocalFolder + key (with both '/' and '\' read as the OS separator, on
+    /// every OS). Refuses any key whose resolved full path is not strictly
+    /// inside the LocalFolder (e.g. "..", a rooted path, or a drive-relative
+    /// path). On Linux '\' is an ordinary file-name character, so without the
+    /// second replace "..\..\x" would be written inside the folder under that
+    /// literal name instead of being refused as it is on Windows.
     /// </summary>
     private string ResolveBlobPath(string s3Key)
     {
@@ -254,7 +257,9 @@ public sealed class LocalFolderRetainedBlobStore : IRetainedBlobStore
             throw new InvalidOperationException("Retained clip key is empty.");
         }
 
-        var relative = s3Key.Replace('/', Path.DirectorySeparatorChar);
+        var relative = s3Key
+            .Replace('\\', Path.DirectorySeparatorChar)
+            .Replace('/', Path.DirectorySeparatorChar);
         var full = Path.GetFullPath(Path.Combine(_rootFullPath, relative));
 
         var comparison = OperatingSystem.IsWindows()

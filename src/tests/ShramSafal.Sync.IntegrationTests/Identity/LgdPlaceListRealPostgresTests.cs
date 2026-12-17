@@ -49,8 +49,10 @@ public sealed class LgdPlaceListRealPostgresTests(TrialSafetyDatabase db) : ICla
             + "JOIN public.lgd_talukas t ON t.code = v.taluka_code JOIN public.lgd_districts d ON d.code = t.district_code WHERE v.code = 944182");
         pandharpur.Single().Should().Equal("पंढरपूर", "Pandharpur", "413304", (short)1, 4249, "Pandharpur", null, 496, "Solapur", "सोलापूर");
         (await CountAsync("SELECT count(*) FROM public.lgd_talukas WHERE name_mr IS NOT NULL")).Should().Be(0, "founder question 8 is open: no taluka name is invented");
-        (await CountAsync("SELECT count(*) FROM public.lgd_villages WHERE name_mr IS NULL")).Should().Be(42);
-        (await CountAsync("SELECT count(*) FROM public.lgd_villages WHERE pin IS NULL")).Should().Be(125);
+        // Scoped to the real list's version: the other tests in this class add their own two-village lists (one village with no
+        // Marathi name and no PIN) and a stray row, so an unscoped count depended on which tests happened to run first.
+        (await CountAsync($"SELECT count(*) FROM public.lgd_villages WHERE list_version = '{Version}' AND name_mr IS NULL")).Should().Be(42);
+        (await CountAsync($"SELECT count(*) FROM public.lgd_villages WHERE list_version = '{Version}' AND pin IS NULL")).Should().Be(125);
     }
 
     [Fact]
@@ -177,7 +179,12 @@ public sealed class LgdPlaceListRealPostgresTests(TrialSafetyDatabase db) : ICla
             var before = (await context.Database.GetAppliedMigrationsAsync()).ToList();
             before.Should().Contain("20261127040000_AddLgdPlaceList");
             var later = before.Where(m => string.CompareOrdinal(m, "20261127040000_AddLgdPlaceList") > 0).ToList();
-            later.Should().BeSubsetOf(["20261127041000_AddPersonIdentityProfile"], "only the lane's own later migration is reverted with it");
+            // A tripwire: each later User migration is listed only once its Down() has been read and found safe to run here.
+            // AddPilotCodes (10 Dec): Down() refuses while any code exists and otherwise drops only public.pilot_codes; this
+            // class has its own throwaway database with no codes, and Up() below makes the table again.
+            later.Should().BeSubsetOf(
+                ["20261127041000_AddPersonIdentityProfile", "20261210040035_AddPilotCodes"],
+                "only later migrations whose Down() was checked are reverted with it");
 
             await context.Database.GetService<IMigrator>().MigrateAsync("20261107061500_AddNewPhoneQuestion");
         }
@@ -185,6 +192,8 @@ public sealed class LgdPlaceListRealPostgresTests(TrialSafetyDatabase db) : ICla
         (await CountAsync("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'lgd\\_%'")).Should().Be(0);
         (await CountAsync("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'user_identity_profiles'"))
             .Should().Be(0, "the identity card table's Down() drops it when no card exists");
+        (await CountAsync("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'pilot_codes'"))
+            .Should().Be(0, "the pilot code table's Down() drops it when no code exists");
         (await CountAsync("SELECT count(*) FROM public.users")).Should().BeGreaterThanOrEqualTo(0, "the login tables are untouched");
 
         await using (var context = new UserDbContext(PurveshDemoReseedHarness.UserOptions(db.SuperuserConn)))
@@ -197,6 +206,8 @@ public sealed class LgdPlaceListRealPostgresTests(TrialSafetyDatabase db) : ICla
         (await CountAsync($"SELECT count(*) FROM public.lgd_list_versions WHERE version = '{Version}'")).Should().Be(1);
         (await CountAsync("SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.user_identity_profiles'::regclass AND contype = 'c'"))
             .Should().Be(8, "Up() again makes the card table with its eight checks");
+        (await CountAsync("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'pilot_codes'"))
+            .Should().Be(1, "Up() again makes the pilot code table");
     }
 
     // ── harness ───────────────────────────────────────────────────────────────────────────────────
