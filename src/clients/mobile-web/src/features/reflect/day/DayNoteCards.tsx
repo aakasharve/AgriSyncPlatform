@@ -70,7 +70,7 @@ const ClipPill: React.FC<{ id: string; seedId: string; playing: boolean; progres
             className={`relative inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-full border-[1.5px] pl-1.5 pr-3.5 text-[13px] font-extrabold tabular-nums ${playing ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
             {/* the whole pill is the button: it lies over the pictures, so any tap on the pill plays or stops */}
             <button type="button" onClick={onToggle} aria-label={playing ? RS.stop : RS.play} data-testid={`${id}-play`} data-playing={playing ? 'yes' : 'no'}
-                className="absolute inset-0 z-10 rounded-full active:bg-black/10" />
+                className="absolute inset-0 z-10 rounded-full active:bg-emerald-900/20" />
             <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${playing ? 'bg-white text-emerald-700' : 'bg-emerald-800 text-white'}`}>
                 {playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ml-0.5" />}
             </span>
