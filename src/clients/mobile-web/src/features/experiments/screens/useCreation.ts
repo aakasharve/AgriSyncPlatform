@@ -370,12 +370,18 @@ export function useCreation(place: CreationPlace, deps: CreationDeps, words: { v
             farmId: r.farmId, plotId: r.plotId, cropCycleId: r.cropCycleId, ideaText: r.ideaText, ideaMode: r.ideaMode, startKind: r.startKind,
         });
         const made = await db.fisDrafts.get(experimentId);
-        const moved: CreationRow = { ...rowRef.current!, experimentId, versionId: made?.versionId ?? mintFisId(), created: true, updatedAt: nowIso() };
+        const ids = { experimentId, versionId: made?.versionId ?? mintFisId(), created: true } as const;
+        const before = rowRef.current!;
+        const moved: CreationRow = { ...before, ...ids, updatedAt: nowIso() };
         await db.fisDrafts.put(moved);
         await db.fisDrafts.delete(r.experimentId);
-        rowRef.current = moved;
-        if (alive.current) setRow(moved);
-        return moved;
+        // an answer he gave while this create was landing (a slow phone) is in a newer row: it is carried onto the created row, never written over
+        const latest = rowRef.current!;
+        const landed: CreationRow = latest === before ? moved : { ...latest, ...ids, updatedAt: nowIso() };
+        rowRef.current = landed;
+        if (alive.current) setRow(landed);
+        if (landed !== moved) await db.fisDrafts.put(landed);
+        return landed;
     }), [db, write]);
 
     // ---- actions --------------------------------------------------------------------------------------------------------------------------------
