@@ -234,6 +234,37 @@ describe('CreationDeck', () => {
         expect(deps.api.fisQuestions).toHaveBeenCalledTimes(1);
     });
 
+    it('an answer given while the create is still landing is kept (a slow phone never loses it)', async () => {
+        const deps = makeDeps();
+        mount(deps);
+        await typeInto('नवी कल्पना');
+        // a slow phone: the create's own write of the moved deck row is held until the next answer is in
+        const table = getDatabase().fisDrafts;
+        const realPut = table.put.bind(table);
+        let release!: () => void;
+        const held = new Promise<void>(r => { release = r; });
+        let holding = true;
+        const put = vi.spyOn(table, 'put').mockImplementation(((row: { created?: boolean }, key?: unknown) => {
+            if (holding && row.created === true) { holding = false; return held.then(() => realPut(row as never, key as never)); }
+            return realPut(row as never, key as never);
+        }) as unknown as typeof table.put);
+        await answerActive('एक लिटर');
+        await waitFor(() => expect(put).toHaveBeenCalledWith(expect.objectContaining({ created: true })));
+        await answerActive('नाही');
+        await act(async () => { release(); });
+        // the create has landed: only the created row is left under the experiment's own id
+        await waitFor(async () => {
+            const rows = await table.toArray();
+            expect(rows.map(r => (r as { created?: boolean }).created === true)).toEqual([true]);
+        });
+        await act(async () => { await new Promise(r => setTimeout(r, 100)); });
+        expect(within(activeCard()).getByText('जो फरक बघायचा आहे, तो आत्ता किती आहे?')).toBeInTheDocument();
+        expect(screen.getByTestId('q-other_changes-stamp')).toBeInTheDocument();
+        const [kept] = await table.toArray();
+        expect((kept as { answers: { key: string }[] }).answers.map(a => a.key)).toEqual(['change', 'other_changes']);
+        put.mockRestore();
+    });
+
     it('no screen text contains "AI"', async () => {
         mount(makeDeps());
         expect(document.body.textContent ?? '').not.toMatch(/\bAI\b/i);
