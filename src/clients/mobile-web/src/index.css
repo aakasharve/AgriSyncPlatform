@@ -155,3 +155,9 @@ body[data-mic-open='yes'] main.page-content {
 main.page-content[data-top-away] .sticky.top-0:not(.fixed .sticky) {
   top: var(--top-shown, 0px);
 }
+
+/* R17 (more room B, 17 Dec): on the home tabs the slim tab row (56 px) sticks at the top of the page's one scroll area, so a page's own sticking
+   title stops under it, not behind it. Not inside a fixed sheet, which scrolls on its own. */
+main.page-content[data-header-tabs] .sticky.top-0:not(.fixed .sticky) {
+  top: 56px;
+}

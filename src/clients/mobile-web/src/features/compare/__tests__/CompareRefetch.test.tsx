@@ -48,6 +48,7 @@ describe('a refetch after a sync keeps what is on the screen (P001)', () => {
         render(<ComparePage crops={cropsOf()} />);
         fireEvent.click(screen.getByTestId(`flow-crop-${CROP_ID}`));
         fireEvent.click(screen.getByTestId(`flow-plot-${PLOT_ID}`));
+        fireEvent.click(screen.getByTestId('compare-tray-go'));
         await screen.findByTestId('compare-screen');
         fireEvent.click(screen.getByTestId('compare-tile-work'));
         fireEvent.click(screen.getByTestId('compare-own-row-log-1:work:vine-tying'));
@@ -72,6 +73,7 @@ describe('a refetch after a sync keeps what is on the screen (P001)', () => {
         render(<ComparePage crops={cropsOf()} />);
         fireEvent.click(screen.getByTestId(`flow-crop-${CROP_ID}`));
         fireEvent.click(screen.getByTestId(`flow-plot-${PLOT_ID}`));
+        fireEvent.click(screen.getByTestId('compare-tray-go'));
         await screen.findByTestId('compare-screen');
         fireEvent.click(screen.getByTestId('compare-stage-next'));
         h.get.mockResolvedValueOnce({ data: baseAnswer() });
@@ -86,6 +88,7 @@ describe('a refetch after a sync keeps what is on the screen (P001)', () => {
         render(<ComparePage crops={cropsOf()} />);
         fireEvent.click(screen.getByTestId(`flow-crop-${CROP_ID}`));
         fireEvent.click(screen.getByTestId(`flow-plot-${PLOT_ID}`));
+        fireEvent.click(screen.getByTestId('compare-tray-go'));
         await screen.findByTestId('compare-screen');
         h.get.mockReturnValueOnce(new Promise(() => undefined));
         act(() => { h.dbListeners.forEach(cb => cb()); });
