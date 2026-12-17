@@ -59,6 +59,21 @@ public sealed class TrialSafetyDatabase : IAsyncLifetime
         SuperuserConn = PurveshDemoReseedHarness.SuperuserConnFor(MaintenanceConn, Name);
         AppConn = PurveshDemoReseedHarness.AppConnFor(SuperuserConn);
 
+        // Production's order: the app role exists BEFORE the accounts migrations run. On a fresh cluster the
+        // harness chain makes it only later (ssf BootstrapDbRoles), so the role-guarded AddAccessExtensions
+        // grant did nothing whenever this class ran before any other class had made the role: CI found
+        // (false, false, false, false) on 17 Dec. Same race-safe shape and password as PilotCodesDatabase.
+        await PurveshDemoReseedHarness.ExecAsync(SuperuserConn, $"""
+            DO $$
+            BEGIN
+                BEGIN
+                    CREATE ROLE {TestRoleCredentials.AppRoleUser} LOGIN PASSWORD '{TestRoleCredentials.AppRolePassword}';
+                EXCEPTION WHEN duplicate_object OR unique_violation THEN
+                    NULL;
+                END;
+            END $$;
+            """);
+
         await PurveshDemoReseedHarness.MigrateLikeProductionAsync(SuperuserConn);
 
         MigrationGrantOnExtensions = (

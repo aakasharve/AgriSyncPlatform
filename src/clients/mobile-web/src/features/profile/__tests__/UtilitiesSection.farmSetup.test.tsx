@@ -153,6 +153,10 @@ describe('पाणी आणि वीज on the farm set (P4)', () => {
         await act(async () => { fireEvent.click(screen.getByTestId('source-save')); });
         await waitFor(async () => expect(await queue()).toHaveLength(1));
         const [row] = await queue();
+        // The real order: the card shows the change waiting BEFORE the server's answer comes back. Writing the refusal while the screen's
+        // live read that first finds the queued row is still running is a race Dexie 4.3.0 loses (a write to a row the previous read never
+        // saw is dropped when that read ends): 1 in 5 runs under load, and CI on 17 Dec, stayed on "waiting" for the full 5 s.
+        await waitFor(() => expect(within(screen.getByTestId(`source-${SOURCE_A}`)).getByTestId('setup-waiting')).toBeInTheDocument());
         await act(async () => { await mutationQueue.markRejectedUserReview(row.id!, 'This was changed from another phone first. Nothing was saved.', 'ShramSafal.FarmSetup.Conflict'); });
         const card = await screen.findByTestId(`source-${SOURCE_A}`);
         await waitFor(() => expect(within(card).getByTestId('setup-refused')).toHaveTextContent('हे दुसऱ्या फोनवरून आधीच बदललं आहे. तुमचा बदल जतन झाला नाही.'));
