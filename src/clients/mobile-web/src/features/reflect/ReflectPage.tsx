@@ -114,6 +114,7 @@ import { namesWorthShowing } from '../logs/components/voiceResult/resultModel';
 import { useSectionLayout } from './overview/useSectionLayout';
 import { FIXED_FIRST, type SectionId } from './overview/sectionLayout';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
+import { digitsFor } from '../../shared/utils/marathiDigits';
 import { cropNameIn } from '../logs/components/voiceResult/partNames';
 
 
@@ -377,7 +378,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                             {currentFarmId && <DwcReminderChip farmId={currentFarmId} history={history} />}
                             {/* Founder 2026-11-19: the day is chosen in the calendar above; here is only which day is on show, and one way back to today. */}
                             <div data-testid="day-bar" className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2 ring-1 ring-stone-200">
-                                <span className="min-w-0 text-[17px] font-extrabold text-stone-900" data-testid="day-label">{weekdayOf(date)}, {dateLabel(date)}{isToday ? ' · आज' : ''}</span>
+                                <span className="min-w-0 text-[17px] font-extrabold text-stone-900" data-testid="day-label">{weekdayOf(date)}, {digitsFor(dateLabel(date), language)}{isToday ? ' · आज' : ''}</span>
                                 {!isToday && (
                                     <Tap onClick={() => pickDay(new Date())} data-testid="day-today" className="flex min-h-[44px] shrink-0 items-center rounded-full bg-emerald-700 px-4 text-[15px] font-extrabold text-white">आजचा दिवस</Tap>
                                 )}

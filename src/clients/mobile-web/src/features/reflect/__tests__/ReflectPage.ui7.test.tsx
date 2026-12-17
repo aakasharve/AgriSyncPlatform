@@ -170,7 +170,7 @@ describe('आढावा page — the money strip', () => {
         expect(toggle).toHaveAttribute('aria-expanded', 'false'); // first use: folded (D-4)
         const strip = screen.getByTestId('cost-strip');
         expect(toggle).toContainElement(strip);
-        expect(within(strip).getByTestId('cost-strip-amount')).toHaveTextContent('₹ 1,500');
+        expect(within(strip).getByTestId('cost-strip-amount')).toHaveTextContent('₹ १,५००');
         expect(strip).toHaveTextContent('उत्पन्न आणि खर्च');
         // white strip (no black), dark amount, amber rupee circle
         expect(toggle.className).not.toContain('bg-stone-900');
@@ -181,8 +181,8 @@ describe('आढावा page — the money strip', () => {
     it('it is the same figure the section\'s first card holds, narrowed with the page', () => {
         renderPage(CROPS);
         fireEvent.click(screen.getByTestId('reflect-section-cost-toggle'));
-        expect(screen.getByTestId('season-cost')).toHaveTextContent('₹ 1,500');
-        expect(screen.getByTestId('cost-strip-amount')).toHaveTextContent('₹ 1,500');
+        expect(screen.getByTestId('season-cost')).toHaveTextContent('₹ १,५००');
+        expect(screen.getByTestId('cost-strip-amount')).toHaveTextContent('₹ १,५००');
         // narrowed to the cane crop: that plot spent nothing, so no amount (a dash), never ₹ 0
         fireEvent.click(screen.getByTestId('farm-crop-all-photo-cane'));
         expect(screen.getByTestId('season-cost')).toHaveTextContent('—');

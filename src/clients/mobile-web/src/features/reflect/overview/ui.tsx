@@ -17,6 +17,8 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Sprout } from 'lucide-react';
 import { useCropPicture } from '../../context/components/cropImage';
+import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { digitsFor } from '../../../shared/utils/marathiDigits';
 
 export const SANS = "'Noto Sans Devanagari', sans-serif";
 export const NUM = "'DM Sans', sans-serif";
@@ -51,9 +53,15 @@ export const Tap: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { rip
     );
 };
 
-export const Num: React.FC<{ children: React.ReactNode; className?: string; testId?: string }> = ({ children, className, testId }) => (
-    <span className={className} style={{ fontFamily: NUM }} data-testid={testId}>{children}</span>
-);
+/**
+ * R17 (founder D-128 B4: Devanagari digits everywhere in Marathi mode): a figure given as text or a number is printed in the screen's
+ * digits (English keeps 0-9). Display only: the value the caller holds is never changed; a child that is an element is drawn as it is.
+ */
+export const Num: React.FC<{ children: React.ReactNode; className?: string; testId?: string }> = ({ children, className, testId }) => {
+    const language = useOptionalLanguage()?.language;
+    const shown = React.Children.map(children, c => (typeof c === 'string' || typeof c === 'number' ? digitsFor(c, language) : c));
+    return <span className={className} style={{ fontFamily: NUM }} data-testid={testId}>{shown}</span>;
+};
 
 export const IconDot: React.FC<{ tone: Tone; children: React.ReactNode; size?: number }> = ({ tone, children, size = 42 }) => (
     <span className={`grid shrink-0 place-items-center rounded-2xl ${TONE[tone]}`} style={{ width: size, height: size }}>{children}</span>

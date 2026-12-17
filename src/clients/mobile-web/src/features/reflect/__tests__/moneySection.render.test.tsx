@@ -25,6 +25,7 @@ import { buildSeasonTotals, buildSpend, spendRange, type Ledger } from '../overv
 import { selectAll, toViewScope } from '../overview/reflectSelection';
 import { reflectCopy } from '../reflectCopy';
 import { CROPS, TODAY, TODAY_KEY } from './reflectFixtures';
+import { digitsFor, toDevanagariDigits } from '../../../shared/utils/marathiDigits';
 
 const all = toViewScope(CROPS, selectAll(CROPS));
 const range = spendRange('week', TODAY, TODAY);
@@ -51,6 +52,8 @@ afterEach(cleanup);
 describe.each(['mr', 'en'] as const)('the money section on the ledger (%s)', language => {
     beforeEach(() => { lang.value = language; });
     const copy = () => reflectCopy(language);
+    // R17 (D-128 B4): amounts are printed in the screen's digits (Marathi: ०-९, English: 0-9)
+    const n = (text: string) => digitsFor(text, language);
 
     it('money he may not see: "—" everywhere, one line saying why, no chart, no door into the money pages', () => {
         const { onOpenFinance } = draw(false);
@@ -61,7 +64,7 @@ describe.each(['mr', 'en'] as const)('the money section on the ledger (%s)', lan
         expect(screen.queryByTestId('open-finance')).toBeNull();
         expect(onOpenFinance).not.toHaveBeenCalled();
         const text = document.body.textContent ?? '';
-        for (const amount of ['2,000', '5,000', '777']) expect(text).not.toContain(amount);
+        for (const amount of ['2,000', '5,000', '777']) { expect(text).not.toContain(amount); expect(text).not.toContain(toDevanagariDigits(amount)); }
     });
 
     it('review B003: a ledger not yet read in full says so, in his language', () => {
@@ -73,14 +76,14 @@ describe.each(['mr', 'en'] as const)('the money section on the ledger (%s)', lan
 
     it('a partial set: the figures carry "अपूर्ण" / "partial", and why — each reason once', () => {
         draw(true);
-        expect(screen.getByTestId('season-cost')).toHaveTextContent('₹ 2,000');
+        expect(screen.getByTestId('season-cost')).toHaveTextContent(n('₹ 2,000'));
         expect(screen.getByTestId('season-cost-partial')).toHaveTextContent(copy().partialTag);
         expect(screen.getByTestId('week-total-partial')).toHaveTextContent(copy().partialTag);
         expect(screen.getByTestId('season-partial-notOnServer')).toHaveTextContent(copy().partialNotOnServer);
         expect(screen.getByTestId('season-partial-unknownDirection')).toHaveTextContent(copy().partialUnknownDirection);
         // the amount whose direction is unknown is in neither total
-        expect(screen.getByTestId('season-income')).toHaveTextContent('₹ 5,000');
-        expect(screen.getByTestId('season-net')).toHaveTextContent('₹ 3,000');
+        expect(screen.getByTestId('season-income')).toHaveTextContent(n('₹ 5,000'));
+        expect(screen.getByTestId('season-net')).toHaveTextContent(n('₹ 3,000'));
     });
 
     it('money told but not on the server yet, nothing in the ledger: "—", and it says why (never ₹ 0)', () => {
@@ -90,5 +93,6 @@ describe.each(['mr', 'en'] as const)('the money section on the ledger (%s)', lan
         expect(screen.queryByTestId('season-cost-partial')).toBeNull(); // no "partial" tag on a dash
         expect(screen.getByTestId('season-partial-notOnServer')).toHaveTextContent(copy().partialNotOnServer);
         expect(document.body.textContent).not.toContain('₹ 0');
+        expect(document.body.textContent).not.toContain('₹ ०');
     });
 });

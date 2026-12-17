@@ -23,6 +23,7 @@ import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { cropNameIn } from '../../../shared/names/namesIn';
 import { openPlaceWords } from '../../logs/components/openPlace/openPlaceWords';
 import { CALENDAR_CHIPS_SHOWN, moreRecordsText, plotCountText } from '../../context/components/plotSelectorRules';
+import { digitsFor } from '../../../shared/utils/marathiDigits';
 
 export type CalendarMode = 'week' | 'month';
 
@@ -42,8 +43,9 @@ export const ActivityCalendar: React.FC<Props> = ({ date, onDate, mode, onMode, 
     const move = (n: number) => onView(mode === 'week' ? addDays(view, 7 * n) : new Date(view.getFullYear(), view.getMonth() + n, 1, 12));
     const week = weekOf(view);
     // "19–25 ऑक्टो" in one line; the month is named twice only when the week crosses into the next one
-    const title = mode === 'month' ? monthLabel(view)
-        : week[0].getMonth() === week[6].getMonth() ? `${week[0].getDate()}–${dateLabel(week[6])}` : `${dateLabel(week[0])} – ${dateLabel(week[6])}`;
+    // R17 (D-128 B4): in the screen's digits
+    const title = digitsFor(mode === 'month' ? monthLabel(view)
+        : week[0].getMonth() === week[6].getMonth() ? `${week[0].getDate()}–${dateLabel(week[6])}` : `${dateLabel(week[0])} – ${dateLabel(week[6])}`, language);
 
     return (
         <div data-testid="activity-calendar">

@@ -108,13 +108,13 @@ const renderPage = () => {
 
 /**
  * EXCEPTIONS - on the same page, not changed by this lane (D-128). Each is a test id (or prefix) and WHY it keeps its digits:
- *   day-label                         the page's day label ("25 ऑक्टो"): the shared reflect date formatter
+ *   (day-label left this list in R17: the page's day label is in Devanagari digits in Marathi mode, D-128 B4)
  *   (activity-feed-count left this list in R16 P4: the green card's count is in Devanagari digits in Marathi mode)
  *   (farm-crop-*, the crop picker's plot counts, left this list in lane UI-9a: `PlotCount` now prints Devanagari digits)
  *   vr-day-*                          the day view's rows (`DayParts`, shared with the check and correction screens)
  *   rf-time-*                         the day view's time chips (`formatFarmerLogTime`, the app's fixed Marathi time words)
  */
-const EXCEPTIONS = ['day-label', 'vr-day-head-labour', 'rf-time-g1-me'];
+const EXCEPTIONS = ['vr-day-head-labour', 'rf-time-g1-me'];
 
 describe('IT-D2 - पूर्ण शेतीचा आढावा: the plot card in Marathi mode', () => {
     it('every plot card and the day view header hold no Latin digit', async () => {
@@ -229,5 +229,38 @@ describe('IT-D2 - what this lane leaves on the same page is named, and still tru
             const el = within(document.body).getAllByTestId(id)[0];
             expect(latinDigitFindings(el), id).not.toEqual([]);
         }
+    });
+});
+
+describe('R17 - the whole page, its calendar and its money in Devanagari digits in Marathi mode (D-128 B4: everywhere)', () => {
+    it('week view: the calendar title, day numbers and plot numbers, the day label and the money strip hold no Latin digit', async () => {
+        lang.value = 'mr';
+        renderPage();
+        await waitFor(() => expect(screen.getByTestId('plot-hint-grape:g1')).toBeInTheDocument());
+        expect(screen.getByTestId('cal-title')).toHaveTextContent('२५–३१ ऑक्टो');
+        expect(screen.getByTestId('cal-day-2026-10-25')).toHaveTextContent('२५');
+        expect(screen.getAllByTestId('day-label')[0]).toHaveTextContent('२५ ऑक्टो');
+        expect(screen.getByTestId('cost-strip-amount')).toHaveTextContent('₹ १,८००');
+        expect(latinDigitFindings(document.body)).toEqual([]);
+    });
+
+    it('month view: the title year and every date cell', async () => {
+        lang.value = 'mr';
+        renderPage();
+        await waitFor(() => expect(screen.getByTestId('plot-hint-grape:g1')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('cal-mode-month'));
+        expect(screen.getByTestId('cal-title')).toHaveTextContent('ऑक्टोबर २०२६');
+        expect(screen.getByTestId('cal-cell-2026-10-15')).toHaveTextContent('१५');
+        expect(latinDigitFindings(screen.getByTestId('activity-calendar'))).toEqual([]);
+    });
+
+    it('English keeps 0-9 on the same calendar, day label and money strip', async () => {
+        lang.value = 'en';
+        renderPage();
+        await waitFor(() => expect(screen.getByTestId('plot-card-grape:g1')).toBeInTheDocument());
+        expect(screen.getByTestId('cal-title')).toHaveTextContent('25–31');
+        expect(screen.getByTestId('cal-day-2026-10-25')).toHaveTextContent('25');
+        expect(screen.getAllByTestId('day-label')[0]).toHaveTextContent('25');
+        expect(screen.getByTestId('cost-strip-amount')).toHaveTextContent('₹ 1,800');
     });
 });

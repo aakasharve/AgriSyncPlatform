@@ -137,7 +137,7 @@ describe('ReflectPage (redesigned, real data)', () => {
         const expanded = (id: string) => screen.getByTestId(`reflect-section-${id}-toggle`).getAttribute('aria-expanded');
         expect(['status', 'day', 'notes', 'calendar', 'cost'].map(expanded)).toEqual(['true', 'true', 'false', 'true', 'false']); // founder 2026-11-19: the calendar is the day chooser, open from the start
         expect(screen.queryByTestId('notes-list')).toBeNull();
-        expect(screen.getByTestId('notes-count')).toHaveTextContent('1'); // the folded section still says how many
+        expect(screen.getByTestId('notes-count')).toHaveTextContent('१'); // the folded section still says how many
         expect(screen.getByTestId('todo-card-count')).toHaveTextContent('बाकी');
     });
 
@@ -198,12 +198,12 @@ describe('ReflectPage (redesigned, real data)', () => {
         expect(screen.getAllByTestId(/^plot-card-/).map(c => c.getAttribute('data-testid'))).toEqual(['plot-card-grape:g1', 'plot-card-grape:g2', 'plot-card-cane:c1', 'plot-card-farm']);
         expect(screen.getByTestId('plot-card-grape:g1')).toHaveAttribute('data-status', 'worked');
         expect(screen.getByTestId('plot-card-grape:g1').querySelector('[data-kind="crop"]')).toHaveTextContent('छाटणी');
-        expect(screen.getByTestId('notes-count')).toHaveTextContent('1');
+        expect(screen.getByTestId('notes-count')).toHaveTextContent('१');
         expect(within(screen.getByTestId('notes-list')).getByText('कीड दिसली')).toBeInTheDocument();
         openTodo();
         expect(within(screen.getByTestId('todo-group-today')).getByText('फवारणी')).toBeInTheDocument();
         expect(screen.getByTestId('cal-chip-g1-today')).toBeInTheDocument();
-        expect(screen.getByTestId('week-total')).toHaveTextContent('₹ 1,500');
+        expect(screen.getByTestId('week-total')).toHaveTextContent('₹ १,५००');
         expect(screen.getByTestId('plot-money-grape:g1')).toHaveTextContent('₹ १,५००'); // IT-D2: the card's chip; the week total is not on the plot card
         expect(document.body.textContent).not.toContain('9,999'); // the log's own guessed total is gone
         expect(screen.getByTestId('plot-state-grape:g1')).toHaveTextContent('पक्कं नाही');
@@ -226,7 +226,7 @@ describe('ReflectPage (redesigned, real data)', () => {
         renderPage();
         openAll();
         pickOct21();
-        expect(screen.getByTestId('day-label')).toHaveTextContent('बुधवार, 21 ऑक्टो');
+        expect(screen.getByTestId('day-label')).toHaveTextContent('बुधवार, २१ ऑक्टो');
         expect(screen.getByTestId('plot-card-cane:c1')).toHaveAttribute('data-status', 'worked');
         expect(screen.getByTestId('plot-empty-grape:g1')).toHaveTextContent('या दिवशी काही सांगितलं नाही');
         expect(screen.getByTestId('plot-empty-grape:g1').textContent).not.toContain('नोंद');
@@ -237,7 +237,7 @@ describe('ReflectPage (redesigned, real data)', () => {
         requestReflectDay('2026-10-21');
         renderPage();
         openAll();
-        expect(screen.getByTestId('day-label')).toHaveTextContent('बुधवार, 21 ऑक्टो');
+        expect(screen.getByTestId('day-label')).toHaveTextContent('बुधवार, २१ ऑक्टो');
         expect(screen.getByTestId('plot-card-cane:c1')).toHaveAttribute('data-status', 'worked');
         cleanup();
         renderPage();
@@ -426,7 +426,7 @@ describe('ReflectPage — lane OF (founder D-60 = 4A): any past day can be fille
         const props = renderPage();
         openAll();
         pickOct21();
-        expect(screen.getByTestId('day-label')).toHaveTextContent('21 ऑक्टो');
+        expect(screen.getByTestId('day-label')).toHaveTextContent('२१ ऑक्टो');
         fireEvent.click(screen.getByTestId('past-day-tell'));
         expect(props.onSpeak).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'addToDay', context: { date: '2026-10-21' } }));
         fireEvent.click(screen.getByTestId('day-today'));

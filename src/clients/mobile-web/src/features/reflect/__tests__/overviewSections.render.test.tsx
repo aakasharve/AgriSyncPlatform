@@ -89,7 +89,7 @@ describe('करायची कामे (TodoSection)', () => {
 
     it('the header count is what is still open, red when something is late', () => {
         render(<TodoCount list={list} />);
-        expect(screen.getByTestId('todo-count')).toHaveTextContent('2 बाकी');
+        expect(screen.getByTestId('todo-count')).toHaveTextContent('२ बाकी');
         expect(screen.getByTestId('todo-count').className).toContain('bg-rose-600');
     });
 
@@ -259,7 +259,7 @@ describe('कामाचं कॅलेंडर (ActivityCalendar)', () => {
         const onDate = vi.fn();
         render(<ActivityCalendar date={TODAY} onDate={onDate} mode="week" onMode={vi.fn()} view={TODAY} onView={vi.fn()} dayOf={dayOf} legendCrops={legend} />);
         expect(screen.getAllByTestId(/^cal-day-/)).toHaveLength(7);
-        expect(screen.getByTestId('cal-title')).toHaveTextContent('25–31 ऑक्टो');
+        expect(screen.getByTestId('cal-title')).toHaveTextContent('२५–३१ ऑक्टो');
         const chip = screen.getByTestId('cal-chip-w');
         expect(chip.className).toContain('bg-purple-500');
         expect(chip).toHaveTextContent('छाटणी');
@@ -274,7 +274,7 @@ describe('कामाचं कॅलेंडर (ActivityCalendar)', () => {
         const onMode = vi.fn();
         render(<ActivityCalendar date={TODAY} onDate={vi.fn()} mode="month" onMode={onMode} view={TODAY} onView={onView} dayOf={dayOf} legendCrops={legend} />);
         expect(screen.getAllByTestId(/^cal-cell-/)).toHaveLength(31);
-        expect(screen.getByTestId('cal-title')).toHaveTextContent('ऑक्टोबर 2026');
+        expect(screen.getByTestId('cal-title')).toHaveTextContent('ऑक्टोबर २०२६');
         expect(screen.getByTestId('cal-cell-2026-10-25').querySelector('.bg-purple-500')).not.toBeNull();
         expect(screen.getByTestId('cal-cell-2026-10-21').querySelector('.border-dashed')).not.toBeNull();
         fireEvent.click(screen.getByTestId('cal-next'));
@@ -315,13 +315,13 @@ describe('उत्पन्न आणि खर्च (CostSection) — the ser
         const totals = buildSeasonTotals(ledger, CROPS, all, noSessions, true);
         const onOpenFinance = vi.fn();
         render(<CostSection totals={totals} spend={buildSpend(ledger, CROPS, all, range, true)} range={range} onOpenFinance={onOpenFinance} />);
-        expect(screen.getByTestId('season-cost')).toHaveTextContent('₹ 4,000');
-        expect(screen.getByTestId('week-total')).toHaveTextContent('₹ 4,000');
+        expect(screen.getByTestId('season-cost')).toHaveTextContent('₹ ४,०००');
+        expect(screen.getByTestId('week-total')).toHaveTextContent('₹ ४,०००');
         expect(screen.getByTestId('cost-bars-day')).toBeInTheDocument();
         expect(screen.getByTestId('cost-top')).toHaveTextContent('रवि');
         fireEvent.click(screen.getByTestId('cost-view-crop'));
-        expect(screen.getByTestId('cost-bars-crop')).toHaveTextContent('₹ 3,000 · 75%');
-        expect(screen.getByTestId('cost-mix')).toHaveTextContent('मजुरी ₹ 2,000');
+        expect(screen.getByTestId('cost-bars-crop')).toHaveTextContent('₹ ३,००० · ७५%');
+        expect(screen.getByTestId('cost-mix')).toHaveTextContent('मजुरी ₹ २,०००');
         expect(screen.getByTestId('cost-mix')).toHaveTextContent('इतर —');
         expect(screen.queryByTestId('season-partial')).toBeNull(); // a complete set says nothing more
         fireEvent.click(screen.getByTestId('open-finance'));

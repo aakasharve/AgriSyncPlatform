@@ -13,9 +13,12 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getDateKey } from '../../../core/domain/services/DateKeyService';
 import { addDays, dateLabel, fromDateKey, offsetOf, relLabel, weekdayOf } from './reflectDates';
 import { Tap } from './ui';
+import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { digitsFor } from '../../../shared/utils/marathiDigits';
 
 export const DayBar: React.FC<{ date: Date; onDate: (d: Date) => void }> = ({ date, onDate }) => {
     const o = offsetOf(date);
+    const language = useOptionalLanguage()?.language; // R17 (D-128 B4): dates in the screen's digits
     const today = new Date();
     return (
         <div data-testid="day-bar">
@@ -23,7 +26,7 @@ export const DayBar: React.FC<{ date: Date; onDate: (d: Date) => void }> = ({ da
                 <Tap onClick={() => onDate(addDays(date, -1))} aria-label="आधीचा दिवस" data-testid="day-prev" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-700"><ChevronLeft size={22} aria-hidden="true" /></Tap>
                 <label className="relative min-w-0 flex-1 cursor-pointer text-center">
                     <span className="flex items-center justify-center gap-1 text-[12px] font-bold text-stone-500"><CalendarDays size={14} aria-hidden="true" />या दिवसाचं काम पाहत आहात</span>
-                    <span className="block text-[17px] font-extrabold text-stone-900" data-testid="day-label">{weekdayOf(date)}, {dateLabel(date)}{o === 0 ? ' · आज' : ''}</span>
+                    <span className="block text-[17px] font-extrabold text-stone-900" data-testid="day-label">{weekdayOf(date)}, {digitsFor(dateLabel(date), language)}{o === 0 ? ' · आज' : ''}</span>
                     {/* the phone's own date picker, over the label: any past day, never a future one */}
                     <input type="date" aria-label="दिवस निवडा" data-testid="day-picker" max={getDateKey(today)} value={getDateKey(date)}
                         onChange={e => { if (e.target.value) onDate(fromDateKey(e.target.value)); }}
@@ -38,8 +41,8 @@ export const DayBar: React.FC<{ date: Date; onDate: (d: Date) => void }> = ({ da
                     return (
                         <Tap key={k} onClick={() => onDate(d)} data-testid={`day-quick-${-k}`} aria-pressed={on}
                             className={`min-h-[48px] rounded-xl text-center ${on ? 'bg-white text-emerald-800 shadow' : 'text-stone-600'}`}>
-                            <span className="block text-[14.5px] font-extrabold">{relLabel(d)}</span>
-                            <span className="block text-[11.5px] font-bold opacity-70">{dateLabel(d)}</span>
+                            <span className="block text-[14.5px] font-extrabold">{digitsFor(relLabel(d), language)}</span>
+                            <span className="block text-[11.5px] font-bold opacity-70">{digitsFor(dateLabel(d), language)}</span>
                         </Tap>
                     );
                 })}
