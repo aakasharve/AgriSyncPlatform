@@ -35,6 +35,7 @@ import { anyLog, dayRecordings, type DayRecording } from '../day/dayRecordings';
 import { DayFeedSheet } from '../day/DaySheets';
 import type { ListenKind } from '../day/listenModel';
 import type { DayListen } from '../day/useDayListen';
+import { toDevanagariDigits } from '../../../shared/utils/marathiDigits';
 import { reflectCopy } from '../reflectCopy';
 import { CROPS, TODAY_KEY, crop, farmLog, log, plot } from './reflectFixtures';
 
@@ -134,8 +135,8 @@ describe('a note', () => {
         const notes = recs();
         const listen = listenWith('clip', () => 21);
         render(sheet(notes, { listen }));
-        expect(screen.getByTestId('rf-note-n-time')).toHaveTextContent(notes[0].view.timeLabel);
-        expect(screen.getByTestId('rf-note-n-length')).toHaveTextContent('0:21');
+        expect(screen.getByTestId('rf-note-n-time')).toHaveTextContent(toDevanagariDigits(notes[0].view.timeLabel));
+        expect(screen.getByTestId('rf-note-n-length')).toHaveTextContent('०:२१');
         fireEvent.click(screen.getByTestId('rf-note-n-play'));
         expect(listen.toggle).toHaveBeenCalledWith(notes[0]);
         // every item in ONE line, no "+N"

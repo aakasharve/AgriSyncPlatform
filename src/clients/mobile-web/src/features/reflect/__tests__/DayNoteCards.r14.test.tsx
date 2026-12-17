@@ -58,6 +58,7 @@ import { anyLog, dayRecordings, type DayRecording } from '../day/dayRecordings';
 import { DayFeedSheet } from '../day/DaySheets';
 import type { ListenKind } from '../day/listenModel';
 import type { DayListen } from '../day/useDayListen';
+import { toDevanagariDigits } from '../../../shared/utils/marathiDigits';
 import { reflectCopy } from '../reflectCopy';
 import { sharedTagText } from '../shared/sharedRecordWords';
 import { CROPS, TODAY_KEY, log } from './reflectFixtures';
@@ -168,8 +169,8 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
             const known: Record<string, number | null> = { a: 5, b: null };
             render(sheet(notes, { listen: listenWith('clip', rec => known[rec.voiceLog.id] ?? null) }));
             expect(cardIds()).toEqual(['rf-note-a', 'rf-note-b']);
-            expect(screen.getByTestId('rf-note-a-time')).toHaveTextContent(notes[0].view.timeLabel);
-            expect(screen.getByTestId('rf-note-a-length')).toHaveTextContent('0:05');
+            expect(screen.getByTestId('rf-note-a-time')).toHaveTextContent(toDevanagariDigits(notes[0].view.timeLabel));
+            expect(screen.getByTestId('rf-note-a-length')).toHaveTextContent('०:०५');
             expect(screen.queryByTestId('rf-note-b-length')).toBeNull(); // never a made-up length
             expect(screen.getByTestId('rf-note-a-state')).toHaveTextContent(reflectCopy('mr').notConfirmed);
             const lines = (id: string) => Array.from(screen.getByTestId(`rf-note-${id}-lines`).children).map(c => c.getAttribute('data-testid'));
