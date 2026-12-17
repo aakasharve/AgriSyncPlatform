@@ -31,9 +31,11 @@ public sealed class ErrorExplanationCoverageTests
     {
         // 165 in ShramSafalErrors + 13 in UserErrors, measured 2026-12-10 when the
         // control room joined the test app (the test app's 28 codes, then the 5 of
-        // its pilot lane A, joined and explained). If this fails, an error was added
+        // its pilot lane A, joined and explained). 170 + 13 = 183 since the x1 tip
+        // af5c9e9af joined on 17 Dec (R16 L5: five land-preparation / day 1 codes,
+        // explained). If this fails, an error was added
         // or removed — go write its explanation, do not just bump the number.
-        AllCataloguedErrors().Should().HaveCount(178);
+        AllCataloguedErrors().Should().HaveCount(183);
     }
 
     [Fact]

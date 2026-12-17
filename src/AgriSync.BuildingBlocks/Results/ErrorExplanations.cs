@@ -1388,6 +1388,52 @@ public static class ErrorExplanations
             + "it. Answered as HTTP 429 by start-otp and verify-otp. Usual shape: codes being "
             + "guessed, or several people behind one network typing wrong codes."),
 
+        // ── Test app codes joined 17 Dec: land preparation and day 1 ──────────
+        // Added with the x1 tip af5c9e9af (R14-R17; spec r14-test-build-review-repair-plan-2026-12-14, R16 L5).
+        // All five are fields of ShramSafalErrors with three-segment codes: every shipped phone keeps the
+        // tail after the last dot, the middle names the reason for a new phone.
+        ["ShramSafal.CropCyclePreparation.InvalidCommand"] = new(
+            "A new crop season's preparation day, or the day 1 sent with it, cannot be true, so the season was not created.",
+            "One call site: CreateCropCycleHandler.cs:97-102, after the plot, membership, plot-scope "
+            + "and entitlement checks and before the overlap check. The rule is "
+            + "CropCycle.PreparationProblem (CropCycle.cs:139-174), judged on the farm's India day "
+            + "(FarmLocalDay): a day 1 without a preparation day; a preparation day that is not the "
+            + "season's start date or is after today; a day 1 before the preparation day, after today "
+            + "or after the season's end. Only sync create_crop_cycle carries the two days "
+            + "(PushSyncBatchHandler.cs:1530-1531); POST /cropcycles (FarmEndpoints.cs:422) sends "
+            + "neither, so it never meets this. Nothing was saved."),
+
+        ["ShramSafal.CropCycleNoPreparation.InvalidCommand"] = new(
+            "A day 1 was sent for a crop season that did not begin with land preparation; its day 1 is its start day, so nothing was changed.",
+            "SetCropCycleDayOneHandler.cs:63-64 (sync cropcycle.day_one.set, "
+            + "PushSyncBatchHandler.cs:1361-1362), when CropCycle.RecordDayOne finds no "
+            + "PreparationStartedOn (CropCycle.cs:183-186). Asked after the empty-id, season, "
+            + "membership and plot-scope refusals and before every day rule. Every season created "
+            + "without a preparation day, which includes every season from before R16, answers this."),
+
+        ["ShramSafal.CropCycleDayOne.InvalidCommand"] = new(
+            "The day 1 sent for a season in land preparation cannot be true, so nothing was changed.",
+            "SetCropCycleDayOneHandler.cs:67-68, the default arm for the three day faults of "
+            + "CropCycle.RecordDayOne (CropCycle.cs:193-206): the day is before the preparation day, "
+            + "after the farm's India today (FarmLocalDay), or after the season's EndDate. Reached only "
+            + "when the season has a preparation day and no day 1 yet."),
+
+        ["ShramSafal.CropCycleDayOne.Conflict"] = new(
+            "This season's day 1 is already recorded as a different day; changing it would be a correction, so nothing was changed.",
+            "SetCropCycleDayOneHandler.cs:61-62, from CropCycle.RecordDayOne (CropCycle.cs:188-191). "
+            + "The same day sent again is a success that writes nothing (a sync retry, a second phone), "
+            + "so only a DIFFERENT day lands here: a second phone or a later tap picking another day "
+            + "after the first one reached the server."),
+
+        ["ShramSafal.CropCycleInPreparation.InvalidCommand"] = new(
+            "A schedule was asked for a season still in land preparation; it has no day 1 to count from, so nothing was changed.",
+            "AdoptScheduleHandler.cs:67-70 (POST /plots/{plotId}/cycles/{cycleId}/schedule/adopt, "
+            + "ScheduleEndpoints.cs:25, and sync adopt_schedule, PushSyncBatchHandler.cs:1281-1282), "
+            + "after the plot, season and membership checks and before the schedule-change gate. In "
+            + "preparation means a preparation day with no day 1 (CropCycle.InPreparation, "
+            + "CropCycle.cs:79). The new phone sends cropcycle.day_one.set first, then the schedule; "
+            + "a schedule that reaches the server before that season's day 1 lands here."),
+
         // ── ShramSafal — built where they are returned ───────────────────────
         // None of these four is a field of ShramSafalErrors. Each is constructed
         // at the place that returns it, so ErrorExplanationCoverageTests cannot
