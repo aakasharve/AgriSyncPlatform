@@ -39,6 +39,8 @@ import { VoiceLayer } from '../../features/logs/components/voiceFlowV2/VoiceLaye
 import { resultStr } from '../../features/logs/components/voiceResult/resultStrings';
 // spec: r18-build-plan-2026-12-31 (W3.3, D-240 = B) — the notices after a waiting note was saved by itself, or refused, on home.
 import { AutoSaveNotices } from '../../features/voiceDiary/waiting/AutoSaveNoticeCard';
+// R18 W3.4 — the owner is told, once per record, about someone else's note saved by itself.
+import { OwnerSavedNotices } from '../../features/voiceDiary/waiting/OwnerSavedNoticeCard';
 
 import { AppRouterContext } from './routeContext';
 import { getSessionUserId } from '../../infrastructure/storage/AuthTokenStore';
@@ -275,13 +277,22 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                         <>
                         {/* R18 W3.3 (D-240 = B) — under the home tabs: a note saved by itself, or refused, with the one way on. */}
                         {!recordingSegment && logIntent !== 'labour' && (
-                            <AutoSaveNotices
-                                farmId={ctx.activeFarmId}
-                                crops={crops}
-                                onLook={request => { ctx.setReflectFocusRequest(request); ctx.setMainView('reflect'); }}
-                                onOpenNotes={() => setCurrentRoute('voiceDiary')}
-                                save={ctx.saveCheckedDraft}
-                            />
+                            <>
+                                <AutoSaveNotices
+                                    farmId={ctx.activeFarmId}
+                                    crops={crops}
+                                    onLook={request => { ctx.setReflectFocusRequest(request); ctx.setMainView('reflect'); }}
+                                    onOpenNotes={() => setCurrentRoute('voiceDiary')}
+                                    save={ctx.saveCheckedDraft}
+                                />
+                                <OwnerSavedNotices
+                                    history={ctx.history}
+                                    meUserId={ctx.meUserId ?? null}
+                                    farmId={ctx.activeFarmId}
+                                    people={ctx.farmPeople ?? ctx.farmerProfile.operators}
+                                    crops={crops}
+                                />
+                            </>
                         )}
                         <LogEntryFlow
                             crops={crops}
