@@ -164,6 +164,10 @@ function buildProfileFromSync(
     if (operators.length === 0 && !existingProfile) {
         return null;
     }
+    if (operators.length === 0) {
+        // Nothing named by this pull: the stored list stands as it is.
+        return existingProfile;
+    }
 
     const mappedOperators: FarmOperator[] = operators.map(operator => {
         const normalizedRole = mapOperatorRole(operator.role);
@@ -184,7 +188,17 @@ function buildProfileFromSync(
         };
     });
 
+    // spec: r18-build-plan-2026-12-31 (Task W1.1, T9) - a pull names only the people ITS rows name
+    // (`PullSyncChangesHandler`), so the list is merged by id: a person this pull names replaces the stored one;
+    // a stored person it does not name is kept, with his stored `downloadedAtUtc`, so the 7-day labour cache still
+    // ages him out. A second pull without Shankar no longer turns his records into "अज्ञात". A worker's phone is
+    // still trimmed to himself afterwards (`accessScopeReconciler.keepOnlySelfInProfile`).
     const operatorsById = new Map<string, FarmOperator>();
+    (existingProfile?.operators ?? []).forEach(operator => {
+        if (operator && typeof operator.id === 'string') {
+            operatorsById.set(operator.id, operator);
+        }
+    });
     mappedOperators.forEach(operator => {
         operatorsById.set(operator.id, operator);
     });
