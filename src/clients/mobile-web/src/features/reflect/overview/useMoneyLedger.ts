@@ -8,7 +8,7 @@
  *     (`financeSelectors.peekEffectiveMoneyEvents`, the same correction rule), never a copy of its rules; this
  *     farm's only;
  *   - gaps: money told on this phone that the ledger does not hold yet, read from where the money path writes it —
- *     the outbox (`add_cost_entry` rows, any state) and the money kept on this phone (`heldMoney`). An entry the
+ *     the outbox (`add_cost_entry` rows in any state but discarded) and the money kept on this phone (`heldMoney`). An entry the
  *     ledger already holds is not a gap. Lane OF-M fix pass 1 (review 7): a queued edit that changes a price
  *     (`revise_log_content` marked `changesMoney`) is a gap for its record until it is applied — the server changes that
  *     money only then. These make a total say it is partial; they are never added to it;
@@ -77,6 +77,9 @@ export async function readLedgerGaps(known: ReadonlySet<string>, farmId: string 
         gaps.push(gap);
     };
     for (const row of rows) {
+        // R17 review item 20: money the farmer discarded is kept for audit only, never "not on the server yet"
+        // (`moneySnapshot.ts` and the edits loop below skip it the same way).
+        if (row.status === 'REJECTED_DROPPED') continue;
         const p = (row.payload ?? {}) as Partial<AddCostEntryPayload>;
         add(p.costEntryId, p.farmId, { ...(p.plotId ? { plotId: p.plotId } : {}), dateKey: dateKeyOf(p.entryDate), direction: p.direction ?? 'Unknown' });
     }

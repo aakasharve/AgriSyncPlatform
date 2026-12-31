@@ -84,6 +84,14 @@ describe('readLedgerGaps', () => {
         expect(gaps).toEqual([{ plotId: 'g1', dateKey: '2026-10-25', direction: 'Expense' }]);
     });
 
+    it('R17 review item 20: money the farmer DISCARDED (REJECTED_DROPPED) is never a gap; a refusal still waiting on him is', async () => {
+        outbox.rows = [
+            { payload: { costEntryId: 'discarded', farmId: 'farm-1', plotId: 'g1', entryDate: '2026-12-15', direction: 'Expense' }, status: 'REJECTED_DROPPED' },
+            { payload: { costEntryId: 'refused', farmId: 'farm-1', plotId: 'g1', entryDate: '2026-12-16', direction: 'Expense' }, status: 'REJECTED_USER_REVIEW' },
+        ];
+        expect(await readLedgerGaps(new Set(), 'farm-1')).toEqual([{ plotId: 'g1', dateKey: '2026-12-16', direction: 'Expense' }]);
+    });
+
     it('nothing waiting → no gap (a complete ledger says nothing more)', async () => {
         expect(await readLedgerGaps(new Set(), 'farm-1')).toEqual([]);
     });
