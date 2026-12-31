@@ -21,14 +21,30 @@ using Xunit;
 
 namespace ShramSafal.Domain.Tests.AI;
 
-/// <summary>A consent answer for tests: whether this farmer accepted a notice that names OpenAI, and who was asked about.</summary>
-internal sealed class Notice(bool accepted, bool? forSathi = null) : IOpenAiNoticeGate
+/// <summary>
+/// A consent answer for tests: whether this farmer accepted a notice that names OpenAI, and who was asked about.
+/// <paramref name="anyNotice"/> (R17 review item 8): whether he accepted ANY notice at all - an older one names speech processing
+/// but not OpenAI, so <see cref="NotAccepted"/> still lets Sarvam and Gemini work; <see cref="NoNoticeAtAll"/> lets nothing work.
+/// </summary>
+internal sealed class Notice(bool accepted, bool? forSathi = null, bool anyNotice = true) : IOpenAiNoticeGate
 {
     public ConcurrentQueue<Guid> Asked { get; } = new();
+
+    /// <summary>Everyone asked about by <see cref="AllowsAnyAiAsync"/> (kept apart so the OpenAI tests count only their own question).</summary>
+    public ConcurrentQueue<Guid> AskedAboutAnyAi { get; } = new();
 
     public static Notice Accepted => new(true);
 
     public static Notice NotAccepted => new(false);
+
+    /// <summary>No privacy notice on record for him at all.</summary>
+    public static Notice NoNoticeAtAll => new(false, anyNotice: false);
+
+    public Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct)
+    {
+        AskedAboutAnyAi.Enqueue(userId);
+        return Task.FromResult(anyNotice);
+    }
 
     public Task<bool> AllowsOpenAiAsync(Guid userId, CancellationToken ct)
     {
@@ -291,14 +307,13 @@ public sealed class OpenAiPilotTests
         Assert.True(openAi.Reads >= 1);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(null)]
-    public async Task APhoto_OfAFarmerWhoHasNotAccepted_NeverReachesOpenAi(bool? gate)
+    [Fact]
+    public async Task APhoto_OfAFarmerWhoHasNotAccepted_NeverReachesOpenAi()
     {
-        var (orchestrator, openAi, gemini) = Photos(PhotoOrder(), gate is null ? null : Notice.NotAccepted);
+        // Gemini is NAMED in this setting as the next reader, so it reads; the production setting names nobody next (below).
+        var (orchestrator, openAi, gemini) = Photos(PhotoOrder(), Notice.NotAccepted);
 
-        var (_, _, providerUsed, fallbackUsed) = await Bill(orchestrator, $"bill-consent-{gate}");
+        var (_, _, providerUsed, fallbackUsed) = await Bill(orchestrator, "bill-consent-older-notice");
 
         Assert.Equal(AiProviderType.Gemini, providerUsed);
         Assert.False(fallbackUsed);
@@ -327,6 +342,148 @@ public sealed class OpenAiPilotTests
 
         Assert.Equal(AiProviderType.Gemini, providerUsed);
         Assert.Equal(0, openAi.Reads);
+    }
+
+    // ── R17 release review item 8: no AI service without a notice; photos only by the readers the settings name (D-224) ──
+
+    /// <summary>Every appsettings file: OpenAI reads bills and sale slips, and nobody after it.</summary>
+    private static DocumentReaderOptions ProductionPhotoSetting() => new() { Provider = "OpenAI", Fallback = "None" };
+
+    [Fact]
+    public async Task R17_A_bill_photo_of_a_farmer_whose_notice_does_not_name_OpenAI_is_refused_and_Gemini_never_reads_it()
+    {
+        var (orchestrator, openAi, gemini) = Photos(ProductionPhotoSetting(), Notice.NotAccepted);
+
+        var (result, _, providerUsed, fallbackUsed) = await Bill(orchestrator, "r17-bill-older-notice");
+
+        Assert.False(result.Success);
+        Assert.Equal(AiOrchestrator.NoPhotoReaderRefusal, result.Error);
+        Assert.StartsWith("This photo was not read and was sent to no AI service", result.Error);
+        Assert.Equal(AiProviderType.OpenAI, providerUsed);
+        Assert.False(fallbackUsed);
+        Assert.Equal(0, openAi.Reads);
+        Assert.Equal(0, gemini.Reads);
+    }
+
+    [Fact]
+    public async Task R17_A_sale_slip_follows_the_same_rule()
+    {
+        var (orchestrator, openAi, gemini) = Photos(ProductionPhotoSetting(), Notice.NotAccepted);
+
+        var (result, _, _, _) = await orchestrator.ExtractPattiWithFallbackAsync(
+            Guid.NewGuid(), Guid.NewGuid(), new MemoryStream([9]), "image/png", "read this slip", "r17-patti", ct: CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal(AiOrchestrator.NoPhotoReaderRefusal, result.Error);
+        Assert.Equal(0, openAi.Reads);
+        Assert.Equal(0, gemini.Reads);
+    }
+
+    [Fact]
+    public async Task R17_A_photo_type_OpenAI_cannot_open_is_refused_not_given_to_Gemini()
+    {
+        var (orchestrator, openAi, gemini) = Photos(ProductionPhotoSetting(), Notice.Accepted);
+
+        var (result, _, _, _) = await Bill(orchestrator, "r17-bill-heic", "image/heic");
+
+        Assert.False(result.Success);
+        Assert.Equal(AiOrchestrator.NoPhotoReaderRefusal, result.Error);
+        Assert.Equal(0, openAi.Reads);
+        Assert.Equal(0, gemini.Reads);
+    }
+
+    [Fact]
+    public async Task R17_With_the_production_setting_and_a_notice_naming_OpenAI_the_bill_is_read_by_OpenAI_alone()
+    {
+        var failed = new ReceiptExtractCanonicalResult { Success = false, Error = "OpenAI call failed with status 429." };
+        var (orchestrator, openAi, gemini) = Photos(ProductionPhotoSetting(), Notice.Accepted, failed);
+
+        var (result, _, providerUsed, _) = await Bill(orchestrator, "r17-bill-openai-fails");
+
+        Assert.False(result.Success);
+        Assert.Equal(AiProviderType.OpenAI, providerUsed);
+        Assert.True(openAi.Reads >= 1);
+        Assert.Equal(0, gemini.Reads);
+    }
+
+    [Theory]
+    [InlineData(true)]  // no privacy notice on record
+    [InlineData(false)] // no consent check wired at all: fail closed
+    public async Task R17_A_photo_of_a_farmer_with_no_notice_is_read_by_nobody_even_where_Gemini_is_named(bool gateWired)
+    {
+        var (orchestrator, openAi, gemini) = Photos(PhotoOrder(), gateWired ? Notice.NoNoticeAtAll : null);
+
+        var (result, _, _, _) = await Bill(orchestrator, $"r17-bill-no-notice-{gateWired}");
+
+        Assert.False(result.Success);
+        Assert.Equal(AiOrchestrator.NoPhotoReaderRefusal, result.Error);
+        Assert.Equal(0, openAi.Reads);
+        Assert.Equal(0, gemini.Reads);
+    }
+
+    [Theory]
+    [InlineData("audio/webm")] // spoken: Sarvam would hear it
+    [InlineData("text/plain")] // typed: Sarvam or Gemini would sort it
+    public async Task R17_Words_of_a_farmer_with_no_notice_reach_no_AI_service_and_are_not_stored(string mime)
+    {
+        var notice = Notice.NoNoticeAtAll;
+        var luna = Luna();
+        var rig = VsRig.Create(structurer: Order(), openAi: luna, openAiNotice: notice);
+        var farmer = Guid.NewGuid();
+
+        var (result, jobId, _, fallbackUsed) = await Speak(rig, $"r17-no-notice-{mime}", FarmContext(), farmer, mime);
+
+        Assert.False(result.Success);
+        Assert.Equal(AiOrchestrator.NoNoticeRefusal, result.Error);
+        Assert.StartsWith("Nothing was sent to any AI service", result.Error);
+        Assert.False(fallbackUsed);
+        Assert.Equal(0, rig.Transcriber!.Calls);
+        Assert.Empty(rig.Sarvam.Calls);
+        Assert.Empty(rig.Gemini.Calls);
+        Assert.Empty(luna.Calls);
+        Assert.Equal(0, rig.Blob.PutCalls);
+        Assert.Equal(farmer, Assert.Single(notice.AskedAboutAnyAi));
+        Assert.Equal(AiJobStatus.Failed, (await rig.JobAsync(jobId)).Status);
+    }
+
+    [Fact]
+    public async Task R17_With_no_consent_check_wired_no_words_reach_any_AI_service()
+    {
+        var sarvam = new VsProvider(AiProviderType.Sarvam);
+        var gemini = new VsProvider(AiProviderType.Gemini, structuresText: true);
+        var transcriber = new VsTranscriber();
+        var orchestrator = new AiOrchestrator(
+            [sarvam, gemini],
+            [transcriber],
+            new VsJobs(VsConfig.SarvamSarvam()),
+            new AiCircuitBreakerRegistry(),
+            new AiFailureClassifier(),
+            new AiAttemptCostEstimator(),
+            new AiPromptBuilder(),
+            new VsBlobStore(),
+            new RecordingShramSafalRepository(),
+            NullLogger<AiOrchestrator>.Instance);
+
+        var (result, _, _, _) = await orchestrator.ParseVoiceTwoStageAsync(
+            Guid.NewGuid(), Guid.NewGuid(), new MemoryStream([1, 2, 3]), "audio/webm", FarmContext(), "r17-no-gate", ct: CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal(AiOrchestrator.NoNoticeRefusal, result.Error);
+        Assert.Equal(0, transcriber.Calls);
+        Assert.Empty(sarvam.Calls);
+        Assert.Empty(gemini.Calls);
+    }
+
+    [Fact]
+    public async Task R17_A_farmer_who_accepted_an_older_notice_is_still_heard_by_Sarvam()
+    {
+        var rig = VsRig.Create(structurer: Order(), openAi: Luna(), openAiNotice: Notice.NotAccepted);
+
+        var (result, _, providerUsed, _) = await Speak(rig, "r17-older-notice", FarmContext());
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(1, rig.Transcriber!.Calls);
+        Assert.NotEqual(AiProviderType.OpenAI, providerUsed);
     }
 
     // ── the OpenAI connection itself, on a stub wire ─────────────────────────────────────────────────────

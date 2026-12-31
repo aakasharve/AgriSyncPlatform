@@ -141,7 +141,9 @@ public sealed class VoiceFalseFactsEndToEndTests
             new AiPromptBuilder(),
             new VsBlobStore(),
             new RecordingShramSafalRepository(),
-            NullLogger<AiOrchestrator>.Instance);
+            NullLogger<AiOrchestrator>.Instance,
+            // R17 review item 8: an older privacy notice on record (any AI but OpenAI may receive his words).
+            openAiNotice: Notice.NotAccepted);
 
         var (result, jobId, providerUsed, fallbackUsed) = await orchestrator.ParseVoiceTwoStageAsync(
             Guid.NewGuid(),

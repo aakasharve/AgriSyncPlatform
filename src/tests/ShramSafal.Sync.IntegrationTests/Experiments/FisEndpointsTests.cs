@@ -621,6 +621,8 @@ public sealed class FisEndpointsTests
     private sealed class FakeEntitlement(Error? refusal) : IAiStreamEntitlementCheck
     {
         public Task<Error?> CheckAsync(Guid farmId, Guid userId, CancellationToken ct = default) => Task.FromResult(refusal);
+
+        public Task<Error?> CheckVoiceAsync(Guid farmId, Guid userId, CancellationToken ct = default) => Task.FromResult(refusal);
     }
 
     private sealed class NoJobs : IAiJobRepository

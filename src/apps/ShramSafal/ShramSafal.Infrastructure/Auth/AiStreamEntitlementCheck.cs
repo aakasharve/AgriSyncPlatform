@@ -3,6 +3,7 @@ using AgriSync.SharedKernel.Contracts.Ids;
 using Microsoft.EntityFrameworkCore;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.UseCases;
+using ShramSafal.Infrastructure.AI;
 using ShramSafal.Infrastructure.Persistence;
 
 namespace ShramSafal.Infrastructure.Auth;
@@ -15,9 +16,21 @@ namespace ShramSafal.Infrastructure.Auth;
 internal sealed class AiStreamEntitlementCheck(
     ShramSafalDbContext db,
     ICallerFarmTenantScope callerScope,
-    IEntitlementPolicy policy) : IAiStreamEntitlementCheck
+    IEntitlementPolicy policy,
+    IOpenAiNoticeGate noticeGate) : IAiStreamEntitlementCheck
 {
-    public async Task<Error?> CheckAsync(Guid farmId, Guid userId, CancellationToken ct = default)
+    /// <summary>R17 review item 8: a voice route for a person with no privacy notice on record.</summary>
+    internal static readonly Error NoNoticeRefusal = Error.Forbidden(
+        "ShramSafal.Forbidden",
+        "Nothing was sent to any AI service: this account has not accepted the privacy notice. Accept it on the phone and try again.");
+
+    public Task<Error?> CheckAsync(Guid farmId, Guid userId, CancellationToken ct = default) =>
+        CheckCoreAsync(farmId, userId, requireNotice: false, ct);
+
+    public Task<Error?> CheckVoiceAsync(Guid farmId, Guid userId, CancellationToken ct = default) =>
+        CheckCoreAsync(farmId, userId, requireNotice: true, ct);
+
+    private async Task<Error?> CheckCoreAsync(Guid farmId, Guid userId, bool requireNotice, CancellationToken ct)
     {
         if (farmId == Guid.Empty || userId == Guid.Empty)
         {
@@ -38,8 +51,16 @@ internal sealed class AiStreamEntitlementCheck(
                 return scope.Error;
             }
 
-            return await EntitlementGate.CheckErrorAsync(
+            var refusal = await EntitlementGate.CheckErrorAsync(
                 policy, new UserId(userId), new FarmId(farmId), PaidFeature.AiParse, ct);
+            if (refusal is not null || !requireNotice)
+            {
+                return refusal;
+            }
+
+            // Inside the farm scope just established, which also set agrisync.user_id: the ledger's self-only policy shows
+            // him his own acceptance rows (the same read the orchestrator's OpenAI check makes inside /ai/voice-parse).
+            return await noticeGate.AllowsAnyAiAsync(userId, ct) ? null : NoNoticeRefusal;
         }
         finally
         {

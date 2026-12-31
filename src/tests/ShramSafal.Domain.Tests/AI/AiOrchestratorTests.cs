@@ -378,7 +378,9 @@ public sealed class AiOrchestratorTests
             ssfRepository,
             NullLogger<AiOrchestrator>.Instance,
             structurer is null ? null : Options.Create(structurer),
-            provenance is null ? null : Options.Create(provenance));
+            provenance is null ? null : Options.Create(provenance),
+            // R17 review item 8: an older privacy notice on record (any AI but OpenAI may receive his words).
+            openAiNotice: Notice.NotAccepted);
 
         return new OrchestratorTestHarness(
             orchestrator,

@@ -108,7 +108,7 @@ public static class AiLiveWordsEndpoints
 
         if (!AccessStillKnown(userId, farmId))
         {
-            var refusal = await httpContext.RequestServices.GetRequiredService<IAiStreamEntitlementCheck>().CheckAsync(farmId, userId, ct);
+            var refusal = await httpContext.RequestServices.GetRequiredService<IAiStreamEntitlementCheck>().CheckVoiceAsync(farmId, userId, ct);
             if (refusal is not null)
             {
                 var status = refusal.Kind switch

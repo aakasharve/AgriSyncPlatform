@@ -434,7 +434,9 @@ public sealed class SortingAnswerGuardTests
             new VsBlobStore(log: log),
             new RecordingShramSafalRepository(),
             NullLogger<AiOrchestrator>.Instance,
-            Microsoft.Extensions.Options.Options.Create(Pilot()));
+            Microsoft.Extensions.Options.Options.Create(Pilot()),
+            // R17 review item 8: an older privacy notice on record (any AI but OpenAI may receive his words).
+            openAiNotice: Notice.NotAccepted);
         return (orchestrator, jobs);
     }
 
