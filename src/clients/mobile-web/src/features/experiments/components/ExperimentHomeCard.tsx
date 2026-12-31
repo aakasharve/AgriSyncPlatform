@@ -87,6 +87,12 @@ export interface ExperimentHomeDoorProps {
     farmRole?: string | null;
 }
 
+/**
+ * spec: r18-build-plan-2026-12-31 (W4.1, D-242) - a कामगार sees शेतीतील प्रयोग only while प्रयोग is switched on for him in माझी टीम (the same
+ * switch that lets him start one, `readMayStart`), as the server reads them (`FarmReadScope.SeesExperiments`). Until the phone knows, nothing.
+ */
+export const hidesExperimentsFor = (farmRole: string | null | undefined, mayStart: boolean): boolean => farmRole === 'Worker' && !mayStart;
+
 export const ExperimentHomeDoor: React.FC<ExperimentHomeDoorProps> = ({ farmId, onOpen, farmRole = null }) => {
     const language = useOptionalLanguage()?.language;
     const [state, setState] = useState<{ running: number; dueToday: boolean; mayStart: boolean }>({ running: 0, dueToday: false, mayStart: false });
@@ -108,6 +114,7 @@ export const ExperimentHomeDoor: React.FC<ExperimentHomeDoorProps> = ({ farmId, 
         };
     }, [farmId, farmRole]);
     const onNew = () => { requestExperimentsOpen({ deck: 'new' }); onOpen(); };
+    if (hidesExperimentsFor(farmRole, state.mayStart)) return null;
     return (
         <section data-testid="home-experiments-section" style={{ fontFamily: SANS }}>
             <div className="mb-3 mt-3 flex items-center gap-2.5 text-[13px] font-extrabold text-stone-500">

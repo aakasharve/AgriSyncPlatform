@@ -169,7 +169,7 @@ export const TeamPersonCard: React.FC<TeamPersonCardProps> = ({
             )}
             {experimentStart && (
                 <div className="mt-2">
-                    <ExperimentStartRow memberId={row.userId} access={experimentStart} busy={busy} />
+                    <ExperimentStartRow memberId={row.userId} access={experimentStart} busy={busy} role={row.role} name={name} />
                 </div>
             )}
             {duties && <p className="m-0 mt-0.5 text-[14px] font-bold leading-snug text-stone-900" data-testid="team-person-can">{canDo}</p>}
