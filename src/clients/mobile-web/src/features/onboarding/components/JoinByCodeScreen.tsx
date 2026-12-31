@@ -18,6 +18,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock3, KeyRound, PauseCircle, QrCode } from 'lucide-react';
 import { BigButton, GlassCard, PageBar, SANS } from '../../../shared/components/ui/placeUi';
+import { BACK_STRIP_PX } from '../../../shared/components/ui/BackStrip';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { claimFarmJoin, isInviteApiError, joinByCode, type JoinedFarm } from '../qr/inviteApi';
 import { joinLandingCopy } from '../qr/joinLandingCopy';
@@ -387,6 +388,11 @@ const JoinByCodeScreen: React.FC<JoinByCodeScreenProps> = ({ isOpen, onClose, on
                     </GlassCard>
                 )}
             </div>
+            {/* r18 W10.1 (run 2 gap): this door is drawn over the app, outside its scroll area, so the room the page bar's back strip
+                asks of the app never reaches it. Its own room, at its end, as the other screens keep it: the last button scrolls
+                fully above the strip. */}
+            <div aria-hidden="true" data-testid="join-by-code-strip-room"
+                style={{ height: `calc(${BACK_STRIP_PX}px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))` }} />
         </div>
     );
 };

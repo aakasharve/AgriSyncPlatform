@@ -27,7 +27,8 @@
  * "पुन्हा बोला". No quote, no "जतन करा", nothing is made from it.
  */
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ChevronRight, Loader2, MicOff, RotateCcw, Trash2, WifiOff, XCircle } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { CheckCircle2, ChevronRight, Loader2, MicOff, RotateCcw, Trash2, WifiOff, XCircle } from 'lucide-react';
 import { Mic } from '../../../shared/components/ui/MicIcon';
 import type { AgriLogResponse, CropProfile, DailyLog, FarmerProfile, LogScope } from '../../../types';
 import type { LogProvenance } from '../../../domain/ai/LogProvenance';
@@ -108,14 +109,9 @@ function speakAgainFor(note: WaitingVoiceNote, deps: { crops: CropProfile[]; ret
 /** The opened recording's page: the way back, then what is to be said about it. */
 const NotePage: React.FC<{ testId: string; backLabel: string; onBack: () => void; backOff?: boolean; children: React.ReactNode }> = ({ testId, backLabel, onBack, backOff, children }) => (
     <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" style={{ fontFamily: SANS }}>
-        <div className="flex shrink-0 items-center gap-2 border-b border-stone-200 bg-white px-3 py-2.5">
-            <button type="button" onClick={onBack} disabled={backOff} data-testid={testId}
-                className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95 disabled:opacity-50">
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
-                <span className="text-[17px] font-extrabold">{backLabel}</span>
-            </button>
-        </div>
+        {/* r18 W10.1: the bar that held only मागे goes and the note's card starts the page; the back is the strip at the bottom. */}
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-24 pt-3">{children}</div>
+        <BackStrip onBack={onBack} disabled={backOff} aboveTabs={false} testId={testId} label={backLabel} />
     </div>
 );
 

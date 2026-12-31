@@ -16,7 +16,9 @@
  * the server refuses anyway). `logs` and `onTellPlot` / `onTell` are kept in the props for the caller; nothing here reads the phone's logs.
  */
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
+import { BackStrip } from '../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../shared/components/ui/TitleBand';
 import type { CropProfile, DailyLog, FarmerProfile, Plot } from '../../types';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import { useOptionalFarmContext } from '../../core/session/FarmContext';
@@ -169,19 +171,15 @@ export const ComparePage: React.FC<Props> = ({ crops = [], onOpenSchedule, farme
     } else {
         body = (
             <>
-                {view.kind === 'full' && view.fromCards && (
-                    <div className="px-3 pt-2">
-                        <button type="button" onClick={() => setView({ kind: 'cards' })} data-testid="compare-cards-back"
-                            className="inline-flex min-h-[48px] items-center gap-1 rounded-2xl border border-stone-300 bg-white px-4 text-[16px] font-extrabold text-stone-900">
-                            <ChevronLeft size={18} strokeWidth={3} aria-hidden="true" />{words.backToCards}
-                        </button>
-                    </div>
-                )}
+                {/* r18 W10.1 (titles page A5): the row that held only the back goes; this view's name is in the title band, and मागे (the
+                    strip at the bottom) goes back to the plot cards. */}
+                {view.kind === 'full' && view.fromCards && <TitleBand title={cropName ? `${words.fullCompare} · ${cropName}` : words.fullCompare} testId="compare-full-title" />}
                 <CompareView
                     key={fullPlotId ?? ''}
                     result={answer} plot={plot} farmId={farmId} chip={chip} language={language}
                     crops={crops} profile={farmerProfile} onChange={backToSelector} onOpenSchedule={onOpenSchedule}
                 />
+                {view.kind === 'full' && view.fromCards && <BackStrip onBack={() => setView({ kind: 'cards' })} testId="compare-cards-back" language={language} />}
             </>
         );
     }

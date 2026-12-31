@@ -39,7 +39,7 @@ import type { CropProfile, DailyLog } from '../../../../types';
 import type { LogScope, LogSegment } from '../../../../domain/types/log.types';
 import CropSelector from '../../../context/components/CropSelector';
 import type { StepperStep } from '../../../context/components/CropPlotStepper';
-import FlowBackButton from '../../../context/components/FlowBackButton';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { SathiAskBand } from './SathiAskBand';
 import { WorkHome } from './WorkHome';
@@ -261,11 +261,6 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     const entry = (
         // Repair 02: on the two-page flow the plot page fills the screen, so a swipe up in its empty part opens the mic page too.
         <div ref={plotPage} data-testid="log-entry-flow" data-step={entryStep} data-recording={recording ? 'yes' : 'no'} className={twoPages ? 'min-h-full' : undefined}>
-            {entryStep === 'crop' && (
-                <div className="flex items-center gap-2 px-3 pt-2">
-                    <FlowBackButton onClick={backFromCrop} testId="entry-back-home" />
-                </div>
-            )}
             <div id="crop-selector-container">
                 <CropSelector
                     mode="log" layout="stepper" crops={crops}
@@ -301,6 +296,8 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
                     }}
                 />
             </div>
+            {/* r18 W10.1: the crop step's मागे is the back strip at the bottom (the plot step draws its own, `CropPlotStepper`). */}
+            {entryStep === 'crop' && <BackStrip onBack={backFromCrop} testId="entry-back-home" aboveTabs={fullScreen ? false : undefined} />}
         </div>
     );
     if (!fullScreen) return entry;

@@ -14,7 +14,8 @@
  * yet, S10) and the expert's extras (no such record exists, S14).
  */
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import ClipPlayerCard, { type UnifiedClip } from '../../voiceDiary/components/ClipPlayerCard';
 import { useFullHistoryJournalConsent } from '../../voiceDiary/hooks/useFullHistoryJournalConsent';
 import type { VoiceClipCacheRecord } from '../../../infrastructure/storage/DexieDatabase';
@@ -22,7 +23,7 @@ import { archiveFailureKind, deriveCloudArchiveState } from '../../../infrastruc
 import { getArchiveConsentSince, recordedUnderConsent } from '../../../infrastructure/voice/voiceArchiveConsent';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { formatFarmerTime } from '../../../shared/utils/displayTime';
-import { SANS, Tap } from '../../../shared/components/ui/placeUi';
+import { SANS } from '../../../shared/components/ui/placeUi';
 import type { DailyLog } from '../../../types';
 import { dayDateLabel, shownScheduleDay } from './scheduleDates';
 import { SC, mrNum } from './scheduleCopy';
@@ -76,16 +77,10 @@ export const ScheduleDaySheet: React.FC<{ day: ScheduleDay; stageName: string | 
     return (
         <div className="fixed inset-0 z-[60] flex justify-center bg-stone-900/30">
             <div className="flex h-full w-full max-w-md flex-col bg-stone-50" role="dialog" aria-modal="true" aria-label={SC.dayN(shownScheduleDay(day.day))} data-testid="day-sheet" style={{ fontFamily: SANS }}>
-                <div className="flex shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-3 py-2.5">
-                    <Tap onClick={onClose} data-testid="day-sheet-back" aria-label="मागे"
-                        className="flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm">
-                        <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} aria-hidden="true" /></span>
-                        <span className="text-[17px] font-extrabold">मागे</span>
-                    </Tap>
-                    <div className="min-w-0">
-                        <p className="m-0 text-[17px] font-extrabold text-stone-900" data-testid="day-sheet-title">{SC.dayN(shownScheduleDay(day.day))} · {dayDateLabel(day.key)}</p>
-                        {stageName && <p className="m-0 text-[13px] font-bold text-stone-600">{SC.stage}: {stageName}</p>}
-                    </div>
+                {/* r18 W10.1: the name in the middle of the title band, the stage under it; the back is the strip at the bottom. */}
+                <div className="shrink-0">
+                    <TitleBand title={`${SC.dayN(shownScheduleDay(day.day))} · ${dayDateLabel(day.key)}`} testId="day-sheet-title"
+                        sub={stageName ? `${SC.stage}: ${stageName}` : undefined} />
                 </div>
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-24 pt-3">
                     <section data-testid="day-clips" data-count={clips.length}>
@@ -140,6 +135,7 @@ export const ScheduleDaySheet: React.FC<{ day: ScheduleDay; stageName: string | 
                         {day.logs.length === 0 && <p className="m-0 mt-2 text-[14px] font-semibold text-stone-500" data-testid="day-nothing-recorded">{SC.nothingRecorded}</p>}
                     </section>
                 </div>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="day-sheet-back" />
             </div>
         </div>
     );

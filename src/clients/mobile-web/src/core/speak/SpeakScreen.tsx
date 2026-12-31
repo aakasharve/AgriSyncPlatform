@@ -7,7 +7,8 @@
  * known), and THE log recorder — or, once he has spoken, THE waiting screen. Presentational; `SpeakHost` fills it.
  */
 import React from 'react';
-import { ArrowLeft, MapPin } from 'lucide-react';
+import { BackStrip } from '../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../shared/components/ui/TitleBand';
 import { Mic, MIC_ORB_IDLE } from '../../shared/components/ui/MicIcon';
 import { PHONE_COLUMN } from '../../features/logs/components/phoneColumn';
 import { refuseTapWhileMicOpen } from '../../shared/utils/recordingPathBusy';
@@ -49,23 +50,8 @@ export const SpeakScreen: React.FC<SpeakScreenProps> = (p) => (
     <div className="fixed inset-0 z-[80] flex justify-center bg-stone-900/30" onClickCapture={refuseTapWhileMicOpen}>
         <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" aria-label={p.band.title}
             data-testid="speak-screen" data-purpose={p.purpose} data-processing={p.processing ? 'yes' : 'no'} style={{ fontFamily: SANS }}>
-            {!p.processing && (p.showBack || p.placeLabel) && (
-                <div className="flex shrink-0 items-center gap-2 border-b border-stone-200 bg-white px-3 py-2.5">
-                    {p.showBack && (
-                        <button type="button" onClick={p.onBack} data-testid="speak-back" data-mic-exit
-                            className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95">
-                            <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
-                            <span className="text-[17px] font-extrabold">{p.backLabel}</span>
-                        </button>
-                    )}
-                    {p.placeLabel && (
-                        <span className="inline-flex min-w-0 items-center gap-1 text-[15px] font-extrabold text-stone-800" data-testid="speak-place">
-                            <MapPin size={16} className="shrink-0 text-emerald-700" aria-hidden="true" />
-                            <span className="truncate">{p.placeLabel}</span>
-                        </span>
-                    )}
-                </div>
-            )}
+            {/* r18 W10.1 (approved titles page A3.9): the plot is this band's name; the back is the one strip at the bottom. */}
+            {!p.processing && p.placeLabel && <div className="shrink-0"><TitleBand title={p.placeLabel} testId="speak-place" /></div>}
             <div className={`min-h-0 flex-1 overflow-y-auto ${p.processing && p.processingFlush ? 'overflow-x-hidden' : 'px-3 pb-24 pt-3'}`} data-testid="speak-body">
                 {p.processing ? p.processingNode : (
                     <>
@@ -74,6 +60,7 @@ export const SpeakScreen: React.FC<SpeakScreenProps> = (p) => (
                     </>
                 )}
             </div>
+            {!p.processing && p.showBack && <BackStrip onBack={p.onBack} aboveTabs={false} testId="speak-back" label={p.backLabel} />}
         </div>
     </div>
 );

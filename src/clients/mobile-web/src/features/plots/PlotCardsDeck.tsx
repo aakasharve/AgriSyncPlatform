@@ -13,7 +13,9 @@
  * The deck makes no record itself: `onCreate` hands the finished plot (and the crop, new or old) to whoever owns the farm's lists.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Check, MapPin } from 'lucide-react';
+import { AlertTriangle, Check, MapPin } from 'lucide-react';
+import { BackStrip } from '../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../shared/components/ui/TitleBand';
 import type { CropProfile, FarmerProfile, LandUnit, Plot, PlotGeoData, PlotInfrastructure, PlantingMaterial } from '../../types';
 import { Tap } from '../../shared/components/ui/placeUi';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
@@ -294,15 +296,15 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
 
     return (
         <div className="fixed inset-0 z-50 flex flex-col bg-stone-50" data-testid="plot-deck">
-            <div className="flex items-center gap-2 border-b border-stone-200 bg-white px-3 py-2">
-                <Tap onClick={onCancel} data-testid="deck-close" aria-label={w.close} className="grid h-11 w-11 place-items-center rounded-full text-stone-600"><ArrowLeft size={20} aria-hidden="true" /></Tap>
-                <div className="min-w-0 flex-1 leading-tight">
-                    <small className="block text-[12.5px] font-semibold text-stone-500" data-testid="deck-next">{nextOf}</small>
-                    <b className="block text-[16px] text-stone-900" data-testid="deck-title">{titleOf(at)}</b>
-                </div>
-                <span className="flex gap-1" aria-hidden="true">
-                    {CARD_IDS.map((id, i) => <i key={id} className={`block h-2 w-2 rounded-full ${i === at ? 'bg-emerald-700' : done[id] ? 'bg-emerald-400' : 'bg-stone-300'}`} />)}
-                </span>
+            {/* r18 W10.1: the card's name in the middle of the title band, the next step under it, the step dots kept on the right;
+                the back (now with its word) is the one strip at the bottom. */}
+            <div className="shrink-0">
+                <TitleBand title={titleOf(at)} testId="deck-title" sub={<span data-testid="deck-next">{nextOf}</span>}
+                    right={(
+                        <span className="flex gap-1" aria-hidden="true">
+                            {CARD_IDS.map((id, i) => <i key={id} className={`block h-2 w-2 rounded-full ${i === at ? 'bg-emerald-700' : done[id] ? 'bg-emerald-400' : 'bg-stone-300'}`} />)}
+                        </span>
+                    )} />
             </div>
 
             <div ref={scroller} onScroll={onScroll} data-testid="deck-scroll" className="min-h-0 flex-1 snap-y snap-mandatory overflow-y-auto scroll-smooth">
@@ -507,6 +509,7 @@ export const PlotCardsDeck: React.FC<PlotCardsDeckProps> = ({
                 </Card>
             </div>
             <p className="m-0 bg-stone-50 pb-2 text-center text-[12.5px] font-semibold text-stone-400">{w.hint}</p>
+            <BackStrip onBack={onCancel} aboveTabs={false} testId="deck-close" language={language} />
 
             {walking && (
                 <BoundaryMapModal

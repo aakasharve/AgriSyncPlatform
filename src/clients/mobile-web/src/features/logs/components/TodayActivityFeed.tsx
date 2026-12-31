@@ -15,7 +15,9 @@
  * Every Marathi string below is PROPOSED (the English it replaces was never translated).
  */
 import React from 'react';
-import { ArrowLeft, ChevronRight, ListChecks } from 'lucide-react';
+import { ChevronRight, ListChecks } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import type { DailyLog, TodayCounts } from '../../../types';
 import ActivityFeedCard, { type CardAudio } from './ActivityFeedCard';
 import { PHONE_COLUMN } from './phoneColumn';
@@ -80,12 +82,14 @@ export const TodayActivityButton: React.FC<{ count: number; countLabel?: string;
 );
 
 /** The list itself (what used to sit under the log page). */
-export const TodayActivityFeed: React.FC<{ entries: readonly FeedEntry[]; dateLabel: string }> = ({ entries, dateLabel }) => (
+export const TodayActivityFeed: React.FC<{ entries: readonly FeedEntry[]; dateLabel: string; nameInBand?: boolean }> = ({ entries, dateLabel, nameInBand }) => (
     <div style={{ fontFamily: SANS }} data-testid="activity-feed">
-        <div className="mb-3 flex items-center justify-between px-1">
-            <h3 className="m-0 text-[20px] font-extrabold tracking-tight text-stone-900">{FEED_STR.title}</h3>
-            <span className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[13px] font-bold text-stone-700 shadow-sm" data-testid="activity-feed-date">{dateLabel}</span>
-        </div>
+        {!nameInBand && (
+            <div className="mb-3 flex items-center justify-between px-1">
+                <h3 className="m-0 text-[20px] font-extrabold tracking-tight text-stone-900">{FEED_STR.title}</h3>
+                <span className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[13px] font-bold text-stone-700 shadow-sm" data-testid="activity-feed-date">{dateLabel}</span>
+            </div>
+        )}
         {entries.some(e => e.audio) && <p className="m-0 mb-2 px-1 text-[13px] font-semibold leading-snug text-stone-700" data-testid="activity-feed-hint">{FEED_STR.hint}</p>}
         {entries.length === 0 ? (
             <div className="rounded-2xl border-2 border-dashed border-stone-200 bg-stone-50 p-8 text-center text-[16px] font-semibold text-stone-600" data-testid="activity-feed-empty">{FEED_STR.empty}</div>
@@ -106,14 +110,12 @@ export const TodayActivityFeed: React.FC<{ entries: readonly FeedEntry[]; dateLa
 export const TodayActivitySheet: React.FC<{ entries: readonly FeedEntry[]; dateLabel: string; onClose: () => void }> = ({ entries, dateLabel, onClose }) => (
     <div className="fixed inset-0 z-[55] flex justify-center bg-stone-900/30">
     <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" aria-label={FEED_STR.title} data-testid="activity-feed-sheet">
-        <div className="flex shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-3 py-2.5">
-            <button type="button" onClick={onClose} data-testid="activity-feed-back"
-                className="inline-flex min-h-[52px] items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95" style={{ fontFamily: SANS }}>
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
-                <span className="text-[17px] font-extrabold">{FEED_STR.back}</span>
-            </button>
+        {/* spec: r18-build-plan-2026-12-31 (W10.1) - the list's own name moves up into the band, the date under it; the back is the strip. */}
+        <div className="shrink-0">
+            <TitleBand title={FEED_STR.title} testId="activity-feed-title" sub={<span data-testid="activity-feed-date">{dateLabel}</span>} />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-24 pt-4"><TodayActivityFeed entries={entries} dateLabel={dateLabel} /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-24 pt-4"><TodayActivityFeed entries={entries} dateLabel={dateLabel} nameInBand /></div>
+        <BackStrip onBack={onClose} aboveTabs={false} testId="activity-feed-back" label={FEED_STR.back} />
     </div>
     </div>
 );

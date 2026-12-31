@@ -10,7 +10,9 @@
  * is respected (no smooth scroll). Works at 320, 375 and 400 px: one column, 16 px gutters, 44 px targets.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BellOff, ChevronLeft, ChevronRight, Volume2, VolumeX, X } from 'lucide-react';
+import { Bell, BellOff, ChevronLeft, ChevronRight, Volume2, VolumeX } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { useUiPref } from '../../../shared/hooks/useUiPref';
@@ -131,19 +133,19 @@ export const DayCardsViewer: React.FC<{ source: DayCardsSource; target: DayCards
     return (
         <div className="fixed inset-0 z-[70] flex justify-center bg-stone-900/40" data-testid="day-cards-viewer">
             <div className="flex h-full w-full max-w-md flex-col bg-stone-100" role="dialog" aria-modal="true" aria-label={detail?.name ?? words.how}>
-                <div className="flex shrink-0 items-center gap-2 border-b border-stone-200 bg-white px-3 py-2">
-                    <button type="button" onClick={onClose} data-testid="day-cards-back" aria-label={words.back}
-                        className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border border-stone-300 bg-white pl-2 pr-4 text-[16px] font-extrabold text-stone-800">
-                        <X size={20} strokeWidth={2.75} aria-hidden />{words.close}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                        {nextLine && <p className="truncate text-[11px] font-extrabold text-stone-500">{words.next}: {nextLine}</p>}
-                        <p className="truncate text-[15px] font-black text-stone-900">{titleOf(parts?.[active]) || detail?.name || ''}</p>
-                    </div>
-                    <button type="button" onClick={() => flip('buzz')} aria-pressed={switches.buzz} aria-label={`${words.buzz}: ${switches.buzz ? words.on : words.off}`} data-testid="switch-buzz"
-                        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-800">{switches.buzz ? <Bell size={20} aria-hidden /> : <BellOff size={20} aria-hidden />}</button>
-                    <button type="button" onClick={() => flip('sound')} aria-pressed={switches.sound} aria-label={`${words.sound}: ${switches.sound ? words.on : words.off}`} data-testid="switch-sound"
-                        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-800">{switches.sound ? <Volume2 size={20} aria-hidden /> : <VolumeX size={20} aria-hidden />}</button>
+                {/* r18 W10.1: the card's name in the middle of the title band, the next card under it, the bell and sound switches kept
+                    on the right; the way out (was "बंद") is the one back strip at the bottom. */}
+                <div className="shrink-0">
+                    <TitleBand title={titleOf(parts?.[active]) || detail?.name || ''} testId="day-cards-title"
+                        sub={nextLine ? `${words.next}: ${nextLine}` : undefined}
+                        right={(
+                            <>
+                                <button type="button" onClick={() => flip('buzz')} aria-pressed={switches.buzz} aria-label={`${words.buzz}: ${switches.buzz ? words.on : words.off}`} data-testid="switch-buzz"
+                                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-800">{switches.buzz ? <Bell size={20} aria-hidden /> : <BellOff size={20} aria-hidden />}</button>
+                                <button type="button" onClick={() => flip('sound')} aria-pressed={switches.sound} aria-label={`${words.sound}: ${switches.sound ? words.on : words.off}`} data-testid="switch-sound"
+                                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-800">{switches.sound ? <Volume2 size={20} aria-hidden /> : <VolumeX size={20} aria-hidden />}</button>
+                            </>
+                        )} />
                 </div>
 
                 {day !== null && detail && (
@@ -170,6 +172,7 @@ export const DayCardsViewer: React.FC<{ source: DayCardsSource; target: DayCards
                 </div>
 
                 {detail && parts && <p className="shrink-0 bg-stone-100 py-1 text-center text-[11px] font-extrabold text-stone-500">{words.swipeHint}</p>}
+                <BackStrip onBack={onClose} aboveTabs={false} testId="day-cards-back" label={words.back} />
 
                 {answer && (
                     <div className="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-white p-4 shadow-2xl" role="dialog" aria-modal="true" data-testid="answer-sheet">

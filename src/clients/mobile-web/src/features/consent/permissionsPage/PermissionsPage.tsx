@@ -20,7 +20,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
-import { ArrowLeft, ChevronDown, ChevronRight, Sprout } from 'lucide-react';
+import { ChevronDown, ChevronRight, Sprout } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import LegalDocumentView, { type LegalDocument } from '../../legal/LegalDocumentView';
 import PageSwitchCard from './PageSwitchCard';
 import type { NoticeLanguage } from '../gate/consentNotice';
@@ -116,10 +118,10 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
 
                     {view !== 'page' ? (
                         <>
-                            <button type="button" onClick={() => setView('page')}
-                                className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-[15px] font-bold text-emerald-800">
-                                <ArrowLeft size={18} aria-hidden="true" />{w.title}
-                            </button>
+                            {/* r18 W10.1 (titles page A3.25): the document's own name is the band's name; the back is the strip at the bottom. */}
+                            <div className="-ml-4 -mr-10 mt-3">
+                                <TitleBand title={view === 'terms' ? w.termsLink : w.privacyLink} testId="permissions-page-doc-title" />
+                            </div>
                             <LegalDocumentView doc={view} language={language} />
                         </>
                     ) : (
@@ -198,6 +200,7 @@ const PermissionsPage: React.FC<PermissionsPageProps> = ({ language, onLanguage,
                     </button>
                 </div>
             </footer>
+            {view !== 'page' && <BackStrip onBack={() => setView('page')} aboveTabs={false} testId="permissions-page-doc-back" language={language} />}
         </div>,
         document.body,
     );

@@ -26,6 +26,7 @@ import { createPortal } from 'react-dom';
 import { Pointer } from 'lucide-react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
 import { useVoiceLayerBottom } from '../voiceFlowV2/VoiceLayer';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -192,22 +193,15 @@ export interface MicPageProps {
 
 /** The mic page (the design's `#s1mic`): "प्लॉट बदला", then the recorder. It opens at its top. */
 export const MicPage: React.FC<MicPageProps> = ({ recording, onChangePlot, children }) => {
-    const w = voiceFlowWords(useOptionalLanguage()?.language);
+    const language = useOptionalLanguage()?.language;
     const top = useRef<HTMLDivElement>(null);
     useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, []);
     return (
         <div ref={top} className="flex flex-col gap-2.5 pt-1 motion-safe:[animation:vfMicUp_.5s_cubic-bezier(.65,0,.25,1)_both]" style={{ fontFamily: SANS }} data-testid="flow-mic-page">
             <style>{PAGE_CSS}</style>
-            {!recording && (
-                // The chip is drawn 31 px tall as designed; the button around it is a 44 px finger target.
-                <button type="button" data-testid="flow-change-plot" onClick={onChangePlot} data-mic-exit
-                    className="flex min-h-[44px] items-center justify-center self-center border-0 bg-transparent p-0 active:opacity-70">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-[#E5E7E1] bg-white px-3.5 py-1.5 text-[13.5px] font-extrabold text-[#44403C]">
-                        <UpChevron className="h-4 w-4" />{w.changePlot}
-                    </span>
-                </button>
-            )}
             {children}
+            {/* r18 W10.1 (approved back page): the "प्लॉट बदला" chip goes; मागे at the bottom goes back to the plot choice. Never while he speaks. */}
+            {!recording && <BackStrip onBack={onChangePlot} aboveTabs={false} testId="flow-change-plot" language={language} />}
         </div>
     );
 };

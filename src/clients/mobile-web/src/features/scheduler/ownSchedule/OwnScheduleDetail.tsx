@@ -15,7 +15,9 @@
  * The server decides what a follow is worth (3 + 1, ids, authority); the phone sends the tap and shows the server's refusal in words (P9, P10).
  */
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import type { CropProfile, FarmerProfile } from '../../../types';
 import { Tap } from '../../../shared/components/ui/placeUi';
 import { cropNameIn } from '../../../shared/names/namesIn';
@@ -79,13 +81,9 @@ export const OwnScheduleDetail: React.FC<OwnScheduleDetailProps> = ({ farmId, ch
 
     return (
         <div className="space-y-3" data-testid="own-detail">
-            <div className="flex items-center gap-2">
-                <Tap onClick={onBack} data-testid="own-back" aria-label={plannedWorkWords(language).back}
-                    className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-md">
-                    <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} aria-hidden="true" /></span>
-                </Tap>
-                <h3 className="m-0 min-w-0 flex-1 text-[20px] font-extrabold leading-tight text-stone-900" data-testid="own-detail-title">{latest.name}</h3>
-            </div>
+            {/* r18 W10.1: the name in the middle of the title band; the back (now with its word) is the one strip at the bottom. */}
+            <TitleBand title={latest.name} testId="own-detail-title" />
+            <BackStrip onBack={onBack} testId="own-back" label={plannedWorkWords(language).back} language={language} room="frame" />
 
             <section className="rounded-3xl border border-stone-200 bg-white p-3.5">
                 <p className="m-0 text-[14.5px] font-bold text-stone-700" data-testid="own-detail-line">

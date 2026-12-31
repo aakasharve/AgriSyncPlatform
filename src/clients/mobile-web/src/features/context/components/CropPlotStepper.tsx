@@ -43,7 +43,7 @@ import { resolveOversightString } from '../../../i18n/oversightTranslations';
 import { ENTIRE_FARM_FOCUS, ENTIRE_FARM_IMAGE, cropImageFocus, useCropPicture } from './cropImage';
 import { cropNameIn } from '../../../shared/names/namesIn';
 import CropCard from './CropCard';
-import FlowBackButton from './FlowBackButton';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
 import { ChosenCropStrip, CropPhotoFill, CropTile, PickerCropPhoto, PlotChip, PlotCount, cropColorOf } from './CropPlotPicker';
 import { PickedCountLine, PlotGroupHeader, PlotQuickRow, PlotSelector, cropWordsOf } from './PlotSelector';
 import { groupsOfCrop } from '../../plotGroups/groupsOfCrop';
@@ -309,7 +309,6 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
             {global ? (
                 <>
                 <div className="flex items-center gap-2" data-testid="flow-strip">
-                    <FlowBackButton stacked onClick={goBack} />
                     <div className="relative h-[76px] [@media(max-height:720px)]:h-[64px] min-w-0 flex-1 overflow-hidden rounded-2xl bg-stone-200 shadow-lg ring-[3px] ring-emerald-300" data-testid="flow-crop-chip">
                         <img src={ENTIRE_FARM_IMAGE} alt="" className="absolute inset-0 h-full w-full select-none object-cover" draggable={false} />
                         <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-900/85 via-emerald-900/55 to-transparent" />
@@ -323,9 +322,8 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
                 </>
             ) : (
                 <>
-                    {/* Back (big, labelled) + the chosen crops as photos; the others are one small tap away. */}
+                    {/* The chosen crops as photos (the back is the strip at the bottom); the others are one small tap away. */}
                     <div className="relative flex items-center gap-2" data-testid="flow-strip">
-                        <FlowBackButton stacked onClick={goBack} />
                         {/* Lane UI-7 — the shared look: the chosen crop is the same photo tile, ticked, in the crop's colour. A crop that still
                             needs a plot keeps the amber ring (the log page's old signal); tapping it removes the crop, as before. */}
                         {!classic && chosen.map(c => {
@@ -486,6 +484,8 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
             )}
             {/* Crowded choices cannot fit above the bottom nav; let the step scroll clear of it. */}
             {shown.length > 4 && !focusFooter && <div className="h-24" aria-hidden="true" />}
+            {/* r18 W10.1 (approved back page): the stacked back tile goes; the one back strip at the bottom goes back to the crop question. */}
+            {!focusFooter && <BackStrip onBack={goBack} testId="flow-back" language={countLanguage} />}
         </div>
     );
 };

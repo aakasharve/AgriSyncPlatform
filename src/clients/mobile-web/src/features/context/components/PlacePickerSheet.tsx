@@ -23,7 +23,7 @@ import { SathiAskBand } from '../../logs/components/entry/SathiAskBand';
 import { STEPPER_LABELS } from '../../logs/components/entry/entryWords';
 import { plotsByCrop } from '../../logs/components/entry/LogEntryFlow';
 import CropSelector from './CropSelector';
-import FlowBackButton from './FlowBackButton';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
 import type { StepperStep } from './CropPlotStepper';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -63,11 +63,6 @@ export const PlacePickerSheet: React.FC<PlacePickerSheetProps> = ({ crops, onPic
         <div className="fixed inset-0 z-[88] flex justify-center bg-stone-900/30" data-testid="place-picker" style={{ fontFamily: SANS }}>
             <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true">
                 <div className="min-h-0 flex-1 overflow-y-auto pb-24">
-                    {step === 'crop' && (
-                        <div className="flex items-center gap-2 px-3 pt-2">
-                            <FlowBackButton onClick={onClose} testId="place-picker-back" />
-                        </div>
-                    )}
                     <CropSelector
                         mode="log" layout="stepper" crops={crops}
                         selectedCrops={scope.selectedCropIds}
@@ -90,6 +85,8 @@ export const PlacePickerSheet: React.FC<PlacePickerSheetProps> = ({ crops, onPic
                             ),
                         }}
                     />
+                    {/* r18 W10.1: the crop step's मागे is the back strip at the bottom (the plot step draws its own). */}
+                    {step === 'crop' && <BackStrip onBack={onClose} aboveTabs={false} testId="place-picker-back" language={language} />}
                 </div>
             </div>
         </div>

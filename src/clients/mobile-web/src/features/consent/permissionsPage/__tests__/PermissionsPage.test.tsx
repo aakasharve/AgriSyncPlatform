@@ -337,7 +337,7 @@ describe('one language at a time, and the hash covers exactly what is drawn', ()
         await userEvent.click(screen.getByTestId('permissions-page-terms'));
         expect(screen.getByTestId('legal-terms')).toBeInTheDocument();
         expect(screen.queryByTestId('permissions-page-text')).toBeNull();
-        await userEvent.click(screen.getByRole('button', { name: /परवानग्या आणि गोपनीयता/ }));
+        await userEvent.click(screen.getByTestId('permissions-page-doc-back')); // r18 W10.1: the one back strip at the bottom
         expect(screen.getByTestId('permissions-page-text')).toBeInTheDocument();
     });
 });

@@ -11,7 +11,8 @@
  *   - one tap on the closing card queues ONE `ownschedule.carry_forward` (offline first); the review is asked once and never pops again.
  */
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { OwnScheduleCommands } from '../../../application/usecases/sync/OwnScheduleCommands';
 import { backgroundSyncWorker } from '../../../infrastructure/sync/BackgroundSyncWorker';
 import { Tap } from '../../../shared/components/ui/placeUi';
@@ -75,14 +76,9 @@ export const SeasonReview: React.FC<SeasonReviewProps> = ({
     return (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-50" data-testid="season-review" role="dialog" aria-label={words.title}>
             <div className="mx-auto max-w-[480px] space-y-3 px-3.5 pb-28 pt-3">
-                <div className="flex items-center gap-2">
-                    <Tap onClick={onBack} data-testid="season-review-back" aria-label={words.back} className="grid min-h-[48px] min-w-[48px] place-items-center rounded-full bg-white ring-1 ring-stone-300">
-                        <ArrowLeft size={22} aria-hidden="true" />
-                    </Tap>
-                    <div className="min-w-0">
-                        <h2 className="m-0 text-[20px] font-extrabold leading-tight text-stone-900">{words.title}</h2>
-                        <p className="m-0 text-[13.5px] font-bold text-stone-600">{plotName}</p>
-                    </div>
+                {/* r18 W10.1: the name in the middle of the title band, the plot under it; the back is the one strip at the bottom. */}
+                <div className="-mx-3.5 -mt-3">
+                    <TitleBand title={words.title} sub={plotName} testId="season-review-title" />
                 </div>
 
                 {model.questions.map(q => {
@@ -141,6 +137,7 @@ export const SeasonReview: React.FC<SeasonReviewProps> = ({
                     <Tap onClick={() => { void finish(); }} disabled={busy || queued} data-testid="season-finish"
                         className="flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-emerald-700 text-[18px] font-extrabold text-white disabled:opacity-60">{words.finish}</Tap>
                 </section>
+                <BackStrip onBack={onBack} aboveTabs={false} testId="season-review-back" label={words.back} language={language} />
             </div>
         </div>
     );
@@ -152,11 +149,8 @@ export const SeasonReviewRead: React.FC<{ rows: readonly CarryRow[]; names: Read
     return (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-50" data-testid="season-review-read" role="dialog" aria-label={words.readTitle}>
             <div className="mx-auto max-w-[480px] space-y-2 px-3.5 pb-16 pt-3">
-                <div className="flex items-center gap-2">
-                    <Tap onClick={onBack} data-testid="season-read-back" aria-label={words.back} className="grid min-h-[48px] min-w-[48px] place-items-center rounded-full bg-white ring-1 ring-stone-300">
-                        <ArrowLeft size={22} aria-hidden="true" />
-                    </Tap>
-                    <h2 className="m-0 text-[20px] font-extrabold text-stone-900">{words.readTitle}</h2>
+                <div className="-mx-3.5 -mt-3">
+                    <TitleBand title={words.readTitle} testId="season-read-title" />
                 </div>
                 {rows.map(r => (
                     <div key={r.taskKey} className="rounded-2xl bg-white px-3 py-2 ring-1 ring-stone-200" data-testid={`season-read-${r.taskKey}`}>
@@ -165,6 +159,7 @@ export const SeasonReviewRead: React.FC<{ rows: readonly CarryRow[]; names: Read
                         {!r.answered && <span className="block text-[13px] font-bold text-stone-600">{words.readKept}</span>}
                     </div>
                 ))}
+                <BackStrip onBack={onBack} aboveTabs={false} testId="season-read-back" label={words.back} language={language} />
             </div>
         </div>
     );

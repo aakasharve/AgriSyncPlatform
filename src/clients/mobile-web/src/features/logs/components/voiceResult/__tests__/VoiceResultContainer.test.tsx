@@ -262,7 +262,8 @@ describe('the ONE result screen — what he reads', () => {
         await waitFor(() => expect(screen.getByTestId('vr-play')).toBeTruthy());
         expect(container.textContent).not.toMatch(/[A-Za-z]/);
         expect(container.textContent).not.toContain('नोंद');
-        expect(screen.getByTestId('vr-back').textContent).toContain('मागे');
+        // R18 W10.1: the screen has no back of its own; the page's one back strip (SavedScreenBack) says मागे.
+        expect(screen.queryByTestId('vr-back')).toBeNull();
         expect(screen.getByTestId('vr-add-another').textContent).toContain('आणखी सांगा');
     });
 
@@ -360,13 +361,12 @@ describe('the ONE result screen — what his taps do', () => {
         expect(await verifyRows()).toHaveLength(0);
     });
 
-    it('"बदला" opens the edit form for this recording\'s log; "मागे" goes one step back', () => {
+    it('"बदला" opens the edit form for this recording\'s log; "मागे" is the page\'s back strip, not a second one here', () => {
         const p = props();
         mount(p);
         fireEvent.click(screen.getByTestId('vr-edit'));
         expect(p.onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: NOW }));
-        fireEvent.click(screen.getByTestId('vr-back'));
-        expect(p.onBack).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('vr-back')).toBeNull(); // r18 W10.1: SavedScreenBack draws the one मागे (the same handleReset)
     });
 
     it('the not-queued honesty badge stays when the save will not reach the server', () => {

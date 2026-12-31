@@ -79,7 +79,7 @@ describe('the sheet', () => {
         expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('आजचा आढावा');
         const back = screen.getByTestId('activity-feed-back');
         expect(back.textContent).toContain('मागे');
-        expect(back.className).toContain('min-h-[52px]');
+        expect(back.style.height).toBe('56px'); // r18 W10.1: the one back strip at the bottom
         fireEvent.click(back);
         expect(onClose).toHaveBeenCalledTimes(1);
     });

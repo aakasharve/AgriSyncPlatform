@@ -20,7 +20,8 @@
 // offered, and a choice that did not reach the server is said so.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { useLanguage } from '../../../i18n/LanguageContext';
 import { agriSyncClient } from '../../../infrastructure/api/AgriSyncClient';
 import { APP_VERSION } from '../../../infrastructure/api/transport';
@@ -262,11 +263,12 @@ const NoticeChangeSheet: React.FC<{ userId: string }> = ({ userId }) => {
                     <div className="mx-auto max-w-md pt-6">
                         {openDoc ? (
                             <>
-                                <button type="button" data-testid="notice-change-back" onClick={() => setOpenDoc(null)}
-                                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-[15px] font-bold text-emerald-800">
-                                    <ArrowLeft size={18} aria-hidden="true" />{CONSENT_NOTICE[lang].title}
-                                </button>
+                                {/* r18 W10.1 (titles page A3.28): the document's own name is the band's name; the back is the strip at the bottom. */}
+                                <div className="-mx-4">
+                                    <TitleBand title={CONSENT_NOTICE[lang].links[openDoc]} testId="notice-change-doc-title" />
+                                </div>
                                 <LegalDocumentView doc={openDoc} language={lang} />
+                                <BackStrip onBack={() => setOpenDoc(null)} aboveTabs={false} testId="notice-change-back" language={lang} />
                             </>
                         ) : (
                             <>

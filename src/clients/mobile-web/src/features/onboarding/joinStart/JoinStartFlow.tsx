@@ -18,7 +18,8 @@
  * Inputs keep focus simple (the trap of a hidden input stealing focus): no autofocus, no focus handlers.
  */
 import React, { useRef, useState } from 'react';
-import { ArrowLeft, Building2, Clock3, KeyRound, QrCode, Sprout } from 'lucide-react';
+import { Building2, Clock3, KeyRound, QrCode, Sprout } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { Tap } from '../../../shared/components/ui/placeUi';
 import { FirstRunGlass, FirstRunHeading, FirstRunShell, GreenButton, Rise } from '../firstRun/FirstRunShell';
@@ -68,10 +69,6 @@ const ScanScreen: React.FC<{ c: JoinStartCopy; onBack: () => void; onType: () =>
         <div className="fixed inset-0 z-[100] flex flex-col bg-stone-950 text-white" data-testid="join-start-scan">
             <video ref={videoRef} data-testid="join-start-video" muted playsInline className="absolute inset-0 h-full w-full object-cover opacity-90" />
             <div className="relative z-10 mx-auto flex w-full max-w-[440px] flex-1 flex-col px-5 pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] pt-[calc(1rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]">
-                <Tap onClick={onBack} data-testid="join-start-scan-back" aria-label={c.back}
-                    className="flex min-h-[44px] w-fit items-center gap-1.5 rounded-full bg-black/40 px-3.5 text-[15px] font-extrabold text-white">
-                    <ArrowLeft size={20} strokeWidth={2.4} aria-hidden="true" />{c.back}
-                </Tap>
                 <h1 className="m-0 mt-5 text-center text-[26px] font-extrabold">{c.scanTitle}</h1>
                 <div aria-hidden="true" className="mx-auto mt-6 h-[240px] w-[240px] rounded-3xl border-[3px] border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
                 <p className="m-0 mt-5 text-center text-[17px] font-extrabold" data-testid="join-start-scan-help">{c.scanHelp}</p>
@@ -86,6 +83,8 @@ const ScanScreen: React.FC<{ c: JoinStartCopy; onBack: () => void; onType: () =>
                     <KeyRound size={20} aria-hidden="true" />{c.typeCode}
                 </Tap>
             </div>
+            {/* r18 W10.1 (titles page A3.31): the heading is already in the middle; only the back moves to the one strip at the bottom. */}
+            <BackStrip onBack={onBack} aboveTabs={false} testId="join-start-scan-back" label={c.back} />
         </div>
     );
 };

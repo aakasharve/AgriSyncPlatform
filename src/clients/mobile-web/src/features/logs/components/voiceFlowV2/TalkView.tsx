@@ -14,7 +14,7 @@
  */
 import { AddedFromMark } from '../voiceResult/AddedFromMark';
 import React from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { useLanguage, useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import type { VoiceClipCacheRecord } from '../../../../infrastructure/storage/DexieDatabase';
@@ -110,13 +110,8 @@ export const TalkView: React.FC<TalkViewProps> = ({ now, onClose, unclear = [], 
     return (
         <div className="fixed inset-0 z-[46] flex justify-center bg-stone-100" data-testid="vr2-talk-view" data-talk={primary.id} style={{ fontFamily: SANS }}>
             <div className={`flex h-full min-h-0 flex-col bg-[#FAFAF7] ${PHONE_COLUMN}`}>
-                <div className="flex shrink-0 items-center px-3 pb-1.5 pt-2" style={{ paddingTop: `calc(0.5rem + ${SAFE_TOP})` }}>
-                    <button type="button" onClick={onClose} data-testid="vr2-talk-view-back" aria-label={t('common.back')}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#E5E7E1] bg-white pl-1.5 pr-3.5 text-[#1C1917] shadow-sm active:scale-95">
-                        <span className="grid h-8 w-8 place-items-center rounded-full bg-stone-100"><ArrowLeft size={18} strokeWidth={2.75} aria-hidden="true" /></span>
-                        <span className="text-[14px] font-extrabold">{t('common.back')}</span>
-                    </button>
-                </div>
+                {/* r18 W10.1: the bar that held only मागे goes; the back is the strip at the bottom. */}
+                <div className="shrink-0" style={{ height: `calc(0.5rem + ${SAFE_TOP})` }} aria-hidden="true" />
                 <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-6" data-testid="vr2-talk-view-body">
                     <section className={`flex flex-col gap-2.5 rounded-2xl border-2 p-3.5 ${primary.addedFrom ? 'border-dashed border-[#7C3AED] bg-[#F5F3FF]' : 'border-[#059669] bg-white'}`}>
                         <AddedFromMark rec={primary} testId="vr2-tv-added" />
@@ -134,6 +129,7 @@ export const TalkView: React.FC<TalkViewProps> = ({ now, onClose, unclear = [], 
                     </section>
                     <p className="m-0 mt-2 px-2 text-center text-[12px] text-[#78716C]" data-testid="vr2-tv-foot">{now ? FW.talkIsNow : FW.talkKept}</p>
                 </div>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="vr2-talk-view-back" label={t('common.back')} />
             </div>
         </div>
     );

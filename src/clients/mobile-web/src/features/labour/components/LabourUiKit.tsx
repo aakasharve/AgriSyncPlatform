@@ -8,7 +8,9 @@
  * strings are inline per the app's farmer-facing convention.
  */
 import React, { useState } from 'react';
-import { ChevronRight, ChevronDown, Wallet, ArrowLeft, Check, CloudOff, RefreshCw, Loader2 } from 'lucide-react';
+import { ChevronRight, ChevronDown, Wallet, Check, CloudOff, RefreshCw, Loader2 } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import type { AvatarTone, LabourBalance, LabourPerson } from '../labourMock';
 import { netBalance, inr } from '../labourMock';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
@@ -210,24 +212,18 @@ export const StatTile: React.FC<{ icon: React.ReactNode; tone: 'em' | 'am' | 'bl
     );
 };
 
-/** Back-header matching the SetupHub sub-screen pattern (bg #f6f7f5, back pill + centred title). */
+/**
+ * The labour sub-screens' header. spec: r18-build-plan-2026-12-31 (W10.1, the approved back and titles pages A3.17-22): the name sits in
+ * the middle of the title band (it was already centred, in grey), and the ONLY way out of every sub-screen is the one back strip at the
+ * bottom (56 px, big मागे), never an arrow at the top. Its room is asked of the app's scroll area (the header is drawn at the page's top).
+ */
 export const BackHeader: React.FC<{ title: string; onBack: () => void; onTitleTap?: () => void }> = ({ title, onBack, onTitleTap }) => (
-    <div className="sticky top-0 z-20 flex items-center gap-3 bg-[#f6f7f5] px-4 pb-3 pt-2 shadow-[0_8px_14px_-12px_rgba(20,40,30,0.35)]">
-        {/*
-          * This is the ONLY way out of every sub-screen. It was 35px tall with
-          * 13px text — under Android's 48px floor, on the one control a farmer
-          * needs when he is lost. Now 56px.
-          */}
-        <button type="button" onClick={onBack} className="flex min-h-[56px] items-center gap-2 rounded-full bg-white py-3 pl-4 pr-5 text-[18px] font-bold text-stone-700 shadow-sm ring-1 ring-stone-100 transition-all active:scale-95">
-            <ArrowLeft size={22} /> मागे
-        </button>
-        {/*
-          * `uppercase tracking-wide` is a Latin typographic device — it does
-          * nothing to Devanagari except loosen the letters and hurt legibility.
-          * Dropped, and raised from 13px to 18px so the farmer can read where he is.
-          */}
-        <div className="flex-1 truncate pr-16 text-center text-[18px] font-bold text-stone-500" onClick={onTitleTap}>{title}</div>
-    </div>
+    <>
+        <div className="sticky top-0 z-20" onClick={onTitleTap}>
+            <TitleBand title={title} testId="labour-title" />
+        </div>
+        <BackStrip onBack={onBack} testId="labour-back" room="frame" />
+    </>
 );
 
 /**

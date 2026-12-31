@@ -10,7 +10,7 @@ import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { STEPPER_LABELS } from '../../logs/components/entry/entryWords';
 import { plotsByCrop } from '../../logs/components/entry/LogEntryFlow';
 import CropSelector from '../../context/components/CropSelector';
-import FlowBackButton from '../../context/components/FlowBackButton';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
 import type { StepperStep } from '../../context/components/CropPlotStepper';
 import { BigButton, SANS } from '../../../shared/components/ui/placeUi';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
@@ -55,11 +55,6 @@ export const ExperimentPlaceStep: React.FC<ExperimentPlaceStepProps> = ({ crops,
     };
     return (
         <div data-testid="fis-place" style={{ fontFamily: SANS }}>
-            {step === 'crop' && (
-                <div className="flex items-center gap-2 px-3 pt-2">
-                    <FlowBackButton onClick={onClose} testId="fis-place-back" />
-                </div>
-            )}
             <CropSelector
                 mode="log" layout="stepper" crops={crops}
                 selectedCrops={scope.selectedCropIds}
@@ -87,6 +82,8 @@ export const ExperimentPlaceStep: React.FC<ExperimentPlaceStepProps> = ({ crops,
                     ),
                 }}
             />
+            {/* r18 W10.1: the crop step's मागे is the back strip at the bottom (the plot step draws its own). */}
+            {step === 'crop' && <BackStrip onBack={onClose} testId="fis-place-back" />}
         </div>
     );
 };

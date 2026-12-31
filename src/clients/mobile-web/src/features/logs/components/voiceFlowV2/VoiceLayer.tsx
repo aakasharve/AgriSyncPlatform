@@ -90,7 +90,8 @@ export const VoiceLayer: React.FC<VoiceLayerProps> = ({ placeLabel: place, right
                     // Hidden by the step on screen (`useHideVoiceLayerTop`): the same element, so the back control is never re-mounted.
                     <div className={topHidden ? 'hidden' : `flex shrink-0 items-center gap-2 px-3 pb-1.5 ${flush ? DRAWN_TOP : 'pt-2'}`}
                         style={topHidden ? undefined : { paddingTop: `calc(${flush ? '10px' : '0.5rem'} + ${SAFE_TOP})` }} data-testid="voice-layer-top" data-hidden={topHidden ? 'yes' : 'no'}>
-                        {back}
+                        {/* r18 W10.1: the step's back strip is drawn in the layer's bottom slot, so the top row's back hands it on. */}
+                        <BottomSlot.Provider value={bottom}>{back}</BottomSlot.Provider>
                         {placeLabel && !topHidden && (
                             <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-[#DDE3DA] bg-white px-3 py-1 text-[14px] font-extrabold text-[#1C1917]" data-testid="voice-layer-place">
                                 <MapPin size={14} className="shrink-0 text-[#0F6B3A]" aria-hidden="true" />

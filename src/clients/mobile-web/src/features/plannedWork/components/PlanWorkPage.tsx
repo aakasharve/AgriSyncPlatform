@@ -16,7 +16,9 @@
  * parked says its own words and opens the conflict page, and never shows as done.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Plus, Sprout } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, Sprout } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import type { AudioData, CropProfile, FarmerProfile } from '../../../types';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { PlannedWorkAssigneeDto } from '../../../infrastructure/api/plannedWorkDtos';
@@ -202,14 +204,11 @@ export const PlanWorkPage: React.FC<PlanWorkPageProps> = ({
     return (
         // Voice repair round 2 (4 Dec): while a mic on this page is open, no tap outside the recorder leaves or replaces it.
         <div onClickCapture={refuseTapWhileMicOpen} className="space-y-3 px-3 pb-6 pt-3" style={{ fontFamily: fontFor(language) }} data-testid="plan-work" data-can-plan={mayPlan ? 'yes' : 'no'}>
-            <div className="flex items-center gap-2">
-                <button type="button" onClick={onBack} data-testid="plan-back" data-mic-exit aria-label={words.back}
-                    className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-md active:scale-95">
-                    <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} aria-hidden="true" /></span>
-                    <span className="text-[17px] font-extrabold">{words.back}</span>
-                </button>
-                <h3 className="m-0 min-w-0 flex-1 text-[20px] font-extrabold leading-tight text-stone-900" data-testid="plan-title">{mayPlan ? words.planTitle : words.mineTitle}</h3>
+            {/* r18 W10.1: the name in the middle of the title band; the back is the one strip at the bottom. */}
+            <div className="sticky top-0 z-20 -mx-3 -mt-3">
+                <TitleBand title={mayPlan ? words.planTitle : words.mineTitle} testId="plan-title" />
             </div>
+            <BackStrip onBack={onBack} testId="plan-back" label={words.back} language={language} room="frame" />
 
             {banner && <div role="status" data-testid="plan-banner" className="rounded-2xl border-2 border-emerald-600 bg-emerald-50 p-3 text-[15px] font-extrabold text-emerald-900">{banner}</div>}
 

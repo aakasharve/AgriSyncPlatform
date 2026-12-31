@@ -34,7 +34,6 @@ import { Mic } from '../../../../shared/components/ui/MicIcon';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
 import { dayRel, dayShort } from '../dayPick/dayWords';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
-import FlowBackButton from '../../../context/components/FlowBackButton';
 import { NotQueuedForServerBadge } from '../../../../core/navigation/mainViewComponents';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { isOpenPlaceLog } from '../../../../domain/logs/openPlace';
@@ -384,7 +383,7 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
             <p className="px-1.5 text-center text-xs leading-relaxed text-stone-600">{RS.foot}</p>
 
             <div className="flex items-center gap-2 pt-1" data-testid="vr-actionbar">
-                <FlowBackButton onClick={p.onBack} testId="vr-back" />
+                {/* r18 W10.1: मागे is the page's one back strip (the saved view's `SavedScreenBack`, the same `handleReset`). */}
                 <button type="button" onClick={p.onAddAnother} data-testid="vr-add-another"
                     className={`flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-[17px] font-extrabold text-white active:scale-95 ${p.canConfirm && !p.confirmed ? '' : 'motion-safe:animate-plr-cue'}`}>
                     <Mic size={20} aria-hidden="true" /> {RS.addAnother}
