@@ -137,6 +137,7 @@ export const ComparePage: React.FC<Props> = ({ crops = [], onOpenSchedule, farme
                         hideEntireFarm: true,
                         hideAddCrop: true,
                         calmRings: true, // two colours only: no amber ring on the chosen crop
+                        look: 'shared', // R18 W8.1: the log page's look (crop photo tiles, round plot chips); the three flags above still hold
                     }}
                 />
             </div>
