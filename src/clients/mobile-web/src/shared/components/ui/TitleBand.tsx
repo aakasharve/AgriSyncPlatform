@@ -79,12 +79,18 @@ function fitsOneLine(name: HTMLElement): boolean {
 
 export const TitleBand: React.FC<{
     title: string;
-    sub?: string;
+    /** The line under the name: words, or (r18 W10.1) a screen's own small part, such as its state line with its colour. */
+    sub?: React.ReactNode;
     left?: React.ReactNode;
     right?: React.ReactNode;
     variant?: 'page' | 'sheet';
     testId?: string;
-}> = ({ title, sub, left, right, variant = 'page', testId = 'page-title' }) => {
+    /**
+     * r18 W10.1: a full-screen step whose band sits OVER its own scroll area (not inside it) says when that area is scrolled down, so
+     * the band is still the slim 48 px bar then. Absent: the band reads the scroll area it sits in.
+     */
+    scrolled?: boolean;
+}> = ({ title, sub, left, right, variant = 'page', testId = 'page-title', scrolled: scrolledGiven }) => {
     const bandRef = useRef<HTMLDivElement>(null);
     const boxRef = useRef<HTMLSpanElement>(null);
     const nameRef = useRef<HTMLHeadingElement>(null);
@@ -93,7 +99,8 @@ export const TitleBand: React.FC<{
     const [side, setSide] = useState(0);
     const [twoLines, setTwoLines] = useState(false);
     const sheet = variant === 'sheet';
-    const scrolled = useScrolledDown(bandRef, !sheet);
+    const scrolledHere = useScrolledDown(bandRef, !sheet && scrolledGiven === undefined);
+    const scrolled = scrolledGiven ?? scrolledHere;
     const latin = !DEVANAGARI.test(title);
 
     // The equal gap on both sides, and whether the name fits on one line at 20 px.

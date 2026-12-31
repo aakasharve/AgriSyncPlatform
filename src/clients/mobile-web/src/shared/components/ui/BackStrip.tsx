@@ -21,9 +21,10 @@
  * (the end of a page or sheet). A strip drawn from the TOP of a page (`PageBar`) asks the app's scroll area for the
  * room at its end instead (`room="frame"`, drawn by `BackStripRoom`).
  */
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { t } from '../../../i18n/translations';
+import { registerPageBack } from '../../../core/navigation/backStack';
 import { BOTTOM_BAR_RAISE_PX, BOTTOM_BAR_ROW_PX } from '../../utils/bottomBar';
 
 /** The strip's own height: the 56 px button and 6 px above and below it. */
@@ -110,11 +111,27 @@ export const BackStrip: React.FC<{
     label?: string;
     /** Where the page's room for the strip is drawn: here, in the flow (default), or at the end of the app's scroll area. */
     room?: 'here' | 'frame';
-}> = ({ onBack, aboveTabs, testId = 'page-back', language, label, room = 'here' }) => {
+    /**
+     * Is the strip on screen? A sheet that stays mounted while closed (slid away) passes its `open`, so the phone's back
+     * never runs a closed sheet's back. Default true.
+     */
+    active?: boolean;
+    /** While the page is busy (a save in flight) the back waits: the button is off and the phone's back does nothing either. */
+    disabled?: boolean;
+}> = ({ onBack, aboveTabs, testId = 'page-back', language, label, room = 'here', active = true, disabled = false }) => {
     const english = language === 'en';
     const word = label ?? t('common.back', english ? 'en' : 'mr');
     const overTabs = useBarShown(aboveTabs !== false);
     const typing = useTyping();
+
+    // spec: r18-build-plan-2026-12-31 (Task W10.3) - the phone's back (swipe or button) does exactly what this strip does:
+    // while the strip is shown, its back is the newest page back the phone's back takes (`useAndroidBackButton`).
+    const latestBack = useRef(onBack);
+    latestBack.current = disabled ? () => undefined : onBack;
+    useEffect(() => {
+        if (!active) return undefined;
+        return registerPageBack(() => latestBack.current());
+    }, [active]);
 
     useEffect(() => {
         if (room !== 'frame') return undefined;
@@ -141,8 +158,9 @@ export const BackStrip: React.FC<{
                         paddingTop: LANE_PAD_PX,
                         paddingBottom: overTabs ? OVER_TABS_PAD_PX : `calc(${LANE_PAD_PX}px + ${SAFE_AREA_BOTTOM})`,
                     }}>
-                    <button type="button" onClick={onBack} data-testid={testId} aria-label={word}
-                        className="flex w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-stone-400 bg-stone-50 text-[19px] font-extrabold text-stone-900 transition-transform duration-150 active:scale-[0.98] active:bg-stone-100"
+                    {/* data-mic-exit: a way out, drawn faint while a recorder holds the mic (index.css, recordingPathBusy). */}
+                    <button type="button" onClick={onBack} data-testid={testId} aria-label={word} data-mic-exit disabled={disabled}
+                        className="flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-stone-400 bg-stone-50 text-[19px] font-extrabold text-stone-900 transition-transform duration-150 active:scale-[0.98] active:bg-stone-100 disabled:opacity-50"
                         style={{ height: BUTTON_PX, fontFamily: english ? LATIN_FONT : DEVANAGARI_FONT }}>
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-stone-200" aria-hidden="true">
                             <ArrowLeft size={20} strokeWidth={2.4} />
