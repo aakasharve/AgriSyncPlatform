@@ -55,7 +55,7 @@ import { t as translate } from '../../../i18n/translations';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { Language } from '../../../i18n/language';
 import { SYNC_HONESTY_I18N_KEYS } from '../../sync/status/syncHonestyState';
-import { approvalWords, type ApprovalWords } from '../../approval/approvalWords';
+import { approvalActWords, approvalWords, type ApprovalWords } from '../../approval/approvalWords';
 import { useOwnEntries } from '../../approval/ownEntry';
 import { approvalReadTicket, rememberSeen, seenFactsOf, forgetSeen, type ApprovalConflict } from '../../approval/approvalQueue';
 import { enqueueVerificationSteps, sendVerification, triggerSyncBestEffort } from './reviewSend';
@@ -118,6 +118,8 @@ interface PendingBatchItem { id: string; status: ReviewVerificationStatus | unde
 
 interface PendingBatch {
     items: PendingBatchItem[];
+    /** D-244: every record of the batch is his own, so its short words say पक्कं (someone else's keep मंजूर). Words only. */
+    own: boolean;
     kind: ConfirmKind;
     finalStatus: 'verified' | 'disputed';
     reason?: string;
@@ -125,7 +127,7 @@ interface PendingBatch {
     timer: ReturnType<typeof setTimeout> | null;
 }
 
-interface UndoEntry { batchId: string; kind: ConfirmKind; count: number }
+interface UndoEntry { batchId: string; kind: ConfirmKind; count: number; /** D-244: every record of it is his own (पक्कं words). */ own: boolean }
 
 /**
  * Labour Phase 2 → Phase 1, Task T4 - the toast claims only what has happened. register G71 (fix round 1): "approved" only when the
@@ -314,8 +316,8 @@ const ReviewSheet: React.FC<Props> = ({
         // F2 — never a success toast over one that did not go: its card says why. A failure to queue is still said.
         // register G71 (A4) - a bulk मंजूर with some kept back says so: how many, and only the rest as approved.
         if (batch.kind === 'approveAll' && (notSent.size > 0 || (waiting > 0 && taken.size > 0))) {
-            onToast(keptBackToast({ kept: notSent.size, failed: failedIds.size, queued: waiting, taken: taken.size }, words, onPhone));
-        } else if (notSent.size === 0 || failedIds.size > 0) onToast(toastFor(batch.kind, failedIds.size, waiting > 0, words, onPhone));
+            onToast(keptBackToast({ kept: notSent.size, failed: failedIds.size, queued: waiting, taken: taken.size }, approvalActWords(language, batch.own), onPhone));
+        } else if (notSent.size === 0 || failedIds.size > 0) onToast(toastFor(batch.kind, failedIds.size, waiting > 0, approvalActWords(language, batch.own), onPhone));
         if (failedIds.size < batch.items.length) onApproved?.();
     };
 
@@ -359,6 +361,7 @@ const ReviewSheet: React.FC<Props> = ({
         const verifierUserId = getSessionUserId();
 
         const batch: PendingBatch = {
+            own: targets.length > 0 && targets.every((t) => isOwn(t.id)),
             items: targets.map((t) => {
                 const conflict = conflictOf(t.id);
                 if (finalStatus === 'verified') rememberSeen(t, farmId);
@@ -401,7 +404,7 @@ const ReviewSheet: React.FC<Props> = ({
                 ids.forEach((id) => { next[id] = true; });
                 return next;
             });
-            setUndoQueue((q) => [...q, { batchId, kind, count: ids.length }]);
+            setUndoQueue((q) => [...q, { batchId, kind, count: ids.length, own: batch.own }]);
             batch.timer = setTimeout(() => { void finalizeBatch(batchId); }, UNDO_WINDOW_MS);
         }, animMs);
     };
@@ -457,8 +460,8 @@ const ReviewSheet: React.FC<Props> = ({
         : topUndo.kind === 'query'
             ? words.doubtingMark
             : topUndo.kind === 'approveAll'
-                ? words.approvingMany(topUndo.count)
-                : words.approvingMark;
+                ? approvalActWords(language, topUndo.own).approvingMany(topUndo.count)
+                : approvalActWords(language, topUndo.own).approvingMark;
     const listKnown = !reviewListLoading && !reviewListUnknown;
 
     const renderNote = (it: ReviewItem) => {
@@ -502,7 +505,7 @@ const ReviewSheet: React.FC<Props> = ({
                     )}
                     {/* Labour V1 Task 13 — naming people sits BELOW मंजूर / शंका: never a step owed first (P9). */}
                     {farmId && <WorkAttributionPickers farmId={farmId} logId={it.id} attribution={attribution} onToast={onToast} />}
-                    {kind && <ConfirmOverlay kind={kind} words={words} />}
+                    {kind && <ConfirmOverlay kind={kind} words={approvalActWords(language, isOwn(it.id))} />}
                 </div>
             </div>
         );
@@ -568,7 +571,7 @@ const ReviewSheet: React.FC<Props> = ({
                     </div>
                 )}
                 {/* R18 W6.2 — the one back control: from the list it closes the sheet, from a note it goes back to the list. */}
-                <BackStrip aboveTabs={false} language={language} testId="review-sheet-back" onBack={opened ? () => { setNoteId(null); setDisputeFor(null); } : onClose} />
+                <BackStrip aboveTabs={false} active={open} language={language} testId="review-sheet-back" onBack={opened ? () => { setNoteId(null); setDisputeFor(null); } : onClose} />
             </div>
         </>
     );

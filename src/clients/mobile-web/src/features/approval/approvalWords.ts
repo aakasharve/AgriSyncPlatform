@@ -367,3 +367,40 @@ const EN: ApprovalWords = {
 export function approvalWords(language: Language | null | undefined): ApprovalWords {
     return language === 'en' ? EN : MR;
 }
+
+/**
+ * spec: r18-build-plan-2026-12-31 (founder D-244, 31 Dec): "keep मंजूर where it's approved by someone else and keep the word पक्कं करा when
+ * it's being cross verified by himself". The short words of the act (the card's mark, the undo bar, the toast) on HIS OWN records say
+ * पक्कं; someone else's keep मंजूर. Which records are his is `useOwnEntries` (features/approval/ownEntry.ts). Words only: what is sent
+ * (the same VerifyLog states) never changes with them.
+ */
+const MR_OWN: Partial<ApprovalWords> = {
+    approvingMark: 'पक्कं करत आहे…', // PROPOSED (D-244)
+    approvingMany: (n) => `${numberIn(n, 'mr')} नोंदी पक्क्या करत आहे…`, // PROPOSED (D-244)
+    toastApproved: (onPhone) => `पक्कं केलं — ${onPhone}`, // PROPOSED (D-244)
+    toastApprovedMany: (onPhone) => `निवडलेल्या नोंदी पक्क्या केल्या — ${onPhone}`, // PROPOSED (D-244)
+    failedOne: 'पक्कं करता आलं नाही — पुन्हा प्रयत्न करा', // PROPOSED (D-244)
+    failedMany: (n) => `${numberIn(n, 'mr')} नोंदी पक्क्या करता आल्या नाहीत — पुन्हा प्रयत्न करा`, // PROPOSED (D-244)
+    restApproved: (n, onPhone) => `बाकी ${numberIn(n, 'mr')} पक्क्या — ${onPhone}`, // PROPOSED (D-244)
+    toastApprovedQueued: 'पक्कं केलेलं फोनवर ठेवलं — अजून पाठवलेलं नाही', // PROPOSED (D-244)
+    toastApprovedManyQueued: 'पक्क्या केलेल्या नोंदी फोनवर ठेवल्या — अजून पाठवलेल्या नाहीत', // PROPOSED (D-244)
+};
+const EN_OWN: Partial<ApprovalWords> = {
+    approvingMark: 'Confirming…', // PROPOSED (D-244)
+    approvingMany: (n) => `Confirming ${n} records…`, // PROPOSED (D-244)
+    toastApproved: (onPhone) => `Confirmed — ${onPhone}`, // PROPOSED (D-244)
+    toastApprovedMany: (onPhone) => `Selected records confirmed — ${onPhone}`, // PROPOSED (D-244)
+    failedOne: 'Could not confirm — try again', // PROPOSED (D-244)
+    failedMany: (n) => `${n} records could not be confirmed — try again`, // PROPOSED (D-244)
+    restApproved: (n, onPhone) => `${n} confirmed — ${onPhone}`, // PROPOSED (D-244)
+    toastApprovedQueued: 'Confirmation kept on this phone — not sent yet', // PROPOSED (D-244)
+    toastApprovedManyQueued: 'Confirmations kept on this phone — not sent yet', // PROPOSED (D-244)
+};
+const MR_OWN_WORDS: ApprovalWords = { ...MR, ...MR_OWN };
+const EN_OWN_WORDS: ApprovalWords = { ...EN, ...EN_OWN };
+
+/** The words of the act for records that are all HIS OWN (`own` true): पक्कं; otherwise the same words as `approvalWords` (मंजूर). */
+export function approvalActWords(language: Language | null | undefined, own: boolean): ApprovalWords {
+    if (!own) return approvalWords(language);
+    return language === 'en' ? EN_OWN_WORDS : MR_OWN_WORDS;
+}
