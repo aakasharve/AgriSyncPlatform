@@ -30,7 +30,7 @@ describe('ReviewSheet - empty list', () => {
     it('a genuinely empty, KNOWN list says nothing is waiting for approval', () => {
         render(<ReviewSheet open data={EMPTY_LABOUR_DATA} onClose={() => undefined} onToast={() => undefined} />);
         expect(screen.getByTestId('review-list-empty')).toHaveTextContent(EMPTY);
-        expect(screen.getByTestId('review-sheet-count')).toHaveTextContent(EMPTY);
+        expect(screen.getByTestId('review-sheet-title-sub')).toHaveTextContent(EMPTY); // R18 W6.2: the line under the title band
     });
 
     it('an UNKNOWN list (offline / stale) never claims completeness', () => {

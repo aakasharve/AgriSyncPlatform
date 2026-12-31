@@ -17,6 +17,7 @@ vi.mock('../../../application/usecases/sync/VerifyLogCommand', () => ({ VerifyLo
 vi.mock('../../../infrastructure/sync/BackgroundSyncWorker', () => ({ backgroundSyncWorker: { triggerNow: vi.fn() } }));
 
 import ReviewSheet from '../../labour/components/ReviewSheet';
+import { openReviewNote } from '../../labour/components/__tests__/openReviewNote';
 import { EMPTY_LABOUR_DATA, type LabourData, type ReviewItem } from '../../labour/labourMock';
 import { EstimateLine } from '../../finance/estimates/EstimateLine';
 import type { RecordEstimate } from '../../finance/estimates/recordEstimate';
@@ -70,7 +71,9 @@ describe('D-244: मंजूर for someone else, पक्कं करा for
             payload: { dailyLogId: 'log-here' }, createdAt: '2026-12-30T10:00:00.000Z', updatedAt: 'x', retryCount: 0,
         } as never);
         render(sheet([card('log-own'), card('log-here')], [log('log-own', OWNER), log('log-here', MUKADAM)]));
+        openReviewNote('log-own');
         expect(screen.getByTestId('review-approve-log-own')).toHaveTextContent('पक्कं करा');
+        openReviewNote('log-here');
         await waitFor(() => expect(screen.getByTestId('review-approve-log-here')).toHaveTextContent('पक्कं करा'));
     });
 

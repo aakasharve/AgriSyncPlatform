@@ -38,6 +38,7 @@ vi.mock('../../../infrastructure/sync/BackgroundSyncWorker', () => ({
 }));
 
 import ReviewSheet from '../components/ReviewSheet';
+import { startReviewBulk } from '../components/__tests__/openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../labourMock';
 import type { LabourData, ReviewItem } from '../labourMock';
 import { oversightTranslations } from '../../../i18n/oversightTranslations';
@@ -95,26 +96,25 @@ describe('DEFECT 1 — the approval card carries what the owner judges by', () =
         expect(card.getByTestId('review-fact-amount-m1')).toHaveTextContent('2,400');
     });
 
-    it('renders an em-dash for every fact the record does not carry — never a zero', () => {
+    // R18 W6.3 (approved titles page, part C): the opened note lists only the parts it carries; the ones it does not are named together in
+    // ONE line, "सांगितलं नाही: …" - absence is still stated, never a blank and never a zero.
+    it('names every fact the record does not carry in the one "सांगितलं नाही" line — never a zero', () => {
         mount([item({ id: 'blank', points: {} })]);
 
         const card = within(screen.getByTestId('review-card-blank'));
-        for (const slot of ['count', 'task', 'plot', 'amount']) {
-            const cell = card.getByTestId(`review-fact-${slot}-blank`);
-            expect(cell).toHaveTextContent('—');
-            // "0 मजूर" / "₹0" would assert nobody came and nothing is owed.
-            expect(cell.textContent).not.toMatch(/0|०/);
-        }
+        const notSaid = card.getByTestId('review-not-said-blank');
+        expect(notSaid).toHaveTextContent('सांगितलं नाही: मजूर, काम, प्लॉट, खर्च');
+        for (const slot of ['count', 'task', 'plot', 'amount']) expect(card.queryByTestId(`review-fact-${slot}-blank`)).toBeNull();
+        // "0 मजूर" / "₹0" would assert nobody came and nothing is owed.
+        expect(notSaid.textContent).not.toMatch(/0|०/);
     });
 
-    it('every fact slot is present even when unknown — absence is stated, never silently dropped', () => {
+    it('every fact is accounted for — said, or named as not said; never silently dropped', () => {
         mount([item({ id: 'blank2', points: { count: 4 } })]);
 
         const card = within(screen.getByTestId('review-card-blank2'));
         expect(card.getByTestId('review-fact-count-blank2')).toHaveTextContent('४');
-        expect(card.getByTestId('review-fact-task-blank2')).toBeInTheDocument();
-        expect(card.getByTestId('review-fact-plot-blank2')).toBeInTheDocument();
-        expect(card.getByTestId('review-fact-amount-blank2')).toBeInTheDocument();
+        expect(card.getByTestId('review-not-said-blank2')).toHaveTextContent('सांगितलं नाही: काम, प्लॉट, खर्च');
     });
 
     it('a farm-wide log says संपूर्ण शेत instead of an em-dash — that scope is a stated fact', () => {
@@ -140,9 +140,10 @@ describe('DEFECT 2 — the badge and the list are the same set, and nothing is h
             item({ id: 'ancient', detail: daysAgoIso(400) }),
         ]);
 
-        expect(screen.getByTestId('review-card-recent')).toBeInTheDocument();
-        expect(screen.getByTestId('review-card-old')).toBeInTheDocument();
-        expect(screen.getByTestId('review-card-ancient')).toBeInTheDocument();
+        // R18 W6.2: one row per note in the list.
+        expect(screen.getByTestId('review-row-recent')).toBeInTheDocument();
+        expect(screen.getByTestId('review-row-old')).toBeInTheDocument();
+        expect(screen.getByTestId('review-row-ancient')).toBeInTheDocument();
     });
 
     it('the sheet header states the same count the तपासा badge does', () => {
@@ -158,7 +159,8 @@ describe('DEFECT 2 — the badge and the list are the same set, and nothing is h
         }));
 
         // lane L4b fix round 1 (L-6) — the count in Devanagari digits in Marathi mode (the founder's D-1 "२").
-        expect(screen.getByText(`${toMarathiDigits(data.dashboard.pending)} नोंदी — मंजूर करा`)).toBeInTheDocument();
+        // R18 W6.2: said under the title band, in the approved words.
+        expect(screen.getByText(`${toMarathiDigits(data.dashboard.pending)} नोंदी मंजूर करायच्या`)).toBeInTheDocument();
     });
 
     it('never claims the list is empty while unapproved work exists', () => {
@@ -182,6 +184,7 @@ describe('DEFECT 2 — the badge and the list are the same set, and nothing is h
             item({ id: 'x2', detail: daysAgoIso(60), ...eligible }),
         ]);
 
+        startReviewBulk(); // R18 W6.2: the ticking sits behind "अनेक एकदम मंजूर करा"
         expect(screen.getByTestId('review-select-x1')).toBeInTheDocument();
         expect(screen.getByTestId('review-select-x2')).toBeInTheDocument();
         expect(screen.queryByTestId('review-approve-all')).toBeNull();

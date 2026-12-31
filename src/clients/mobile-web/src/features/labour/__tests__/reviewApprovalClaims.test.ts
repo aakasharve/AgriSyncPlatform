@@ -32,6 +32,7 @@ vi.mock('../../../infrastructure/sync/BackgroundSyncWorker', () => ({
 }));
 
 import ReviewSheet from '../components/ReviewSheet';
+import { openReviewNote, startReviewBulk } from '../components/__tests__/openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../labourMock';
 import type { LabourData, ReviewItem } from '../labourMock';
 import { t as translate } from '../../../i18n/translations';
@@ -138,6 +139,7 @@ describe('T4 — the approval screen claims only what a local enqueue can eviden
         });
         mount([makeItem('s10', 'Confirmed'), eligible('s11'), eligible('s12')]);
 
+        openReviewNote('s10'); // R18 W6.2: one note open at a time, from its row
         fireEvent.click(screen.getByTestId('review-query-s10'));
         fireEvent.change(screen.getByTestId('review-reason-s10'), { target: { value: 'मजूर कमी होते' } });
         fireEvent.click(screen.getByTestId('review-reason-send-s10'));
@@ -146,6 +148,7 @@ describe('T4 — the approval screen claims only what a local enqueue can eviden
         expect(screen.getByTestId('review-undo-bar')).not.toHaveTextContent('शंका नोंदवली');
         await act(async () => { await vi.advanceTimersByTimeAsync(PAST_UNDO_WINDOW_MS); });
 
+        startReviewBulk();
         fireEvent.click(screen.getByTestId('review-select-s11'));
         fireEvent.click(screen.getByTestId('review-select-s12'));
         fireEvent.click(screen.getByTestId('review-approve-selected'));
@@ -178,6 +181,7 @@ describe('T4 — the approval screen claims only what a local enqueue can eviden
         });
         mount([eligible('s5'), eligible('s6')]);
 
+        startReviewBulk();
         fireEvent.click(screen.getByTestId('review-select-s5'));
         fireEvent.click(screen.getByTestId('review-select-s6'));
         fireEvent.click(screen.getByTestId('review-approve-selected'));

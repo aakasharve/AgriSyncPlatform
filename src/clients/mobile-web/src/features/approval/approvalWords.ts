@@ -155,6 +155,20 @@ export interface ApprovalWords {
     ownDoubt: string;
     /** Said under an act that no longer stands (the record is on this list again). */
     decisionSetAside: string;
+    // ── R18 W6.2 / W6.3 (approved titles page, part C: the shorter तपासणी) ──
+    /** The list's line under the title. */
+    listSub: (n: number) => string;
+    /** The opened note's line under the title: "<n> पैकी <i>". */
+    noteOf: (i: number, n: number) => string;
+    /** The small button in front of today's ticking of several notes. */
+    bulkOpen: string;
+    /** The one status word on a row. */
+    rowStatus: { toApprove: string; changed: string; incomplete: string; notSent: string };
+    /** The parts he did not mention, named together in one line. */
+    notSaid: (parts: string) => string;
+    /** The work part of an opened note, and the people part. */
+    partWork: string;
+    partPeople: string;
 }
 
 const MR: ApprovalWords = {
@@ -239,6 +253,13 @@ const MR: ApprovalWords = {
     ownConfirm: 'नोंद करणाऱ्याने स्वतः पक्की केली — ही दुसऱ्याची मंजुरी नाही', // PROPOSED
     ownDoubt: 'नोंद करणाऱ्याने स्वतः शंका नोंदवली', // PROPOSED
     decisionSetAside: 'त्यानंतर ही नोंद पुन्हा तपासणीत आली', // PROPOSED
+    listSub: (n) => `${numberIn(n, 'mr')} नोंदी मंजूर करायच्या`, // APPROVED R18 titles part C
+    noteOf: (i, n) => `${numberIn(n, 'mr')} पैकी ${numberIn(i, 'mr')}`, // APPROVED R18 titles part C
+    bulkOpen: 'अनेक एकदम मंजूर करा', // APPROVED R18 titles part C
+    rowStatus: { toApprove: 'मंजूर करायची', changed: 'बदलली', incomplete: 'अपूर्ण', notSent: 'पाठवणे बाकी' }, // APPROVED R18 titles part C
+    notSaid: (parts) => `सांगितलं नाही: ${parts}`, // APPROVED R18 titles part C
+    partWork: 'काम', // REUSED (factWork)
+    partPeople: 'मजूर', // APPROVED R18 picture 5 (the part's name)
 };
 
 const EN: ApprovalWords = {
@@ -322,6 +343,13 @@ const EN: ApprovalWords = {
     ownConfirm: 'Confirmed by the person who recorded it — this is not another person’s approval', // PROPOSED
     ownDoubt: 'The person who recorded it raised a doubt', // PROPOSED
     decisionSetAside: 'The record came back for review after this', // PROPOSED
+    listSub: (n) => `${numberIn(n, 'en')} records to approve`, // PROPOSED
+    noteOf: (i, n) => `${numberIn(i, 'en')} of ${numberIn(n, 'en')}`, // PROPOSED
+    bulkOpen: 'Approve several at once', // PROPOSED
+    rowStatus: { toApprove: 'To approve', changed: 'Changed', incomplete: 'Incomplete', notSent: 'Not sent yet' }, // PROPOSED
+    notSaid: (parts) => `Not said: ${parts}`, // PROPOSED
+    partWork: 'Work', // PROPOSED
+    partPeople: 'Workers', // PROPOSED
 };
 
 export function approvalWords(language: Language | null | undefined): ApprovalWords {

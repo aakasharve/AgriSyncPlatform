@@ -36,6 +36,7 @@ import { ApprovalReviewHost } from '../ApprovalReviewHost';
 import { approvalCountOf, getApprovalQueue, publishApprovalQueue, resetApprovalQueueForTests } from '../approvalQueue';
 import { openApprovalReview } from '../openApprovalReview';
 import { unsentRecordCount } from '../unsentRecords';
+import { backToReviewList, openReviewNote } from '../../labour/components/__tests__/openReviewNote';
 import StripSignals from '../../oversight/components/StripSignals';
 import { WithWaiting } from '../../attention/__tests__/withWaiting';
 import type { NeedsYou } from '../../attention/waitingSummary';
@@ -114,6 +115,7 @@ describe('one approval path — every door, the same sheet, the same call', () =
         await act(async () => { await vi.advanceTimersByTimeAsync(10); });
         expect(screen.getByTestId('review-sheet')).toHaveAttribute('aria-hidden', 'false');
         expect(fetchLabourData).toHaveBeenCalledWith(FARM, 'today'); // opening reads the server list again
+        openReviewNote('a'); // R18 W6.2: from the list by its row (or back from the door's own note first)
         expect(screen.getByTestId('review-card-a')).toBeInTheDocument();
         fireEvent.click(screen.getByTestId('review-approve-a'));
         await act(async () => { await vi.advanceTimersByTimeAsync(3600); });
@@ -126,9 +128,11 @@ describe('one approval path — every door, the same sheet, the same call', () =
         render(<Router />);
         act(() => { openApprovalReview('b'); });
         await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-        const cards = screen.getAllByTestId(/^review-card-/);
-        expect(cards[0]).toHaveAttribute('data-testid', 'review-card-b');
-        expect(cards[0]).toHaveAttribute('data-focused', 'true');
+        // R18 W6.2: the door's note opens by itself; back in the list it is the first row.
+        expect(screen.getByTestId('review-card-b')).toHaveAttribute('data-focused', 'true');
+        backToReviewList();
+        const rows = screen.getAllByTestId(/^review-row-(?!status-)/);
+        expect(rows[0]).toHaveAttribute('data-testid', 'review-row-b');
     });
 });
 

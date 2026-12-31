@@ -21,6 +21,7 @@ vi.mock('../../../infrastructure/sync/BackgroundSyncWorker', () => ({
 vi.mock('../../logs/components/originalVoice/OriginalVoiceButton', () => ({ default: () => null }));
 
 import ReviewSheet from '../../labour/components/ReviewSheet';
+import { startReviewBulk } from '../../labour/components/__tests__/openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../../labour/labourMock';
 import type { LabourData, ReviewItem } from '../../labour/labourMock';
 import { clearAuthSession, setAuthSession } from '../../../infrastructure/storage/AuthTokenStore';
@@ -83,8 +84,10 @@ describe('the one review sheet (lane L4b)', () => {
         const incomplete = complete('noPlot', { plot: null, plotScope: undefined });
         mount({ data: data([complete('a'), complete('b'), complete('c'), incomplete]) });
         expect(screen.queryByTestId('review-approve-all')).toBeNull();
+        startReviewBulk(); // R18 W6.2: the ticking sits behind "अनेक एकदम मंजूर करा"
         expect(screen.queryByTestId('review-approve-selected')).toBeNull();
         expect(screen.queryByTestId('review-select-noPlot')).toBeNull(); // a card with "—" is looked at on its own
+        expect(screen.getByTestId('review-row-status-noPlot')).toHaveTextContent('अपूर्ण');
 
         fireEvent.click(screen.getByTestId('review-select-a'));
         fireEvent.click(screen.getByTestId('review-select-c'));
