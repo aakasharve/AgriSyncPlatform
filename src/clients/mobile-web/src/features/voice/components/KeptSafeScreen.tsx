@@ -25,6 +25,7 @@ import { useWaitingVoiceNotes } from '../../voiceDiary/waiting/useWaitingVoiceNo
 import { scopeOfJob } from '../../voiceDiary/waiting/voiceNoteDraft';
 import { formatFarmerLogTime } from '../../../core/navigation/helpers';
 import { formatDisplayTime } from '../../../shared/utils/displayTime';
+import { toDevanagariDigits } from '../../../shared/utils/marathiDigits';
 import { formatClock } from './recorder/recorderWords';
 import { useKeptNote } from '../keptInput';
 
@@ -47,14 +48,14 @@ interface KeptSafeWords {
 const mr: KeptSafeWords = {
     noNet: 'इंटरनेट नाही', // drawing (group 1)
     title: 'तुमचा आवाज फोनमध्ये जपून ठेवला आहे', // drawing
-    length: clock => `${clock} चा आवाज`, // drawing
+    length: clock => `${toDevanagariDigits(clock)} चा आवाज`, // drawing (Marathi digits)
     safe: 'आवाज सुरक्षित आहे. काही हरवलं नाही.', // drawing
     needsNet: 'हा आवाज समजून घ्यायला इंटरनेट लागतं.', // drawing
     byItself: 'इंटरनेट आलं की नोंद आपोआप समजून जतन होईल.', // drawing
     calm: 'काळजी करू नका. पुन्हा बोलायची गरज नाही.', // drawing
     where: 'तोपर्यंत ही नोंद सेट-अप केंद्र › आवाज नोंदी मध्ये दिसेल.', // drawing
     home: 'मुख्य पानावर जा', // drawing
-    waiting: n => (n === 1 ? '1 नोंद इंटरनेटची वाट पाहत आहे' : `${n} नोंदी इंटरनेटची वाट पाहत आहेत`), // drawing (home line)
+    waiting: n => (n === 1 ? '१ नोंद इंटरनेटची वाट पाहत आहे' : `${toDevanagariDigits(n)} नोंदी इंटरनेटची वाट पाहत आहेत`), // drawing (home line, Marathi digits)
     waitingSmall: 'आवाज फोनमध्ये सुरक्षित · बघा', // drawing
 };
 
@@ -103,7 +104,7 @@ export const KeptSafeScreen: React.FC<KeptSafeScreenProps> = ({ spokenAtUtc, sec
     // The app's own chrome steps away, as for the voice journey's full-screen layer (the drawing has no header, tabs or bar).
     useLayoutEffect(() => enterVoiceLayer(), []);
     useBackDismiss(true, onHome);
-    const time = spokenAtUtc ? (language === 'en' ? formatDisplayTime(spokenAtUtc) : formatFarmerLogTime(spokenAtUtc)) : '';
+    const time = spokenAtUtc ? (language === 'en' ? formatDisplayTime(spokenAtUtc) : toDevanagariDigits(formatFarmerLogTime(spokenAtUtc))) : '';
     const length = seconds !== null && Number.isFinite(seconds) && seconds > 0 ? w.length(formatClock(Math.round(seconds))) : '';
     const meta = [time, length, place ?? ''].filter(p => p.length > 0).join(' · ');
     const screen = (
