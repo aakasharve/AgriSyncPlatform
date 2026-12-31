@@ -35,6 +35,7 @@ import { renderLogRecorder, renderProcessingScreen } from './logRecorder';
 import { refuseTapWhileMicOpen } from '../../shared/utils/recordingPathBusy';
 import { AfterStopNotice } from '../../features/voice/components/recorder/AfterStopNotice';
 import { placeLabelOf } from './placeLabel';
+import { KindClosedGate } from '../../features/workKinds/KindClosedMicScreen';
 import { VoiceLayer } from '../../features/logs/components/voiceFlowV2/VoiceLayer';
 import { resultStr } from '../../features/logs/components/voiceResult/resultStrings';
 // spec: r18-build-plan-2026-12-31 (W3.3, D-240 = B) — the notices after a waiting note was saved by itself, or refused, on home.
@@ -347,7 +348,16 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             // lane MIC-1 — THE log recorder (`logRecorder.tsx`), the same one every speak entry point opens.
                             // Lane E1 — the typing sheet no longer offers the old hand-filled form ("किंवा फॉर्ममध्ये स्वतः भरा").
                             // spec voice-flow-v2-2026-11-23 — armSeq (the mic card's ring) is set by LogEntryFlow only with the flag on.
-                            renderRecorder={({ onRecordingChange, armSeq }) => renderLogRecorder(ctx, { onRecordingChange, armSeq })}
+                            // R18 W5.3 (D-243) — on the हजेरी door, a seat the owner has not let record मजूर gets the closed mic instead:
+                            // the recorder is never mounted, so no voice is sent and nothing is spent on a note that would be refused.
+                            renderRecorder={({ onRecordingChange, armSeq }) => (logIntent === 'labour'
+                                ? (
+                                    <KindClosedGate kind="labour" onBack={() => setCurrentRoute('labour')}
+                                        placeOf={language => placeLabelOf(logScope, crops, language, resultStr(language).wholeFarm)}>
+                                        {renderLogRecorder(ctx, { onRecordingChange, armSeq })}
+                                    </KindClosedGate>
+                                )
+                                : renderLogRecorder(ctx, { onRecordingChange, armSeq }))}
                         />
                         </>
                     )}

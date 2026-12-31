@@ -13,18 +13,26 @@ import { isReadableScope, readAccessScopes, scopeForFarm, type StoredAccessScope
 import { AUTHORITY, holdsAuthority } from './farmAuthorities';
 import type { MeFarm } from './MeContextService';
 
-/** The server's last scopes, kept live (`null` = none yet: never pulled since MU-3, or an older server). */
-export function useStoredAccessScopes(): StoredAccessScopes | null {
-    const [stored, setStored] = useState<StoredAccessScopes | null>(null);
+/**
+ * The server's last scopes, kept live, and whether this phone has READ them yet (`read` false = the first read has not answered; a door
+ * that must fail closed waits for it - R18 W5.3). `stored` `null` with `read` true = none: never pulled since MU-3, or an older server.
+ */
+export function useStoredAccessScopesRead(): { stored: StoredAccessScopes | null; read: boolean } {
+    const [state, setState] = useState<{ stored: StoredAccessScopes | null; read: boolean }>({ stored: null, read: false });
     useEffect(() => {
         let alive = true;
         const subscription = liveQuery(() => readAccessScopes(getDatabase())).subscribe({
-            next: value => { if (alive) setStored(value); },
-            error: () => { if (alive) setStored(null); },
+            next: value => { if (alive) setState({ stored: value, read: true }); },
+            error: () => { if (alive) setState({ stored: null, read: true }); },
         });
         return () => { alive = false; subscription.unsubscribe(); };
     }, []);
-    return stored;
+    return state;
+}
+
+/** The server's last scopes, kept live (`null` = none yet: never pulled since MU-3, or an older server). */
+export function useStoredAccessScopes(): StoredAccessScopes | null {
+    return useStoredAccessScopesRead().stored;
 }
 
 /**
