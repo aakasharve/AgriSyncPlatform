@@ -29,6 +29,8 @@ import { BOTTOM_BAR_RAISE_PX, BOTTOM_BAR_ROW_PX } from '../../utils/bottomBar';
 
 /** The strip's own height: the 56 px button and 6 px above and below it. */
 export const BACK_STRIP_PX = 68;
+/** The room a fixed footer leaves for the back strip under it (FOOT-1 sweep: one named room, like BOTTOM_BAR_CLEARANCE). */
+export const BACK_STRIP_CLEARANCE = `calc(${BACK_STRIP_PX}px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))`;
 const BUTTON_PX = 56;
 const LANE_PAD_PX = (BACK_STRIP_PX - BUTTON_PX) / 2;
 /** Room under the button on top of the tabs: the raised शेड्यूल button stands this far above the bar, plus a gap. */

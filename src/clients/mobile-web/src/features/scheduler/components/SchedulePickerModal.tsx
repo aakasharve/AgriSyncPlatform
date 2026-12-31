@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, ChevronRight, Loader2 } from 'lucide-react';
-import { BackStrip, BACK_STRIP_PX } from '../../../shared/components/ui/BackStrip';
+import { BackStrip, BACK_STRIP_CLEARANCE } from '../../../shared/components/ui/BackStrip';
 import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { agriSyncClient, CropScheduleTemplateDto } from '../../../infrastructure/api/AgriSyncClient';
 import { scheduleNameMr } from '../schedulePage/scheduleNames';
@@ -148,7 +148,7 @@ export const SchedulePickerModal: React.FC<SchedulePickerModalProps> = ({
 
             {/* Footer actions */}
             <div className="fixed left-0 right-0 px-6 pt-4 pb-3 bg-gradient-to-t from-[#fdf9f0] via-[#fdf9f0]/95 to-transparent"
-                style={{ bottom: `calc(${BACK_STRIP_PX}px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))` }}>
+                style={{ bottom: BACK_STRIP_CLEARANCE }}>
                 {fetchError && (
                     <p className="text-red-500 text-xs text-center mb-3"
                        style={{ fontFamily: '"Noto Sans Devanagari", sans-serif' }}>

@@ -90,7 +90,8 @@ describe('FOOT-1 sweep — every fixed layer in the app', () => {
             const floating = classStrings(s.text, 'fixed').filter(c => !reachesBottom(c));
             if (floating.length === 0) continue;
             for (const m of s.text.matchAll(/\bbottom:\s*([^,}\n]+)/g)) {
-                if (m[1].trim() !== 'BOTTOM_BAR_CLEARANCE') offenders.push(`${s.rel}: bottom: ${m[1].trim()}`);
+                // R18 W10: a footer over a full-screen layer (the tab bar has stepped away) sits on the back strip's named room instead.
+                if (!['BOTTOM_BAR_CLEARANCE', 'BACK_STRIP_CLEARANCE'].includes(m[1].trim())) offenders.push(`${s.rel}: bottom: ${m[1].trim()}`);
             }
         }
         expect(offenders).toEqual([]);

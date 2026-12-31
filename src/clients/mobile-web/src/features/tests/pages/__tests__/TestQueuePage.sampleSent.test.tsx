@@ -214,7 +214,7 @@ describe('नमुना पाठवला - the step calls the real thing', (
 
         fireEvent.click(screen.getByTestId('test-send-t-coll'));
         const sheet = screen.getByTestId('send-sheet');
-        expect(within(sheet).getByText('लॅबला नमुना पाठवला का?', { selector: 'h3' })).toBeInTheDocument();
+        expect(within(sheet).getByText('लॅबला नमुना पाठवला का?', { selector: 'h1' })).toBeInTheDocument();
         expect(latinLeftovers()).toEqual([]);
         await act(async () => { fireEvent.click(screen.getByTestId('send-confirm')); });
 
