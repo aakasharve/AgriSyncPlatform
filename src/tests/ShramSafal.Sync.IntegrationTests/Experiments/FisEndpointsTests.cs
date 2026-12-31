@@ -319,6 +319,31 @@ public sealed class FisEndpointsTests
         Assert.Equal(0, outside.Http.Calls + mukadam.Http.Calls);
     }
 
+    // spec: r18-build-plan-2026-12-31 (D-242, Task S2.2) - a कामगार reads an experiment only with प्रयोग switched on for him: the single read (a
+    // draft for an experiment that is already synced) is the existing ShramSafal.Forbidden without it, before Sathi is asked.
+    [Fact]
+    public async Task Switch_off_single_read_is_403_Forbidden()
+    {
+        var experiment = RunningExperiment(Plot);
+        var workerSwitchOff = new FarmAccess(AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null);
+
+        await using var off = await FisHost.StartAsync(workerSwitchOff, experiments: [experiment], modelText: DraftModelText);
+        var refused = await off.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(experiment.Id));
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        using (var doc = JsonDocument.Parse(await refused.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("ShramSafal.Forbidden", doc.RootElement.GetProperty("error").GetString());
+        }
+
+        Assert.Equal(0, off.Http.Calls);
+
+        await using var on = await FisHost.StartAsync(workerSwitchOff with { MayStartExperiments = true }, experiments: [experiment], modelText: DraftModelText);
+        Assert.Equal(HttpStatusCode.OK, (await on.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(experiment.Id))).StatusCode);
+
+        await using var mukadam = await FisHost.StartAsync(MukadamNoSwitch, experiments: [experiment], modelText: DraftModelText);
+        Assert.Equal(HttpStatusCode.OK, (await mukadam.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(experiment.Id))).StatusCode);
+    }
+
     [Fact]
     public async Task Entitlement_refusal_is_403_before_Sathi()
     {

@@ -78,7 +78,11 @@ public sealed class ExperimentLogFeedPrivacyRealPostgresTests(ITestOutputHelper 
         var export = await ExportOfAsync(Mukadam);
         export.Should().Contain(experiment.ToString(), "his experiment is in his export").And.NotContain(observation.ToString()).And.NotContain(FedMark);
 
-        // The person who made the log, and the record holder, keep it.
+        // The person who made the log, and the record holder, keep it. R18 D-242: the कामगार reads experiments only with प्रयोग switched on
+        // for him; without it his pull holds none (his export still holds his own record, below).
+        (await PullExperimentsAsync(Worker)).GetProperty("experiments").EnumerateArray()
+            .Should().NotContain(e => e.GetProperty("id").GetGuid() == experiment, "प्रयोग is not switched on for him");
+        await SwitchStartOnAsync(Worker);
         await ShouldReadItAsync(Worker, experiment, observation, log, photo);
         await ShouldReadItAsync(Owner, experiment, observation, log, photo);
         (await ExportOfAsync(Worker)).Should().Contain(observation.ToString()).And.Contain(FedMark);
