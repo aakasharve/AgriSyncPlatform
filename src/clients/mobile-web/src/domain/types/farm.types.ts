@@ -63,6 +63,12 @@ export interface PlotGeoData {
     clientRequestId?: string;
     /** This plot has no server identity, so the shape cannot be sent. */
     localOnly?: boolean;
+    /**
+     * A walked boundary (`gps_walk`) whose corners at these places in `boundary` (counted from 0) were fixed on the map:
+     * placed by hand, so they have no accuracy. Absent when none was (R18 W9.3; it lives inside the stored plot, so no
+     * Dexie version bump).
+     */
+    cornersMovedOnMap?: number[];
 }
 
 // =============================================================================

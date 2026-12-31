@@ -14,8 +14,21 @@ import type { LatLng } from './boundaryGeometry';
 /** The mark on `plot.geo` that says this place is the plot's own measured centre. */
 export const MEASURED_PLOT_PLACE = 'measured_boundary' as const;
 
+/** A corner as it arrives: the server's rows and the queued save carry each corner's accuracy (`null` = placed on the map). */
+export type ArrivingCorner = LatLng & { accuracyMeters?: number | null };
+
+/**
+ * The corners of a WALKED ring that were placed on the map instead (fixed by hand after walking): those that say they have
+ * no accuracy. A drawn ring marks none (every corner of it was placed), and a corner with no accuracy key at all is not
+ * guessed to be one.
+ */
+export function cornersPlacedOnMap(source: PlotBoundarySource, corners: readonly ArrivingCorner[]): number[] {
+    if (source !== 'gps_walk') return [];
+    return corners.flatMap((corner, index) => (corner.accuracyMeters === null ? [index] : []));
+}
+
 export interface MeasuredBoundary {
-    boundary: readonly LatLng[];
+    boundary: readonly ArrivingCorner[];
     centre: LatLng;
     areaAcres: number;
     source: PlotBoundarySource;
@@ -31,6 +44,7 @@ export interface MeasuredBoundary {
 }
 
 export function withMeasuredBoundary(plot: Plot, b: MeasuredBoundary): Plot {
+    const moved = cornersPlacedOnMap(b.source, b.boundary);
     return {
         ...plot,
         geoData: {
@@ -43,6 +57,7 @@ export function withMeasuredBoundary(plot: Plot, b: MeasuredBoundary): Plot {
             ...(b.serverVersion !== undefined ? { serverVersion: b.serverVersion } : {}),
             ...(b.clientRequestId ? { clientRequestId: b.clientRequestId } : {}),
             ...(b.localOnly ? { localOnly: true } : {}),
+            ...(moved.length > 0 ? { cornersMovedOnMap: moved } : {}),
         },
         geo: {
             lat: b.centre.lat,
