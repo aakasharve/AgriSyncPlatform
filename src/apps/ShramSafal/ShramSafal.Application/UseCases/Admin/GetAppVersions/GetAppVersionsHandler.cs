@@ -17,12 +17,13 @@ public sealed record GetAppVersionsQuery(int? Days, Guid ActorId, bool MayReadNa
 /// is here, as pure code:
 /// <list type="bullet">
 /// <item>a person counts once, on the version of their MOST RECENT row in the
-/// period (not the highest version they ever had);</item>
+/// period (not the highest version they ever had), a phone before a browser;</item>
 /// <item>versions are ordered by their dot-separated numbers, so 1.0.9 is
 /// older than 1.0.18; a part that is not a number sorts lowest;</item>
-/// <item>"newest" is the highest version people are counted on, so the newest
-/// row is always in the table; the server does not know what the store has
-/// published;</item>
+/// <item>"newest" is the highest of the versions people are counted on and the
+/// version the team announced as released (<see cref="IPublishedAppVersion"/>):
+/// on release day nobody is on the new version yet, and "nobody is behind"
+/// would be false. With no announced version it is the highest one seen;</item>
 /// <item>people on a lower version are listed, most recently seen first, at
 /// most <see cref="MaxOlderVersionPeople"/>.</item>
 /// </list>
@@ -46,7 +47,7 @@ public sealed record GetAppVersionsQuery(int? Days, Guid ActorId, bool MayReadNa
 /// </remarks>
 public sealed class GetAppVersionsHandler(
     IAdminOpsRepository opsRepo, CompanyMisExclusions exclusions, TimeProvider clock,
-    IAnalyticsRecordingCheck? recording = null)
+    IAnalyticsRecordingCheck? recording = null, IPublishedAppVersion? published = null)
 {
     public const int MaxOlderVersionPeople = 200;
 
@@ -82,7 +83,8 @@ public sealed class GetAppVersionsHandler(
         var devices = await opsRepo.GetSignInDevicesAsync(sinceUtc, exclusions.UserIds.ToArray(), ct);
 
         var people = LatestUsePerPerson(rows);
-        var versions = CountByVersion(people);
+        var publishedVersion = published?.Version;
+        var versions = CountByVersion(people, publishedVersion);
         // Without the All farms tick nothing that reads names or opens the cross-farm factory runs.
         IReadOnlyList<OlderVersionPersonDto> onOlderVersions = query.MayReadNames
             ? await DescribePeopleBehindAsync(people, versions, query.ActorId, ct)
@@ -99,7 +101,8 @@ public sealed class GetAppVersionsHandler(
             LegacyVersionNumber: LegacyVersionNumber,
             Versions: versions,
             OnOlderVersions: onOlderVersions,
-            OnOlderVersionsHiddenReason: query.MayReadNames ? null : NeedsAllFarmsReason);
+            OnOlderVersionsHiddenReason: query.MayReadNames ? null : NeedsAllFarmsReason,
+            PublishedVersion: publishedVersion);
 
         var meta = new AdminMetaDto(
             Source: "live",
@@ -119,16 +122,17 @@ public sealed class GetAppVersionsHandler(
         return Result.Success(new AdminResponseDto<AppVersionsDto>(data, meta));
     }
 
-    /// <summary>One row per person: their most recent use in the period (the shared rule, plan CR-2c E9).</summary>
+    /// <summary>One row per person: their most recent phone use in the period, else browser use (the shared rule, plan CR-2c E9).</summary>
     private static List<AppSeenRow> LatestUsePerPerson(IReadOnlyList<AppSeenRow> rows) =>
-        AppVersionRules.LatestPerPerson(rows, r => r.PersonId, r => r.SeenAtUtc, r => r.AppVersion);
+        AppVersionRules.LatestPerPerson(rows, r => r.PersonId, r => r.SeenAtUtc, r => r.AppVersion, r => r.Platform);
 
     /// <summary>
     /// One row per version somebody is counted on, newest first. Two spellings
     /// of the same number (1.0 and 1.0.0) are both "newest" when they are the
-    /// highest, so nobody is called behind for a spelling.
+    /// highest, so nobody is called behind for a spelling. When the announced version is higher than every one seen, no
+    /// row is the newest: everybody seen is behind it.
     /// </summary>
-    private static List<AppVersionRowDto> CountByVersion(List<AppSeenRow> people)
+    private static List<AppVersionRowDto> CountByVersion(List<AppSeenRow> people, string? publishedVersion)
     {
         var counted = people
             .GroupBy(p => p.AppVersion, StringComparer.Ordinal)
@@ -142,7 +146,9 @@ public sealed class GetAppVersionsHandler(
             return [];
         }
 
-        var newest = counted[0].AppVersion;
+        var newest = publishedVersion is not null && AppVersionRules.VersionOrder.Compare(publishedVersion, counted[0].AppVersion) > 0
+            ? publishedVersion
+            : counted[0].AppVersion;
 
         return counted
             .Select(v => new AppVersionRowDto(

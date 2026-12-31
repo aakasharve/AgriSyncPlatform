@@ -108,8 +108,11 @@ public interface IAdminOpsRepository
     Task<IReadOnlyList<OpsRecordedRowDto>> GetRecordedAsync(DateTime sinceUtc, CancellationToken ct = default);
 }
 
-/// <summary>One <c>app.seen</c> row: this person used the app on this version at this time.</summary>
-public sealed record AppSeenRow(Guid PersonId, string AppVersion, DateTime SeenAtUtc);
+/// <summary>
+/// One <c>app.seen</c> row: this person used the app on this version at this time. <paramref name="Platform"/> is what the
+/// server stamped: "android" from the Android app, null from a browser.
+/// </summary>
+public sealed record AppSeenRow(Guid PersonId, string AppVersion, DateTime SeenAtUtc, string? Platform = null);
 
 /// <summary>
 /// Device totals from the sign-in records.

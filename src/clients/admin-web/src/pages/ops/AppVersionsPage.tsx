@@ -19,13 +19,14 @@ import {
 import { KpiCard } from '@/components/ui/KpiCard';
 import { PersonName } from '@/components/ui/PersonName';
 import { analyticsNotMeasuredSentence } from '@/lib/analyticsNotMeasured';
+import { LEGACY_LABEL, legacyNote, legacyNumberFrom, versionLabel } from '@/lib/appVersion';
 import { DATE_FORMATS, fmt } from '@/lib/format';
 
 // spec: control-room-app-versions-2026-11-12 (CR-1c Tasks V3 and V4).
 // The page shows nothing the server did not measure: before the first row exists it says
 // "Not measured yet" (never zero), a failed load says so (never an empty table), and
-// "newest" always reads "newest seen in use" because the server does not know what the
-// store has published. No phone number and no device identifier is ever shown.
+// "newest" always reads "newest seen in use". The released version is shown beside it only when
+// the team has announced one on the server (the same setting the phones are told). No phone number and no device identifier is ever shown.
 //
 // Every release up to 1.0.17 reports the same number, which was never a release. The server
 // names that number (legacyVersionNumber); the page shows it as "1.0.17 or earlier" with the
@@ -44,7 +45,6 @@ const PERIODS: AppVersionsDays[] = [7, 30];
 const NOT_MEASURED = 'Not measured yet';
 const NO_NAME = 'No name on record';
 const NO_FARM = 'No farm on record';
-const LEGACY_LABEL = '1.0.17 or earlier';
 /** Used only in the "How this is counted" sentence, and only when the server did not name the number. */
 const LEGACY_NUMBER_IN_WORDS = '0.9.0';
 /** Why a single figure is absent when the answer arrived without it. */
@@ -96,28 +96,6 @@ function farmLine(p: OlderVersionPerson): ReactNode {
 function measuredSince(data: AppVersions): string | null {
   const since: unknown = data.measuredSinceUtc;
   return typeof since === 'string' && since !== '' ? since : null;
-}
-
-/**
- * The number old releases report, or null when the server did not send it. When it is null
- * nothing is relabelled and every version is shown as it came.
- */
-function legacyNumberOf(data: AppVersions): string | null {
-  const reported: unknown = data.legacyVersionNumber;
-  return typeof reported === 'string' && reported !== '' ? reported : null;
-}
-
-/**
- * "reports as 0.9.0" for the number old releases report; null for every other version. The
- * one place that decides whether a version is relabelled.
- */
-function legacyNote(appVersion: string, legacyNumber: string | null): string | null {
-  return legacyNumber !== null && appVersion === legacyNumber ? `reports as ${legacyNumber}` : null;
-}
-
-/** What the page shows for a version: its own number, or the label for the number old releases report. */
-function versionLabel(appVersion: string, legacyNumber: string | null): string {
-  return legacyNote(appVersion, legacyNumber) !== null ? LEGACY_LABEL : appVersion;
 }
 
 /** Everything the search box looks through for one person: what is on the screen, plus the raw number. */
@@ -216,7 +194,7 @@ function Loaded({ data, days }: { data: AppVersionsAnswer; days: AppVersionsDays
      server's reason, and the "has not started" words would be the wrong reason. */
   const flagSentence = data.analyticsFlag ? analyticsNotMeasuredSentence(data.analyticsFlag) : null;
   const measured = measuredSince(data) !== null && flagSentence === null;
-  const legacyNumber = legacyNumberOf(data);
+  const legacyNumber = legacyNumberFrom(data.legacyVersionNumber);
   const people = countOf(data.people);
   const phones = countOf(data.phones);
   const otherDevices = countOf(data.otherDevices);
@@ -299,6 +277,14 @@ function Loaded({ data, days }: { data: AppVersionsAnswer; days: AppVersionsDays
 
       {measured && (
         <>
+          <p data-testid="released-version" className="max-w-[var(--text-measure)] text-body text-text-1">
+            {data.publishedVersion ? (
+              <>Newest released version: <b>{data.publishedVersion}</b>. Everybody on a lower version counts as older.</>
+            ) : (
+              <>No released version is announced on the server yet, so &ldquo;older&rdquo; is measured against the newest version seen in use.</>
+            )}
+          </p>
+
           {/* Versions */}
           {data.versions.length === 0 ? (
             <MeasuredZero
@@ -372,7 +358,8 @@ function Loaded({ data, days }: { data: AppVersionsAnswer; days: AppVersionsDays
             <h2 className="text-h3 font-semibold text-text-1">How this is counted</h2>
             <p className="mt-2 max-w-[var(--text-measure)] text-body text-text-1">
               Each person is counted once. If a person was seen on two versions in the period,
-              the one that appeared later counts. Releases up to 1.0.17 all report the same
+              the one their phone used later counts; a browser counts only for a person not seen on
+              a phone. Releases up to 1.0.17 all report the same
               number ({legacyNumber ?? LEGACY_NUMBER_IN_WORDS}), so they cannot be told apart;
               from 1.0.18 the app reports its real version. Phones are one total taken from
               sign-ins, so they cannot be split by version. People whose app sends no version

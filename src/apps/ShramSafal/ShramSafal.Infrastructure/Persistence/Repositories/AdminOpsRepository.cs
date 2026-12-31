@@ -400,7 +400,8 @@ public sealed class AdminOpsRepository(
                 SELECT
                     props->>'personId'   AS person_id,
                     props->>'appVersion' AS app_version,
-                    occurred_at_utc
+                    occurred_at_utc,
+                    props->>'platform'   AS platform
                 FROM analytics.events
                 WHERE event_type = 'app.seen'
                   AND actor_user_id IS NULL
@@ -419,7 +420,7 @@ public sealed class AdminOpsRepository(
                 if (r.IsDBNull(0) || !Guid.TryParse(r.GetString(0), out var personId)) continue;
                 if (r.IsDBNull(1) || string.IsNullOrWhiteSpace(r.GetString(1))) continue;
 
-                rows.Add(new AppSeenRow(personId, r.GetString(1), r.GetDateTime(2)));
+                rows.Add(new AppSeenRow(personId, r.GetString(1), r.GetDateTime(2), r.IsDBNull(3) ? null : r.GetString(3)));
             }
 
             return rows;

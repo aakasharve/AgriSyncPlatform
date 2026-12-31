@@ -91,7 +91,8 @@ public sealed class CompanyMisAdditionsTests
     public void Web_is_counted_apart_from_phones()
     {
         // Task 1a, D-141 default, E9, E11(3): "android" is the Android app; a missing platform, or any
-        // other value, is "not_android". Each person once, on the platform of their most recent row.
+        // other value, is "not_android". Each person once, on their most recent PHONE row; a browser row counts only for a
+        // person with no phone row (founder, 31 Dec 2026: which version is each farmer's phone on; was: most recent row of any kind).
         var a = G(101);
         var b = G(102);
         var c = G(103);
@@ -101,8 +102,8 @@ public sealed class CompanyMisAdditionsTests
             .Seen(a, "1.0.17", Ist(11, 12), Android)
             .Seen(b, "1.0.17", Ist(11, 12), null)
             .Seen(c, "1.0.17", Ist(11, 11), "web")
-            .Seen(e, "1.0.17", Ist(11, 10), Android)
-            .Seen(e, "1.0.17", Ist(11, 12), null)           // e last used a browser
+            .Seen(e, "1.0.10", Ist(11, 10), Android)
+            .Seen(e, "1.0.17", Ist(11, 12), null)           // e last used a browser; the phone is still on 1.0.10
             .Build();
 
         var dto = Compute(rows, D(11, 10), D(11, 13));
@@ -110,7 +111,8 @@ public sealed class CompanyMisAdditionsTests
         dto.Quality.AppVersions.Items.Should().BeEquivalentTo(new[]
         {
             new MisVersionShareDto("1.0.17", Android, 1, 25.0m),
-            new MisVersionShareDto("1.0.17", NotAndroid, 3, 75.0m),
+            new MisVersionShareDto("1.0.17", NotAndroid, 2, 50.0m),
+            new MisVersionShareDto("1.0.10", Android, 1, 25.0m),
         });
         dto.Quality.AppVersions.Items.Select(i => i.Platform).Should().OnlyContain(
             p => p == Android || p == NotAndroid, "E11(3): only these two platform values are sent");

@@ -110,6 +110,20 @@ describe('the app-versions page reads the joined server answer (Review Focus 3)'
     expect(people.getByText('No name on record')).toBeInTheDocument();
   });
 
+  it('names the released version when the team announced one, and says so when none is', async () => {
+    serve({ ...joinedAnswer(), publishedVersion: '1.0.20' });
+    const first = renderWithProviders(<AppVersionsPage />, { route: '/ops/app-versions' });
+    expect((await screen.findByTestId('released-version', undefined, { timeout: WAIT })).textContent)
+      .toBe('Newest released version: 1.0.20. Everybody on a lower version counts as older.');
+    first.unmount();
+    stub!.restore();
+
+    serve(joinedAnswer());
+    renderWithProviders(<AppVersionsPage />, { route: '/ops/app-versions' });
+    expect((await screen.findByTestId('released-version', undefined, { timeout: WAIT })).textContent)
+      .toMatch(/No released version is announced on the server yet/);
+  });
+
   it('reads a figure the answer does not carry as "not measured", never 0', async () => {
     const answer = joinedAnswer();
     // An answer without these fields (absent, or null) is still an answer; each one is unknown.

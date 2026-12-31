@@ -277,9 +277,10 @@ describe('the nine items drawn (CR-2c Task 2)', () => {
   it('Versions_say_the_version_used_last_not_the_newest', () => {
     // E11(4): each person is counted once on the version on their most recent row ("the version they used
     // last"), which replaced 1a's "newest app version they used"; nothing on the card may still claim "newest".
+    // Since 31 Dec 2026 a phone counts before a browser, and the line says so.
     const v = quality(misFixture());
     const card = cardOf(v.container, 'quality.versionAdoption');
-    expect(text(card)).toContain('each counted once on the version they used last');
+    expect(text(card)).toContain('each once: the version their phone last used, else their browser');
     expect(text(card)).not.toMatch(/newest/i);
   });
 

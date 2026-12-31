@@ -412,7 +412,7 @@
     "key": "quality.versionAdoption",
     "label": "App version adoption",
     "status": "not-measured",
-    "what": "People seen in this period, each counted once on the version they used last; Android app apart.",
+    "what": "People seen in this period, each once: the version their phone last used, else their browser's.",
     "why": "Shows how many farmers still run an old version that lacks fixes."
   },
   {
@@ -823,7 +823,7 @@
     "label": "Farms a person should call today",
     "status": "real",
     "buildId": "H9",
-    "what": "Farms gone quiet or hitting repeated problems, named with the owner's phone number.",
+    "what": "Pilot farmers to contact, farms gone quiet or with repeated problems, named with the owner's phone number.",
     "why": "Gives the team a short list of farmers to call before they give up."
   },
   {

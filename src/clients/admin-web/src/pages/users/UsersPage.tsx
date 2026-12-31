@@ -5,6 +5,8 @@ import type { DataListColumn } from '@/components/data';
 import { Masked, MetricLines, NotMeasured, StandingNote } from '@/components/state';
 import { FreshnessChip } from '@/components/ui/FreshnessChip';
 import { PersonName } from '@/components/ui/PersonName';
+import { analyticsFlagFromMeta, analyticsNotMeasuredSentence, type AnalyticsFlag } from '@/lib/analyticsNotMeasured';
+import { legacyNote, legacyNumberFrom, versionLabel } from '@/lib/appVersion';
 import { DATE_FORMATS, fmt } from '@/lib/format';
 import { useListUrlState } from '@/lib/useListUrlState';
 import { useUsersList } from '@/hooks/useUsers';
@@ -31,154 +33,82 @@ import type { UserSummary } from '@/hooks/useUsers';
  *  B4   the pager, hidden when there is one page.
  *  B12  a skeleton shaped like this table.
  *  B13  the background-fetch indicator.
- *  D9   "No users found" is gone. Four causes, and a fifth this feed forces.
+ *  D9   "No users found" is gone: a failure, a refused permission, a search with
+ *       no match and an empty list are four different answers.
  *
- * ── 🛑 THE FEED CANNOT RETURN A ROW. Verified in the repo 2026-09-01 ──────
- * `GetUsersListAsync` (`AdminMisRepository.cs:250-288`) runs
+ * ── WHAT THE SERVER SENDS (checked against the code 2026-12-31) ───────────
+ * `GetUsersListAsync` reads `public.users` and `public.refresh_tokens`, and a
+ * failed query escapes to a 500, so an empty list here is a counted answer.
+ * (Until the CR-2 repairs it answered an empty list for a broken query, and
+ * this page said so; that text is gone with the fault.)
  *
- *     SELECT u.user_id, u.phone, u.display_name, u.email,
- *            u.created_at, u.last_login_at
- *     FROM public.users u
+ *   last sign-in  the newest sign-in record of the account. Every sign-in
+ *                 writes one and none is ever deleted, so a null means there
+ *                 has been no sign-in: "never".
+ *   app version   what the person last used, by the App Versions page's own
+ *                 rule (`AppVersionRules`). Recorded only since the day the
+ *                 server began counting, so "not seen" always names that day.
+ *   phone         hidden by the server for a reader without the farmers'
+ *                 phone numbers tick; the search then matches names only.
+ *   apps, email   always empty on this feed, so they are not columns.
  *
- * `public.users` has TEN columns and four of those six are not among them.
- * The table is created at `20260308072006_Phase2UserInitial.cs:38-52` with
- * `Id`, `phone`, `display_name`, `password_hash`, `credential_created_at_utc`,
- * `created_at_utc`, `is_active`, and gains `auth_mode`,
- * `phone_verified_at_utc` and `preferred_language` at
- * `20260420161342_AddUserIdentityAugmentations.cs`. There is no `user_id`, no
- * `email`, no `created_at` and no `last_login_at`, and no migration renames
- * anything (`RenameColumn` appears once in the repo, on a different table).
- * Two other repositories address the same table CORRECTLY —
- * `AdminFarmerHealthRepository.cs:142` joins `public.users u ON u."Id" = …`
- * and `UserDirectoryService.cs:19` selects `display_name` — so this is one
- * query's mistake, not a schema the rest of the code disagrees about.
- *
- * The reader command therefore raises `42703 undefined_column`, and the method
- * ends `catch { return new UsersListDto([], 0, page, pageSize); }` (`:287`).
- * **Every request is answered `{ items: [], totalCount: 0 }` with HTTP 200.**
- * The count query above it is fine and its result is discarded with the
- * exception.
- *
- * Nothing on this side can fix that: it is one SQL statement in a backend this
- * plan explicitly does not change ("Change Surface — Backend: no backend
- * changes"). What this side CAN do is refuse to call the result a measurement.
- * An empty list here goes to `NotMeasuredPanel`, not to `MeasuredZero`, whose
- * closing sentence — "This is a measured zero, not a missing feed" — is the
- * one sentence on this screen we can prove wrong.
- *
- * ── WHAT THE FEED CARRIES, AND WHAT IT DOES NOT ──────────────────────────
- * `UserSummaryDto` (`UsersAdminDto.cs:9-16`) is userId, phone, displayName,
- * email, apps, createdAt, lastLoginAt. Three of those are structurally empty
- * rather than merely absent, which is why they are not columns:
- *
- *   `apps`   is the LITERAL `[]`, written into every row at
- *            `AdminMisRepository.cs:283`. The grants are real and are in
- *            `public.memberships` (`AppMembershipConfiguration.cs:11`, with
- *            `app_id`, `role`, `is_revoked`); this query never joins them. A
- *            column of identical em dashes would say "this person has opened
- *            no app", which is a per-row claim built from a whole-feed
- *            absence.
- *   `email`  has no column on `public.users` at all. Sign-in is a phone number
- *            and a one-time code; there is nothing for an email column to read
- *            and nothing for the search box to match.
- *   `role`   — v3's first filter — is not on the account either. It is a
- *            property of a MEMBERSHIP (one role per app), so "the user's role"
- *            is not a single value this feed could carry even if it joined.
- *
- * All three are stated once, in words, at the foot of the screen. v3 draws
- * columns for the first two and three filter groups over all three, and none
- * of that is buildable here — the same finding Task 14 reached about v3's crop
- * / village / plan / land-record facets.
- *
- * ── NO FACETS, AND THEREFORE NO CROSS-FILTER SETTING ─────────────────────
- * Task 17 Step 5 says "cross-filtered facet counts OFF". There are no facets
- * to set it on. v3's three groups are role, app band and last-active band, and
- * every one of them rests on a field above. A fourth built from `lastLoginAt`
- * would be worse than none: `lastLoginAt` is null on every row (there is no
- * column), so it would offer one button holding 100% of them — the control
- * that filters nothing which Task 14 refused to ship.
- *
- * And a client-side facet on a SERVER-paginated list filters the fifty rows in
- * hand, not the set. That is the same reason the tier filter on All Farms is a
- * screen control rather than a `DataList` facet.
- *
- * ── NO SUMMARY-FIRST GATE ────────────────────────────────────────────────
- * v3 hides this table behind "Show all" (`users.html:573`). Task 14 dropped
- * that gate on All Farms for a reason that applies here word for word: with no
- * facets to read first, the gate hides the table for no reason and adds a
- * click to every visit. Silent Churn and Suffering keep it because their
- * summaries ARE the answer; here the rows are.
+ * ── NO FACETS ────────────────────────────────────────────────────────────
+ * A client-side facet on a server-paginated list would filter the fifty rows in
+ * hand, not the set. With no facets there is no summary-first gate either.
  */
 
 /** 50 per page (A17, B4). The server's floor is 10 and its ceiling 200
  *  (`AdminEndpoints.cs:241`, `Math.Clamp(pageSize, 10, 200)`). */
 const PAGE_SIZE = 50;
 
-/**
- * DOES THIS PRODUCT RECORD WHEN SOMEBODY SIGNED IN? Verified 2026-09-01: NO.
- *
- * This constant is the whole of Step 4's second half, and it is deliberately a
- * named boolean rather than an `if (!user.lastLoginAt)` buried in a cell.
- *
- * The founder's sentence is that a person who has NEVER signed in is a
- * different person from one whose last sign-in we failed to record. That is
- * true, and it is exactly why a null cannot be rendered as "never" here:
- * `public.users` has no `last_login_at` column, so a null is not the fact
- * "this account has never been used" — it is the fact "this product does not
- * keep that time". Printing "never" over it would invent a finding about a
- * person, on the screen whose job is to stop that happening.
- *
- * So the console knows both readings, renders them differently, and currently
- * emits only the second. The day the column exists, this flips to `true` and
- * the "never" reading — already written and already tested — starts arriving.
- * That is Task 15's pattern: the never-logged hold-out shipped as a live guard
- * over a case its feed could not produce.
- */
-const FEED_RECORDS_SIGN_IN = false;
-
-/** What the row can say about a sign-in. Three readings, never two. */
-type SignInReading =
-  | { kind: 'at'; when: string }
-  | { kind: 'never' }
-  | { kind: 'unrecorded' };
+const NEVER_SIGNED_IN =
+  'This account exists and nobody has ever signed in with it. Every sign-in is recorded, and there is none for this account.';
 
 /**
- * The reading, as a pure function. `feedRecordsSignIn` is a PARAMETER rather
- * than a module read for one reason: both branches have to be reachable from
- * outside, or "this console can tell the two apart" is a claim with nothing
- * behind it. `SignInCell` takes the same parameter and is what the test drives
- * — module-private here, because exporting a non-component beside a component
- * costs a `react-refresh/only-export-components` warning and buys nothing the
- * component does not already expose.
+ * The Last-sign-in cell. A null is a recorded fact: every sign-in writes a record and none is
+ * deleted (see the file header), so it reads "never", not "not measured".
  */
-function readSignIn(user: UserSummary, feedRecordsSignIn: boolean): SignInReading {
+export function SignInCell({ user }: { user: UserSummary }) {
   const when = fmt.dateTime(user.lastLoginAt, DATE_FORMATS.usersLastLogin);
-  if (when !== null) return { kind: 'at', when };
-  return feedRecordsSignIn ? { kind: 'never' } : { kind: 'unrecorded' };
+  return when !== null ? <span className="tabular-nums">{when}</span> : <NotMeasured state="never" why={NEVER_SIGNED_IN} />;
 }
 
-const NEVER_SIGNED_IN =
-  'This account exists and has never been used to sign in. That is a recorded fact about the person, not a gap in the data.';
+/** What this page needs to word an app version: since when it is counted, and the number old releases report. */
+export interface AppVersionContext {
+  /** Null: nothing recorded yet. */
+  countedSince: string | null;
+  legacyNumber: string | null;
+  /** Set while the server says app events are not being recorded. */
+  flag: AnalyticsFlag | null;
+}
 
-const SIGN_IN_NOT_RECORDED =
-  'This product does not keep a sign-in time. public.users has no last-login column, so this blank says nothing about whether the person has ever signed in — it says we never wrote it down.';
+const VERSION_NOT_COUNTED =
+  'The server has not recorded any app version yet. It starts the first time someone opens the app after this server goes live.';
+
+/** One sentence for an absent version: which of the three absences it is. */
+function versionAbsence(ctx: AppVersionContext): string {
+  if (ctx.flag) return analyticsNotMeasuredSentence(ctx.flag);
+  if (ctx.countedSince === null) return VERSION_NOT_COUNTED;
+  return `Not seen using the app since ${fmt.date(ctx.countedSince) ?? ctx.countedSince}, when counting began.`;
+}
 
 /**
- * The Last-sign-in cell. Exported so the two readings can be rendered side by
- * side; the two words a reader sees are "never" and "not measured", from
- * `STATE_WORD`, and they must never collapse into one em dash.
+ * The App-version cell: the version, where it was seen (phone or browser) and the day. "Not seen
+ * yet" and "not measured" are different people and are worded apart.
  */
-export function SignInCell({
-  user,
-  feedRecordsSignIn = FEED_RECORDS_SIGN_IN,
-}: {
-  user: UserSummary;
-  feedRecordsSignIn?: boolean;
-}) {
-  const reading = readSignIn(user, feedRecordsSignIn);
-  if (reading.kind === 'at') return <span className="tabular-nums">{reading.when}</span>;
-  if (reading.kind === 'never') return <NotMeasured state="never" why={NEVER_SIGNED_IN} />;
-  return <NotMeasured why={SIGN_IN_NOT_RECORDED} />;
+export function AppVersionCell({ user, context }: { user: UserSummary; context: AppVersionContext }) {
+  const v = user.appVersion;
+  if (context.flag || context.countedSince === null) return <NotMeasured why={versionAbsence(context)} />;
+  if (!v) return <span className="text-text-3" title={versionAbsence(context)}>not seen yet</span>;
+  const note = legacyNote(v.appVersion, context.legacyNumber);
+  return (
+    <span title={note ?? undefined}>
+      <span className="whitespace-nowrap tabular-nums font-semibold">{versionLabel(v.appVersion, context.legacyNumber)}</span>
+      <span className="block whitespace-nowrap text-caption text-text-2">
+        {v.onPhone ? 'phone' : 'browser'}, {fmt.date(v.lastUsedUtc) ?? v.lastUsedUtc}
+      </span>
+    </span>
+  );
 }
 
 /** Step 4's first half — the two bare em dashes at the old lines 61-62. A dash
@@ -190,7 +120,7 @@ const NO_NAME =
 const NO_CREATED_AT =
   'No creation date came back for this account, so there is no date to show. That is a missing value, not a new account.';
 
-const COLUMNS: DataListColumn<UserSummary>[] = [
+const columnsFor = (context: AppVersionContext): DataListColumn<UserSummary>[] => [
   {
     key: 'phone',
     label: 'Phone',
@@ -205,14 +135,8 @@ const COLUMNS: DataListColumn<UserSummary>[] = [
      * `**redacted**` never reaches the DOM, and a null becomes "— not
      * measured" rather than an empty cell.
      *
-     * 🔴 THE SERVER DOES NOT MASK IT TODAY. `GetUsersListHandler` takes no
-     * `IResponseRedactor` and calls none; repo-wide only
-     * `GetFarmerHealthHandler` and `GetCohortPatternsHandler` do. That is now
-     * four admin endpoints checked and four that redact nothing
-     * (`/admin/farms`, `/admin/farms/silent-churn`, `/admin/farms/suffering`
-     * — which carries no phone — and this one). Register row B16 is NOT
-     * ticked; the frontend half is done and cannot leak the marker the day
-     * the server switches masking on.
+     * The server hides it (`ControlRoomPhones.Hidden`) for a reader without the
+     * farmers' phone numbers tick, and writes each look at a number in History.
      */
     render: (u) => <Masked value={u.phone} fallback={u.userId} />,
     sortType: 'text',
@@ -273,28 +197,33 @@ const COLUMNS: DataListColumn<UserSummary>[] = [
   },
   {
     key: 'lastSignIn',
-    /* "Last Login" became "Last sign-in" for the same reason Task 16 renamed
-       Total Errors: the header has to describe what the cell can hold, and
-       what this one holds today is the absence of a record. */
     label: 'Last sign-in',
     render: (u) => <SignInCell user={u} />,
     sortType: 'date',
-    /* A null `lastLoginAt` resolves to MISSING on its own, so an unrecorded
-       sign-in parks at the bottom in BOTH directions rather than sorting as
-       the oldest one — see the note on the Name column. */
+    /* A null resolves to MISSING on its own, so an account nobody ever signed in to parks at the
+       bottom in BOTH directions rather than sorting as the oldest sign-in. */
     sortValue: (u) => u.lastLoginAt,
+    defaultDir: 'desc',
+  },
+  {
+    key: 'appVersion',
+    label: 'App version',
+    render: (u) => <AppVersionCell user={u} context={context} />,
+    sortType: 'date',
+    /* By when it was last used. The version itself is not a word to sort by: 1.0.9 is older than 1.0.18. */
+    sortValue: (u) => u.appVersion?.lastUsedUtc ?? null,
     defaultDir: 'desc',
   },
 ];
 
-/** The expandable row. Every line is a field on the row — there is no typed
- *  prose about a person here. v3's detail closes with "Has never signed in.";
- *  that sentence is the fabrication this screen exists to refuse. */
-function userDetail(user: UserSummary) {
+/** The expandable row. Every line is a field on the row: there is no typed prose about a person here. */
+function userDetail(user: UserSummary, context: AppVersionContext) {
   /* A51 — a THIRD format, and the same choice `farmDetail` makes: a four-digit
      year reads as prose here, where the two-digit column form would not. */
   const created = fmt.date(user.createdAt, DATE_FORMATS.churnLastLog);
-  const signIn = readSignIn(user, FEED_RECORDS_SIGN_IN);
+  const signedIn = fmt.dateTime(user.lastLoginAt, DATE_FORMATS.usersLastLogin);
+  const version = context.flag ? null : (user.appVersion ?? null);
+  const note = version ? legacyNote(version.appVersion, context.legacyNumber) : null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -302,15 +231,10 @@ function userDetail(user: UserSummary) {
         {created
           ? `This account was created on ${created}.`
           : 'No creation date came back for this account.'}{' '}
-        {/* Guarded on the reading, not written once for every row. A row that
-            DOES carry a sign-in time must not be told its sign-in is not
-            recorded — that would be the same fabrication pointing the other
-            way. */}
-        {signIn.kind === 'at'
-          ? `It last signed in on ${signIn.when}.`
-          : signIn.kind === 'never'
-            ? 'It has never been used to sign in.'
-            : 'Whether it has ever been used to sign in is not recorded by this product.'}
+        {signedIn !== null ? `It last signed in on ${signedIn}.` : 'Nobody has ever signed in with it.'}{' '}
+        {version
+          ? `App last used: ${versionLabel(version.appVersion, context.legacyNumber)}${note ? ` (${note})` : ''}, ${version.onPhone ? 'on a phone' : 'in a browser'}, on ${fmt.date(version.lastUsedUtc) ?? version.lastUsedUtc}.`
+          : versionAbsence(context)}
       </p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 text-caption">
         {/* The identifier an operator files a ticket with, and the only value
@@ -324,6 +248,10 @@ function userDetail(user: UserSummary) {
         <dt className="text-text-3">Last sign-in</dt>
         <dd className="text-text-2">
           <SignInCell user={user} />
+        </dd>
+        <dt className="text-text-3">App version</dt>
+        <dd className="text-text-2">
+          <AppVersionCell user={user} context={context} />
         </dd>
       </dl>
     </div>
@@ -369,6 +297,11 @@ export default function UsersPage() {
   const checkedAt =
     fmt.dateTime(lastRefreshed, DATE_FORMATS.usersLastLogin) ?? 'a time the server did not report';
 
+  const flag = analyticsFlagFromMeta(data?.meta);
+  const countedSince = data?.data?.appVersionsCountedSinceUtc || null;
+  const legacyNumber = legacyNumberFrom(data?.data?.legacyAppVersionNumber);
+  const context: AppVersionContext = { countedSince, legacyNumber, flag };
+
   /** True when the client is holding one page of a larger set. */
   /* W-12: a failed load shows no list, so no scope line for it. */
   const pageScoped = !isError && totalCount > items.length;
@@ -407,16 +340,24 @@ export default function UsersPage() {
         <MetricLines metric="users-list" />
         <MetricLines metric="users-total" />
         <MetricLines metric="users-last-signin" />
+        {data && !isError && (
+          <p data-testid="users-app-version-note" className="max-w-[var(--text-measure)] text-caption text-text-2">
+            App version: what each person&rsquo;s phone was last seen using.{' '}
+            {flag || countedSince === null
+              ? versionAbsence(context)
+              : `Counted since ${fmt.date(countedSince) ?? countedSince}. A person with two phones shows the one used last.`}
+          </p>
+        )}
       </div>
 
       <DataList<UserSummary>
         id="users"
         label="Accounts"
-        caption="Every account this feed returns, with the phone number that is the account, the name, when the account was created and when it last signed in. Select a row to open its detail."
+        caption="Every account this feed returns, with the phone number that is the account, the name, when the account was created, when it last signed in and the app version last used. Select a row to open its detail."
         noun={{ one: 'account', many: 'accounts' }}
         rows={items}
         rowKey={(u) => u.userId}
-        columns={COLUMNS}
+        columns={columnsFor(context)}
         /* A17 / B4 — the page count comes from the SERVER's totalCount. The
            client holds fifty rows and never slices a full set. */
         pagination={{
@@ -444,14 +385,9 @@ export default function UsersPage() {
              name match ignores case. v3's placeholder offers email and app as
              well, and this endpoint searches neither. */
           searchesOver:
-            'The server matches any part of the phone number, and the name regardless of case. Nothing else on the account is searched.',
+            'The server matches any part of the name, in small or capital letters, and any part of the phone number if you may see phone numbers. Nothing else on the account is searched.',
         }}
-        /* NO ROW EDGE. v3 marks the accounts that never signed in — "one row in
-           nineteen: an edge on every row would be decoration, an edge on one of
-           them is a finding" (`users.html:257-260`). Here it would be on every
-           row, because no row has a sign-in time, and it would assert the very
-           claim `SignInCell` refuses to make. */
-        expand={userDetail}
+        expand={(u) => userDetail(u, context)}
         states={{
           isLoading,
           isFetching,
@@ -465,59 +401,32 @@ export default function UsersPage() {
               ? 'No account came back for that search'
               : 'The account list came back empty',
             checkedAt,
-            /* THE FIFTH CAUSE. Not "we looked and there is nobody" — this feed
-               cannot say that, and today it cannot say anything else either.
-               See the file header for the four missing columns. */
-            unproven: (
-              <>
-                <p>
-                  The request succeeded and carried no accounts. That is not the same as there being
-                  none, because this endpoint answers a database failure the same way: its query ends
-                  in a bare catch that returns an empty list with a success code, so a broken query
-                  and an empty platform arrive looking identical.
-                </p>
-                <p className="mt-2">
-                  <b>And here the query is broken.</b> Verified in the repository on 1 September
-                  2026: it asks <code>public.users</code> for four columns that table does not have
-                  — a user id, an email, a created date and a last-login time, all under names the
-                  schema never defined. Until that one statement is corrected this list is empty for
-                  every reader, whoever they are and however many accounts exist.
-                </p>
-                <p className="mt-2">
-                  The server reported this answer at {checkedAt}.
-                </p>
-              </>
-            ),
           },
         }}
-        /* B12 — shaped like the real thing: four columns. */
-        skeleton={{ rows: 8, cells: 4 }}
+        /* B12 — shaped like the real thing: five columns. */
+        skeleton={{ rows: 8, cells: 5 }}
       />
 
       <StandingNote
         title="What this screen does not carry"
-        summary="Whether anyone has ever signed in, what they are allowed to use, and it shows every phone number in full."
+        summary="What each person may use, an email address, and versions seen before counting began."
         why={
           <>
             <p>
-              <b>Whether a person has ever signed in is not recorded anywhere.</b> Accounts have no
-              last-sign-in date, which is why every one of those cells says &ldquo;not
-              measured&rdquo;. An account nobody has ever used and an account whose last use we
-              failed to write down are different things, and this console cannot tell you which one
-              you are looking at.
-            </p>
-            <p>
               <b>There is no email address, and no list of what each person can use.</b> An account
               is a phone number and a one-time code &mdash; no email is stored at all. What a person
-              is allowed to use <b>is</b> recorded, elsewhere, but this screen is never sent it and
-              receives an empty list on every row. That is also why there is no role filter: a role
-              belongs to a permission, not to a person.
+              is allowed to use <b>is</b> recorded, elsewhere, but this screen is never sent it.
+              That is also why there is no role filter: a role belongs to a permission, not to a
+              person.
             </p>
             <p>
-              <b>The phone numbers are shown in full, and that is the server&rsquo;s doing.</b>{' '}
-              Every admin who can open this screen sees complete numbers. This screen shows whatever
-              it is sent, and will show a partly-hidden number the moment the server starts sending
-              one &mdash; but the hiding has to happen on the server, and today it does not.
+              <b>The app version is one per person, not one per phone.</b> No phone identifier is
+              stored with it, so a person with two phones shows the one used last. An app that sends
+              no version is not seen here.
+            </p>
+            <p>
+              <b>Phone numbers are shown only to a reader with the farmers&rsquo; phone numbers tick.</b>{' '}
+              For everybody else the server hides them, and the search matches names only.
             </p>
             <p>
               <b>This list covers the whole platform.</b> The server is never asked about an

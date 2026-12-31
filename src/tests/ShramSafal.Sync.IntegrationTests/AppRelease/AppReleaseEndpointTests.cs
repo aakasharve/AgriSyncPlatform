@@ -66,6 +66,20 @@ public sealed class AppReleaseEndpointTests
         body.RootElement.GetProperty("minimumVersion").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    [Theory]
+    [InlineData("1.0.19", "1.0.19")]
+    [InlineData(null, null)]
+    [InlineData("v1.0.19", null)]
+    public void The_control_room_reads_the_same_newest_version_the_phones_are_told(string? configured, string? expected)
+    {
+        var services = new ServiceCollection().AddLogging();
+        services.AddAppReleaseOptions(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AppRelease:LatestVersion"] = configured }).Build());
+
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<ShramSafal.Application.Ports.IPublishedAppVersion>().Version.Should().Be(expected);
+    }
+
     [Fact]
     public async Task Anonymous_caller_is_answered_while_the_fallback_policy_refuses_anonymous_elsewhere()
     {

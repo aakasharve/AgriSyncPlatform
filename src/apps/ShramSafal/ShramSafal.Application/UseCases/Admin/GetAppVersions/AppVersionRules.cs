@@ -9,7 +9,10 @@ namespace ShramSafal.Application.UseCases.Admin.GetAppVersions;
 /// <item><see cref="LatestPerPerson{T}"/>: a person counts once, on their MOST
 /// RECENT row (not the highest version they ever had); two rows at the very
 /// same instant: the higher version wins, so the answer does not depend on the
-/// order the rows arrived in;</item>
+/// order the rows arrived in. A phone counts before a browser (founder, 31 Dec
+/// 2026: which version is each farmer's PHONE on): a browser always runs the
+/// newest web build, so a browser visit after the last phone use must never hide
+/// that the phone is still on an older version;</item>
 /// <item><see cref="VersionOrder"/>: versions are ordered by their
 /// dot-separated numbers, so 1.0.9 is older than 1.0.18; a part that is not a
 /// number sorts lowest; a missing part counts as 0.</item>
@@ -21,27 +24,41 @@ public static class AppVersionRules
     /// <summary>Orders app versions by their dot-separated parts, read as numbers.</summary>
     public static IComparer<string> VersionOrder => VersionOrderComparer.Instance;
 
-    /// <summary>One row per person: their most recent row.</summary>
+    /// <summary>The platform the server stamps on a row from the Android app; every other row came from a browser.</summary>
+    public const string PlatformAndroid = "android";
+
+    /// <summary>True when the row came from the Android app.</summary>
+    public static bool IsPhone(string? platform) =>
+        string.Equals(platform?.Trim(), PlatformAndroid, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>One row per person: their most recent phone row, else their most recent row.</summary>
     public static List<T> LatestPerPerson<T>(
-        IEnumerable<T> rows, Func<T, Guid> person, Func<T, DateTime> seenAtUtc, Func<T, string> version)
+        IEnumerable<T> rows, Func<T, Guid> person, Func<T, DateTime> seenAtUtc, Func<T, string> version, Func<T, string?> platform)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(person);
         ArgumentNullException.ThrowIfNull(seenAtUtc);
         ArgumentNullException.ThrowIfNull(version);
+        ArgumentNullException.ThrowIfNull(platform);
 
         var latest = new Dictionary<Guid, T>();
 
         foreach (var row in rows)
         {
             var key = person(row);
-            if (!latest.TryGetValue(key, out var best) || IsLater(row, best, seenAtUtc, version))
+            if (!latest.TryGetValue(key, out var best) || Beats(row, best))
             {
                 latest[key] = row;
             }
         }
 
         return latest.Values.ToList();
+
+        bool Beats(T row, T best)
+        {
+            var phone = IsPhone(platform(row));
+            return phone == IsPhone(platform(best)) ? IsLater(row, best, seenAtUtc, version) : phone;
+        }
     }
 
     // Two rows at the very same instant: the higher version wins, so the

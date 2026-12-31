@@ -111,7 +111,7 @@ public sealed class AdminOpsAppVersionsQueryTests(AdminTestFixture fixture) : IA
         week.Should().BeEquivalentTo(
             new[]
             {
-                new AppSeenRow(sunita, "1.0.18", Now.AddDays(-1)),
+                new AppSeenRow(sunita, "1.0.18", Now.AddDays(-1), "android"),
                 new AppSeenRow(sunita, "0.9.0", Now.AddDays(-3)),
             },
             "the rows since the start of the window, each with the person from props, the "
@@ -122,7 +122,7 @@ public sealed class AdminOpsAppVersionsQueryTests(AdminTestFixture fixture) : IA
         month.Should().BeEquivalentTo(
             new[]
             {
-                new AppSeenRow(sunita, "1.0.18", Now.AddDays(-1)),
+                new AppSeenRow(sunita, "1.0.18", Now.AddDays(-1), "android"),
                 new AppSeenRow(sunita, "0.9.0", Now.AddDays(-3)),
                 new AppSeenRow(ramesh, "0.9.0", Now.AddDays(-10)),
             },
@@ -179,6 +179,38 @@ public sealed class AdminOpsAppVersionsQueryTests(AdminTestFixture fixture) : IA
             "only the server's own row is read: no actor, role system");
         rows.Should().NotContain(r => r.PersonId == victim,
             "the person the forged rows named is on no version at all");
+    }
+
+    // ------------------------------------------------------------------
+    // PersonAppVersionReader: the version each person was last seen on
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_persons_versions_come_back_once_each_at_their_latest_time_however_long_ago()
+    {
+        var sunita = Guid.NewGuid();
+        var ramesh = Guid.NewGuid();
+        var notAsked = Guid.NewGuid();
+
+        await ServerRowAsync(sunita, "0.9.0", Now.AddDays(-90), platform: "android");
+        await ServerRowAsync(sunita, "0.9.0", Now.AddDays(-80), platform: "android");
+        await ServerRowAsync(sunita, "1.0.18", Now.AddDays(-1));
+        await ServerRowAsync(notAsked, "1.0.18", Now.AddDays(-1), platform: "android");
+        await RowsTheServerDidNotWriteAsync(ramesh);
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        IPersonAppVersionReader reader = new PersonAppVersionReader(scope.ServiceProvider.GetRequiredService<AnalyticsDbContext>());
+
+        (await reader.ReadAsync([sunita, ramesh])).Should().BeEquivalentTo(
+            new[]
+            {
+                new AppSeenRow(sunita, "0.9.0", Now.AddDays(-80), "android"),
+                new AppSeenRow(sunita, "1.0.18", Now.AddDays(-1)),
+            },
+            "one row per version and platform, no limit on how long ago, nobody who was not asked about, and never a row "
+            + "the server did not write");
+        (await reader.CountedSinceUtcAsync()).Should().Be(Now.AddDays(-90));
+        (await reader.ReadAsync([])).Should().BeEmpty();
     }
 
     // ------------------------------------------------------------------

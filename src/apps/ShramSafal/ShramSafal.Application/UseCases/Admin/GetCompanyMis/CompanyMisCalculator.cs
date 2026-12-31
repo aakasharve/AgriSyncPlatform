@@ -788,7 +788,8 @@ public static class CompanyMisCalculator
 
     /// <summary>
     /// #52, app version adoption, the current period only. People seen by <c>app.seen</c> on an India day of the
-    /// period (test accounts left out), each once, on the version of their most recent row, by the same rule as the
+    /// period (test accounts left out), each once, on the version of their most recent phone row (a browser row counts only
+    /// for a person with no phone row), by the same rule as the
     /// app-versions page (<see cref="AppVersionRules"/>); phones (<see cref="PlatformAndroid"/>) are counted apart
     /// from everything else (<see cref="PlatformNotAndroid"/>, D-141's default). SharePct is of all people counted.
     /// Newest version first. Not measured (<see cref="NotRecorded"/>) when no app.seen row was written by the end of
@@ -808,7 +809,8 @@ public static class CompanyMisCalculator
             && IstDay(r.SeenAtUtc) >= p.From
             && IstDay(r.SeenAtUtc) <= p.To);
 
-        var people = AppVersionRules.LatestPerPerson(inPeriod, r => r.PersonId, r => r.SeenAtUtc, r => r.AppVersion);
+        var people = AppVersionRules.LatestPerPerson(
+            inPeriod, r => r.PersonId, r => r.SeenAtUtc, r => r.AppVersion, r => r.Platform);
 
         var items = people
             .GroupBy(r => (r.AppVersion, Platform: PlatformOf(r.Platform)))

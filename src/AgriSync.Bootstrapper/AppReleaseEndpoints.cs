@@ -62,6 +62,7 @@ public static class AppReleaseEndpoints
     {
         services.AddOptions<AppReleaseOptions>()
             .Bind(configuration.GetSection(AppReleaseOptions.SectionName));
+        services.AddSingleton<ShramSafal.Application.Ports.IPublishedAppVersion, AnnouncedAppVersion>();
         return services;
     }
 
@@ -83,6 +84,14 @@ public static class AppReleaseEndpoints
 
         return app;
     }
+}
+
+/// <summary>The control room's "newest version": exactly what the phones are told (<see cref="AppReleaseAnswer"/>), read on each ask.</summary>
+internal sealed class AnnouncedAppVersion(IOptionsMonitor<AppReleaseOptions> options, ILoggerFactory loggerFactory)
+    : ShramSafal.Application.Ports.IPublishedAppVersion
+{
+    public string? Version =>
+        AppReleaseAnswer.From(options.CurrentValue, loggerFactory.CreateLogger("AgriSync.Bootstrapper.AppRelease")).LatestVersion;
 }
 
 /// <summary>

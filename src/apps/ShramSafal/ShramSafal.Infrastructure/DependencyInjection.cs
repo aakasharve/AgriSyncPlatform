@@ -492,6 +492,7 @@ public static class DependencyInjection
         services.AddScoped<IUserDirectory, UserDirectoryService>();
         services.AddScoped<IMisReportRepository, MisReportRepository>();
         services.AddScoped<IAdminOpsRepository, AdminOpsRepository>();
+        services.AddScoped<IPersonAppVersionReader, PersonAppVersionReader>();
         // SARVAM_PRIMARY_VOICE_PIPELINE Task 3.1 + 3.2 — admin AI
         // observability read port. Reads the two Phase 3 Slice E
         // views (v_ai_provider_health_24h + v_ai_spend_monthly).

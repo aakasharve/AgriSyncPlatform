@@ -1,29 +1,21 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { installAdapter, neverSettles } from '@/test/stubAdapter';
 import type { StubbedAdapter } from '@/test/stubAdapter';
 import type { UserSummary } from '@/hooks/useUsers';
-import UsersPage, { SignInCell } from '../UsersPage';
+import UsersPage from '../UsersPage';
 
 /**
  * USERS — the account list.
  *
- * Two assertions carry this file and they are the first two describe blocks.
+ * Changed 2026-12-31 (founder: check every screen, nothing may be untrue). The feed was repaired
+ * long ago (`GetUsersListAsync` reads the real columns and a failed query is a 500), but this page
+ * and these tests still said the query was broken and sign-ins were recorded nowhere. So:
  *
- *  1. AN EMPTY ANSWER FROM THIS FEED IS NOT A MEASUREMENT. `GetUsersListAsync`
- *     asks `public.users` for four columns it does not have and ends in
- *     `catch { return new UsersListDto([], 0, page, pageSize); }`, so every
- *     request is answered `{ items: [], totalCount: 0 }` with HTTP 200. A
- *     screen that printed "This is a measured zero, not a missing feed" over
- *     that would be stating, in as many words, the one thing we can prove
- *     false about it.
- *
- *  2. "NEVER SIGNED IN" AND "NOT RECORDED" ARE DIFFERENT PEOPLE. The console
- *     renders them differently and, on today's feed, only ever emits the
- *     second — because there is no last-login column to ground the first.
- *     Collapsing the two into one em dash is the defect; a test that cannot
- *     see the difference is how it would arrive.
+ *  1. an empty answer IS a counted answer now, and a failure is still never one;
+ *  2. an account with no sign-in record reads "never", because every sign-in is recorded;
+ *  3. each person's app version is shown, and "not seen yet" and "not measured" stay apart.
  */
 
 const ORG = '11111111-1111-1111-1111-111111111111';
@@ -53,9 +45,11 @@ const LAST_REFRESHED = '2026-09-01T08:30:00.000Z';
  * TYPE names would characterise a response this server does not send, and the
  * screen would look freshness-correct against a shape it never meets.
  */
-function envelope(items: UserSummary[], totalCount = items.length, page = 1) {
+const COUNTED = { appVersionsCountedSinceUtc: '2026-08-01T06:00:00Z', legacyAppVersionNumber: '0.9.0' };
+
+function envelope(items: UserSummary[], totalCount = items.length, page = 1, over: Record<string, unknown> = COUNTED) {
   return {
-    data: { items, totalCount, page, pageSize: 50 },
+    data: { items, totalCount, page, pageSize: 50, ...over },
     meta: {
       source: 'live',
       window: 'current',
@@ -73,10 +67,11 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function serve(items: UserSummary[], totalCount = items.length) {
+function serve(items: UserSummary[], totalCount = items.length, over?: Record<string, unknown>, meta: Record<string, unknown> = {}) {
   stub = installAdapter(async (req) => {
     const page = Number(new URL(req.url, 'http://x').searchParams.get('page') ?? 1);
-    return { status: 200, data: envelope(items, totalCount, page) };
+    const answer = envelope(items, totalCount, page, over);
+    return { status: 200, data: { ...answer, meta: { ...answer.meta, ...meta } } };
   });
   return stub;
 }
@@ -140,58 +135,21 @@ async function settled() {
   });
 }
 
-/* ═══════════ 1. AN EMPTY ANSWER HERE IS NOT A MEASUREMENT (D9, Step 4) */
+/* ═══════════ 1. AN EMPTY ANSWER IS COUNTED, A FAILURE IS NOT (D9) */
 
-describe('an absence names its cause, and an empty list is never called a measured zero', () => {
-  it('does not claim a measured zero over an answer this feed cannot measure', async () => {
+describe('an absence names its cause', () => {
+  it('says an empty list was counted, names the server time, and never says the query is broken', async () => {
     serve([]);
     renderUsers();
     await settled();
 
-    /*
-     * ASSERTED FIRST, ON PURPOSE. `MeasuredZero` closes every one of its
-     * renderings with this sentence, and on this screen it is provably false:
-     * `AdminMisRepository.cs:250-288` selects `u.user_id`, `u.email`,
-     * `u.created_at` and `u.last_login_at` from a table
-     * (`20260308072006_Phase2UserInitial.cs:38-52` plus
-     * `20260420161342_AddUserIdentityAugmentations.cs`) that defines none of
-     * them, and closes `catch { return new UsersListDto([], 0, …); }`. A
-     * missing feed is EXACTLY what this is.
-     */
-    expect(
-      screen.queryByText(/This is a measured zero, not a missing feed/),
-      'the empty account list was presented as a measured zero — this feed answers a broken query with an empty list and HTTP 200, and its query IS broken, so "not a missing feed" is the one sentence about this screen we can prove wrong',
-    ).toBeNull();
-
-    /* And the old string, which said the same thing more quietly. */
-    expect(
-      screen.queryByText('No users found'),
-      'the console still renders "No users found" — one sentence covering a 500, a timeout, a 403 and a swallowed database failure alike (D9)',
-    ).toBeNull();
-
     await screen.findByText('The account list came back empty');
-    expect(stateBlock()).toHaveAttribute('data-state', 'unmeasured');
-    expect(
-      screen.getByText(/its query ends in a bare catch that returns an empty list with a success code/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/four columns that table does not have/)).toBeInTheDocument();
-
-    /*
-     * AND THE TIME IT NAMES COMES FROM THE KEY THE SERVER ACTUALLY SENDS.
-     * Merged into this mount rather than given its own: same fixture, same
-     * render, and the suite is at a measured timing cliff that one more
-     * parallel file makes worse (Task 14's precedent, Task 29's problem).
-     *
-     * The envelope carries `lastRefreshedUtc`. A screen reading only
-     * `lastRefreshed` — the key `lib/api.ts` marks REQUIRED — gets `undefined`
-     * and falls through to "a time the server did not report" while the
-     * freshness chip beside it still says "Live · now".
-     */
-    expect(
-      screen.queryByText(/a time the server did not report/),
-      'the screen read `meta.lastRefreshed` only, and the server sends `meta.lastRefreshedUtc` (AdminMetaDto.cs:15) — so it reported having no timestamp while holding one',
-    ).toBeNull();
-    expect(screen.getByText(/The server reported this answer at 01 Sep 26/)).toBeInTheDocument();
+    expect(stateBlock()).toHaveAttribute('data-state', 'measured-zero');
+    expect(screen.queryByText('No users found')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/query is broken|four columns|bare catch/);
+    /* The time comes from `meta.lastRefreshedUtc`, the key the server really sends. */
+    expect(screen.queryByText(/a time the server did not report/)).toBeNull();
+    expect(list().textContent).toContain('01 Sep 26');
   });
 
   it('renders a 500 as a failure with a retry, not as an empty account list', async () => {
@@ -255,99 +213,33 @@ describe('an absence names its cause, and an empty list is never called a measur
     const loading = await screen.findByRole('status', { name: 'Loading Accounts' });
     expect(loading).toHaveAttribute('aria-busy', 'true');
     expect(loading.querySelectorAll('tbody > tr')).toHaveLength(8);
-    /* Four columns, because the table has four. */
-    expect(loading.querySelectorAll('tbody > tr')[0].querySelectorAll('td')).toHaveLength(4);
+    /* Five columns, because the table has five. */
+    expect(loading.querySelectorAll('tbody > tr')[0].querySelectorAll('td')).toHaveLength(5);
   });
 });
 
-/* ═════ 2. "NEVER SIGNED IN" IS NOT "NOT RECORDED" (Step 4, second half) */
+/* ═════ 2. EVERY SIGN-IN IS RECORDED, SO NO RECORD MEANS NEVER */
 
-describe('a sign-in that never happened and a sign-in nobody wrote down are different', () => {
-  it('renders the two readings differently — two rows, two words, never one dash', () => {
-    const row = user({ lastLoginAt: null });
-
-    render(
-      <table>
-        <tbody>
-          <tr data-row="never">
-            <td>
-              <SignInCell user={row} feedRecordsSignIn />
-            </td>
-          </tr>
-          <tr data-row="unrecorded">
-            <td>
-              <SignInCell user={row} feedRecordsSignIn={false} />
-            </td>
-          </tr>
-        </tbody>
-      </table>,
-    );
-
-    const never = document.querySelector('[data-row="never"] td')!;
-    const unrecorded = document.querySelector('[data-row="unrecorded"] td')!;
-
-    /*
-     * THE COLLAPSE IS ASSERTED FIRST. If both branches render the same state,
-     * the console is telling an operator that a person who has never used the
-     * app and a person whose last use we failed to record are the same person
-     * — which is the whole reason this cell is a function and not an `||`.
-     */
-    expect(
-      never.textContent,
-      'the two sign-in readings rendered identically — "never signed in" is a fact about a person and "not recorded" is a fact about our records, and this cell collapsed them into one em dash',
-    ).not.toEqual(unrecorded.textContent);
-
-    expect(never.querySelector('[data-state="never"]')).not.toBeNull();
-    expect(never.textContent).toContain('never');
-    expect(unrecorded.querySelector('[data-state="unmeasured"]')).not.toBeNull();
-    expect(unrecorded.textContent).toContain('not measured');
-    /* Neither is a bare dash: the word underneath is what a screen-reader user
-       hears, and it is not decoration. */
-    expect(never.textContent!.replace(/[—\s]/g, '')).not.toEqual('');
-    expect(unrecorded.textContent!.replace(/[—\s]/g, '')).not.toEqual('');
-  });
-
-  it('never claims "never signed in" from today\'s feed, and says why the cell is blank', async () => {
+describe('an account nobody signed in to says so', () => {
+  it('reads "never", and no text on the page says sign-ins are not recorded', async () => {
     const u = userEvent.setup();
     serve([user({ userId: 'u1', lastLoginAt: null })]);
     renderUsers();
     await settled();
 
     const signIn = cells(dataRows()[0])[3];
+    expect(signIn.querySelector('[data-state="never"]')).not.toBeNull();
+    expect(signIn.querySelector('[title]')?.getAttribute('title')).toMatch(/there is none for this account/);
 
-    /*
-     * THE FABRICATION, ASSERTED FIRST. `public.users` has no last-login
-     * column, so a null is not the finding "this account has never been used".
-     * Printing "never" over it invents a fact about a person on the screen
-     * whose job is to stop that.
-     */
-    expect(
-      signIn.querySelector('[data-state="never"]'),
-      'the screen claimed an account had NEVER signed in — public.users has no last-login column, so a null is the absence of a record, not a record of absence',
-    ).toBeNull();
-    expect(signIn.querySelector('[data-state="unmeasured"]')).not.toBeNull();
-    expect(signIn.textContent).toContain('not measured');
-    expect(signIn.querySelector('[title]')?.getAttribute('title')).toMatch(
-      /no last-login column/,
-    );
-
-    /* And the screen states the consequence in words, not only in a tooltip. */
-    expect(
-      screen.getByText(/An account nobody has ever used and an account whose last use we\s+failed to write down/),
-    ).toBeInTheDocument();
-
-    /* The expanded row must not close with v3's "Has never signed in." */
     await u.click(dataRows()[0]);
+    expect(within(document.getElementById('users-detail-u1')!).getByText(/Nobody has ever signed in with it/)).toBeInTheDocument();
     expect(
-      screen.queryByText(/Has never signed in/),
-      'the expanded row asserted the account had never signed in — v3 writes that sentence from sample data this feed cannot produce',
-    ).toBeNull();
-    expect(
-      screen.getByText(/Whether it has ever been used to sign in is not recorded/),
-    ).toBeInTheDocument();
+      document.body.textContent,
+      'the page said sign-ins are not recorded while its own column shows recorded sign-in times',
+    ).not.toMatch(/not recorded anywhere|does not keep a sign-in time|not recorded by this product/);
   });
 
-  it('shows a recorded sign-in as a time, and parks an unrecorded one last in BOTH directions', async () => {
+  it('shows a recorded sign-in as a time, and parks an account with none last in BOTH directions', async () => {
     const u = userEvent.setup();
     serve([
       user({ userId: 'u1', displayName: 'Signed in', lastLoginAt: '2026-08-30T04:20:00Z' }),
@@ -363,15 +255,7 @@ describe('a sign-in that never happened and a sign-in nobody wrote down are diff
       'a recorded sign-in rendered as an honesty state — a time we DO hold was drawn as a value we do not',
     ).toBeNull();
 
-    /*
-     * A cell carrying an honesty state sorts as MISSING in both directions.
-     * Without that, an unrecorded sign-in sorts as an empty string and lands
-     * at the top of an ascending sort — the console would open on the accounts
-     * it knows least about and present them as the oldest sign-ins.
-     */
-    /* And the expanded row tells the SAME story as the cell. The standing
-       sentence on this screen is "not recorded"; printing it over a row that
-       DOES carry a time is the same fabrication pointing the other way. */
+    /* The expanded row tells the SAME story as the cell. */
     await u.click(dataRows().find((r) => r.textContent?.includes('Signed in'))!);
     /* SCOPED TO THIS ROW'S DETAIL. `ExpandableRow` keeps every detail row in
        the DOM behind `hidden` (`ExpandableRow.tsx:118`), so a document-wide
@@ -379,8 +263,8 @@ describe('a sign-in that never happened and a sign-in nobody wrote down are diff
        the wrong reason. */
     const detail = within(document.getElementById('users-detail-u1')!);
     expect(
-      detail.queryByText(/Whether it has ever been used to sign in is not recorded/),
-      'the expanded row said the sign-in was not recorded on an account whose sign-in time it was displaying two cells away',
+      detail.queryByText(/Nobody has ever signed in/),
+      'the expanded row said nobody ever signed in to an account whose sign-in time it was displaying two cells away',
     ).toBeNull();
     expect(detail.getByText(/It last signed in on 30 Aug 26/)).toBeInTheDocument();
 
@@ -392,6 +276,57 @@ describe('a sign-in that never happened and a sign-in nobody wrote down are diff
       dataRows().at(-1)!.textContent,
       'flipping the sort brought the account with NO sign-in record to the top — an absence was ordered as if it were a value',
     ).toContain('No record');
+  });
+});
+
+/* ══════ 2b. WHICH APP VERSION EACH PERSON IS ON (founder, 2026-12-31) */
+
+describe('the app version each person last used', () => {
+  const note = () => screen.getByTestId('users-app-version-note').textContent ?? '';
+  const versionCell = (name: string) => cells(dataRows().find((r) => r.textContent?.includes(name))!)[4];
+
+  it('shows the version, phone or browser, and the day; the number of the old releases is worded as they are', async () => {
+    const u = userEvent.setup();
+    serve([
+      user({ userId: 'u1', displayName: 'New phone', appVersion: { appVersion: '1.0.18', lastUsedUtc: '2026-08-30T06:00:00Z', onPhone: true } }),
+      user({ userId: 'u2', displayName: 'Old phone', appVersion: { appVersion: '0.9.0', lastUsedUtc: '2026-08-29T06:00:00Z', onPhone: true } }),
+      user({ userId: 'u3', displayName: 'Only browser', appVersion: { appVersion: '1.0.18', lastUsedUtc: '2026-08-28T06:00:00Z', onPhone: false } }),
+    ]);
+    renderUsers();
+    await settled();
+
+    expect(versionCell('New phone').textContent).toBe('1.0.18phone, 30 Aug 2026');
+    expect(versionCell('Old phone').textContent).toBe('1.0.17 or earlierphone, 29 Aug 2026');
+    expect(versionCell('Only browser').textContent).toBe('1.0.18browser, 28 Aug 2026');
+    expect(note()).toContain('Counted since 01 Aug 2026');
+
+    await u.click(dataRows().find((r) => r.textContent?.includes('Old phone'))!);
+    expect(document.getElementById('users-detail-u2')!.textContent).toContain(
+      'App last used: 1.0.17 or earlier (reports as 0.9.0), on a phone, on 29 Aug 2026.',
+    );
+  });
+
+  it('a person not seen since counting began reads "not seen yet", with that day', async () => {
+    serve([user({ userId: 'u1', displayName: 'Quiet', appVersion: null })]);
+    renderUsers();
+    await settled();
+
+    expect(versionCell('Quiet').textContent).toBe('not seen yet');
+    expect(versionCell('Quiet').querySelector('[title]')!.getAttribute('title')).toContain('since 01 Aug 2026');
+  });
+
+  it.each([
+    ['before anything was counted', { appVersionsCountedSinceUtc: null }, {}, /has not recorded any app version yet/],
+    ['from a server that does not send it', {}, {}, /has not recorded any app version yet/],
+    ['while app events are not recorded', COUNTED, { analyticsNotMeasuredReason: 'analytics_not_recording' }, /the server stopped recording app events/],
+  ] as const)('reads "not measured" %s, never "not seen"', async (_when, over, meta, why) => {
+    serve([user({ userId: 'u1', displayName: 'Quiet', appVersion: null })], 1, over, meta);
+    renderUsers();
+    await settled();
+
+    expect(versionCell('Quiet').querySelector('[data-state="unmeasured"]')).not.toBeNull();
+    expect(versionCell('Quiet').textContent).not.toContain('not seen');
+    expect(note()).toMatch(why);
   });
 });
 
@@ -445,13 +380,11 @@ describe('the phone column renders what the server sends, and never the marker',
       'an account with no phone number was reported as one the reader may not see — a missing value was dressed as a permission fact',
     ).toBeNull();
 
-    /* AND THE SCREEN SAYS THE SERVER DOES NOT MASK, rather than implying it
-       does. B16 is NOT satisfied and no frontend change can satisfy it:
-       `GetUsersListHandler` takes no `IResponseRedactor`. Four admin endpoints
-       checked now, four that redact nothing. */
+    /* The screen says who sees numbers: the server hides them without the tick. */
     expect(
-      screen.getByText(/Every admin who can open this screen sees complete numbers/),
+      screen.getByText(/For everybody else the server hides them, and the search matches names only/),
     ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/sees complete numbers/);
   });
 });
 
@@ -496,8 +429,7 @@ describe('every absent value carries its reason (Step 4)', () => {
      */
     await u.click(screen.getByRole('button', { name: /Name/ }));
     /* The NAME cell of the last row — not the row, whose Last-sign-in cell
-       also reads "not measured" on every row of this feed and would make the
-       assertion true whatever the order. */
+       is on every row and would make the assertion weaker. */
     expect(
       cells(dataRows().at(-1)!)[1].textContent,
       'a name of pure whitespace sorted as a value and led the A-Z order, while its own cell read "not measured"',
@@ -609,7 +541,7 @@ describe('the list is paginated by the server and searched on commit', () => {
     expect(stateBlock()).toHaveAttribute('data-state', 'no-match');
     expect(screen.getByText(/Nothing matches/)).toBeInTheDocument();
     expect(
-      screen.getByText(/The server matches any part of the phone number/),
+      screen.getByText(/any part of the phone number if you may see phone numbers/),
     ).toBeInTheDocument();
   });
 
@@ -642,6 +574,6 @@ describe('no emoji on the Users page (B25)', () => {
       expect(/\p{Extended_Pictographic}/u.test(`${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`)).toBe(false);
     }
     // the words stay: only the symbol goes
-    expect(text).toContain('The phone numbers are shown in full, and that is the server');
+    expect(text).toContain('Phone numbers are shown only to a reader with');
   });
 });

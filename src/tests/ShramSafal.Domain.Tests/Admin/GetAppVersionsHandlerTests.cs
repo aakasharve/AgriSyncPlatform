@@ -693,7 +693,55 @@ public sealed class GetAppVersionsHandlerTests
     // Helpers
     // ------------------------------------------------------------------
 
-    private static AppSeenRow Seen(Guid person, string version, DateTime atUtc) => new(person, version, atUtc);
+    private static AppSeenRow Seen(Guid person, string version, DateTime atUtc, string? platform = "android") =>
+        new(person, version, atUtc, platform);
+
+    // Founder, 31 Dec 2026 ("when the new version gets downloaded all those must be tracked properly").
+    [Fact]
+    public async Task A_browser_visit_never_hides_that_the_phone_is_on_an_older_version()
+    {
+        var repo = new FakeOpsRepository { CountingBeganUtc = Now.AddDays(-6) };
+
+        // Ramesh's phone still has the old app; a browser always runs the newest build.
+        repo.Rows.Add(Seen(Ramesh, "0.9.0", Now.AddDays(-2)));
+        repo.Rows.Add(Seen(Ramesh, "1.0.18", Now.AddHours(-1), platform: null));
+        repo.Names[Ramesh] = "Ramesh Patil";
+
+        // Asha was only ever seen in a browser: that is what she is on.
+        repo.Rows.Add(Seen(Asha, "1.0.18", Now.AddHours(-3), platform: null));
+
+        var (data, _) = await Ask(repo);
+
+        data.Versions.Should().Equal(new AppVersionRowDto("1.0.18", 1, true), new AppVersionRowDto("0.9.0", 1, false));
+        data.OnOlderVersions.Should().ContainSingle().Which.Name.Should().Be("Ramesh Patil");
+    }
+
+    [Fact]
+    public async Task On_release_day_everybody_seen_is_behind_the_announced_version()
+    {
+        var repo = new FakeOpsRepository { CountingBeganUtc = Now.AddDays(-6) };
+        repo.Rows.Add(Seen(Ramesh, "1.0.18", Now.AddHours(-1)));
+        repo.Rows.Add(Seen(Asha, "0.9.0", Now.AddHours(-2)));
+
+        var announced = await AskWith(repo, "1.0.19");
+        announced.PublishedVersion.Should().Be("1.0.19");
+        announced.NewestVersion.Should().Be("1.0.18", "the newest seen in use stays what it says it is");
+        announced.Versions.Should().OnlyContain(v => !v.IsNewest, "nobody is on 1.0.19 yet");
+        announced.OnOlderVersions.Should().HaveCount(2);
+
+        // Nothing announced, or an announced version older than one already seen: the newest seen leads, as before.
+        (await AskWith(repo, null)).Versions[0].IsNewest.Should().BeTrue();
+        (await AskWith(repo, "1.0.17")).Versions[0].IsNewest.Should().BeTrue();
+    }
+
+    private static async Task<AppVersionsDto> AskWith(FakeOpsRepository repo, string? announced)
+    {
+        var handler = new GetAppVersionsHandler(
+            repo, CompanyMisExclusions.None, new FixedClock(Now), recording: null, new Announced(announced));
+        return (await handler.HandleAsync(new GetAppVersionsQuery(7, AdminUser, MayReadNames: true))).Value!.Data;
+    }
+
+    private sealed record Announced(string? Version) : IPublishedAppVersion;
 
     // Fix wave S-N4 (N1-C3): test accounts stay out of every number on this page, as Company MIS leaves them out.
     [Fact]

@@ -15,8 +15,7 @@ namespace ShramSafal.Application.Contracts.Dtos;
 /// <param name="OtherDevices">Devices on any other platform (browsers) that signed in.</param>
 /// <param name="PeopleWithUnknownDevice">People with a sign-in that did not say which device it came from.</param>
 /// <param name="NewestVersion">
-/// The newest version seen IN USE in the period. The server does not know what
-/// the store has published. Null when nobody was seen.
+/// The newest version seen IN USE in the period. Null when nobody was seen.
 /// </param>
 /// <param name="LegacyVersionNumber">
 /// The number every release up to 1.0.17 reports in place of its own
@@ -31,6 +30,10 @@ namespace ShramSafal.Application.Contracts.Dtos;
 /// <c>needs_all_farms</c> when the caller lacks the All farms tick: <see cref="OnOlderVersions"/> is then empty
 /// because it was not read, never because nobody is behind. Null otherwise.
 /// </param>
+/// <param name="PublishedVersion">
+/// The version the team announced as released (<c>AppRelease:LatestVersion</c>, the one the phones are told). Null when
+/// none was announced: "newest" then means the newest seen in use.
+/// </param>
 public sealed record AppVersionsDto(
     int Days,
     DateTime? MeasuredSinceUtc,
@@ -42,7 +45,8 @@ public sealed record AppVersionsDto(
     string LegacyVersionNumber,
     IReadOnlyList<AppVersionRowDto> Versions,
     IReadOnlyList<OlderVersionPersonDto> OnOlderVersions,
-    string? OnOlderVersionsHiddenReason = null);
+    string? OnOlderVersionsHiddenReason = null,
+    string? PublishedVersion = null);
 
 public sealed record AppVersionRowDto(string AppVersion, int People, bool IsNewest);
 

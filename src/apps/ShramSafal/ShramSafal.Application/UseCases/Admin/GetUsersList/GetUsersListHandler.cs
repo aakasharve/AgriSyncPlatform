@@ -2,6 +2,7 @@ using AgriSync.BuildingBlocks.Results;
 using ShramSafal.Application.Admin;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports;
+using ShramSafal.Application.UseCases.Admin.GetAppVersions;
 
 namespace ShramSafal.Application.UseCases.Admin.GetUsersList;
 
@@ -19,8 +20,15 @@ public sealed record GetUsersListQuery(
     string AuditDeviceId,
     string AuditIpHash);
 
+/// <summary>
+/// The accounts, each with the app version its person last used (spec: control-room-app-versions-2026-11-12; founder, 31 Dec
+/// 2026). The version is chosen by the App Versions page's own rule (<see cref="AppVersionRules"/>), so the two pages never
+/// disagree about a person. While app events are not being recorded no version is sent, and the meta says why.
+/// </summary>
+/// <remarks>The last two services are optional only for hand-built test handlers; the container always supplies them.</remarks>
 public sealed class GetUsersListHandler(
-    IAdminMisRepository misRepo, IControlRoomHistory history, IControlRoomStore controlRoomStore)
+    IAdminMisRepository misRepo, IControlRoomHistory history, IControlRoomStore controlRoomStore,
+    IPersonAppVersionReader? appVersions = null, IAnalyticsRecordingCheck? recording = null)
 {
     public async Task<Result<AdminResponseDto<UsersListDto>>> HandleAsync(
         GetUsersListQuery q, CancellationToken ct = default)
@@ -43,7 +51,38 @@ public sealed class GetUsersListHandler(
             }
         }
 
-        return Result.Success(new AdminResponseDto<UsersListDto>(users,
-            new AdminMetaDto("live", "current", DateTime.UtcNow, 60)));
+        var meta = new AdminMetaDto("live", "current", DateTime.UtcNow, 60);
+        if (recording is not null)
+        {
+            meta = meta.WithAnalytics(await recording.CheckAsync(q.ActorId, ct));
+        }
+
+        if (appVersions is not null && meta.AnalyticsNotMeasuredReason is null)
+        {
+            users = await WithAppVersionsAsync(users, appVersions, ct);
+        }
+
+        return Result.Success(new AdminResponseDto<UsersListDto>(users, meta));
+    }
+
+    private static async Task<UsersListDto> WithAppVersionsAsync(
+        UsersListDto users, IPersonAppVersionReader appVersions, CancellationToken ct)
+    {
+        if (await appVersions.CountedSinceUtcAsync(ct) is not { } since)
+        {
+            return users;
+        }
+
+        var seen = await appVersions.ReadAsync(users.Items.Select(u => u.UserId).ToArray(), ct);
+        var byPerson = AppVersionRules
+            .LatestPerPerson(seen, r => r.PersonId, r => r.SeenAtUtc, r => r.AppVersion, r => r.Platform)
+            .ToDictionary(r => r.PersonId, r => new UserAppVersionDto(r.AppVersion, r.SeenAtUtc, AppVersionRules.IsPhone(r.Platform)));
+
+        return users with
+        {
+            Items = users.Items.Select(u => u with { AppVersion = byPerson.GetValueOrDefault(u.UserId) }).ToList(),
+            AppVersionsCountedSinceUtc = since,
+            LegacyAppVersionNumber = GetAppVersionsHandler.LegacyVersionNumber,
+        };
     }
 }

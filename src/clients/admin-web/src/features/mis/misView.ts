@@ -23,6 +23,7 @@ import type {
   MisRange,
   MisValue,
 } from '@/hooks/useCompanyMis';
+import { LEGACY_LABEL } from '@/lib/appVersion';
 import { itemByKey, reasonSentenceFor, type MisFieldPath, type MisSectionKey } from './misItems';
 import {
   fmtDayYear,
@@ -858,10 +859,9 @@ export function platformName(platform: string | null | undefined): string {
  * (`GetAppVersionsHandler.LegacyVersionNumber`); worded as the app-versions page words it.
  */
 const LEGACY_VERSION_NUMBER = '0.9.0';
-const LEGACY_VERSION_LABEL = '1.0.17 or earlier';
 
 export function versionLabel(version: string): string {
-  return version === LEGACY_VERSION_NUMBER ? LEGACY_VERSION_LABEL : version;
+  return version === LEGACY_VERSION_NUMBER ? LEGACY_LABEL : version;
 }
 
 /** #49: farm-days per score, lowest score first; every bucket 0 is a measured nothing. */

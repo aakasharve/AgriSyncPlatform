@@ -27,8 +27,10 @@ export interface AppVersions {
   phones: number;
   otherDevices: number;
   peopleWithUnknownDevice: number;
-  /** Newest seen in use in the period. The server does not know what the store has published. */
+  /** Newest seen in use in the period. */
   newestVersion: string | null;
+  /** The version the team announced as released, the one the phones are told. Null or absent: none announced. */
+  publishedVersion?: string | null;
   /**
    * The number every release up to 1.0.17 reports ("0.9.0"). It was never a release, so the
    * page never shows it as one. A server older than this field does not send it; the page
