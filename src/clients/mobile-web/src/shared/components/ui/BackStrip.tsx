@@ -1,0 +1,158 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * spec: r18-build-plan-2026-12-31 (Task W2.1; the approved back page, 31 Dec 2026) - the ONE back control of every inner
+ * page, step and sheet: its own white strip ("lane") with a thin top line, holding one big grey-and-white button, the
+ * arrow in a grey circle and मागे in large bold (English "Back"). Never green, so it is never taken for जतन करा or any
+ * button that does something. Nothing else is ever put in this strip.
+ *
+ * Where it sits - always the last strip of the screen:
+ *   - on top of the bottom tabs while the tabs are shown (with room under the button, so the raised शेड्यूल button never
+ *     touches it);
+ *   - on the screen's bottom edge, inside the phone's safe area, when the tabs are not shown (a full-screen step or a
+ *     sheet passes `aboveTabs={false}`; a page whose tabs stepped away for an overlay follows them down too);
+ *   - while he types it steps away, as the tabs do, and comes back when the keyboard closes.
+ * The strip is never counted as an overlay by the bar's FOOT-1 rule (`shared/utils/bottomBar.ts`): its full-width
+ * layer lets taps through (`pointer-events-none`) and only the lane itself takes them, so the bar never steps away
+ * for it and nothing of it sits behind the bar.
+ *
+ * Room: a page's last line is never under the strip. By default an in-flow spacer is drawn where the strip is placed
+ * (the end of a page or sheet). A strip drawn from the TOP of a page (`PageBar`) asks the app's scroll area for the
+ * room at its end instead (`room="frame"`, drawn by `BackStripRoom`).
+ */
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { t } from '../../../i18n/translations';
+import { BOTTOM_BAR_RAISE_PX, BOTTOM_BAR_ROW_PX } from '../../utils/bottomBar';
+
+/** The strip's own height: the 56 px button and 6 px above and below it. */
+export const BACK_STRIP_PX = 68;
+const BUTTON_PX = 56;
+const LANE_PAD_PX = (BACK_STRIP_PX - BUTTON_PX) / 2;
+/** Room under the button on top of the tabs: the raised शेड्यूल button stands this far above the bar, plus a gap. */
+const OVER_TABS_PAD_PX = BOTTOM_BAR_RAISE_PX + 4;
+const SAFE_AREA_BOTTOM = 'var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))';
+const DEVANAGARI_FONT = "'Noto Sans Devanagari', sans-serif";
+const LATIN_FONT = "'DM Sans', sans-serif";
+
+/** Is the app's bottom bar on screen right now? Read from the bar itself (`BottomNavigation`'s `data-hidden`). */
+function barShown(): boolean {
+    if (typeof document === 'undefined') return false;
+    const bar = document.querySelector('[data-testid="bottom-nav"]');
+    return !!bar && bar.getAttribute('data-hidden') !== 'yes';
+}
+
+function useBarShown(follow: boolean): boolean {
+    const [shown, setShown] = useState(() => follow && barShown());
+    useEffect(() => {
+        if (!follow || typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
+            setShown(false);
+            return undefined;
+        }
+        const check = () => setShown(barShown());
+        const observer = new MutationObserver(check);
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-hidden'] });
+        check();
+        return () => observer.disconnect();
+    }, [follow]);
+    return shown;
+}
+
+/** Text is being typed (a field has the focus), so the phone's keyboard is up: the strip steps away like the tabs. */
+const isTyping = (el: Element | null): boolean => {
+    if (!el) return false;
+    if ((el as HTMLElement).isContentEditable) return true;
+    if (el.tagName === 'TEXTAREA') return true;
+    if (el.tagName !== 'INPUT') return false;
+    const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+    return !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color', 'image', 'hidden'].includes(type);
+};
+
+function useTyping(): boolean {
+    const [typing, setTyping] = useState(() => typeof document !== 'undefined' && isTyping(document.activeElement));
+    useEffect(() => {
+        if (typeof document === 'undefined') return undefined;
+        const check = () => setTyping(isTyping(document.activeElement));
+        // focusout fires before the next field takes the focus: read the settled focus one turn later.
+        const later = () => { setTimeout(check, 0); };
+        document.addEventListener('focusin', check);
+        document.addEventListener('focusout', later);
+        return () => {
+            document.removeEventListener('focusin', check);
+            document.removeEventListener('focusout', later);
+        };
+    }, []);
+    return typing;
+}
+
+// ── The room a top-drawn strip asks of the app's scroll area (PageBar) ──────────────────────────────────────────
+let frameAsks = 0;
+const roomListeners = new Set<() => void>();
+const subscribeRoom = (listener: () => void) => { roomListeners.add(listener); return () => { roomListeners.delete(listener); }; };
+const readRoom = () => frameAsks;
+const readNoRoom = () => 0;
+
+/** Drawn once, at the end of the app's scroll area: the strip's room while a page drawn from its top shows one. */
+export const BackStripRoom: React.FC = () => {
+    const asks = useSyncExternalStore(subscribeRoom, readRoom, readNoRoom);
+    return asks > 0 ? <div aria-hidden="true" data-testid="back-strip-room" style={{ height: BACK_STRIP_PX }} /> : null;
+};
+
+export const BackStrip: React.FC<{
+    onBack: () => void;
+    /** `false` for a full-screen step or a sheet: the strip stays on the screen's edge. Otherwise it rides on the tabs while they show. */
+    aboveTabs?: boolean;
+    testId?: string;
+    /** The screen's language (one language per screen): English reads "Back". */
+    language?: string | null;
+    /** A screen's own word for it, when it already has one (`PageBar`'s `backLabel`). */
+    label?: string;
+    /** Where the page's room for the strip is drawn: here, in the flow (default), or at the end of the app's scroll area. */
+    room?: 'here' | 'frame';
+}> = ({ onBack, aboveTabs, testId = 'page-back', language, label, room = 'here' }) => {
+    const english = language === 'en';
+    const word = label ?? t('common.back', english ? 'en' : 'mr');
+    const overTabs = useBarShown(aboveTabs !== false);
+    const typing = useTyping();
+
+    useEffect(() => {
+        if (room !== 'frame') return undefined;
+        frameAsks += 1;
+        roomListeners.forEach(l => l());
+        return () => {
+            frameAsks -= 1;
+            roomListeners.forEach(l => l());
+        };
+    }, [room]);
+
+    return (
+        <>
+            {room === 'here' && (
+                <div aria-hidden="true" data-testid={`${testId}-room`}
+                    style={{ height: overTabs ? BACK_STRIP_PX : `calc(${BACK_STRIP_PX}px + ${SAFE_AREA_BOTTOM})` }} />
+            )}
+            <div data-testid="back-strip" data-place={overTabs ? 'tabs' : 'edge'} data-away={typing ? 'yes' : 'no'}
+                className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 transition-transform duration-200 ${typing ? 'invisible translate-y-full' : 'translate-y-0'}`}
+                style={{ paddingBottom: overTabs ? `calc(${BOTTOM_BAR_ROW_PX}px + ${SAFE_AREA_BOTTOM})` : '0px' }}>
+                <div data-part="lane"
+                    className="pointer-events-auto border-t border-stone-200 bg-white px-3 shadow-[0_-8px_16px_-12px_rgba(28,25,23,0.45)]"
+                    style={{
+                        paddingTop: LANE_PAD_PX,
+                        paddingBottom: overTabs ? OVER_TABS_PAD_PX : `calc(${LANE_PAD_PX}px + ${SAFE_AREA_BOTTOM})`,
+                    }}>
+                    <button type="button" onClick={onBack} data-testid={testId} aria-label={word}
+                        className="flex w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-stone-400 bg-stone-50 text-[19px] font-extrabold text-stone-900 transition-transform duration-150 active:scale-[0.98] active:bg-stone-100"
+                        style={{ height: BUTTON_PX, fontFamily: english ? LATIN_FONT : DEVANAGARI_FONT }}>
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-stone-200" aria-hidden="true">
+                            <ArrowLeft size={20} strokeWidth={2.4} />
+                        </span>
+                        {word}
+                    </button>
+                </div>
+            </div>
+        </>
+    );
+};
+
+export default BackStrip;
