@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using User.Application.Ports;
+using User.Application.UseCases.Auth;
 using User.Application.UseCases.Auth.DeviceCheck;
 using User.Application.UseCases.Auth.Login;
 using User.Application.UseCases.Auth.Logout;
@@ -90,7 +91,8 @@ public static class AuthEndpoints
                 : Results.Ok(new AuthResponseBody(result.Value.UserId, result.Value.AccessToken, result.Value.ExpiresAtUtc, result.Value.DeviceCheckRequired, result.Value.AccountName));
         })
         .WithName("RegisterUser")
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .LimitedPerPhone<RegisterRequest>(r => r.Phone, "otp.rate_limited");
 
         publicGroup.MapPost("/login", async (
             LoginRequest request,
@@ -108,7 +110,12 @@ public static class AuthEndpoints
 
                 if (!result.IsSuccess)
                 {
-                    return Results.Unauthorized();
+                    // R17 release review item 7: a number locked after too many wrong passwords is told so (429), not 401.
+                    return result.Error.Code == SignInLockout.PasswordLockedCode
+                        ? Results.Json(
+                            new { error = result.Error.Code, message = result.Error.Description },
+                            statusCode: StatusCodes.Status429TooManyRequests)
+                        : Results.Unauthorized();
                 }
 
                 // TODO(security): consider X-CSRF-Token on state-changing auth routes — tracked follow-up
@@ -130,7 +137,8 @@ public static class AuthEndpoints
             }
         })
         .WithName("LoginUser")
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .LimitedPerPhone<LoginRequest>(r => r.Phone, "otp.rate_limited");
 
         publicGroup.MapPost("/start-otp", async (
             StartOtpRequest request,
@@ -169,7 +177,8 @@ public static class AuthEndpoints
             });
         })
         .WithName("StartOtp")
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .LimitedPerPhone<StartOtpRequest>(r => r.Phone, "otp.rate_limited", sendsCode: true);
 
         // spec: plr-d10 R14 B5-server (D-218 + D-223, round 2 card 8 = B) - before the permissions page, a phone asks whether this
         // number's person already agreed to one of the notice versions it still accepts. Always 200 { agreedVersion: string | null }
@@ -205,7 +214,9 @@ public static class AuthEndpoints
             return Results.Ok(new ConsentCheckResponse(result.Value!.AgreedVersion));
         })
         .WithName("ConsentCheck")
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .LimitedPerPhone<ConsentCheckRequest>(
+            r => r.Phone, User.Application.UseCases.Auth.ConsentCheck.ConsentCheckHandler.RateLimitedCode);
 
         publicGroup.MapPost("/verify-otp", async (
             VerifyOtpRequest request,
@@ -283,7 +294,8 @@ public static class AuthEndpoints
             });
         })
         .WithName("VerifyOtp")
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .LimitedPerPhone<VerifyOtpRequest>(r => r.Phone, "otp.rate_limited");
 
         publicGroup.MapPost("/refresh", async (
             RefreshRequest request,

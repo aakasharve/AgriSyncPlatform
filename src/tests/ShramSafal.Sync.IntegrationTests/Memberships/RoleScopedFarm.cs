@@ -396,6 +396,7 @@ public abstract class RoleScopedFarm(ITestOutputHelper output) : IAsyncLifetime
     {
         var request = new HttpRequestMessage(method, url);
         request.Headers.Add("X-Test-UserId", user.ToString());
+        AddDoorMark(request, user);
         if (globalRole is not null)
         {
             request.Headers.Add("X-Test-GlobalRole", globalRole);
@@ -416,6 +417,7 @@ public abstract class RoleScopedFarm(ITestOutputHelper output) : IAsyncLifetime
     protected async Task<HttpResponseMessage> SendRequestAsync(HttpRequestMessage request, Guid user, string? appVersion = "1.0.18")
     {
         request.Headers.Add("X-Test-UserId", user.ToString());
+        AddDoorMark(request, user);
         if (appVersion is not null)
         {
             request.Headers.Add("X-App-Version", appVersion);
@@ -624,6 +626,22 @@ public abstract class RoleScopedFarm(ITestOutputHelper output) : IAsyncLifetime
             => Task.FromResult(new EntitlementDecision(true, EntitlementReason.Allowed, null));
     }
 
+    /// <summary>
+    /// R17 release review item 7: the people whose requests are sessions that began at the control room's door (the console signs
+    /// in only there, and the Platform Owner, too, holds the admin routes only in such a session). Empty: nobody, as before.
+    /// </summary>
+    protected HashSet<Guid> AtTheDoor { get; } = [];
+
+    private void AddDoorMark(HttpRequestMessage request, Guid user)
+    {
+        if (AtTheDoor.Contains(user))
+        {
+            request.Headers.Add(DoorHeader, "1");
+        }
+    }
+
+    private const string DoorHeader = "X-Test-ControlRoomDoor";
+
     /// <summary>The test sign-in: the subject from X-Test-UserId.</summary>
     private sealed class TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -646,6 +664,11 @@ public abstract class RoleScopedFarm(ITestOutputHelper output) : IAsyncLifetime
             if (Request.Headers.TryGetValue("X-Test-GlobalRole", out var role) && !string.IsNullOrWhiteSpace(role))
             {
                 claims.Add(new Claim("membership", $"shramsafal:{role}"));
+            }
+
+            if (Request.Headers.ContainsKey(DoorHeader))
+            {
+                claims.Add(new Claim(AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Type, AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Value));
             }
 
             var identity = new ClaimsIdentity(claims, Scheme.Name);

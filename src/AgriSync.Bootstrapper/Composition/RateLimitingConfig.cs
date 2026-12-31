@@ -19,13 +19,21 @@ namespace AgriSync.Bootstrapper.Composition;
 /// before the move no test could reach these policies at all.
 ///
 /// <para><b>E2E relaxation.</b> E2E CI runs the whole Playwright suite against one backend from a
-/// single IP, so the per-IP fixed-window auth/ai limits (10/30 per minute) trip and login starts
+/// single IP, so the per-IP fixed-window auth/ai limits (120/30 per minute) trip and login starts
 /// returning 429 mid-suite. When the E2E harness is enabled (<c>ALLOW_E2E_SEED=true</c> — never
 /// set in prod), the limits are relaxed so the suite does not self-throttle. Prod (flag absent)
 /// keeps the secure limits.</para>
 /// </summary>
 public static class RateLimitingConfig
 {
+    /// <summary>
+    /// "auth": calls per minute to <c>/user/auth/*</c> from ONE client network (production value). R17 release review item
+    /// 18 (spec: r14-test-build-review-repair-plan-2026-12-14): it was 10, shared by every phone behind one address, so a
+    /// village Wi-Fi or a carrier's shared address refused farmers who had done nothing. Now a ceiling: the tight limits are
+    /// per phone number and per network for SMS sends (<see cref="User.Api.Endpoints.AuthRequestLimits"/>).
+    /// </summary>
+    public const int AuthPerNetworkPermitLimit = 120;
+
     /// <summary>"join": tries per window, per signed-in user (production value).</summary>
     public const int JoinPermitLimit = 10;
 
@@ -56,7 +64,7 @@ public static class RateLimitingConfig
 
     public static IServiceCollection AddAgriSyncRateLimiting(this IServiceCollection services, bool e2eHarnessEnabled)
     {
-        var authPermitLimit = e2eHarnessEnabled ? 100_000 : 10;
+        var authPermitLimit = e2eHarnessEnabled ? 100_000 : AuthPerNetworkPermitLimit;
         var aiPermitLimit = e2eHarnessEnabled ? 100_000 : 30;
         var aiLivePermitLimit = e2eHarnessEnabled ? 100_000 : 40;
         var joinPermitLimit = e2eHarnessEnabled ? 100_000 : JoinPermitLimit;
@@ -64,6 +72,17 @@ public static class RateLimitingConfig
         var joinAllCallersPermitLimit = e2eHarnessEnabled ? 100_000 : JoinAllCallersPermitLimit;
         var identityPermitLimit = e2eHarnessEnabled ? 100_000 : IdentityPermitLimit;
         var invitationCodePermitLimit = e2eHarnessEnabled ? 100_000 : InvitationCodePermitLimit;
+
+        // R17 release review item 18: the per-number and SMS-send limits of the sign-in routes (User.Api) keep their
+        // production sizes; only the E2E harness relaxes them, as it relaxes every limit here.
+        if (e2eHarnessEnabled)
+        {
+            services.Configure<User.Api.Endpoints.AuthRequestLimitOptions>(o =>
+            {
+                o.PerPhonePermitLimit = 100_000;
+                o.CodeSendsPerNetworkPermitLimit = 100_000;
+            });
+        }
 
         services.AddRateLimiter(options =>
         {
@@ -232,12 +251,19 @@ public static class RateLimitingConfig
     /// IPv4-mapped IPv6 address counts as the IPv4 address it carries. No address at all (a
     /// test server, a unix socket) is one shared key — stricter, never looser.
     /// </summary>
-    public static string ResolveJoinClientNetworkKey(HttpContext context)
+    public static string ResolveJoinClientNetworkKey(HttpContext context) =>
+        $"join-net:{ClientNetworkOf(context.Connection.RemoteIpAddress) ?? "unknown"}";
+
+    /// <summary>
+    /// The client's network, the one rule every per-network limit keys by: an IPv4 address as itself; an IPv6 address as
+    /// its /64 (one phone or home line is handed a whole /64 and could step to a fresh address on every try); an IPv4-mapped
+    /// IPv6 address as the IPv4 address it carries. Null when there is no address at all.
+    /// </summary>
+    public static string? ClientNetworkOf(IPAddress? ip)
     {
-        var ip = context.Connection.RemoteIpAddress;
         if (ip is null)
         {
-            return "join-net:unknown";
+            return null;
         }
 
         if (ip.IsIPv4MappedToIPv6)
@@ -249,10 +275,10 @@ public static class RateLimitingConfig
         {
             var bytes = ip.GetAddressBytes();
             Array.Clear(bytes, 8, 8);
-            return $"join-net:{new IPAddress(bytes)}/64";
+            return $"{new IPAddress(bytes)}/64";
         }
 
-        return $"join-net:{ip}";
+        return ip.ToString();
     }
 
     /// <summary>
@@ -294,10 +320,13 @@ public static class RateLimitingConfig
         return 60;
     }
 
-    public static string ResolveRemoteIpRateLimitPartitionKey(HttpContext context)
-    {
-        return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-    }
+    /// <summary>
+    /// The per-address key of the "auth" policy (and of "ai" for a caller who is not signed in). R17 release review item 7
+    /// (spec: r14-test-build-review-repair-plan-2026-12-14): keyed by the client's NETWORK (<see cref="ClientNetworkOf"/>),
+    /// so an IPv6 caller cannot get a fresh budget by stepping through the addresses of his /64. An IPv4 key is unchanged.
+    /// </summary>
+    public static string ResolveRemoteIpRateLimitPartitionKey(HttpContext context) =>
+        ClientNetworkOf(context.Connection.RemoteIpAddress) ?? "unknown";
 
     public static string ResolveAiRateLimitPartitionKey(HttpContext context)
     {

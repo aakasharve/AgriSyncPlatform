@@ -135,6 +135,10 @@ internal sealed class AiOrchestrator(
         var config = await aiJobRepository.GetProviderConfigAsync(ct);
         var payload = await ReadPayloadAsync(audioStream, ct);
 
+        // R17 review item 8: no AI service hears or reads anything of a person with no privacy notice on record, and his
+        // recording is not stored either (see AllowsAnyAiAsync).
+        var mayUseAi = await AllowsAnyAiAsync(userId, ct);
+
         // DATA_PRINCIPLE_SPINE 02-patch (cold-storage wiring) — persist raw
         // voice bytes to the cold tier BEFORE creating the AiJob so the
         // AiJob's RawInputRef is the real content-addressed SHA-256 (and not
@@ -150,7 +154,7 @@ internal sealed class AiOrchestrator(
         // voice-rawblob-resilient-2026-06-10 — NON-FATAL: a cold-tier storage
         // failure no longer fails the farmer's voice log. On failure blobRef is
         // null → rawInputRef is null (a valid Phase-01 state) and we continue.
-        var blobRef = await TryPersistRawBlobAsync(payload, mimeType, userId, ct);
+        var blobRef = mayUseAi ? await TryPersistRawBlobAsync(payload, mimeType, userId, ct) : null;
 
         // DATA_PRINCIPLE_SPINE sub-phase 01.4 — stamp the AiJob with real voice
         // provenance instead of the Manual("unknown") default.
@@ -222,6 +226,12 @@ internal sealed class AiOrchestrator(
                 job.Id,
                 config.GetProviderForOperation(AiOperationType.VoiceToStructuredLog),
                 false);
+        }
+
+        if (!mayUseAi)
+        {
+            return await RefuseWithoutNoticeAsync(
+                job, promptContentHash, config.GetProviderForOperation(AiOperationType.VoiceToStructuredLog), ct);
         }
 
         // 28 Nov 2026 — a TRANSCRIPT (typed text; nothing to hear) is sorted by the configured sorter and its text-only
@@ -528,9 +538,12 @@ internal sealed class AiOrchestrator(
         // writes its transcript cache through the request's one DbContext, and two operations on a DbContext at the
         // same moment throw. So the bookkeeping runs on its own, right after both calls are done.
         // A switched-off AI processing starts no speech-to-text at all (nothing to pay for), only the PUT, as before.
+        // R17 review item 8: a person with no privacy notice on record - Sarvam does not hear the recording and it is not
+        // stored (see AllowsAnyAiAsync).
+        var mayUseAi = await AllowsAnyAiAsync(userId, ct);
         var transcribeMode = string.IsNullOrWhiteSpace(config.TranscriberMode) ? "codemix" : config.TranscriberMode!;
-        var putTask = TimedPutRawBlobAsync(payload, mimeType, clock, ct);
-        var sttTask = config.IsAiProcessingDisabled
+        var putTask = mayUseAi ? TimedPutRawBlobAsync(payload, mimeType, clock, ct) : Task.FromResult<RawBlobRef?>(null);
+        var sttTask = config.IsAiProcessingDisabled || !mayUseAi
             ? null
             : TimedTranscribeAsync(transcriber, payload, mimeType, languageHint, transcribeMode, clock, ct);
         Task[] running = sttTask is null ? [putTask] : [putTask, sttTask];
@@ -585,6 +598,11 @@ internal sealed class AiOrchestrator(
                 job.Id,
                 transcriberType,
                 false);
+        }
+
+        if (!mayUseAi)
+        {
+            return await RefuseWithoutNoticeAsync(job, promptContentHash, transcriberType, ct);
         }
 
         // ─── Stage 1: transcribe via ITranscriberProvider ───────────────
@@ -1392,6 +1410,10 @@ internal sealed class AiOrchestrator(
         var config = await aiJobRepository.GetProviderConfigAsync(ct);
         var payload = await ReadPayloadAsync(payloadStream, ct);
 
+        // R17 review item 8 (D-224): who may read THIS person's photo is decided before anything is stored. Nobody (no
+        // notice on record, or the named reader is OpenAI and his notice does not name it) = refused below, photo not stored.
+        var readers = await PhotoReadersAsync(userId, config, operation, mimeType, ct);
+
         // DATA_PRINCIPLE_SPINE 02-patch (cold-storage wiring) — receipt/patti
         // images are first-class raw evidence too. Founder decision
         // 2026-05-15: both paths persist their input bytes to the cold tier
@@ -1402,7 +1424,7 @@ internal sealed class AiOrchestrator(
         // receipt/patti raw-evidence PUT goes through the same AWSSDK.S3 v4
         // client that fails SignatureDoesNotMatch on prod, so it gets the same
         // resilience — a storage failure no longer fails the OCR extraction.
-        var blobRef = await TryPersistRawBlobAsync(payload, mimeType, userId, ct);
+        var blobRef = readers.Count > 0 ? await TryPersistRawBlobAsync(payload, mimeType, userId, ct) : null;
 
         // Codex cross-verification 2026-05-15 MAJOR-2: stamp real provenance
         // on the receipt/patti AiJob at creation. Was: null (falls back to
@@ -1450,7 +1472,24 @@ internal sealed class AiOrchestrator(
                 false);
         }
 
-        var readers = await PhotoReadersAsync(userId, config, operation, mimeType, ct);
+        if (readers.Count == 0)
+        {
+            logger.LogInformation(
+                "[document-read] {Operation} job {JobId}: no reader the settings name may read this person's photo; nothing was sent.",
+                operation,
+                job.Id);
+            job.MarkFailed();
+            await aiJobRepository.SaveChangesAsync(ct);
+            return (
+                new ReceiptExtractCanonicalResult
+                {
+                    Success = false,
+                    Error = NoPhotoReaderRefusal
+                },
+                job.Id,
+                documentOptions?.Value.ResolveReaders().FirstOrDefault() ?? config.GetProviderForOperation(operation),
+                false);
+        }
 
         ReceiptAttemptExecution? execution = null;
         var made = 0;
@@ -1480,7 +1519,7 @@ internal sealed class AiOrchestrator(
             }
         }
 
-        var result = execution!; // PhotoReadersAsync never returns an empty list
+        var result = execution!; // an empty list of readers was refused above
         var fallbackUsed = made > 1;
         // Says WHO read the photo, so a test (or a support question) does not have to guess.
         logger.LogInformation(
@@ -1972,6 +2011,46 @@ internal sealed class AiOrchestrator(
     private async Task<bool> AllowsOpenAiAsync(Guid userId, CancellationToken ct) =>
         openAiNotice is not null && await openAiNotice.AllowsOpenAiAsync(userId, ct);
 
+    /// <summary>The words a voice or typed-words parse is refused with when the person has no privacy notice on record.</summary>
+    internal const string NoNoticeRefusal =
+        "Nothing was sent to any AI service: this account has not accepted the privacy notice. Accept it on the phone and send again.";
+
+    /// <summary>The words a bill or sale-slip photo is refused with when no reader the settings name may read it for him.</summary>
+    internal const string NoPhotoReaderRefusal =
+        "This photo was not read and was sent to no AI service: the photo reader named in the settings (OpenAI) reads a photo only "
+        + "for a person who accepted a notice that names it, and no other reader is used. Accept the current notice on the phone and send again.";
+
+    /// <summary>
+    /// spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review item 8) - any AI service at all, Sarvam included,
+    /// only for a person who accepted a privacy notice on this account (<see cref="IOpenAiNoticeGate.AllowsAnyAiAsync"/>). No
+    /// gate wired means no: fail closed, nothing is sent and nothing is stored.
+    /// </summary>
+    private async Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct) =>
+        openAiNotice is not null && await openAiNotice.AllowsAnyAiAsync(userId, ct);
+
+    /// <summary>
+    /// The refusal for a person with no notice on record, the same shape as "AI processing is disabled": the job row says it
+    /// failed (ids only, no recording), the phone gets the existing <c>ShramSafal.AiParsingFailed</c> with these words.
+    /// </summary>
+    private async Task<(VoiceParseCanonicalResult Result, Guid JobId, AiProviderType ProviderUsed, bool FallbackUsed)> RefuseWithoutNoticeAsync(
+        AiJob job, string? promptContentHash, AiProviderType providerNamed, CancellationToken ct)
+    {
+        logger.LogInformation(
+            "[ai-consent] job {JobId}: no privacy notice on record for this account; nothing was sent to any AI service.", job.Id);
+        job.MarkFailed();
+        await aiJobRepository.SaveChangesAsync(ct);
+        return (
+            new VoiceParseCanonicalResult
+            {
+                Success = false,
+                Error = NoNoticeRefusal,
+                PromptContentHash = promptContentHash
+            },
+            job.Id,
+            providerNamed,
+            false);
+    }
+
     /// <summary>
     /// Who sorts THIS person's words, in order, and what each is told. Asked through <c>CanStructureTranscript</c>, never
     /// <c>CanHandle</c>, so the answer says nothing about who may receive a recording. OpenAI is in the order only when the
@@ -2009,30 +2088,43 @@ internal sealed class AiOrchestrator(
     }
 
     /// <summary>
-    /// Who reads THIS person's bill or sale-slip photo, in order. With <c>Ai:Documents</c> naming nobody it is the database
-    /// row and then any other, as before (never OpenAI). Never empty: a null reader fails as "no provider".
+    /// Who reads THIS person's bill or sale-slip photo, in order. May be EMPTY, and then the photo is refused and sent nowhere.
+    /// <list type="bullet">
+    /// <item>Nobody at all for a person with no privacy notice on record (<see cref="AllowsAnyAiAsync"/>).</item>
+    /// <item>With <c>Ai:Documents</c> naming readers (every appsettings file: OpenAI, fallback None): exactly those, OpenAI only
+    /// for a person whose notice names it. R17 review item 8 / founder D-224 ("bills OpenAI only"): when none of them may read
+    /// it, nobody does. Before, the database row's reader (Gemini) and then any other read it, a company his notice may not
+    /// name for photos.</item>
+    /// <item>With <c>Ai:Documents</c> naming nobody: the database row and then any other, as before 7 Dec (never OpenAI).</item>
+    /// </list>
     /// </summary>
     private async Task<List<IAiProvider?>> PhotoReadersAsync(
         Guid userId, AiProviderConfig config, AiOperationType operation, string mimeType, CancellationToken ct)
     {
         var readers = new List<IAiProvider?>();
-        foreach (var type in documentOptions?.Value.ResolveReaders() ?? [])
+        if (!await AllowsAnyAiAsync(userId, ct))
         {
-            if (!_providers.TryGetValue(type, out var provider) ||
-                !provider.CanHandle(operation) ||
-                !provider.CanReadImage(mimeType))
-            {
-                continue;
-            }
-
-            if (type != AiProviderType.OpenAI || await AllowsOpenAiAsync(userId, ct))
-            {
-                readers.Add(provider);
-            }
+            return readers;
         }
 
-        if (readers.Count > 0)
+        var named = documentOptions?.Value.ResolveReaders() ?? [];
+        if (named.Count > 0)
         {
+            foreach (var type in named)
+            {
+                if (!_providers.TryGetValue(type, out var provider) ||
+                    !provider.CanHandle(operation) ||
+                    !provider.CanReadImage(mimeType))
+                {
+                    continue;
+                }
+
+                if (type != AiProviderType.OpenAI || await AllowsOpenAiAsync(userId, ct))
+                {
+                    readers.Add(provider);
+                }
+            }
+
             return readers;
         }
 

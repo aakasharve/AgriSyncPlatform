@@ -912,7 +912,9 @@ public sealed class PlrV1FixPassTests(Xunit.Abstractions.ITestOutputHelper outpu
             new AiPromptBuilder(),
             new InMemoryRawBlobStore(),
             new RecordingShramSafalRepository(),
-            NullLogger<AiOrchestrator>.Instance);
+            NullLogger<AiOrchestrator>.Instance,
+            // R17 review item 8: an older privacy notice on record (any AI but OpenAI may receive his words).
+            openAiNotice: Notice.NotAccepted);
         return new Harness(orchestrator, sarvam, gemini);
     }
 

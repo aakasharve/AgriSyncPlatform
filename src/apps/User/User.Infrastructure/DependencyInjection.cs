@@ -91,6 +91,8 @@ public static class DependencyInjection
             configuration.GetSection(PilotCodeOptions.SectionName).Get<PilotCodeOptions>() ?? new PilotCodeOptions());
         services.AddScoped<IPilotCodeRepository, PilotCodeRepository>();
         services.AddSingleton<IPilotCodeGuessLog, InMemoryPilotCodeGuessLog>();
+        // R17 release review item 7 - the per-number sign-in lockout's memory (number, kind and time only).
+        services.AddSingleton<ISignInFailureLog, InMemorySignInFailureLog>();
         // spec: plr-d10 R14 B5-server - the consent check's budget memory (10 per client address per hour; address and time only).
         services.AddSingleton<IConsentCheckLog, InMemoryConsentCheckLog>();
         // spec: plr-d10 pilot lane IDENT (S2) - the server's copy of the government village list.

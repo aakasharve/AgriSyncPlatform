@@ -13,7 +13,8 @@ namespace AgriSync.Bootstrapper.Infrastructure;
 /// Ensures a permanent blank-experience test account exists.
 /// Phone: 0000000000 / Password: real@1234
 /// No farm, no plots, no data — shows the app as a brand-new user would see it.
-/// Runs unconditionally on every startup; idempotent.
+/// Runs on every startup in Development, and elsewhere only with SEED_BLANK_TEST_USER=true; idempotent.
+/// NEVER in Production (R17 release review item 9): there the switch is refused with <see cref="ProductionRefusal"/>.
 /// </summary>
 public sealed class BlankTestUserSeeder(
     UserDbContext userContext,
@@ -29,12 +30,37 @@ public sealed class BlankTestUserSeeder(
     private static readonly UserId PreferredId =
         new(Guid.Parse("00000000-0000-0000-0000-000000000099"));
 
-    public async Task SeedAsync(CancellationToken ct = default)
+    /// <summary>
+    /// R17 release review item 9: what is logged (Critical) when <c>SEED_BLANK_TEST_USER</c> is on in Production. Nothing is seeded.
+    /// </summary>
+    public const string ProductionRefusal =
+        "Blank test user NOT seeded: SEED_BLANK_TEST_USER is set, but this is Production. Its password is written in the public "
+        + "code, so this account must never exist on the live server. Remove the switch from the live server's settings.";
+
+    public Task SeedAsync(CancellationToken ct = default) =>
+        SeedAsync(Environment.GetEnvironmentVariable("SEED_BLANK_TEST_USER"), ct);
+
+    /// <summary>The same, with the switch's value given (a test does not have to change the process environment).</summary>
+    public async Task SeedAsync(string? seedSwitch, CancellationToken ct)
     {
         var explicitlyEnabled = string.Equals(
-            Environment.GetEnvironmentVariable("SEED_BLANK_TEST_USER"),
+            seedSwitch,
             "true",
             StringComparison.OrdinalIgnoreCase);
+
+        // R17 release review item 9: never in Production, whatever the switch says. Refused loudly, not thrown: a throw here
+        // stops the live server's boot (Program.cs rethrows startup failures outside Development), so one wrong switch would
+        // become an outage. Nothing is read or written.
+        if (hostEnvironment.IsProduction())
+        {
+            if (explicitlyEnabled)
+            {
+                logger.LogCritical(ProductionRefusal);
+            }
+
+            return;
+        }
+
         if (!hostEnvironment.IsDevelopment() && !explicitlyEnabled)
         {
             logger.LogInformation("Skipping blank test user seeding because environment is {EnvironmentName} and SEED_BLANK_TEST_USER is not enabled.", hostEnvironment.EnvironmentName);

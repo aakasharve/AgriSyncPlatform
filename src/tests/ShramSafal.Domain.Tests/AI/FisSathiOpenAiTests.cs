@@ -272,6 +272,24 @@ public sealed class FisSathiOpenAiTests
         (await gate.AllowsOpenAiForSathiAsync(Caller, CancellationToken.None)).Should().Be(sathi);
     }
 
+    // R17 release review item 8: ANY accepted notice lets Sarvam and the other services work (every notice the app has shown names
+    // speech processing); none on record lets nothing. An older phone can only show its own older notice (doctrine P11).
+    [Theory]
+    [InlineData("notice-2026-08-17.5", true)]
+    [InlineData("notice-2026-10-13.2", true)] // the notice of the phone in the Play Store
+    [InlineData("notice-2026-11-28.1", true)]
+    [InlineData("notice-2026-12-07.5", true)]
+    [InlineData(null, false)]
+    public async Task R17_Any_accepted_notice_lets_an_AI_service_hear_him_and_none_lets_nothing(string? accepted, bool anyAi)
+    {
+        var repository = Stub<IShramSafalRepository>.Create(s => s.Handlers["GetLatestNoticeAcceptanceAsync"] = _ =>
+            Task.FromResult<TermsAcceptanceEvent?>(accepted is null ? null : Acceptance(accepted)));
+        var gate = new NoticeAcceptanceOpenAiGate(repository);
+
+        (await gate.AllowsAnyAiAsync(Caller, CancellationToken.None)).Should().Be(anyAi);
+        (await gate.AllowsAnyAiAsync(Guid.Empty, CancellationToken.None)).Should().BeFalse();
+    }
+
     // ---- builders ------------------------------------------------------------------------------------------------------------------------------------
 
     // A JSON object that is not the thing asked for is no answer: the backup is asked, and it is never kept as the answer.
@@ -370,6 +388,8 @@ public sealed class FisSathiOpenAiTests
         public Task<bool> AllowsOpenAiAsync(Guid userId, CancellationToken ct) => throw new InvalidOperationException("no row access");
 
         public Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct) => throw new InvalidOperationException("no row access");
+
+        public Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct) => throw new InvalidOperationException("no row access");
     }
 
     private sealed class OpenAiWire(HttpStatusCode status)

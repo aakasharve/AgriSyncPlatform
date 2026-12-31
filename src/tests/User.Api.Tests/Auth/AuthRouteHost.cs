@@ -196,11 +196,17 @@ public sealed class AuthRouteHost : IAsyncLifetime
         }
 
         var cookies = response.Headers.TryGetValues("Set-Cookie", out var values) ? values.ToList() : [];
-        return new Reply((int)response.StatusCode, json, raw, cookies);
+        var retryAfter = response.Headers.TryGetValues("Retry-After", out var waits) && int.TryParse(waits.FirstOrDefault(), out var seconds)
+            ? seconds
+            : (int?)null;
+        return new Reply((int)response.StatusCode, json, raw, cookies) { RetryAfterSeconds = retryAfter };
     }
 
     public sealed record Reply(int Status, JsonElement Body, string Raw, IReadOnlyList<string> SetCookies)
     {
+        /// <summary>The <c>Retry-After</c> header in seconds, when the answer carried one (R17 review item 18).</summary>
+        public int? RetryAfterSeconds { get; init; }
+
         /// <summary>True when the body carries the refresh token (the native shape).</summary>
         public bool BodyHasRefreshToken =>
             Body.ValueKind == JsonValueKind.Object && Body.TryGetProperty("refreshToken", out _);
@@ -314,6 +320,9 @@ public sealed class AuthRouteHost : IAsyncLifetime
     {
         private readonly List<OtpChallenge> _rows = [];
         public void Add(OtpChallenge row) { lock (_rows) _rows.Add(row); }
+
+        /// <summary>How many codes were made (R17 review item 18: a refused send makes none).</summary>
+        public int Count { get { lock (_rows) return _rows.Count; } }
 
         public Task AddAsync(OtpChallenge challenge, CancellationToken ct = default)
         {

@@ -987,7 +987,12 @@ public sealed class AiEndpointsTests
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:ShramSafalDb"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test",
-                ["ShramSafal:Storage:DataDirectory"] = storageDirectory
+                ["ShramSafal:Storage:DataDirectory"] = storageDirectory,
+                // R17 release review item 8 (D-224): a photo is read ONLY by the readers Ai:Documents names, never by a
+                // fallback (appsettings.json names OpenAI and nobody after it). This host's photo reader is the fake Gemini,
+                // so it is named here; the production setting's refusal is proven in OpenAiPilotTests (R17_*).
+                ["Ai:Documents:Provider"] = "Gemini",
+                ["Ai:Documents:Fallback"] = "None"
             });
             builder.Configuration.AddInMemoryCollection(settings ?? SarvamSortsTypedText);
 
@@ -1015,6 +1020,9 @@ public sealed class AiEndpointsTests
                 EntitlementPolicyMode.DenyExpired => new DenyExpiredEntitlementPolicy(),
                 _ => throw new InvalidOperationException($"Unsupported entitlement policy mode: {entitlementPolicyMode}")
             });
+
+            builder.Services.RemoveAll<ShramSafal.Infrastructure.AI.IOpenAiNoticeGate>();
+            builder.Services.AddScoped<ShramSafal.Infrastructure.AI.IOpenAiNoticeGate, OlderNoticeOnRecordGate>();
 
             builder.Services.RemoveAll<IAiProvider>();
             foreach (var aiProvider in aiProviders)
@@ -1092,7 +1100,10 @@ public sealed class AiEndpointsTests
             var claims = new[]
             {
                 new Claim("sub", TestUserId.ToString()),
-                new Claim("membership", "shramsafal:PrimaryOwner")
+                new Claim("membership", "shramsafal:PrimaryOwner"),
+                // R17 release review item 7: the Platform Owner seat seeded below holds the admin AI routes only in a
+                // session that began at the control room's door.
+                new Claim(AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Type, AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Value)
             };
 
             var identity = new ClaimsIdentity(claims, Scheme.Name);
@@ -1322,4 +1333,18 @@ internal sealed class SameStoreAdminDbContextFactory(DbContextOptions<ShramSafal
 {
     public Task<ShramSafalDbContext> CreateAsync(string reason, Guid actorUserId, CancellationToken ct)
         => Task.FromResult(new ShramSafalDbContext(options));
+}
+
+/// <summary>
+/// R17 release review item 8: the orchestrator refuses every AI call for a person with no privacy notice on record. This in-memory
+/// host seeds no consent ledger, so its caller is treated as one who accepted an older notice (any AI service but OpenAI). The
+/// real gate's rule is unit-tested in FisSathiOpenAiTests and NoticeAcceptanceOpenAiGate.
+/// </summary>
+internal sealed class OlderNoticeOnRecordGate : ShramSafal.Infrastructure.AI.IOpenAiNoticeGate
+{
+    public Task<bool> AllowsOpenAiAsync(Guid userId, CancellationToken ct) => Task.FromResult(false);
+
+    public Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct) => Task.FromResult(false);
+
+    public Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct) => Task.FromResult(userId != Guid.Empty);
 }

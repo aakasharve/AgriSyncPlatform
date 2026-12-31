@@ -244,12 +244,16 @@ public sealed class PasswordBackDoorRealPostgresTests(TrialSafetyDatabase db, IT
 
     private static LoginHandler Login(IServiceProvider sp, CapturingJwt jwt) => new(
         sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<IRefreshTokenRepository>(), sp.GetRequiredService<IPasswordHasher>(),
-        jwt, sp.GetRequiredService<IIdGenerator>(), sp.GetRequiredService<IClock>());
+        jwt, sp.GetRequiredService<IIdGenerator>(), sp.GetRequiredService<IClock>(), Lockout(sp));
+
+    /// <summary>R17 release review item 7 - the per-number sign-in lockout both handlers now take (its memory from AddUserInfrastructure).</summary>
+    private static User.Application.UseCases.Auth.SignInLockout Lockout(IServiceProvider sp) =>
+        new(sp.GetRequiredService<ISignInFailureLog>(), sp.GetRequiredService<IClock>());
 
     private static VerifyOtpHandler Verify(IServiceProvider sp, CapturingJwt jwt) => new(
         sp.GetRequiredService<IOtpChallengeRepository>(), sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<IRefreshTokenRepository>(),
         sp.GetRequiredService<IPasswordHasher>(), jwt, sp.GetRequiredService<IIdGenerator>(), sp.GetRequiredService<IClock>(),
-        NullLogger<VerifyOtpHandler>.Instance, new NoopAnalytics(), OffGate(sp));
+        NullLogger<VerifyOtpHandler>.Instance, new NoopAnalytics(), OffGate(sp), Lockout(sp));
 
     private static DeviceSessionRequest Device(string id) => new(id, RememberDevice: true, DeviceName: id, Platform: "android");
 

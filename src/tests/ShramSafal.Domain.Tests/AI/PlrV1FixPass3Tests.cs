@@ -348,7 +348,9 @@ public sealed class PlrV1FixPass3Tests
             new AiPromptBuilder(),
             new InMemoryRawBlobStore(),
             new RecordingShramSafalRepository(),
-            NullLogger<AiOrchestrator>.Instance);
+            NullLogger<AiOrchestrator>.Instance,
+            // R17 review item 8: an older privacy notice on record (any AI but OpenAI may receive his words).
+            openAiNotice: Notice.NotAccepted);
         return new OrchestratorHarness(orchestrator, primary, fallback, jobs);
     }
 
@@ -363,7 +365,9 @@ public sealed class PlrV1FixPass3Tests
             new AiPromptBuilder(),
             new InMemoryRawBlobStore(),
             new RecordingShramSafalRepository(),
-            NullLogger<AiOrchestrator>.Instance);
+            NullLogger<AiOrchestrator>.Instance,
+            // R17 review item 8: an older privacy notice on record (any AI but OpenAI may receive his words).
+            openAiNotice: Notice.NotAccepted);
 
     private static AiProviderConfig Config(AiProviderType primaryType)
     {

@@ -15,6 +15,16 @@ internal interface IOpenAiNoticeGate
 
     /// <summary>प्रयोग साथी: only after a notice that says OpenAI answers there. An earlier one that named it for sorting does not count.</summary>
     Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
+    /// spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review item 8) - may ANY AI service receive this person's
+    /// voice, words or photo (Sarvam hears the voice; Sarvam, Gemini or OpenAI sort the words; OpenAI reads a photo)? Only after
+    /// he accepted a privacy notice on this account. ANY version counts: every notice the app has ever shown (from
+    /// <c>notice-2026-08-17.5</c> on) names speech processing by a service provider, and an older phone can only show its own
+    /// older notice (doctrine P11), so asking for the newest one here would switch voice off on every installed phone. No
+    /// acceptance on record means no: nothing is sent anywhere.
+    /// </summary>
+    Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct);
 }
 
 /// <summary>Reads the person's own acceptance record (their row only: row level security on <c>agrisync.user_id</c>).</summary>
@@ -30,5 +40,17 @@ internal sealed class NoticeAcceptanceOpenAiGate(IShramSafalRepository repositor
     {
         var acceptance = await repository.GetLatestNoticeAcceptanceAsync(userId, ct);
         return CurrentConsentWording.NamesOpenAiForSathi(acceptance?.NoticeVersion);
+    }
+
+    public async Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct)
+    {
+        if (userId == Guid.Empty)
+        {
+            return false;
+        }
+
+        // Granted acceptances only (the repository filters on Status == Granted), of any notice version.
+        var acceptance = await repository.GetLatestNoticeAcceptanceAsync(userId, ct);
+        return !string.IsNullOrWhiteSpace(acceptance?.NoticeVersion);
     }
 }

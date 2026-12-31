@@ -243,7 +243,9 @@ public sealed class AiOrchestratorRawBlobSubjectLinkageTests
             new AiPromptBuilder(),
             blobStore,
             ssfRepository,
-            NullLogger<AiOrchestrator>.Instance);
+            NullLogger<AiOrchestrator>.Instance,
+            // R17 review item 8: an older privacy notice on record (any AI but OpenAI may receive his words).
+            openAiNotice: Notice.NotAccepted);
 
         return new Harness(
             orchestrator, repository, config, gemini, ssfRepository, transcriber,

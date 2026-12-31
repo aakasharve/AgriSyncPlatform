@@ -135,11 +135,13 @@ public sealed class CropCycle : Entity<Guid>
     /// <summary>
     /// R16 L5 - why a preparation day / day 1 told at creation cannot be kept, or null when they can (both absent included). "Today" is the
     /// farm's India day (<see cref="FarmLocalDay"/>). The one rule the domain and the create handler share.
+    /// <para>R17 review item 21: the latest day allowed is the farm's TOMORROW, the same rule a record of the work obeys
+    /// (<see cref="Logs.LogDayRule.IsAfterFarmTomorrow"/>). A phone dates both by its own clock; one a few minutes fast near
+    /// midnight must not have its season refused while the records on it would be kept (P11).</para>
     /// </summary>
     public static string? PreparationProblem(
         DateOnly startDate, DateOnly? endDate, DateOnly? preparationStartedOn, DateOnly? dayOneOn, DateTime nowUtc)
     {
-        var farmToday = FarmLocalDay.From(nowUtc);
         if (preparationStartedOn is not { } prep)
         {
             return dayOneOn is null ? null : "Day 1 is told separately only after a preparation day.";
@@ -150,9 +152,9 @@ public sealed class CropCycle : Entity<Guid>
             return "Preparation day must be the season's start date.";
         }
 
-        if (prep > farmToday)
+        if (Logs.LogDayRule.IsAfterFarmTomorrow(prep, nowUtc))
         {
-            return "Preparation day cannot be in the future.";
+            return "Preparation day cannot be after the farm's tomorrow.";
         }
 
         if (dayOneOn is not { } one)
@@ -165,9 +167,9 @@ public sealed class CropCycle : Entity<Guid>
             return "Day 1 cannot be before the preparation day.";
         }
 
-        if (one > farmToday)
+        if (Logs.LogDayRule.IsAfterFarmTomorrow(one, nowUtc))
         {
-            return "Day 1 cannot be in the future.";
+            return "Day 1 cannot be after the farm's tomorrow.";
         }
 
         return endDate is not null && one > endDate.Value ? "Day 1 cannot be after the season's end." : null;
@@ -195,9 +197,10 @@ public sealed class CropCycle : Entity<Guid>
             return DayOneOutcome.BeforePreparation;
         }
 
-        if (dayOne > FarmLocalDay.From(nowUtc))
+        // R17 review item 21: up to the farm's tomorrow, as a record of the work (LogDayRule).
+        if (Logs.LogDayRule.IsAfterFarmTomorrow(dayOne, nowUtc))
         {
-            return DayOneOutcome.AfterToday;
+            return DayOneOutcome.AfterFarmTomorrow;
         }
 
         if (EndDate is not null && dayOne > EndDate.Value)
@@ -219,6 +222,7 @@ public enum DayOneOutcome
     AlreadyRecorded,
     NoPreparation,
     BeforePreparation,
-    AfterToday,
+    /// <summary>After the farm's tomorrow (the records' rule, <see cref="Logs.LogDayRule.IsAfterFarmTomorrow"/>).</summary>
+    AfterFarmTomorrow,
     AfterSeasonEnd,
 }

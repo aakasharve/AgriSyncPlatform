@@ -318,6 +318,8 @@ public sealed class VoiceUnavailableEndpointTests
             builder.Services.AddSingleton<IAiProvider>(gemini);
             builder.Services.RemoveAll<ITranscriberProvider>();
             builder.Services.AddSingleton<ITranscriberProvider>(stt);
+            builder.Services.RemoveAll<ShramSafal.Infrastructure.AI.IOpenAiNoticeGate>();
+            builder.Services.AddScoped<ShramSafal.Infrastructure.AI.IOpenAiNoticeGate, OlderNoticeOnRecordGate>();
 
             var dbRoot = new InMemoryDatabaseRoot();
             var dbName = $"voice-unavailable-{Guid.NewGuid()}";

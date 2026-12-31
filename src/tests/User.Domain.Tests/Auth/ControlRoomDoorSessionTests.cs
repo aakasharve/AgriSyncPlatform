@@ -94,7 +94,7 @@ public sealed class ControlRoomDoorSessionTests
 
         // Even a session request that names the reserved platform (no farmer route can build one, but the handler
         // itself never issues the mark either).
-        var result = await new LoginHandler(new OneUser(ExistingUser()), sessions, new TrueHasher(), jwt, new GuidIds(), new FixedClock(Now))
+        var result = await new LoginHandler(new OneUser(ExistingUser()), sessions, new TrueHasher(), jwt, new GuidIds(), new FixedClock(Now), UserDomainTests.SignInLockoutTestKit.Fresh())
             .HandleAsync(new LoginCommand(Phone, "password", Door("console-1")));
 
         result.IsSuccess.Should().BeTrue();
@@ -170,7 +170,7 @@ public sealed class ControlRoomDoorSessionTests
     private static VerifyOtpHandler Verify(DomainUser user, Sessions sessions, CapturingJwt jwt) =>
         new(new SucceedingOtp(Phone), new OneUser(user), sessions, new TrueHasher(), jwt,
             new GuidIds(), new FixedClock(Now), NullLogger<VerifyOtpHandler>.Instance, new NoAnalytics(),
-            UserDomainTests.Pilot.PilotTestKit.OffGate());   // the 10 Dec join: the handler takes the pilot gate (lane A1); off here
+            UserDomainTests.Pilot.PilotTestKit.OffGate(), UserDomainTests.SignInLockoutTestKit.Fresh());   // the 10 Dec join: the handler takes the pilot gate (lane A1); off here
 
     private static AnswerDeviceCheckHandler Answer(DomainUser user, Sessions sessions, CapturingJwt jwt) =>
         new(sessions, new OneUser(user), jwt, new FixedClock(Now), NullLogger<AnswerDeviceCheckHandler>.Instance);

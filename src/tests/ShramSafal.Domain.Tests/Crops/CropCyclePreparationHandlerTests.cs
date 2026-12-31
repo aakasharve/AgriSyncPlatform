@@ -61,9 +61,9 @@ public sealed class CropCyclePreparationHandlerTests
 
     [Theory]
     [InlineData(-3, -5, null)] // the preparation day is not the season's start
-    [InlineData(1, 1, null)]   // a preparation day tomorrow
+    [InlineData(2, 2, null)]   // a preparation day after the farm's tomorrow (R17 item 21: tomorrow itself is kept, as a record is)
     [InlineData(-4, -4, -5)]   // day 1 before the preparation
-    [InlineData(-4, -4, 1)]    // day 1 tomorrow
+    [InlineData(-4, -4, 2)]    // day 1 after the farm's tomorrow
     public async Task Create_refuses_preparation_days_that_cannot_be_true_and_writes_nothing(int start, int prep, int? dayOne)
     {
         var repo = new PrepRepo();
@@ -159,7 +159,7 @@ public sealed class CropCyclePreparationHandlerTests
 
     [Theory]
     [InlineData(-6)] // before the preparation day
-    [InlineData(1)]  // tomorrow
+    [InlineData(2)]  // after the farm's tomorrow (R17 item 21: tomorrow itself is kept, as a record is)
     public async Task A_day_one_that_cannot_be_true_is_refused(int offset)
     {
         var repo = new PrepRepo { Cycle = InPreparation(Today.AddDays(-5)) };
@@ -169,6 +169,30 @@ public sealed class CropCyclePreparationHandlerTests
         result.Error.Should().Be(ShramSafalErrors.CropCycleDayOneInvalid);
         repo.Cycle!.InPreparation.Should().BeTrue();
         repo.Saves.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_day_one_on_the_farms_tomorrow_is_recorded_as_a_record_dated_tomorrow_is_kept()
+    {
+        var repo = new PrepRepo { Cycle = InPreparation(Today.AddDays(-5)) };
+
+        var result = await DayOneHandler(repo).HandleAsync(DayOne(Today.AddDays(1)));
+
+        result.IsSuccess.Should().BeTrue();
+        repo.Cycle!.DayOneOn.Should().Be(Today.AddDays(1));
+    }
+
+    [Theory]
+    [InlineData(1, 1, null)] // a preparation day on the farm's tomorrow
+    [InlineData(-4, -4, 1)]  // day 1 on the farm's tomorrow
+    public async Task Create_keeps_a_preparation_season_dated_the_farms_tomorrow_as_a_record_is_kept(int start, int prep, int? dayOne)
+    {
+        var repo = new PrepRepo();
+
+        var result = await CreateHandler(repo).HandleAsync(Create(Today.AddDays(start), Today.AddDays(prep), dayOne is { } d ? Today.AddDays(d) : null));
+
+        result.IsSuccess.Should().BeTrue();
+        repo.Added.Should().ContainSingle();
     }
 
     [Fact]

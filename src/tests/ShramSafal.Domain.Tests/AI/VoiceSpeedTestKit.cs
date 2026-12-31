@@ -320,6 +320,10 @@ internal sealed record VsRig(
     {
         log ??= new VsLog();
         config ??= VsConfig.SarvamSarvam();
+        // R17 review item 8: the orchestrator refuses every AI call for a person with no privacy notice, and with no consent
+        // check wired at all. The rig's farmer accepted an older notice (Sarvam and Gemini may hear him, OpenAI may not) unless a
+        // test says otherwise.
+        openAiNotice ??= Notice.NotAccepted;
         var jobs = new VsJobs(config, log);
         sarvam ??= new VsProvider(AiProviderType.Sarvam);
         gemini ??= new VsProvider(AiProviderType.Gemini, geminiTakesVoice, structuresText: true);

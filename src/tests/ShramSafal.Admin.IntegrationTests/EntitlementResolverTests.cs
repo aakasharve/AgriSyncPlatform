@@ -1,6 +1,8 @@
+using System.Security.Claims;
 using AgriSync.BuildingBlocks.Analytics;
 using AgriSync.SharedKernel.Contracts.Ids;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using ShramSafal.Application.Admin.Ports;
 using ShramSafal.Domain.Organizations;
@@ -118,6 +120,8 @@ public sealed class EntitlementResolverTests
         await SeedOrgWithOwnerAsync(OrganizationType.Platform, userId);
 
         await using var scope = _f.Services.CreateAsyncScope();
+        // R17 release review item 7: the founder holds the control room only in a session that began at its door.
+        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = DoorSession(userId);
         var resolver = scope.ServiceProvider.GetRequiredService<IEntitlementResolver>();
 
         var result = await resolver.ResolveAsync(userId, null, CancellationToken.None);
@@ -127,6 +131,34 @@ public sealed class EntitlementResolverTests
         result.Scope.CanExport(ModuleKey.CeiW1Deviation).Should().BeTrue();
         result.Scope.CanRead(ModuleKey.OpsLive).Should().BeTrue();
     }
+
+    [Fact]
+    public async Task Resolve_PlatformOwner_WithoutTheDoor_HoldsNothing_AndIsSentToTheDoor()
+    {
+        var userId = new UserId(Guid.NewGuid());
+        await SeedOrgWithOwnerAsync(OrganizationType.Platform, userId);
+
+        await using var scope = _f.Services.CreateAsyncScope();
+        var resolver = scope.ServiceProvider.GetRequiredService<IEntitlementResolver>();
+
+        var result = await resolver.ResolveAsync(userId, null, CancellationToken.None);
+
+        result.Outcome.Should().Be(ResolveOutcome.Resolved);
+        result.Scope!.IsPlatformAdmin.Should().BeFalse("a phone or password session of the founder's account is not the door");
+        result.Scope.DoorSessionRequired.Should().BeTrue();
+        result.Scope.CanRead(ModuleKey.OpsLive).Should().BeFalse();
+        result.Scope.CanExport(ModuleKey.CeiW1Deviation).Should().BeFalse();
+    }
+
+    private static DefaultHttpContext DoorSession(UserId userId) => new()
+    {
+        User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("sub", userId.Value.ToString()),
+                new Claim(AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Type, AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Value),
+            ],
+            authenticationType: "Test")),
+    };
 
     private async Task<Guid> SeedOrgWithOwnerAsync(OrganizationType type, UserId userId)
     {

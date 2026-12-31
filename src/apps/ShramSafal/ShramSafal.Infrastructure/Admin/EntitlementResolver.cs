@@ -30,6 +30,13 @@ namespace ShramSafal.Infrastructure.Admin;
 /// control room's team seats) holds only what its person's ticks give, and only when the session began at the
 /// console's door (<see cref="IControlRoomSession"/>). The matrix rows of Platform Employee, Analyst and the rest no
 /// longer decide anything for those seats (K07). The Platform Owner and every other organisation type keep the matrix.
+///
+/// <para>R17 release review item 7 (spec: r14-test-build-review-repair-plan-2026-12-14): the Platform Owner, too, holds
+/// the control room only in a session that began at the door. The door admits his number (ControlRoomDoor, via
+/// <see cref="IsPlatformOwnerAsync"/>, which is unchanged), and the control room signs in only there; a farmer-app or
+/// password session of the same account used to open every admin page, so one stolen phone session was the whole control
+/// room. Without the door he resolves like a team seat without it: no module, <see cref="AdminScope.DoorSessionRequired"/>
+/// (the routes answer 401, which sends the console to its sign-in page), and not platform admin.</para>
 /// </summary>
 internal sealed class EntitlementResolver(
     ShramSafalDbContext db,
@@ -91,16 +98,14 @@ internal sealed class EntitlementResolver(
             selected = match;
         }
 
-        var isPlatformAdmin =
-            selected.OrganizationType == OrganizationType.Platform &&
-            selected.OrganizationRole == OrganizationRole.Owner;
-        var isTeamSeat =
-            selected.OrganizationType == OrganizationType.Platform &&
-            selected.OrganizationRole != OrganizationRole.Owner;
+        var isPlatformSeat = selected.OrganizationType == OrganizationType.Platform;
+        var isOwner = selected.OrganizationRole == OrganizationRole.Owner;
+        // R17 release review item 7: the founder is platform admin only in a door session, like every Platform seat.
+        var isPlatformAdmin = isPlatformSeat && isOwner && session.BeganAtTheDoor;
 
         IReadOnlyList<ModuleEntitlement> modules;
         var doorSessionRequired = false;
-        if (!isTeamSeat)
+        if (!isPlatformSeat)
         {
             modules = EntitlementMatrix.For(selected.OrganizationType, selected.OrganizationRole);
         }
@@ -108,6 +113,10 @@ internal sealed class EntitlementResolver(
         {
             modules = ControlRoomTicks.ModulesFor([]);
             doorSessionRequired = true;
+        }
+        else if (isOwner)
+        {
+            modules = EntitlementMatrix.For(selected.OrganizationType, selected.OrganizationRole);
         }
         else
         {

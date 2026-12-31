@@ -35,6 +35,11 @@ public static class DependencyInjection
         // spec: plr-d10 pilot lane A1 - the pilot-code gate used by start-otp, verify-otp and register. Its options and store are wired
         // (and its startup check run) in AddUserInfrastructure above.
         services.AddScoped<PilotCodeGate>();
+        // R17 release review item 7 - the per-number lockout on password sign-in and SMS codes (its memory is a singleton).
+        services.AddScoped<User.Application.UseCases.Auth.SignInLockout>();
+        // R17 release review item 18 - the per-number and per-network SMS limits in front of the sign-in routes.
+        services.AddOptions<User.Api.Endpoints.AuthRequestLimitOptions>();
+        services.AddSingleton<User.Api.Endpoints.AuthRequestLimits>();
 
         // Use-case handlers
         services.AddScoped<RegisterUserHandler>();

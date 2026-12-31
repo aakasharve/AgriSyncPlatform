@@ -1398,8 +1398,9 @@ public static class ErrorExplanations
             + "and entitlement checks and before the overlap check. The rule is "
             + "CropCycle.PreparationProblem (CropCycle.cs:139-174), judged on the farm's India day "
             + "(FarmLocalDay): a day 1 without a preparation day; a preparation day that is not the "
-            + "season's start date or is after today; a day 1 before the preparation day, after today "
-            + "or after the season's end. Only sync create_crop_cycle carries the two days "
+            + "season's start date or is after the farm's tomorrow; a day 1 before the preparation day, "
+            + "after the farm's tomorrow or after the season's end (tomorrow is the records' own limit, "
+            + "LogDayRule.IsAfterFarmTomorrow, R17 review item 21). Only sync create_crop_cycle carries the two days "
             + "(PushSyncBatchHandler.cs:1530-1531); POST /cropcycles (FarmEndpoints.cs:422) sends "
             + "neither, so it never meets this. Nothing was saved."),
 
@@ -1415,7 +1416,8 @@ public static class ErrorExplanations
             "The day 1 sent for a season in land preparation cannot be true, so nothing was changed.",
             "SetCropCycleDayOneHandler.cs:67-68, the default arm for the three day faults of "
             + "CropCycle.RecordDayOne (CropCycle.cs:193-206): the day is before the preparation day, "
-            + "after the farm's India today (FarmLocalDay), or after the season's EndDate. Reached only "
+            + "after the farm's India tomorrow (LogDayRule.IsAfterFarmTomorrow, the records' own limit, "
+            + "R17 review item 21), or after the season's EndDate. Reached only "
             + "when the season has a preparation day and no day 1 yet."),
 
         ["ShramSafal.CropCycleDayOne.Conflict"] = new(

@@ -185,7 +185,11 @@ public sealed class OtpCodesRealPostgresTests(Xunit.Abstractions.ITestOutputHelp
                     scope.ServiceProvider.GetRequiredService<IPilotCodeRepository>(),
                     scope.ServiceProvider.GetRequiredService<IPilotCodeGuessLog>(),
                     Microsoft.Extensions.Options.Options.Create(new PilotCodeOptions()),
-                    new SystemClock()));
+                    new SystemClock()),
+                // R17 release review item 7: the per-number lockout, with its own empty memory per guess, so this race
+                // still proves the database's own attempt count (the lockout is proven in User.Api.Tests).
+                new User.Application.UseCases.Auth.SignInLockout(
+                    new User.Infrastructure.Security.InMemorySignInFailureLog(), new SystemClock()));
             var wrong = (900000 + i).ToString(System.Globalization.CultureInfo.InvariantCulture);
             var result = await handler.HandleAsync(new VerifyOtpCommand(
                 RacedTen, wrong, null, new DeviceSessionRequest("phone-race", false, null, "android")));

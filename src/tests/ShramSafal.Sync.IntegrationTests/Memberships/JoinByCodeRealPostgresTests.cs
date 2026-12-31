@@ -1120,6 +1120,9 @@ internal sealed class JoinByCodeTestAuthHandler(
     UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
+    /// <summary>R17 release review item 7 - the request header that signs this request in as a control-room door session.</summary>
+    public const string DoorHeader = "X-Test-ControlRoomDoor";
+
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue("X-Test-UserId", out var raw)
@@ -1132,12 +1135,19 @@ internal sealed class JoinByCodeTestAuthHandler(
             Request.Headers["X-Test-PhoneVerified"].ToString(), "false", StringComparison.OrdinalIgnoreCase);
 
         var id = userId.ToString();
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim("sub", id),
             new Claim(ClaimTypes.NameIdentifier, id),
             new Claim("phone_verified", phoneVerified ? "true" : "false"),
         };
+        // R17 release review item 7: optional - a session that began at the control room's door, as the console's always does
+        // (the Platform Owner, too, holds the admin routes only in one). No header: no door mark, as before.
+        if (Request.Headers.ContainsKey(DoorHeader))
+        {
+            claims.Add(new Claim(AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Type, AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Value));
+        }
+
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
     }
