@@ -428,6 +428,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         logIntent, setLogIntent, lastLabourLogIds,
         logHomePending: navigation.logHomePending,
         consumeLogHome: navigation.consumeLogHome,
+        requestLogHome: navigation.requestLogHome,
         farmRole,
         // S5 review minor 3: not known (no server permissions yet) stays `undefined` - a confirmed line is locked until it is known.
         mayReviewMoney: currentFarm && Array.isArray(currentFarm.permissions) ? mayChangeRecordedMoney(currentFarm) : undefined,

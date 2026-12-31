@@ -41,6 +41,9 @@ import { resultStr } from '../../features/logs/components/voiceResult/resultStri
 import { AutoSaveNotices } from '../../features/voiceDiary/waiting/AutoSaveNoticeCard';
 // R18 W3.4 — the owner is told, once per record, about someone else's note saved by itself.
 import { OwnerSavedNotices } from '../../features/voiceDiary/waiting/OwnerSavedNoticeCard';
+// R18 W3.5 — the calm kept-safe screen after an offline recording, and the home line of notes waiting for the internet.
+import { KeptSafeLayer, WaitingHomeLine } from '../../features/voice/components/KeptSafeScreen';
+import { retireKeptInput } from '../../features/voice/keptInput';
 
 import { AppRouterContext } from './routeContext';
 import { getSessionUserId } from '../../infrastructure/storage/AuthTokenStore';
@@ -278,6 +281,7 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                         {/* R18 W3.3 (D-240 = B) — under the home tabs: a note saved by itself, or refused, with the one way on. */}
                         {!recordingSegment && logIntent !== 'labour' && (
                             <>
+                                <WaitingHomeLine onOpen={() => setCurrentRoute('voiceDiary')} />
                                 <AutoSaveNotices
                                     farmId={ctx.activeFarmId}
                                     crops={crops}
@@ -348,6 +352,17 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                         </>
                     )}
                 </>
+            )}
+
+            {/* R18 W3.5 (D-240 = B) — a spoken note written on this phone offline: one calm screen over the flow, no mic, no back strip.
+                Never over the waiting screen (its animation always plays out). "मुख्य पानावर जा" retires the note and opens the work home. */}
+            {status !== 'processing' && (
+                <KeptSafeLayer crops={crops} onHome={() => {
+                    retireKeptInput();
+                    ctx.requestLogHome?.();
+                    setCurrentRoute('main');
+                    ctx.setMainView('log');
+                }} />
             )}
 
             {/* PROCESSING / CONFIRM / SUCCESS */}

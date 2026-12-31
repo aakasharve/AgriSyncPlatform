@@ -108,6 +108,8 @@ export interface AppRouterContext {
     // the log tab answers with its work home, fresh. Optional so older context builders compile.
     logHomePending?: boolean;
     consumeLogHome?: () => void;
+    /** R18 W3.5 — ask the log tab for its work home, fresh (the kept-safe screen's "मुख्य पानावर जा"; the same request as a tab tap). */
+    requestLogHome?: () => void;
     /** The server-told role on the current farm (/me/context), e.g. 'PrimaryOwner', 'Worker'. */
     farmRole?: string | null;
     /**
