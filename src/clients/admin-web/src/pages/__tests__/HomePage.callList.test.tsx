@@ -4,13 +4,14 @@ import raw from '@/__tests__/fixtures/b24-metric-lines.json?raw';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { installContactsStub } from '@/test/contactsStub';
 import type { ContactsStub } from '@/test/contactsStub';
+import { pilotAnswer, toContactItem } from '@/test/pilotAnswer';
 import { useNavBadges } from '@/app/navBadges';
 import HomePage from '../HomePage';
 
 /**
  * CR-2e Task 4 (page part, C26): Home's call list (H9) is real. It merges the silent farms in bands 7-13 and 14-29
  * with the Suffering 7-day list, by farm id, each row saying why it is listed. "No farm to call today" appears only
- * when BOTH answers are real and empty; a failed or not-measured answer is shown as such, never as "nobody".
+ * when EVERY answer is real and empty (since 31 Dec 2026 also the pilot farmers to contact, the Pilot Overview's list); a failed or not-measured answer is shown as such, never as "nobody".
  * H8 (monthly revenue) is still "Not built yet". Expected text comes from the spec and the reviewed lines file.
  */
 
@@ -55,15 +56,16 @@ const SCOPE = {
   outcome: 'Resolved',
   scope: {
     userId: 'u1', orgId: ORG, orgType: 'Platform', orgRole: 'Owner', isPlatformAdmin: true,
-    modules: ['farms.silent-churn', 'farms.suffering'].map((key) => ({ key, canRead: true, canExport: false, canWrite: false })),
+    modules: ['farms.silent-churn', 'farms.suffering', 'metrics.nsm'].map((key) => ({ key, canRead: true, canExport: false, canWrite: false })),
   },
   memberships: [],
 };
 
 type Served = unknown | { status: number; data: unknown };
-function serve(silent: Served, suffering: Served, names: Record<string, string> = {}) {
+function serve(silent: Served, suffering: Served, names: Record<string, string> = {}, pilot: Served = pilotAnswer(), scope: unknown = SCOPE) {
   stub = installContactsStub((r) => {
-    if (r.path.endsWith('/me/scope')) return SCOPE;
+    if (r.path.endsWith('/me/scope')) return scope;
+    if (r.path.endsWith('/admin/pilot/overview')) return pilot;
     if (r.path.endsWith(SILENT)) return silent;
     if (r.path.endsWith(SUFFERING)) return suffering;
     return { data: null, meta: META };
@@ -72,6 +74,7 @@ function serve(silent: Served, suffering: Served, names: Record<string, string> 
 const render = () => renderWithProviders(<HomePage />, { route: `/home?org=${ORG}` });
 const list = () => document.querySelector<HTMLElement>('[data-metric="home-call-list"]')!;
 const items = () => [...list().querySelectorAll<HTMLElement>('li')];
+const rowOf = (needle: string) => items().find((li) => (li.textContent ?? '').includes(needle))!;
 
 describe('Home call list is real (H9)', () => {
   it('Home_call_list_merges_silent_and_repeated_problem_farms', async () => {
@@ -95,7 +98,6 @@ describe('Home call list is real (H9)', () => {
     expect(list().textContent).not.toContain('Silent 3');
     expect(list().textContent).not.toContain('Silent 4');
 
-    const rowOf = (name: string) => items().find((li) => (li.textContent ?? '').includes(name))!;
     // Each row says why it is listed.
     expect(rowOf('Silent 1').textContent).toMatch(/9 days/);
     expect(rowOf('Silent 1').textContent).not.toMatch(/problem/i);
@@ -126,7 +128,7 @@ describe('Home call list is real (H9)', () => {
     expect(items()[0].textContent).toContain('Phone not recorded');
   });
 
-  it('says "no farm to call today" only when both answers are real and empty', async () => {
+  it('says "no farm to call today" only when every answer is real and empty', async () => {
     serve(silentAnswer([]), { data: [], meta: META });
     render();
     await waitFor(() => expect(list().textContent).toMatch(NONE_TODAY), SETTLE);
@@ -168,6 +170,65 @@ describe('Home call list is real (H9)', () => {
     render();
     await waitFor(() => expect(within(list()).getByRole('alert').textContent).toMatch(/could not load/i), SETTLE);
     expect(document.body.textContent).not.toMatch(NONE_TODAY);
+  });
+
+  /* Founder, 31 Dec 2026: Home said "No farm to call today" while Pilot Overview listed two farmers to contact. */
+  describe('the pilot farmers to contact are on Home, by the Overview\'s own list', () => {
+    const quiet = [silentAnswer([]), { data: [], meta: META }] as const;
+
+    it('every farmer the Overview asks to contact is on Home, with the reason, and "no farm to call" is gone', async () => {
+      serve(...quiet, { [F(6)]: 'Example Shivar', [F(7)]: 'नमुना मळा' }, pilotAnswer([
+        toContactItem('alert.noFirstRecord', F(6)), toContactItem('alert.signInFailed', F(7)),
+      ]));
+      render();
+      await waitFor(() => expect(list().textContent).toContain('Example Shivar'), SETTLE);
+      expect(items().map((li) => li.getAttribute('data-farm-id')).sort()).toEqual([F(6), F(7)]);
+      expect(rowOf('Example Shivar').textContent).toContain('No first record yet');
+      expect(rowOf('नमुना मळा').textContent).toContain('Sign-in code failed');
+      expect(document.body.textContent).not.toMatch(NONE_TODAY);
+    });
+
+    it('two farms with the same name are two rows; a farm on two lists is one row with both reasons', async () => {
+      serve(silentAnswer([silentFarm(1, '7-13', 9, { name: 'Same Name' })]), { data: [], meta: META }, { [F(6)]: 'Same Name' }, pilotAnswer([
+        toContactItem('alert.noFirstRecord', F(1)), toContactItem('alert.noFirstRecord', F(6)),
+      ]));
+      render();
+      await waitFor(() => expect(items().filter((li) => li.textContent?.includes('Same Name'))).toHaveLength(2), SETTLE);
+      const both = items().find((li) => li.getAttribute('data-farm-id') === F(1))!;
+      expect(both.textContent).toMatch(/No first record yet.*Gone quiet 9 days/);
+    });
+
+    it.each([
+      ['failed', { status: 500, data: {} }, /could not load the list of pilot farmers to contact/i],
+      ['refused', { status: 403, data: {} }, /not available for this account/i],
+      ['in a shape this page does not know', { data: 'x' }, /could not load the list of pilot farmers to contact/i],
+      ['not measured', pilotAnswer([], { notMeasuredReason: 'work_rows_not_readable' }), /pilot farmers to contact could not be counted.*could not be read just now/i],
+      ['with a check not finished', pilotAnswer([], { alerts: { 'alert.crash': { on: null, count: null, shows: 'notMeasured', notMeasuredReason: 'events_not_recorded' } } }), /a farmer may be missing here/i],
+      ['with a farm that could not be read', pilotAnswer([], { alerts: { 'alert.noFirstRecord': { on: null, farmsNotReadable: 1 } } }), /a farmer may be missing here/i],
+    ] as const)('a pilot answer %s never reads "no farm to call today"', async (_what, pilot, words) => {
+      serve(...quiet, {}, pilot);
+      render();
+      await waitFor(() => expect(list().textContent).toMatch(words), SETTLE);
+      expect(document.body.textContent).not.toMatch(NONE_TODAY);
+    });
+
+    it('a seat that may not read the Overview is told so, asks for nothing, and never reads "no farm to call today"', async () => {
+      const scope = { ...SCOPE, scope: { ...SCOPE.scope, modules: SCOPE.scope.modules.filter((m) => m.key !== 'metrics.nsm') } };
+      serve(...quiet, {}, pilotAnswer(), scope);
+      render();
+      await waitFor(() => expect(list().textContent).toMatch(/your role cannot read the list of pilot farmers to contact/i), SETTLE);
+      expect(stub!.requests.some((r) => r.path.endsWith('/admin/pilot/overview'))).toBe(false);
+      expect(document.body.textContent).not.toMatch(NONE_TODAY);
+    });
+
+    it('a crash report that names no farm is still said, with the way to it', async () => {
+      serve(...quiet, {}, pilotAnswer([toContactItem('alert.crash', null)]));
+      render();
+      await waitFor(() => expect(list().textContent).toMatch(/names no farm/i), SETTLE);
+      expect(within(list()).getByRole('link', { name: 'Pilot Overview' }).getAttribute('href')).toContain('/pilot');
+      expect(items()).toHaveLength(0);
+      expect(document.body.textContent).not.toMatch(NONE_TODAY);
+    });
   });
 
   it('H8 stays "Not built yet" with its two lines and no number, and H9 is real', () => {

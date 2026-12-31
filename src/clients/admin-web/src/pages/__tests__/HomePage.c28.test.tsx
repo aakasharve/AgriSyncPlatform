@@ -6,6 +6,7 @@ import { adminApi } from '@/lib/api';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { installContactsStub } from '@/test/contactsStub';
 import type { ContactsStub } from '@/test/contactsStub';
+import { pilotAnswer } from '@/test/pilotAnswer';
 import HomePage from '../HomePage';
 
 /**
@@ -49,15 +50,16 @@ const SCOPE = {
   outcome: 'Resolved',
   scope: {
     userId: 'u1', orgId: ORG, orgType: 'Platform', orgRole: 'Owner', isPlatformAdmin: true,
-    modules: ['farms.silent-churn', 'farms.suffering'].map((key) => ({ key, canRead: true, canExport: false, canWrite: false })),
+    modules: ['farms.silent-churn', 'farms.suffering', 'metrics.nsm'].map((key) => ({ key, canRead: true, canExport: false, canWrite: false })),
   },
   memberships: [],
 };
 
 type Served = unknown | { status: number; data: unknown };
-function serve(silent: Served, suffering: Served, names: Record<string, string> = {}) {
+function serve(silent: Served, suffering: Served, names: Record<string, string> = {}, pilot: Served = pilotAnswer()) {
   stub = installContactsStub((r) => {
     if (r.path.endsWith('/me/scope')) return SCOPE;
+    if (r.path.endsWith('/admin/pilot/overview')) return pilot;
     if (r.path.endsWith(SILENT)) return silent;
     if (r.path.endsWith(SUFFERING)) return suffering;
     return { data: null, meta: META };
@@ -223,7 +225,9 @@ describe('C28 (5): Home states its rule as visible text', () => {
     serve(silentAnswer([]), { data: [], meta: META });
     render();
     await waitFor(() => expect(list().textContent).toMatch(NONE_TODAY), SETTLE);
-    expect(within(list()).getByText('Quiet for 7 to 29 days, or 3 or more problems in the last 7 days.')).toBeTruthy();
+    expect(within(list()).getByText(
+      'Pilot farmers to contact (the same list as Pilot Overview), farms quiet for 7 to 29 days, or 3 or more problems in the last 7 days.',
+    )).toBeTruthy();
   });
 });
 

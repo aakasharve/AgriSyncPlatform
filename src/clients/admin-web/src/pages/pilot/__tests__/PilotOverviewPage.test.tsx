@@ -151,7 +151,7 @@ function serve(body: unknown, status = 200) {
 async function shown(body: unknown = answer()) {
   serve(body);
   const view = renderWithProviders(<PilotOverviewPage />, { route: '/pilot' });
-  await screen.findByText(/^Read from the test app: \d/, undefined, { timeout: 10_000 });
+  await screen.findByText(/^Read from the app: \d/, undefined, { timeout: 10_000 });
   return view;
 }
 
@@ -220,7 +220,7 @@ describe('the Pilot Overview page (plan v2 T10)', () => {
     expect(box('alert.otherFarmSeen').textContent).toContain(`Not an alarm: ${tests}`);
     // Refused uploads are counted since T8: the old "not which farm's" sentence is gone.
     expect(box('alert.refusedWaiting').textContent).not.toContain("not which farm's");
-    expect(box('alert.refusedWaiting').textContent).toContain('real count from the test app');
+    expect(box('alert.refusedWaiting').textContent).toContain('real count from the app');
     // A part of a counted alert that cannot be counted says so beside the count.
     expect(box('alert.failedTwice').textContent).toContain('Uploads part: not measured: events are not being recorded.');
   });
@@ -318,7 +318,7 @@ describe('the Pilot Overview page (plan v2 T10)', () => {
     const today = container.querySelector<HTMLElement>('[data-box="today.actions"]')!;
     // T14 picture (15 Dec): What to do / Farm / Who / Due / button; no Status column.
     expect([...today.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['What to do', 'Farm', 'Who', 'Due', 'Buttons']);
-    expect(today.textContent).toContain('Every item has someone and a day');
+    expect(today.textContent).toContain('Every item needs someone and a day');
     const call = today.querySelector<HTMLElement>(`[data-today-item="alert.signInFailed/${FARM_A}"]`)!;
     expect(call.textContent).toContain('Call: sign-in code failed');
     expect(call.querySelector('[data-who]')!.textContent).toBe('Nobody yet');
@@ -448,7 +448,7 @@ const FOUNDER: TeamPerson = { personId: null, displayName: 'Example: Founder nam
 /** The page and one Today row; with `ready`, once the seat is read and the row's buttons can be pressed. */
 async function todayRow(itemKey: string, ready = true) {
   renderWithProviders(<PilotOverviewPage />, { route: '/pilot' });
-  await screen.findByText(/^Read from the test app: \d/, undefined, { timeout: 10_000 });
+  await screen.findByText(/^Read from the app: \d/, undefined, { timeout: 10_000 });
   const row = document.querySelector<HTMLElement>(`[data-today-item="${itemKey}"]`)!;
   if (ready) await waitFor(() => expect(row.querySelector('button:not([disabled])')).not.toBeNull());
   return row;

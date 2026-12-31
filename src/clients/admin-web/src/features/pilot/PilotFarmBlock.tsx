@@ -47,7 +47,7 @@ function DaysPanel({ days }: { days: PilotDays }) {
     <section className={cx(CARD, 'p-6')} data-box="farm.days">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-h3 font-bold text-text-1">Days since joining the pilot</h3>
-        <span className="flex gap-1.5"><Pill kind="team">Team records</Pill><Pill kind="app">Test app</Pill></span>
+        <span className="flex gap-1.5"><Pill kind="team">Team records</Pill><Pill kind="app">App</Pill></span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
         <DayTile title="Days we know on their own" line={l('weKnow')} />
@@ -176,7 +176,7 @@ function AppRow({ itemKey, label, value, reason, source }: {
   return (
     <tr className="border-t border-stone-100 align-top" data-box={itemKey}>
       <td className="py-2 pr-3">
-        {label} <Pill kind={source}>{source === 'app' ? 'real count from the test app' : 'from team records'}</Pill>
+        {label} <Pill kind={source}>{source === 'app' ? 'real count from the app' : 'from team records'}</Pill>
         {reason !== null && <Reason code={reason} />}
         <NoteOpener itemKey={itemKey} />
       </td>
@@ -268,7 +268,7 @@ function PeoplePanel({ people, ownerName }: { people: PilotPeople; ownerName: st
             <tr key={row.label} className="border-t border-stone-100" data-people-row={row.keys.join('+')}>
               <td className="py-2 pr-3">
                 {row.label}{' '}
-                <Pill kind={row.source}>{row.source === 'app' ? 'real count from the test app' : 'only from team records'}</Pill>
+                <Pill kind={row.source}>{row.source === 'app' ? 'real count from the app' : 'only from team records'}</Pill>
               </td>
               <td className="py-2 text-right font-semibold tabular-nums text-text-1">
                 {row.keys.map((k) => lineText(lineOf(people.lines, k))).join(' · ')}

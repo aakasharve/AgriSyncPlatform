@@ -9,7 +9,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { adminApi } from '@/lib/api';
 import { useOrgKey } from '@/lib/orgQuery';
-import { reasonSentence } from '@/features/mis/misItems';
+import { PILOT_ITEMS, reasonSentence } from '@/features/mis/misItems';
 
 export const PILOT_OVERVIEW_PATH = '/shramsafal/admin/pilot/overview';
 
@@ -114,9 +114,10 @@ export function isPilotOverview(x: unknown): x is PilotOverview {
 }
 
 /** Counted live on each load (one cross-farm audit row each time): loaded once per visit, refreshed only on request. */
-export function usePilotOverview(): UseQueryResult<PilotOverview> {
+export function usePilotOverview({ enabled = true }: { enabled?: boolean } = {}): UseQueryResult<PilotOverview> {
   const org = useOrgKey();
   return useQuery<PilotOverview>({
+    enabled,
     queryKey: ['pilot', 'overview', org],
     queryFn: async () => {
       const { data } = await adminApi.get<unknown>(PILOT_OVERVIEW_PATH);
@@ -130,6 +131,46 @@ export function usePilotOverview(): UseQueryResult<PilotOverview> {
     refetchOnReconnect: false,
     retry: 0,
   });
+}
+
+/**
+ * THE ONE RULE for "a pilot farmer to contact" (founder, 31 Dec 2026: Home and Pilot Overview must never disagree). The server's
+ * Today list decides who; both pages read the same cached answer (`usePilotOverview`) through this function, so a farmer the
+ * Overview asks the team to call is on Home's call list too, and Home can say "No farm to call today" only when this is empty.
+ */
+export interface PilotFarmersToContact {
+  items: PilotTodayItem[];
+  /** Why nobody can be listed at all (a server reason code), or null. */
+  notMeasuredReason: string | null;
+  /** Farmer-stuck checks the server could not finish, in whole or in part: a farmer may be missing (P4). */
+  uncounted: PilotAlertBox[];
+}
+
+export function pilotFarmersToContact(overview: PilotOverview): PilotFarmersToContact {
+  const count = overview.today.counts.find((c) => c.kind === 'farmerToContact');
+  const notMeasuredReason = overview.today.notMeasuredReason ?? count?.notMeasuredReason ?? null;
+  return {
+    items: overview.today.items.filter((i) => i.kind === 'farmerToContact'),
+    notMeasuredReason,
+    uncounted: notMeasuredReason !== null ? [] : overview.alertRows
+      .filter((r) => r.row === 'farmerStuck')
+      .flatMap((r) => r.alerts)
+      .filter((a) => a.shows !== 'provenByTests'
+        && (a.on === null || a.farmsNotReadable > 0 || Object.keys(a.partsNotMeasured).length > 0)),
+  };
+}
+
+const NAME_OF_CHECK: ReadonlyMap<string, string> = new Map(PILOT_ITEMS.map((i) => [i.key, i.name]));
+
+/** Why a pilot farmer should be called, in the register's own words ("No first record yet"). */
+export function contactReason(item: PilotTodayItem): string {
+  return NAME_OF_CHECK.get(item.source) ?? 'Needs a call, see Pilot Overview';
+}
+
+/** "Not fully counted yet: App crashed.", or null when every farmer-stuck check was counted. */
+export function uncountedContactChecks(uncounted: PilotAlertBox[]): string | null {
+  if (uncounted.length === 0) return null;
+  return `Not fully counted yet: ${uncounted.map((a) => NAME_OF_CHECK.get(a.key) ?? 'one more check').join(', ')}.`;
 }
 
 /**

@@ -5,11 +5,17 @@ import { isForbiddenError } from '@/lib/silentFarms';
 import { useAdminScope } from './useAdminScope';
 import { useFarmContactsState } from './useFarmContacts';
 import { useSilentChurn, useSuffering, type SilentFarm, type SufferingItem } from './useFarms';
+import {
+  contactReason, pilotFarmersToContact, pilotReason, pilotReasonPrefix, uncountedContactChecks, usePilotOverview,
+  type PilotTodayItem,
+} from '@/features/pilot/pilotOverview';
 
 /**
  * FARMS A PERSON SHOULD CALL TODAY (Home, H9; CR-2e C26/C27/C28).
  *
- * Two real answers (halves), merged by farm id:
+ * Three real answers (parts), merged by farm id:
+ *   - the pilot farmers to contact: the SAME list the Pilot Overview shows (`pilotFarmersToContact`; founder,
+ *     31 Dec 2026: the two pages must never disagree),
  *   - silent farms in the bands 7-13 and 14-29 days, and
  *   - farms with repeated problems in the last 7 days (the Suffering list).
  *
@@ -17,12 +23,12 @@ import { useSilentChurn, useSuffering, type SilentFarm, type SufferingItem } fro
  * names the farm (any band). Only a farm the silent answer does not name is
  * looked up in `useFarmContacts`; until that answers, its phone is "not fetched".
  *
- * Each half has its own state. A half that is not counted never hides the other
- * half's real rows. The list is "empty" only when BOTH halves are real and empty.
+ * Each part has its own state. A part that is not counted never hides the other
+ * parts' real rows. The list is "empty" only when ALL parts are real and empty.
  */
 
 export interface CallReason {
-  kind: 'silent' | 'problems';
+  kind: 'contact' | 'silent' | 'problems';
   /** Plain words, e.g. "Gone quiet 9 days". */
   label: string;
 }
@@ -56,72 +62,60 @@ export function mergeCallList(
   silent: SilentFarm[],
   suffering: SufferingItem[],
   contacts: ContactLookup,
+  toContact: PilotTodayItem[] = [],
 ): CallRow[] {
   const byFarm = new Map<string, CallRow>();
   const silentById = new Map<string, SilentFarm>();
   for (const f of silent) silentById.set(f.farmId.toLowerCase(), f);
 
-  for (const f of silent) {
-    if (!CALL_BANDS.has(f.band)) continue;
-    byFarm.set(f.farmId.toLowerCase(), {
-      farmId: f.farmId,
-      name: f.name,
-      ownerPhone: f.ownerPhone,
-      phoneKnown: true,
-      daysSilent: f.daysSilent,
-      reasons: [
-        {
-          kind: 'silent',
-          label:
-            f.daysSilent === null
-              ? 'Gone quiet, days not measured'
-              : `Gone quiet ${f.daysSilent} ${f.daysSilent === 1 ? 'day' : 'days'}`,
-        },
-      ],
-    });
-  }
-
-  for (const s of suffering) {
-    const key = s.farmId.toLowerCase();
-    const reason: CallReason = { kind: 'problems', label: 'Repeated problems in the last 7 days' };
+  /* Rows are keyed by farm id, never by name: two farms with the same name are two rows. */
+  const add = (farmId: string, reason: CallReason) => {
+    const key = farmId.toLowerCase();
     const existing = byFarm.get(key);
     if (existing) {
-      existing.reasons.push(reason);
-      continue;
+      if (!existing.reasons.some((r) => r.label === reason.label)) existing.reasons.push(reason);
+      return;
     }
     const named = silentById.get(key);
-    if (named) {
-      byFarm.set(key, {
-        farmId: s.farmId,
-        name: named.name,
-        ownerPhone: named.ownerPhone,
-        phoneKnown: true,
-        daysSilent: named.daysSilent,
-        reasons: [reason],
-      });
-      continue;
-    }
-    const contact = contacts.get(key);
+    const contact = named ? undefined : contacts.get(key);
     byFarm.set(key, {
-      farmId: s.farmId,
-      name: contact?.name ?? null,
-      ownerPhone: contact?.ownerPhone ?? null,
-      phoneKnown: contact !== undefined,
-      daysSilent: null,
+      farmId,
+      name: named?.name ?? contact?.name ?? null,
+      ownerPhone: named?.ownerPhone ?? contact?.ownerPhone ?? null,
+      phoneKnown: named !== undefined || contact !== undefined,
+      daysSilent: named?.daysSilent ?? null,
       reasons: [reason],
     });
+  };
+
+  for (const i of toContact) {
+    if (i.farmId !== null) add(i.farmId, { kind: 'contact', label: contactReason(i) });
+  }
+  for (const f of silent) {
+    if (!CALL_BANDS.has(f.band)) continue;
+    add(f.farmId, {
+      kind: 'silent',
+      label:
+        f.daysSilent === null
+          ? 'Gone quiet, days not measured'
+          : `Gone quiet ${f.daysSilent} ${f.daysSilent === 1 ? 'day' : 'days'}`,
+    });
+  }
+  for (const s of suffering) {
+    add(s.farmId, { kind: 'problems', label: 'Repeated problems in the last 7 days' });
   }
 
   return [...byFarm.values()].sort(
     (a, b) =>
       b.reasons.length - a.reasons.length ||
       (b.daysSilent ?? -1) - (a.daysSilent ?? -1) ||
-      (a.name ?? a.farmId).localeCompare(b.name ?? b.farmId),
+      (a.name ?? a.farmId).localeCompare(b.name ?? b.farmId) ||
+      a.farmId.localeCompare(b.farmId),
   );
 }
 
 export function useShouldCallToday() {
-  const { canRead } = useAdminScope();
+  const { canRead, isPlatformAdmin, controlRoom } = useAdminScope();
   const mayReadSuffering = canRead(ModuleKeys.FarmsSuffering);
   const mayReadChurn = canRead(ModuleKeys.FarmsSilentChurn);
 
@@ -129,6 +123,9 @@ export function useShouldCallToday() {
      invalidates the cached scope and would loop. */
   const suffering = useSuffering({ enabled: mayReadSuffering });
   const churn = useSilentChurn({ enabled: mayReadChurn });
+  /* The Overview route's own two gates: the company-numbers tick and a control-room seat. */
+  const mayReadPilot = canRead(ModuleKeys.MetricsNsm) && (isPlatformAdmin || controlRoom !== null);
+  const pilot = usePilotOverview({ enabled: mayReadPilot });
 
   const notMeasuredReason = churn.data?.data.notMeasuredReason ?? null;
   /* W-1: while the server says app events are not being recorded, the Suffering answer is not a
@@ -139,15 +136,41 @@ export function useShouldCallToday() {
   const silentFarms = useMemo(() => churn.data?.data.farms ?? [], [churn.data]);
   const sufferingItems = useMemo(() => suffering.data?.data ?? [], [suffering.data]);
 
+  const toContact = useMemo(() => (pilot.data ? pilotFarmersToContact(pilot.data) : null), [pilot.data]);
+  const contactState: HalfState = !mayReadPilot
+    ? 'restricted'
+    : pilot.isError
+      ? isForbiddenError(pilot.error)
+        ? 'forbidden'
+        : 'failed'
+      : toContact === null
+        ? 'loading'
+        : toContact.notMeasuredReason !== null
+          ? 'not-measured'
+          : 'ready';
+  const contactItems = useMemo(
+    () => (contactState === 'ready' && toContact ? toContact.items : []),
+    [contactState, toContact],
+  );
+  const contactNotMeasuredText = toContact?.notMeasuredReason
+    ? `${pilotReasonPrefix(toContact.notMeasuredReason)} ${pilotReason(toContact.notMeasuredReason)}`
+    : null;
+  /** Checks that found nobody because they could not be finished, and calls whose report names no farm. */
+  const contactUncountedText = contactState === 'ready' && toContact ? uncountedContactChecks(toContact.uncounted) : null;
+  const callsWithoutFarm = useMemo(() => contactItems.filter((i) => i.farmId === null).map(contactReason), [contactItems]);
+
   /* m7 and round 2: the problems half shows farms only when it is ready (allowed, loaded, not failed,
      not forbidden, not flagged not-recording). Otherwise no owner phone is fetched for its farms,
      whatever older data is in hand: each fetch writes a History look that the trust report counts. */
   const problemsShown = mayReadSuffering && !suffering.isError && !suffering.isLoading && !problemsFlag;
   const unnamedIds = useMemo(() => {
-    if (!problemsShown) return [];
     const named = new Set(silentFarms.map((f) => f.farmId.toLowerCase()));
-    return sufferingItems.map((s) => s.farmId).filter((id) => !named.has(id.toLowerCase()));
-  }, [silentFarms, sufferingItems, problemsShown]);
+    const listed = [
+      ...contactItems.flatMap((i) => (i.farmId === null ? [] : [i.farmId])),
+      ...(problemsShown ? sufferingItems.map((s) => s.farmId) : []),
+    ];
+    return [...new Set(listed.map((id) => id.toLowerCase()))].filter((id) => !named.has(id));
+  }, [silentFarms, sufferingItems, problemsShown, contactItems]);
   const { contacts, failed: contactsFailed } = useFarmContactsState(unnamedIds);
 
   const silentState: HalfState = !mayReadChurn
@@ -179,18 +202,24 @@ export function useShouldCallToday() {
         silentState === 'ready' ? silentFarms : [],
         problemsState === 'ready' ? sufferingItems : [],
         contacts,
+        contactItems,
       ),
-    [silentFarms, sufferingItems, contacts, silentState, problemsState],
+    [silentFarms, sufferingItems, contacts, silentState, problemsState, contactItems],
   );
 
   return {
     rows,
     silentState,
     problemsState,
+    contactState,
+    contactNotMeasuredText,
+    contactUncountedText,
+    callsWithoutFarm,
     notMeasuredReason,
     problemsNotMeasuredText,
     contactsFailed,
     churn,
     suffering,
+    pilot,
   };
 }

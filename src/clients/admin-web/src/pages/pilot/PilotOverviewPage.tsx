@@ -24,8 +24,9 @@ import { PilotTodayTable } from '@/features/pilot/PilotTodayTable';
 import { refreshAfterSave } from '@/features/pilot/teamRecords';
 import { FarmCell } from '@/features/pilot/TeamRecordsUi';
 import {
-  ALERT_ROW_TITLES, MAIN_LINE_LABELS, TODAY_COUNT_LABELS, acres, perFarm, pilotReason, pilotReasonPrefix, rupees, share, usePilotOverview,
-  type PilotAlertBox, type PilotMain, type PilotOverview, type PilotTile, type PilotToday,
+  ALERT_ROW_TITLES, MAIN_LINE_LABELS, TODAY_COUNT_LABELS, acres, perFarm, pilotReason, pilotFarmersToContact, pilotReasonPrefix, rupees, share,
+  uncountedContactChecks, usePilotOverview,
+  type PilotAlertBox, type PilotMain, type PilotOverview, type PilotTile,
 } from '@/features/pilot/pilotOverview';
 
 /** Farms whose rows could not be read beside a count: they are left out, never counted as fine. */
@@ -68,10 +69,10 @@ function MainPanel({ main }: { main: PilotMain }) {
         )}
         <p className="mt-2 text-caption font-semibold text-text-1">Test goal: {main.testGoalDays} days a week, for farms that work every day</p>
         <p className="text-caption text-text-2">
-          real count from the test app and team records · {main.farmsChecked ?? '—'} farms checked this week
+          real count from the app and team records · {main.farmsChecked ?? '—'} farms checked this week
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <Pill kind="app">Counts from the test app</Pill><Pill kind="team">From team records</Pill><Pill kind="practice">May include practice</Pill>
+          <Pill kind="app">Counts from the app</Pill><Pill kind="team">From team records</Pill><Pill kind="practice">May include practice</Pill>
         </div>
         <NoteOpener itemKey="pilot.main" />
       </div>
@@ -100,14 +101,16 @@ function MainPanel({ main }: { main: PilotMain }) {
 
 // ── Today ───────────────────────────────────────────────────────────────────
 
-function TodayPanel({ today, nameOf, onChanged }: {
-  today: PilotToday; nameOf: (id: string) => string | null; onChanged: () => Promise<unknown>;
+function TodayPanel({ data, nameOf, onChanged }: {
+  data: PilotOverview; nameOf: (id: string) => string | null; onChanged: () => Promise<unknown>;
 }) {
+  const today = data.today;
+  const contactGaps = uncountedContactChecks(pilotFarmersToContact(data).uncounted);
   return (
     <section className={cx(CARD, 'p-6')} data-box="today.actions">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-h3 font-bold text-text-1">{itemOf('today.actions').name}</h3>
-        <span className="text-caption text-text-2">Every item has someone and a day</span>
+        <span className="text-caption text-text-2">Every item needs someone and a day</span>
       </div>
       {today.notMeasuredReason !== null && <div className="mt-2"><Reason code={today.notMeasuredReason} /></div>}
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -117,6 +120,9 @@ function TodayPanel({ today, nameOf, onChanged }: {
             <span className="text-caption text-text-2">{TODAY_COUNT_LABELS[c.kind]}</span>
             {c.count === null && today.notMeasuredReason === null && <Reason code={c.notMeasuredReason} />}
             {c.count !== null && c.farmsNotReadable > 0 && <NotRead farms={c.farmsNotReadable} />}
+            {c.kind === 'farmerToContact' && c.count !== null && contactGaps !== null && (
+              <p className="text-caption text-text-2" data-contact-gaps="true">{contactGaps}</p>
+            )}
           </div>
         ))}
       </div>
@@ -128,7 +134,8 @@ function TodayPanel({ today, nameOf, onChanged }: {
       />
       <p className="mt-2 text-caption text-text-2">
         Items come only from the alert rules, follow-ups, visit days and checks due. Done or dropped items leave this list and stay
-        in the history on Team records.
+        in the history on Team records. The farmers to contact are also on <b>Home</b>, together with every farm gone quiet or with
+        repeated problems.
       </p>
       <NoteOpener itemKey="today.actions" label="About this list" />
     </section>
@@ -138,16 +145,16 @@ function TodayPanel({ today, nameOf, onChanged }: {
 // ── the alerts ──────────────────────────────────────────────────────────────
 
 const ALERT_SOURCE: Record<string, string> = {
-  'alert.doubleMoney': 'real count from the test app',
-  'alert.signInFailed': 'real count from the test app',
-  'alert.failedTwice': 'voice now; uploads after the next update',
-  'alert.noFirstRecord': 'real count from the test app',
+  'alert.doubleMoney': 'real count from the app',
+  'alert.signInFailed': 'real count from the app',
+  'alert.failedTwice': 'voice recordings and refused uploads',
+  'alert.noFirstRecord': 'real count from the app',
   'alert.crash': 'crash reports the app sends to our server',
-  'alert.startedNotSaved': 'real count from the test app',
-  'alert.slowVoice': 'real count from the test app',
-  'alert.quiet3': 'real count from the test app',
+  'alert.startedNotSaved': 'real count from the app',
+  'alert.slowVoice': 'real count from the app',
+  'alert.quiet3': 'real count from the app',
   'alert.neededHelp': 'from team records',
-  'alert.refusedWaiting': 'real count from the test app',
+  'alert.refusedWaiting': 'real count from the app',
 };
 
 function AlertBox({ alert, nameOf }: { alert: PilotAlertBox; nameOf: (id: string) => string | null }) {
@@ -242,7 +249,7 @@ function TileBody({ tile }: { tile: PilotTile }) {
       </p>
       {tile.notMeasuredReason !== null && <Reason code={tile.notMeasuredReason} />}
       <LineReasons lines={tile.lines} except={tile.notMeasuredReason} />
-      <div className="mt-2 flex gap-1.5"><Pill kind="team">From team records</Pill><Pill kind="app">Test app</Pill></div>
+      <div className="mt-2 flex gap-1.5"><Pill kind="team">From team records</Pill><Pill kind="app">App</Pill></div>
     </>);
   }
   if (tile.notMeasuredReason !== null && tile.number !== 7) {
@@ -254,13 +261,13 @@ function TileBody({ tile }: { tile: PilotTile }) {
       return (<>
         <Figure tile={tile} unit="farms" />
         <p className="text-caption text-text-2">{l('newThisWeek')} new this week · {l('leftOutAsTest')} left out as test · {l('codesCancelled')} codes cancelled</p>
-        <div className="mt-2 flex gap-1.5"><Pill kind="app">Counts from the test app</Pill></div>
+        <div className="mt-2 flex gap-1.5"><Pill kind="app">Counts from the app</Pill></div>
       </>);
     case 2:
       return (<>
         <Figure tile={tile} unit="farms" />
         <p className="text-caption text-text-2">Within 2 days of joining. Counts only farms at least 2 days in.</p>
-        <div className="mt-2 flex gap-1.5"><Pill kind="app">Counts from the test app</Pill><Pill kind="practice">May include practice</Pill></div>
+        <div className="mt-2 flex gap-1.5"><Pill kind="app">Counts from the app</Pill><Pill kind="practice">May include practice</Pill></div>
       </>);
     case 3:
       return (<>
@@ -268,7 +275,7 @@ function TileBody({ tile }: { tile: PilotTile }) {
         <p className="text-caption text-text-2">
           Last week, days we know. {l('onlySeem')} more only seem so · {l('farmerLed')} farmer-led (small tip or our reminder) · {l('notKnown')} not known · {tile.assessed ?? '—'} farms assessed
         </p>
-        <div className="mt-2 flex gap-1.5"><Pill kind="app">Test app</Pill><Pill kind="team">Team records</Pill></div>
+        <div className="mt-2 flex gap-1.5"><Pill kind="app">App</Pill><Pill kind="team">Team records</Pill></div>
       </>);
     case 4:
       return (<>
@@ -278,7 +285,7 @@ function TileBody({ tile }: { tile: PilotTile }) {
           Last week, 7 at most. Days used by level: tried {l('tried', true)} · saved {l('saved', true)} · confirmed {l('confirmed', true)}. A week entered on Sunday is 1 day used and 6 work-days.
         </p>
         <LineReasons lines={tile.lines} />
-        <div className="mt-2 flex gap-1.5"><Pill kind="app">Test app</Pill><Pill kind="practice">May include practice</Pill></div>
+        <div className="mt-2 flex gap-1.5"><Pill kind="app">App</Pill><Pill kind="practice">May include practice</Pill></div>
       </>);
     case 5:
       return (<>
@@ -286,7 +293,7 @@ function TileBody({ tile }: { tile: PilotTile }) {
         <div className="text-h3 font-bold text-text-1">Week 3: {l('week3')}</div>
         <p className="text-caption text-text-2">Only farms old enough to finish that week.</p>
         <LineReasons lines={tile.lines} />
-        <div className="mt-2 flex gap-1.5"><Pill kind="app">Test app</Pill><Pill kind="practice">May include practice</Pill></div>
+        <div className="mt-2 flex gap-1.5"><Pill kind="app">App</Pill><Pill kind="practice">May include practice</Pill></div>
       </>);
     case 6: {
       const signal = (key: string, label: string, ofWord: string) => {
@@ -304,9 +311,9 @@ function TileBody({ tile }: { tile: PilotTile }) {
           {signal('usedForDecision', 'Used it for a real decision', 'assessed')}
           {signal('replacedNotebook', 'Replaced notebook, memory or calls', 'assessed')}
         </div>
-        <p className="text-caption text-text-2">First line from the test app, last 14 days; the other two from team records. “Don’t know” is never a no.</p>
+        <p className="text-caption text-text-2">First line from the app, last 14 days; the other two from team records. “Don’t know” is never a no.</p>
         <LineReasons lines={tile.lines} />
-        <div className="mt-2 flex gap-1.5"><Pill kind="app">Test app</Pill><Pill kind="team">Team records</Pill></div>
+        <div className="mt-2 flex gap-1.5"><Pill kind="app">App</Pill><Pill kind="team">Team records</Pill></div>
       </>);
     }
     case 7:
@@ -334,17 +341,17 @@ function TileBody({ tile }: { tile: PilotTile }) {
           Last 7 days. {l('failed')} failed · {l('notSaved')} not saved · {l('savedNotConfirmed')} saved, not confirmed · {l('correctedLater')} corrected later · usual wait {l('usualWaitSeconds')} seconds
         </p>
         <LineReasons lines={tile.lines} />
-        <div className="mt-2 flex gap-1.5"><Pill kind="app">Counts from the test app</Pill></div>
+        <div className="mt-2 flex gap-1.5"><Pill kind="app">Counts from the app</Pill></div>
       </>);
     case 10:
       return (<>
         <Figure tile={tile} unit="farms" />
         <p className="text-caption text-text-2">
-          Open alert in the first two rows today; each one is in Today with an owner. {l('neededHelp')} needed step-by-step help this week
+          Open alert in the first two rows today; each one is in Today. {l('neededHelp')} needed step-by-step help this week
           {lineOf(tile.lines, 'alertsNotMeasured')?.value ? ` · ${l('alertsNotMeasured')} alerts not measured` : ''}
         </p>
         <LineReasons lines={tile.lines} keys={['neededHelp']} />
-        <div className="mt-2 flex gap-1.5"><Pill kind="app">Test app</Pill><Pill kind="team">Team records</Pill></div>
+        <div className="mt-2 flex gap-1.5"><Pill kind="app">App</Pill><Pill kind="team">Team records</Pill></div>
       </>);
     default:
       return <Figure tile={tile} unit="" />;
@@ -416,7 +423,7 @@ export default function PilotOverviewPage() {
     body = (
       <div className="space-y-6">
         <MainPanel main={data.main} />
-        <TodayPanel today={data.today} nameOf={nameOf} onChanged={onTodayChanged} />
+        <TodayPanel data={data} nameOf={nameOf} onChanged={onTodayChanged} />
         <FarmNamesNeedTick refused={refused} />
         <AlertsPanel rows={data.alertRows} nameOf={nameOf} />
         <Tiles tiles={data.tiles} />
@@ -436,7 +443,7 @@ export default function PilotOverviewPage() {
         </div>
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-stone-100 px-3 py-1 text-caption text-text-2" data-counted-at="true">
-            Read from the test app: {data ? fmtIndiaTime(data.countedAtUtc) : '—'}
+            Read from the app: {data ? fmtIndiaTime(data.countedAtUtc) : '—'}
           </span>
           <button type="button" className="rounded-full bg-stone-900 px-3 py-1 text-caption font-semibold text-white" onClick={() => { void query.refetch(); }}>
             Refresh

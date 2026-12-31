@@ -97,7 +97,7 @@ describe('T16: People on this farm', () => {
     expect(txt(row('invited+invitedTookPart'))).toContain('4 · 2 of 4 (50%)');
     expect(txt(row('invitedNotJoined'))).toContain('Invited, not joined yet');
     expect(txt(row('invitedNotJoined'))).toContain('1');
-    expect(txt(row('invitedNotJoined'))).toContain('real count from the test app');
+    expect(txt(row('invitedNotJoined'))).toContain('real count from the app');
     expect(txt(row('byAnotherPerson+approvedByOwner'))).toContain('2 of 3 (67%) · 1 of 2 (50%)');
     expect(txt(row('waiting+disputed'))).toContain('0 of 3 (0%) · 1 of 3 (33%)');
     expect(txt(row('becauseOwnerCouldNot'))).toContain('1 of 2 (50%)');
@@ -140,7 +140,7 @@ describe('T16: People on this farm', () => {
 
     const rows = [...box()!.querySelectorAll('[data-people-row]')].map((r) => r.getAttribute('data-people-row'));
     expect(rows.indexOf('invitedNotJoined')).toBe(rows.indexOf('invited+invitedTookPart') + 1);
-    expect(txt(row('invitedNotJoined'))).toMatch(/^Invited, not joined yet ?real count from the test app ?1$/);
+    expect(txt(row('invitedNotJoined'))).toMatch(/^Invited, not joined yet ?real count from the app ?1$/);
   });
 
   it('Invited_not_joined_yet_unread_says_why_never_a_zero', async () => {

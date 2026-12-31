@@ -581,7 +581,7 @@ describe('the forms (plan v2 T14, picture of 15 Dec, screens 3a to 3d)', () => {
     const form = document.querySelector<HTMLElement>('[data-form="change"]')!;
     await userEvent.upload(within(form).getByLabelText('The build file'), buildFile('appVersion = 1.0.18'));
     await waitFor(() => expect(form.querySelector('[data-form-message]')!.textContent)
-      .toBe('This file could not be read as one JSON object. Choose the file the test app build wrote.'));
+      .toBe('This file could not be read as one JSON object. Choose the file the app build wrote.'));
     expect(form.querySelector('[data-read-back]')!.textContent).not.toContain('1.0.18');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
     expect(form.querySelector('[data-form-message]')!.textContent).toBe('Choose the build file first, or type the version.');

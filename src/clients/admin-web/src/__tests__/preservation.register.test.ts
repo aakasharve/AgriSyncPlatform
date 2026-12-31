@@ -946,8 +946,10 @@ const REGISTER: Record<string, Row> = {
       expect(code('/src/pages/farms/SilentChurnPage.tsx')).toContain('no entry for 7 days or more');
       expect(code('/src/pages/farms/SufferingPage.tsx')).toContain('three or more');
       expect(code('/src/pages/farms/SufferingPage.tsx')).toContain('WINDOW_WORDS');
-      // CR-2e C28 (5): Home states its own rule as visible text, the third place a list says its rule.
-      expect(code('/src/pages/HomePage.tsx')).toContain('Quiet for 7 to 29 days, or 3 or more problems in the last 7 days.');
+      // CR-2e C28 (5): Home states its own rule as visible text, the third place a list says its rule. Since 31 Dec 2026
+      // (founder: Home and Pilot Overview must never disagree) it also names the pilot farmers to contact.
+      expect(code('/src/pages/HomePage.tsx')).toContain('farms quiet for 7 to 29 days, or 3 or more problems in the last 7 days.');
+      expect(code('/src/pages/HomePage.tsx')).toContain('Pilot farmers to contact (the same list as Pilot Overview)');
     }, '/src/pages/farms/__tests__/SilentChurnPage.real.test.tsx', '/src/pages/farms/__tests__/SufferingPage.real.test.tsx', '/src/pages/__tests__/HomePage.c28.test.tsx'),
   },
 

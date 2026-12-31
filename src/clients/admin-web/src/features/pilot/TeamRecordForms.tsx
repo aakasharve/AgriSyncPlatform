@@ -529,7 +529,7 @@ export function readBackOf(text: string): ReadBackValues | null {
   };
 }
 
-const NOT_A_BUILD_FILE = 'This file could not be read as one JSON object. Choose the file the test app build wrote.';
+const NOT_A_BUILD_FILE = 'This file could not be read as one JSON object. Choose the file the app build wrote.';
 
 /** Said when the build file's row was saved but the team's own words, sent next as its correction, were not. */
 export const WORDS_NOT_SAVED = 'The version was saved, but your words were not. Press Correct on its row.';
@@ -637,7 +637,7 @@ export function ChangeForm({ replaces, onDone, onCancel }: { replaces: ChangeRow
   return (
     <FormPanel
       testId="change"
-      title="What changed in the test app, and why"
+      title="What changed in the app, and why"
       aside={mode === 'file' ? 'From the build file' : 'No build file'}
       footer={correcting ? 'Entered by: you.' : '“What we saw” is added later, with Correct on its row.'}
       sending={sending || readingFile}
@@ -654,7 +654,7 @@ export function ChangeForm({ replaces, onDone, onCancel }: { replaces: ChangeRow
                 id="ch-f" type="file" accept=".json,application/json" className={INPUT} disabled={readingFile || sending || savedWithoutWords}
                 aria-describedby="ch-f-what" onChange={(e) => { void chooseFile(e.target.files?.[0]); }}
               />
-              <span id="ch-f-what" className="text-caption text-text-2">Choose the file the test app build wrote</span>
+              <span id="ch-f-what" className="text-caption text-text-2">Choose the file the app build wrote</span>
             </Field>
           )}
           <ReadBack row={readBack} />

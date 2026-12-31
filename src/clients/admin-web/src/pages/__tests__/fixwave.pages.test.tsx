@@ -683,7 +683,7 @@ describe('round 2', () => {
     // A later failed re-read keeps the older rows in hand; the half no longer shows, so the lookup key empties.
     fail = true;
     await act(async () => { await qc.refetchQueries({ queryKey: ['farms', 'suffering'] }); });
-    await waitFor(() => expect(body()).toMatch(/Could not load the farms with repeated problems list/), WAIT);
+    await waitFor(() => expect(body()).toMatch(/Could not load the list of farms with repeated problems/), WAIT);
     const before = cs.contactCalls().length;
     await new Promise((r) => setTimeout(r, 200));
     expect(cs.contactCalls().length).toBe(before);
