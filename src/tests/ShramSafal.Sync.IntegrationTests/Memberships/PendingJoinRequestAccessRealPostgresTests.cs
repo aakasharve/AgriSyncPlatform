@@ -658,6 +658,15 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         // policy, so nothing here reads farm_memberships). No farm_memberships or farm_join_requests object, no ssf.farms policy, no seat touched. Down()
         // drops the policy, the new table, the index and the nine columns: it destroys only data this migration created. Re-Up recreates them empty.
         "20261121032701_AddDfesQuestionContext",
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2) - Up() and Down() read in full: Up() creates ssf.control_room_people only, with no row-level security and no
+        // policy of any kind (it holds no farm's data), so nothing here reads farm_memberships or farm_join_requests. No audit_events object, no ssf.farms policy, no seat touched.
+        // Down() raises while a row exists, else drops the table. Re-Up recreates it.
+        "20261121090000_AddControlRoomPeople",
+        // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A1, founder D-159) - Up() and Down() read in full: one column (purpose, NOT NULL DEFAULT 1),
+        // a swapped unique index and one CHECK on public.otp_challenges, all undone by Down() (USER context; the ShramSafal migrator never reverts or
+        // re-applies it, it only shares the scratch database's history table). No farm_memberships or farm_join_requests object, no ssf.farms policy,
+        // no grant, no seat touched.
+        "20261122090000_AddOtpChallengePurpose",
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (slice 2) - Up() and Down() read in full: Up() creates ssf.schedule_tasks and ssf.schedule_challenges (FORCE RLS,
         // their own tenant columns, a tenant trigger, SELECT + INSERT for the app role) and adds two nullable columns to ssf.schedule_template_stages. Its two new
         // policies READ ssf.farms and ssf.farm_memberships, in the Active-only form (m.status = 3) from birth; it alters no existing policy, no farm_memberships or
@@ -764,6 +773,46 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         //    farm_join_requests object, no seat. Down() refuses while any farm states an area (this proof states none) and otherwise drops the CHECK
         //    and both columns.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T3); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_research_events, with NO row security and no policy (a staff record), and grants on that table alone.
+        //    It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses while any research event
+        //    exists (this proof makes none) and otherwise drops the table.
+        "20261211081958_AddPilotResearchEvents",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T5); Up() and Down() read in full (by their author): Up()
+        //    adds ONE nullable boolean column, ssf.daily_logs.from_sample_plot, with no default or back-fill. It creates and alters no policy, no
+        //    farm_memberships or farm_join_requests object, no seat. Down() refuses while any record says whether it was made on a sample plot
+        //    (this proof says none) and otherwise drops the column.
+        "20261211144854_AddDailyLogFromSamplePlot",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T15); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_actions, with NO row security and no policy (a staff record), and grants on that table alone. It
+        //    creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses while any action row exists
+        //    (this proof makes none) and otherwise drops the table.
+        "20261214091913_AddPilotActions",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T13); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_monthly_costs, with NO row security, no policy and no farm column (a staff record), and grants
+        //    on that table alone. It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses
+        //    while any cost row exists (this proof makes none) and otherwise drops the table.
+        "20261214184901_AddPilotMonthlyCosts",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T17); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_farm_profiles, with NO row security and no policy (a staff record about farms), and grants on
+        //    that table alone. It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses
+        //    while any profile row exists (this proof makes none) and otherwise drops the table.
+        "20261214201937_AddPilotFarmProfiles",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T18); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_voice_checks (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat.
+        //    Down() refuses while any check row exists (this proof makes none) and otherwise drops the table.
+        "20261214221218_AddPilotVoiceChecks",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T19); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_changes (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat.
+        //    Down() refuses while any change row exists (this proof makes none) and otherwise drops the table.
+        "20261214225003_AddPilotChanges",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T14, the founder can Take); Up() and Down() read in full (by their
+        //    author): Up() changes ONE table, ssf.pilot_actions: owner_person_id drops NOT NULL, one new column owner_is_founder boolean NOT NULL DEFAULT
+        //    false, one CHECK ck_pilot_actions_one_owner_kind ((owner_person_id IS NULL) = owner_is_founder). No grant or policy changes; it creates and alters no policy, no farm_memberships or farm_join_requests object, no seat.
+        //    Down() refuses while any row is the founder's (this proof makes none) and otherwise drops the CHECK and the column and restores NOT NULL.
+        "20261215055030_AddPilotActionFounderOwner",
         // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
         //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, with no back-fill.
         //    It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses while any season carries

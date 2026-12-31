@@ -926,7 +926,16 @@ public static class DependencyInjection
 
         // Admin ops — real-time operational health dashboard + Phase 2 paginated endpoints
         services.AddScoped<GetOpsHealthHandler>();
+        // spec: company-mis-real-numbers-2026-11-15 (plan CR-2e, Task 5, C29) — alert check R10 on its own route.
+        // Needs ICompanyMisReader and CompanyMisExclusions (Infrastructure) and TimeProvider.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetOpsHealth.GetVoiceCheckHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetOpsErrors.GetOpsErrorsHandler>();
+        // spec: control-room-app-versions-2026-11-12 (ADR 0028) — who uses which app version. Takes TimeProvider,
+        // which AddBuildingBlocks and the Bootstrapper both register.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetAppVersions.GetAppVersionsHandler>();
+        // spec: control-room-go-live-must-haves-2026-11-10 (plan CR-1a Task R1) — reads back what the failure
+        // recording captured. Takes TimeProvider, like the handler above.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetOpsRecorded.GetOpsRecordedHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetOpsVoice.GetOpsVoiceHandler>();
 
         // SARVAM_PRIMARY_VOICE_PIPELINE Task 3.1 + 3.2 — admin AI
@@ -936,11 +945,62 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetAiSpendMonthly.GetAiSpendMonthlyHandler>();
 
         // Admin MIS — Phase 3+ (WVFD, Farms, Users)
+        // spec: company-mis-real-numbers-2026-11-15 (plan CR-2e, Task 6, C32) — confirmed farm-days counted live.
+        // Needs IConfirmedFarmDaysReader and CompanyMisExclusions (Infrastructure) and TimeProvider.
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetWvfdHistory.GetWvfdHistoryHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetFarmsList.GetFarmsListHandler>();
+        // spec: company-mis-real-numbers-2026-11-15 (plan CR-2e, Task 1) — farm names and owner phones by id.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetFarmContacts.GetFarmContactsHandler>();
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A5) — People and access (founder only). The directory
+        // (IControlRoomPhoneDirectory) is registered by the host, which alone sees the User module.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.ControlRoomPeople.ListPeopleHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.ControlRoomPeople.AddPersonHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.ControlRoomPeople.ChangePersonHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.ControlRoomPeople.RemovePersonHandler>();
+        // CR-3 fix wave S-A4: the host registers the real console-session adapter (it alone sees the User module); this
+        // fallback only makes a host that forgot it fail a removal loudly instead of leaving sessions open.
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<
+            ShramSafal.Application.Ports.IControlRoomDoorSessions,
+            ShramSafal.Application.Ports.ControlRoomDoorSessionsNotWired>(services);
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.ControlRoomPeople.KeepPersonHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.ControlRoomPeople.GetHistoryHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.ControlRoomPeople.GetTrustReportHandler>();
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A6) — the console door's decision and its History rows.
+        // Its two routes, the code queue and the background sender are the host's: they call the User handlers.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.ControlRoomDoor.ControlRoomDoor>();
+        // spec: company-mis-real-numbers-2026-11-15 (plan CR-2e, Task 4) — silent farms counted live. Needs
+        // ICompanyMisReader, CompanyMisExclusions, ISubscriptionReader and the scoped DbContext (Infrastructure),
+        // IAdminMisRepository (below) and TimeProvider.
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetSilentChurn.GetSilentChurnHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetSuffering.GetSufferingHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Admin.GetUsersList.GetUsersListHandler>();
+        // spec: company-mis-real-numbers-2026-11-15 (plan CR-2a) — company MIS, platform owners only.
+        // Needs ICompanyMisReader and CompanyMisExclusions, registered with the reader (plan Task 3),
+        // and TimeProvider.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetCompanyMis.GetCompanyMisHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan 2026-12-10, T1) — the pilot farms, for the Pilot
+        // Overview (T9) to call after its own gates. Needs IPilotRowsReader and PilotExclusions (Infrastructure).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetPilotOverview.GetPilotCohortHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T10) - the Pilot Overview, composed from T1-T9, T15 and T21.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetPilotOverview.GetPilotOverviewHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T16, T11) - the pilot block of the farm research page.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.GetPilotOverview.GetPilotFarmHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T3) - the team's research events (append-only).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotResearchEventHandler>();
+        // The privacy exception (final audit 3): the founder's audited redaction of an event's words.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.RedactPilotResearchEventHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T15) - take, close or drop a Today item (append-only).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotActionHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T13) - one monthly pilot cost (append-only; a correction is a new row).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotMonthlyCostHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T17) - one farm starting profile (append-only; a correction is a new row).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotFarmProfileHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotVoiceCheckHandler>();
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.AddPilotChangeHandler>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T14) - the Team records page's read lists and the team people (reads only).
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.GetPilotTeamRecordsHandler>();
+        // Decision A of 15 Dec: the pilot farms for the Team records farm pickers, ids only, through GetPilotCohortHandler.
+        services.AddScoped<ShramSafal.Application.UseCases.Admin.PilotTeamRecords.GetPilotTeamFarmsHandler>();
         services.AddScoped<ShramSafal.Application.Ports.IAdminMisRepository,
             ShramSafal.Infrastructure.Persistence.Repositories.AdminMisRepository>();
 

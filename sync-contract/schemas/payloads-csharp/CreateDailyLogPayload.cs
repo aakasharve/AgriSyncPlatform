@@ -112,5 +112,6 @@ public sealed record CreateDailyLogPayload(
     Guid? VoiceClipId = null,
     // generator: unhandled zod typeName ZodEffects — emitted as object
     object? Content = null,
-    Guid? CompletesPlannedTaskId = null
+    Guid? CompletesPlannedTaskId = null,
+    bool? FromSamplePlot = null
 );

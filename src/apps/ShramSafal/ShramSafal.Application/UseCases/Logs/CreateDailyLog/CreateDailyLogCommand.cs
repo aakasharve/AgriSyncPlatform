@@ -103,7 +103,11 @@ public sealed record CreateDailyLogCommand(
     // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (register S6, audit 29 Nov D6, D7) - the facts a labour row states beside its counts that the
     // generated LabourItem record cannot carry yet: his phrase, the provenance mark, the gender word, the rate and what it is per. Read RAW at the sync
     // boundary (LabourStatedFields) and keyed by the row's labourAssignmentId. Added LAST; null = a phone that states none of them, today's path exactly (P11).
-    IReadOnlyDictionary<Guid, ShramSafal.Application.UseCases.Labour.LabourStatedFields>? LabourStated = null)
+    IReadOnlyDictionary<Guid, ShramSafal.Application.UseCases.Labour.LabourStatedFields>? LabourStated = null,
+    // spec: trusted-control-room-2026-11-20 (control-room pilot plan v2, Task T5) - what the phone said about the phone-only sample plots: true =
+    // spoken or typed on a sample plot (practice for the pilot), false = said it was not. Added LAST; null = not said, which is what every older
+    // phone sends and stores as NULL (P11, P4).
+    bool? FromSamplePlot = null)
 {
     public string? IdempotencyKey
     {

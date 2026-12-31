@@ -171,6 +171,12 @@ internal sealed class DailyLogConfiguration : IEntityTypeConfiguration<DailyLog>
             .HasColumnName("capture_scope")
             .HasMaxLength(16);
 
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, Task T5) — what the phone said about a sample plot. Additive and
+        // NULLABLE with no default and no back-fill: NULL is "not said" (an older phone, or saved before this was kept; doctrine P4,
+        // E8 — an older binary inserts without it).
+        builder.Property(x => x.FromSamplePlot)
+            .HasColumnName("from_sample_plot");
+
         // spec: plr-d10 lane PRV (founder D-26) — who may see the record. NOT NULL DEFAULT 'Team' (the member name,
         // CHECK-constrained in the migration), so an older binary inserting without the column writes today's
         // behaviour (doctrine E8). When it last changed: NULLABLE, NULL = never.

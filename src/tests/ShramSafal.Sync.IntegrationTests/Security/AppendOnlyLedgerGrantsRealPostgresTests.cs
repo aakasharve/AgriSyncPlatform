@@ -99,6 +99,24 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         "ssf.log_practice_reasons",
         // spec plr-d10 lane DFES-Q (founder D-E) - 20261121032701_AddDfesQuestionContext: each check of a photo given as proof of an observation, one unchangeable row each.
         "ssf.question_photo_checks",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T3) - 20261211081958_AddPilotResearchEvents: the team's research events, one row per
+        // call, visit, reminder, watched use, farmer remark or demo; a correction is a new row naming the one it replaces, both stay.
+        "ssf.pilot_research_events",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T15) - 20261214091913_AddPilotActions: who took, closed or dropped each Today item; each is a new
+        // row following the item's newest row, every row stays.
+        "ssf.pilot_actions",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T13) - 20261214184901_AddPilotMonthlyCosts: the team's monthly pilot costs; a correction is a new row naming
+        // the one it replaces, both stay.
+        "ssf.pilot_monthly_costs",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T17) - 20261214201937_AddPilotFarmProfiles: each pilot farm's starting profile; a correction is a new row
+        // naming the one it replaces, both stay; owner erasure clears the answers on the migration role only.
+        "ssf.pilot_farm_profiles",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T18) - 20261214221218_AddPilotVoiceChecks: the team's voice checks of team test recordings; a
+        // correction is a new row naming the one it replaces, both stay.
+        "ssf.pilot_voice_checks",
+        // spec trusted-control-room-2026-11-20 (pilot plan v2 T19) - 20261214225003_AddPilotChanges: the pilot's change log; what we saw is a new row
+        // naming the one it replaces, both stay.
+        "ssf.pilot_changes",
     ];
 
     private static readonly string[] ForbiddenPrivileges = ["UPDATE", "DELETE", "TRUNCATE"];
@@ -318,6 +336,17 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    guard (it is on AppendOnlyLedgers above); it grants or revokes nothing on any other ledger. Down() drops the policy, the new table, the index
         //    and the nine columns - only what Up() added (DATA-DESTROYING for those columns and checks, by design). Safe to revert and re-apply mid-proof.
         "20261121032701_AddDfesQuestionContext",
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2) - Reviewed 2026-11-21; Up() and Down() read in full: Up() creates ssf.control_room_people only (no RLS by design;
+        //    SELECT + INSERT + UPDATE for the app role on THIS new table - current state, not a ledger - and a DELETE and TRUNCATE revoke on it with its own effective-privilege
+        //    guard); it adds no column to any existing table and grants or revokes nothing on any ledger. Down() raises while a row exists (the proof's data has none), else drops
+        //    only the table. Safe to revert and re-apply mid-proof.
+        "20261121090000_AddControlRoomPeople",
+        // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A1, founder D-159) - Reviewed 2026-11-22; Up() and Down() read in full: Up() adds
+        //    the column purpose (smallint NOT NULL DEFAULT 1) to public.otp_challenges, swaps its one-pending-per-phone unique index for one per phone
+        //    and purpose, and adds the CHECK ck_otp_challenges_purpose; Down() drops the CHECK, expires any pending door code, swaps the index back and
+        //    drops the column. USER context: the ShramSafal migrator never reverts or re-applies it, it only shares the scratch database's history
+        //    table. No GRANT, REVOKE, policy, ownership change or append-only ledger is touched. Safe mid-proof.
+        "20261122090000_AddOtpChallengePurpose",
         // ── Reviewed 2026-11-23 (spec: plr-d10-schedule-mechanism-pilot-2026-11-22, slice 2); Up() and Down() read in full: Up() creates ssf.schedule_tasks and
         //    ssf.schedule_challenges (FORCE RLS, their own tenant columns, a tenant trigger, SELECT + INSERT only for the app role) and adds two NULLABLE columns to
         //    ssf.schedule_template_stages. It GRANTs and REVOKEs on those two new tables only; no ledger this suite asserts about is touched. Down() REFUSES while
@@ -419,6 +448,48 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    (stated_area_acres, stated_area_set_at_utc) and one CHECK, and nothing else: it grants and revokes nothing and touches no ledger asserted
         //    here. Down() refuses while any farm states an area (this proof states none) and otherwise drops the CHECK and both columns.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T3); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_research_events, APPEND-ONLY BY PRIVILEGE with its own effective-privilege guard (it is on
+        //    AppendOnlyLedgers above): REVOKE ALL, then SELECT, INSERT for the app role; the guard raises on any other privilege. It touches no other ledger's grants.
+        //    Down() refuses while any research event exists (this proof makes none) and otherwise drops the table. Safe to revert and re-apply.
+        "20261211081958_AddPilotResearchEvents",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T5); Up() and Down() read in full (by their author): Up()
+        //    adds ONE nullable boolean column, ssf.daily_logs.from_sample_plot, with no default, back-fill, index, policy or grant. It touches no
+        //    ledger's grants. Down() refuses while any record says whether it was made on a sample plot (this proof says none) and otherwise
+        //    drops the column. Safe to revert and re-apply.
+        "20261211144854_AddDailyLogFromSamplePlot",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T15); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_actions, APPEND-ONLY BY PRIVILEGE with its own effective-privilege guard (it is on AppendOnlyLedgers
+        //    above): REVOKE ALL, then SELECT, INSERT for the app role; the guard raises on any other privilege. It touches no other ledger's grants.
+        //    Down() refuses while any action row exists (this proof makes none) and otherwise drops the table. Safe to revert and re-apply.
+        "20261214091913_AddPilotActions",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T13); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_monthly_costs, APPEND-ONLY BY PRIVILEGE with its own effective-privilege guard (it is on
+        //    AppendOnlyLedgers above): REVOKE ALL, then SELECT, INSERT for the app role; the guard raises on any other privilege. It touches no
+        //    other ledger's grants. Down() refuses while any cost row exists (this proof makes none) and otherwise drops the table. Safe to
+        //    revert and re-apply.
+        "20261214184901_AddPilotMonthlyCosts",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T17); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_farm_profiles, APPEND-ONLY BY PRIVILEGE with its own effective-privilege guard (it is on
+        //    AppendOnlyLedgers above): REVOKE ALL, then SELECT, INSERT for the app role; the guard raises on any other privilege. It touches no
+        //    other ledger's grants. Down() refuses while any profile row exists (this proof makes none) and otherwise drops the table. Safe to
+        //    revert and re-apply.
+        "20261214201937_AddPilotFarmProfiles",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T18); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_voice_checks (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It is on AppendOnlyLedgers above; the guard raises on any other privilege. It touches no other ledger's grants. Safe to revert and re-apply.
+        //    Down() refuses while any check row exists (this proof makes none) and otherwise drops the table.
+        "20261214221218_AddPilotVoiceChecks",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T19); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_changes (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It is on AppendOnlyLedgers above; the guard raises on any other privilege. It touches no other ledger's grants. Safe to revert and re-apply.
+        //    Down() refuses while any change row exists (this proof makes none) and otherwise drops the table.
+        "20261214225003_AddPilotChanges",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T14, the founder can Take); Up() and Down() read in full (by their
+        //    author): Up() changes ONE table, ssf.pilot_actions: owner_person_id drops NOT NULL, one new column owner_is_founder boolean NOT NULL DEFAULT
+        //    false, one CHECK ck_pilot_actions_one_owner_kind ((owner_person_id IS NULL) = owner_is_founder). No grant changes: the app role keeps SELECT, INSERT on the whole table (it stays on AppendOnlyLedgers above). Safe to revert and re-apply.
+        //    Down() refuses while any row is the founder's (this proof makes none) and otherwise drops the CHECK and the column and restores NOT NULL.
+        "20261215055030_AddPilotActionFounderOwner",
         // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
         //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, and nothing else:
         //    it grants and revokes nothing and touches no ledger asserted here. Down() refuses while any season carries either column (this proof

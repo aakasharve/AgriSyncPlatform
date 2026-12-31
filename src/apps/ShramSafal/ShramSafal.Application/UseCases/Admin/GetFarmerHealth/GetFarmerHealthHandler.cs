@@ -8,8 +8,9 @@ using ShramSafal.Domain.Organizations;
 namespace ShramSafal.Application.UseCases.Admin.GetFarmerHealth;
 
 /// <summary>
-/// Mode A drilldown handler — returns the per-farmer DWC v2 health
-/// payload, scope-checked, audit-logged, and redacted.
+/// One-farm page handler — returns the farm's page, scope-checked,
+/// audit-logged, and redacted. A repository failure is not caught: it
+/// escapes to the server's error path (500), never an empty page.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,9 +27,10 @@ namespace ShramSafal.Application.UseCases.Admin.GetFarmerHealth;
 /// Pipeline:
 /// </para>
 /// <list type="number">
-/// <item>Repository <c>GetAsync</c> — implementation joins
-///   <c>mis.effective_org_farm_scope</c>, returning <c>null</c> when the
-///   farm is outside <see cref="AdminScope"/>.</item>
+/// <item>Repository <c>GetAsync</c> — returns <c>null</c> when the farm is
+///   outside <see cref="AdminScope"/> (checked against
+///   <c>mis.effective_org_farm_scope</c> for a non-platform caller) or does
+///   not exist.</item>
 /// <item>If <c>null</c> → <see cref="Result.Failure(Error)"/> with
 ///   <see cref="ErrorKind.NotFound"/>.</item>
 /// <item>Emit <c>admin.farmer_lookup</c> audit event (best-effort —
@@ -40,11 +42,14 @@ namespace ShramSafal.Application.UseCases.Admin.GetFarmerHealth;
 public sealed class GetFarmerHealthHandler(
     IAdminFarmerHealthRepository repo,
     IResponseRedactor redactor,
-    IAdminAuditEmitter audit)
+    IAdminAuditEmitter audit,
+    IControlRoomHistory history,
+    IControlRoomStore controlRoomStore,
+    IAnalyticsRecordingCheck? recording = null)
 {
     public async Task<Result<FarmerHealthDto>> HandleAsync(GetFarmerHealthQuery q, CancellationToken ct = default)
     {
-        var dto = await repo.GetAsync(q.FarmId, q.Scope, ct);
+        var dto = await repo.GetAsync(q.FarmId, q.Scope, q.ActorUserId, ct);
         if (dto is null)
         {
             return Result.Failure<FarmerHealthDto>(
@@ -53,6 +58,37 @@ public sealed class GetFarmerHealthHandler(
 
         await audit.EmitFarmerLookupAsync(q.Scope, q.FarmId, "ModeA_Drilldown", ct);
         var redacted = redactor.Redact(dto, q.Scope, ModuleKey.FarmerHealth);
+
+        // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-N9): the closure columns and errors per day come from
+        // analytics.events; while the store is not recording the page says so (set after redaction, which rebuilds the
+        // record from its constructor). The check is optional only for hand-built test handlers.
+        if (recording is not null)
+        {
+            var state = await recording.CheckAsync(q.ActorUserId, ct);
+            if (!state.IsRecording)
+            {
+                redacted = redacted with
+                {
+                    AnalyticsNotMeasuredReason = AnalyticsRecording.NotRecordingReason,
+                    AnalyticsStoppedAtUtc = state.StoppedAtUtc,
+                };
+            }
+        }
+
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A4). The phone is set AFTER redaction: hidden unless
+        // the seat holds the farmer_phones tick; otherwise the look is written to History before it is returned.
+        if (!ControlRoomPhones.MayRead(q.Scope))
+        {
+            return Result.Success(redacted with { Phone = ControlRoomPhones.Hidden });
+        }
+
+        if (ControlRoomPhones.IsReal(redacted.Phone))
+        {
+            await ControlRoomPhones.RecordLookAsync(
+                history, controlRoomStore, q.ActorUserId, q.AuditDeviceId, q.AuditIpHash,
+                "farm_page", [q.FarmId], personCount: 0, count: 1, ct);
+        }
+
         return Result.Success(redacted);
     }
 }

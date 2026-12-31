@@ -66,6 +66,15 @@ function farmAnchorGeo(profile: FarmerProfile): PlotGeo | null {
     return { lat: location.lat, lon: location.lon, source: 'approx' };
 }
 
+/**
+ * Control-room pilot T5 (trusted-control-room-2026-11-20) — a record anchored from a SAMPLE plot says so (`fromSamplePlot: true`), so
+ * the server keeps it as practice and the pilot never counts it as real work. Mutates in place, like `stampCreationFarmId`: the
+ * caller's array goes on to be saved and queued.
+ */
+function markFromSamplePlot(logs: DailyLog[]): void {
+    for (const log of logs) log.fromSamplePlot = true;
+}
+
 // Define the Service Interface
 export interface LogCommandService {
     createFromVoice(
@@ -160,6 +169,7 @@ export class LogCommandServiceImpl implements LogCommandService {
         // `content.unclearSegments`), so it is still there after a reload and on another phone. Never a work line.
         withUnclearSegments(logs, response.unclearSegments);
         if (anchored.anchored) await this.keepFarmOfSample(logs, asChosen);
+        if (anchored.anchored) markFromSamplePlot(logs);
 
         // 2. Enrichment (Weather)
         await this.enrichWithWeather(logs, crops, profile);
@@ -200,6 +210,7 @@ export class LogCommandServiceImpl implements LogCommandService {
             idGenerator
         );
         if (anchored.anchored) await this.keepFarmOfSample(logs, asChosen);
+        if (anchored.anchored) markFromSamplePlot(logs);
 
         // 2. Enrichment
         await this.enrichWithWeather(logs, crops, profile);

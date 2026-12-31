@@ -286,6 +286,48 @@ public sealed class PilotCodeHandlerTests
         w.Codes.Redemptions.Should().BeEmpty();
     }
 
+    // ─────────────── the control-room door (the 10 Dec join) ───────────────
+    // The gate guards the farmer app's door only. The control-room door sends a code only to a person on the control room's own
+    // list (CR-3 People and access) and has no pilot code to give, so the gate never refuses a door code, while a farmer code
+    // for the same phone is still refused.
+
+    [Fact]
+    public async Task Start_otp_for_the_control_room_door_is_not_asked_for_a_pilot_code()
+    {
+        var w = new PilotWorld();
+        var home = new Home(w);
+
+        var door = await home.StartAsync(new StartOtpCommand(Stranger, Purpose: OtpPurpose.ControlRoomDoor));
+
+        door.IsSuccess.Should().BeTrue("the door admits by its own list, not by a pilot code");
+        home.Sms.Sent.Should().HaveCount(1);
+        home.Otps.Rows.Should().ContainSingle(r => r.Purpose == OtpPurpose.ControlRoomDoor);
+        w.Users.ExistsCalls.Should().Be(0, "the gate was not asked");
+
+        var farmer = await home.StartAsync(new StartOtpCommand(Stranger, ClientKey: Local));
+        farmer.Error.Code.Should().Be("PILOT_CODE_REQUIRED", "the farmer app's door is still closed to a stranger");
+        home.Sms.Sent.Should().HaveCount(1, "the farmer refusal sent nothing");
+    }
+
+    [Fact]
+    public async Task Verify_otp_at_the_control_room_door_is_not_asked_for_a_pilot_code()
+    {
+        var w = new PilotWorld();
+        var home = new Home(w);
+        home.Otps.Rows.Add(OtpChallenge.Issue(
+            Guid.NewGuid(), Stranger, new PlainHasher().Hash(Otp), w.Now, TimeSpan.FromMinutes(10), 5, OtpPurpose.ControlRoomDoor));
+        var door = new DeviceSessionRequest("console-1", RememberDevice: false, DeviceName: null,
+            Platform: AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.SessionPlatform);
+
+        var result = await home.VerifyAsync(new VerifyOtpCommand(Stranger, Otp, "Example: Operator", door));
+
+        result.IsSuccess.Should().BeTrue("the door checked its list before this handler ran; the gate is not its question");
+        w.Users.ByPhone.Should().ContainKey(Stranger);
+        w.Users.ExistsCalls.Should().Be(0, "the gate was not asked");
+        w.Codes.FindCalls.Should().Be(0);
+        w.Codes.Redemptions.Should().BeEmpty("no pilot code was claimed");
+    }
+
     // ───────────────────────── plumbing ─────────────────────────
 
     private static RegisterUserHandler RegisterHandler(PilotWorld w, bool passwordSignUpOpen) =>

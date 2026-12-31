@@ -1,62 +1,101 @@
-import { ShieldCheck, Info } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Link } from 'react-router-dom';
+import { KeyRound } from 'lucide-react';
+import { LoadFailed, LoadingState } from '@/components/state';
+import { useAdminScope } from '@/hooks/useAdminScope';
+import {
+  VISIT_TICKS,
+  VISITS_LATER_NOTE,
+  roleLabel,
+  tickSelfDescription,
+  tickLabel,
+} from '@/lib/controlRoomTicks';
 
-const SEEDED_ADMINS = [
-  { userId: '00000000-0000-0000-0000-000000000099', phone: '0000000000', note: 'Seeded admin (config)' },
-];
-
+/**
+ * MY ACCESS (CR-3, D-155) — the page that was "Settings".
+ *
+ * It says, in plain words, which parts of the control room the signed-in person can open. It reads
+ * the answer the console already has (`GET /shramsafal/admin/me/scope`), so it costs no extra
+ * request and cannot disagree with the menu, which is built from the same answer.
+ *
+ *   - The founder: "Founder: everything", and the way to People and access.
+ *   - A team seat: the role they were started with and each part they hold, with what it opens.
+ *   - Anyone else who got in (a farm organisation's seat): the count of parts, nothing invented.
+ *
+ * It is not a list of other people and has no controls: who has access is People and access, which
+ * only the founder can open. The old Settings text about where admin access comes from is gone with
+ * the password way it described.
+ */
 export default function SettingsAdminsPage() {
+  const { isLoading, isError, error, scope, controlRoom, isPlatformAdmin } = useAdminScope();
+
+  if (isLoading) return <LoadingState label="Loading your access" height={160} />;
+  if (isError) {
+    return <LoadFailed error={error} onRetry={() => window.location.reload()} what="your access" />;
+  }
+
+  const founder = isPlatformAdmin || controlRoom?.isFounder === true;
+  const ticks = controlRoom?.ticks ?? [];
+  /* W-13: a scope that did not resolve is not "0 parts": the parts could not be read. */
+  const readable = scope ? scope.modules.filter((m) => m.canRead).length : null;
+
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between px-1">
-        <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-text-primary">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-green to-brand-teal text-white shadow-[0_4px_12px_rgba(0,200,83,0.35)]">
-            <ShieldCheck size={18} strokeWidth={2.5}/>
-          </span>
-          Admin Users
+    <div className="flex max-w-[var(--text-measure)] flex-col gap-5">
+      <div>
+        <h1 className="flex items-center gap-2 text-h1 font-bold text-text-1">
+          <KeyRound size={20} strokeWidth={2} aria-hidden="true" className="text-text-2" />
+          My access
         </h1>
+        <p className="mt-1 text-body text-text-2">What you can open in the control room.</p>
       </div>
 
-      <div className="glass-panel border-l-4 border-l-brand-teal p-4 flex gap-3">
-        <Info size={18} className="flex-shrink-0 text-brand-teal mt-0.5" strokeWidth={2.5}/>
-        <div className="text-sm text-text-secondary">
-          <p className="font-semibold text-text-primary mb-1">Admin management in Phase 6</p>
-          <p>Admin IDs are currently read from <code className="font-mono bg-surface-sidebar px-1 py-0.5 rounded text-[11px]">appsettings.Admins[]</code>.
-          Full DB-backed admin management (add/remove via UI, <code className="font-mono bg-surface-sidebar px-1 py-0.5 rounded text-[11px]">ssf.admin_users</code> table,
-          IAdminResolver union config+DB, audit events) is implemented in Phase 6 of the plan.
-          The migration and IAdminResolver are ready — run the migration to activate.</p>
-        </div>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <span className="inline-grid h-6 w-6 place-items-center rounded-[7px] text-white bg-gradient-to-br from-brand-green to-brand-teal"><ShieldCheck size={14} strokeWidth={2.5}/></span>
-            Current Admins (from config)
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-row-divider text-left text-[11px] font-extrabold uppercase tracking-[0.08em] text-text-muted">
-              {['User ID','Phone','Source','Status'].map(h=><th key={h} className="py-2 pr-4">{h}</th>)}
-            </tr></thead>
-            <tbody>
-              {SEEDED_ADMINS.map(a=>(
-                <tr key={a.userId} className="border-b border-row-divider last:border-0">
-                  <td className="py-2.5 pr-4 font-mono text-[12px] text-text-primary">{a.userId}</td>
-                  <td className="py-2.5 pr-4 font-mono text-[13px] font-semibold text-text-primary">{a.phone}</td>
-                  <td className="py-2.5 pr-4 text-[12px] text-text-muted">{a.note}</td>
-                  <td className="py-2.5">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-green/15 px-2.5 py-0.5 text-[11px] font-bold text-brand-leaf">
-                      <span className="h-1.5 w-1.5 rounded-full bg-brand-green"/>Active
+      {founder ? (
+        <section className="glass-panel flex flex-col gap-2 rounded-panel p-5">
+          <p className="text-h3 font-bold text-text-1">Founder: everything</p>
+          <p className="text-body text-text-2">
+            Every part of the control room is open to you. You decide who else can sign in and what they can open.
+          </p>
+          <p>
+            <Link to="/people" className="text-body font-semibold text-text-1 underline underline-offset-4">
+              People and access
+            </Link>
+          </p>
+        </section>
+      ) : controlRoom ? (
+        <section className="glass-panel flex flex-col gap-3 rounded-panel p-5">
+          <p className="text-body text-text-2">
+            Your role: <span className="font-semibold text-text-1">{roleLabel(controlRoom.startingRole)}</span>
+          </p>
+          <p className="text-body text-text-1">Home is open to you. These parts are open too:</p>
+          {ticks.length === 0 ? (
+            <p className="text-body text-text-2">No other part is open for you yet. Ask Akash if you need one.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {ticks.map((key) => (
+                <li key={key} data-tick={key} className="rounded-chip border border-control-edge px-3 py-2">
+                  <span className="block text-body font-semibold text-text-1">{tickLabel(key)}</span>
+                  <span className="block text-caption text-text-2">{tickSelfDescription(key)}</span>
+                  {VISIT_TICKS.has(key) && (
+                    <span data-visits-later="true" className="block text-caption font-semibold text-text-1">
+                      {VISITS_LATER_NOTE}
                     </span>
-                  </td>
-                </tr>
+                  )}
+                </li>
               ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
+            </ul>
+          )}
+          <p className="text-caption text-text-2">
+            Anything not listed here is not open for you. Ask Akash if you need it.
+          </p>
+        </section>
+      ) : (
+        <section className="glass-panel rounded-panel p-5">
+          <p data-testid="settings-parts-open" className="text-body text-text-1">
+            {readable === null
+              ? 'Your access comes from your organisation. The parts open to you could not be read.'
+              : `Your access comes from your organisation. ${readable} ${readable === 1 ? 'part is' : 'parts are'} open to you.`}
+          </p>
+        </section>
+      )}
     </div>
   );
 }

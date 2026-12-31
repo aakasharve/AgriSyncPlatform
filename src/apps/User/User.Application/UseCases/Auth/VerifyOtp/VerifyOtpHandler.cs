@@ -1,5 +1,6 @@
 using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.BuildingBlocks.Analytics;
+using AgriSync.BuildingBlocks.Auth;
 using AgriSync.BuildingBlocks.Results;
 using AgriSync.SharedKernel.Contracts.Ids;
 using Microsoft.Extensions.Logging;
@@ -57,15 +58,27 @@ public sealed class VerifyOtpHandler(
             return Result.Failure<VerifyOtpResult>(Error.Validation("otp.invalid_code", "OTP is required."));
         }
 
+        // spec: trusted-control-room-2026-11-20 (fix wave S-A1, D-159): a code is checked only at the door it was issued
+        // for. Only the console's door builds a session under the reserved platform (every /user/auth route turns a
+        // client-sent one into "unknown"), so the session says which door this is: the farmer route never sees a door
+        // code (it answers exactly as for a number with no code), and the door never accepts a farmer's code.
+        var purpose = command.Session.Platform == ControlRoomSessionClaims.SessionPlatform
+            ? OtpPurpose.ControlRoomDoor
+            : OtpPurpose.FarmerApp;
+
         // spec: plr-d10 pilot lane A1 - the pilot-code gate (a stranger's phone needs a valid unused code when the gate is on), asked
         // BEFORE the one-time code is checked: a refused code must not burn the SMS code (architect C3). A known phone passes with no code.
-        var admission = await pilotGate.AdmitAsync(phone.Value, command.PilotCode, command.ClientKey, ct);
+        // The 10 Dec join: the farmer app's door only. The control-room door admits only a person on the control room's own
+        // list (CR-3 People and access), checked by the door before this handler runs; it has no pilot code to give.
+        var admission = purpose == OtpPurpose.FarmerApp
+            ? await pilotGate.AdmitAsync(phone.Value, command.PilotCode, command.ClientKey, ct)
+            : Result.Success(new PilotCodeAdmission(null));
         if (admission.IsFailure)
         {
             return Result.Failure<VerifyOtpResult>(admission.Error);
         }
 
-        var challenge = await otpRepository.GetPendingByPhoneAsync(phone.Value, ct);
+        var challenge = await otpRepository.GetPendingByPhoneAsync(phone.Value, purpose, ct);
         if (challenge is null)
         {
             return Result.Failure<VerifyOtpResult>(Error.Unauthenticated(
@@ -74,10 +87,30 @@ public sealed class VerifyOtpHandler(
         }
 
         var utcNow = clock.UtcNow;
-        var matches = passwordHasher.Verify(command.Otp, challenge.OtpHash);
-        var outcome = challenge.Verify(matches, utcNow);
+        OtpVerificationOutcome outcome;
+        if (challenge.ExpireIfLapsed(utcNow))
+        {
+            outcome = OtpVerificationOutcome.Expired;
+        }
+        else if (!await otpRepository.TryCountAttemptAsync(challenge, utcNow, ct))
+        {
+            // S-A2 (AU-F2): the guess is counted in the database BEFORE it is checked, in one conditional statement, so
+            // a burst of parallel guesses can never check more than the code's maximum. Not counted means a parallel guess
+            // used the last attempt (or used or ended the code): this guess is never checked. The re-read status says which.
+            outcome = challenge.Status switch
+            {
+                OtpChallengeStatus.Consumed => OtpVerificationOutcome.AlreadyConsumed,
+                OtpChallengeStatus.Expired => OtpVerificationOutcome.Expired,
+                _ => OtpVerificationOutcome.LockedOut,
+            };
+        }
+        else
+        {
+            var matches = passwordHasher.Verify(command.Otp, challenge.OtpHash);
+            outcome = challenge.ApplyCountedAttempt(matches, utcNow);
+        }
 
-        // Persist the attempt-count / terminal status regardless of outcome.
+        // Persist the terminal status regardless of outcome (the attempt count is already stored).
         await otpRepository.SaveChangesAsync(ct);
 
         if (outcome != OtpVerificationOutcome.Success)
@@ -177,7 +210,11 @@ public sealed class VerifyOtpHandler(
                 user.Id, command.Session.DeviceId, utcNow, "same_device_login", ct);
         }
 
-        var tokens = jwtTokenService.GenerateIdentityTokens(user.Id, phoneVerified: true, deviceCheckPending: hold is not null);
+        // spec: trusted-control-room-2026-11-20 (CR-3, H10) — only the console's door builds a session under the reserved
+        // platform (every /user/auth route turns a client-sent one into "unknown"), so only its tokens carry the mark.
+        var tokens = jwtTokenService.GenerateIdentityTokens(
+            user.Id, phoneVerified: true, deviceCheckPending: hold is not null,
+            controlRoomDoor: command.Session.Platform == ControlRoomSessionClaims.SessionPlatform);
 
         var refreshToken = new Domain.Security.RefreshToken(
             idGenerator.New(),

@@ -117,7 +117,10 @@ public static class DfesQuestionEndpoints
         string? InputEventId = null, int? MixIndex = null, string? AnswerMode = null, string? AnswerCode = null,
         Guid? CorrectsAnswerId = null);
 
-    private static IResult ToErrorResult(Error error) =>
+    private static IResult ToErrorResult(Error error)
+        => ErrorCapture.Stamp(error, MapErrorResult(error));
+
+    private static IResult MapErrorResult(Error error) =>
         error.Code.Contains("NotFound") ? Results.NotFound(error.Description)
         : error.Code.Contains("Forbidden") ? Results.Forbid()
         // Part 03 B4 — "already answered, the first answer is kept" (the only Conflict these routes return).

@@ -55,7 +55,7 @@ public sealed class PilotRouteTests : IAsyncLifetime
         reply.Status.Should().Be(403, reply.Raw);
         reply.Body.GetProperty("error").GetString().Should().Be("PILOT_CODE_REQUIRED");
         reply.Body.GetProperty("message").GetString().Should().NotBeNullOrWhiteSpace();
-        (await _on.Otps.GetPendingByPhoneAsync(phone)).Should().BeNull("no challenge, so no SMS, was made");
+        (await _on.Otps.GetPendingByPhoneAsync(phone, OtpPurpose.FarmerApp)).Should().BeNull("no challenge, so no SMS, was made");
     }
 
     [Fact]

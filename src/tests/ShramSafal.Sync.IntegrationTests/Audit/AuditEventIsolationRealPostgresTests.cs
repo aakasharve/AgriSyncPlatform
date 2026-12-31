@@ -1432,6 +1432,17 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         // policies or its grants. Down() drops the policy, the new table, the index and the nine columns: it destroys only data this migration created
         // (the proof's data has none). Safe mid-proof.
         "20261121032701_AddDfesQuestionContext",
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2) - Reviewed 2026-11-21; Up() and Down() read in full: Up() creates ssf.control_room_people only (no row-level
+        // security by design, SELECT + INSERT + UPDATE for the app role and a revoke of DELETE and TRUNCATE with its own effective-privilege guard); it adds no column to any
+        // existing table and never touches ssf.audit_events, its policies or its grants. Down() raises while a row exists (the proof's data has none), else drops only the table.
+        // Safe mid-proof.
+        "20261121090000_AddControlRoomPeople",
+        // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A1, founder D-159) - Reviewed 2026-11-22; Up() and Down() read in full: Up() adds the column
+        // purpose (smallint NOT NULL DEFAULT 1, so no row is rewritten) to public.otp_challenges, swaps its one-pending-per-phone unique index for one per
+        // phone and purpose, and adds the CHECK ck_otp_challenges_purpose; Down() drops the CHECK, expires any pending door code, swaps the index back and
+        // drops the column. It is a User-context migration that shares the scratch database's history table with this context's migrator, so it is only
+        // LISTED here: the ShramSafal migrator never reverts or re-applies it. Never touches ssf.audit_events, its policies or its grants. Safe mid-proof.
+        "20261122090000_AddOtpChallengePurpose",
         // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (slice 2) - Up() and Down() read in full: Up() creates ssf.schedule_tasks and ssf.schedule_challenges only
         // (FORCE RLS on their own tenant columns, a tenant trigger, SELECT + INSERT for the app role) and adds two nullable columns to ssf.schedule_template_stages.
         // It never touches ssf.audit_events, its policies or its grants. Down() refuses while any row of the new format exists (none does in this proof) and otherwise
@@ -1538,6 +1549,48 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         //    touches ssf.audit_events, its policies or its grants. Down() refuses while any farm states an area (counted with row security off; this
         //    proof states none) and otherwise drops the CHECK and both columns. Safe mid-proof.
         "20261210191525_AddFarmStatedArea",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T3); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_research_events (its own CHECKs, two indexes, a self foreign key for corrections, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches ssf.audit_events, its
+        //    policies or its grants. Down() refuses while any research event exists (this proof makes none) and otherwise drops the table. Safe mid-proof.
+        "20261211081958_AddPilotResearchEvents",
+        // ── Reviewed 2026-12-11 (spec: trusted-control-room-2026-11-20, pilot plan v2 T5); Up() and Down() read in full (by their author): Up()
+        //    adds ONE nullable boolean column, ssf.daily_logs.from_sample_plot, with no default, back-fill, index, policy or grant. It never touches
+        //    ssf.audit_events, its policies or its grants. Down() refuses while any record says whether it was made on a sample plot (counted with
+        //    row security off; this proof says none) and otherwise drops the column. Safe mid-proof.
+        "20261211144854_AddDailyLogFromSamplePlot",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T15); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_actions (its own CHECKs, three indexes, a self foreign key for the item's line, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches ssf.audit_events, its
+        //    policies or its grants. Down() refuses while any action row exists (this proof makes none) and otherwise drops the table. Safe mid-proof.
+        "20261214091913_AddPilotActions",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T13); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_monthly_costs (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no
+        //    policy) and, role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches
+        //    ssf.audit_events, its policies or its grants. Down() refuses while any cost row exists (this proof makes none) and otherwise drops
+        //    the table. Safe mid-proof.
+        "20261214184901_AddPilotMonthlyCosts",
+        // ── Reviewed 2026-12-14 (spec: trusted-control-room-2026-11-20, pilot plan v2 T17); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_farm_profiles (its own CHECKs, three indexes, a self foreign key for corrections, a farm column
+        //    with no foreign key, no policy) and, role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list
+        //    guard). It never touches ssf.audit_events, its policies or its grants. Down() refuses while any profile row exists (this proof
+        //    makes none) and otherwise drops the table. Safe mid-proof.
+        "20261214201937_AddPilotFarmProfiles",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T18); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_voice_checks (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches ssf.audit_events, its policies or its grants. Safe mid-proof.
+        //    Down() refuses while any check row exists (this proof makes none) and otherwise drops the table.
+        "20261214221218_AddPilotVoiceChecks",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T19); Up() and Down() read in full (by their author): Up()
+        //    creates ONE new table, ssf.pilot_changes (its own CHECKs, two indexes, a self foreign key for corrections, no farm column, no policy) and,
+        //    role-guarded, REVOKEs ALL then GRANTs SELECT, INSERT on that table alone (an allow-list guard). It never touches ssf.audit_events, its policies or its grants. Safe mid-proof.
+        //    Down() refuses while any change row exists (this proof makes none) and otherwise drops the table.
+        "20261214225003_AddPilotChanges",
+        // ── Reviewed 2026-12-15 (spec: trusted-control-room-2026-11-20, pilot plan v2 T14, the founder can Take); Up() and Down() read in full (by their
+        //    author): Up() changes ONE table, ssf.pilot_actions: owner_person_id drops NOT NULL, one new column owner_is_founder boolean NOT NULL DEFAULT
+        //    false, one CHECK ck_pilot_actions_one_owner_kind ((owner_person_id IS NULL) = owner_is_founder). No grant, policy or index changes; it never touches ssf.audit_events, its policies or its grants. Safe mid-proof.
+        //    Down() refuses while any row is the founder's (this proof makes none) and otherwise drops the CHECK and the column and restores NOT NULL.
+        "20261215055030_AddPilotActionFounderOwner",
         // ── Reviewed 2026-12-16 by its author (spec: r14-test-build-review-repair-plan-2026-12-14, R16 L5 land preparation); Up() and Down() read
         //    in full: Up() adds two nullable date columns to ssf.crop_cycles (preparation_started_on, day_one_on) and one CHECK, with no back-fill,
         //    policy or grant. It never touches ssf.audit_events, its policies or its grants. Down() refuses while any season carries either column

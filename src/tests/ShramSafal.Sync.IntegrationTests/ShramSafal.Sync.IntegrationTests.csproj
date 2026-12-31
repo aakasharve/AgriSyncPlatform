@@ -45,6 +45,10 @@
     <None Update="Contract/VoiceArchive/*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- Pilot plan v2 T19: one copy of an app build's release-manifest.json (nothing secret), shared with ShramSafal.Domain.Tests. -->
+    <None Include="..\ShramSafal.Domain.Tests\Admin\Fixtures\release-manifest.json" Link="Admin\Fixtures\release-manifest.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
   <ItemGroup>

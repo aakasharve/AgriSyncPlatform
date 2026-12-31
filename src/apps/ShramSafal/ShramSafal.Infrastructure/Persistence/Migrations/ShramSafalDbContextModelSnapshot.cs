@@ -1475,6 +1475,785 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                     b.ToTable("terms_acceptance_events", "ssf");
                 });
 
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.ControlRoomPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AddedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("added_at_utc");
+
+                    b.Property<Guid>("AddedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("added_by_user_id");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at_utc");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("display_name");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<DateTime?>("KeptAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("kept_at_utc");
+
+                    b.Property<Guid?>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<string>("PhoneE164")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("phone_e164");
+
+                    b.Property<DateTime?>("RemovedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at_utc");
+
+                    b.Property<Guid?>("RemovedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("removed_by_user_id");
+
+                    b.Property<string>("StartingRole")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("starting_role");
+
+                    b.PrimitiveCollection<string[]>("Ticks")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("ticks")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PhoneE164")
+                        .IsUnique()
+                        .HasDatabaseName("ux_control_room_people_active_phone")
+                        .HasFilter("is_active");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_control_room_people_active_user")
+                        .HasFilter("is_active AND user_id IS NOT NULL");
+
+                    b.ToTable("control_room_people", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_control_room_people_starting_role", "starting_role IN ('admin','field_operator','viewer')");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<Guid?>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<string>("ItemKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("item_key");
+
+                    b.Property<bool>("OwnerIsFounder")
+                        .HasColumnType("boolean")
+                        .HasColumnName("owner_is_founder");
+
+                    b.Property<Guid?>("OwnerPersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_person_id");
+
+                    b.Property<Guid?>("ReplacesActionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_action_id");
+
+                    b.Property<string>("Resolution")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("resolution");
+
+                    b.Property<DateTime?>("ResolutionErasedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolution_erased_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_actions_item_first_row")
+                        .HasFilter("replaces_action_id IS NULL");
+
+                    b.HasIndex("ReplacesActionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_actions_replaces")
+                        .HasFilter("replaces_action_id IS NOT NULL");
+
+                    b.HasIndex("FarmId", "EnteredAtUtc")
+                        .HasDatabaseName("ix_pilot_actions_farm_entered");
+
+                    b.ToTable("pilot_actions", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_actions_item_key", "length(btrim(item_key)) > 0");
+
+                            t.HasCheckConstraint("ck_pilot_actions_not_self", "replaces_action_id IS NULL OR replaces_action_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_actions_one_owner_kind", "(owner_person_id IS NULL) = owner_is_founder");
+
+                            t.HasCheckConstraint("ck_pilot_actions_resolution", "status = 'open' OR resolution IS NOT NULL OR resolution_erased_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pilot_actions_status", "status IN ('open','done','dropped')");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("app_version");
+
+                    b.Property<string>("BuildMode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("build_mode");
+
+                    b.Property<string>("BuiltAtUtc")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("built_at_utc");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<string>("Flags")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("flags");
+
+                    b.Property<string>("GitSha")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("git_sha");
+
+                    b.Property<string>("HopedToImprove")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("hoped_to_improve");
+
+                    b.Property<string>("PartAffected")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("part_affected");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<DateOnly?>("ReachedFarmersOn")
+                        .HasColumnType("date")
+                        .HasColumnName("reached_farmers_on");
+
+                    b.Property<Guid?>("ReplacesChangeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_change_id");
+
+                    b.Property<string>("SortingModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("sorting_model");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("source");
+
+                    b.Property<long?>("VersionCode")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version_code");
+
+                    b.Property<string>("VoiceModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("voice_model");
+
+                    b.Property<string>("WhatWeSaw")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("what_we_saw");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnteredAtUtc")
+                        .HasDatabaseName("ix_pilot_changes_entered");
+
+                    b.HasIndex("ReplacesChangeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_changes_replaces")
+                        .HasFilter("replaces_change_id IS NOT NULL");
+
+                    b.ToTable("pilot_changes", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_changes_flags", "flags IS NULL OR jsonb_typeof(flags) = 'object'");
+
+                            t.HasCheckConstraint("ck_pilot_changes_not_self", "replaces_change_id IS NULL OR replaces_change_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_changes_part", "part_affected IS NULL OR part_affected IN ('voice_diary','attendance','labour_payment','expense','bill_photo','work_schedule','past_days','worker_invite','approval','sign_in','none')");
+
+                            t.HasCheckConstraint("ck_pilot_changes_source", "source IN ('manifest','typed')");
+
+                            t.HasCheckConstraint("ck_pilot_changes_version_code", "version_code IS NULL OR version_code >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotFarmProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AgeGroup")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("age_group");
+
+                    b.Property<DateTime?>("AnswersErasedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answers_erased_at_utc");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<bool>("FarmerSaidYes")
+                        .HasColumnType("boolean")
+                        .HasColumnName("farmer_said_yes");
+
+                    b.Property<string>("LabourDependency")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("labour_dependency");
+
+                    b.Property<string>("MainCropAndStage")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("main_crop_and_stage");
+
+                    b.Property<string>("NetworkAtTheFarm")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("network_at_the_farm");
+
+                    b.Property<string>("PhoneComfort")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("phone_comfort");
+
+                    b.Property<string>("PlotsUsed")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("plots_used");
+
+                    b.Property<string>("ReadingComfortAndLanguage")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reading_comfort_and_language");
+
+                    b.Property<DateOnly>("RecordedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("recorded_on");
+
+                    b.Property<string>("RecordsKeptBefore")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("records_kept_before");
+
+                    b.Property<Guid?>("ReplacesProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_profile_id");
+
+                    b.Property<string>("WhoManagesTheFarm")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("who_manages_the_farm");
+
+                    b.Property<string>("WhyTheyTriedIt")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("why_they_tried_it");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_farm_profiles_farm_first_row")
+                        .HasFilter("replaces_profile_id IS NULL");
+
+                    b.HasIndex("ReplacesProfileId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_farm_profiles_replaces")
+                        .HasFilter("replaces_profile_id IS NOT NULL");
+
+                    b.HasIndex("FarmId", "EnteredAtUtc")
+                        .HasDatabaseName("ix_pilot_farm_profiles_farm_entered");
+
+                    b.ToTable("pilot_farm_profiles", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_farm_profiles_erased_means_empty", "answers_erased_at_utc IS NULL OR (age_group IS NULL AND phone_comfort IS NULL AND reading_comfort_and_language IS NULL AND main_crop_and_stage IS NULL AND plots_used IS NULL AND labour_dependency IS NULL AND records_kept_before IS NULL AND who_manages_the_farm IS NULL AND network_at_the_farm IS NULL AND why_they_tried_it IS NULL)");
+
+                            t.HasCheckConstraint("ck_pilot_farm_profiles_no_answers_without_yes", "farmer_said_yes OR (age_group IS NULL AND phone_comfort IS NULL AND reading_comfort_and_language IS NULL AND main_crop_and_stage IS NULL AND plots_used IS NULL AND labour_dependency IS NULL AND records_kept_before IS NULL AND who_manages_the_farm IS NULL AND network_at_the_farm IS NULL AND why_they_tried_it IS NULL)");
+
+                            t.HasCheckConstraint("ck_pilot_farm_profiles_not_self", "replaces_profile_id IS NULL OR replaces_profile_id <> id");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotMonthlyCost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("month");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<bool>("OneOffResearch")
+                        .HasColumnType("boolean")
+                        .HasColumnName("one_off_research");
+
+                    b.Property<Guid?>("ReplacesCostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_cost_id");
+
+                    b.Property<long>("Rupees")
+                        .HasColumnType("bigint")
+                        .HasColumnName("rupees");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Month")
+                        .HasDatabaseName("ix_pilot_monthly_costs_month");
+
+                    b.HasIndex("ReplacesCostId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_monthly_costs_replaces")
+                        .HasFilter("replaces_cost_id IS NOT NULL");
+
+                    b.ToTable("pilot_monthly_costs", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_monthly_costs_kind", "kind IN ('technology','team_time','visits_and_travel')");
+
+                            t.HasCheckConstraint("ck_pilot_monthly_costs_month", "EXTRACT(DAY FROM month) = 1");
+
+                            t.HasCheckConstraint("ck_pilot_monthly_costs_not_self", "replaces_cost_id IS NULL OR replaces_cost_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_monthly_costs_rupees", "rupees >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotResearchEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AboutUse")
+                        .HasColumnType("boolean")
+                        .HasColumnName("about_use");
+
+                    b.Property<string>("Assistance")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("assistance");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<DateOnly>("EventDate")
+                        .HasColumnType("date")
+                        .HasColumnName("event_date");
+
+                    b.Property<string>("Evidence")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("evidence");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<string>("FollowUp")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("follow_up");
+
+                    b.Property<DateOnly?>("FollowUpDue")
+                        .HasColumnType("date")
+                        .HasColumnName("follow_up_due");
+
+                    b.Property<Guid?>("FollowUpOwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("follow_up_owner_user_id");
+
+                    b.Property<string>("Helped")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("helped");
+
+                    b.Property<DateTime?>("InteractionAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("interaction_at_utc");
+
+                    b.Property<int?>("JobsFound")
+                        .HasColumnType("integer")
+                        .HasColumnName("jobs_found");
+
+                    b.Property<int?>("JobsNoted")
+                        .HasColumnType("integer")
+                        .HasColumnName("jobs_noted");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("Part")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("part");
+
+                    b.Property<string>("PersonRole")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("person_role");
+
+                    b.Property<Guid?>("PersonUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_user_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<bool?>("ReplacedNotebookMemoryOrCalls")
+                        .HasColumnType("boolean")
+                        .HasColumnName("replaced_notebook_memory_or_calls");
+
+                    b.Property<Guid?>("ReplacesEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_event_id");
+
+                    b.Property<int?>("TeamMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_minutes");
+
+                    b.Property<string>("Trigger")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("trigger");
+
+                    b.Property<bool?>("UsedForDecision")
+                        .HasColumnType("boolean")
+                        .HasColumnName("used_for_decision");
+
+                    b.Property<string>("WhatHappened")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("what_happened");
+
+                    b.Property<DateTime?>("WordsErasedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("words_erased_at_utc");
+
+                    b.Property<DateOnly?>("WorkDay")
+                        .HasColumnType("date")
+                        .HasColumnName("work_day");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReplacesEventId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_research_events_replaces")
+                        .HasFilter("replaces_event_id IS NOT NULL");
+
+                    b.HasIndex("FarmId", "EventDate")
+                        .HasDatabaseName("ix_pilot_research_events_farm_event_date");
+
+                    b.ToTable("pilot_research_events", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_research_events_about_use", "(about_use AND kind <> 'demo' AND work_day IS NOT NULL AND trigger IS NOT NULL AND assistance IS NOT NULL) OR (NOT about_use AND work_day IS NULL AND trigger IS NULL AND assistance IS NULL AND jobs_noted IS NULL AND jobs_found IS NULL)");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_assistance", "assistance IS NULL OR assistance IN ('alone','small_tip','team_reminded','step_by_step','team_completed','unknown')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_evidence", "evidence IS NULL OR evidence IN ('observed','farmer_report','inferred')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_follow_up_due", "follow_up_due IS NULL OR follow_up_due >= event_date");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_helped", "helped IN ('yes','not_seen')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_jobs", "(jobs_noted IS NULL AND jobs_found IS NULL) OR (jobs_noted IS NOT NULL AND jobs_found IS NOT NULL AND jobs_found >= 0 AND jobs_found <= jobs_noted)");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_kind", "kind IN ('call','visit','reminder_from_us','watched_use','farmer_told','demo')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_not_self", "replaces_event_id IS NULL OR replaces_event_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_outcome", "outcome IS NULL OR outcome IN ('solved','partly','not_solved','observation_only')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_part", "part IN ('voice_diary','attendance','labour_payment','expense','bill_photo','work_schedule','past_days','worker_invite','approval','sign_in','none')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_person", "person_user_id IS NULL OR person_role IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_person_role", "person_role IS NULL OR person_role IN ('owner','family','worker','mukadam','other')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_reason", "reason IN ('not_established','could_not_find','did_not_understand','app_failed','phone_or_network','no_farm_work','voice_misunderstood','farmer_forgot','farmer_saw_no_value','other')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_team_minutes", "team_minutes IS NULL OR (team_minutes >= 0 AND team_minutes <= 1440)");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_trigger", "trigger IS NULL OR trigger IN ('they_did','app_reminder','our_reminder','family_or_mukadam','dont_know')");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_words", "what_happened IS NOT NULL OR words_erased_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pilot_research_events_work_day", "work_day IS NULL OR work_day <= event_date");
+                        });
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotVoiceCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Amount")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateOnly>("CheckedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("checked_on");
+
+                    b.Property<decimal?>("CostUnits")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)")
+                        .HasColumnName("cost_units");
+
+                    b.Property<DateTime>("EnteredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_at_utc");
+
+                    b.Property<Guid>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<string>("KindOfMiss")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("kind_of_miss");
+
+                    b.Property<string>("Money")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("money");
+
+                    b.Property<string>("Plot")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("plot");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("RecordingFrom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("recording_from");
+
+                    b.Property<string>("RecordingLabel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("recording_label");
+
+                    b.Property<Guid?>("ReplacesCheckId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_check_id");
+
+                    b.Property<string>("SpeechModel")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("speech_model");
+
+                    b.Property<string>("SpeechModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("speech_model_version");
+
+                    b.Property<string>("UnderstandingModel")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("understanding_model");
+
+                    b.Property<string>("UnderstandingModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("understanding_model_version");
+
+                    b.Property<decimal?>("WaitSeconds")
+                        .HasPrecision(6, 1)
+                        .HasColumnType("numeric(6,1)")
+                        .HasColumnName("wait_seconds");
+
+                    b.Property<string>("WhatTheAppGot")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("what_the_app_got");
+
+                    b.Property<string>("WhatWasSaid")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("what_was_said");
+
+                    b.Property<string>("Workers")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("workers");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnteredAtUtc")
+                        .HasDatabaseName("ix_pilot_voice_checks_entered");
+
+                    b.HasIndex("ReplacesCheckId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pilot_voice_checks_replaces")
+                        .HasFilter("replaces_check_id IS NOT NULL");
+
+                    b.ToTable("pilot_voice_checks", "ssf", t =>
+                        {
+                            t.HasCheckConstraint("ck_pilot_voice_checks_a_detail_said", "NOT (plot = 'not_said' AND workers = 'not_said' AND amount = 'not_said' AND money = 'not_said')");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_cost", "cost_units IS NULL OR cost_units >= 0");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_details", "plot IN ('right','wrong','not_said') AND workers IN ('right','wrong','not_said') AND amount IN ('right','wrong','not_said') AND money IN ('right','wrong','not_said')");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_miss", "(kind_of_miss IS NULL) = NOT ('wrong' IN (plot, workers, amount, money)) AND (kind_of_miss IS NULL OR kind_of_miss IN ('heard_wrong','understood_wrong','added','missing'))");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_not_self", "replaces_check_id IS NULL OR replaces_check_id <> id");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_team_test_only", "recording_from = 'team_test'");
+
+                            t.HasCheckConstraint("ck_pilot_voice_checks_wait", "wait_seconds IS NULL OR (wait_seconds >= 0 AND wait_seconds <= 3600)");
+                        });
+                });
+
             modelBuilder.Entity("ShramSafal.Domain.Corrections.CorrectionEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6156,6 +6935,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("farm_id");
 
+                    b.Property<bool?>("FromSamplePlot")
+                        .HasColumnType("boolean")
+                        .HasColumnName("from_sample_plot");
+
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")
@@ -9839,6 +10622,60 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Provenance")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotAction", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotAction", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesActionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_actions_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotChange", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotChange", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesChangeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_changes_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotFarmProfile", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotFarmProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_farm_profiles_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotMonthlyCost", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotMonthlyCost", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesCostId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_monthly_costs_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotResearchEvent", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotResearchEvent", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesEventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_research_events_replaces");
+                });
+
+            modelBuilder.Entity("ShramSafal.Domain.ControlRoom.PilotVoiceCheck", b =>
+                {
+                    b.HasOne("ShramSafal.Domain.ControlRoom.PilotVoiceCheck", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesCheckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pilot_voice_checks_replaces");
                 });
 
             modelBuilder.Entity("ShramSafal.Domain.Dfes.QuestionPhotoCheck", b =>

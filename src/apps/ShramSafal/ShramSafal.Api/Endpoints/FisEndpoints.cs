@@ -265,7 +265,12 @@ public static class FisEndpoints
     private static IResult Invalid(string message) =>
         Results.BadRequest(new { error = "ShramSafal.InvalidCommand", message });
 
+    // The control room's error capture (go-live observability, joined 10 Dec): the refusal is stamped for the request's
+    // record; the answer itself is exactly what it was.
     private static IResult ErrorResult(Error error)
+        => ErrorCapture.Stamp(error, MapErrorResult(error));
+
+    private static IResult MapErrorResult(Error error)
     {
         var body = new { error = error.Code, message = error.Description };
         return error.Kind switch

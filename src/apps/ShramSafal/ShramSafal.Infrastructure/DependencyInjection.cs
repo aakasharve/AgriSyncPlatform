@@ -504,6 +504,11 @@ public static class DependencyInjection
             ShramSafal.Infrastructure.Admin.EntitlementResolver>();
         services.AddScoped<ShramSafal.Application.Admin.Ports.IOrgFarmScopeProjector,
             ShramSafal.Infrastructure.Admin.OrgFarmScopeProjector>();
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2) - the approved-numbers list and its History.
+        services.AddScoped<ShramSafal.Application.Ports.IControlRoomStore,
+            ShramSafal.Infrastructure.Persistence.Repositories.ControlRoomStore>();
+        services.AddScoped<ShramSafal.Application.Ports.IControlRoomHistory,
+            ShramSafal.Infrastructure.Persistence.Repositories.ControlRoomHistory>();
         services.AddSingleton<ShramSafal.Application.Admin.Ports.IResponseRedactor,
             ShramSafal.Infrastructure.Admin.ResponseRedactor>();
         services.AddScoped<IFarmInvitationRepository, FarmInvitationRepository>();
@@ -584,6 +589,91 @@ public static class DependencyInjection
         }
 
         services.AddSingleton(new ShramSafal.Application.Privacy.ErasureTiming(TimeSpan.FromDays(erasureWaitDays)));
+
+        // spec: company-mis-real-numbers-2026-11-15 (plan CR-2a, decision 4) — the test accounts left out of every
+        // company count, read ONCE here. Git carries an empty list; real user ids live only in the server's
+        // environment (CompanyMis__ExcludedUserIds__0=...). An entry that is not a user id stops start-up with a
+        // message naming the key and position, never the value. Set as one value instead of a list, it stops
+        // start-up too (it would otherwise read as an empty list and count every test account).
+        var companyMisExcluded = configuration.GetSection(
+            ShramSafal.Application.UseCases.Admin.GetCompanyMis.CompanyMisExclusions.ConfigurationKey);
+        var companyMisExclusions = ShramSafal.Application.UseCases.Admin.GetCompanyMis.CompanyMisExclusions.FromConfiguration(
+            companyMisExcluded.Value,
+            companyMisExcluded.GetChildren().Select(child => child.Value));
+        services.AddSingleton(companyMisExclusions);
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan 2026-12-10, T1/T2) — the pilot numbers leave out
+        // the same test accounts plus the batch labels of codes given to the team, test phones and demos, read ONCE here
+        // from Pilot:NonPilotBatchLabels (a list; git carries an empty one, real labels live only in the server's
+        // environment). Set as one value instead of a list, or holding something that cannot be a batch label, it stops
+        // start-up with a message that never repeats the value.
+        var nonPilotBatchLabels = configuration.GetSection(
+            ShramSafal.Application.UseCases.Admin.GetPilotOverview.PilotExclusions.BatchLabelsConfigurationKey);
+        services.AddSingleton(ShramSafal.Application.UseCases.Admin.GetPilotOverview.PilotExclusions.FromConfiguration(
+            companyMisExclusions,
+            nonPilotBatchLabels.Value,
+            nonPilotBatchLabels.GetChildren().Select(child => child.Value)));
+        // The company MIS rows: farm keys through the admin factory, every counted row per farm under
+        // row-level security on the scoped context.
+        services.AddScoped<ICompanyMisReader, CompanyMisReader>();
+        // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-N9) — "nothing happened" told apart from "nothing was
+        // recorded": one check (the month partition, the newest log.created against the newest entry), cached 60 s.
+        services.AddSingleton<AnalyticsRecordingCache>();
+        services.AddScoped<IAnalyticsRecordingCheck, AnalyticsRecordingCheck>();
+        // spec: company-mis-real-numbers-2026-11-15 (plan CR-2e, Task 6, C32) — confirmed farm-days rows: farm keys
+        // through the admin factory (or from the caller's own open), every farm's entries and checks under
+        // row-level security on the scoped context.
+        services.AddScoped<IConfirmedFarmDaysReader, ConfirmedFarmDaysReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan 2026-12-10, T1) — pilot cohort rows: pilot codes on
+        // the analytics connection, farm keys through the admin factory, every farm's row and seats under row-level
+        // security on the scoped context.
+        services.AddScoped<IPilotRowsReader, PilotRowsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T3) - the team's research events,
+        // ssf.pilot_research_events: the app role adds and reads (append-only by GRANT); the farm check goes through the
+        // audited cross-farm factory.
+        services.AddScoped<IPilotResearchEventStore, PilotResearchEventStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T15) - the Today items' owners and outcomes,
+        // ssf.pilot_actions: the app role adds and reads (append-only by GRANT); the farm check goes through the audited cross-farm factory.
+        services.AddScoped<IPilotActionStore, PilotActionStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T4) - the rows the levels of real work are
+        // counted from: every pilot farm's records, live lines, first content row, checks and voice jobs under row-level
+        // security on the scoped context (one farm per transaction); app events on the analytics connection.
+        services.AddScoped<IPilotWorkRowsReader, PilotWorkRowsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2, T16 decision of 14 Dec, built with T12) - each pilot farm's
+        // personal invitations (counts only: id, status, made, ends, claimed) under its own row-level security on the scoped
+        // context, one farm per transaction.
+        services.AddScoped<IPilotInvitationsReader, PilotInvitationsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T13) - the team's monthly pilot costs, ssf.pilot_monthly_costs:
+        // the app role adds and reads (append-only by GRANT); no farm in it, so no farm scope and no cross-farm read.
+        services.AddScoped<IPilotMonthlyCostStore, PilotMonthlyCostStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T17) - each pilot farm's starting profile, ssf.pilot_farm_profiles:
+        // the app role adds and reads (append-only by GRANT); a staff record with no row-level security, read by farm id only.
+        services.AddScoped<IPilotFarmProfileStore, PilotFarmProfileStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T18) - the team's voice checks, ssf.pilot_voice_checks: team test
+        // recordings only, no farm and no person in a row, append-only by GRANT; tile 8 counts from it. Never reads ai_jobs.
+        services.AddScoped<IPilotVoiceCheckStore, PilotVoiceCheckStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T19) - the pilot's change log, ssf.pilot_changes: no farm and no person
+        // in a row, append-only by GRANT; Today's voice check after a release reads it.
+        services.AddScoped<IPilotChangeStore, PilotChangeStore>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T14) - the Team records page's read lists: the six staff lists and the
+        // team people, SELECT only on the scoped (app-role) context, no row-level security on any of them, no farm row read.
+        services.AddScoped<IPilotTeamRecordsReader, PilotTeamRecordsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T13) - tile 12's acres: each pilot farm's plots (id and area
+        // only) under its own row-level security on the scoped context, one farm per transaction.
+        services.AddScoped<IPilotPlotsReader, PilotPlotsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T8, D-154) - refused uploads per farm:
+        // the items the server refused (props.rejectedItems of its sync.mutation_rejected rows) on the analytics connection,
+        // and which of their client request ids ssf.sync_mutations accepted later, on the scoped context.
+        services.AddScoped<IPilotRefusedUploadsReader, PilotRefusedUploadsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T21) - "events are not being recorded":
+        // the parts of analytics.events from the system catalogue, on the analytics connection. Reads only; never creates one.
+        services.AddScoped<IPilotEventStoreReader, PilotEventStoreReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T9) - the alerts' own rows: each pilot
+        // farm's money entries and voice times under row-level security on the scoped context; the owners' sign-in codes and
+        // the crash reports on the analytics connection.
+        services.AddScoped<IPilotAlertRowsReader, PilotAlertRowsReader>();
+        // spec: trusted-control-room-2026-11-20 (pilot measurement plan v2 2026-12-11, T9b) - when each mis.* view last
+        // refreshed (mis.view_refreshes), on the analytics connection. Reads only.
+        services.AddScoped<IMisViewRefreshReader, MisViewRefreshReader>();
         services.AddScoped<ISyncMutationStore, SyncMutationStore>();
 
         // CEI Phase 3 §4.5 — EF Core-backed test-stack repositories.
@@ -656,6 +746,8 @@ public static class DependencyInjection
         // entry for "admin.farmer_lookup").
         services.AddHttpContextAccessor();
         services.TryAddScoped<ICurrentUser, HttpContextCurrentUser>();
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A3, H10): whether this session began at the control room's door.
+        services.TryAddScoped<IControlRoomSession, HttpContextControlRoomSession>();
         services.AddScoped<ShramSafal.Application.Admin.IAdminAuditEmitter,
             ShramSafal.Infrastructure.Admin.AdminAuditEmitter>();
 

@@ -144,6 +144,29 @@ public sealed class DailyLog : Entity<Guid>
     public void MarkCapturedAtLabourDoor() => CaptureScope = CaptureScopeLabour;
 
     /// <summary>
+    /// spec: trusted-control-room-2026-11-20 (control-room pilot plan v2, Task T5) — what the phone said about this record and the
+    /// phone-only SAMPLE plots (<c>features/plots/samplePlots.ts</c>): <c>true</c> = it was spoken or typed on a sample plot (the phone
+    /// moved it to the whole farm, so its place says nothing), and the pilot counts it as practice, never as real work.
+    /// <c>false</c> = the phone said it was not. <c>null</c> = not said: every record from a phone older than this and every record
+    /// written before this was kept (not known; nothing is back-filled, doctrine P4).
+    /// </summary>
+    public bool? FromSamplePlot { get; private set; }
+
+    /// <summary>
+    /// Records what the phone said about a sample plot (<see cref="FromSamplePlot"/>). Set once, at creation, before the record's own save
+    /// (a fact about its capture, P1): stating it again with the same answer changes nothing, and a different answer is refused.
+    /// </summary>
+    public void StateFromSamplePlot(bool fromSamplePlot)
+    {
+        if (FromSamplePlot is { } said && said != fromSamplePlot)
+        {
+            throw new InvalidOperationException("This record already says whether it was made on a sample plot.");
+        }
+
+        FromSamplePlot = fromSamplePlot;
+    }
+
+    /// <summary>
     /// spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (pilot lane PERM; founder 27 Nov follow-ups 1 and 2) - who may see the MONEY this record
     /// states (crew totals and wages, input / machine / expense amounts, money words). <c>null</c> = its normal readers (every record made while the
     /// farm's money was not private, and every record older than this). <see cref="RecordAudience.OnlyMe"/> = the farm's registrant and the record's

@@ -101,11 +101,7 @@ try
         throw new InvalidOperationException("Cors:AllowedOrigins must contain at least one configured origin.");
     }
 
-    builder.Services.AddOutputCache(opts =>
-    {
-        opts.AddPolicy("AdminLive", p => p.Expire(TimeSpan.FromSeconds(30)));
-        opts.AddPolicy("AdminMaterialized", p => p.Expire(TimeSpan.FromMinutes(5)));
-    });
+    builder.Services.AddOutputCache(opts => opts.AddAdminOutputCachePolicies());
 
     builder.Services.AddCors(options =>
     {
@@ -181,6 +177,12 @@ try
         builder.Environment.IsProduction(),
         builder.Configuration.GetSection(User.Infrastructure.Otp.Msg91Options.SectionName)
             .Get<User.Infrastructure.Otp.Msg91Options>() ?? new User.Infrastructure.Otp.Msg91Options());
+
+    // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A3): outside Development and Testing the API never signs with
+    // a missing key or a key committed in this repository's appsettings files (public, so anyone could mint any token).
+    AgriSync.BuildingBlocks.Auth.Jwt.JwtSigningKeyStartupGuard.EnsureSafeForEnvironment(
+        builder.Environment.EnvironmentName,
+        builder.Configuration[$"{AgriSync.BuildingBlocks.Auth.Jwt.JwtOptions.SectionName}:SigningKey"]);
 
     builder.Services.AddUserApi(builder.Configuration);
     builder.Services.AddShramSafalApi(builder.Configuration);
@@ -407,6 +409,18 @@ try
     // spec: plr-d10 pilot lane NO-TRIAL — /me/context's plan alerts follow Pilot:TrialEnforcementEnabled (off = none).
     builder.Services.AddSingleton<User.Application.Ports.ITrialEnforcementReader,
         AgriSync.Bootstrapper.Adapters.PilotTrialEnforcementReader>();
+
+    // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A5) — the control room reads User accounts only through the host.
+    builder.Services.AddScoped<ShramSafal.Application.Ports.IControlRoomPhoneDirectory,
+        AgriSync.Bootstrapper.Adapters.ControlRoomPhoneDirectory>();
+    // spec: trusted-control-room-2026-11-20 (CR-3 fix wave S-A4) — removing a person ends their console sessions, which
+    // live in the User module; registered after the module so it replaces the module's loud fallback.
+    builder.Services.AddScoped<ShramSafal.Application.Ports.IControlRoomDoorSessions,
+        AgriSync.Bootstrapper.Adapters.ControlRoomDoorSessions>();
+    // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A6, AM2) — the console door never texts inside the request:
+    // an approved number's code goes into this bounded queue and the background sender sends it after the answer.
+    builder.Services.AddSingleton<AgriSync.Bootstrapper.Infrastructure.ControlRoomCodeQueue>();
+    builder.Services.AddHostedService<AgriSync.Bootstrapper.Infrastructure.ControlRoomCodeSender>();
 
     var analyticsConnection =
         builder.Configuration.GetConnectionString("AnalyticsDb")
@@ -716,6 +730,10 @@ try
     app.UseMiddleware<AgriSync.BuildingBlocks.Persistence.TenantTransactionMiddleware>();
     // Ops observability — placed after auth so FarmId claim is available in middleware
     app.UseMiddleware<AgriSync.Bootstrapper.Middleware.RequestObservabilityMiddleware>();
+    // spec: control-room-app-versions-2026-11-12 (ADR 0028) — notes, at most once per person, app version and UTC day,
+    // that a signed-in person used the app on a version. After authentication (it reads the principal) and after the
+    // device-check gate and authorization (a request they refuse never reaches it). It never changes a response.
+    app.UseMiddleware<AgriSync.Bootstrapper.Middleware.AppSeenMiddleware>();
 
     app.MapGet("/health", () =>
     {
@@ -813,6 +831,8 @@ try
     app.MapFirstFarmBootstrapEndpoints();
     // spec R-11 (b) — admin-only grant / list of server-managed pilot access extensions.
     app.MapAccessExtensionAdminEndpoints();
+    // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A6) — the console door: send-code and check-code.
+    app.MapControlRoomSignInEndpoints();
 
     // agrisync-prompt-ops Phase 1 — env-gated test/staging endpoint
     // (POST /api/ai/eval-parse). Internally returns early in Production

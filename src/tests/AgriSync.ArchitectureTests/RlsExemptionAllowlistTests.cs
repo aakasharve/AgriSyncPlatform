@@ -307,6 +307,73 @@ public sealed class RlsExemptionAllowlistTests
         // SELECT + INSERT only, with the effective-privilege guard in migration AddScheduleCheckAndStoredDays).
         "schedule_checks",
 
+        // spec: trusted-control-room-2026-11-20 (plan CR-3, Task A2; wording fixed in G1 fix round 1, M8) - ShramSafal's own list of approved
+        // control-room numbers with the per-person ticks. A staff access list: no farm's own data, and no farm_id column, so there is nothing for
+        // a farm policy to key on. Its reads happen before or outside any farm context: the anonymous sign-in door (and its code sender), the
+        // entitlement resolver, /admin/me/scope, the founder-only People routes, the phones_shown History row naming the reader's person, and
+        // (pilot plan v2 T14) GET /admin/pilot/team-records/people, which reads the active people's id and display name only, and the six
+        // GET /admin/pilot/team-records lists, which read every person's display name by linked user to say who entered a row, behind read on
+        // tick metrics.nsm AND a Platform seat. It is written by the founder-only People routes and by the door when a sign-in binds a person to its account. The app role gets
+        // SELECT, INSERT, UPDATE and no DELETE or TRUNCATE (removal is a flag), with the effective-privilege guard in migration
+        // AddControlRoomPeople. (organization_memberships and schedule_checks are exempt for the same kind of reason.)
+        "control_room_people",
+
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T3) - the team's research events: one row
+        // per call, visit, reminder, watched use, farmer remark or demo about a pilot farm. It carries farm_id, but it is ShramSafal's STAFF record
+        // ABOUT a farm, not the farm's own data: no farmer or farm member reads or writes it, and a farm policy would hide every row from the only
+        // routes that use it, which hold no farm's scope. Written only by POST /admin/pilot/research-events (write on tick visits.mine AND a Platform
+        // seat, both answered in the route before the handler runs) and read only by the pilot page behind the Platform seat. The app role gets
+        // SELECT and INSERT only (append-only: a correction is a new row), with the effective-privilege guard in migration AddPilotResearchEvents.
+        // Owner erasure scrubs its free words on the migration role (ErasureWorker). (control_room_people is exempt for the same kind of reason.)
+        "pilot_research_events",
+
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T15) - who took, closed or dropped each
+        // item of the pilot's Today list. The SAME reasoning as pilot_research_events: it carries farm_id (or none, for an item about the whole
+        // system or a release), but it is ShramSafal's STAFF record ABOUT farms, not a farm's own data: no farmer or farm member reads or writes it,
+        // and a farm policy would hide every row from the only routes that use it, which hold no farm's scope. Written only by
+        // POST /admin/pilot/actions (write on tick visits.mine AND a Platform seat, both answered in the route before the handler runs) and read
+        // only by the pilot page behind the Platform seat. The app role gets SELECT and INSERT only (append-only: taking, closing or dropping an
+        // item is a new row), with the effective-privilege guard in migration AddPilotActions. Owner erasure scrubs its free words on the migration role.
+        "pilot_actions",
+
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T13) - what serving the pilot cost
+        // ShramSafal's team each month (technology, team time, visits and travel; one-off research flagged apart). It has NO farm column at
+        // all: the team's own spending, not any farm's data, so there is no farm to scope it to. Written only by POST /admin/pilot/costs
+        // (write on tick visits.mine AND a Platform seat, both answered in the route before the handler runs) and read only by the pilot
+        // page behind the Platform seat. The app role gets SELECT and INSERT only (append-only: a correction is a new row), with the
+        // effective-privilege guard in migration AddPilotMonthlyCosts.
+        "pilot_monthly_costs",
+
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T17) - each pilot farm's starting
+        // profile, asked of the farmer by the team (age group, phone and reading comfort, main crop, plots used, labour, how records were
+        // kept before, who manages the farm, network, why they tried it), kept only with the farmer's yes. The SAME reasoning as
+        // pilot_research_events and pilot_actions: it carries farm_id, but it is ShramSafal's STAFF record ABOUT a farm, not the farm's own
+        // data: no farmer or farm member reads or writes it, and a farm policy would hide every row from the only routes that use it, which
+        // hold no farm's scope. Written only by POST /admin/pilot/profiles (write on tick visits.mine AND a Platform seat, both answered in
+        // the route before the handler runs; the farm is confirmed a pilot farm through the farm page's one audited cross-farm read) and
+        // read only by the pilot pages behind the Platform seat, always by the pilot farms' own ids. The app role gets SELECT and INSERT only
+        // (append-only: a correction is a new row), with the effective-privilege guard in migration AddPilotFarmProfiles. Owner erasure
+        // clears every answer on the migration role (ErasureWorker) and keeps the farm, the day and the yes.
+        "pilot_farm_profiles",
+
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T18) - the team's voice checks: a
+        // person on our team plays one TEAM TEST recording (never a farmer's: those wait for the legal check of the consent notice, and a
+        // CHECK refuses them) and marks what the app got right. It has NO farm column and NO person column: the team's own test results,
+        // not any farm's data, so there is no farm to scope it to. Written only by POST /admin/pilot/voice-checks (write on tick
+        // visits.mine AND a Platform seat, both answered in the route before the handler runs) and read only by the pilot page behind the
+        // Platform seat (tile 8). The app role gets SELECT and INSERT only (append-only: a correction is a new row), with the
+        // effective-privilege guard in migration AddPilotVoiceChecks.
+        "pilot_voice_checks",
+
+        // spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 2026-12-11, Task T19) - the pilot's change log: one
+        // release or change the pilot farmers got, its build fields exactly from the app build's release-manifest.json or typed by the
+        // team, and our own notes on it. It has NO farm column and NO person column: a record of our own releases, not any farm's data,
+        // so there is no farm to scope it to. Written only by POST /admin/pilot/changes and /admin/pilot/changes/from-manifest (write on
+        // tick visits.mine AND a Platform seat, both answered in the route before the handler runs) and read only by the pilot page
+        // behind the Platform seat (Today's voice check after a release). The app role gets SELECT and INSERT only (append-only: what
+        // we saw is a new row), with the effective-privilege guard in migration AddPilotChanges.
+        "pilot_changes",
+
         // The idempotency store: keyed on (device id, client request id); written and read by the sync layer inside the
         // caller's request. No farm dimension.
         "sync_mutations",

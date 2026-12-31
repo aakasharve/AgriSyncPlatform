@@ -453,6 +453,85 @@
 //     record is his, the reason is its author's.
 //     ANONYMIZE (words only) — see ScrubbedColumnsFor.
 //
+//   - ssf.pilot_research_events (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T3; doctrine P6) — KEEP THE
+//     EVENT, ERASE THE TEAM'S WORDS ABOUT THE FARM. One row is one call, visit, reminder, watched use, farmer remark or demo our team recorded
+//     about one pilot farm: the farm id, the dates, closed answers only (kind, trigger, assistance, evidence, the person's role, the part of the
+//     app, the reason, the outcome, "helped"), the job counts, the team minutes, opaque ids ONLY (the person involved, the record it is about,
+//     who entered it, who owns the follow-up) and which row it corrects. Two columns are free
+//     words: `what_happened` and `follow_up` (what the team typed; they can name the farmer, his family or his workers: personal data). It is
+//     append-only by GRANT (SELECT + INSERT): the app role cannot rewrite a row. Erasing the FARM'S OWNER therefore runs through the privileged
+//     admin context (ScrubPilotResearchEventWordsAsync, SET LOCAL row_security = off because it reads ssf.farms, which row-level security would
+//     filter, so a filtered connection fails loudly, never quietly): on every event of every farm he owns (ssf.farms.owner_user_id, which
+//     erasure keeps) AND every event that names him as the person involved (person_user_id: a family member, worker or mukadam on someone
+//     else's farm) it sets both words NULL and stamps `words_erased_at_utc`; every closed answer, the farm, the dates, the counts and the
+//     chain stay (P6: anonymise the person, never the work; the pilot's counts keep their evidence). Idempotent (a second run changes 0 rows).
+//     The staff member who entered the row is ShramSafal's own team, never a farmer: erasing a staff account is the separate, founder-led step
+//     noted at ssf.control_room_people, not built here.
+//     ANONYMIZE (words only) — see ScrubbedColumnsFor.
+//
+//   - ssf.pilot_actions (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T15; doctrine P6) — KEEP THE ROW,
+//     ERASE THE TEAM'S WORDS ABOUT THE FARM. One row is one team member taking, closing or dropping one Today item: the item key (an alert
+//     key, "visit", "followUp" or a check, with a farm, research-event or release id), the farm id (none for a system-wide item), the
+//     owner (a control_room_people id: staff, never a farmer), the due date, the status word, who entered it and when, and which row it
+//     follows. One column is free words: `resolution` (what happened; it can name the farmer, his family or his workers: personal data).
+//     Append-only by GRANT (SELECT + INSERT). Erasing the FARM'S OWNER runs through the privileged admin context
+//     (ScrubPilotActionResolutionsAsync, SET LOCAL row_security = off because it reads ssf.farms): on every row of every farm he owns it
+//     sets `resolution` NULL and stamps `resolution_erased_at_utc`; the item, the farm, the owner, the dates, the status and the chain stay
+//     (P6: anonymise the person, never the work). Idempotent (a second run changes 0 rows).
+//     ANONYMIZE (words only) — see ScrubbedColumnsFor.
+//
+//   - ssf.pilot_farm_profiles (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T17; doctrine P6) — KEEP THE
+//     ROW, ERASE THE FARMER'S ANSWERS. One row is one pilot farm's starting profile, entered by our team: the farm id, the India day it
+//     was taken, the farmer's yes or no, who of our team entered it (an opaque id: staff, never a farmer) and when, and which row it
+//     corrects. Ten columns are the farmer's answers in short free words (age group, phone comfort, reading comfort and language, main
+//     crop and stage, plots used, labour dependency, how records were kept before, who manages the farm, network at the farm, why they
+//     tried it): the FARMER is their data subject (personal data). Append-only by GRANT (SELECT + INSERT). Erasing the FARM'S OWNER runs
+//     through the privileged admin context (ScrubPilotFarmProfileAnswersAsync, SET LOCAL row_security = off because it reads ssf.farms):
+//     on every row of every farm he owns it sets all ten answers NULL and stamps `answers_erased_at_utc`; the farm, the day, the yes,
+//     who entered it and the chain stay (P6: anonymise the person, never the work; the Today check stays cleared, the farmer was
+//     asked). Idempotent (a second run changes 0 rows).
+//     ANONYMIZE (answers only) — see ScrubbedColumnsFor.
+//
+//   - ssf.pilot_monthly_costs (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T13) — KEEP, NO SCRUB.
+//     One row is what serving the pilot cost ShramSafal's team in one month, of one kind: the month, the kind word (technology,
+//     team time, visits and travel), whole rupees, whether it is a one-off research cost, who of our team entered it (an opaque id:
+//     staff, never a farmer) and when, and which row it corrects. It has NO farm column and NO person column: it is the team's own
+//     spending, not data about a farm. One column is free words: `note` (500 characters at most), the team's words about its own
+//     spending. Why no scrub: owner erasure finds the team's words through the farm (pilot_research_events and pilot_actions are
+//     scrubbed for every farm the person owns, by ssf.farms.owner_user_id) or the person; this table names neither, so there is no
+//     row an owner's erasure could find, and the note is about our costs, not about a person. The rule that keeps it so: the
+//     monthly-costs form (T14) must say the note names no farmer, family member, worker or farm, and must not ask for one. If notes
+//     may ever name a farm or a person, the table needs a farm column and a scrub like pilot_actions FIRST (a founder decision, not
+//     built). Append-only by GRANT (SELECT + INSERT). Erasing a staff account is the separate, founder-led step noted at
+//     ssf.control_room_people, not built here.
+//     KEEP - conscious gate-4 disposition. No scrub action, no ScrubbedColumnsFor entry.
+//
+//   - ssf.pilot_voice_checks (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T18) — KEEP, NO SCRUB.
+//     One row is one recording our team made to test the app, played back and checked by a person on our team: the India day, a short
+//     label for the recording (never the sound: nothing is uploaded), the speech and understanding models with their versions and the
+//     prompt version as typed, what was said and what the app got, the four key details right, wrong or not said, the kind of miss,
+//     the wait in seconds and the cost units, who of our team entered it (an opaque id: staff, never a farmer) and when, and which row
+//     it corrects. It has NO farm column and NO person column. Why no scrub: the table takes team test recordings only (CHECK
+//     ck_pilot_voice_checks_team_test_only; the handler refuses a farmer's recording with
+//     pilot.voice_check_farmer_recording_waits_for_consent until the legal check approves the consent notice, CurrentConsentWording),
+//     so its words are the team's own made-up test lines, never a farmer's voice or words; owner erasure finds data through the farm or
+//     the person, and this table names neither, so there is no row an owner's erasure could find. The rule that keeps it so: before
+//     farmers' own recordings are taken, the table needs a farm column and a scrub like pilot_farm_profiles FIRST, and its check
+//     widened by a reviewed migration (a founder and legal decision, not built). Append-only by GRANT (SELECT + INSERT). Erasing a
+//     staff account is the separate, founder-led step noted at ssf.control_room_people, not built here.
+//     KEEP - conscious gate-4 disposition. No scrub action, no ScrubbedColumnsFor entry.
+//
+//   - ssf.pilot_changes (trusted-control-room-2026-11-20, control-room pilot measurement plan v2 Task T19) — KEEP, NO SCRUB.
+//     The pilot's change log: one row is one release or change the pilot farmers got. Its build fields come exactly from an app build's
+//     release-manifest.json (app version, version code, git commit, build time, build mode, the build switches as name to true or
+//     false, and the voice model, sorting model and prompt version, today "server-config") or are typed by the team; its team fields
+//     are the India day it reached farmers, what we hoped to improve, the part of the app affected and what we saw (in our words,
+//     about the release, never about a farmer). Then who of our team entered it (an opaque id: staff, never a farmer) and when, and
+//     which row it replaces. It has NO farm column and NO person column: a record of our own releases, not anyone's data, so owner
+//     erasure (which finds data through the farm or the person) has no row to find. Append-only by GRANT (SELECT + INSERT). Erasing a
+//     staff account is the separate, founder-led step noted at ssf.control_room_people, not built here.
+//     KEEP - conscious gate-4 disposition. No scrub action, no ScrubbedColumnsFor entry.
+//
 //   - ssf.schedule_subscriptions (plr-d10 lane L8b-1) — KEEP. One row is which library
 //     schedule one plot's crop season follows and its day 0: (farm_id, plot_id,
 //     crop_cycle_id, crop_key, schedule_template_id, version tag, state, dates) — NO user
@@ -687,6 +766,15 @@
 //     admin context (ScrubScheduleCheckerNamesAsync, as ssf.daily_log_contents above; the app role still has no UPDATE).
 //     The opaque checker id, decision, note, version and time stay. Idempotent (a second run changes 0 rows).
 //     KEEP the check; SCRUB the name (S001).
+//
+//   - ssf.control_room_people (trusted-control-room-2026-11-20, plan CR-3 Task A2) - KEEP. One row is one team member the founder approved
+//     to sign in to the control room: the approved number, the name the founder typed, the starting role, the per-person ticks, the
+//     account and seat it is bound to as opaque ids, and who added or removed it and when. It is ShramSafal's OWN staff access record,
+//     never a farmer's data: no farm id, no farmer path reads it, and a farm owner's erasure touches none of it. The founder removes a
+//     person by a flag (is_active = false); the row stays as the record that History explains. The app role can read, add and change
+//     it but cannot delete or truncate it. DISCLOSED: it holds a staff member's phone number and name; erasing a staff member's own
+//     account is a separate, founder-led step that is not built here. No action, no ScrubbedColumnsFor entry.
+//     KEEP - conscious gate-4 disposition. No scrub action.
 //
 //   - ssf.raw_blob_subjects — DELETE WHERE user_id = X. An ACTION, not a
 //     disposition comment; see step 5 of the delete block in ProcessOneAsync.
@@ -975,6 +1063,21 @@ public sealed class ErasureWorker(
         // which is not scrubbed anywhere, so the order against AnonymizeDailyLogsAsync does not matter.)
         perTableCounts["log_practice_reasons"] = await ScrubLogPracticeReasonWordsAsync(admin, targetUserId, ct).ConfigureAwait(false);
         totalAnonymized += perTableCounts["log_practice_reasons"];
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T3; P6) - the team's WORDS about every farm he owns and every event naming him as
+        // the person involved. The events and their closed answers stay. (Keyed by ssf.farms.owner_user_id, which no step changes, so the order against the farm steps does not matter.)
+        perTableCounts["pilot_research_events"] = await ScrubPilotResearchEventWordsAsync(admin, targetUserId, nowUtc, ct).ConfigureAwait(false);
+        totalAnonymized += perTableCounts["pilot_research_events"];
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T15; P6) - the team's WORDS on the Today items of every farm he owns.
+        // The rows, their owners, dates and statuses stay. (Keyed by ssf.farms.owner_user_id, which no step changes.)
+        perTableCounts["pilot_actions"] = await ScrubPilotActionResolutionsAsync(admin, targetUserId, nowUtc, ct).ConfigureAwait(false);
+        totalAnonymized += perTableCounts["pilot_actions"];
+
+        // spec: trusted-control-room-2026-11-20 (pilot plan v2 T17; P6) - the farmer's ANSWERS in the starting profile of every farm he owns.
+        // The rows, their farm, day, yes and chain stay. (Keyed by ssf.farms.owner_user_id, which no step changes.)
+        perTableCounts["pilot_farm_profiles"] = await ScrubPilotFarmProfileAnswersAsync(admin, targetUserId, nowUtc, ct).ConfigureAwait(false);
+        totalAnonymized += perTableCounts["pilot_farm_profiles"];
 
         // spec: plr-d10 lane SCH-ID-S (founder D-146; P6) - HIS picture and the schedule pictures he set: the rows AND their files. Institution logos stay.
         // A storage that cannot even be built here (GetService THROWS when a registered service needs something this scope lacks) must never fail
@@ -1585,6 +1688,162 @@ public sealed class ErasureWorker(
     }
 
     /// <summary>
+    /// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 Task T3; doctrine P6: anonymise the person, never the work).
+    /// Removes the team's free words (<c>what_happened</c>, <c>follow_up</c>) from every research event about a farm the person OWNS, and from
+    /// every event naming the person as the one involved (<c>person_user_id</c>, final audit 3), and stamps
+    /// <c>words_erased_at_utc</c>; the event, its closed answers, its counts and its correction chain stay. It runs on the migration-role context,
+    /// the only one the append-only REVOKE leaves able to rewrite a row (the app role has no UPDATE). The farm list is read from
+    /// <c>ssf.farms</c>, which is FORCE-RLS: the whole transaction runs under <c>SET LOCAL row_security = off</c>, so a connection row-level
+    /// security WOULD filter raises an error instead of finding none of his farms and reporting success. It then proves that none of those
+    /// events still holds words. Idempotent: an event without words is skipped, so a second run changes 0 rows.
+    /// </summary>
+    internal static async Task<int> ScrubPilotResearchEventWordsAsync(
+        ShramSafalDbContext db, Guid ownerUserId, DateTime nowUtc, CancellationToken ct)
+    {
+        const string HisFarms = @"(farm_id IN (SELECT f.""Id"" FROM ssf.farms f WHERE f.owner_user_id = {0}) OR person_user_id = {0})";
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", ct).ConfigureAwait(false);
+
+        int changed;
+        try
+        {
+            changed = await db.Database.ExecuteSqlRawAsync(
+                "UPDATE ssf.pilot_research_events SET what_happened = NULL, follow_up = NULL, words_erased_at_utc = {1} "
+                + "WHERE " + HisFarms + " AND (what_happened IS NOT NULL OR follow_up IS NOT NULL)",
+                new object[] { ownerUserId, nowUtc },
+                ct).ConfigureAwait(false);
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.InsufficientPrivilege)
+        {
+            throw new InvalidOperationException(
+                "Erasure cannot reach every farm's research events on this connection: row-level security would filter "
+                + $"ssf.farms ({ex.MessageText}). It must run on the migration connection (ShramSafalDb_Migration), "
+                + "as an identity row-level security does not filter.",
+                ex);
+        }
+
+        var left = await db.Database
+            .SqlQueryRaw<int>(
+                @"SELECT count(*)::int AS ""Value"" FROM ssf.pilot_research_events WHERE " + HisFarms
+                + " AND (what_happened IS NOT NULL OR follow_up IS NOT NULL)",
+                ownerUserId)
+            .SingleAsync(ct)
+            .ConfigureAwait(false);
+        if (left != 0)
+        {
+            throw new InvalidOperationException($"Erasure left {left} research events still holding the team's words about the person or his farms.");
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return changed;
+    }
+
+    /// <summary>
+    /// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 Task T15; doctrine P6: anonymise the person, never the work).
+    /// Removes the team's free words (<c>resolution</c>) from every Today action row about a farm the person OWNS, stamping
+    /// <c>resolution_erased_at_utc</c>; the row, its item, owner, dates, status and chain stay. It runs on the migration-role context (the
+    /// app role has no UPDATE) inside <c>SET LOCAL row_security = off</c>, because the farm list is read from the FORCE-RLS
+    /// <c>ssf.farms</c>: a connection row-level security would filter raises an error instead of finding none of his farms. It then proves
+    /// that none of those rows still holds words. Idempotent: a row without words is skipped, so a second run changes 0 rows.
+    /// </summary>
+    internal static async Task<int> ScrubPilotActionResolutionsAsync(
+        ShramSafalDbContext db, Guid ownerUserId, DateTime nowUtc, CancellationToken ct)
+    {
+        const string HisFarms = @"farm_id IN (SELECT f.""Id"" FROM ssf.farms f WHERE f.owner_user_id = {0})";
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", ct).ConfigureAwait(false);
+
+        int changed;
+        try
+        {
+            changed = await db.Database.ExecuteSqlRawAsync(
+                "UPDATE ssf.pilot_actions SET resolution = NULL, resolution_erased_at_utc = {1} "
+                + "WHERE " + HisFarms + " AND resolution IS NOT NULL",
+                new object[] { ownerUserId, nowUtc },
+                ct).ConfigureAwait(false);
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.InsufficientPrivilege)
+        {
+            throw new InvalidOperationException(
+                "Erasure cannot reach every farm's Today actions on this connection: row-level security would filter "
+                + $"ssf.farms ({ex.MessageText}). It must run on the migration connection (ShramSafalDb_Migration), "
+                + "as an identity row-level security does not filter.",
+                ex);
+        }
+
+        var left = await db.Database
+            .SqlQueryRaw<int>(
+                @"SELECT count(*)::int AS ""Value"" FROM ssf.pilot_actions WHERE " + HisFarms + " AND resolution IS NOT NULL",
+                ownerUserId)
+            .SingleAsync(ct)
+            .ConfigureAwait(false);
+        if (left != 0)
+        {
+            throw new InvalidOperationException($"Erasure left {left} Today actions still holding the team's words about his farms.");
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return changed;
+    }
+
+    /// <summary>
+    /// spec: trusted-control-room-2026-11-20 (control-room pilot measurement plan v2 Task T17; doctrine P6: anonymise the person, never the work).
+    /// Removes the farmer's answers (all ten answer columns, the "why they tried it" words included) from every starting profile row of a
+    /// farm the person OWNS, stamping <c>answers_erased_at_utc</c>; the row, its farm, day, yes, who entered it and its chain stay. It runs on
+    /// the migration-role context (the app role has no UPDATE) inside <c>SET LOCAL row_security = off</c>, because the farm list is read from
+    /// the FORCE-RLS <c>ssf.farms</c>: a connection row-level security would filter raises an error instead of finding none of his farms. It
+    /// then proves that none of those rows still holds an answer. Idempotent: a row without answers is skipped, so a second run changes 0 rows.
+    /// </summary>
+    internal static async Task<int> ScrubPilotFarmProfileAnswersAsync(
+        ShramSafalDbContext db, Guid ownerUserId, DateTime nowUtc, CancellationToken ct)
+    {
+        const string HisFarms = @"farm_id IN (SELECT f.""Id"" FROM ssf.farms f WHERE f.owner_user_id = {0})";
+        const string AnyAnswer =
+            "(age_group IS NOT NULL OR phone_comfort IS NOT NULL OR reading_comfort_and_language IS NOT NULL OR main_crop_and_stage IS NOT NULL "
+            + "OR plots_used IS NOT NULL OR labour_dependency IS NOT NULL OR records_kept_before IS NOT NULL OR who_manages_the_farm IS NOT NULL "
+            + "OR network_at_the_farm IS NOT NULL OR why_they_tried_it IS NOT NULL)";
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", ct).ConfigureAwait(false);
+
+        int changed;
+        try
+        {
+            changed = await db.Database.ExecuteSqlRawAsync(
+                "UPDATE ssf.pilot_farm_profiles SET age_group = NULL, phone_comfort = NULL, reading_comfort_and_language = NULL, "
+                + "main_crop_and_stage = NULL, plots_used = NULL, labour_dependency = NULL, records_kept_before = NULL, "
+                + "who_manages_the_farm = NULL, network_at_the_farm = NULL, why_they_tried_it = NULL, answers_erased_at_utc = {1} "
+                + "WHERE " + HisFarms + " AND " + AnyAnswer,
+                new object[] { ownerUserId, nowUtc },
+                ct).ConfigureAwait(false);
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.InsufficientPrivilege)
+        {
+            throw new InvalidOperationException(
+                "Erasure cannot reach every farm's starting profile on this connection: row-level security would filter "
+                + $"ssf.farms ({ex.MessageText}). It must run on the migration connection (ShramSafalDb_Migration), "
+                + "as an identity row-level security does not filter.",
+                ex);
+        }
+
+        var left = await db.Database
+            .SqlQueryRaw<int>(
+                @"SELECT count(*)::int AS ""Value"" FROM ssf.pilot_farm_profiles WHERE " + HisFarms + " AND " + AnyAnswer,
+                ownerUserId)
+            .SingleAsync(ct)
+            .ConfigureAwait(false);
+        if (left != 0)
+        {
+            throw new InvalidOperationException($"Erasure left {left} starting profiles still holding the farmer's answers.");
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return changed;
+    }
+
+    /// <summary>
     /// spec: plr-d10 (lane F1) — removes HIS WORDS (<see cref="ShramSafal.Application.UseCases.Logs.Content.LogContentDocument.WordKeys"/>)
     /// from every stored content row of every log he spoke, keeping the values, and replaces
     /// <c>written_by_user_id</c> with the sentinel on the rows he wrote. Idempotent: a row whose
@@ -2069,6 +2328,16 @@ UPDATE ssf.labour_corrections
         "labour_assignments" => new[] { "worker_names_json", "source_text" },
         // plr-d10 lane CMP-D3 - his WORDS on the reasons he kept ("का केलं"); the kind, the item, the record and his opaque id stay.
         "log_practice_reasons" => new[] { "words", "said_by_voice" },
+        // trusted-control-room-2026-11-20 (pilot plan v2 T3) - the team's WORDS about the owner's farms; the event and its closed answers stay.
+        "pilot_research_events" => new[] { "what_happened", "follow_up" },
+        // trusted-control-room-2026-11-20 (pilot plan v2 T15) - the team's WORDS on the owner's farms' Today items; the rows stay.
+        "pilot_actions" => new[] { "resolution" },
+        // trusted-control-room-2026-11-20 (pilot plan v2 T17) - the farmer's ANSWERS in his farms' starting profiles; the rows stay.
+        "pilot_farm_profiles" => new[]
+        {
+            "age_group", "phone_comfort", "reading_comfort_and_language", "main_crop_and_stage", "plots_used", "labour_dependency",
+            "records_kept_before", "who_manages_the_farm", "network_at_the_farm", "why_they_tried_it",
+        },
         // Labour V1 Task 10.5b — WORKER-subject erasure only
         // (AnonymizeFieldOperatorAsync), never creator/account erasure. These
         // tables are absent from the ProcessOneAsync sequence by design; the

@@ -610,6 +610,9 @@ export async function enqueueLogsForSync(
             ...(log.autoSavedFromVoice === true && { autoSavedFromVoice: true }),
             // PLR-D10 I27 — the recording behind this log (only the log carrying his words has one). Absent = no key.
             ...(log.voiceClipId && { voiceClipId: log.voiceClipId }),
+            // Control-room pilot T5 — spoken or typed on a phone-only sample plot: practice, never real work. Only that record
+            // sends the key; every other save sends none, exactly as before (P11). RELEASE GATE: server first (allow-list).
+            ...(log.fromSamplePlot === true && { fromSamplePlot: true }),
             // B2.8 / B1d — the weather captured at confirm-time; the rules live with the builder.
             weatherStamp: buildWeatherStampPayload(log.weatherStamp, log.date),
             ...(content && { content, ...taskPointerFor(log) }),

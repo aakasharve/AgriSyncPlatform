@@ -4,6 +4,7 @@ using System.Text.Json;
 using AgriSync.BuildingBlocks.Analytics;
 using AgriSync.BuildingBlocks.Results;
 using Microsoft.Extensions.Logging;
+using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.UseCases.Sync.PullSyncChanges;
 using ShramSafal.Application.UseCases.Sync.PushSyncBatch;
 
@@ -79,6 +80,23 @@ public static class SyncEndpoints
             {
                 httpContext.Items[RequestObservabilityKeys.RejectedWorkItemCount] = rejectedCount;
                 httpContext.Items[RequestObservabilityKeys.RejectedWorkReason] = "sync.mutation_rejected";
+
+                // ADR 0027 D3 — the count says how many saves were refused;
+                // the codes say what was refused. Stamped only, never added
+                // to the response (P11).
+                var rejectedCodes = DistinctRejectedCodes(result.Value.Results);
+                if (rejectedCodes.Length > 0)
+                {
+                    httpContext.Items[RequestObservabilityKeys.RejectedWorkCodes] = rejectedCodes;
+                }
+
+                // Pilot plan v2 T8 (D-154): which items were refused, so the control room can name the farm and see
+                // whether the same change was accepted later. Ids and codes only; stamped, never in the response (P11).
+                var refusedItems = RefusedItems(mutations, result.Value.Results);
+                if (refusedItems.Count > 0)
+                {
+                    httpContext.Items[RequestObservabilityKeys.RejectedWorkItemList] = refusedItems;
+                }
             }
 
             return Results.Ok(result.Value);
@@ -178,7 +196,81 @@ public static class SyncEndpoints
         return endpoints;
     }
 
+    /// <summary>
+    /// ADR 0027 D3 — the error codes a refused sync save records: the
+    /// <c>ErrorCode</c> of every result whose <c>Status</c> is
+    /// <see cref="PushSyncBatchHandler.RejectedStatus"/>, nulls skipped, each
+    /// code once, ordinal-sorted, at most ten. Codes only — a result's
+    /// <c>ErrorMessage</c> can carry interpolated text and is never read here.
+    /// </summary>
+    public static string[] DistinctRejectedCodes(IEnumerable<SyncMutationResultDto> results) =>
+        results
+            .Where(r => string.Equals(r.Status, PushSyncBatchHandler.RejectedStatus, StringComparison.Ordinal))
+            .Select(r => r.ErrorCode)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .Take(10)
+            .ToArray();
+
+    /// <summary>
+    /// spec: trusted-control-room-2026-11-20 (pilot plan v2 T8, D-154). One <see cref="RejectedWorkItem"/> per result whose
+    /// <c>Status</c> is <see cref="PushSyncBatchHandler.RejectedStatus"/>, in order, at most
+    /// <see cref="RejectedWorkItem.MaxPerRequest"/>: the result's client request id and error code, and the farm the
+    /// change's own payload names. The handler answers exactly one result per change, in the order sent, so result
+    /// <c>i</c> is change <c>i</c>; when the counts differ, or the ids do not match, no farm is taken (null, never a guess).
+    /// Only the payload's <c>farmId</c> is read, as <c>PushSyncBatchHandler</c>'s rejection log does; nothing else of the
+    /// payload, and never a result's <c>ErrorMessage</c>.
+    /// </summary>
+    public static IReadOnlyList<RejectedWorkItem> RefusedItems(
+        IReadOnlyList<SyncPushMutationRequest> mutations, IReadOnlyList<SyncMutationResultDto> results)
+    {
+        ArgumentNullException.ThrowIfNull(mutations);
+        ArgumentNullException.ThrowIfNull(results);
+
+        var aligned = mutations.Count == results.Count;
+        var items = new List<RejectedWorkItem>();
+        for (var i = 0; i < results.Count && items.Count < RejectedWorkItem.MaxPerRequest; i++)
+        {
+            var result = results[i];
+            if (!string.Equals(result.Status, PushSyncBatchHandler.RejectedStatus, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            Guid? farmId = null;
+            if (aligned)
+            {
+                var sent = mutations[i];
+                var sentId = (sent.ClientCommandId ?? sent.ClientRequestId)?.Trim();
+                if (string.Equals(sentId, result.ClientRequestId?.Trim(), StringComparison.Ordinal))
+                {
+                    farmId = FarmIdOf(sent.Payload);
+                }
+            }
+
+            items.Add(new RejectedWorkItem(
+                RejectedWorkItem.SafeId(result.ClientRequestId),
+                farmId,
+                RejectedWorkItem.SafeId(result.ErrorCode)));
+        }
+
+        return items;
+    }
+
+    private static Guid? FarmIdOf(JsonElement payload) =>
+        payload.ValueKind == JsonValueKind.Object
+        && payload.TryGetProperty("farmId", out var farm)
+        && farm.ValueKind == JsonValueKind.String
+        && farm.TryGetGuid(out var id)
+        && id != Guid.Empty
+            ? id
+            : null;
+
     private static IResult ToErrorResult(Error error)
+        => ErrorCapture.Stamp(error, MapErrorResult(error));
+
+    private static IResult MapErrorResult(Error error)
     {
         if (error.Code.EndsWith("Forbidden", StringComparison.Ordinal))
         {
