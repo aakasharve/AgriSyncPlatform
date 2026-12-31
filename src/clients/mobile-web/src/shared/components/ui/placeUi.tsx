@@ -11,7 +11,9 @@
  * pages started using it too.
  */
 import React, { useState } from 'react';
-import { ArrowLeft, ChevronRight, Clock3, Smartphone } from 'lucide-react';
+import { ChevronRight, Clock3, Smartphone } from 'lucide-react';
+import { BackStrip } from './BackStrip';
+import { TitleBand } from './TitleBand';
 
 /** Marathi body text (CHARTER font rule). */
 export const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -39,23 +41,21 @@ export const Tap: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { rip
 };
 
 /**
- * The one title bar: big "मागे" + the page title. Sticks to the top; bleeds to the page edges.
- * `right` holds one small page action (e.g. the recordings page's refresh), as in the preview's bar.
+ * The one title bar. spec: r18-build-plan-2026-12-31 (Task W2.3; the approved back and titles pages, 31 Dec 2026): the
+ * page title sits in the TRUE middle of the clay title band (`TitleBand`), and the way back is the one back strip at the
+ * bottom (`BackStrip`), never an arrow at the top. Sticks to the top; bleeds to the page edges.
+ * `right` holds one small page action (e.g. the recordings page's refresh), kept where it was, on the band's right.
  * `backLabel` (default "मागे") is only for a screen that follows the chosen language (one language per
- * screen — PLR-D9 T1/T2): someone who chose English reads "Back" there.
+ * screen - PLR-D9 T1/T2): someone who chose English reads "Back" there.
+ * The strip is drawn from the top of the page, so the room for it is asked of the app's scroll area (`room="frame"`).
  */
-export const PageBar: React.FC<{ title: string; onBack?: () => void; right?: React.ReactNode; backLabel?: string }> = ({ title, onBack, right, backLabel = 'मागे' }) => (
-    <div className="sticky top-0 z-20 -mx-4 mb-3 flex items-center gap-2 border-b border-stone-200/70 bg-white/90 px-3 py-2 backdrop-blur-md sm:-mx-6"
-        data-testid="page-bar" style={{ fontFamily: SANS }}>
-        {onBack && (
-            <Tap onClick={onBack} data-testid="page-back" aria-label={backLabel}
-                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 text-[15px] font-extrabold text-stone-800 shadow-sm">
-                <ArrowLeft size={20} strokeWidth={2.4} aria-hidden="true" />{backLabel}
-            </Tap>
-        )}
-        <h1 className="m-0 min-w-0 flex-1 truncate text-[19px] font-extrabold text-stone-900" data-testid="page-title">{title}</h1>
-        {right}
-    </div>
+export const PageBar: React.FC<{ title: string; onBack?: () => void; right?: React.ReactNode; backLabel?: string }> = ({ title, onBack, right, backLabel }) => (
+    <>
+        <div className="sticky top-0 z-20 -mx-4 mb-3 sm:-mx-6" data-testid="page-bar" style={{ fontFamily: SANS }}>
+            <TitleBand title={title} right={right} />
+        </div>
+        {onBack && <BackStrip onBack={onBack} label={backLabel} room="frame" />}
+    </>
 );
 
 export const GlassCard: React.FC<{ className?: string; children: React.ReactNode; testId?: string }> = ({ className = '', children, testId }) => (

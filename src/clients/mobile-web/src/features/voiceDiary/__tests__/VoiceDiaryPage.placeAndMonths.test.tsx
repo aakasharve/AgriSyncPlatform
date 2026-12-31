@@ -78,7 +78,10 @@ describe('VoiceDiaryPage — the आवाज नोंदी place', () => {
         expect(within(bar).getByTestId('page-title')).toHaveTextContent('आवाज नोंदी');
         expect(bar.textContent ?? '').not.toMatch(/Voice Diary|डायरी|सर्व नोंदी|[A-Za-z]/);
         expect(screen.getAllByTestId('page-back')).toHaveLength(1);
-        fireEvent.click(within(bar).getByTestId('page-back'));
+        // R18 (W2.3): the one मागे is the back strip at the bottom, never inside the top bar.
+        expect(within(bar).queryByTestId('page-back')).toBeNull();
+        expect(within(screen.getByTestId('back-strip')).getByTestId('page-back')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('page-back'));
         expect(onBack).toHaveBeenCalledTimes(1);
         // the refresh action stays, in the bar
         // in plain Marathi (it was the transliteration "रिफ्रेश")
