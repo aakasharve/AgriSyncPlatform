@@ -71,12 +71,25 @@ public sealed class CropCyclePreparationTests
     }
 
     [Fact]
-    public void A_preparation_day_after_the_farms_today_is_refused()
+    public void A_preparation_day_on_the_farms_tomorrow_is_kept_as_a_record_dated_tomorrow_is()
     {
+        // R17 review item 21: a phone whose clock runs a few minutes ahead near midnight dates the season tomorrow. A record
+        // dated tomorrow is kept (LogDayRule), so the season it belongs to must be kept too, or every record on the plot is refused.
         var tomorrow = Today.AddDays(1);
-        var act = () => Make(tomorrow, tomorrow);
 
-        act.Should().Throw<ArgumentException>().WithMessage("*Preparation*future*");
+        var cycle = Make(tomorrow, tomorrow);
+
+        cycle.PreparationStartedOn.Should().Be(tomorrow);
+        cycle.InPreparation.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_preparation_day_after_the_farms_tomorrow_is_refused()
+    {
+        var dayAfterTomorrow = Today.AddDays(2);
+        var act = () => Make(dayAfterTomorrow, dayAfterTomorrow);
+
+        act.Should().Throw<ArgumentException>().WithMessage("Preparation day cannot be after the farm's tomorrow.*");
     }
 
     [Fact]
@@ -101,12 +114,36 @@ public sealed class CropCyclePreparationTests
     }
 
     [Fact]
-    public void A_day_one_after_the_farms_today_is_refused()
+    public void A_day_one_on_the_farms_tomorrow_is_kept_as_a_record_dated_tomorrow_is()
     {
         var prep = Today.AddDays(-4);
-        var act = () => Make(prep, prep, Today.AddDays(1));
 
-        act.Should().Throw<ArgumentException>().WithMessage("*Day 1*future*");
+        var cycle = Make(prep, prep, Today.AddDays(1));
+
+        cycle.DayOne.Should().Be(Today.AddDays(1));
+    }
+
+    [Fact]
+    public void A_day_one_after_the_farms_tomorrow_is_refused()
+    {
+        var prep = Today.AddDays(-4);
+        var act = () => Make(prep, prep, Today.AddDays(2));
+
+        act.Should().Throw<ArgumentException>().WithMessage("Day 1 cannot be after the farm's tomorrow.*");
+    }
+
+    [Fact]
+    public void The_preparation_rule_and_the_record_rule_refuse_the_same_days()
+    {
+        // The one rule both sides follow: LogDayRule.IsAfterFarmTomorrow, on the farm's India day.
+        for (var offset = -3; offset <= 3; offset++)
+        {
+            var day = Today.AddDays(offset);
+            var recordRefused = ShramSafal.Domain.Logs.LogDayRule.IsAfterFarmTomorrow(day, Now);
+            var seasonRefused = CropCycle.PreparationProblem(day, null, day, null, Now) is not null;
+
+            seasonRefused.Should().Be(recordRefused, $"a season prepared on today{offset:+#;-#;+0} is refused exactly when a record on it is");
+        }
     }
 
     [Fact]
@@ -174,15 +211,25 @@ public sealed class CropCyclePreparationTests
     }
 
     [Fact]
-    public void Recording_a_day_one_before_the_preparation_or_after_today_is_refused()
+    public void Recording_a_day_one_before_the_preparation_or_after_the_farms_tomorrow_is_refused()
     {
         var prep = Today.AddDays(-4);
         var cycle = Make(prep, prep);
 
         cycle.RecordDayOne(prep.AddDays(-1), Now).Should().Be(DayOneOutcome.BeforePreparation);
-        cycle.RecordDayOne(Today.AddDays(1), Now).Should().Be(DayOneOutcome.AfterToday);
+        cycle.RecordDayOne(Today.AddDays(2), Now).Should().Be(DayOneOutcome.AfterFarmTomorrow);
         cycle.DayOneOn.Should().BeNull();
         cycle.InPreparation.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Recording_a_day_one_on_the_farms_tomorrow_is_kept_as_a_record_dated_tomorrow_is()
+    {
+        var prep = Today.AddDays(-4);
+        var cycle = Make(prep, prep);
+
+        cycle.RecordDayOne(Today.AddDays(1), Now).Should().Be(DayOneOutcome.Recorded);
+        cycle.DayOneOn.Should().Be(Today.AddDays(1));
     }
 
     [Fact]

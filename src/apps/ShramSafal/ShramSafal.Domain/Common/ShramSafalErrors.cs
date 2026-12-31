@@ -103,13 +103,13 @@ public static class ShramSafalErrors
     // keeps the tail after the last dot (InvalidCommand / Conflict are permanent there), the middle lets a new phone say why.
     public static readonly Error CropCyclePreparationInvalid = Error.Validation(
         "ShramSafal.CropCyclePreparation.InvalidCommand",
-        "The preparation day and day 1 must be real days up to today, day 1 not before the preparation day. Nothing was saved.");
+        "The preparation day and day 1 must be real days up to the farm's tomorrow, day 1 not before the preparation day. Nothing was saved.");
     public static readonly Error CropCycleNoPreparation = Error.Validation(
         "ShramSafal.CropCycleNoPreparation.InvalidCommand",
         "This crop season has no preparation time, so its day 1 is its start day. Nothing was changed.");
     public static readonly Error CropCycleDayOneInvalid = Error.Validation(
         "ShramSafal.CropCycleDayOne.InvalidCommand",
-        "Day 1 must be a day up to today, not before the preparation day and not after the season ended. Nothing was changed.");
+        "Day 1 must be a day up to the farm's tomorrow, not before the preparation day and not after the season ended. Nothing was changed.");
     public static readonly Error CropCycleDayOneAlreadyRecorded = Error.Conflict(
         "ShramSafal.CropCycleDayOne.Conflict",
         "Day 1 of this crop was already recorded as another day. Nothing was changed.");
