@@ -53,7 +53,10 @@ export interface ApprovalWords {
     listUnknownTitle: string;
     listUnknownHint: string;
     close: string;
+    /** D-244: the act on someone else's record ("मंजूर करा"). */
     approve: string;
+    /** D-244: the act on his OWN record - he cross-checks it himself, so it is never "मंजूर" ("पक्कं करा"). */
+    confirmOwn: string;
     dispute: string;
     undo: string;
     /** register G71 (A3) - the card's overlay and the 3-second undo bar: nothing has been sent yet. */
@@ -163,7 +166,8 @@ const MR: ApprovalWords = {
     listUnknownTitle: 'तपासायची यादी आत्ता आणता आली नाही',
     listUnknownHint: 'नेट आल्यावर पुन्हा उघडा.',
     close: 'बंद करा',
-    approve: 'मंजूर',
+    approve: 'मंजूर करा', // FOUNDER D-244 (31 Dec): मंजूर where someone else approves
+    confirmOwn: 'पक्कं करा', // FOUNDER D-244 (31 Dec): पक्कं करा when he cross-verifies his own
     dispute: 'शंका',
     undo: 'मागे घ्या',
     approvingMark: 'मंजूर करत आहे…', // PROPOSED
@@ -247,6 +251,7 @@ const EN: ApprovalWords = {
     listUnknownHint: 'Open it again when you have internet.', // PROPOSED
     close: 'Close', // PROPOSED
     approve: 'Approve', // PROPOSED
+    confirmOwn: 'Confirm', // PROPOSED (English twin of D-244)
     dispute: 'Doubt', // PROPOSED
     undo: 'Undo', // PROPOSED
     approvingMark: 'Approving…', // PROPOSED

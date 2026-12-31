@@ -32,12 +32,14 @@ interface EstimateLineProps {
     offer: ConfirmOffer;
     onConfirm: (shown: ShownEstimate, amount: number, reason?: string) => Promise<ConfirmOutcome>;
     testId: string;
+    /** R18 W6.1 (D-244): the record is his own (पक्का करा) or someone else's (मंजूर करा). Absent = today's words. */
+    own?: boolean;
 }
 
 const LINE = 'rounded-2xl bg-white/90 p-3 ring-1 ring-amber-200';
 
-export const EstimateLine: React.FC<EstimateLineProps> = ({ estimate: given, language, offer, onConfirm, testId }) => {
-    const words = estimateWords(language);
+export const EstimateLine: React.FC<EstimateLineProps> = ({ estimate: given, language, offer, onConfirm, testId, own = true }) => {
+    const words = estimateWords(language, own);
     const machineWords = machineRateWords(language);
     const rateWords = farmRateWords(language);
     // After a re-check found another estimate, THAT one is shown (and confirmed next) until the screen's own estimate catches up.
@@ -107,8 +109,8 @@ export const EstimateLine: React.FC<EstimateLineProps> = ({ estimate: given, lan
 };
 
 /** A confirmed line of the record that the server has not taken yet (held), or has refused. */
-export const UnsentConfirmLine: React.FC<{ item: UnsentConfirm; language: string; testId: string }> = ({ item, language, testId }) => {
-    const words = estimateWords(language);
+export const UnsentConfirmLine: React.FC<{ item: UnsentConfirm; language: string; testId: string; own?: boolean }> = ({ item, language, testId, own = true }) => {
+    const words = estimateWords(language, own);
     const refused = item.state.state === 'refused';
     const why = item.state.state !== 'refused' ? '' : item.state.why === 'right' ? words.refused
         : item.state.why === 'mark' ? words.refusedMark : item.state.why === 'orphan' ? words.refusedOrphan : correctionWords(language).serverRefused;

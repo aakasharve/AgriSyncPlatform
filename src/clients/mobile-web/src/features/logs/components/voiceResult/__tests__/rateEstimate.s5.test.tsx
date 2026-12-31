@@ -30,6 +30,7 @@ import { partEntriesOf, type ConfirmedLineState, type ConfirmedLineStates } from
 import { workDoneOf } from '../../../../../core/navigation/activityFeedEntries';
 import { useConfirmedLineStates } from '../../../../finance/estimates/confirmState';
 import { SyncMutationName } from '../../../../../infrastructure/sync/SyncMutationCatalog';
+import { clearAuthSession, setAuthSession } from '../../../../../infrastructure/storage/AuthTokenStore';
 
 const rate = (over: Record<string, unknown> = {}) => ({
     id: '00000000-0000-4000-8000-00000000c001', rateLineId: MACHINE_A, farmId: FARM_A, version: 3, kind: 'Work', itemName: 'महिंद्रा 575', unit: null,
@@ -55,11 +56,13 @@ beforeEach(async () => {
         { id: 'p2', name: 'G2', baseline: { totalArea: 1, unit: 'Acre' } },
     ] } });
 });
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); clearAuthSession(); });
 
 describe('the result screen block', () => {
     it('per acre: the record\'s plots\' recorded area (20 गुंठे + 1 एकर = 1.5 acres) x ₹800 = ₹1,200, labelled, with the version and the apart line', async () => {
-        render(<RateEstimateBlock farmId={FARM_A} logs={[record()]} save={null} />);
+        // R18 W6.1 (D-244): the result screen shows the record HE just spoke (his stamp), so its estimate keeps the पक्का words.
+        setAuthSession({ userId: 'owner', accessToken: 't', expiresAtUtc: new Date(Date.now() + 3_600_000).toISOString() });
+        render(<RateEstimateBlock farmId={FARM_A} logs={[record({ meta: { createdByOperatorId: 'owner' } } as Partial<DailyLog>)]} save={null} />);
         const block = await screen.findByTestId('vr-rate-estimate');
         expect(block).toHaveTextContent('दरपत्रकातून अंदाज');
         await waitFor(() => expect(within(block).getByTestId('vr-rate-estimate-log-now:m1-basis')).toHaveTextContent('1.5 एकर × ₹ 800 एकरी · प्लॉटचं पूर्ण क्षेत्र धरून'));

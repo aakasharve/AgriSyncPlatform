@@ -115,7 +115,33 @@ const en: EstimateWords = {
     confirmKeptInCorrection: 'The cost confirmed from the rate list and its machine are kept as they were. To change them, tap that line.', // PROPOSED (review minor 2)
 };
 
-/** English only for 'en'; every other language reads Marathi (the app's default). */
-export function estimateWords(language: string | null | undefined): EstimateWords {
-    return language === 'en' ? en : mr;
+/**
+ * R18 W6.1 (founder D-244, 31 Dec: "keep मंजूर where it's approved by someone else and keep the word पक्कं करा when it's being cross verified
+ * by himself"): the words of confirming an estimate on SOMEONE ELSE's record. Only the act's words change; what is written to the record
+ * (`lineReason`) and the line states ("दरपत्रकातून पक्का") stay as they are, and so does what is sent.
+ */
+const mrOthers: EstimateWords = {
+    ...mr,
+    apart: 'हा अंदाज आहे. मंजूर केल्याशिवाय तो कोणत्याही एकूण खर्चात धरला जात नाही.', // PROPOSED (D-244)
+    sheetTitle: 'खर्च मंजूर करा', // PROPOSED (D-244)
+    sheetSave: 'मंजूर करा', // PROPOSED (D-244)
+    held: 'मंजूर केला — अजून पाठवलेला नाही', // PROPOSED (D-244)
+    refused: 'हा खर्च मंजूर झाला नाही — पैशांच्या नोंदी तपासणारी व्यक्ती हा खर्च मंजूर करेल.', // PROPOSED (D-244)
+};
+const enOthers: EstimateWords = {
+    ...en,
+    apart: 'This is an estimate. Until it is approved it is not counted in any total.', // PROPOSED (D-244)
+    sheetTitle: 'Approve the cost', // PROPOSED (D-244)
+    sheetSave: 'Approve', // PROPOSED (D-244)
+    held: 'Approved — not sent yet', // PROPOSED (D-244)
+    refused: 'Not approved — someone who checks money entries approves this cost.', // PROPOSED (D-244)
+};
+
+/**
+ * English only for 'en'; every other language reads Marathi (the app's default). `own` = the record is his own (he cross-checks it: पक्का);
+ * `false` = someone else's (मंजूर). A caller that does not know keeps today's words.
+ */
+export function estimateWords(language: string | null | undefined, own = true): EstimateWords {
+    if (language === 'en') return own ? en : enOthers;
+    return own ? mr : mrOthers;
 }

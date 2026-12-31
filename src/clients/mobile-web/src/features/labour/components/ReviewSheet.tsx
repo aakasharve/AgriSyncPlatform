@@ -47,6 +47,7 @@ import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { Language } from '../../../i18n/language';
 import { SYNC_HONESTY_I18N_KEYS } from '../../sync/status/syncHonestyState';
 import { approvalWords, workDateIn, type ApprovalWords } from '../../approval/approvalWords';
+import { useOwnEntries } from '../../approval/ownEntry';
 import { approvalReadTicket, rememberSeen, seenFactsOf, forgetSeen, type ApprovalConflict } from '../../approval/approvalQueue';
 import { enqueueVerificationSteps, sendVerification, triggerSyncBestEffort } from './reviewSend';
 import { readTakenDecisions, readUnsentDecisions, useUnsentDecisions } from '../../sync/conflict/unsentDecisions';
@@ -212,6 +213,8 @@ const ReviewSheet: React.FC<Props> = ({
     const eligible = actionable.filter((i) => isBulkEligible(i, isChangedCard(i, conflictOf(i.id))));
     const selectedItems = eligible.filter((i) => selected.has(i.id));
     const offerBulk = mayApprove && eligible.length > 1;
+    // R18 W6.1 (D-244) — his own record is "पक्कं करा" (he cross-checks it himself), someone else's "मंजूर करा". Words only: the same act is sent.
+    const isOwn = useOwnEntries(data.review.map((i) => i.id), history, getSessionUserId());
 
     /** The ONLY place that sends. Takes the batch out first, so a timer/flush race can never double-send. */
     const finalizeBatch = async (batchId: string) => {
@@ -506,7 +509,7 @@ const ReviewSheet: React.FC<Props> = ({
                                     )}
                                     {disputeFor !== it.id && (
                                         <div className="mt-3 flex gap-3">
-                                            {mayApprove && <button type="button" data-testid={`review-approve-${it.id}`} disabled={!!kind} onClick={() => approve(it.id)} className="flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 py-3.5 text-[19px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"><Check size={24} strokeWidth={2.6} /> {words.approve}</button>}
+                                            {mayApprove && <button type="button" data-testid={`review-approve-${it.id}`} disabled={!!kind} onClick={() => approve(it.id)} className="flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 py-3.5 text-[19px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"><Check size={24} strokeWidth={2.6} /> {isOwn(it.id) ? words.confirmOwn : words.approve}</button>}
                                             {mayApprove && <button type="button" data-testid={`review-query-${it.id}`} disabled={!!kind} onClick={() => setDisputeFor(it.id)} className="flex min-h-[60px] w-[112px] flex-shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-stone-200 bg-white py-3.5 text-[19px] font-bold text-stone-600 active:scale-[0.98] disabled:opacity-60"><MessageSquare size={20} /> {words.dispute}</button>}
                                         </div>
                                     )}
