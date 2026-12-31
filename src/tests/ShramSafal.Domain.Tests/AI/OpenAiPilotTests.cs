@@ -79,6 +79,8 @@ public sealed class OpenAiPilotTests
         null,
         null);
 
+    // R18 S3.1: these tests speak from a phone that reports its real version (1.0.18 or later), the one R17's notice rule is about.
+    // A Play 1.0.17 phone (no header, or 0.9.0) with no notice on record is served as before: LegacyAppNoticeTests.
     private static Task<(VoiceParseCanonicalResult Result, Guid JobId, AiProviderType ProviderUsed, bool FallbackUsed)> Speak(
         VsRig rig, string key, VoiceParseContext context, Guid? userId = null, string mime = "audio/webm") =>
         rig.Orchestrator.ParseVoiceTwoStageAsync(
@@ -88,6 +90,7 @@ public sealed class OpenAiPilotTests
             mime,
             context,
             key,
+            clientAppVersion: "1.0.18",
             ct: CancellationToken.None);
 
     [Fact]

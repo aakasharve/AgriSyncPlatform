@@ -211,6 +211,8 @@ public sealed class LiveWordsRealPostgresTests(TrialSafetyDatabase db) : IClassF
         await using var app = await db.BuildHostAsync(
             configureServices: s => s.AddScoped<ILiveWordsTranscriber>(_ => fake), realNoticeGate: true);
         using var client = app.GetTestClient();
+        // R18 S3.1: a phone that reports its real version (1.0.18 or later) is the one this rule is about; a Play 1.0.17 phone is below.
+        client.DefaultRequestHeaders.Add("X-App-Version", "1.0.18");
 
         using (var refused = await PostAsync(client, owner, farm, Wav(3)))
         {
@@ -230,6 +232,35 @@ public sealed class LiveWordsRealPostgresTests(TrialSafetyDatabase db) : IClassF
             text.Should().Contain("आज पाच मजूर होते");
         }
 
+        fake.Calls.Should().Be(1);
+    }
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (Task S3.1, P11) - NOT RUN by the S3 builder (founder 31 Dec: tests at the final stage). Play 1.0.17
+    /// cannot show the notice to a person already signed in: with no acceptance on record, a call with no X-App-Version header (its fetch
+    /// calls) or with 0.9.0 (its axios calls) is heard as before R17, through the same real notice gate.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("0.9.0")]
+    public async Task A_play_1_0_17_phone_with_no_notice_on_record_is_heard_as_before(string? appVersion)
+    {
+        await db.AssertAppRoleIsNotVacuousAsync();
+        var (farm, account, owner) = await SeedExpiredFarmAsync();
+        await db.SeedExtensionAsync(account, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddDays(10));
+        var fake = new FakeLiveWords { Reply = new LiveWordsResult(LiveWordsOutcome.Words, "आज पाच मजूर होते", 700) };
+        await using var app = await db.BuildHostAsync(
+            configureServices: s => s.AddScoped<ILiveWordsTranscriber>(_ => fake), realNoticeGate: true);
+        using var client = app.GetTestClient();
+        if (appVersion is not null)
+        {
+            client.DefaultRequestHeaders.Add("X-App-Version", appVersion);
+        }
+
+        using var heard = await PostAsync(client, owner, farm, Wav(3));
+        var text = await heard.Content.ReadAsStringAsync();
+        heard.StatusCode.Should().Be(HttpStatusCode.OK, text);
+        text.Should().Contain("आज पाच मजूर होते");
         fake.Calls.Should().Be(1);
     }
 

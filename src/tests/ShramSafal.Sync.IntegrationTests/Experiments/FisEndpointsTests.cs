@@ -647,7 +647,7 @@ public sealed class FisEndpointsTests
     {
         public Task<Error?> CheckAsync(Guid farmId, Guid userId, CancellationToken ct = default) => Task.FromResult(refusal);
 
-        public Task<Error?> CheckVoiceAsync(Guid farmId, Guid userId, CancellationToken ct = default) => Task.FromResult(refusal);
+        public Task<Error?> CheckVoiceAsync(Guid farmId, Guid userId, string? appVersion, CancellationToken ct = default) => Task.FromResult(refusal);
     }
 
     private sealed class NoJobs : IAiJobRepository

@@ -26,6 +26,10 @@ public interface IAiStreamEntitlementCheck
     /// notice accepted on this account (any version; every one the app has shown names speech processing). Without it the
     /// answer is <c>ShramSafal.Forbidden</c> (an existing code, so every installed phone reads it) with words that say why, and
     /// no audio is sent.
+    /// <para>spec: r18-build-plan-2026-12-31 (Task S3.1, P11) - <paramref name="appVersion"/> is the request's <c>X-App-Version</c>
+    /// header as sent (null when absent). A Play 1.0.17 phone (no header on a <c>fetch</c> call, <c>0.9.0</c> on axios) cannot show
+    /// the notice to a person already signed in, so with no acceptance on record it is served as before; a caller that reports a real
+    /// version is refused as above.</para>
     /// </summary>
-    Task<Error?> CheckVoiceAsync(Guid farmId, Guid userId, CancellationToken ct = default);
+    Task<Error?> CheckVoiceAsync(Guid farmId, Guid userId, string? appVersion, CancellationToken ct = default);
 }
