@@ -353,7 +353,9 @@ export const useLogCommands = ({
             // Lane L8c-4: the planned items become his own reminders (shown at once in the one list; demo: the old list).
             rememberLogTasks(isDemoMode, setPlannedTasks, newLogs);
             // Lane OF (D-59): saved from आवाज नोंदी — the log tab stays as it was; fix 1 (M2): the same honest words as there.
-            if (options.stayOnScreen) { setToast(buildSkippedSyncToast(syncOutcome, language) ?? { message: onPhoneClaim(language), type: 'success' }); return newLogs; }
+            // R18 (run 3 leftover): a waiting note the phone saved BY ITSELF (nobody tapped) is told by its own notice; the old short
+            // "saved" toast must not flash over it as well. The honest "will not be sent" one still shows.
+            if (options.stayOnScreen) { const skipped = buildSkippedSyncToast(syncOutcome, language); if (skipped) setToast(skipped); else if (!options.savedByItself) setToast({ message: onPhoneClaim(language), type: 'success' }); return newLogs; }
             // Calculate Summary for Feedback
             calculateLogSummary(newLogs, syncOutcome);
             setLastSavedLogIds(newLogs.map(l => l.id));
@@ -381,7 +383,7 @@ export const useLogCommands = ({
                 if (ghostIds.size > 0) setHistory(prev => prev.filter(l => !ghostIds.has(l.id)));
                 return null;
             }
-            if (options.stayOnScreen) { setToast({ message: onPhoneClaim(language), type: 'success' }); return written; } // on the phone only: no server claim
+            if (options.stayOnScreen) { if (!options.savedByItself) setToast({ message: onPhoneClaim(language), type: 'success' }); return written; } // on the phone only: no server claim; none for a note saved by itself (its notice says it)
             calculateLogSummary(written, null); // no evidence about the server: no claim
             setLastSavedLogIds(written.map(l => l.id));
             setStatus('success');
