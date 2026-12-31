@@ -77,7 +77,7 @@ describe('the people list merges across pulls (T9)', () => {
         expect(people.find(o => o.id === GANESH)?.downloadedAtUtc).toBe(SECOND_PULL_AT);
         // The owner still heads the list and names the profile.
         expect(people[0].id).toBe(OWNER);
-        expect((await getDatabase().farmerProfile.get('self'))?.data.name).toBe('मालक');
+        expect(((await getDatabase().farmerProfile.get('self'))?.data as { name?: string } | undefined)?.name).toBe('मालक');
     });
 
     it('a renamed person takes the new name', async () => {
