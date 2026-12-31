@@ -37,6 +37,7 @@ import { inkOnColour } from '../../context/components/cropColourInk';
 import { useLogAttachmentCount } from './useLogAttachmentCount';
 import { digitsFor } from '../../../shared/utils/marathiDigits';
 import { formatDisplayTime, formatFarmerTime } from '../../../shared/utils/displayTime';
+import { NEWEST_WORK_FIRST_ON_BIG_FARMS, orderDayUnits } from './dayCardOrder';
 import { PlotCount } from '../../context/components/CropPlotPicker';
 import { PlotGroupHeader, cropWordsOf } from '../../context/components/PlotSelector';
 import {
@@ -232,11 +233,13 @@ const CropGroup: React.FC<{ cards: readonly PlotDayCard[]; isToday: boolean; onO
     // Grouped by crop (10 or more plots, founder C1 = B; more than 15 always is): the arrow opens and closes the crop.
     const tappable = grouping || folding;
     const open = !tappable || (chosenOpen ?? (alone || counts.problem > 0));
-    // The order of need (a stable partition: natural number order is kept inside each kind) and the cap; a problem card is never capped away.
+    // The order of need and the cap; a problem card is never capped away. R18 (W7.2): the cards come already in the order
+    // set when the section was drawn (अडचण, the newest work, nothing told: `dayCardOrder`); with the D-173 switch off, the
+    // old order of need (a stable partition: natural number order is kept inside each kind).
     const ofKind = (kind: SmallStatus) => cards.filter(c => smallStatusOf(c) === kind);
-    const byNeed = folding ? [...ofKind('problem'), ...ofKind('left'), ...ofKind('told')] : cards;
-    const limit = Math.max(MANY_PLOTS_CARDS_SHOWN, counts.problem);
-    const drawn = folding && !showAll ? byNeed.slice(0, limit) : byNeed;
+    const byNeed = folding && !NEWEST_WORK_FIRST_ON_BIG_FARMS ? [...ofKind('problem'), ...ofKind('left'), ...ofKind('told')] : cards;
+    // The first cards up to the cap, and every problem card wherever it sits (one told after drawing too): never hidden.
+    const drawn = folding && !showAll ? byNeed.filter((c, i) => i < MANY_PLOTS_CARDS_SHOWN || smallStatusOf(c) === 'problem') : byNeed;
     const rest = byNeed.length - drawn.length;
     const tag = (n: number, text: string, tone: string, id: string, flag = false) => (n > 0
         ? <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold ${tone}`} data-testid={`plot-group-${id}-${first.cropId}`}>
@@ -394,6 +397,28 @@ export const FarmDayCardView: React.FC<{ card: DayCardCore; isToday: boolean; on
     );
 };
 
+/**
+ * spec: r18-build-plan-2026-12-31 (Task W7.2; titles page part B, "so nothing jumps under his thumb") - the order is set when
+ * the section is drawn (opening आढावा, coming back to it, choosing a day: a new `key`) and kept for as long as it stays
+ * drawn. A record saved while he reads shows in its card at once; the card moves to the top only the next time the section
+ * is drawn. A card that was not there at the drawing (a plot just added) follows the cards that were, in today's order.
+ */
+function useDrawnOrder(units: PlotDayCard[][], key: string): PlotDayCard[][] {
+    const rankOf = (list: PlotDayCard[][]) => new Map(list.flat().map((card, i) => [card.ref.key, i]));
+    const [drawing, setDrawing] = useState(() => ({ key, rank: rankOf(units) }));
+    let rank = drawing.rank;
+    if (drawing.key !== key) {
+        rank = rankOf(units);
+        setDrawing({ key, rank });
+    }
+    const now = rankOf(units);
+    const place = (card: PlotDayCard): number => rank.get(card.ref.key) ?? rank.size + (now.get(card.ref.key) ?? 0);
+    const firstPlace = (unit: PlotDayCard[]): number => Math.min(...unit.map(place));
+    return units
+        .map(unit => [...unit].sort((a, b) => place(a) - place(b)))
+        .sort((a, b) => firstPlace(a) - firstPlace(b));
+}
+
 export const PlotDayCards: React.FC<{
     cards: readonly PlotDayCard[];
     /** The whole farm's card (only when the page shows the whole farm). */
@@ -404,7 +429,9 @@ export const PlotDayCards: React.FC<{
     onCost?: (ref: PlotRef) => void;
     /** The "tell more" line's mic: THE ONE mic for that plot. Omit and the line is not drawn (never a mic that leads nowhere). */
     onTell?: (ref: PlotRef) => void;
-}> = ({ cards, farm, isToday, onOpen, onOpenFarm, onCost, onTell }) => {
+    /** The day on show (`yyyy-mm-dd`): a new day draws the section again, in that day's order. */
+    dayKey?: string;
+}> = ({ cards, farm, isToday, onOpen, onOpenFarm, onCost, onTell, dayKey = '' }) => {
     // The cards of one crop sit together (the farm's own order). A crop with 4 or more cards is a header and small cards; fewer keep the full card.
     const groups: PlotDayCard[][] = [];
     for (const c of cards) {
@@ -420,11 +447,18 @@ export const PlotDayCards: React.FC<{
     const grouping = groupsByCrop(shownPlots);
     const folding = foldsManyPlots(shownPlots);
     const alone = ordered.filter(g => g[0].ref.plotId).length === 1;
+    // R18 (W7.1/W7.2): a unit is what is drawn as one piece - a crop's group of small cards, or one full card - and the plot
+    // with the newest work comes first (`dayCardOrder`), in the order set when the section was drawn.
+    const isGroup = (g: PlotDayCard[]) => Boolean((grouping || smallPlotCardsFor(g.length)) && g[0].ref.plotId);
+    const groupedCards = new Set(ordered.filter(isGroup).flat().map(c => c.ref.key));
+    const units = ordered.flatMap(g => (isGroup(g) ? [g] : g.map(c => [c])));
+    const drawn = useDrawnOrder(orderDayUnits(units, { folding }), dayKey);
     return (
         <div className="space-y-2.5" data-testid="plot-day-cards">
-            {ordered.map(g => ((grouping || smallPlotCardsFor(g.length)) && g[0].ref.plotId
-                ? <CropGroup key={`group:${g[0].ref.cropId}`} cards={g} isToday={isToday} onOpen={onOpen} onTell={onTell} grouping={grouping} folding={folding} alone={alone} />
-                : g.map(c => <PlotDayCardView key={c.ref.key} card={c} isToday={isToday} onOpen={onOpen} onCost={onCost} onTell={onTell} />)))}
+            {drawn.map(u => (groupedCards.has(u[0].ref.key)
+                ? <CropGroup key={`group:${u[0].ref.cropId}`} cards={u} isToday={isToday} onOpen={onOpen} onTell={onTell} grouping={grouping} folding={folding} alone={alone} />
+                : <PlotDayCardView key={u[0].ref.key} card={u[0]} isToday={isToday} onOpen={onOpen} onCost={onCost} onTell={onTell} />))}
+            {/* संपूर्ण शेत is always the last card. */}
             {farm && onOpenFarm && <FarmDayCardView card={farm} isToday={isToday} onOpen={onOpenFarm} />}
         </div>
     );

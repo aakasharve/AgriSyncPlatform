@@ -386,7 +386,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                             {tellPastDay && <PastDayTell dateKey={dateKey} onTell={tellPastDay} />}
                             {cards.length > 0
                                 ? <PlotDayCards cards={hintedCards} farm={farmCard} isToday={isToday} onOpen={ref => openPlace({ ref })} onOpenFarm={() => openPlace({ farm: true })}
-                                    onCost={openPlotMoney} onTell={isToday && onSpeak ? ref => tellMoreFor({ ref })?.() : undefined} />
+                                    onCost={openPlotMoney} onTell={isToday && onSpeak ? ref => tellMoreFor({ ref })?.() : undefined} dayKey={dateKey} />
                                 : <p className="m-0 rounded-2xl bg-stone-50 p-3 text-center text-[14.5px] font-bold text-stone-600" data-testid="plot-cards-empty">पीक आणि प्लॉट जोडले की इथे रोजचं काम दिसेल.</p>}
                         </div>
                     </SectionBlock>

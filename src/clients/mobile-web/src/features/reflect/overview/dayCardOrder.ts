@@ -12,7 +12,8 @@
  *   - Then the units with nothing told, in the order given (the farm's calm order: crop, then plot number), as before.
  *   - Inside a group: its plots with work, newest first, then the rest in the order given.
  *   - With more than 15 plots on the page (`folding`, founder D-173): अडचण units first and never hidden, then the newest
- *     work, then nothing told. `NEWEST_WORK_FIRST_ON_BIG_FARMS = false` gives big farms back their old order.
+ *     work, then nothing told; inside a group the same (अडचण plots, newest work, nothing told).
+ *     `NEWEST_WORK_FIRST_ON_BIG_FARMS = false` gives big farms back their old order.
  * The संपूर्ण शेत card is not a unit here: `PlotDayCards` always draws it last.
  * Only the order changes; no card's content, count or quantity does (P7).
  */
@@ -40,13 +41,17 @@ const byNewest = (a: { time: number; at: number }, b: { time: number; at: number
     return a.at - b.at;
 };
 
-/** A group's plots: with work, newest first; then the rest in the order given. */
+/**
+ * A group's plots: with work, newest first; then the rest in the order given. With `folding`, its अडचण plots come first
+ * (newest first), then the other plots with work, then nothing told.
+ */
 export function orderInsideUnit(cards: readonly PlotDayCard[], opts: { folding: boolean }): PlotDayCard[] {
     if (opts.folding && !NEWEST_WORK_FIRST_ON_BIG_FARMS) return [...cards];
     const indexed = cards.map((card, at) => ({ card, at, time: timeOf(card) }));
-    const worked = indexed.filter(x => hasWork(x.card)).sort(byNewest);
-    const rest = indexed.filter(x => !hasWork(x.card));
-    return [...worked, ...rest].map(x => x.card);
+    const problems = opts.folding ? indexed.filter(x => isProblem(x.card)).sort(byNewest) : [];
+    const worked = indexed.filter(x => hasWork(x.card) && !(opts.folding && isProblem(x.card))).sort(byNewest);
+    const rest = indexed.filter(x => !hasWork(x.card) && !(opts.folding && isProblem(x.card)));
+    return [...problems, ...worked, ...rest].map(x => x.card);
 }
 
 export function orderDayUnits(units: readonly PlotDayCard[][], opts: { folding: boolean }): PlotDayCard[][] {
