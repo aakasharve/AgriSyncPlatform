@@ -17,6 +17,7 @@
  * spec: 2026-08-14-founder-decisions-launch-cohort-and-scope — fix round 3.
  */
 import type { AddedFrom } from '../../domain/logs/addedFrom';
+import type { SavedByItself } from '../../domain/logs/savedByItself';
 import type { AgriLogResponse, DailyLog, LogScope } from '../../types';
 import type { LogProvenance } from '../../domain/ai/LogProvenance';
 import type { LogCommandServiceImpl } from '../../application/services/LogCommandService';
@@ -82,6 +83,8 @@ export interface AutoSaveOptions {
     typedEntry?: boolean;
     /** founder 8 Dec 2026 — added later, and from what: marked on every log this recording writes. */
     addedFrom?: AddedFrom;
+    /** R18 W3.2 (D-240 B) — saved by the phone itself once the net came back, and when he spoke: marked on every log this note writes. */
+    savedByItself?: SavedByItself;
     /**
      * Runs right after the DURABLE phone write and before the screen turns to 'success', so whatever it
      * records (the clip link, the result-screen state) is in place when that screen first reads it.
