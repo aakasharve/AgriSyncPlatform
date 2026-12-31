@@ -31,6 +31,7 @@ import { labourPartsFrom } from '../../../domain/logs/labourParts';
 import { labourPlaceOf } from '../../../domain/logs/openPlace';
 import { unclearSegmentsFrom } from '../../../domain/logs/unclearSegments';
 import { addedFromOf } from '../../../domain/logs/addedFrom';
+import { savedByItselfOf } from '../../../domain/logs/savedByItself';
 import { type DailyLog } from '../../../types';
 
 export type LogContentPayload = LogContentPayloadType;
@@ -110,6 +111,11 @@ export function logContentFor(log: DailyLog, options: BuildLogContentOptions = {
     const addedFrom = addedFromOf(log.addedFrom);
     if (addedFrom) {
         content.addedFrom = addedFrom;
+    }
+    // R18 W3.1 (D-240 B) — saved by itself once the net came back, and when he spoke. Beside the buckets. RELEASE GATE: server first.
+    const savedByItself = savedByItselfOf(log.savedByItself);
+    if (savedByItself) {
+        content.savedByItself = savedByItself;
     }
     // register S6 (D12) — the parts not understood, beside the buckets (never a bucket, never a task line), by the one keeping rule
     // (`unclearSegmentsFrom`: at most 50, clamped to the contract). Absent when there are none. RELEASE GATE: server first.
