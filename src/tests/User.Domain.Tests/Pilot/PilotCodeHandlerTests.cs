@@ -352,7 +352,7 @@ public sealed class PilotCodeHandlerTests
 
         public Task<Result<VerifyOtpResult>> VerifyAsync(VerifyOtpCommand command) =>
             new VerifyOtpHandler(Otps, w.Users, Tokens, new PlainHasher(), new FakeJwt(), new GuidIds(), w.Clock,
-                NullLogger<VerifyOtpHandler>.Instance, new NoAnalytics(), w.Gate).HandleAsync(command);
+                NullLogger<VerifyOtpHandler>.Instance, new NoAnalytics(), w.Gate, UserDomainTests.SignInLockoutTestKit.Fresh()).HandleAsync(command);
 
         /// <summary>An SMS code was sent earlier: a Pending challenge whose hash is the known OTP.</summary>
         public OtpChallenge PendingChallenge(string phone)

@@ -178,6 +178,7 @@ public sealed class ErasureWaitsThirtyDaysRealPostgresTests(ITestOutputHelper ou
     {
         await AssertAppRoleIsNotVacuousAsync();
         await SeedPlatformOwnerAsync(Admin, AdminOrg);
+        AtTheDoor.Add(Admin); // R17 review item 7: the admin erasure routes are the control room's, held only at its door
 
         // The platform admin files it for the कामगार.
         using (var filed = await SendAsync(HttpMethod.Post, "/shramsafal/admin/erasure/request", Admin, new { targetUserId = Worker }))

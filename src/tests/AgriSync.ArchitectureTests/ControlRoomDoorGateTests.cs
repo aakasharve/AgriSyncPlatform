@@ -838,6 +838,9 @@ public sealed class ControlRoomDoorGateTests
             services.AddSingleton<IPilotCodeRepository>(new NoPilotCodes());
             services.AddSingleton<IPilotCodeGuessLog>(new User.Infrastructure.Security.InMemoryPilotCodeGuessLog());
             services.AddTransient<PilotCodeGate>();
+            // R17 release review item 7: the per-number sign-in lockout VerifyOtpHandler now takes.
+            services.AddSingleton<ISignInFailureLog>(new User.Infrastructure.Security.InMemorySignInFailureLog());
+            services.AddTransient<SignInLockout>();
             services.AddTransient<StartOtpHandler>();
             services.AddTransient<VerifyOtpHandler>();
 

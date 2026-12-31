@@ -14,15 +14,25 @@ public sealed class LoginHandler(
     IPasswordHasher passwordHasher,
     IJwtTokenService jwtTokenService,
     IIdGenerator idGenerator,
-    IClock clock)
+    IClock clock,
+    SignInLockout lockout)
 {
     public async Task<Result<AuthResponse>> HandleAsync(LoginCommand command, CancellationToken ct = default)
     {
         var phone = PhoneNumber.Create(command.Phone);
+
+        // R17 release review item 7: past the per-number limit nothing is checked, so a right guess made now is worth nothing.
+        if (lockout.IsPasswordLocked(phone.Value))
+        {
+            return Result.Failure<AuthResponse>(SignInLockout.PasswordLocked);
+        }
+
         var user = await userRepository.GetByPhoneAsync(phone.Value, ct);
 
         if (user is null)
         {
+            // Counted like a wrong password, so the answers never tell which numbers have an account.
+            lockout.PasswordFailed(phone.Value);
             return Result.Failure<AuthResponse>(UserErrors.InvalidCredentials);
         }
 
@@ -33,8 +43,11 @@ public sealed class LoginHandler(
 
         if (!passwordHasher.Verify(command.Password, user.Credential.PasswordHash))
         {
+            lockout.PasswordFailed(phone.Value);
             return Result.Failure<AuthResponse>(UserErrors.InvalidCredentials);
         }
+
+        lockout.PasswordSucceeded(phone.Value);
 
         var utcNow = clock.UtcNow;
 

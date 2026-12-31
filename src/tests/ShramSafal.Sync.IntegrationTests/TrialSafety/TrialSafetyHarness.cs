@@ -229,7 +229,10 @@ public sealed class TrialSafetyDatabase : IAsyncLifetime
         return app;
     }
 
-    public static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string url, Guid who, object? body = null, HttpContent? content = null)
+    /// <param name="atTheDoor">R17 release review item 7: a session that began at the control room's door, as the console's always
+    /// does; the Platform Owner holds the admin routes only in one.</param>
+    public static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client, HttpMethod method, string url, Guid who, object? body = null, HttpContent? content = null, bool atTheDoor = false)
     {
         var request = new HttpRequestMessage(method, url);
         if (content is not null)
@@ -243,6 +246,11 @@ public sealed class TrialSafetyDatabase : IAsyncLifetime
 
         request.Headers.Add("X-Test-UserId", who.ToString());
         request.Headers.Add("X-Test-PhoneVerified", "true");
+        if (atTheDoor)
+        {
+            request.Headers.Add(JoinByCodeTestAuthHandler.DoorHeader, "1");
+        }
+
         return await client.SendAsync(request);
     }
 

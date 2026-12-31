@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using User.Application.Ports;
+using User.Application.UseCases.Auth;
 using User.Application.UseCases.Auth.DeviceCheck;
 using User.Application.UseCases.Auth.Login;
 using User.Application.UseCases.Auth.Logout;
@@ -108,7 +109,12 @@ public static class AuthEndpoints
 
                 if (!result.IsSuccess)
                 {
-                    return Results.Unauthorized();
+                    // R17 release review item 7: a number locked after too many wrong passwords is told so (429), not 401.
+                    return result.Error.Code == SignInLockout.PasswordLockedCode
+                        ? Results.Json(
+                            new { error = result.Error.Code, message = result.Error.Description },
+                            statusCode: StatusCodes.Status429TooManyRequests)
+                        : Results.Unauthorized();
                 }
 
                 // TODO(security): consider X-CSRF-Token on state-changing auth routes — tracked follow-up

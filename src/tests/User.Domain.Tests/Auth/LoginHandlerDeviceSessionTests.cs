@@ -50,7 +50,8 @@ public class LoginHandlerDeviceSessionTests
             new AlwaysTrueHasher(),
             new FakeJwt(),
             new GuidIdGenerator(),
-            new FakeClock(now));
+            new FakeClock(now),
+            UserDomainTests.SignInLockoutTestKit.Fresh());
 
         await handler.HandleAsync(new LoginCommand("8888888888", "password", DeviceA));
 
@@ -71,7 +72,7 @@ public class LoginHandlerDeviceSessionTests
         var repo = new CapturingRefreshTokenRepository();
         var handler = new LoginHandler(
             new SingleUserRepository(user), repo, new AlwaysTrueHasher(),
-            new FakeJwt(), new GuidIdGenerator(), new FakeClock(now));
+            new FakeJwt(), new GuidIdGenerator(), new FakeClock(now), UserDomainTests.SignInLockoutTestKit.Fresh());
 
         var result = await handler.HandleAsync(new LoginCommand("8888888888", "password", DeviceA));
 
@@ -94,7 +95,8 @@ public class LoginHandlerDeviceSessionTests
             new AlwaysTrueHasher(),
             new FakeJwt(rawRefreshToken: "raw-token-xyz"),
             new GuidIdGenerator(),
-            new FakeClock(now));
+            new FakeClock(now),
+            UserDomainTests.SignInLockoutTestKit.Fresh());
 
         await handler.HandleAsync(new LoginCommand("8888888888", "password", DeviceA));
 
@@ -117,7 +119,8 @@ public class LoginHandlerDeviceSessionTests
             new AlwaysTrueHasher(),
             new FakeJwt(),
             new GuidIdGenerator(),
-            new FakeClock(now));
+            new FakeClock(now),
+            UserDomainTests.SignInLockoutTestKit.Fresh());
 
         await handler.HandleAsync(new LoginCommand("8888888888", "password", DeviceA));
 

@@ -31,7 +31,7 @@ public class LoginHandlerPhoneVerifiedTests
 
         var jwt = new CapturingJwtTokenService();
         var userRepo = new SingleUserRepository(user);
-        var handler = new LoginHandler(userRepo, new NoopRefreshTokenRepository(), new AlwaysTrueHasher(), jwt, new GuidIdGenerator(), new FakeClock(now));
+        var handler = new LoginHandler(userRepo, new NoopRefreshTokenRepository(), new AlwaysTrueHasher(), jwt, new GuidIdGenerator(), new FakeClock(now), UserDomainTests.SignInLockoutTestKit.Fresh());
 
         var result = await handler.HandleAsync(new LoginCommand("9876543210", "any-password", DefaultSession));
 
@@ -50,7 +50,7 @@ public class LoginHandlerPhoneVerifiedTests
         var stampedAt = user.PhoneVerifiedAtUtc;
 
         var jwt = new CapturingJwtTokenService();
-        var handler = new LoginHandler(new SingleUserRepository(user), new NoopRefreshTokenRepository(), new AlwaysTrueHasher(), jwt, new GuidIdGenerator(), new FakeClock(now));
+        var handler = new LoginHandler(new SingleUserRepository(user), new NoopRefreshTokenRepository(), new AlwaysTrueHasher(), jwt, new GuidIdGenerator(), new FakeClock(now), UserDomainTests.SignInLockoutTestKit.Fresh());
 
         var result = await handler.HandleAsync(new LoginCommand("8888888888", "Testuser@123", DefaultSession));
 

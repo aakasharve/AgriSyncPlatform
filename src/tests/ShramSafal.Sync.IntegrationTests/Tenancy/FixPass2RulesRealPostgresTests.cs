@@ -100,6 +100,7 @@ public sealed class FixPass2RulesRealPostgresTests(ITestOutputHelper output) : R
     {
         await AssertAppRoleIsNotVacuousAsync();
         await SeedPlatformOwnerAsync(PlatformOwner, Guid.Parse("3d099300-0000-4000-8000-0000000000f1"), phone: "9300000931");
+        AtTheDoor.Add(PlatformOwner); // R17 review item 7: the admin AI routes are the control room's, held only at its door
 
         var (health, healthBody) = await GetAsync(PlatformOwner, "/shramsafal/ai/health");
         health.Should().Be(HttpStatusCode.OK, healthBody);

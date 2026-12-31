@@ -72,11 +72,32 @@ public sealed class ControlRoomResolverRealPostgresTests(Xunit.Abstractions.ITes
         result.Scope.IsPlatformAdmin.Should().BeFalse();
     }
 
+    // R17 release review item 7 (spec: r14-test-build-review-repair-plan-2026-12-14): the founder, too, holds the control
+    // room only in a session that began at the door. This test used to be The_founder_needs_no_door_session: a phone or
+    // password session of his account opened every admin page.
     [SkippableFact]
-    public async Task The_founder_needs_no_door_session()
+    public async Task The_founder_without_a_door_session_holds_nothing_and_is_sent_to_the_door()
     {
         await GuardAsync();
         await using var rig = BuildRig(door: false);
+        await SeatAsync(rig, Founder, OrganizationRole.Owner);
+
+        var result = await ResolveAsync(rig, Founder);
+
+        result.Outcome.Should().Be(ResolveOutcome.Resolved);
+        result.Scope!.DoorSessionRequired.Should().BeTrue();
+        result.Scope.IsPlatformAdmin.Should().BeFalse();
+        ReadableKeys(result.Scope).Should().Equal([ModuleKey.AdminSelf], "exactly what a team seat without the door reads");
+        await using var scope = AdminScope(rig.Provider);
+        (await scope.ServiceProvider.GetRequiredService<IEntitlementResolver>().IsPlatformOwnerAsync(new UserId(Founder), default))
+            .Should().BeTrue("the door still knows him as the founder, so it lets his number in");
+    }
+
+    [SkippableFact]
+    public async Task The_founder_at_the_door_holds_the_owner_matrix()
+    {
+        await GuardAsync();
+        await using var rig = BuildRig(door: true);
         await SeatAsync(rig, Founder, OrganizationRole.Owner);
 
         var result = await ResolveAsync(rig, Founder);
@@ -86,9 +107,6 @@ public sealed class ControlRoomResolverRealPostgresTests(Xunit.Abstractions.ITes
         result.Scope.DoorSessionRequired.Should().BeFalse();
         ReadableKeys(result.Scope).Should().Equal(
             EntitlementMatrix.For(OrganizationType.Platform, OrganizationRole.Owner).Where(e => e.CanRead).Select(e => e.ModuleKey));
-        await using var scope = AdminScope(rig.Provider);
-        (await scope.ServiceProvider.GetRequiredService<IEntitlementResolver>().IsPlatformOwnerAsync(new UserId(Founder), default))
-            .Should().BeTrue();
     }
 
     [SkippableFact]

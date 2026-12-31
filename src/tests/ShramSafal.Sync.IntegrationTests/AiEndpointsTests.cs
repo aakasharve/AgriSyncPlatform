@@ -1100,7 +1100,10 @@ public sealed class AiEndpointsTests
             var claims = new[]
             {
                 new Claim("sub", TestUserId.ToString()),
-                new Claim("membership", "shramsafal:PrimaryOwner")
+                new Claim("membership", "shramsafal:PrimaryOwner"),
+                // R17 release review item 7: the Platform Owner seat seeded below holds the admin AI routes only in a
+                // session that began at the control room's door.
+                new Claim(AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Type, AgriSync.BuildingBlocks.Auth.ControlRoomSessionClaims.Value)
             };
 
             var identity = new ClaimsIdentity(claims, Scheme.Name);

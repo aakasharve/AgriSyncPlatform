@@ -39,7 +39,8 @@ public sealed class VerifyOtpHandler(
     IClock clock,
     ILogger<VerifyOtpHandler> logger,
     IAnalyticsWriter analytics,
-    PilotCodeGate pilotGate)
+    PilotCodeGate pilotGate,
+    SignInLockout lockout)
 {
     public async Task<Result<VerifyOtpResult>> HandleAsync(VerifyOtpCommand command, CancellationToken ct = default)
     {
@@ -65,6 +66,13 @@ public sealed class VerifyOtpHandler(
         var purpose = command.Session.Platform == ControlRoomSessionClaims.SessionPlatform
             ? OtpPurpose.ControlRoomDoor
             : OtpPurpose.FarmerApp;
+
+        // R17 release review item 7: too many wrong codes for this number (whichever code, whichever address) - refused before
+        // anything is checked, so the code is not used up and a right guess now is worth nothing. The existing otp.locked_out.
+        if (lockout.IsCodeLocked(phone.Value, purpose))
+        {
+            return Result.Failure<VerifyOtpResult>(SignInLockout.CodeLocked);
+        }
 
         // spec: plr-d10 pilot lane A1 - the pilot-code gate (a stranger's phone needs a valid unused code when the gate is on), asked
         // BEFORE the one-time code is checked: a refused code must not burn the SMS code (architect C3). A known phone passes with no code.
@@ -108,6 +116,10 @@ public sealed class VerifyOtpHandler(
         {
             var matches = passwordHasher.Verify(command.Otp, challenge.OtpHash);
             outcome = challenge.ApplyCountedAttempt(matches, utcNow);
+            if (!matches)
+            {
+                lockout.CodeFailed(phone.Value, purpose);
+            }
         }
 
         // Persist the terminal status regardless of outcome (the attempt count is already stored).
@@ -125,6 +137,8 @@ public sealed class VerifyOtpHandler(
             };
             return Result.Failure<VerifyOtpResult>(error);
         }
+
+        lockout.CodeSucceeded(phone.Value, purpose);
 
         // Resolve or create the User — invariant I1.
         var existingUser = await userRepository.GetByPhoneAsync(phone.Value, ct);

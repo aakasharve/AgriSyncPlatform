@@ -60,7 +60,7 @@ public sealed class EntitlementExtensionRealPostgresTests(TrialSafetyDatabase db
 
         var endsAt = DateTime.UtcNow.AddDays(30);
         using (var granted = await TrialSafetyDatabase.SendAsync(client, HttpMethod.Post, "/shramsafal/admin/access-extensions", admin,
-            new { ownerAccountId = farm.Account, reason = "pilot-extension-2026-10", endsAtUtc = endsAt }))
+            new { ownerAccountId = farm.Account, reason = "pilot-extension-2026-10", endsAtUtc = endsAt }, atTheDoor: true))
         {
             var text = await granted.Content.ReadAsStringAsync();
             output.WriteLine($"[EVIDENCE] admin grant: {(int)granted.StatusCode} {text}");
@@ -123,19 +123,19 @@ public sealed class EntitlementExtensionRealPostgresTests(TrialSafetyDatabase db
         }
 
         using (var noReason = await TrialSafetyDatabase.SendAsync(client, HttpMethod.Post, "/shramsafal/admin/access-extensions", admin,
-            new { ownerAccountId = farm.Account, reason = " ", endsAtUtc = DateTime.UtcNow.AddDays(30) }))
+            new { ownerAccountId = farm.Account, reason = " ", endsAtUtc = DateTime.UtcNow.AddDays(30) }, atTheDoor: true))
         {
             noReason.StatusCode.Should().Be(HttpStatusCode.BadRequest, "a reason is required");
         }
 
         using (var backwards = await TrialSafetyDatabase.SendAsync(client, HttpMethod.Post, "/shramsafal/admin/access-extensions", admin,
-            new { ownerAccountId = farm.Account, reason = "x", startsAtUtc = DateTime.UtcNow.AddDays(5), endsAtUtc = DateTime.UtcNow.AddDays(1) }))
+            new { ownerAccountId = farm.Account, reason = "x", startsAtUtc = DateTime.UtcNow.AddDays(5), endsAtUtc = DateTime.UtcNow.AddDays(1) }, atTheDoor: true))
         {
             backwards.StatusCode.Should().Be(HttpStatusCode.BadRequest, "an extension must end after it starts");
         }
 
         using (var unknown = await TrialSafetyDatabase.SendAsync(client, HttpMethod.Post, "/shramsafal/admin/access-extensions", admin,
-            new { ownerAccountId = Guid.NewGuid(), reason = "x", endsAtUtc = DateTime.UtcNow.AddDays(1) }))
+            new { ownerAccountId = Guid.NewGuid(), reason = "x", endsAtUtc = DateTime.UtcNow.AddDays(1) }, atTheDoor: true))
         {
             unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
         }
@@ -144,7 +144,7 @@ public sealed class EntitlementExtensionRealPostgresTests(TrialSafetyDatabase db
             .Should().Be(0, "nothing was granted");
 
         using var list = await TrialSafetyDatabase.SendAsync(client, HttpMethod.Get,
-            $"/shramsafal/admin/access-extensions?ownerAccountId={farm.Account}", admin);
+            $"/shramsafal/admin/access-extensions?ownerAccountId={farm.Account}", admin, atTheDoor: true);
         list.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 

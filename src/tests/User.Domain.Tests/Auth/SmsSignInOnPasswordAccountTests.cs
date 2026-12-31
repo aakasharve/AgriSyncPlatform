@@ -60,7 +60,7 @@ public sealed class SmsSignInOnPasswordAccountTests
         await BuildVerify(owner, new CapturingRefreshTokens(), hasher, now).HandleAsync(new VerifyOtpCommand(Phone, Otp, null, OwnersPhone));
 
         var jwt = new FakeJwt();
-        var login = new LoginHandler(new SingleUserRepository(owner), new CapturingRefreshTokens(), hasher, jwt, new GuidIdGenerator(), new FakeClock(now.AddMinutes(5)));
+        var login = new LoginHandler(new SingleUserRepository(owner), new CapturingRefreshTokens(), hasher, jwt, new GuidIdGenerator(), new FakeClock(now.AddMinutes(5)), UserDomainTests.SignInLockoutTestKit.Fresh());
         var result = await login.HandleAsync(new LoginCommand(Phone, OwnersPassword, new DeviceSessionRequest("admin-console", false, null, "web")));
 
         result.IsSuccess.Should().BeTrue("e.g. the admin console, which signs in only with phone + password");
@@ -99,7 +99,8 @@ public sealed class SmsSignInOnPasswordAccountTests
             new FakeClock(now),
             NullLogger<VerifyOtpHandler>.Instance,
             new NoopAnalyticsWriter(),
-            UserDomainTests.Pilot.PilotTestKit.OffGate());
+            UserDomainTests.Pilot.PilotTestKit.OffGate(),
+            UserDomainTests.SignInLockoutTestKit.Fresh());
     }
 
     private sealed class FakeClock(DateTime now) : IClock { public DateTime UtcNow => now; }
