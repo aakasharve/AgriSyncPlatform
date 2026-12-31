@@ -1,5 +1,6 @@
 """Structural guards on the publication workflow (parses the YAML; also serves as the YAML lint).
 Run: cd ops/release && python -m unittest -v test_workflows   (needs PyYAML; skipped if absent)"""
+import json
 import os
 import unittest
 
@@ -81,6 +82,44 @@ class ReleaseBuildWorkflow(unittest.TestCase):
         self.assertIn("apk_catalog.test.mjs", runs)
         self.assertNotIn("aws ", runs)
         self.assertNotIn("aws-actions", str(steps))
+
+    # R17 release review item 11: the Play signing secrets must not be usable from any branch or PR.
+    def test_signing_job_runs_only_from_main_behind_the_play_release_environment(self):
+        build = load("release-build.yml")["jobs"]["build"]
+        env = build.get("environment")
+        self.assertEqual(env.get("name") if isinstance(env, dict) else env, "play-release")
+        cond = build.get("if", "")
+        self.assertIn("github.event_name == 'workflow_dispatch'", cond)
+        self.assertIn("github.ref == 'refs/heads/main'", cond)
+        self.assertNotIn("pull_request", cond)
+
+    def test_no_other_job_reads_any_secret(self):
+        jobs = load("release-build.yml")["jobs"]
+        for name, job in jobs.items():
+            if name == "build":
+                continue
+            self.assertNotIn("secrets.", json.dumps(job), name)
+
+    def test_pull_requests_still_rehearse_the_release_path_without_signing_or_uploads(self):
+        jobs = load("release-build.yml")["jobs"]
+        rehearse = jobs["rehearse"]
+        self.assertIn("github.event_name == 'pull_request'", rehearse.get("if", ""))
+        self.assertNotIn("environment", rehearse)
+        runs = "\n".join(s.get("run", "") for s in rehearse["steps"])
+        for tooling in ("test_release_verify", "test_publish_apk", "test_workflows", "apk_catalog.test.mjs",
+                        "npm run build", "cap sync android", "assembleDebug"):
+            self.assertIn(tooling, runs)
+        for banned in ("assembleRelease", "bundleRelease", "KEYSTORE", "KEY_PASSWORD"):
+            self.assertNotIn(banned, json.dumps(rehearse))
+        self.assertNotIn("upload-artifact", json.dumps(rehearse))
+
+    def test_a_manual_run_off_main_is_refused_out_loud(self):
+        jobs = load("release-build.yml")["jobs"]
+        refuse = jobs["refuse-off-main"]
+        cond = refuse.get("if", "")
+        self.assertIn("github.event_name == 'workflow_dispatch'", cond)
+        self.assertIn("github.ref != 'refs/heads/main'", cond)
+        self.assertIn("exit 1", "\n".join(s.get("run", "") for s in refuse["steps"]))
 
 
 if __name__ == "__main__":
