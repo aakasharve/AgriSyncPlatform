@@ -28,6 +28,8 @@ public enum WriteKind
 /// <item>The registrant, or an Active seat; anything else (waiting, paused, ended, no seat) is <see cref="ShramSafalErrors.Forbidden"/>.</item>
 /// <item>The seat covers the plot (a chosen-plots seat covers only its plots; an own-work seat records on any plot), else
 /// <see cref="ShramSafalErrors.PlotScopeForbidden"/>.</item>
+/// <item>The seat sees experiments at all (<see cref="FarmReadScope.SeesExperiments"/>, D-242: a कामगार only with प्रयोग switched on), else
+/// <see cref="ShramSafalErrors.ExperimentStartNotAllowed"/> for a start and <see cref="ShramSafalErrors.Forbidden"/> for anything else.</item>
 /// <item><see cref="WriteKind.Start"/>: the registrant, the primary owner, a co-owner, or a seat with प्रयोग switched on
 /// (<see cref="FarmAccess.MayStartExperiments"/>), else <see cref="ShramSafalErrors.ExperimentStartNotAllowed"/>. Answers and the confirm of an
 /// experiment that exists are its creator's alone (<see cref="ShramSafalErrors.Forbidden"/>).</item>
@@ -65,6 +67,14 @@ public static class ExperimentWriteGate
         if (!scope.CoversPlot(plotId))
         {
             return ShramSafalErrors.PlotScopeForbidden;
+        }
+
+        // spec: r18-build-plan-2026-12-31 (X4, D-242) - reads and writes agree: a seat that does not see शेतीतील प्रयोग (a कामगार with प्रयोग
+        // switched off, FarmReadScope.SeesExperiments) writes none of it - no observation, answer, plan change, review or close, and no Sathi
+        // reading is asked for him. A start keeps its own named refusal; everything else is the existing ShramSafal.Forbidden.
+        if (!scope.SeesExperiments)
+        {
+            return kind == WriteKind.Start ? ShramSafalErrors.ExperimentStartNotAllowed : ShramSafalErrors.Forbidden;
         }
 
         var ownerSeat = access.IsRegistrant || access.Role is AppRole.PrimaryOwner or AppRole.SecondaryOwner;

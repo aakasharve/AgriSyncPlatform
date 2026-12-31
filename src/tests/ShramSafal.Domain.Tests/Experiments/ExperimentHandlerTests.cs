@@ -26,6 +26,8 @@ public sealed class ExperimentHandlerTests
     private static readonly Guid MukadamOnId = Guid.Parse("44444444-4444-4444-8444-444444444444");
     private static readonly Guid ChosenId = Guid.Parse("55555555-5555-4555-8555-555555555555");
     private static readonly Guid PausedId = Guid.Parse("66666666-6666-4666-8666-666666666666");
+    private static readonly Guid WorkerOffId = Guid.Parse("77777777-7777-4777-8777-777777777777");
+    private static readonly Guid WorkerOnId = Guid.Parse("88888888-8888-4888-8888-888888888888");
     private static readonly Guid FarmGuid = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     private static readonly Guid PlotGuid = Guid.Parse("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
     private static readonly Guid OtherPlot = Guid.Parse("cccccccc-cccc-4ccc-8ccc-cccccccccc02");
@@ -72,6 +74,8 @@ public sealed class ExperimentHandlerTests
                 AppRole.Mukadam, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, PlotScope: MembershipPlotScope.ChosenPlots,
                 ScopePlotIds: [OtherPlot], MayStartExperiments: true),
             [PausedId] = new FarmAccess(AppRole.SecondaryOwner, MembershipStatus.Suspended, IsRegistrant: false, StoredPermissions: null),
+            [WorkerOffId] = new FarmAccess(AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null),
+            [WorkerOnId] = new FarmAccess(AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, MayStartExperiments: true),
         };
 
         public List<AuditEvent> Audit { get; } = [];
@@ -295,6 +299,23 @@ public sealed class ExperimentHandlerTests
         var id = await w.Running(OwnerId);
         (await w.Observe(id, ChosenId)).Error.Code.Should().Be("ShramSafal.PlotScope.Forbidden");
         w.Store.Observations.Should().BeEmpty();
+    }
+
+    // spec: r18-build-plan-2026-12-31 (X4, D-242) - reads and writes agree: a कामगार who does not see प्रयोग (switched off) writes none of it.
+    [Fact]
+    public async Task Worker_with_switch_off_writes_nothing_on_an_experiment()
+    {
+        var w = new World();
+        var id = await w.Running(OwnerId);
+
+        (await w.Observe(id, WorkerOffId)).Error.Code.Should().Be("ShramSafal.Forbidden");
+        (await w.Create(WorkerOffId)).Error.Code.Should().Be("ShramSafal.ExperimentStartNotAllowed.Forbidden");
+        w.Store.Observations.Should().BeEmpty();
+        w.Store.Experiments.Should().ContainSingle("only the owner's");
+
+        // The same seat with प्रयोग switched on records as before.
+        (await w.Observe(id, WorkerOnId)).IsSuccess.Should().BeTrue();
+        w.Store.Observations.Values.Single().ByUserId.Value.Should().Be(WorkerOnId);
     }
 
     [Fact]
