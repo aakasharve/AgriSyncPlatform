@@ -154,7 +154,8 @@ export function PilotTodayTable({ items, nameOf, onChanged, empty }: {
   return (
     <>
       {note && <p className="mt-3 text-caption font-semibold text-text-2" role="note" data-write-tick-note="true">{note}</p>}
-      <table className="mt-4 w-full text-left text-body">
+      <div className="mt-4 overflow-x-auto">
+      <table className="w-full min-w-[560px] text-left text-body">
         <thead className="text-caption text-text-2">
           <tr><th>What to do</th><th>Farm</th><th>Who</th><th>Due</th><th><span className="sr-only">Buttons</span></th></tr>
         </thead>
@@ -224,6 +225,7 @@ export function PilotTodayTable({ items, nameOf, onChanged, empty }: {
           )}
         </tbody>
       </table>
+      </div>
     </>
   );
 }

@@ -54,6 +54,21 @@ describe('mergeCallList (C26, C28)', () => {
     expect(rows[0].reasons.map((x) => x.kind).sort()).toEqual(['problems', 'silent']);
   });
 
+  it('lists every pilot farmer to contact, and joins the reasons of a farm that is on two lists', () => {
+    const contact = (n: number, source: string) => ({ itemKey: `${source}/${id(n)}`, kind: 'farmerToContact', source, farmId: id(n).toUpperCase() }) as never;
+    const rows = mergeCallList([silent(2, '14-29', 20)], [], contactsOf({ [id(5)]: { name: 'Example', ownerPhone: null } }), [
+      contact(2, 'alert.noFirstRecord'), contact(5, 'alert.failedTwice'), contact(5, 'alert.signInFailed'),
+    ]);
+    expect(rows.map((r) => r.farmId.toLowerCase()).sort()).toEqual([id(2), id(5)]);
+    expect(rows.find((r) => r.farmId.toLowerCase() === id(2))!.reasons).toHaveLength(2);
+    expect(rows.find((r) => r.farmId.toLowerCase() === id(5))!.reasons).toHaveLength(2);
+  });
+
+  it('never merges two farms because their names are the same', () => {
+    const rows = mergeCallList([silent(1, '7-13', 9, { name: 'माझं शेत' }), silent(2, '7-13', 9, { name: 'माझं शेत' })], [], noContacts);
+    expect(rows.map((r) => r.farmId).sort()).toEqual([id(1), id(2)]);
+  });
+
   it('matches farm ids regardless of letter case', () => {
     const rows = mergeCallList([silent(2, '14-29', 20, { farmId: id(2).toUpperCase() })], [sick(2)], noContacts);
     expect(rows).toHaveLength(1);

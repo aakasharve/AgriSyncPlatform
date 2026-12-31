@@ -6,6 +6,7 @@ import { MetricLines, NotMeasured, NotMeasuredPanel } from '@/components/state';
 import { FreshnessChip } from '@/components/ui/FreshnessChip';
 import { PersonName } from '@/components/ui/PersonName';
 import { metaRefreshedAt } from '@/lib/api';
+import { farmNameFallback } from '@/lib/farmNames';
 import { analyticsFlagFromMeta, analyticsNotMeasuredSentence } from '@/lib/analyticsNotMeasured';
 import { DATE_FORMATS, fmt } from '@/lib/format';
 import { useFarmContacts, type FarmContact } from '@/hooks/useFarmContacts';
@@ -39,7 +40,9 @@ function buildColumns(contacts: Map<string, FarmContact>): DataListColumn<Suffer
       render: (f) => {
         const contact = contacts.get(f.farmId.toLowerCase());
         return contact ? (
-          <PersonName name={contact.name} fallback={shortFarmId(f.farmId)} />
+          <span className="inline-block max-w-[22rem] break-words align-top">
+            <PersonName name={contact.name} fallback={farmNameFallback(contact.name, f.farmId, shortFarmId(f.farmId))} />
+          </span>
         ) : (
           <span title={f.farmId} className="break-all">
             {shortFarmId(f.farmId)}

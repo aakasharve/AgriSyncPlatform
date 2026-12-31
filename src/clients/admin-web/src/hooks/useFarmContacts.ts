@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { adminApi } from '@/lib/api';
 import { AdminModuleForbiddenError } from '@/lib/adminErrors';
+import { tellFarmsApart } from '@/lib/farmNames';
 import { useOrgKey } from '@/lib/orgQuery';
 
 export interface FarmContact {
@@ -45,7 +46,8 @@ export interface FarmContactsOptions {
   /**
    * CR-3 (I-1): a page that shows farm NAMES only asks with `namesOnly=true`. The server then
    * answers every ownerPhone as "**redacted**" and records no phone look. A page that shows a
-   * phone leaves this off. Part of the request identity: the ids already asked about are
+   * phone leaves this off. With no phone to go by, two farms of the same name are told apart by
+   * their code (`tellFarmsApart`). Part of the request identity: the ids already asked about are
    * tracked per hook instance, so the mode never changes within one instance.
    */
   namesOnly?: boolean;
@@ -141,5 +143,6 @@ export function useFarmContactsState(ids: string[], options?: FarmContactsOption
     }
   }, [wantedKey, org, namesOnly, attempt]);
 
-  return { contacts, failed, refused, retry: () => setAttempt((n) => n + 1) };
+  const shown = useMemo(() => (namesOnly ? tellFarmsApart(contacts) : contacts), [contacts, namesOnly]);
+  return { contacts: shown, failed, refused, retry: () => setAttempt((n) => n + 1) };
 }

@@ -6,6 +6,7 @@ import { FreshnessChip } from '@/components/ui/FreshnessChip';
 import { PersonName } from '@/components/ui/PersonName';
 import { formatError } from '@/components/state';
 import { metaRefreshedAt } from '@/lib/api';
+import { farmNameFallback } from '@/lib/farmNames';
 import { DATE_FORMATS, fmt } from '@/lib/format';
 import {
   NO_PLAN_LABEL,
@@ -46,7 +47,9 @@ function FarmTable({ farms, caption }: { farms: SilentFarm[]; caption: string })
           {farms.map((f) => (
             <tr key={f.farmId} className="border-t border-border">
               <td className="py-1.5 pr-4 text-text-1">
-                <PersonName name={f.name} fallback={`${f.farmId.slice(0, 8)}…`} />
+                <span className="inline-block max-w-[22rem] break-words align-top">
+                  <PersonName name={f.name} fallback={farmNameFallback(f.name, f.farmId, `${f.farmId.slice(0, 8)}…`)} />
+                </span>
               </td>
               <td className="py-1.5 pr-4 text-text-2"><PhoneText value={f.ownerPhone} /></td>
               <td className="py-1.5 pr-4 text-text-2">{daysSilentWords(f)}</td>

@@ -140,7 +140,7 @@ export default function HistoryPage() {
                   <time dateTime={line.atUtc} className="w-36 flex-none text-caption text-text-2">
                     {fmt.dateTime(line.atUtc, DATE_FORMATS.usersLastLogin) ?? line.atUtc}
                   </time>
-                  <span className="text-body text-text-1">{historyText(line)}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere] text-body text-text-1">{historyText(line)}</span>
                 </li>
               ))}
             </ol>

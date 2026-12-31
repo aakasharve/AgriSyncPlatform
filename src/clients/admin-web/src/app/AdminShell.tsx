@@ -232,7 +232,7 @@ export function AdminShell() {
           if (items.length === 0) return null;
           const accent = GROUP_ACCENT[group];
           return (
-            <div key={group} className="flex items-center gap-1 lg:mb-4 lg:block">
+            <div key={group} className="flex flex-wrap items-center gap-1 lg:mb-4 lg:block">
               <div
                 className={cn(
                   'px-1 text-eyebrow font-bold uppercase lg:px-2 lg:pb-1.5',

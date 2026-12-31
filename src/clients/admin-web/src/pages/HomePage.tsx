@@ -4,6 +4,7 @@ import { LoadingState, MetricLines, NotBuiltYet, PhoneText } from '@/components/
 import { Button } from '@/components/ui/Button';
 import { PersonName } from '@/components/ui/PersonName';
 import { notMeasuredWords } from '@/lib/silentFarms';
+import { farmNameFallback } from '@/lib/farmNames';
 import { useShouldCallToday, type HalfState } from '@/hooks/useShouldCallToday';
 
 /**
@@ -126,8 +127,8 @@ function CallList() {
           <ul className="flex flex-col divide-y divide-border">
             {rows.map((r) => (
               <li key={r.farmId} data-farm-id={r.farmId} className="flex flex-col gap-0.5 py-2">
-                <span className="text-body font-semibold text-text-1">
-                  <PersonName name={r.name ?? ''} fallback={`${r.farmId.slice(0, 8)}…`} />
+                <span className="break-words text-body font-semibold text-text-1">
+                  <PersonName name={r.name ?? ''} fallback={farmNameFallback(r.name, r.farmId, `${r.farmId.slice(0, 8)}…`)} />
                 </span>
                 <span className="text-body text-text-2">
                   {/* A phone the caller may not see is "Hidden for you", never "Phone not recorded" (CR-3). */}

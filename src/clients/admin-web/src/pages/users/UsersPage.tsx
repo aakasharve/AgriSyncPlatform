@@ -154,7 +154,9 @@ const columnsFor = (context: AppVersionContext): DataListColumn<UserSummary>[] =
        BEFORE it, not handed to it. */
     render: (u) =>
       u.displayName?.trim() ? (
-        <PersonName name={u.displayName} fallback={u.userId} />
+        <span className="inline-block max-w-[22rem] break-words align-top">
+          <PersonName name={u.displayName} fallback={u.userId} />
+        </span>
       ) : (
         <NotMeasured why={NO_NAME} />
       ),

@@ -164,7 +164,7 @@ function AlertBox({ alert, nameOf }: { alert: PilotAlertBox; nameOf: (id: string
   if (alert.shows === 'provenByTests') value = 'Tests';
   else if (events && alert.on !== null) value = alert.on ? 'On' : 'Off';
   else if (alert.count === null) value = '—';
-  else value = <>{alert.count} <small className="text-caption font-semibold text-text-2">{alert.key === 'alert.crash' ? 'reports' : 'farms'}</small></>;
+  else value = <>{alert.count} <small className="text-caption font-semibold text-text-2">{alert.key === 'alert.crash' ? (alert.count === 1 ? 'report' : 'reports') : alert.count === 1 ? 'farm' : 'farms'}</small></>;
 
   const parts = Object.entries(alert.partsNotMeasured);
   return (

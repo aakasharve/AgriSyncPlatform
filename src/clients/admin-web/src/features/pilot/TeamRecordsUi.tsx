@@ -2,6 +2,7 @@
  * The small parts the Today buttons, the Team records page and its forms draw the same way (pilot measurement plan v2, T14;
  * approved picture of 15 Dec 2026): a farm cell, a form panel with its footer, a labelled field, a set of choices, the buttons.
  */
+import { needsFarmCode } from '@/lib/farmNames';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CARD, cx } from '@/features/mis/MisUi';
@@ -14,7 +15,9 @@ export function farmPagePath(farmId: string): string {
 /** A farm as a cell says it: its name, "All farms" for an item about no one farm, or "Open farm" (a link) when no name is at hand. */
 export function FarmCell({ farmId, name }: { farmId: string | null; name: string | null }) {
   if (farmId === null) return <>All farms</>;
-  if (name) return <>{name}</>;
+  // A name two farms share leads to the farm's own page, where the owner is named.
+  if (name && needsFarmCode(name)) return <Link to={farmPagePath(farmId)} className="break-words text-sky-800 underline">{name}</Link>;
+  if (name) return <span className="break-words">{name}</span>;
   return <Link to={farmPagePath(farmId)} className="font-semibold text-sky-800 underline">Open farm</Link>;
 }
 

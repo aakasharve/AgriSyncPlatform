@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { metaRefreshedAt } from '@/lib/api';
+import { farmNameFallback } from '@/lib/farmNames';
 import { analyticsFlagFromMeta, analyticsNotMeasuredSentence } from '@/lib/analyticsNotMeasured';
 import { Wheat } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -166,7 +167,12 @@ function buildColumns(errorsNotMeasured: string | null): DataListColumn<FarmSumm
   {
     key: 'farm',
     label: 'Farm',
-    render: (f) => <PersonName name={f.name} fallback={f.farmId} />,
+    /* A very long name wraps inside its column, so the columns after it stay on the screen. */
+    render: (f) => (
+      <span className="inline-block max-w-[22rem] break-words align-top">
+        <PersonName name={f.name} fallback={farmNameFallback(f.name, f.farmId, f.farmId)} />
+      </span>
+    ),
     sortType: 'text',
     /* A withheld name sorts as ABSENT rather than under `*`. Clustering every
        redacted farm together at the top of an A-Z sort would be an ordering
