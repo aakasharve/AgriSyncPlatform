@@ -68,13 +68,16 @@ public sealed class AccessExtensionMigrationRealPostgresTests : IAsyncLifetime
     {
         await MigrateAccountsAsync(PreviousAccountsMigration);
         var now = DateTime.UtcNow;
+
+        // A trial that "ends before the pilot end" must end before it whatever day the test runs: from 26 Dec, now + 5 days does not.
+        static DateTime BeforePilotEnd(DateTime d) => d < PilotEndUtc ? d : PilotEndUtc.AddMinutes(-1);
         foreach (var account in new[] { Expired, TrialEndingSoon, NoSubscription, PastDue, PaidActive, Canceled, Suspended, LongTrial, ExpiredThenTrialing })
         {
             await SeedAccountAsync(account);
         }
 
         await SeedSubscriptionAsync(Expired, 4, now.AddDays(-3));
-        await SeedSubscriptionAsync(TrialEndingSoon, 1, now.AddDays(5));
+        await SeedSubscriptionAsync(TrialEndingSoon, 1, BeforePilotEnd(now.AddDays(5)));
         await SeedSubscriptionAsync(PastDue, 3, now.AddDays(-1));
         await SeedSubscriptionAsync(PaidActive, 2, now.AddDays(10));
         await SeedSubscriptionAsync(Canceled, 5, now.AddDays(-30));
@@ -82,12 +85,14 @@ public sealed class AccessExtensionMigrationRealPostgresTests : IAsyncLifetime
         await SeedSubscriptionAsync(LongTrial, 1, new DateTime(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         // An old expired row and a current trial that ends before the pilot end: the CURRENT row decides.
         await SeedSubscriptionAsync(ExpiredThenTrialing, 4, now.AddDays(-40));
-        await SeedSubscriptionAsync(ExpiredThenTrialing, 1, now.AddDays(3));
+        await SeedSubscriptionAsync(ExpiredThenTrialing, 1, BeforePilotEnd(now.AddDays(3)));
         var subscriptionsBefore = await SubscriptionFingerprintAsync();
 
+        // The migration grants only while the DATABASE's now() is before the pilot end, so that clock decides, not this machine's.
+        var databaseNow = ((DateTime)(await PurveshDemoReseedHarness.ScalarAsync(_su, "SELECT now()"))!).ToUniversalTime();
         await MigrateAccountsAsync(null);
 
-        var expectGrant = now < PilotEndUtc;
+        var expectGrant = databaseNow < PilotEndUtc;
         foreach (var account in new[] { Expired, TrialEndingSoon, NoSubscription, PastDue, ExpiredThenTrialing })
         {
             (await ExtensionCountAsync(account)).Should().Be(expectGrant ? 1 : 0, $"account {account} had an expiring trial");
