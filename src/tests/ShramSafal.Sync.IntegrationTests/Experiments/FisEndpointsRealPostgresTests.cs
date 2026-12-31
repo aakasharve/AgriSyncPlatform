@@ -1,7 +1,7 @@
 // spec: farmer-experiments-fis-2026-11-30 (Task A3) - the प्रयोग साथी routes on the real host (routes, TenantTransactionMiddleware, tenant scoping) against
 // real Postgres as agrisync_app: the caller's farm scope is open before the first farm read (row security would otherwise fail every request), the
 // AI-job audit row passes the farm's write check, and another farmer's farm is refused before Sathi is asked. Every HttpClient of the host is a fake:
-// nothing reaches Gemini.
+// nothing reaches OpenAI, the only company that answers here since D-224.
 using System;
 using System.Net;
 using System.Net.Http;
@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using ShramSafal.Infrastructure.Integrations.Gemini;
 using ShramSafal.Sync.IntegrationTests.Memberships;
 using Xunit;
 using Xunit.Abstractions;
@@ -25,7 +24,7 @@ public sealed class FisEndpointsRealPostgresTests(ITestOutputHelper output) : Ro
     protected override void AddHostServices(IServiceCollection services)
     {
         services.AddSingleton<IHttpClientFactory>(new FisEndpointsTests.FakeFactory(_model));
-        services.PostConfigure<GeminiOptions>(o => o.ApiKey = "test-key");
+        FisEndpointsTests.UseOpenAiForSathi(services);
     }
 
     private static object QuestionsBody(Guid farm, Guid plot) => new

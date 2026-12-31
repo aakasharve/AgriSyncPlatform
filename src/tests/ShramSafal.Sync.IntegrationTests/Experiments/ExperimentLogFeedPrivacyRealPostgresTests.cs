@@ -20,7 +20,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ShramSafal.Application.Ports.External;
 using ShramSafal.Infrastructure.Experiments;
-using ShramSafal.Infrastructure.Integrations.Gemini;
 using ShramSafal.Infrastructure.Privacy;
 using ShramSafal.Sync.IntegrationTests.Memberships;
 using Xunit;
@@ -43,7 +42,7 @@ public sealed class ExperimentLogFeedPrivacyRealPostgresTests(ITestOutputHelper 
     protected override void AddHostServices(IServiceCollection services)
     {
         services.AddSingleton<IHttpClientFactory>(new FisEndpointsTests.FakeFactory(_model));
-        services.PostConfigure<GeminiOptions>(o => o.ApiKey = "test-key");
+        FisEndpointsTests.UseOpenAiForSathi(services);
     }
 
     [Fact]
