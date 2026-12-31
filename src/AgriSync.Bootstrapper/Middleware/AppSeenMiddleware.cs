@@ -7,8 +7,11 @@ namespace AgriSync.Bootstrapper.Middleware;
 /// <summary>
 /// spec: control-room-app-versions-2026-11-12 (ADR 0028). Notes that a
 /// signed-in person used the farmer app on a version: one <c>app.seen</c> row
-/// in <c>analytics.events</c> at most once per person, app version and UTC
-/// day, per server process.
+/// in <c>analytics.events</c> at most once per person, app version, kind of
+/// device (Android app, or not) and UTC day, per server process. The kind is
+/// part of it because a browser is always on the newest build: a person who
+/// opened the web page first and then the updated phone the same day would
+/// otherwise stay on the old version in the control room (31 Dec 2026).
 ///
 /// <para>
 /// <b>What is recorded.</b> A request is recorded only when it comes from a
@@ -74,7 +77,8 @@ public sealed class AppSeenMiddleware(
     public const int MaxClaimsPerDay = 50_000;
 
     /// <summary>
-    /// The most different versions one person is recorded on in one UTC day:
+    /// The most different versions one person is recorded on in one UTC day
+    /// (the same version on the phone and in a browser counts as two):
     /// far more than a real person updates in a day, and far too few for one
     /// account to use up <see cref="MaxClaimsPerDay"/>. Past it a further new
     /// version from that person is not recorded that day, and one Warning per
@@ -127,8 +131,16 @@ public sealed class AppSeenMiddleware(
             return;
         }
 
+        // The app sends "X-Client-Platform: android" from native Android only.
+        // The literal is written, never the header's own text: a client can
+        // put anything there. Any other value is an absent key (P4).
+        var onAndroid = string.Equals(
+            ctx.Request.Headers["X-Client-Platform"].FirstOrDefault(),
+            AndroidPlatform,
+            StringComparison.OrdinalIgnoreCase);
+
         var seenAtUtc = clock.GetUtcNow().UtcDateTime;
-        if (!TryClaim(DateOnly.FromDateTime(seenAtUtc), personId, appVersion))
+        if (!TryClaim(DateOnly.FromDateTime(seenAtUtc), personId, onAndroid ? $"{appVersion}|{AndroidPlatform}" : appVersion))
         {
             return;
         }
@@ -141,13 +153,7 @@ public sealed class AppSeenMiddleware(
             ["personId"] = personId.ToString("D"),
         };
 
-        // The app sends "X-Client-Platform: android" from native Android only.
-        // The literal is written, never the header's own text: a client can
-        // put anything there. Any other value is an absent key (P4).
-        if (string.Equals(
-                ctx.Request.Headers["X-Client-Platform"].FirstOrDefault(),
-                AndroidPlatform,
-                StringComparison.OrdinalIgnoreCase))
+        if (onAndroid)
         {
             props["platform"] = AndroidPlatform;
         }
@@ -191,7 +197,7 @@ public sealed class AppSeenMiddleware(
         }
     }
 
-    private bool TryClaim(DateOnly todayUtc, Guid personId, string appVersion)
+    private bool TryClaim(DateOnly todayUtc, Guid personId, string versionAndKind)
     {
         var claims = ClaimsFor(todayUtc);
 
@@ -210,7 +216,7 @@ public sealed class AppSeenMiddleware(
             return false;
         }
 
-        if (claims.TryAdd(personId, appVersion, out var reportPersonLimit))
+        if (claims.TryAdd(personId, versionAndKind, out var reportPersonLimit))
         {
             return true;
         }

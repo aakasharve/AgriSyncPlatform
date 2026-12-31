@@ -544,6 +544,26 @@ public sealed class AppSeenMiddlewareTests
     }
 
     [Fact]
+    public async Task A_phone_is_seen_even_after_a_browser_on_the_same_version_that_day()
+    {
+        var next = new CountingNext();
+        var (mw, writer) = Build(next.Invoke, new MovableClock(Morning));
+
+        // Sunita opens the web page in the morning; her phone is updated to the same version later that day.
+        await mw.InvokeAsync(Request(SignedIn(Sunita), "1.0.18"));
+        (await WaitForCount(writer, 1)).Should().HaveCount(1);
+        await mw.InvokeAsync(Request(SignedIn(Sunita), "1.0.18", platform: "android"));
+        await mw.InvokeAsync(Request(SignedIn(Sunita), "1.0.18", platform: "android"));
+        await mw.InvokeAsync(Request(SignedIn(Sunita), "1.0.18"));
+
+        var events = await SettledEvents(writer, expected: 2);
+        events.Should().HaveCount(2, "one row for the browser and one for the phone, however often either comes back");
+        events.Select(VersionOf).Should().Equal("1.0.18", "1.0.18");
+        events.Count(e => e.PropsJson.Contains("\"platform\":\"android\"", StringComparison.Ordinal)).Should().Be(1,
+            "without the phone's own row the control room would keep her phone on the old version until tomorrow");
+    }
+
+    [Fact]
     public async Task The_next_day_the_person_is_seen_again()
     {
         var next = new CountingNext();
