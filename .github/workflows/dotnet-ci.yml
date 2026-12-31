@@ -53,6 +53,9 @@ jobs:
       # this service container never creates, and — post 2026-07-19 — now
       # FAIL loudly instead of silently skipping-and-passing.
       REQUIRES_POSTGRES_ROOT_CONN: "Host=localhost;Port=5433;Database=postgres;Username=postgres;Password=ci_disposable_container_pw"
+      # R17 release review item 19: ffmpeg is installed below, so a missing ffmpeg FAILS the voice-split /
+      # transcoder proofs instead of skipping them (FfmpegRequirement.cs).
+      AGRISYNC_REQUIRE_FFMPEG: "1"
 
     steps:
       - name: Checkout
@@ -125,6 +128,14 @@ jobs:
           done
           echo "::error::Postgres did not become ready within 60s."
           exit 1
+
+      - name: Install ffmpeg (voice-split tests run, never skip)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          command -v ffmpeg
+          ffmpeg -hide_banner -version
 
       - name: Test (excluding RequiresDocker)
         # The RequiresDocker integration suite (Testcontainers: localstack/S3, fresh

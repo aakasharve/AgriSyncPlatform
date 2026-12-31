@@ -289,7 +289,7 @@ public sealed class PlrV1FixPassTests(Xunit.Abstractions.ITestOutputHelper outpu
     [SkippableFact]
     public async Task A_piece_answered_200_with_no_transcript_field_fails_the_recording_after_one_more_try()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH.");
         var wav = AudioSplitter.ToWav(Noise(70), Rate);
         var calls = 0;
         var stt = new StubStt(_ => Interlocked.Increment(ref calls) <= 2
@@ -611,7 +611,7 @@ public sealed class PlrV1FixPassTests(Xunit.Abstractions.ITestOutputHelper outpu
     [SkippableFact]
     public async Task The_probe_reads_an_ffmpeg_webm()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH.");
         var webm = await Ffmpeg(AudioSplitter.ToWav(Noise(17), Rate), "-i", "pipe:0", "-c:a", "libopus", "-b:a", "24k", "-f", "webm", "pipe:1");
 
         Assert.Equal(17.0, AudioDurationProbe.TryRead(webm)!.Value.TotalSeconds, 0);
@@ -662,7 +662,7 @@ public sealed class PlrV1FixPassTests(Xunit.Abstractions.ITestOutputHelper outpu
     [SkippableFact]
     public async Task A_hung_ffmpeg_decode_is_killed_at_its_deadline()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH.");
         var transcoder = new FfmpegAudioTranscoder(NullLogger<FfmpegAudioTranscoder>.Instance, TimeSpan.FromSeconds(1));
         var started = DateTime.UtcNow;
 
@@ -873,14 +873,6 @@ public sealed class PlrV1FixPassTests(Xunit.Abstractions.ITestOutputHelper outpu
 
     private static HttpResponseMessage CutOff() => Json(
         """{"choices":[{"finish_reason":"length","message":{"content":"{\"observations\":[{\"textRaw\":\"अर्ध"}}]}""");
-
-    private static bool FfmpegOnPath()
-    {
-        var names = OperatingSystem.IsWindows() ? new[] { "ffmpeg.exe" } : ["ffmpeg"];
-        return (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Any(dir => names.Any(n => File.Exists(Path.Combine(dir.Trim(), n))));
-    }
 
     private static async Task<byte[]> Ffmpeg(byte[] stdin, params string[] args)
     {

@@ -47,6 +47,10 @@ jobs:
       # (only its own POSTGRES_DB=postgres exists), and — post 2026-07-19 —
       # would now FAIL the gate instead of the old silent skip-and-pass.
       REQUIRES_POSTGRES_ROOT_CONN: "Host=localhost;Port=5433;Database=postgres;Username=postgres;Password=ci_disposable_container_pw"
+      # R17 release review item 19: the voice-split / transcoder proofs (PlrV1AudioSplitTests, PlrV1FixPassTests,
+      # FfmpegAudioTranscoderTests) need a real ffmpeg. This runner installs it below, and with this flag a missing
+      # ffmpeg FAILS those tests instead of skipping them (FfmpegRequirement.cs).
+      AGRISYNC_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -85,6 +89,13 @@ jobs:
             sleep 2
           done
           echo "::error::Postgres did not become ready within 60s."; exit 1
+      - name: Install ffmpeg (voice-split tests run, never skip)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          command -v ffmpeg
+          ffmpeg -hide_banner -version
       - name: Test (reliable set — excludes Docker + external-API ReceiptExtract)
         # RequiresDocker = Testcontainers suite (fixed as its own project). The two
         # ReceiptExtract_* tests hit external AI providers (Gemini/Sarvam) not
