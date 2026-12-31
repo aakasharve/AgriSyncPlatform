@@ -52,7 +52,8 @@ export async function saveMeasuredPlotBoundary(input: {
 
     return current => {
         const measured = withMeasuredBoundary(current, {
-            boundary: geoData.boundary,
+            // The corners as saved (each with its accuracy, null = placed on the map), so a fixed corner shows at once.
+            boundary: choice.points,
             centre: geoData.center,
             areaAcres: geoData.calculatedAreaAcres,
             source: choice.source,
