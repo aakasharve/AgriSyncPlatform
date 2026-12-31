@@ -658,6 +658,26 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
             .ToList();
         var judgedProducts = await ProductIdentityReader.JudgeAsync(repository, wordsLogs, ct);
 
+        // spec: r18-build-plan-2026-12-31 (W6.3b) - the opened note's "who said it, with his role" and "his own words". The role is the
+        // recorder's labour seat on this farm (the people list's own words, §1); an owner holds none, so his notes carry no role. The words
+        // are the record's `fullTranscript` as its latest stored content keeps it, for the readers above who may also hear money words
+        // (the speaker, or a seat with see wages: his words can state a named worker's pay, D-67). Never rebuilt from the parts.
+        var labourRoleByUserId = labourMemberships
+            .GroupBy(m => m.UserId.Value)
+            .ToDictionary(g => g.Key, g => g.Any(m => m.Role == AppRole.Mukadam) ? "mukadam" : "worker");
+        var spokenLogIds = wordsLogs
+            .Where(l => l.OperatorUserId.Value == query.CallerUserId.Value || Services.MoneyMention.HearsMoneyWords(callerReadScope))
+            .Select(l => l.Id)
+            .ToList();
+        var spokenTextByLogId = spokenLogIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : (await repository.GetCurrentDailyLogContentsAsync(spokenLogIds, ct))
+                .Where(c => c.FarmId == query.FarmId) // E4
+                .Select(c => (c.DailyLogId, Text: SpokenTextOf(c.DocumentJson)))
+                .Where(c => c.Text is not null)
+                .GroupBy(c => c.DailyLogId)
+                .ToDictionary(g => g.Key, g => g.First().Text!);
+
         var review = reviewLogs
             .Select(l =>
             {
@@ -745,7 +765,9 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
                         ? ReviewProducts.UncheckedCount(judgedForCount)
                         : null,
                     WhoMr: marathiNameByUserId.GetValueOrDefault(l.OperatorUserId.Value),
-                    Decisions: ReviewDecisionsOf(l, displayNameByUserId, marathiNameByUserId));
+                    Decisions: ReviewDecisionsOf(l, displayNameByUserId, marathiNameByUserId),
+                    WhoRole: labourRoleByUserId.GetValueOrDefault(l.OperatorUserId.Value),
+                    SpokenText: spokenTextByLogId.GetValueOrDefault(l.Id));
             })
             .ToList();
 
@@ -900,6 +922,26 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
 
         // spec: plr-d10 lane MU-4 fix pass 2 (M1 label) — his money figures are his plots' only: said, never left to guess.
         return Result.Success(projected with { ScopedToPlots = callerReadScope is { PlotIds: not null, IsPrimaryAccountHolder: false } });
+    }
+
+    // spec: r18-build-plan-2026-12-31 (W6.3b) - the words a stored content document keeps (`fullTranscript`), exactly as kept; null when
+    // it keeps none, keeps only blanks, or cannot be read (never a guess, never rebuilt from the parts).
+    private static string? SpokenTextOf(string documentJson)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(documentJson);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && document.RootElement.TryGetProperty("fullTranscript", out var words)
+                && words.ValueKind == System.Text.Json.JsonValueKind.String
+                && words.GetString() is { } text && !string.IsNullOrWhiteSpace(text)
+                ? text.Trim()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     // spec: plr-d10 (test app register G27) - the acts of people on one record, for its card; null when there are none.

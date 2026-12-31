@@ -169,6 +169,12 @@ export interface ApprovalWords {
     /** The work part of an opened note, and the people part. */
     partWork: string;
     partPeople: string;
+    /** R18 W6.3b - the opened note's money line: the cost he STATED (never an estimate). */
+    statedCost: (amount: string) => string;
+    /** R18 W6.3b - the recorder's labour role beside his name. */
+    role: { mukadam: string; worker: string };
+    /** R18 W6.3b - the heading over his own words. */
+    saidWhat: (who: string) => string;
 }
 
 const MR: ApprovalWords = {
@@ -260,6 +266,9 @@ const MR: ApprovalWords = {
     notSaid: (parts) => `सांगितलं नाही: ${parts}`, // APPROVED R18 titles part C
     partWork: 'काम', // REUSED (factWork)
     partPeople: 'मजूर', // APPROVED R18 picture 5 (the part's name)
+    statedCost: (amount) => `सांगितलेला खर्च ${amount}`, // R18 W6.3b: the picture's line, said truthfully (the amount is stated, not an estimate)
+    role: { mukadam: 'मुकादम', worker: 'कामगार' }, // APPROVED R18 picture 5 (मुकादम); कामगार = the labour section's own word
+    saidWhat: (who) => `${who}ने काय सांगितलं`, // APPROVED R18 picture 5
 };
 
 const EN: ApprovalWords = {
@@ -350,6 +359,9 @@ const EN: ApprovalWords = {
     notSaid: (parts) => `Not said: ${parts}`, // PROPOSED
     partWork: 'Work', // PROPOSED
     partPeople: 'Workers', // PROPOSED
+    statedCost: (amount) => `Stated cost ${amount}`, // PROPOSED
+    role: { mukadam: 'Mukadam', worker: 'Worker' }, // PROPOSED
+    saidWhat: (who) => `What ${who} said`, // PROPOSED
 };
 
 export function approvalWords(language: Language | null | undefined): ApprovalWords {

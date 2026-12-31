@@ -93,7 +93,8 @@ describe('DEFECT 1 — the approval card carries what the owner judges by', () =
         expect(card.getByTestId('review-fact-count-m1')).toHaveTextContent('८');
         expect(card.getByTestId('review-fact-task-m1')).toHaveTextContent('ऊस तोडणी');
         expect(card.getByTestId('review-fact-plot-m1')).toHaveTextContent('ऊस-१');
-        expect(card.getByTestId('review-fact-amount-m1')).toHaveTextContent('2,400');
+        // R18 W6.3b: the stated cost, in his digits
+        expect(card.getByTestId('review-fact-amount-m1')).toHaveTextContent('सांगितलेला खर्च ₹२,४००');
     });
 
     // R18 W6.3 (approved titles page, part C): the opened note lists only the parts it carries; the ones it does not are named together in
@@ -127,7 +128,7 @@ describe('DEFECT 1 — the approval card carries what the owner judges by', () =
         mount([item({ id: 'zero', points: { count: 2, amount: 0 } })]);
 
         const cell = screen.getByTestId('review-fact-amount-zero');
-        expect(cell).toHaveTextContent('₹0');
+        expect(cell).toHaveTextContent('₹०'); // R18 W6.3b: in his digits; a stated zero is still a stated zero
         expect(cell).not.toHaveTextContent('—');
     });
 });

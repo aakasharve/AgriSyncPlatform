@@ -8,6 +8,12 @@
  *     length is not known);
  *   - only the parts the note carries, one line each (worker names under मजूर); the parts it does not carry are named together in ONE line,
  *     "सांगितलं नाही: …", never left blank and never a 0 (a stated ₹0 is still ₹0).
+ * R18 W6.3b (the approved picture, group 5 "New, owner's view"), said truthfully:
+ *   - his labour role beside his name, only when the server sends it (`whoRole`; an owner's note has none);
+ *   - his own words under the player, only when the server sends them (`spokenText`: kept on the record and his to hear) - never rebuilt;
+ *   - the money part says "सांगितलेला खर्च ₹X" in his digits: the amount is the cost he STATED, so the picture's "अंदाज" would be untrue.
+ *     The picture's small line "मंजूर केल्यावरच हिशोबात धरला जाईल" is left out: a stated labour total becomes money when the note is
+ *     saved (`LogCommandService` labour entries -> `labour_misc`), and the totals count it before any approval.
  * The decisions, notices, मंजूर करा / शंका and नावे जोडा stay with the sheet that owns them (`ReviewSheet`).
  */
 import React from 'react';
@@ -79,7 +85,14 @@ export const ReviewNote: React.FC<{
             <div className="flex items-center gap-3">
                 <Avatar tone={item.tone} initial={person.initial} size="sm" />
                 <div className="min-w-0 flex-1">
-                    <div className="text-[20px] font-bold text-stone-800">{person.who}</div>
+                    <div className="flex flex-wrap items-center gap-2 text-[20px] font-bold text-stone-800">
+                        <span>{person.who}</span>
+                        {item.whoRole && (
+                            <span data-testid={`review-note-role-${item.id}`} className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[14px] font-extrabold text-amber-800">
+                                {words.role[item.whoRole]}
+                            </span>
+                        )}
+                    </div>
                     <div className="text-[15px] text-stone-500">
                         {place != null && <span data-testid={`review-fact-plot-${item.id}`}>{place}</span>}
                         {place != null && ' · '}
@@ -93,6 +106,12 @@ export const ReviewNote: React.FC<{
                         renderCompact={p => <Player p={p} language={language} unknown={words.unknownMark} />} />
                 </div>
             )}
+            {item.spokenText && (
+                <div data-testid={`review-note-said-${item.id}`} className="mt-2.5 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-[16px] font-bold leading-snug text-stone-800">
+                    <b className="mb-1 block text-[14.5px] font-extrabold text-stone-600">{words.saidWhat(person.who)}</b>
+                    {`“${item.spokenText}”`}
+                </div>
+            )}
             <div className="mt-2 rounded-xl bg-stone-50 px-3">
                 {count != null && part(`review-fact-count-${item.id}`, words.partPeople, (
                     <>
@@ -101,7 +120,7 @@ export const ReviewNote: React.FC<{
                     </>
                 ))}
                 {task && part(`review-fact-task-${item.id}`, words.partWork, task)}
-                {amount != null && part(`review-fact-amount-${item.id}`, words.factCost, inr(amount))}
+                {amount != null && part(`review-fact-amount-${item.id}`, words.factCost, words.statedCost(digitsFor(inr(amount), language)))}
             </div>
             {notSaid.length > 0 && (
                 <p data-testid={`review-not-said-${item.id}`} className="m-0 mt-2 text-[14.5px] font-bold text-stone-500">{words.notSaid(notSaid.join(', '))}</p>

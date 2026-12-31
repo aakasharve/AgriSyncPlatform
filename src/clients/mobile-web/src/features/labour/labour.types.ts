@@ -217,6 +217,10 @@ export interface ReviewItem {
     whoMr?: string;
     /** register G27 (D-149 part 5) - what PEOPLE did on this record, oldest first; absent when none, or on an older server. */
     decisions?: ReviewDecision[];
+    /** R18 W6.3b - the recorder's labour role on the farm; absent for an owner's record and on an older server (never guessed). */
+    whoRole?: 'mukadam' | 'worker';
+    /** R18 W6.3b - his own words as the record keeps them; absent when none are kept, when this reader may not hear them, and on an older server. */
+    spokenText?: string;
 }
 
 /** One act of a person on a record: he confirmed it, approved it or doubted it (register G27). */
