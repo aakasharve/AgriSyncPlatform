@@ -37,6 +37,8 @@ import { AfterStopNotice } from '../../features/voice/components/recorder/AfterS
 import { placeLabelOf } from './placeLabel';
 import { VoiceLayer } from '../../features/logs/components/voiceFlowV2/VoiceLayer';
 import { resultStr } from '../../features/logs/components/voiceResult/resultStrings';
+// spec: r18-build-plan-2026-12-31 (W3.3, D-240 = B) — the notices after a waiting note was saved by itself, or refused, on home.
+import { AutoSaveNotices } from '../../features/voiceDiary/waiting/AutoSaveNoticeCard';
 
 import { AppRouterContext } from './routeContext';
 import { getSessionUserId } from '../../infrastructure/storage/AuthTokenStore';
@@ -270,6 +272,17 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             </div>
                         </>
                     ) : (
+                        <>
+                        {/* R18 W3.3 (D-240 = B) — under the home tabs: a note saved by itself, or refused, with the one way on. */}
+                        {!recordingSegment && logIntent !== 'labour' && (
+                            <AutoSaveNotices
+                                farmId={ctx.activeFarmId}
+                                crops={crops}
+                                onLook={request => { ctx.setReflectFocusRequest(request); ctx.setMainView('reflect'); }}
+                                onOpenNotes={() => setCurrentRoute('voiceDiary')}
+                                save={ctx.saveCheckedDraft}
+                            />
+                        )}
                         <LogEntryFlow
                             crops={crops}
                             logScope={logScope}
@@ -321,6 +334,7 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             // spec voice-flow-v2-2026-11-23 — armSeq (the mic card's ring) is set by LogEntryFlow only with the flag on.
                             renderRecorder={({ onRecordingChange, armSeq }) => renderLogRecorder(ctx, { onRecordingChange, armSeq })}
                         />
+                        </>
                     )}
                 </>
             )}

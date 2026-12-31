@@ -4,7 +4,7 @@ import type { VoiceDraftSink } from '../features/voice/useVoiceRecorder.types';
 import { useVoiceAutoSave } from './hooks/useVoiceAutoSave';
 import { useWaitingNoteAutoSave } from './hooks/useWaitingNoteAutoSave';
 import { useOptionalFarmContext } from '../core/session/FarmContext';
-import { logger } from '../infrastructure/observability/Logger';
+import { addAutoSaveNotice } from '../features/voiceDiary/waiting/autoSaveNotices';
 // Lane MIC-1 — a parse spoken for a purpose that keeps it unsaved (a correction) goes back to that screen, not to the auto-save.
 import { correctionEntryNow, mayKeepOffline, withSpeakPurpose } from '../core/speak/speakFlow';
 import { setOfflineVoiceDayProvider, setOfflineVoiceQueueGate, setOfflineVoiceSourceProvider } from '../infrastructure/ai/offlineVoiceQueue';
@@ -167,7 +167,8 @@ export const useAgriLogApp = ({ initialCrops, currentFarmId, currentFarmName }: 
         crops: appData.crops,
         saveChecked: autoSave.saveChecked,
         isFirstRecord: isFirstRecordOnPhone,
-        onOutcome: outcome => logger.info('voice auto-save: outcome', { kind: outcome.kind, jobId: outcome.jobId }),
+        // R18 W3.3 — the speaker is told on home: saved (look once and पक्कं करा) or refused (why; the note is kept).
+        onOutcome: outcome => { void addAutoSaveNotice(outcome, currentFarmId ?? null); },
     });
     const { setStatus: setVoiceStatus } = voice;
     useEffect(() => { voiceDraftSink.current = withSpeakPurpose(autoSave.sink, { setStatus: setVoiceStatus }); }, [autoSave.sink, setVoiceStatus]);
