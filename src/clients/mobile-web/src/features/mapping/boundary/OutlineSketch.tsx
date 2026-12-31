@@ -6,11 +6,15 @@
  *
  * The corners as a plain drawing, for when Google's map cannot be shown: numbered corners joined in order, and the blue
  * dot with its accuracy ring where the phone is. North is up. It is a drawing from the phone's own readings, not a map.
+ *
+ * R18 W9.3 (D-245, frames 5a and 5b): drawn on a squared sheet with north marked, never a blank or broken map; a corner
+ * the phone read less well has an amber ring, as on the map.
  */
 import React from 'react';
 import { EARTH_RADIUS_METRES, type LatLng } from '../../../domain/plotBoundary/boundaryGeometry';
 import type { PositionReading } from '../../../domain/plotBoundary/cornerReadings';
 import { boundaryFont, boundaryWords, countText, type BoundaryLanguage } from './boundaryWords';
+import { CORNER_RING, cornerTone } from './draftCorners';
 
 const WIDTH = 320;
 const HEIGHT = 240;
@@ -24,13 +28,23 @@ const METRES_PER_DEGREE = (Math.PI * EARTH_RADIUS_METRES) / 180;
 
 interface Flat { x: number; y: number }
 
+/** The sheet's squares, in screen pixels, whatever the drawing's scale. */
+const SQUARE_PX = 24;
+const SHEET: React.CSSProperties = {
+    backgroundColor: '#F8FAF5',
+    backgroundImage: 'linear-gradient(#E3E8DC 1px, transparent 1px), linear-gradient(90deg, #E3E8DC 1px, transparent 1px)',
+    backgroundSize: `${SQUARE_PX}px ${SQUARE_PX}px`,
+};
+
 export interface OutlineSketchProps {
-    corners: readonly LatLng[];
+    corners: readonly (LatLng & { accuracyMeters?: number | null })[];
+    /** Corners walked (their accuracy colours them); otherwise all are drawn alike. */
+    walked?: boolean;
     position: PositionReading | null;
     lang: BoundaryLanguage;
 }
 
-export const OutlineSketch: React.FC<OutlineSketchProps> = ({ corners, position, lang }) => {
+export const OutlineSketch: React.FC<OutlineSketchProps> = ({ corners, walked = false, position, lang }) => {
     const words = boundaryWords(lang);
     const font = boundaryFont(lang);
     const origin = corners[0] ?? position;
@@ -67,40 +81,47 @@ export const OutlineSketch: React.FC<OutlineSketchProps> = ({ corners, position,
     const line = points.map(p => `${p.x},${p.y}`).join(' ');
     const dot = here ? screen(here) : null;
 
+    const ringOf = (i: number): string => {
+        const accuracy = corners[i]?.accuracyMeters;
+        return walked && typeof accuracy === 'number' ? CORNER_RING[cornerTone({ accuracyMeters: accuracy }, true)] : CORNER_RING.good;
+    };
+
     return (
-        <svg
-            viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-            preserveAspectRatio="xMidYMid meet"
-            role="img"
-            aria-label={words.sketchLabel}
-            data-testid="boundary-sketch"
-            className="absolute inset-0 h-full w-full bg-emerald-50"
-        >
-            {points.length >= 3 && <polygon points={line} fill="#10B981" fillOpacity={0.25} stroke="#047857" strokeWidth={3} strokeLinejoin="round" />}
-            {points.length === 2 && <polyline points={line} fill="none" stroke="#047857" strokeWidth={3} />}
-            {dot && position && (
-                <g data-testid="boundary-sketch-me">
-                    <circle cx={dot.x} cy={dot.y} r={Math.min(position.accuracyMeters * scale, HEIGHT / 2)} fill="#2563eb" fillOpacity={0.12} stroke="#2563eb" strokeOpacity={0.4} />
-                    <circle cx={dot.x} cy={dot.y} r={7} fill="#2563eb" stroke="#ffffff" strokeWidth={3} />
-                </g>
-            )}
-            {points.map((p, i) => (
-                <g key={`corner-${i}`} data-testid="boundary-sketch-corner">
-                    <circle cx={p.x} cy={p.y} r={11} fill="#ffffff" stroke="#047857" strokeWidth={2.5} />
-                    <text x={p.x} y={p.y} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={800} fill="#065f46" fontFamily={font}>
-                        {countText(i + 1, lang)}
-                    </text>
-                </g>
-            ))}
+        <div data-testid="boundary-sketch" className="absolute inset-0 overflow-hidden border-b border-stone-200" style={{ ...SHEET, fontFamily: font }}>
+            <svg
+                viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+                preserveAspectRatio="xMidYMid meet"
+                role="img"
+                aria-label={words.sketchLabel}
+                className="absolute inset-0 h-full w-full"
+            >
+                {points.length >= 3 && <polygon points={line} fill="#10B981" fillOpacity={0.25} stroke="#047857" strokeWidth={3} strokeLinejoin="round" />}
+                {points.length === 2 && <polyline points={line} fill="none" stroke="#047857" strokeWidth={3} />}
+                {dot && position && (
+                    <g data-testid="boundary-sketch-me">
+                        <circle cx={dot.x} cy={dot.y} r={Math.min(position.accuracyMeters * scale, HEIGHT / 2)} fill="#2563eb" fillOpacity={0.12} stroke="#2563eb" strokeOpacity={0.4} />
+                        <circle cx={dot.x} cy={dot.y} r={7} fill="#2563eb" stroke="#ffffff" strokeWidth={3} />
+                    </g>
+                )}
+                {points.map((p, i) => (
+                    <g key={`corner-${i}`} data-testid="boundary-sketch-corner">
+                        <circle cx={p.x} cy={p.y} r={11} fill="#ffffff" stroke={ringOf(i)} strokeWidth={2.5} />
+                        <text x={p.x} y={p.y} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={800} fill="#065f46" fontFamily={font}>
+                            {countText(i + 1, lang)}
+                        </text>
+                    </g>
+                ))}
+            </svg>
+            <span className="absolute right-3 top-2.5 flex flex-col items-center text-[11.5px] font-extrabold leading-tight text-stone-600">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L19 20 L12 16 L5 20 Z" fill="#57534E" /></svg>
+                {words.north}
+            </span>
+            {/* Low on the sheet, so it never covers his dot (drawn in the middle while there is no corner). */}
             {points.length === 0 && (
-                <text x={WIDTH / 2} y={HEIGHT - 22} textAnchor="middle" fontSize={13} fontWeight={700} fill="#57534e" fontFamily={font}>
+                <span className="absolute bottom-3 left-1/2 w-[220px] max-w-[80%] -translate-x-1/2 rounded-[14px] border border-dashed border-stone-400 bg-white px-3 py-2 text-center text-[13.5px] font-extrabold leading-snug text-stone-600">
                     {words.sketchEmpty}
-                </text>
+                </span>
             )}
-            <g fill="#57534e" fontFamily={font} fontSize={11} fontWeight={800}>
-                <path d="M 18 24 L 23 12 L 28 24 Z" />
-                <text x={23} y={38} textAnchor="middle">{words.north}</text>
-            </g>
-        </svg>
+        </div>
     );
 };

@@ -229,7 +229,8 @@ describe('the result step', () => {
 describe('the phone\'s position', () => {
     it('is shown with the phone\'s own accuracy and watched only while the screen is open', () => {
         const view = render(<BoundaryScreen onPlotComplete={vi.fn()} />);
-        expect(screen.getByTestId('boundary-position')).toHaveTextContent(words.youAreHere(5));
+        expect(screen.getByTestId('boundary-position')).toHaveTextContent(words.youAreHere);
+        expect(screen.getByTestId('boundary-position-word')).toHaveTextContent(`${words.accuracyWord.accurate}${words.plusMinus(5)}`);
         expect(screen.getByTestId('boundary-sketch-me')).toBeInTheDocument();
         expect(geolocation.clearWatch).not.toHaveBeenCalled();
         view.unmount();
