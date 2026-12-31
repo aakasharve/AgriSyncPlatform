@@ -182,4 +182,17 @@ assert.match(read("src/i18n.ts"), /defaultLanguage: LanguageCode = "en"/, "Defau
 assert.match(read("scripts/prerender.mjs"), /setItem\("shramsafal\.language", "en"\)/, "Prerender must freeze the English copy");
 assert.match(app, /function LanguagePrompt/, "First-time visitors must be offered Marathi");
 
+// spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review item 16). Google Play requires the
+// deletion page to describe the real process: the server keeps an erasure request waiting 30 days
+// (ErasureTiming, DataRightsEndpoints /me/erasure/*), and the person may cancel it until then. The page
+// used to say no fixed number of days was set, which contradicted the app, the notice and the privacy page.
+const deletePage = read("public/delete-account/index.html");
+assert.match(deletePage, /waits <strong>30 days<\/strong> before anything is deleted/, "Delete page must state the 30-day wait");
+assert.match(deletePage, /<strong>Cancel request<\/strong> \(<strong>विनंती रद्द करा<\/strong>\)/, "Delete page must name the in-app cancel button in both languages the app shows");
+assert.match(deletePage, /Cancel my Shram Safal deletion/, "Delete page must say how to cancel a request made by email");
+assert.match(deletePage, /<strong>गोपनीयता व संमती<\/strong>/, "Delete page must name the in-app place where erase and cancel live");
+assert.match(deletePage, /<strong>माझा डेटा मिटवा<\/strong>/, "Delete page must use the erase button's real Marathi words");
+assert.doesNotMatch(deletePage, /not set a fixed number of days/, "The old 'no fixed number of days' line contradicts the 30-day wait");
+assert.doesNotMatch(deletePage, /डेटा पुसा/, "The old button words are not what the app shows");
+
 console.log("Static_V2 v2 trust-infrastructure contract checks passed");
