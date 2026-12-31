@@ -44,7 +44,8 @@
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import type { Language } from '../../../i18n/language';
 import { freshnessLine } from '../freshnessLine';
 import { approvalWords } from '../../approval/approvalWords';
@@ -118,14 +119,10 @@ const OversightOverlay: React.FC<OversightOverlayProps> = ({
                 className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-stone-50 shadow-2xl sm:rounded-3xl"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="flex items-start justify-between border-b border-stone-200 bg-white px-3.5 py-3">
-                    <span className="min-w-0 flex-1">
-                        <span
-                            className="block text-[15px] font-extrabold text-stone-800"
-                            style={fontStyleFor(titleText)}
-                        >
-                            {titleText}
-                        </span>
+                {/* r18 W10.2 (titles page A4.18): the name in the middle of the band under the grab handle, the freshness line under it;
+                    the × goes, the strip at the bottom closes. */}
+                <TitleBand variant="sheet" title={titleText} testId="oversight-overlay-title" sub={
+                    <span>
                         {/* The freshness line, relocated off the strip. STONE, not
                             amber, for the reason it always was: it reports a time,
                             it is not an alert, and amber here would say "this needs
@@ -140,22 +137,14 @@ const OversightOverlay: React.FC<OversightOverlayProps> = ({
                             {freshnessText}
                         </span>
                     </span>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        data-testid="waiting-drawer-close"
-                        aria-label="Close"
-                        className="rounded-full bg-stone-100 p-2 text-stone-600 hover:bg-stone-200"
-                    >
-                        <X size={16} />
-                    </button>
-                </div>
+                } />
                 <WaitingDrawer
                     language={language}
                     model={model}
                     status={status}
                     onAcknowledge={onAcknowledge}
                 />
+                <BackStrip onBack={onClose} aboveTabs={false} testId="waiting-drawer-close" language={language} />
             </div>
         </div>,
         document.body,

@@ -19,7 +19,9 @@
  *     a server money entry — N2). A whole-farm bill stays recorded as whole-farm.
  */
 import React, { useEffect, useState, useRef } from 'react';
-import { Camera, X, Check, Loader2, AlertTriangle } from 'lucide-react';
+import { Camera, Check, Loader2, AlertTriangle } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { extractReceiptWithSession, VerificationStatus } from '../receipt/receiptExtractionClient';
 import { ReceiptExtractionResponse, ProcurementExpense, ExpenseScope, CropProfile } from '../../../types';
 import { ScopeSelectorRadio } from './ScopeSelectorRadio';
@@ -322,11 +324,8 @@ export const ReceiptCaptureSheet: React.FC<Props> = ({ onClose, onSave, crops, a
             style={{ fontFamily: SANS }} data-testid="receipt-capture-sheet">
             <div className="bg-white w-full max-w-lg h-[90vh] sm:h-auto sm:max-h-[90vh] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
 
-                {/* HEAD */}
-                <div className="flex-none p-4 border-b border-gray-100 flex items-center justify-between bg-white">
-                    <h2 className="text-lg font-black text-gray-800">नवं बिल</h2>
-                    <button onClick={requestClose} aria-label="बंद करा" className="p-2 bg-gray-100 rounded-full hover:bg-gray-200"><X size={20} /></button>
-                </div>
+                {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                <div className="flex-none"><TitleBand variant="sheet" title="नवं बिल" testId="receipt-capture-title" /></div>
 
                 {/* BODY */}
                 <div className="flex-1 overflow-y-auto p-4 bg-gray-50">
@@ -549,6 +548,7 @@ export const ReceiptCaptureSheet: React.FC<Props> = ({ onClose, onSave, crops, a
                         </button>
                     </div>
                 )}
+                <div className="flex-none"><BackStrip onBack={requestClose} aboveTabs={false} testId="receipt-capture-back" /></div>
             </div>
         </div>
     );

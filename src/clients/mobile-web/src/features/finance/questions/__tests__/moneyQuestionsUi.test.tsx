@@ -291,8 +291,8 @@ describe('in the वही', () => {
         expect(sheet).toHaveTextContent('₹४५०');
         expect(screen.getByTestId(`bill-state-${PHOTO_1}`)).toHaveTextContent('सर्व्हरवर जतन');
         expect(screen.queryByTestId(`bill-view-${UREA}`)).toBeNull();
-        // The original photo opens full over the sheet, with its own close.
-        const closers = screen.getAllByLabelText('बंद करा').length;
+        // The original photo opens full over the sheet, with its own close (the sheet's own way back is now its मागे strip).
+        const closers = screen.queryAllByLabelText('बंद करा').length;
         fireEvent.click(screen.getByTestId(`bill-open-${PHOTO_1}`));
         expect(screen.getAllByLabelText('बंद करा').length).toBeGreaterThan(closers);
     });

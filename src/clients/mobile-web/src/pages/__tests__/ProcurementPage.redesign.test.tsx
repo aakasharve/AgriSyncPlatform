@@ -161,7 +161,7 @@ describe('खरेदी — every real part still works', () => {
         const sheet = screen.getByTestId('receipt-capture-sheet');
         expect(sheet).toHaveTextContent('नवं बिल');
         expect(within(sheet).getByTestId('attachment-input')).toBeInTheDocument();
-        fireEvent.click(within(sheet).getByLabelText('बंद करा'));
+        fireEvent.click(within(sheet).getByTestId('receipt-capture-back')); // r18 W10.2: the × went; the strip closes
         expect(screen.queryByTestId('receipt-capture-sheet')).not.toBeInTheDocument();
     });
 

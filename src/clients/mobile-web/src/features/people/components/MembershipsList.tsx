@@ -11,7 +11,7 @@
  */
 
 import React, { useState } from 'react';
-import { LogOut, Sprout, Dot, X, AlertTriangle } from 'lucide-react';
+import { LogOut, Sprout, Dot, AlertTriangle } from 'lucide-react';
 import type { MyFarmDto } from '../../onboarding/qr/inviteApi';
 import { getRoleLabel } from '../../../shared/roles/roleLabels';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
@@ -159,14 +159,7 @@ const MembershipsList: React.FC<MembershipsListProps> = ({ farms, nonExitableFar
                                     Leave this farm?
                                 </p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setConfirmFarm(null)}
-                                disabled={isExiting}
-                                className="rounded-full p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600 disabled:opacity-50"
-                            >
-                                <X size={18} />
-                            </button>
+                            {/* r18 W10.2 (titles page A4.20): a yes / no box: the × goes and its own नको stays the way out (no strip). */}
                         </div>
 
                         <div className="mt-4 rounded-2xl border border-stone-200 bg-stone-50 p-3">

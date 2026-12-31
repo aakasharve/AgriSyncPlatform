@@ -16,7 +16,9 @@
  * Every Marathi string here is PROPOSED except the tag word "लिहिलेलं".
  */
 import React, { useState } from 'react';
-import { Keyboard, X } from 'lucide-react';
+import { Keyboard } from 'lucide-react';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../../shared/components/ui/TitleBand';
 import { PHONE_COLUMN } from '../../../logs/components/phoneColumn';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 
@@ -74,10 +76,8 @@ export const TypedSheet: React.FC<{ onSend: (text: string) => void; onClose: () 
     return (
         <div className="fixed inset-0 z-[66] flex items-end justify-center bg-black/45" onClick={onClose} data-testid="typed-sheet" style={{ fontFamily: SANS }}>
             <div className={`max-h-[92%] overflow-y-auto rounded-t-[28px] bg-white p-4 pb-6 shadow-2xl ${PHONE_COLUMN}`} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={TYPED_WORDS.title}>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="m-0 flex items-center gap-2 text-[20px] font-extrabold text-stone-900">{TYPED_WORDS.title}<TypedTag testId="typed-sheet-tag" /></h3>
-                    <button type="button" onClick={onClose} aria-label={TYPED_WORDS.close} data-testid="typed-close" className="grid h-12 w-12 place-items-center rounded-full bg-stone-100 text-stone-800"><X size={22} /></button>
-                </div>
+                {/* r18 W10.2 (titles page A4.34): the name in the middle of the band, its chip kept beside it; the × goes, the strip closes. */}
+                <div className="-mx-4 -mt-4 mb-2"><TitleBand variant="sheet" title={TYPED_WORDS.title} testId="typed-title" right={<TypedTag testId="typed-sheet-tag" />} /></div>
                 <div className="mb-3 space-y-1 rounded-2xl border border-stone-200 bg-stone-50 p-3 text-[15px] font-semibold leading-snug text-stone-800" data-testid="typed-help">
                     <p className="m-0"><b>{TYPED_WORDS.whenLabel}</b> {TYPED_WORDS.when}</p>
                     <p className="m-0"><b>{TYPED_WORDS.howLabel}</b> {TYPED_WORDS.how}</p>
@@ -90,6 +90,7 @@ export const TypedSheet: React.FC<{ onSend: (text: string) => void; onClose: () 
                     className="mt-3 min-h-[56px] w-full rounded-2xl bg-emerald-700 text-[18px] font-extrabold text-white disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500 active:scale-[0.98]">
                     {TYPED_WORDS.send}
                 </button>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="typed-close" />
             </div>
         </div>
     );

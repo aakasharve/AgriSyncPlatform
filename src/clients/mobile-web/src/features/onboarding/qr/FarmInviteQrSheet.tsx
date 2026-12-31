@@ -15,7 +15,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { X, Share2, Copy, Check, RefreshCcw, Users } from 'lucide-react';
+import { Share2, Copy, Check, RefreshCcw, Users } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
 import {
     issueFarmInvite,
     rotateFarmInvite as apiRotateInvite,
@@ -46,7 +47,8 @@ interface FarmInviteQrSheetProps {
 }
 
 const FarmInviteQrSheet: React.FC<FarmInviteQrSheetProps> = ({ isOpen, onClose, farmId, farmName }) => {
-    const w = inviteQrWords(useOptionalLanguage()?.language);
+    const language = useOptionalLanguage()?.language;
+    const w = inviteQrWords(language);
     const [invite, setInvite] = useState<InviteResponse | null>(null);
     const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
     const [qrError, setQrError] = useState<boolean>(false);
@@ -161,16 +163,7 @@ const FarmInviteQrSheet: React.FC<FarmInviteQrSheetProps> = ({ isOpen, onClose, 
                 className="relative w-full max-w-md rounded-3xl bg-white shadow-2xl"
                 onClick={e => e.stopPropagation()}
             >
-                <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label={w.close}
-                    data-testid="invite-close"
-                    className="absolute right-3 top-3 rounded-full bg-stone-100 p-2 text-stone-600 hover:bg-stone-200"
-                >
-                    <X size={18} />
-                </button>
-
+                {/* r18 W10.2 (titles page A4.17): the name is already in the middle; the × goes and the strip at the bottom closes. */}
                 <div className="px-6 pb-5 pt-8">
                     <div className="mb-4 text-center">
                         <div className="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-emerald-700">
@@ -279,6 +272,7 @@ const FarmInviteQrSheet: React.FC<FarmInviteQrSheetProps> = ({ isOpen, onClose, 
                         {w.footer}
                     </p>
                 </div>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="invite-close" language={language} />
             </div>
         </div>
     );

@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 // `Cloud` / `CloudOff` were imported and never rendered — a pre-existing lint
 // warning (proven against 30d3654f) that only surfaced now because this file is
 // staged for the first time. Removed; nothing rendered them.
-import { X, RefreshCw, Wifi, WifiOff, Cpu, Upload, AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { RefreshCw, Wifi, WifiOff, Cpu, Upload, AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { useSyncQueueStatus, useUnqueueableLogCount } from '../hooks/useSyncQueueStatus';
 import { backgroundSyncWorker } from '../../../infrastructure/sync/BackgroundSyncWorker';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
@@ -195,16 +197,10 @@ const SyncStatusDrawer: React.FC<Props> = ({ isOpen, onClose, onOpenConflicts })
                     className="bg-white w-full max-w-lg rounded-t-3xl shadow-2xl max-h-[75vh] flex flex-col animate-in slide-in-from-bottom-8"
                     onClick={(e) => e.stopPropagation()}
                >
-                    {/* Header */}
-                    <div className="flex items-center justify-between p-4 border-b border-slate-100">
-                         <div className="flex items-center gap-2">
-                              <div className={`w-2.5 h-2.5 rounded-full ${status.isOnline ? 'bg-emerald-400' : 'bg-red-400'}`} />
-                              <h3 className="text-lg font-black text-slate-800">{words.title}</h3>
-                         </div>
-                         <button onClick={onClose} aria-label={words.close} className="p-2 bg-slate-100 rounded-full hover:bg-slate-200">
-                              <X size={16} className="text-slate-500" />
-                         </button>
-                    </div>
+                    {/* r18 W10.2 (titles page A4.30): the name in the middle of the band under the grab handle, the online dot kept on the
+                        left; the × goes, the strip at the bottom closes. */}
+                    <TitleBand variant="sheet" title={words.title} testId="sync-drawer-title"
+                         left={<div className={`w-2.5 h-2.5 rounded-full ${status.isOnline ? 'bg-emerald-400' : 'bg-red-400'}`} />} />
 
                     {/* Body */}
                     <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -416,6 +412,7 @@ const SyncStatusDrawer: React.FC<Props> = ({ isOpen, onClose, onOpenConflicts })
                               {isSyncing ? words.syncing : words.syncNow}
                          </button>
                     </div>
+                    <BackStrip onBack={onClose} aboveTabs={false} testId="sync-drawer-back" language={language ?? 'en'} />
                </div>
           </div>
      );

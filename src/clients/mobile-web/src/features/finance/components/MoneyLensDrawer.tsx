@@ -22,6 +22,8 @@ import { MarkDoubleButton } from '../questions/MarkDoubleButton';
 import { PlotSplitNotice } from '../questions/PlotSplitNotice';
 import { QUESTION_WORDS, amountIn, fontFor } from '../questions/questionWords';
 import { MoneyHistoryLines, useMoneyHistories } from './MoneyHistoryLines';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 
 // spec: plr-d10-redesign-real-integration-2026-10-25 (I8) — the money drawer behind a tapped amount, in
 // Marathi with the पैसे व हिशोब words (`moneyLabels.ts`). Same reads and the same two writes as before.
@@ -116,16 +118,10 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
 
     return (
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50" style={{ fontFamily: SANS }}>
-            <div className="w-full max-w-2xl rounded-t-3xl bg-white p-4 max-h-[85vh] overflow-y-auto">
-                <div className="mb-4 flex items-center justify-between">
-                    <div>
-                        <h3 className="text-lg font-black text-slate-800">पैशांचा तपशील</h3>
-                        <p className="text-xs text-slate-500">हा आकडा वहीतल्या या नोंदींचा आहे.</p>
-                    </div>
-                    <button onClick={onClose} className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-slate-600">
-                        बंद करा
-                    </button>
-                </div>
+            <div className="w-full max-w-2xl rounded-t-3xl bg-white p-4 pt-0 max-h-[85vh] overflow-y-auto">
+                {/* r18 W10.2 (titles page A4.39): the name in the middle of the band under the grab handle; बंद करा goes, the strip at the
+                    bottom closes. */}
+                <div className="-mx-4 mb-4"><TitleBand variant="sheet" title="पैशांचा तपशील" sub="हा आकडा वहीतल्या या नोंदींचा आहे." testId="money-lens-title" /></div>
 
                 <div className="mb-3 grid grid-cols-3 gap-2 text-xs">
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-2">
@@ -244,6 +240,7 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                         </div>
                     </div>
                 )}
+                <BackStrip onBack={onClose} aboveTabs={false} testId="money-lens-back" language={language} />
             </div>
         </div>
     );

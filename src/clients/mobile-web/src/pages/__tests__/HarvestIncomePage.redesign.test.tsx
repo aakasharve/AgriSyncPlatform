@@ -128,7 +128,7 @@ describe('उत्पन्न — other income saves through the real service'
     it('closing the sheet saves nothing', () => {
         render(<HarvestIncomePage crops={CROPS} />);
         fireEvent.click(screen.getByTestId('income-kind-rent'));
-        fireEvent.click(screen.getByLabelText('बंद करा'));
+        fireEvent.click(screen.getByTestId('other-income-back')); // r18 W10.2: the × went; the strip closes
         expect(screen.queryByTestId('other-income-sheet')).not.toBeInTheDocument();
         expect(readOtherIncomeRaw()).toBeNull();
         expect(createMoneyEventFromSource).not.toHaveBeenCalled();

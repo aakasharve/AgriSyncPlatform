@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { X, CornerDownRight, AlertCircle } from 'lucide-react';
+import { CornerDownRight, AlertCircle } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { financeCommandService } from '../financeCommandService';
 import { categoryLabel } from '../moneyLabels';
 import { isCorrectionAmount } from '../ownCorrections';
@@ -56,16 +58,8 @@ const CostCorrectionSheet: React.FC<Props> = ({ costEntryId, originalAmount, cat
      return (
           <div className="fixed inset-0 z-[200] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in" style={{ fontFamily: SANS }}>
                <div className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl animate-in slide-in-from-bottom-8">
-                    {/* Header */}
-                    <div className="flex items-center justify-between p-4 border-b border-slate-100">
-                         <div>
-                              <h3 className="text-lg font-black text-slate-800">रक्कम दुरुस्त करा</h3>
-                              <p className="text-xs text-slate-400 font-medium">{categoryLabel(category)}</p>
-                         </div>
-                         <button onClick={onClose} aria-label="बंद करा" className="p-2 bg-slate-100 rounded-full hover:bg-slate-200">
-                              <X size={18} className="text-slate-500" />
-                         </button>
-                    </div>
+                    {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                    <TitleBand variant="sheet" title="रक्कम दुरुस्त करा" sub={categoryLabel(category)} testId="cost-correction-title" />
 
                     <div className="p-5 space-y-5">
                          {/* Original amount */}
@@ -139,6 +133,7 @@ const CostCorrectionSheet: React.FC<Props> = ({ costEntryId, originalAmount, cat
                               {isSubmitting ? 'दुरुस्ती होत आहे…' : 'दुरुस्ती जतन करा'}
                          </button>
                     </div>
+                    <BackStrip onBack={onClose} disabled={isSubmitting} aboveTabs={false} testId="cost-correction-back" />
                </div>
           </div>
      );

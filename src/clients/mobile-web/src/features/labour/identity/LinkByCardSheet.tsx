@@ -12,7 +12,9 @@
  * any other farm.
  */
 import React, { useRef, useState } from 'react';
-import { Phone, ShieldCheck, X } from 'lucide-react';
+import { Phone, ShieldCheck } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { idGenerator } from '../../../core/domain/services/IdGenerator';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
@@ -129,13 +131,9 @@ export const LinkByCardSheet: React.FC<Props> = ({ farmId, onLinked, onCancel })
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/60 p-3 backdrop-blur-sm sm:items-center" onClick={onCancel}>
-            <div data-testid="link-by-card" className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-                <div className="mb-2 flex items-center justify-between">
-                    <h3 className="text-[17px] font-extrabold text-stone-800">{widText('byCard', language)}</h3>
-                    <button type="button" onClick={onCancel} aria-label={widText('close', language)} className="rounded-full p-2 hover:bg-stone-100">
-                        <X size={20} className="text-stone-500" />
-                    </button>
-                </div>
+            <div data-testid="link-by-card" className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-4 pt-0 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                <div className="-mx-4 mb-2"><TitleBand variant="sheet" title={widText('byCard', language)} testId="link-by-card-title" /></div>
 
                 {!found ? (
                     <>
@@ -196,6 +194,7 @@ export const LinkByCardSheet: React.FC<Props> = ({ farmId, onLinked, onCancel })
                 )}
 
                 {note && <p role="status" data-testid="link-note" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[13.5px] font-semibold text-amber-800">{note}</p>}
+                <BackStrip onBack={onCancel} aboveTabs={false} testId="link-by-card-back" language={language} />
             </div>
         </div>
     );

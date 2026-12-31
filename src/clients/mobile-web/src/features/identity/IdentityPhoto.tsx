@@ -13,7 +13,9 @@
  * "फोटो काढा" asks for the camera (`capture="user"`); whether the APK's WebView opens the camera directly is UNVERIFIED (contract U10).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Trash2, X } from 'lucide-react';
+import { Camera, ImagePlus, Trash2 } from 'lucide-react';
+import { BackStrip } from '../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../shared/components/ui/TitleBand';
 import { apiFetch } from '../../infrastructure/api/apiFetch';
 import { useBackDismiss } from '../../core/navigation/useBackDismiss';
 import { putPersonPicture, removePersonPicture } from '../scheduler/pictures/schedulePictureApi';
@@ -132,13 +134,10 @@ export const IdentityPhoto: React.FC<{
             </button>
             {open && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/60 px-3 py-4" onClick={() => setOpen(false)} data-testid="my-photo-sheet">
-                    <div className="relative w-full max-w-md rounded-3xl bg-white p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
-                        <button type="button" onClick={() => setOpen(false)} aria-label={words.close} data-testid="my-photo-close"
-                            className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-stone-100 text-stone-600">
-                            <X size={18} aria-hidden="true" />
-                        </button>
-                        <p className="m-0 pr-12 text-[20px] font-black text-stone-900">{words.photoSheetTitle}</p>
-                        <p className="m-0 mt-1 text-[12.5px] font-semibold leading-snug text-stone-600">{words.photoLine}</p>
+                    <div className="relative w-full max-w-md rounded-3xl bg-white p-4 pt-0 shadow-2xl" onClick={e => e.stopPropagation()}>
+                        {/* r18 W10.2 (titles page A4.9): the name in the middle of the band under the grab handle; the × goes, the strip at
+                            the bottom closes. */}
+                        <div className="-mx-4"><TitleBand variant="sheet" title={words.photoSheetTitle} sub={words.photoLine} testId="my-photo-title" /></div>
                         {fileInput(camera, 'my-photo-file-camera', true)}
                         {fileInput(gallery, 'my-photo-file-gallery')}
                         <div className="mt-3 flex flex-col gap-2">
@@ -150,6 +149,7 @@ export const IdentityPhoto: React.FC<{
                             className={`m-0 mt-2 text-[14px] font-extrabold ${message?.tone === 'problem' ? 'text-amber-900' : 'text-emerald-800'}`}>
                             {busy ? pictureWords(language).working : message?.text ?? ''}
                         </p>
+                        <BackStrip onBack={() => setOpen(false)} aboveTabs={false} testId="my-photo-close" language={language} />
                     </div>
                 </div>
             )}

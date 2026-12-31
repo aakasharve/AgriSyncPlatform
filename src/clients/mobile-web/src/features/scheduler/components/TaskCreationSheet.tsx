@@ -5,7 +5,9 @@
 
 import React, { useState } from 'react';
 import { PlannedTask, CropProfile, Person } from '../../../types';
-import { X, Calendar, Check, AlertTriangle, User } from 'lucide-react';
+import { Calendar, Check, AlertTriangle, User } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { getDateKey } from '../../../core/domain/services/DateKeyService';
 import { emitNextActionCreated } from '../../../core/telemetry/eventEmitters';
 import { useFarmContext } from '../../../core/session/FarmContext';
@@ -104,21 +106,9 @@ const TaskCreationSheet: React.FC<TaskCreationSheetProps> = ({
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
             <div className="bg-white w-full max-w-md rounded-t-[32px] shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 duration-300">
 
-                {/* HEADER */}
-                <div className="px-6 py-5 flex items-center justify-between border-b border-slate-50">
-                    <div>
-                        <h2 className="text-xl font-bold text-slate-900">Add New Task</h2>
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mt-0.5">
-                            {currentCrop?.name || 'Farm'}
-                        </p>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        className="p-2 bg-slate-50 rounded-full text-slate-400 hover:bg-slate-100 transition-colors"
-                    >
-                        <X size={20} />
-                    </button>
-                </div>
+                {/* r18 W10.2 (titles page A4.24): the name in the middle of the band under the grab handle; the × goes, the strip at the
+                    bottom closes. The English title is a separate word fix (flagged on the titles page), not changed here. */}
+                <TitleBand variant="sheet" title="Add New Task" sub={currentCrop?.name || 'Farm'} testId="task-creation-title" />
 
                 {/* CONTENT */}
                 <div className="p-6 space-y-6 overflow-y-auto max-h-[70vh]">
@@ -241,6 +231,7 @@ const TaskCreationSheet: React.FC<TaskCreationSheetProps> = ({
                         Create Task
                     </button>
                 </div>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="task-creation-back" />
 
             </div>
         </div >

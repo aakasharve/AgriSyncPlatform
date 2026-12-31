@@ -19,7 +19,9 @@
  * Words: Marathi mode Marathi only, English mode English only (`threePlusOneCopy`).
  */
 import React, { useState } from 'react';
-import { BadgeCheck, CircleDashed, ClipboardList, Flag, HelpCircle, Landmark, Lock, Pencil, Plus, Sprout, User, X } from 'lucide-react';
+import { BadgeCheck, CircleDashed, ClipboardList, Flag, HelpCircle, Landmark, Lock, Pencil, Plus, Sprout, User } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { Tap } from '../../../shared/components/ui/placeUi';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { FollowedPlace } from './resolveSchedule';
@@ -131,11 +133,9 @@ const HelpSheet: React.FC<{ language: ThreePlusOneLanguage; onClose: () => void 
     const marks = ['3', '1', <BadgeCheck key="b" size={16} aria-hidden="true" />, <Pencil key="p" size={16} aria-hidden="true" />, <Flag key="f" size={16} aria-hidden="true" />];
     return (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={words.helpTitle} data-testid="three-plus-one-help">
-            <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-4 pb-8 pt-3">
-                <div className="flex items-center justify-between gap-2">
-                    <h2 className="m-0 text-[20px] font-black text-stone-900">{words.helpTitle}</h2>
-                    <Tap onClick={onClose} aria-label={words.close} data-testid="three-plus-one-help-close" className="grid min-h-[48px] min-w-[48px] place-items-center rounded-full text-stone-700"><X size={22} aria-hidden="true" /></Tap>
-                </div>
+            <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-4 pb-8 pt-0">
+                {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                <div className="-mx-4"><TitleBand variant="sheet" title={words.helpTitle} testId="three-plus-one-help-title" /></div>
                 <ul className="m-0 mt-3 space-y-3 p-0">
                     {words.help.map((line, i) => (
                         <li key={i} className="flex list-none items-start gap-3" data-testid={`three-plus-one-help-line-${i + 1}`}>
@@ -144,6 +144,7 @@ const HelpSheet: React.FC<{ language: ThreePlusOneLanguage; onClose: () => void 
                         </li>
                     ))}
                 </ul>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="three-plus-one-help-close" language={language} />
             </div>
         </div>
     );

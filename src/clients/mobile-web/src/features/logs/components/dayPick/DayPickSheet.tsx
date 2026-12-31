@@ -11,6 +11,7 @@
  */
 import React, { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
@@ -85,7 +86,8 @@ export const DayPickSheet: React.FC<DayPickSheetProps> = ({ value, onPick, onClo
                     })}
                 </div>
                 <p className="m-0 mt-3 text-[13.5px] font-bold leading-snug text-stone-600" data-testid="day-pick-note">{note ?? w.dots}</p>
-                <button type="button" onClick={onClose} data-testid="day-pick-close" className="mt-3 min-h-[52px] w-full rounded-2xl border border-stone-300 bg-white text-[16px] font-extrabold text-stone-800">{w.close}</button>
+                {/* r18 W10.2 (titles page A5): no title; बंद करा becomes the one strip at the bottom. */}
+                <BackStrip onBack={onClose} aboveTabs={false} testId="day-pick-close" language={language} />
             </div>
         </div>
     );

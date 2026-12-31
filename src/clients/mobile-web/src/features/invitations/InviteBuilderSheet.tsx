@@ -13,7 +13,9 @@
  */
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Link2, QrCode, X } from 'lucide-react';
+import { Link2, QrCode } from 'lucide-react';
+import { BackStrip } from '../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../shared/components/ui/TitleBand';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import { AUTHORITY } from '../../core/session/farmAuthorities';
 import { AuthoritySwitches } from '../profile/team/AuthoritySwitches';
@@ -126,13 +128,9 @@ export const InviteBuilderSheet: React.FC<InviteBuilderSheetProps> = ({
 
     return (
         <div className="fixed inset-0 z-[70] overflow-y-auto bg-stone-50" role="dialog" aria-modal="true" aria-label={copy.builderTitle} data-testid="invite-builder">
+            {/* r18 W10.2 (titles page A4.10, full screen): the name in the middle of the title band; the × goes, the strip at the bottom closes. */}
+            <div className="sticky top-0 z-10"><TitleBand title={copy.builderTitle} testId="invite-builder-title" /></div>
             <div className="mx-auto max-w-md space-y-3 px-4 pb-10 pt-4">
-                <div className="flex items-center justify-between">
-                    <h2 className="m-0 text-[20px] font-extrabold text-stone-900">{copy.builderTitle}</h2>
-                    <button type="button" onClick={onClose} aria-label={copy.close} className="grid h-11 w-11 place-items-center rounded-full bg-white ring-1 ring-stone-200">
-                        <X size={20} aria-hidden="true" />
-                    </button>
-                </div>
 
                 {!made && (
                     <>
@@ -255,6 +253,7 @@ export const InviteBuilderSheet: React.FC<InviteBuilderSheetProps> = ({
                     </section>
                 )}
             </div>
+            <BackStrip onBack={onClose} aboveTabs={false} testId="invite-builder-back" />
         </div>
     );
 };

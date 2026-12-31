@@ -21,7 +21,9 @@ import {
     CropProfile,
     LogScope
 } from '../../../../types';
-import { X, Save, MapPin, ChevronDown } from 'lucide-react';
+import { Save, MapPin, ChevronDown } from 'lucide-react';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../../shared/components/ui/TitleBand';
 import { PlacePickerSheet } from '../../../context/components/PlacePickerSheet';
 import { addOtherIncomeEntry } from '../../../../services/harvestService';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
@@ -90,13 +92,8 @@ const OtherIncomeSheet: React.FC<OtherIncomeSheetProps> = ({ crops, onClose, onS
             style={{ fontFamily: SANS }} data-testid="other-income-sheet">
             <div className="bg-white w-full max-w-md sm:rounded-2xl rounded-t-3xl shadow-xl flex flex-col max-h-[90vh]">
 
-                {/* Header */}
-                <div className="flex items-center justify-between p-4 border-b border-stone-100">
-                    <h2 className="m-0 text-[19px] font-extrabold text-stone-900">इतर उत्पन्न जोडा</h2>
-                    <button type="button" onClick={onClose} aria-label="बंद करा" className="grid h-11 w-11 place-items-center rounded-full text-stone-600 hover:bg-stone-100">
-                        <X size={22} />
-                    </button>
-                </div>
+                {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                <TitleBand variant="sheet" title="इतर उत्पन्न जोडा" testId="other-income-title" />
 
                 {/* Form */}
                 <div className="p-4 space-y-4 overflow-y-auto">
@@ -143,6 +140,7 @@ const OtherIncomeSheet: React.FC<OtherIncomeSheetProps> = ({ crops, onClose, onS
                         <Save size={20} aria-hidden="true" />जतन करा
                     </BigButton>
                 </div>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="other-income-back" />
 
             </div>
             {picking && (

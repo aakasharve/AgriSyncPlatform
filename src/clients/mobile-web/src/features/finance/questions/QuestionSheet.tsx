@@ -4,9 +4,10 @@
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { Tap } from '../../../shared/components/ui/placeUi';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { QUESTION_WORDS, fontFor, type QLang } from './questionWords';
 
 export const QuestionSheet: React.FC<{ testId: string; lang: QLang; title: string; onClose: () => void; children: React.ReactNode }> = ({
@@ -17,15 +18,11 @@ export const QuestionSheet: React.FC<{ testId: string; lang: QLang; title: strin
     return createPortal(
         <div className="fixed inset-0 z-[130] flex items-end justify-center bg-black/50" style={{ fontFamily: fontFor(lang) }}
             data-testid={testId} lang={lang} role="dialog" aria-modal="true" aria-label={title}>
-            <div className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-3xl bg-stone-50 p-4">
-                <div className="flex items-center justify-between gap-3">
-                    <h2 className="m-0 min-w-0 text-[18px] font-extrabold leading-tight text-stone-900">{title}</h2>
-                    <Tap onClick={onClose} aria-label={QUESTION_WORDS[lang].close} data-testid="question-close"
-                        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-stone-700 ring-1 ring-stone-200">
-                        <X size={20} aria-hidden="true" />
-                    </Tap>
-                </div>
+            <div className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-3xl bg-stone-50 p-4 pt-0">
+                {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                <div className="-mx-4"><TitleBand variant="sheet" title={title} testId="question-title" /></div>
                 {children}
+                <BackStrip onBack={onClose} aboveTabs={false} testId="question-close" label={QUESTION_WORDS[lang].back} language={lang} />
             </div>
         </div>,
         document.body,

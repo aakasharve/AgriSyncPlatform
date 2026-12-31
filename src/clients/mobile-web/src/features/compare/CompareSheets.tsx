@@ -10,7 +10,9 @@
  * and never named: nothing here draws a record's words except an own-work item's `title` (null when withheld -> "एक नोंद").
  */
 import React from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { BackStrip } from '../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../shared/components/ui/TitleBand';
 import { useBackDismiss } from '../../core/navigation/useBackDismiss';
 import { PHONE_COLUMN } from '../logs/components/phoneColumn';
 import { refuseTapWhileMicOpen } from '../../shared/utils/recordingPathBusy';
@@ -48,7 +50,11 @@ export interface SheetContext {
     reasonOf: (o: OwnWorkDto) => ShownReason | null;
 }
 
-/** The shell: dim background (tap closes), a panel at the bottom, a back button when it was opened from another sheet, a close button. */
+/**
+ * The shell: dim background (tap closes), a panel at the bottom. spec: r18-build-plan-2026-12-31 (W10.2, the approved titles page A4.35-38):
+ * the name in the middle of the title band under the grab handle (its icon kept on the left); the × / बंद करा and the top मागे go, and the
+ * one back strip at the bottom does what they did: one step back to the sheet it was opened from, else it closes.
+ */
 export const SheetShell: React.FC<{
     title: string; subtitle?: string; icon?: React.ReactNode; words: CompareWords; onClose: () => void; onBack?: () => void;
     testId: string; children: React.ReactNode;
@@ -57,25 +63,12 @@ export const SheetShell: React.FC<{
     return (
         <div className="fixed inset-0 z-[88] flex items-end justify-center bg-stone-900/40" data-testid="compare-sheet-veil" onClickCapture={refuseTapWhileMicOpen} onClick={onClose}>
             <div role="dialog" aria-modal="true" aria-label={title} data-testid={testId} onClick={e => e.stopPropagation()}
-                className={`max-h-[88vh] overflow-y-auto rounded-t-3xl bg-white p-4 pb-8 shadow-2xl ${PHONE_COLUMN}`} style={{ fontFamily: SANS_FONT }}>
-                <div className="mb-3 flex items-start gap-2">
-                    {onBack && (
-                        <button type="button" onClick={onBack} data-testid="compare-sheet-back" data-mic-exit
-                            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 text-[14px] font-extrabold text-stone-900">
-                            <ChevronLeft size={16} aria-hidden="true" />{words.back}
-                        </button>
-                    )}
-                    {icon}
-                    <h3 className="m-0 min-w-0 flex-1 text-[18px] font-extrabold leading-tight text-stone-900">
-                        {title}
-                        {subtitle && <small className="mt-0.5 block text-[14px] font-bold text-stone-600">{subtitle}</small>}
-                    </h3>
-                    <button type="button" onClick={onClose} data-testid="compare-sheet-close" data-mic-exit
-                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-stone-300 bg-white px-3 text-[14px] font-extrabold text-stone-900">
-                        <X size={16} aria-hidden="true" />{words.close}
-                    </button>
+                className={`max-h-[88vh] overflow-y-auto rounded-t-3xl bg-white p-4 pt-0 shadow-2xl ${PHONE_COLUMN}`} style={{ fontFamily: SANS_FONT }}>
+                <div className="sticky top-0 z-10 -mx-4 mb-3">
+                    <TitleBand variant="sheet" title={title} sub={subtitle} left={icon} testId={`${testId}-title`} />
                 </div>
                 {children}
+                <BackStrip onBack={onBack ?? onClose} aboveTabs={false} testId={onBack ? 'compare-sheet-back' : 'compare-sheet-close'} label={words.back} />
             </div>
         </div>
     );

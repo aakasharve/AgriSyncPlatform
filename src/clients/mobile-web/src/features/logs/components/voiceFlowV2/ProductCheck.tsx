@@ -21,7 +21,9 @@
  * मालक बघतील" is remembered for the row.
  */
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Camera, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Camera, ShieldCheck, UserRound } from 'lucide-react';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../../shared/components/ui/TitleBand';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { hapticFeedback } from '../../../../shared/utils/haptics';
@@ -163,12 +165,10 @@ export const CheckCard: React.FC<CheckCardProps> = ({ item, logId, kit, heard, r
             <button type="button" aria-hidden="true" tabIndex={-1} onClick={dismiss} className={`absolute inset-0 bg-[rgba(60,40,0,0.45)] transition-opacity duration-300 ${leaving ? 'opacity-0' : 'opacity-100'}`} data-testid="vr2-check-backdrop" />
             <div ref={cardRef} role="dialog" aria-modal="true" aria-labelledby="vr2-check-q"
                 className={`relative m-3.5 mt-[calc(0.875rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] flex flex-col gap-3.5 overflow-y-auto rounded-[28px] border-[2.5px] border-[#F3D27A] bg-[#FFFDF6] p-4 pt-5 shadow-[0_24px_50px_rgba(0,0,0,0.35)] ${grows ? '' : 'motion-safe:animate-plr-pop'} ${PHONE_COLUMN}`}>
-                <div className="flex items-center gap-2.5 text-[17px] font-extrabold text-[#78350F]">
-                    <span className="grid h-[42px] w-[42px] place-items-center rounded-xl bg-[#FEF3C7] text-[#92400E]"><ShieldCheck size={26} aria-hidden="true" /></span>
-                    <span className="flex-1">{F.checkRow}</span>
-                    <button type="button" onClick={dismiss} aria-label={F.close} data-testid="vr2-check-close"
-                        className="grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-[#E5E7E1] bg-white text-[#44403C]"><X size={18} aria-hidden="true" /></button>
-                </div>
+                {/* r18 W10.2 (titles page A4.16): the name in the middle of the band, the tile kept on the left; the × goes, the strip at
+                    the bottom closes the card. */}
+                <div className="-mx-4 -mt-5"><TitleBand variant="sheet" title={F.checkRow} testId="vr2-check-title"
+                    left={<span className="grid h-[42px] w-[42px] place-items-center rounded-xl bg-[#FEF3C7] text-[#92400E]"><ShieldCheck size={26} aria-hidden="true" /></span>} /></div>
                 <b id="vr2-check-q" className="text-[32px] font-bold leading-[1.25] text-[#1C1917]" style={{ fontFamily: SERIF }}>{F.checkQuestion}</b>
                 <div className="flex flex-col gap-0.5 rounded-[18px] border-2 border-[#FDE68A] bg-white px-3.5 py-3">
                     <small className="text-[13px] font-bold text-[#78716C]">{F.checkHeard}</small>
@@ -198,6 +198,7 @@ export const CheckCard: React.FC<CheckCardProps> = ({ item, logId, kit, heard, r
                     </p>
                 )}
             </div>
+            <BackStrip onBack={dismiss} aboveTabs={false} testId="vr2-check-close" />
         </div>
     );
 };

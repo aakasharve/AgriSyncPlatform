@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronRight, Loader2, X } from 'lucide-react';
+import { Check, ChevronRight, Loader2 } from 'lucide-react';
+import { BackStrip, BACK_STRIP_PX } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { agriSyncClient, CropScheduleTemplateDto } from '../../../infrastructure/api/AgriSyncClient';
 import { scheduleNameMr } from '../schedulePage/scheduleNames';
 
@@ -70,24 +72,10 @@ export const SchedulePickerModal: React.FC<SchedulePickerModalProps> = ({
 
     return (
         <div className="fixed inset-0 z-[100] flex flex-col bg-[#fdf9f0] animate-in fade-in duration-200">
-            {/* Header */}
-            <div className="pt-12 px-6 pb-4 flex items-start justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold text-[#145225] leading-tight"
-                        style={{ fontFamily: '"Noto Serif Devanagari", serif' }}>
-                        {/* draft Marathi - needs review (UI-9a item 9; was "कोणता वेळापत्रक वापरायचे?") */}
-                        कोणतं शेड्यूल<br />वापरायचं?
-                    </h1>
-                    <p className="text-[#2f6b3b] mt-2 text-sm font-medium opacity-70"
-                       style={{ fontFamily: '"Noto Sans Devanagari", sans-serif' }}>
-                        या पिकासाठी तज्ञांचे मार्गदर्शन निवडा
-                    </p>
-                </div>
-                <button onClick={() => onClose(false)}
-                    className="mt-1 p-2 rounded-full text-stone-400 hover:bg-stone-100 transition-colors"
-                    aria-label="बंद करा">
-                    <X size={20} />
-                </button>
+            {/* r18 W10.2 (titles page A4.23, full screen): the name and its line in the middle of the title band; the × goes, the strip
+                at the bottom closes (the footer sits on top of it). Words unchanged (draft Marathi, UI-9a item 9). */}
+            <div className="shrink-0" style={{ paddingTop: 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))', background: '#FBF5EC' }}>
+                <TitleBand title="कोणतं शेड्यूल वापरायचं?" sub="या पिकासाठी तज्ञांचे मार्गदर्शन निवडा" testId="schedule-picker-title" />
             </div>
 
             {/* Template list — renders API-fetched templates directly; does NOT use TemplateCatalog */}
@@ -159,7 +147,8 @@ export const SchedulePickerModal: React.FC<SchedulePickerModalProps> = ({
             </div>
 
             {/* Footer actions */}
-            <div className="fixed bottom-0 left-0 right-0 px-6 pt-4 pb-8 bg-gradient-to-t from-[#fdf9f0] via-[#fdf9f0]/95 to-transparent">
+            <div className="fixed left-0 right-0 px-6 pt-4 pb-3 bg-gradient-to-t from-[#fdf9f0] via-[#fdf9f0]/95 to-transparent"
+                style={{ bottom: `calc(${BACK_STRIP_PX}px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))` }}>
                 {fetchError && (
                     <p className="text-red-500 text-xs text-center mb-3"
                        style={{ fontFamily: '"Noto Sans Devanagari", sans-serif' }}>
@@ -187,6 +176,7 @@ export const SchedulePickerModal: React.FC<SchedulePickerModalProps> = ({
                     आत्ता नाही — नंतर निवडा
                 </button>
             </div>
+            <BackStrip onBack={() => onClose(false)} disabled={isSubmitting} aboveTabs={false} testId="schedule-picker-back" />
         </div>
     );
 };
