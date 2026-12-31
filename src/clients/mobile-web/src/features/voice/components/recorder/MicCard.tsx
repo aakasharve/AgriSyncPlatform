@@ -22,6 +22,8 @@ import { digitsFor } from '../../../../shared/utils/marathiDigits';
 import { voiceFlowWords } from '../../flowV2/voiceFlowWords';
 import { REC_WORDS } from './recorderWords';
 import type { MicCardSpec } from './flowV2Types';
+import { useOpenFarmWorkKinds } from '../../../../core/session/workKinds';
+import { limitWords, limitsKinds } from '../../../workKinds/workKindWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const SERIF = "'Noto Serif Devanagari', serif";
@@ -57,6 +59,10 @@ export const MicCard: React.FC<MicCardProps> = ({
     const language = useOptionalLanguage()?.language;
     const w = voiceFlowWords(language);
     const place = spec.placeLabel(language);
+    // spec: r18-build-plan-2026-12-31 (W5.2, D-243; R18 picture 8) — a seat limited to some kinds of work is shown an example of work he MAY
+    // record, never one the owner closed to him; everyone else keeps today's example.
+    const allowedKinds = useOpenFarmWorkKinds();
+    const example = limitsKinds(allowedKinds) ? limitWords(language).example(allowedKinds) : w.example;
     const running = secondsLeft !== null && !disabled && !starting;
     const live = starting && !disabled;
     const label = disabled ? REC_WORDS.selectCropFirst : w.tapToStart;
@@ -131,7 +137,7 @@ export const MicCard: React.FC<MicCardProps> = ({
 
                 <div data-testid="mic-card-example" className="mt-1 self-stretch rounded-[14px] bg-[#FFF6C6] px-[10px] py-[7px] text-left text-[13px] leading-[1.45] text-[#3D2F05]">
                     <p className="m-0 text-[11px] font-extrabold leading-[1.45] text-[#8A6400]">{w.exampleLabel}</p>
-                    <p className="m-0">{w.example}</p>
+                    <p className="m-0" data-testid="mic-card-example-words">{example}</p>
                 </div>
             </section>
         </div>

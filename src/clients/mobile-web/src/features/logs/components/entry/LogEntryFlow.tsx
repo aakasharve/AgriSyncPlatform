@@ -28,6 +28,10 @@
  * the mic page straight away. Arriving with a place already chosen (back from the result, an error, the whole farm chosen for him)
  * opens the mic page unarmed (spec V2-5). "प्लॉट बदला" and Back go from the mic page to the plot page. Elsewhere (the ONE mic's
  * in-page flow, the flag off) the mic stays under the plots, as before.
+ *
+ * spec: r18-build-plan-2026-12-31 (W5.2, D-243; approved R18 picture 8) — a seat the owner limited to some kinds of work is told what he may
+ * record BEFORE the mic (`AllowedKindsBox` above the recorder), and the 3 s countdown waits for his tap (`armSeq` 0, never armed), so he has
+ * time to read. A seat that may record every kind, or a phone that does not know, is unchanged.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { hapticFeedback } from '../../../../shared/utils/haptics';
@@ -54,6 +58,9 @@ import { isMicOpen } from '../../../../shared/utils/recordingPathBusy';
 import { clearEntryOpening, peekEntryOpening } from './entryOpening';
 import { MicPage, MicPageBar, useSwipeUp } from './MicPage';
 import { retireKeptInput } from '../../../voice/keptInput';
+import { useOpenFarmWorkKinds } from '../../../../core/session/workKinds';
+import { AllowedKindsBox } from '../../../workKinds/AllowedKindsBox';
+import { limitsKinds } from '../../../workKinds/workKindWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const EMPTY_SCOPE: LogScope = { selectedCropIds: [], selectedPlotIds: [], mode: 'single', applyPolicy: 'broadcast' };
@@ -199,7 +206,13 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     const plotPage = useRef<HTMLDivElement | null>(null);
     useSwipeUp(plotPage, twoPages && !micPage && step === 'entry' && ready, openMicPage);
 
-    const hooks: RecorderHooks = micCountdown ? { onRecordingChange: setRecording, armSeq } : { onRecordingChange: setRecording };
+    // R18 W5.2 (D-243) — limited kinds: the box names them before the mic, and the countdown waits for his tap (0 = never armed).
+    const allowedKinds = useOpenFarmWorkKinds();
+    const kindsLimited = limitsKinds(allowedKinds);
+    // On the हजेरी door with मजूर closed the closed mic says it all (W5.3, `KindClosedGate`): no second box above it.
+    const labourClosedHere = labourIntent && kindsLimited && !allowedKinds.has('labour');
+    const kindsBox = kindsLimited && !recording && !labourClosedHere ? <AllowedKindsBox allowed={allowedKinds} /> : null;
+    const hooks: RecorderHooks = micCountdown ? { onRecordingChange: setRecording, armSeq: kindsLimited ? 0 : armSeq } : { onRecordingChange: setRecording };
     const placeOf = (language: string | undefined) => placeLabelOf(logScope, crops, language, resultStr(language).wholeFarm);
     const monthOf = { history, plotId: logScope.selectedPlotIds.length === 1 ? logScope.selectedPlotIds[0] : null };
     const pinned = pinnedQuestion ? (
@@ -235,6 +248,7 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
             <VoiceLayer step="mic" monthOf={monthOf} placeLabel={placeOf}>
                 <div data-testid="log-entry-flow" data-step="mic" data-recording={recording ? 'yes' : 'no'}>
                     <MicPage recording={recording} onChangePlot={() => setMicPage(false)}>
+                        {kindsBox}
                         {micLead}
                         {pinned}
                         {renderRecorder(hooks)}
@@ -278,6 +292,7 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
                             : () => (
                                 // scroll margins keep the card clear of the bottom bar (its whole room, lane FX-1) and of the top edge
                                 <div ref={micAnchor} className="scroll-mt-2" style={{ scrollMarginBottom: BOTTOM_BAR_CLEARANCE }} data-testid="flow-mic-anchor">
+                                    {kindsBox && <div className="mb-2.5">{kindsBox}</div>}
                                     {micLead}
                                     {pinned}
                                     {renderRecorder(hooks)}
