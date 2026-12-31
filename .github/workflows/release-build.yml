@@ -10,7 +10,18 @@
 #
 # Triggers: manual (the real build, run on the frozen protected-main SHA) and
 # pull_request limited to the files that define the release path, so changes to the
-# release machinery are rehearsed BEFORE merge. PR runs keep their artifacts 1 day.
+# release machinery are rehearsed BEFORE merge.
+#
+# R17 release review item 11 — the Play signing key is usable ONLY from main:
+#   build             manual run on refs/heads/main ONLY, behind the protected GitHub
+#                     Environment `play-release` (required reviewer; deployment branch
+#                     rule = main). KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD /
+#                     VITE_GOOGLE_MAPS_API_KEY must be ENVIRONMENT secrets of play-release,
+#                     not repository secrets, or a workflow edited on any branch could read them.
+#   refuse-off-main   a manual run from any other branch or tag fails out loud.
+#   rehearse          pull requests: the same tooling tests, web build, cap sync and an
+#                     UNSIGNED debug Gradle build. No secret, no signing, nothing uploaded.
+# Guarded by ops/release/test_workflows.py (ReleaseBuildWorkflow).
 name: release-build
 
 on:
@@ -31,18 +42,111 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build once and verify
-    # Fork PRs get no secrets; they cannot sign. Same-repo PRs and manual runs only.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+  refuse-off-main:
+    name: Refuse a signed build off main
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Signed builds run from main only
+        run: |
+          echo "::error title=release-build runs from main only::This run is on ${GITHUB_REF}. The signed APK and Play bundle are built only from refs/heads/main, behind the play-release environment."
+          exit 1
+
+  rehearse:
+    name: Rehearse the release path (no secrets, unsigned)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Verifier negative-control tests
+        working-directory: ops/release
+        run: python3 -m unittest -v test_release_verify
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: APK catalog tooling tests
+        working-directory: ops/release
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v test_publish_apk test_verify_publication test_workflows
+          node --test apk_catalog.test.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - name: Accept Android SDK licenses
+        run: yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Install sync-contract deps (tolerant)
+        working-directory: sync-contract
+        run: npm install --no-audit --no-fund
+
+      - name: Install mobile-web deps
+        working-directory: src/clients/mobile-web
+        run: npm ci
+
+      # Same switches as the real build below, minus the Maps key (a secret; the rehearsal
+      # bundle is never uploaded, so maps simply stay off in it).
+      - name: Build web assets (rehearsal)
+        working-directory: src/clients/mobile-web
+        env:
+          VITE_AGRISYNC_API_URL: "https://api.shramsafal.in"
+          VITE_UNDERSTANDING_METER: "1"
+          VITE_STAGE_QUESTIONS: "1"
+          VITE_DISCIPLINE_SYSTEM: "1"
+          VITE_VOICE_CONTINUITY: "1"
+          VITE_DAILY_LOOP: "1"
+          VITE_VOICE_FLOW_V2: "1"
+          VITE_FIS_EXPERIMENTS: "1"
+          VITE_TASK_CLOSE_CONFIRM: "1"
+          VITE_UNLOCK_COUNTER_PAUSED: "1"
+          VITE_SIMULATE_UNLOCK: "0"
+        run: npm run build
+
+      - name: Verify the bundle carries the prod API origin
+        working-directory: src/clients/mobile-web
+        run: |
+          set -euo pipefail
+          test -d dist
+          grep -rqF 'https://api.shramsafal.in' dist/ || { echo "::error::bundle lacks the prod API origin"; exit 1; }
+          (cd dist && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > web-dist.sha256
+          python3 "$GITHUB_WORKSPACE/ops/release/release_verify.py" bundle dist web-dist.sha256
+
+      - name: Cap sync android
+        working-directory: src/clients/mobile-web
+        run: npx cap sync android
+
+      # Merges the manifest, links every resource and compiles the app: the release
+      # machinery and Android config are proven without the signing key.
+      - name: Unsigned Gradle build (debug key, never uploaded)
+        working-directory: src/clients/mobile-web/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+  build:
+    name: Build once and verify
+    # Signed builds come from main only, and only through the protected `play-release`
+    # environment, which holds the signing secrets (R17 release review item 11).
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    environment: play-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RELEASE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - name: Verifier negative-control tests
         working-directory: ops/release
@@ -218,7 +322,7 @@ jobs:
             src/clients/mobile-web/dist
             src/clients/mobile-web/web-dist.sha256
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 30 }}
+          retention-days: 30
 
       - name: Upload APK + release manifest
         uses: actions/upload-artifact@v4
@@ -228,7 +332,7 @@ jobs:
             out/app-release.apk
             out/release-manifest.json
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 30 }}
+          retention-days: 30
 
       - name: Upload Play bundle
         uses: actions/upload-artifact@v4
@@ -236,4 +340,4 @@ jobs:
           name: release-aab
           path: out/app-release.aab
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 30 }}
+          retention-days: 30

@@ -19,7 +19,8 @@ namespace ShramSafal.Domain.Tests.AI;
 /// PLR lane V-1 (register F67) — a recording longer than Sarvam's 30 s REST limit is transcribed in pieces of at most
 /// 25 s, cut at the quietest point, with no gap and no overlap, joined in order, ALL OR NOTHING. The splitter is
 /// tested with REAL ffmpeg on generated audio (noise / tone "speech" with true-zero pauses between); speech-to-text is
-/// faked (no AI is called). Without ffmpeg on PATH these tests report Skipped, never Passed.
+/// faked (no AI is called). Without ffmpeg on PATH these tests report Skipped, never Passed; where ffmpeg is required
+/// (`AGRISYNC_REQUIRE_FFMPEG=1`, as on CI) they FAIL instead (`FfmpegRequirement`).
 /// </summary>
 public sealed class PlrV1AudioSplitTests
 {
@@ -30,7 +31,7 @@ public sealed class PlrV1AudioSplitTests
     [SkippableFact]
     public async Task A_70s_recording_is_four_pieces_of_at_most_25s_cut_in_the_pauses_with_no_gap_and_no_overlap()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, pauses) = await GenerateAsync(Pattern(70));
 
         var split = await Splitter().SplitAsync(AudioSplitter.ToWav(pcm, Rate), "audio/wav", CancellationToken.None);
@@ -42,7 +43,7 @@ public sealed class PlrV1AudioSplitTests
     [SkippableFact]
     public async Task A_125s_recording_is_six_pieces_of_at_most_25s_cut_in_the_pauses_with_no_gap_and_no_overlap()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, pauses) = await GenerateAsync(Pattern(125));
 
         var split = await Splitter().SplitAsync(AudioSplitter.ToWav(pcm, Rate), "audio/wav", CancellationToken.None);
@@ -54,7 +55,7 @@ public sealed class PlrV1AudioSplitTests
     [SkippableFact]
     public async Task A_recording_under_28s_is_not_split()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, _) = await GenerateAsync(Pattern(20));
 
         var split = await Splitter().SplitAsync(AudioSplitter.ToWav(pcm, Rate), "audio/wav", CancellationToken.None);
@@ -67,7 +68,7 @@ public sealed class PlrV1AudioSplitTests
     public async Task A_compressed_webm_recording_is_split_too()
     {
         // What the phone really uploads: Opus in WebM. ffmpeg decodes it; the pieces still cover it all.
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, _) = await GenerateAsync(Pattern(70));
         var webm = await RunFfmpegAsync(AudioSplitter.ToWav(pcm, Rate), "-i", "pipe:0", "-c:a", "libopus", "-b:a", "24k", "-f", "webm", "pipe:1");
 
@@ -84,7 +85,7 @@ public sealed class PlrV1AudioSplitTests
     {
         // spec: plr-d10 (register S7) — the phone's shortened copy of a recording, when it is over 28 s, is an 8-bit
         // G.711 mu-law WAV at 16 kHz.
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, _) = await GenerateAsync(Pattern(70));
         var mulaw = await RunFfmpegAsync(AudioSplitter.ToWav(pcm, Rate), "-i", "pipe:0", "-c:a", "pcm_mulaw", "-f", "wav", "pipe:1");
 
@@ -101,7 +102,7 @@ public sealed class PlrV1AudioSplitTests
     [SkippableFact]
     public async Task Through_the_stt_client_each_piece_is_one_request_and_the_words_join_in_order()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, _) = await GenerateAsync(Pattern(70));
         var wav = AudioSplitter.ToWav(pcm, Rate);
         var expected = (await Splitter().SplitAsync(wav, "audio/wav", CancellationToken.None)).Pieces
@@ -130,7 +131,7 @@ public sealed class PlrV1AudioSplitTests
     [SkippableFact]
     public async Task Through_the_stt_client_one_failed_piece_fails_the_whole_recording()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, _) = await GenerateAsync(Pattern(70));
         var wav = AudioSplitter.ToWav(pcm, Rate);
         var third = (await Splitter().SplitAsync(wav, "audio/wav", CancellationToken.None)).Pieces[2].Wav;
@@ -150,7 +151,7 @@ public sealed class PlrV1AudioSplitTests
     [SkippableFact]
     public async Task Through_the_stt_client_a_rate_limited_piece_is_tried_once_more()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, _) = await GenerateAsync(Pattern(70));
         var wav = AudioSplitter.ToWav(pcm, Rate);
         var first = 0;
@@ -175,7 +176,7 @@ public sealed class PlrV1AudioSplitTests
     [SkippableFact]
     public async Task Through_the_stt_client_a_short_recording_goes_as_today_one_request_with_the_original_bytes()
     {
-        Skip.If(!FfmpegOnPath(), "ffmpeg is not on PATH — the splitter cannot be proven here.");
+        FfmpegRequirement.SkipOrFailWhenMissing("ffmpeg is not on PATH — the splitter cannot be proven here.");
         var (pcm, _) = await GenerateAsync(Pattern(20));
         var wav = AudioSplitter.ToWav(pcm, Rate);
         var stt = new FakeStt((_, _) => Task.FromResult(Ok("आज पाणी दिलं")));
@@ -510,14 +511,6 @@ public sealed class PlrV1AudioSplitTests
         await process.WaitForExitAsync();
         Assert.True(process.ExitCode == 0, $"ffmpeg failed: {await stderr}");
         return output.ToArray();
-    }
-
-    private static bool FfmpegOnPath()
-    {
-        var names = OperatingSystem.IsWindows() ? new[] { "ffmpeg.exe" } : ["ffmpeg"];
-        return (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Any(dir => names.Any(n => File.Exists(Path.Combine(dir.Trim(), n))));
     }
 
     // ------------------------------------------------------------------ helpers

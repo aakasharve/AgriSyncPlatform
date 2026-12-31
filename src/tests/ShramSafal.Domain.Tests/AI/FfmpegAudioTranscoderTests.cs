@@ -26,7 +26,7 @@ public sealed class FfmpegAudioTranscoderTests
     public async Task ToPcm16kMonoAsync_DecodesWavToPcm_AndAlignsOnSampleBoundary()
     {
         // Skip cleanly when ffmpeg isn't on PATH (CI/dev machine without the binary).
-        Skip.If(!IsFfmpegAvailable(), "ffmpeg binary not available on PATH — skipping FfmpegAudioTranscoder integration test.");
+        FfmpegRequirement.SkipOrFailWhenMissing(IsFfmpegAvailable(), "ffmpeg binary not available on PATH — skipping FfmpegAudioTranscoder integration test.");
 
         // Build a 0.25-second 16-kHz sine-tone WAV in memory. WAV is the
         // simplest input format ffmpeg accepts without an external fixture
