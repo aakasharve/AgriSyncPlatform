@@ -1452,66 +1452,27 @@ static async Task ListMigrationsAndExitAsync(WebApplication app)
 
 static async Task<bool> ApplyStartupMigrationsIfAllowedAsync(WebApplication app, DbContext context, string contextName, string? targetMigration = null)
 {
-    var pending = (await context.Database.GetPendingMigrationsAsync()).ToArray();
-    if (pending.Length == 0)
-    {
-        Log.Information("No pending migrations for {ContextName}.", contextName);
-        return false;
-    }
-
-    // When a target is supplied, only migrations up to and including the target
-    // are in-scope for this phase. Remaining pending migrations are applied by
-    // a later phase.
-    var inScope = targetMigration is null
-        ? pending
-        : pending.TakeWhile(m => true).ToArray(); // placeholder — replaced below
-
-    if (targetMigration is not null)
-    {
-        var targetIndex = Array.IndexOf(pending, targetMigration);
-        if (targetIndex < 0)
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review, A1) — the decisions (the production gate, the
+    // phase target, WHO applies the migrations, the owner-session checks) live in StartupMigrations so they are tested; this only
+    // wires the host in. The migration context comes from its own scope, elevated like the startup scope (the tenant interceptor
+    // is fail-closed), so the runtime contexts of the startup scope keep the API's own connection.
+    using var migrationScope = app.Services.CreateScope();
+    return await AgriSync.Bootstrapper.Infrastructure.StartupMigrations.ApplyIfAllowedAsync(
+        context,
+        () =>
         {
-            // Target already applied (or not pending) — nothing to do in this phase.
-            Log.Information(
-                "Target migration {Target} for {ContextName} is not pending — Phase already applied or skipped.",
-                targetMigration,
-                contextName);
-            return false;
-        }
-        inScope = pending.Take(targetIndex + 1).ToArray();
-    }
-
-    var allowProductionStartupMigrations =
-        !app.Environment.IsProduction() ||
+            migrationScope.ServiceProvider.GetRequiredService<AgriSync.BuildingBlocks.Persistence.TenantContext>()
+                .ElevateToAdminCrossTenant();
+            return (DbContext)migrationScope.ServiceProvider.GetRequiredService(context.GetType());
+        },
+        app.Configuration,
+        app.Environment.IsProduction(),
         string.Equals(
             Environment.GetEnvironmentVariable("ALLOW_PRODUCTION_STARTUP_MIGRATIONS"),
             "true",
-            StringComparison.OrdinalIgnoreCase);
-
-    if (!allowProductionStartupMigrations)
-    {
-        throw new InvalidOperationException(
-            $"Pending migrations detected for {contextName}. Apply them in a deployment step before starting Production.");
-    }
-
-    Log.Information(
-        "Applying {MigrationCount} pending migrations for {ContextName} (target: {Target}): {Migrations}",
-        inScope.Length,
+            StringComparison.OrdinalIgnoreCase),
         contextName,
-        targetMigration ?? "<latest>",
-        inScope);
-
-    if (targetMigration is null)
-    {
-        await context.Database.MigrateAsync();
-    }
-    else
-    {
-        var migrator = context.Database.GetService<IMigrator>();
-        await migrator.MigrateAsync(targetMigration);
-    }
-
-    return true;
+        targetMigration);
 }
 
 static async Task<bool> EnsureContextTablesCreatedAsync(DbContext context, string schema, string tableName)

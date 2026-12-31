@@ -100,6 +100,63 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
               AND m.role <> 'PrimaryOwner'
             """;
 
+        /// <summary>
+        /// What <see cref="Up"/> runs: <see cref="CarryCurrentPowersUpdate"/> inside the repo's RLS-bypass bracket, then a post-check
+        /// that REFUSES (and so rolls the whole migration back) unless every let-in seat was carried.
+        /// </summary>
+        /// <remarks>
+        /// spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review 19 Dec 2026, item A2). <c>ssf.farm_memberships</c>
+        /// carries FORCE ROW LEVEL SECURITY and its only policy needs a farm id the migration session never sets. Production's runner
+        /// owns the table but is neither superuser nor BYPASSRLS, so the bare UPDATE matched 0 rows and the migration "succeeded" with
+        /// every co-owner's powers left behind. The bracket (as AddWorkerIdentity, AddDailyLogPlotIdsAndScope and
+        /// AllowThreePlusOneSchedulesPerPlot do it): a runner that cannot bypass row security lifts FORCE for this one statement (the
+        /// owner then reads every row), counts what should change and what was left, and puts FORCE straight back; all inside the
+        /// migration's own transaction, so a refusal also rolls the lift back.
+        /// </remarks>
+        public const string CarryCurrentPowersSql = $$"""
+            DO $carry$
+            DECLARE
+                can_bypass_rls boolean;
+                v_eligible bigint;
+                v_carried bigint;
+                v_left bigint;
+            BEGIN
+                SELECT rolsuper OR rolbypassrls INTO can_bypass_rls FROM pg_roles WHERE rolname = current_user;
+                IF NOT COALESCE(can_bypass_rls, false) THEN
+                    ALTER TABLE ssf.farm_memberships NO FORCE ROW LEVEL SECURITY;
+                END IF;
+
+                SELECT count(*) INTO v_eligible
+                  FROM ssf.farm_memberships AS m
+                 WHERE m.status IN (3, 4) AND m.role <> 'PrimaryOwner';
+
+                {{CarryCurrentPowersUpdate}};
+                GET DIAGNOSTICS v_carried = ROW_COUNT;
+
+                SELECT count(*) INTO v_left
+                  FROM ssf.farm_memberships AS m
+                 WHERE m.status IN (3, 4) AND m.role <> 'PrimaryOwner'
+                   AND (   (COALESCE(m.permissions, 0) & (16 | 4 | 32)) <> 0
+                        OR (m.role = 'SecondaryOwner'
+                            AND (   (COALESCE(m.permissions, 0) & (1 | 2 | 256)) <> (1 | 2 | 256)
+                                 OR NOT m.can_manage_labour_records
+                                 OR m.labour_grant_expires_at_utc IS NOT NULL))
+                        OR (m.role <> 'SecondaryOwner' AND m.can_manage_labour_records
+                            AND (COALESCE(m.permissions, 0) & 128) = 0));
+
+                IF NOT COALESCE(can_bypass_rls, false) THEN
+                    ALTER TABLE ssf.farm_memberships FORCE ROW LEVEL SECURITY;
+                END IF;
+
+                IF v_carried <> v_eligible OR v_left <> 0 THEN
+                    RAISE EXCEPTION 'SplitFarmAuthorities refused: carried % of % let-in seats (% still not carried). Nothing changed.',
+                        v_carried, v_eligible, v_left
+                        USING HINT = 'A seat that should change did not (a trigger, a policy or a concurrent change). Find why before running it again.';
+                END IF;
+            END
+            $carry$;
+            """;
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -110,13 +167,30 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                 type: "jsonb",
                 nullable: true);
 
-            migrationBuilder.Sql(CarryCurrentPowersUpdate + ";");
+            migrationBuilder.Sql(CarryCurrentPowersSql);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // R17 A2: the same RLS-bypass bracket and row-count check as Up, so a rollback run by a non-bypass owner is not a silent no-op.
             migrationBuilder.Sql("""
+                DO $collapse$
+                DECLARE
+                    can_bypass_rls boolean;
+                    v_eligible bigint;
+                    v_done bigint;
+                    v_rows bigint;
+                BEGIN
+                SELECT rolsuper OR rolbypassrls INTO can_bypass_rls FROM pg_roles WHERE rolname = current_user;
+                IF NOT COALESCE(can_bypass_rls, false) THEN
+                    ALTER TABLE ssf.farm_memberships NO FORCE ROW LEVEL SECURITY;
+                END IF;
+
+                SELECT count(*) INTO v_eligible
+                  FROM ssf.farm_memberships AS m
+                 WHERE m.status IN (1, 2, 3, 4) AND m.role <> 'PrimaryOwner';
+
                 UPDATE ssf.farm_memberships AS m
                 SET
                     can_manage_labour_records = (COALESCE(m.permissions, 0) & 128) <> 0,
@@ -138,6 +212,7 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         0)
                 WHERE m.status IN (1, 2, 3, 4)
                   AND m.role = 'SecondaryOwner';
+                GET DIAGNOSTICS v_done = ROW_COUNT;
 
                 UPDATE ssf.farm_memberships AS m
                 SET
@@ -159,6 +234,17 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         0)
                 WHERE m.status IN (1, 2, 3, 4)
                   AND m.role NOT IN ('SecondaryOwner', 'PrimaryOwner');
+                GET DIAGNOSTICS v_rows = ROW_COUNT;
+
+                IF NOT COALESCE(can_bypass_rls, false) THEN
+                    ALTER TABLE ssf.farm_memberships FORCE ROW LEVEL SECURITY;
+                END IF;
+
+                IF v_done + v_rows <> v_eligible THEN
+                    RAISE EXCEPTION 'SplitFarmAuthorities rollback refused: collapsed % of % seats. Nothing changed.', v_done + v_rows, v_eligible;
+                END IF;
+                END
+                $collapse$;
                 """);
 
             migrationBuilder.DropColumn(

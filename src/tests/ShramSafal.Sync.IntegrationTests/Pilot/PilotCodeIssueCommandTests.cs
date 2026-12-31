@@ -11,7 +11,10 @@ using AgriSync.Bootstrapper.Infrastructure;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using User.Application.UseCases.Auth.PilotCodes;
 using User.Domain.Security;
 using Xunit;
@@ -231,6 +234,91 @@ public sealed class PilotCodeIssueCommandTests(PilotCodesDatabase db) : IClassFi
         output.ToString().Should().Contain("UserDb_Migration");
 
         (await db.CountAsync("SELECT count(*) FROM public.pilot_codes WHERE batch_label = @b", ("b", batch))).Should().Be(0);
+    }
+
+    // spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review 19 Dec 2026, item E22). Production's shape: the table belongs
+    // to the owner role (agrisync_owner, NOLOGIN; R17 A1 migrates as it), the API's role may only read and redeem, appsettings.Production.json
+    // carries a placeholder for UserDb_Migration, and the deploy sets ShramSafalDb_Migration to the migrator login (agrisync_admin), a member
+    // of the owner role. The login here is NOINHERIT, so it can insert ONLY by taking the owner role, as the command must.
+    [Fact]
+    public async Task In_production_it_issues_through_the_migration_login_as_the_owner_role()
+    {
+        await db.AssertAppRoleIsNotVacuousAsync();
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var owner = $"e22_owner_{suffix}";
+        var login = $"e22_migr_{suffix}";
+        var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)); // per-run, never printed
+        var formerOwner = (string)(await db.ScalarAsync("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'public.pilot_codes'::regclass"))!;
+        await db.ExecAsync($"""
+            CREATE ROLE {owner} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+            CREATE ROLE {login} LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS PASSWORD '{password}';
+            GRANT {owner} TO {login};
+            ALTER TABLE public.pilot_codes OWNER TO {owner};
+            """);
+        try
+        {
+            var loginConn = new NpgsqlConnectionStringBuilder(db.SuperuserConn) { Username = login, Password = password, Pooling = false }.ConnectionString;
+            var production = new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:UserDb"] = db.AppConn,
+                ["ConnectionStrings:UserDb_Migration"] = "OVERRIDE_VIA_ENVIRONMENT_VARIABLE",
+                ["ConnectionStrings:ShramSafalDb_Migration"] = loginConn,
+                ["Migrations:OwnerRole"] = owner,
+            };
+
+            (await db.ScalarAsync($"SELECT has_table_privilege('{login}', 'public.pilot_codes', 'INSERT')")).Should()
+                .Be(false, "the login itself may not insert: only the owner role it takes may (E3: not vacuous)");
+
+            var batch = NewBatch();
+            var path = NewOutPath();
+            var (exit, console) = await RunInProductionAsync(production, Args("3", batch, path));
+
+            exit.Should().Be(PilotCodeIssueCommand.ExitOk, console);
+            (await File.ReadAllLinesAsync(path)).Should().HaveCount(4);
+            (await db.CountAsync("SELECT count(*) FROM public.pilot_codes WHERE batch_label = @b", ("b", batch))).Should().Be(3);
+            console.Should().NotContain(password);
+
+            production.Remove("Migrations:OwnerRole");
+            var noRole = await RunInProductionAsync(production, Args("2", NewBatch(), NewOutPath()));
+            noRole.Exit.Should().Be(PilotCodeIssueCommand.ExitRefused, noRole.Console);
+            noRole.Console.Should().Contain("Migrations__OwnerRole").And.Contain("writes only as the role that owns the tables");
+
+            production["Migrations:OwnerRole"] = owner;
+            production["ConnectionStrings:ShramSafalDb_Migration"] = db.AppConn;
+            var asApi = await RunInProductionAsync(production, Args("2", NewBatch(), NewOutPath()));
+            asApi.Exit.Should().Be(PilotCodeIssueCommand.ExitRefused, asApi.Console);
+            asApi.Console.Should().Contain("logs in as the API's own role agrisync_app");
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await db.ExecAsync($"""
+                ALTER TABLE public.pilot_codes OWNER TO {formerOwner};
+                DROP OWNED BY {login}, {owner};
+                DROP ROLE {login};
+                DROP ROLE {owner};
+                """);
+        }
+    }
+
+    private async Task<(int Exit, string Console)> RunInProductionAsync(Dictionary<string, string?> config, string[] args)
+    {
+        await using var sp = new ServiceCollection()
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(config).Build())
+            .AddSingleton<IHostEnvironment>(new ProductionEnvironment())
+            .AddSingleton(Options.Create(new PilotCodeOptions { PilotCodePepper = Pepper }))
+            .BuildServiceProvider();
+        var output = new StringWriter();
+        var exit = await PilotCodeIssueCommand.RunAsync(sp, args, output, Now, CancellationToken.None);
+        return (exit, output.ToString());
+    }
+
+    private sealed class ProductionEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Production;
+        public string ApplicationName { get; set; } = "AgriSync.Bootstrapper";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     [Fact]

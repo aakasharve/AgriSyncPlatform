@@ -121,6 +121,56 @@ would otherwise leave production applying migrations on every future restart. If
 gate was **already open** before the deploy, it is closed rather than restored, and the
 script says so.
 
+### Who applies them: the migration role (R17, release review 19 Dec 2026, item A1)
+
+Until R17 the restart applied every migration **as the API's own role** (`agrisync_app`, the
+`UserDb`/`ShramSafalDb` connection), so `agrisync_app` owns almost every object and the
+database. Consequences: the append-only `REVOKE`s were soft (the owner can grant itself back
+what was revoked — measured on the rehearsal: `GRANT UPDATE ON ssf.audit_events` as
+`agrisync_app` succeeded), and the R17 migration `AddScheduleTotals` refuses to run as a role
+the API's role belongs to — on a production-shaped copy the old path stopped half-migrated
+(User and Accounts done, `ssf` 151 of 175, then the refusal).
+
+From R17 on (`src/AgriSync.Bootstrapper/Infrastructure/StartupMigrations.cs`):
+
+- In Production, pending migrations are applied through the **migration connection** —
+  `ConnectionStrings__<Context>_Migration`, else `ConnectionStrings__UserDb_Migration`, else
+  `ConnectionStrings__ShramSafalDb_Migration` (the one production sets: the `agrisync_admin`
+  login; the `OVERRIDE_VIA_ENVIRONMENT_VARIABLE` placeholder counts as unset) — **as the owner
+  role** `Migrations__OwnerRole` (`agrisync_owner`, set in `appsettings.Production.json`), taken
+  at connect time (`Options=-c role=agrisync_owner`). The API keeps running as `agrisync_app`.
+- Before anything of a context is applied, the session is checked: it runs as the owner role;
+  `agrisync_app` is not that role or a member of it; and every object in the app schemas belongs
+  to a role the owner may act for. Any failure **refuses** with a message that says what to do,
+  and nothing is applied (the service then fails to start and the swap's health poll fails).
+- Production with no owner role or no migration connection refuses too; it never falls back to
+  the API's role. Outside Production nothing changes unless `Migrations__OwnerRole` is set.
+- `--issue-pilot-codes` writes through the same owner connection (R17 E22).
+
+**Once, before the first R17 deploy:** run
+[`move-ownership-to-agrisync-owner.sql`](move-ownership-to-agrisync-owner.sql) as the RDS master
+login (`agrisync_admin`), **after** the pre-deploy snapshot and **immediately before**
+`api-binary-swap.sh`:
+
+```bash
+psql "<agrisync_admin connection to agrisync>" -v ON_ERROR_STOP=1 -v dry_run=1 -f move-ownership-to-agrisync-owner.sql  # checks, then ROLLBACK
+psql "<agrisync_admin connection to agrisync>" -v ON_ERROR_STOP=1 -f move-ownership-to-agrisync-owner.sql               # COMMIT
+```
+
+It moves ownership of everything `agrisync_app` owns (the database included) to `agrisync_owner`,
+revokes the DBA-prep membership of `agrisync_app` in `agrisync_owner`, gives `agrisync_app` back
+exactly the runtime part of what it held before (measured first, so every migration's `REVOKE`
+stays revoked and now binds), sets default privileges for the owner, and checks all of it
+(5a-5g); any failed check rolls the whole transaction back. Why "immediately before": the
+**old** binary keeps serving on the moved schema (rehearsed: `/health/ready` 200), but its
+partition-maintenance and MIS-refresh jobs then log errors, because they do owner work the R17
+binary does through owner-made partitions and the `SECURITY DEFINER` `mis.refresh_views()`.
+
+**Rollback (E8):** the old binary runs against the migrated, moved schema (rehearsed). To undo
+the move alone before any R17 migration ran: `REASSIGN OWNED BY agrisync_owner TO agrisync_app;
+GRANT agrisync_owner TO agrisync_app;` as `agrisync_admin`. After R17 migrations ran, restore
+the snapshot.
+
 **Consequence for any plan:** a `ssf` migration **cannot** be proven applied
 *before* the API restarts. A plan demanding "migration first, as its own step,
 proven before the binary moves" is describing a mechanism that has never existed

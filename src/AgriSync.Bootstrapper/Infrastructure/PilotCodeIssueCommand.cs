@@ -18,6 +18,8 @@ namespace AgriSync.Bootstrapper.Infrastructure;
 /// <para>It returns before <c>app.Run()</c>: no hosted service starts and nothing is served. It applies NO migration (it refuses when
 /// <c>public.pilot_codes</c> is missing). It writes ONLY through the owner connection <c>ConnectionStrings:UserDb_Migration</c>: the running
 /// API's role may read and redeem a code but never insert one (migration <c>AddPilotCodes</c>), so a leaked API credential cannot mint codes.
+/// (R17 E22: the owner connection is resolved like the boot migrations' - <c>UserDb_Migration</c>, else <c>ShramSafalDb_Migration</c> - and takes the
+/// owner role <c>Migrations:OwnerRole</c>; in Production that role is required. See <see cref="StartupMigrations"/>.)
 /// It needs the key <c>Auth:PilotCodePepper</c> (the codes are stored as their HMAC under it).</para>
 /// <para><b>What leaves the machine, and where.</b> The plain codes go to ONE place, the file named by <c>--out</c> (columns
 /// <c>code,batch</c>, a header line first), and nowhere else: this command never writes a code to the console, a log or the database
@@ -72,12 +74,27 @@ public static partial class PilotCodeIssueCommand
                     + "the codes are stored as their HMAC under it, and the same key must be set on the server that checks them.");
             }
 
-            var connectionString = services.GetRequiredService<IConfiguration>().GetConnectionString(OwnerConnectionName);
-            if (string.IsNullOrWhiteSpace(connectionString))
+            // spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review, E22) — the same owner connection the boot migrations
+            // use (StartupMigrations): ConnectionStrings:UserDb_Migration, else ShramSafalDb_Migration (production sets that one; the
+            // placeholder appsettings.Production.json carries is not a setting), taking the owner role Migrations:OwnerRole at connect time.
+            // On production pilot_codes belongs to that role (R17 A1 migrates as it) and nothing else may insert.
+            var configuration = services.GetRequiredService<IConfiguration>();
+            var isProduction = services.GetService<IHostEnvironment>()?.IsProduction() ?? false;
+            StartupMigrations.Plan owner;
+            try
+            {
+                owner = StartupMigrations.ForOwnerCommand(
+                    configuration, isProduction, "No pilot code was issued", "UserDb", configuration.GetConnectionString("UserDb"));
+            }
+            catch (StartupMigrations.RefusedException refused) when (refused.Message.Contains("no migration connection is set", StringComparison.Ordinal))
             {
                 throw new Refused(
-                    $"ConnectionStrings:{OwnerConnectionName} (environment variable ConnectionStrings__{OwnerConnectionName}) is not set. "
-                    + "Codes are written through the owner connection only; the API's own role cannot insert them.");
+                    $"ConnectionStrings:{OwnerConnectionName} (environment variable ConnectionStrings__{OwnerConnectionName}, or ConnectionStrings__ShramSafalDb_Migration) "
+                    + "is not set. Codes are written through the owner connection only; the API's own role cannot insert them.");
+            }
+            catch (StartupMigrations.RefusedException refused)
+            {
+                throw new Refused(refused.Message);
             }
 
             if (File.Exists(request.OutPath) || Directory.Exists(request.OutPath))
@@ -95,8 +112,17 @@ public static partial class PilotCodeIssueCommand
                 $"{Flag}: issuing {request.Count} code(s), batch '{request.Batch}', to '{request.OutPath}'. "
                 + "Codes go ONLY to that file (never to this console or a log); the database keeps hashes. No migration, no hosted service.");
 
-            await using var connection = new NpgsqlConnection(connectionString);
-            await connection.OpenAsync(cancellationToken);
+            await using var connection = new NpgsqlConnection(owner.ConnectionString);
+            try
+            {
+                await connection.OpenAsync(cancellationToken);
+            }
+            catch (PostgresException ex) when (owner.OwnerRole is not null && ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+            {
+                throw new Refused(
+                    $"the login of ConnectionStrings:{owner.ConnectionName} cannot take the owner role {owner.OwnerRole} ({ex.MessageText}). "
+                    + $"Grant it the role, or use the login that has it.");
+            }
 
             await RequireOwnerAsync(connection, cancellationToken);
 
@@ -213,7 +239,8 @@ public static partial class PilotCodeIssueCommand
         if (!reader.GetBoolean(1))
         {
             throw new Refused(
-                "This connection cannot insert pilot codes. Run the command with ConnectionStrings__UserDb_Migration set to the role that owns the tables; "
+                "This connection cannot insert pilot codes. Run the command with ConnectionStrings__UserDb_Migration (or ConnectionStrings__ShramSafalDb_Migration) "
+                + "set to a login of the role that owns the tables, with Migrations__OwnerRole naming that role on production; "
                 + "the API's own role is denied INSERT on purpose.");
         }
     }

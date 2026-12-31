@@ -7,7 +7,16 @@ Set these on EC2 or the production process manager. Do not store secrets in git.
 ```bash
 ConnectionStrings__UserDb="Host=<rds-endpoint>;Port=5432;Database=agrisync;Username=agrisync_app;Password=<strong-password>;Ssl Mode=Require"
 ConnectionStrings__ShramSafalDb="Host=<rds-endpoint>;Port=5432;Database=agrisync;Username=agrisync_app;Password=<strong-password>;Ssl Mode=Require"
+# R17 (release review A1): boot migrations and --issue-pilot-codes go through this login, as the owner role below. It must be a
+# different login from agrisync_app, on the same host/port/database, and a member of agrisync_owner (agrisync_admin is).
+ConnectionStrings__ShramSafalDb_Migration="Host=<rds-endpoint>;Port=5432;Database=agrisync;Username=agrisync_admin;Password=<master-password>;Ssl Mode=Require"
+# Set in appsettings.Production.json; only override it deliberately. Production refuses to migrate without it.
+Migrations__OwnerRole="agrisync_owner"
 ```
+
+Before the first deploy that carries the R17 binary, run `ops/aws/agent-deploy-lane/move-ownership-to-agrisync-owner.sql` once
+(see that folder's README, "Who applies them: the migration role"). Without it the boot refuses before applying anything:
+the app schemas' objects still belong to `agrisync_app`.
 
 ## Auth
 
@@ -158,6 +167,7 @@ CompanyMis__ExcludedUserIds__1="<user id of another test account>"
 - Override `Serilog__WriteTo__1__Args__path` only if the production log file path needs to move off `/var/log/agrisync/api-.log`.
 - Production startup no longer auto-applies pending EF migrations unless `ALLOW_PRODUCTION_STARTUP_MIGRATIONS=true` is set intentionally for a controlled maintenance window.
 - Preferred production flow: run database migrations as a separate deployment step, then start the API and validate `/health` plus `/health/ready`.
+- Since R17 the migrations that `ALLOW_PRODUCTION_STARTUP_MIGRATIONS=true` lets the boot apply run as `Migrations__OwnerRole` through `ConnectionStrings__ShramSafalDb_Migration` (or a context's own `*_Migration` connection), never as `agrisync_app`; see `Infrastructure/StartupMigrations.cs`.
 
 ## Reverse proxy for 10-minute recordings (lane OPS-1, F73; the proxy is not in this repository)
 
