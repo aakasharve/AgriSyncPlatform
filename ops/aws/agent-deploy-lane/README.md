@@ -161,10 +161,27 @@ It moves ownership of everything `agrisync_app` owns (the database included) to 
 revokes the DBA-prep membership of `agrisync_app` in `agrisync_owner`, gives `agrisync_app` back
 exactly the runtime part of what it held before (measured first, so every migration's `REVOKE`
 stays revoked and now binds), sets default privileges for the owner, and checks all of it
-(5a-5g); any failed check rolls the whole transaction back. Why "immediately before": the
+(5a-5h); any failed check rolls the whole transaction back. Why "immediately before": the
 **old** binary keeps serving on the moved schema (rehearsed: `/health/ready` 200), but its
 partition-maintenance and MIS-refresh jobs then log errors, because they do owner work the R17
 binary does through owner-made partitions and the `SECURITY DEFINER` `mis.refresh_views()`.
+
+**The privileged connection must read past row-level security (check 5h).** `agrisync_admin`
+is also the API's privileged connection (`ConnectionStrings__ShramSafalDb_Migration`,
+`ShramSafalAdminDbContextFactory`). Account erasure (`ErasureWorker`, `WorkerPersonErasure`), the
+retention sweep (`RetentionSweepWorker`, `PersonalInvitationPeople`), the data export and the
+control room read and write every farm through it with no tenant setting; the privacy workers run
+under `SET LOCAL row_security = off`, so on a connection row-level security would filter they
+fail loudly ("query would be affected by row-level security policy") instead of changing nothing.
+On production that login is neither superuser nor `BYPASSRLS` and the farm tables are `FORCE ROW
+LEVEL SECURITY`, yet it was **measured unfiltered** (Gate P, 2026-08-25: `row_security_active()`
+false, `SET row_security = off` succeeds; why is not established). The script therefore measures
+it: the dry run reports, for the live server as it is, on how many tables row-level security
+filters this login (`before: row-level security filters this login ...`), and check 5h refuses
+if any table filters it after the move. **If the dry run reports a number above 0 or check 5h
+refuses, erasure and the retention sweep are failing on the live server: do not deploy; find out
+why first.** A rehearsal on plain Postgres cannot reproduce the RDS property; give its
+`agrisync_admin` `BYPASSRLS` to stand in for it (without that, 5h refuses, correctly).
 
 **Rollback (E8):** the old binary runs against the migrated, moved schema (rehearsed). To undo
 the move alone before any R17 migration ran: `REASSIGN OWNED BY agrisync_owner TO agrisync_app;

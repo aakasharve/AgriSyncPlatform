@@ -18,7 +18,10 @@
 --     column grants), measured before the move: a privilege a migration revoked from it stays revoked, and now it cannot re-grant it;
 --     owner-only powers (TRUNCATE, REFERENCES, TRIGGER, CREATE, ALTER, DROP) are gone;
 --   * default privileges FOR ROLE agrisync_owner give agrisync_app SELECT/INSERT/UPDATE/DELETE on new tables and USAGE/SELECT/UPDATE
---     on new sequences in the app schemas, and repeat every other grantee's default (agrisync_readonly, mis_reader) agrisync_app had.
+--     on new sequences in the app schemas, and repeat every other grantee's default (agrisync_readonly, mis_reader) agrisync_app had;
+--   * the login running it (agrisync_admin, also the API's privileged connection: erasure, retention sweep, export, control room)
+--     has been MEASURED to read past row-level security on every table that has it, before the move (reported) and after it
+--     (check 5h, which refuses): that property is observed on production, not explained, so it is checked, never assumed.
 -- The boot migrations then run as agrisync_owner (StartupMigrations; Migrations__OwnerRole=agrisync_owner through
 -- ConnectionStrings__ShramSafalDb_Migration, the agrisync_admin login). StartupMigrations REFUSES to migrate while any app-schema
 -- object still belongs to another role, or while agrisync_app is a member of agrisync_owner, so forgetting this script stops the
@@ -124,6 +127,20 @@ SELECT c.oid, c.relrowsecurity, c.relforcerowsecurity
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
  WHERE n.nspname IN ('public', 'ssf', 'accounts', 'analytics', 'mis') AND c.relkind IN ('r', 'p');
 
+-- The tables row-level security filters for THIS login. It is the login of the API's privileged connection
+-- (ConnectionStrings__ShramSafalDb_Migration, ShramSafalAdminDbContextFactory): account erasure (ErasureWorker, WorkerPersonErasure),
+-- the retention sweep (RetentionSweepWorker, PersonalInvitationPeople), the data export and the control room read and write every
+-- farm through it with no tenant setting, the privacy workers under SET LOCAL row_security = off, which makes a filtered statement
+-- fail ("query would be affected by row-level security policy"). On production this login is neither superuser nor BYPASSRLS,
+-- and the tables are FORCE ROW LEVEL SECURITY, yet it was MEASURED unfiltered (Gate P, 2026-08-25: row_security_active() false,
+-- SET row_security = off succeeds). Why is not established (RDS's rds_superuser carries neither attribute), so it is measured
+-- here, before the move (the live server today) and again after it (check 5h), never assumed.
+CREATE TEMP TABLE r17_login_filtered_before ON COMMIT DROP AS
+SELECT c.oid
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname IN ('public', 'ssf', 'accounts', 'analytics', 'mis') AND c.relkind IN ('r', 'p')
+   AND c.relrowsecurity AND row_security_active(c.oid);
+
 DO $report$
 DECLARE r record;
 BEGIN
@@ -131,6 +148,9 @@ BEGIN
         RAISE NOTICE 'before: agrisync_app owns % % object(s) and holds % direct privilege(s) on them', r.objects, r.kind, r.privileges;
     END LOOP;
     RAISE NOTICE 'before: % of them kept for the running API', (SELECT count(*) FROM r17_app_keep);
+    RAISE NOTICE 'before: row-level security filters this login (%) on % of % table(s) that have it (first: %)',
+        current_user, (SELECT count(*) FROM r17_login_filtered_before), (SELECT count(*) FROM r17_rls_before WHERE relrowsecurity),
+        COALESCE((SELECT min(oid::regclass::text) FROM r17_login_filtered_before), 'none');
 END
 $report$;
 
@@ -361,7 +381,23 @@ BEGIN
         RAISE EXCEPTION 'check 5g failed: row security changed on % table(s).', v_left;
     END IF;
 
-    RAISE NOTICE 'checks 5a-5g hold';
+    -- 5h. this login (the API's privileged connection, see step 1) still reads past row-level security on every table that
+    --     has it, after the move. Filtered, account erasure and the retention sweep fail on every pass, and the data export
+    --     and the control room see nothing.
+    SELECT count(*), min(c.oid::regclass::text) INTO v_left, v_first
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('public', 'ssf', 'accounts', 'analytics', 'mis') AND c.relkind IN ('r', 'p')
+       AND c.relrowsecurity AND row_security_active(c.oid);
+    IF v_left <> 0 THEN
+        RAISE EXCEPTION 'check 5h failed: row-level security filters this login (%) on % table(s) after the move (first: %); before the move it filtered %.',
+            current_user, v_left, v_first, (SELECT count(*) FROM r17_login_filtered_before)
+            USING HINT = 'This login is ConnectionStrings__ShramSafalDb_Migration, the API''s privileged connection: filtered, account '
+                || 'erasure and the retention sweep fail and the export and control room see nothing. Do not deploy. Production '
+                || 'measured it unfiltered on 2026-08-25 (Gate P); find out what changed. A rehearsal on plain Postgres stands in '
+                || 'for that measured property with BYPASSRLS on its agrisync_admin.';
+    END IF;
+
+    RAISE NOTICE 'checks 5a-5h hold';
 END
 $check$;
 
