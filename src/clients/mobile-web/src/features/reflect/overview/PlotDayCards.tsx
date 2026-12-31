@@ -36,6 +36,7 @@ import { CropBanner, Num, Tap } from './ui';
 import { inkOnColour } from '../../context/components/cropColourInk';
 import { useLogAttachmentCount } from './useLogAttachmentCount';
 import { digitsFor } from '../../../shared/utils/marathiDigits';
+import { formatDisplayTime, formatFarmerTime } from '../../../shared/utils/displayTime';
 import { PlotCount } from '../../context/components/CropPlotPicker';
 import { PlotGroupHeader, cropWordsOf } from '../../context/components/PlotSelector';
 import {
@@ -139,6 +140,27 @@ const SMALL_WORDS = {
     en: { problem: 'A problem was reported', told: 'told', problemTag: 'problem', left: 'left', open: 'Open the plots', close: 'Close the plots' },
 } as const;
 
+/**
+ * spec: r18-build-plan-2026-12-31 (Task W7.1; the approved titles page, part B) - "शेवटचं: <time>": when the plot's newest record
+ * of the day was told, so he can see why the cards are in this order. Only on a card that holds a record with its own time;
+ * no record, no line (P4). The only new words on the section.
+ */
+const LAST_WORD = { mr: 'शेवटचं', en: 'Last' } as const;
+const LastTold: React.FC<{ card: PlotDayCard; testKey: string; small?: boolean }> = ({ card, testKey, small }) => {
+    const language = useOptionalLanguage()?.language;
+    if (card.recordings === 0 || !card.lastAtIso) return null;
+    const time = language === 'en' ? formatDisplayTime(card.lastAtIso) : digitsFor(formatFarmerTime(card.lastAtIso), language);
+    if (!time) return null;
+    return (
+        <span className={`${small ? 'mt-1' : 'mt-1.5'} block`}>
+            <span data-testid={`plot-last-${testKey}`}
+                className="inline-block max-w-full rounded-md bg-amber-100 px-1.5 py-px text-[12px] font-extrabold leading-snug text-amber-900">
+                {LAST_WORD[language === 'en' ? 'en' : 'mr']}: {time}
+            </span>
+        </span>
+    );
+};
+
 /** One status for a plot's day, said in words: a stoppage told, how many times it was told, or nothing yet. */
 type SmallStatus = 'problem' | 'told' | 'left';
 const smallStatusOf = (card: PlotDayCard): SmallStatus => (card.status === 'blocked' ? 'problem' : card.recordings > 0 ? 'told' : 'left');
@@ -168,6 +190,7 @@ const SmallPlotCard: React.FC<{ card: PlotDayCard; number?: number; isToday: boo
                     {status === 'told' && <Check size={13} strokeWidth={3} className="shrink-0" aria-hidden="true" />}
                     <span className="min-w-0">{status === 'problem' ? w.problem : status === 'told' ? copy.timesTold(card.recordings, isToday) : copy.nothingTold(isToday)}</span>
                 </span>
+                <LastTold card={card} testKey={ref.key} small />
                 {card.shared && (
                     <span className="mt-1 flex flex-wrap gap-1">
                         {[...new Set(card.shared.map(block => block.plots))].map(plots => <SharedTag key={plots} plots={plots} />)}
@@ -335,6 +358,7 @@ const PlotDayCardView: React.FC<{ card: PlotDayCard; isToday: boolean; onOpen: (
             <Chips card={card} testKey={ref.key} onCost={onCost ? () => onCost(ref) : undefined} />
             <SharedBlocks card={card} testKey={ref.key} />
             <WhoAndHint card={card} testKey={ref.key} onTell={onTell ? () => onTell(ref) : undefined} />
+            <LastTold card={card} testKey={ref.key} />
             {(card.water || card.weather) && (
                 <span className="mt-2 flex flex-wrap gap-1.5">
                     {card.water && <span className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-extrabold ${WATER_TONE[card.water]}`}><Droplets size={13} aria-hidden="true" />{WATER_LABEL[card.water]}</span>}

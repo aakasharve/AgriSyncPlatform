@@ -118,6 +118,12 @@ export interface PlotDayCard extends DayCardCore {
      * `withNextHint` and only on a plot that has something told; absent everywhere else.
      */
     nextHint?: string | null;
+    /**
+     * spec: r18-build-plan-2026-12-31 (Task W7.1) - when the newest record of this plot's day was told: that record's own
+     * `meta.createdAtISO`, as stored. Only on a card that holds a record with a time; absent otherwise (never a guess, P4).
+     * The section's order (`dayCardOrder`) and the card's "शेवटचं" line read it.
+     */
+    lastAtIso?: string;
 }
 
 const dayLabelOf = (phase: CropPhase, day: number | null, hasPlot: boolean, language?: string | null): string | undefined => {
@@ -140,6 +146,17 @@ export const placeDayLogs = (history: readonly DailyLog[], dateKey: string, inVi
 
 export const plotDayLogs = (history: readonly DailyLog[], ref: PlotRef, dateKey: string): DailyLog[] =>
     placeDayLogs(history, dateKey, plotLogFilter(ref));
+
+/** The newest record's own time among these logs, as stored; undefined when none holds a readable time. */
+export function newestTimeOf(logs: readonly DailyLog[]): string | undefined {
+    let newest: { iso: string; ms: number } | undefined;
+    for (const log of logs) {
+        const iso = log.meta?.createdAtISO;
+        const ms = Date.parse(iso ?? '');
+        if (iso && Number.isFinite(ms) && (!newest || ms > newest.ms)) newest = { iso, ms };
+    }
+    return newest?.iso;
+}
 
 /** The chips name nobody: who spoke is the day view's business. */
 const NO_WHO: WhoDeps = { youIds: new Set(), nameOf: () => undefined, youLabel: '', unknownLabel: '' };
@@ -276,6 +293,7 @@ export function buildPlotDayCard(ref: PlotRef, history: readonly DailyLog[], _sc
     const timeline = getPhaseAndDay(timelinePlot, date);
     const water = getIrrigationStatus(date, ref.plot, logs.find(l => (l.irrigation ?? []).length > 0) ?? logs[0]);
     const baseline = ref.plot?.baseline;
+    const lastAtIso = newestTimeOf(logs);
     return {
         ref,
         ...buildDayCardCore(logs, money, language, { plotId: ref.plotId, templateOf, editOnItsWay }),
@@ -285,5 +303,6 @@ export function buildPlotDayCard(ref: PlotRef, history: readonly DailyLog[], _sc
         phase: timeline.phase,
         water: water === 'ON_TRACK' || water === 'MISSED' || water === 'EXTRA' ? water : undefined,
         speakers: who ? speakersOf(logs, who) : [],
+        ...(lastAtIso && { lastAtIso }),
     };
 }
