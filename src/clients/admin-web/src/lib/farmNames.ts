@@ -7,7 +7,7 @@
 /** The first eight characters of a farm's id: enough to tell two farms apart, and the same on every page. */
 export const farmCode = (farmId: string): string => farmId.slice(0, 8).toLowerCase();
 
-const NO_FARM_NAME = 'No farm name yet';
+export const NO_FARM_NAME = 'No farm name yet';
 
 /** Spaces and letter case do not make two names different to a reader. */
 const asRead = (name: string): string => name.trim().replace(/\s+/g, ' ').toLowerCase();

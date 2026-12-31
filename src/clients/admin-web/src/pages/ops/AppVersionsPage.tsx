@@ -18,6 +18,7 @@ import {
 } from '@/components/state';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { PersonName } from '@/components/ui/PersonName';
+import { NO_FARM_NAME } from '@/lib/farmNames';
 import { analyticsNotMeasuredSentence } from '@/lib/analyticsNotMeasured';
 import { LEGACY_LABEL, legacyNote, legacyNumberFrom, versionLabel } from '@/lib/appVersion';
 import { DATE_FORMATS, fmt } from '@/lib/format';
@@ -84,7 +85,7 @@ function farmLine(p: OlderVersionPerson): ReactNode {
   return p.farmNames.map((name, i) => (
     <span key={i}>
       {i > 0 && ', '}
-      <PersonName name={name} fallback={NO_FARM} />
+      <PersonName name={name} fallback={name.trim() === '' ? NO_FARM_NAME : NO_FARM} />
     </span>
   ));
 }
@@ -410,6 +411,10 @@ function Loaded({ data, days }: { data: AppVersionsAnswer; days: AppVersionsDays
                 </p>
               )}
 
+              <p className="text-caption text-text-2">
+                Two people can have the same name. The Users page shows each person's version beside their phone number.
+              </p>
+
               {shown.length === 0 ? (
                 <NoMatch
                   filterInWords={`"${search.trim()}"`}
@@ -432,10 +437,10 @@ function Loaded({ data, days }: { data: AppVersionsAnswer; days: AppVersionsDays
                         return (
                           <tr key={i} className={ROW}>
                             <td className={TD}>
-                              <span className="block font-semibold text-text-1">
+                              <span className="block max-w-[26rem] break-words font-semibold text-text-1">
                                 <PersonName name={p.name} fallback={NO_NAME} />
                               </span>
-                              <span className="block text-caption text-text-2">{farmLine(p)}</span>
+                              <span className="block max-w-[26rem] break-words text-caption text-text-2">{farmLine(p)}</span>
                             </td>
                             <td className={TD}>
                               <span className="inline-block whitespace-nowrap rounded-chip bg-tint-amber px-2 py-0.5 font-mono text-caption font-semibold text-text-1">

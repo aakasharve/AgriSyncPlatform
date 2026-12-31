@@ -169,7 +169,7 @@ function buildColumns(errorsNotMeasured: string | null): DataListColumn<FarmSumm
     label: 'Farm',
     /* A very long name wraps inside its column, so the columns after it stay on the screen. */
     render: (f) => (
-      <span className="inline-block max-w-[22rem] break-words align-top">
+      <span className="inline-block max-w-[16rem] break-words align-top">
         <PersonName name={f.name} fallback={farmNameFallback(f.name, f.farmId, f.farmId)} />
       </span>
     ),
