@@ -28,7 +28,7 @@ import { useFarmCompare } from './data/compareClient';
 import { SANS_FONT } from './compareBits';
 import { compareWords } from './compareWords';
 import CompareView from './CompareView';
-import PlotCompareCards from './PlotCompareCards';
+import PlotCompareTable from './PlotCompareTable';
 
 interface Props {
     /** Kept for callers; the page reads each crop's own plots. */
@@ -44,7 +44,7 @@ interface Props {
     farmerProfile?: FarmerProfile;
 }
 
-/** What the page shows: the picker, one card per ticked plot, or one plot's full comparison (`fromCards`: मागे goes back to the cards). */
+/** What the page shows: the picker, the ticked plots side by side (R18 W8.2), or one plot's full comparison (`fromCards`: मागे goes back to the table). */
 type View = { kind: 'pick' } | { kind: 'cards' } | { kind: 'full'; plotId: string; fromCards: boolean; auto: boolean };
 
 export const ComparePage: React.FC<Props> = ({ crops = [], onOpenSchedule, farmerProfile }) => {
@@ -153,13 +153,16 @@ export const ComparePage: React.FC<Props> = ({ crops = [], onOpenSchedule, farme
         // the server refused (403/404: the farm's तुलना is not his to see) or the answer could not be read: nothing of an answer is drawn
         body = <ScreenLine chip={chip} words={words.change} onChange={backToSelector} line={words.refused} testId="compare-refused" />;
     } else if (view.kind === 'cards') {
+        // R18 W8.2: the chosen plots side by side (`PlotCompareTable`); "पूर्ण तुलना" in a column opens that plot, मागे comes back here
         body = (
-            <div className="space-y-3 px-3 pb-4 pt-2">
-                <button type="button" onClick={backToSelector} data-testid="compare-cards-chip" aria-label={`${chip} · ${words.change}`}
-                    className="flex min-h-[48px] w-full items-center gap-1.5 rounded-2xl border-2 border-emerald-700 bg-white px-3 text-left text-[16px] font-extrabold text-emerald-900">
-                    <span className="min-w-0 flex-1 truncate">{chip}</span><span className="shrink-0 text-[14px] font-bold text-stone-600">{words.change}</span>
-                </button>
-                <PlotCompareCards plots={ticked} answer={answer.compare.plots} language={language} onOpenSchedule={onOpenSchedule}
+            <div className="pb-4">
+                <div className="px-3 pb-3 pt-2">
+                    <button type="button" onClick={backToSelector} data-testid="compare-cards-chip" aria-label={`${chip} · ${words.change}`}
+                        className="flex min-h-[48px] w-full items-center gap-1.5 rounded-2xl border-2 border-emerald-700 bg-white px-3 text-left text-[16px] font-extrabold text-emerald-900">
+                        <span className="min-w-0 flex-1 truncate">{chip}</span><span className="shrink-0 text-[14px] font-bold text-stone-600">{words.change}</span>
+                    </button>
+                </div>
+                <PlotCompareTable plots={ticked} answer={answer.compare.plots} language={language} onOpenSchedule={onOpenSchedule} fresh={answer.source === 'server'}
                     onFull={plotId => setView({ kind: 'full', plotId, fromCards: true, auto: false })} />
             </div>
         );

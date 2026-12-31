@@ -6,9 +6,9 @@
  * spec: r14-test-build-review-repair-plan-2026-12-14 (R17 lane L3; founder-approved `r17-compare-final`)
  *
  * तुलना for SEVERAL plots: crop tiles, then plot chips with ticks (any number, tap again to untick) gathering in a tray above the bottom bar;
- * "तुलना बघा" with one plot = today's comparison of that plot; with two or more = one card per plot against its OWN schedule (stage, how much
- * is done, the works with no record, the next stage; no dates, the answer has none), "पूर्ण तुलना" opens that plot's full comparison and मागे
- * returns to the cards. Every number is the server's (the fixture goes through the real parser).
+ * "तुलना बघा" with one plot = today's comparison of that plot; with two or more = the plots side by side (R18 W8.2), each against its OWN
+ * schedule (stage, how much is done, the works with no record, the next stage; no dates, the answer has none), "पूर्ण तुलना" opens that plot's
+ * full comparison and मागे returns to the table. Every number is the server's (the fixture goes through the real parser).
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -111,60 +111,54 @@ describe('तुलना बघा with ONE plot: today\'s comparison', () => {
         expect(screen.getByTestId('compare-screen')).toBeInTheDocument();
         expect(screen.getByTestId('compare-chip').textContent).toContain('द्राक्ष · सोनाका');
         expect(screen.getByTestId('compare-primary-card')).toBeInTheDocument();
-        expect(screen.queryByTestId('compare-plot-cards')).toBeNull();
+        expect(screen.queryByTestId('compare-table')).toBeNull();
         fireEvent.click(screen.getByTestId('compare-chip'));
         // back to the picker with the tick kept
         expect(screen.getByTestId('compare-tray-go')).toBeInTheDocument();
     });
 });
 
-describe('तुलना बघा with TWO plots: one card per plot', () => {
-    it('two ticked plots give two cards, each against its own schedule, with stage, how much is done, the works without a record and the next stage', () => {
+describe('तुलना बघा with TWO plots: the plots side by side (R18 W8.2)', () => {
+    const cell = (row: string, plotId: string) => screen.getByTestId(`compare-cell-${row}-${plotId}`);
+
+    it('two ticked plots give two columns, each against its own schedule, with stage, how much is done, the works without a record and the next stage', () => {
         tickBoth();
         fireEvent.click(screen.getByTestId('compare-tray-go'));
-        const cards = screen.getAllByTestId(/^compare-plot-card-/);
-        expect(cards).toHaveLength(2);
+        expect(screen.getAllByTestId(/^compare-col-head-/)).toHaveLength(2);
 
-        const one = screen.getByTestId(`compare-plot-card-${PLOT_ID}`);
-        expect(within(one).getByText('सोनाका')).toBeInTheDocument();
-        expect(within(one).getByTestId('compare-card-stage').textContent).toBe('फुलोरा ते फळधारणा');
-        expect(within(one).getByTestId('compare-card-sub').textContent).toBe('स्टेज संपायला १० दिवस');
-        expect(within(one).getByTestId('compare-card-tag').textContent).toBe('माझं नियोजन · मुख्य');
-        expect(within(one).getByTestId('compare-card-story-done').textContent).toBe('२');
-        expect(within(one).getByTestId('compare-card-story-asked').textContent).toBe('३');
-        expect(within(one).getByTestId('compare-card-story-none').textContent).toBe('१');
-        expect(within(one).getByTestId('compare-card-due').textContent).toContain('खुरपणी (गवत काढणे)');
-        expect(within(one).getByTestId('compare-card-next').textContent).toBe('पुढची स्टेज: फळवाढ');
+        expect(screen.getByTestId(`compare-col-head-${PLOT_ID}`).textContent).toContain('सोनाका');
+        expect(screen.getByTestId(`compare-col-head-${PLOT_ID}`).textContent).toContain('माझं नियोजन');
+        expect(cell('stage', PLOT_ID).textContent).toBe('फुलोरा ते फळधारणासंपायला १० दिवस');
+        expect(cell('stageWork', PLOT_ID).textContent).toBe('सांगितलं ३केलं २');
+        expect(cell('due', PLOT_ID).textContent).toContain('खुरपणी (गवत काढणे)');
+        expect(cell('next', PLOT_ID).textContent).toBe('फळवाढ');
 
-        const two = screen.getByTestId(`compare-plot-card-${PLOT2}`);
-        expect(within(two).getByTestId('compare-card-tag').textContent).toBe('दुसऱ्या प्लॉटचं शेड्यूल · मुख्य');
-        expect(within(two).getByTestId('compare-card-stage').textContent).toBe('फळवाढ');
-        expect(within(two).getByTestId('compare-card-sub').textContent).toBe('स्टेज संपायला ४ दिवस');
-        expect(within(two).getByText('सगळं जुळलं')).toBeInTheDocument();
-        expect(within(two).queryByTestId('compare-card-due')).toBeNull();
-        expect(within(two).queryByTestId('compare-card-next')).toBeNull();
-        expect(within(two).getByTestId('compare-card-last').textContent).toBe('ही शेवटची स्टेज आहे');
+        expect(screen.getByTestId(`compare-col-head-${PLOT2}`).textContent).toContain('दुसऱ्या प्लॉटचं शेड्यूल');
+        expect(cell('stage', PLOT2).textContent).toBe('फळवाढसंपायला ४ दिवस');
+        expect(cell('stageWork', PLOT2).textContent).toBe('सांगितलं २केलं २');
+        expect(cell('due', PLOT2).textContent).toBe('');
+        expect(cell('next', PLOT2).textContent).toBe('ही शेवटची स्टेज आहे');
     });
 
-    it('draws no date on the cards', () => {
+    it('draws no date in the table', () => {
         tickBoth();
         fireEvent.click(screen.getByTestId('compare-tray-go'));
-        expect(screen.getByTestId('compare-plot-cards').textContent).not.toMatch(/[0-9०-९]{1,2}[/.-][0-9०-९]{1,2}|जानेवारी|फेब्रुवारी|मार्च|एप्रिल|जुलै|ऑगस्ट|सप्टेंबर|ऑक्टोबर|नोव्हेंबर|डिसेंबर/);
+        expect(screen.getByTestId('compare-table').textContent).not.toMatch(/[0-9०-९]{1,2}[/.-][0-9०-९]{1,2}|जानेवारी|फेब्रुवारी|मार्च|एप्रिल|जुलै|ऑगस्ट|सप्टेंबर|ऑक्टोबर|नोव्हेंबर|डिसेंबर/);
     });
 
-    it('पूर्ण तुलना opens that plot\'s full comparison; मागे returns to the cards', () => {
+    it('पूर्ण तुलना opens that plot\'s full comparison; मागे returns to the table', () => {
         tickBoth();
         fireEvent.click(screen.getByTestId('compare-tray-go'));
         fireEvent.click(screen.getByTestId(`compare-plot-full-${PLOT_ID}`));
         expect(screen.getByTestId('compare-screen')).toBeInTheDocument();
         expect(screen.getByTestId('compare-primary-card')).toBeInTheDocument();
-        expect(screen.queryByTestId('compare-plot-cards')).toBeNull();
+        expect(screen.queryByTestId('compare-table')).toBeNull();
         fireEvent.click(screen.getByTestId('compare-cards-back'));
-        expect(screen.getAllByTestId(/^compare-plot-card-/)).toHaveLength(2);
+        expect(screen.getAllByTestId(/^compare-col-head-/)).toHaveLength(2);
         expect(screen.getByTestId(`compare-plot-full-${PLOT2}`).textContent).toContain('पूर्ण तुलना');
     });
 
-    it('the chip on the cards goes back to the picker with BOTH ticks kept', () => {
+    it('the chip above the table goes back to the picker with BOTH ticks kept', () => {
         tickBoth();
         fireEvent.click(screen.getByTestId('compare-tray-go'));
         fireEvent.click(screen.getByTestId('compare-cards-chip'));
@@ -180,22 +174,22 @@ describe('तुलना बघा with TWO plots: one card per plot', () => {
         }));
         tickBoth();
         fireEvent.click(screen.getByTestId('compare-tray-go'));
-        const bare = screen.getByTestId(`compare-plot-card-${PLOT2}`);
-        expect(within(bare).getByText('आधी शेड्यूल निवडा')).toBeInTheDocument();
-        expect(within(bare).queryByTestId('compare-card-story-done')).toBeNull();
+        expect(cell('stageWork', PLOT2).textContent).toBe('आधी शेड्यूल निवडा');
+        expect(cell('work', PLOT2).textContent).toBe('');
 
         h.result = served(answerOf());
         cleanup();
         tickBoth();
         fireEvent.click(screen.getByTestId('compare-tray-go'));
-        expect(within(screen.getByTestId(`compare-plot-card-${PLOT2}`)).getByText('या प्लॉटची तुलना अजून दाखवायला काही नाही.')).toBeInTheDocument();
+        expect(cell('stageWork', PLOT2).textContent).toBe('या प्लॉटची तुलना अजून दाखवायला काही नाही.');
+        expect(screen.queryByTestId(`compare-plot-full-${PLOT2}`)).toBeNull();
     });
 
-    it('offline with nothing stored: the page\'s plain line, no cards', () => {
+    it('offline with nothing stored: the page\'s plain line, no table', () => {
         h.result = { kind: 'offline' };
         tickBoth();
         fireEvent.click(screen.getByTestId('compare-tray-go'));
         expect(screen.getByTestId('compare-offline-nothing')).toBeInTheDocument();
-        expect(screen.queryByTestId('compare-plot-cards')).toBeNull();
+        expect(screen.queryByTestId('compare-table')).toBeNull();
     });
 });

@@ -109,3 +109,16 @@ export const notRecognisedAt = (plot: PlotCompareDto, index: number): PlotCompar
 };
 
 export const ownKey = (o: { dailyLogId: string; workKey: string }): string => `${o.dailyLogId}:${o.workKey}`;
+
+/** A stage's numbers hold at least one record: something done, said not done, or done more than asked (on the stage or any of its works). */
+const holdsRecord = (c: StageCompareCountsDto | null): boolean =>
+    c !== null && ((c.done ?? 0) > 0 || c.saidNotDone > 0 || c.moreThanAsked > 0 || allItems(c).some(i => i.done > 0 || i.saidNotDone > 0 || i.moreThanAsked > 0));
+
+/**
+ * R18 W8.2 (P4) - the server's answer holds NOT ONE record for this plot: no schedule's stage (nor its task-format works, nor his own schedule
+ * while it is being built) counts a record, and there is no own work and no unrecognised work. Read only from the answer; never a guess.
+ */
+export const plotHasNoRecord = (plot: PlotCompareDto): boolean =>
+    plot.ownWork.length === 0 && plot.notRecognised.length === 0
+    && plot.schedules.every(s => !s.stages.some(holdsRecord) && !holdsRecord(s.stageUnknown))
+    && (plot.ownBuilding === null || (!plot.ownBuilding.stages.some(holdsRecord) && !holdsRecord(plot.ownBuilding.stageUnknown)));
