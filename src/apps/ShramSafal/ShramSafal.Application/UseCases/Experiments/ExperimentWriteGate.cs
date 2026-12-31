@@ -95,7 +95,7 @@ public static class ExperimentWriteGate
 
 /// <summary>
 /// THE read rule of शेतीतील प्रयोग (CTO call 5). The header and plan (title, criteria, objectives, plan items, versions, status) are read by every seat
-/// that covers the plot; an observation, an answer and the closing words follow <see cref="FarmReadScope.MayReadRecordOf"/>. The pull (S5) and the
+/// that covers the plot and sees experiments at all (<see cref="FarmReadScope.SeesExperiments"/>: a कामगार only with प्रयोग switched on, D-242); an observation, an answer and the closing words follow <see cref="FarmReadScope.MayReadRecordOf"/>. The pull (S5) and the
 /// observation photos (S6) ask these.
 /// </summary>
 public static class ExperimentReadRule
@@ -104,7 +104,7 @@ public static class ExperimentReadRule
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(experiment);
-        return scope.CoversPlot(experiment.PlotId);
+        return scope.SeesExperiments && scope.CoversPlot(experiment.PlotId);
     }
 
     public static bool MayReadRecord(FarmReadScope scope, Guid plotId, Guid readerUserId, Guid authorUserId)

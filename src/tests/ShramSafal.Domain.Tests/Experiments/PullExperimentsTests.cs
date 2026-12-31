@@ -169,4 +169,73 @@ public sealed class PullExperimentsTests
 
         rules.Select(r => r.MayStart).Should().Equal([false, true, false]);
     }
+
+    // spec: r18-build-plan-2026-12-31 (D-242) - a कामगार reads शेतीतील प्रयोग only when प्रयोग is switched on for him in माझी टीम.
+    private static readonly Guid WorkerId = Guid.Parse("44444444-4444-4444-8444-444444444444");
+
+    private static readonly FarmAccess WorkerSwitchOff = new(AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null);
+
+    private static readonly FarmAccess WorkerSwitchOn = new(
+        AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, MayStartExperiments: true);
+
+    private static readonly FarmAccess WorkerSwitchOnChosenPlots = new(
+        AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, PlotScope: MembershipPlotScope.ChosenPlots,
+        ScopePlotIds: [OtherPlot], MayStartExperiments: true);
+
+    private static readonly FarmAccess CoOwnerSwitchOff = new(AppRole.SecondaryOwner, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null);
+
+    [Fact]
+    public void Worker_with_switch_off_reads_no_experiment()
+    {
+        var w = Build();
+
+        Scope(WorkerSwitchOff).SeesExperiments.Should().BeFalse();
+        Pull(w, WorkerSwitchOff, WorkerId).Should().BeEmpty("a कामगार without प्रयोग switched on reads none, not even the plan");
+        ShramSafal.Application.UseCases.Experiments.ExperimentReadRule.MayReadHeader(Scope(WorkerSwitchOff), w.Mine).Should().BeFalse(
+            "the single read and Sathi's context ask the same rule");
+    }
+
+    [Fact]
+    public void Worker_with_switch_on_reads_covered_plots_only()
+    {
+        var w = Build();
+
+        Scope(WorkerSwitchOn).SeesExperiments.Should().BeTrue();
+        Pull(w, WorkerSwitchOn, WorkerId).Select(e => e.Id).Should().BeEquivalentTo([w.Mine.Id, w.OnOtherPlot.Id], "his farm's plots, never another farm's");
+        Pull(w, WorkerSwitchOnChosenPlots, WorkerId).Select(e => e.Id).Should().Equal([w.OnOtherPlot.Id], "only the plots he covers");
+
+        var dto = Pull(w, WorkerSwitchOn, WorkerId).Single(e => e.Id == w.Mine.Id);
+        dto.Observations.Should().BeEmpty("he reads only his own records, and he recorded none");
+        dto.Answers.Should().BeNull();
+    }
+
+    [Fact]
+    public void Mukadam_and_owners_unchanged()
+    {
+        var w = Build();
+
+        foreach (var (access, reader, who) in new[]
+                 {
+                     (AllPlotsMukadam, Mukadam, "a मुकादम without the switch"),
+                     (OwnRecordsMukadam, Mukadam, "an own-records मुकादम without the switch"),
+                     (CoOwnerSwitchOff, Owner, "a सहमालक without the switch"),
+                     (OwnerAccess, Owner, "the primary owner"),
+                 })
+        {
+            Scope(access).SeesExperiments.Should().BeTrue(who);
+            Pull(w, access, reader).Select(e => e.Id).Should().BeEquivalentTo([w.Mine.Id, w.OnOtherPlot.Id], who);
+        }
+    }
+
+    [Fact]
+    public void Hand_built_scope_reads_as_before()
+    {
+        var w = Build();
+        var handBuilt = new FarmReadScope(
+            Farm, OwnRecordsOnly: true, SeeMoney: false, SeeWages: false, SeeAttendance: false, SeeTests: false, SeeCompliance: false,
+            SeeFarmOverview: false, IsPrimaryAccountHolder: false, AccessChangedAtUtc: null);
+
+        handBuilt.SeesExperiments.Should().BeTrue("a scope built outside Of keeps today's reads");
+        ShramSafal.Application.UseCases.Experiments.ExperimentReadRule.MayReadHeader(handBuilt, w.Mine).Should().BeTrue();
+    }
 }
