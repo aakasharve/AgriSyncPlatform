@@ -27,12 +27,18 @@
  *
  * Lane GRP-1b (register F305): a chosen crop's named plot groups are offered as quick buttons (his own words on them); a tap chooses
  * exactly that group's plots of that crop. A crop with no group draws nothing new.
+
+ *
+ * spec: r18-build-plan-2026-12-31 (W5.1, D-243; approved R18 picture 8) - a seat the owner gave only some plots (the server's stored
+ * ChosenPlots answer) is offered only those: every crop's plots are narrowed to them and a crop left with none is not drawn. On the plot step
+ * one small line says these are the plots the owner gave him, and to tell the owner about work on another plot.
  */
 import React, { useState } from 'react';
 import { Check, Plus, Sprout } from 'lucide-react';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
-import { plotsOnlyOnFarm, useStoredAccessScopes } from '../../../core/session/storedFarmScope';
+import { coveredPlotsOnFarm, plotsOnlyOnFarm, useStoredAccessScopes } from '../../../core/session/storedFarmScope';
+import { digitsFor } from '../../../shared/utils/marathiDigits';
 import { resolveOversightString } from '../../../i18n/oversightTranslations';
 import { ENTIRE_FARM_FOCUS, ENTIRE_FARM_IMAGE, cropImageFocus, useCropPicture } from './cropImage';
 import { cropNameIn } from '../../../shared/names/namesIn';
@@ -49,6 +55,12 @@ import {
 } from './cropSelection';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
+
+/** R18 picture 8 (APPROVED, D-243): the plot step's line for a seat the owner gave only some plots. English twin PROPOSED. */
+const GIVEN_PLOTS_WORDS = {
+    mr: { given: (n: string) => `मालकाने तुम्हाला हे ${n} प्लॉट दिले आहेत`, tell: 'दुसऱ्या प्लॉटवर काम झालं असेल तर मालकाला सांगा.' },
+    en: { given: (n: string) => `The owner gave you these ${n} plots`, tell: 'If work was done on another plot, tell the owner.' },
+} as const;
 
 /** A `CropProfile` fits. `color` (the crop's `bg-…` class) and `masterId` are what the shared look (UI-7) reads from it. */
 export interface StepperCrop { id: string; name: string; iconName: string; masterId?: string; color?: string; plots: readonly { id: string; name: string; groupName?: string | null }[] }
@@ -150,11 +162,17 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
     // here for every caller at once (log entry, place picker, plan form, task done). It is NOT part of `classic` above: a plot-limited seat keeps
     // the shared look. The owner and an own-work seat are unchanged; the server half (refusing a whole-farm record) is a later server lane.
     const farmCtx = useOptionalFarmContext();
-    const plotsOnly = plotsOnlyOnFarm(useStoredAccessScopes(), farmCtx?.currentFarmId, farmCtx?.currentFarm);
+    const storedScopes = useStoredAccessScopes();
+    const plotsOnly = plotsOnlyOnFarm(storedScopes, farmCtx?.currentFarmId, farmCtx?.currentFarm);
     const hideEntireFarm = hideEntireFarmProp || plotsOnly;
+    // R18 W5.1 (D-243) — only the plots the owner gave this seat; a crop left with none is not offered. `null` = every plot, as before.
+    const covered = coveredPlotsOnFarm(storedScopes, farmCtx?.currentFarmId);
+    const allowedCrops = covered
+        ? storedCrops.map(c => ({ ...c, plots: c.plots.filter(p => covered.has(p.id)) })).filter(c => c.plots.length > 0)
+        : storedCrops;
     // spec I18 — every crop name in his language (the founder's crop master); the stored name is never changed.
     // Outside the language provider (tests, previews) the app's own default, Marathi.
-    const crops = storedCrops.map(c => ({ ...c, name: cropNameIn(c.name, languageContext?.language ?? 'mr') }));
+    const crops = allowedCrops.map(c => ({ ...c, name: cropNameIn(c.name, languageContext?.language ?? 'mr') }));
     const sel: Selection = { crops: [...selectedCrops], plots: selectedPlots };
     const global = isGlobal(sel);
     const [innerStep, setInnerStep] = useState<StepperStep>(sel.crops.length > 0 ? 'plot' : 'crop');
@@ -383,6 +401,16 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
                     </div>
 
                     <div className="mt-3.5">{renderLead(chosen.map(c => c.name))}</div>
+
+                    {/* R18 W5.1 (D-243) — the plots on this step are the ones the owner gave him; work elsewhere is the owner's to hear about. */}
+                    {covered && (
+                        <div data-testid="flow-given-plots" className="mb-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950">
+                            <p className="m-0 text-[14.5px] font-extrabold leading-snug" data-testid="flow-given-plots-count">
+                                {GIVEN_PLOTS_WORDS[countLanguage === 'en' ? 'en' : 'mr'].given(digitsFor(shown.length, countLanguage))}
+                            </p>
+                            <p className="m-0 mt-0.5 text-[13.5px] font-semibold leading-snug">{GIVEN_PLOTS_WORDS[countLanguage === 'en' ? 'en' : 'mr'].tell}</p>
+                        </div>
+                    )}
 
                     {/* GRP-1b — plots drawn straight as chips (no section per crop): each chosen crop's groups as one row of quick buttons. */}
                     {!classic && !sectioned && chosen.map(c => {

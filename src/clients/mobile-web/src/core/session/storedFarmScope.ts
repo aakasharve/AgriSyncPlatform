@@ -43,6 +43,16 @@ export function plotsOnlyOnFarm(
 }
 
 /**
+ * spec: r18-build-plan-2026-12-31 (W5.1, D-243) - the plots this seat may choose on this farm, or `null` for every plot. Only the server's
+ * stored answer limits (a ChosenPlots seat with its `plotIds`), by the same rule the pull's purge applies (`plotScopePurge.coveredPlots`):
+ * the owner, an own-work seat, an older server, no stored answer and no farm all choose from every plot, as before.
+ */
+export function coveredPlotsOnFarm(stored: StoredAccessScopes | null, farmId: string | null | undefined): ReadonlySet<string> | null {
+    const scope = scopeForFarm(stored, farmId);
+    return scope?.plotScope === 'ChosenPlots' && Array.isArray(scope.plotIds) ? new Set(scope.plotIds) : null;
+}
+
+/**
  * May the money doors open on this farm? The stored answer for the farm when there is one (a seat that is no longer
  * Active sees nothing); otherwise `/me/context`'s see-money authority; with no farm at all, `false` when the stored
  * answer says no farm's money is his, else `undefined` (the role rule, `mayShowFarmMoney`).
