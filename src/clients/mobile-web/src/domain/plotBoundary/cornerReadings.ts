@@ -14,6 +14,22 @@
 import { isRealPosition, type BoundaryPoint } from './boundaryGeometry';
 
 export const MAX_CORNER_ACCURACY_METRES = 20;
+/** A corner read this well or better is called अचूक; up to `MAX_CORNER_ACCURACY_METRES` थोडं कमी अचूक (R18 W9.2, D-245). */
+export const ACCURATE_CORNER_METRES = 8;
+
+export type CornerAccuracyWord = 'accurate' | 'lessAccurate' | 'refused';
+
+/**
+ * The plain word for how far off the phone said it may be. Read on the WHOLE metres the screen shows (rounded up, as
+ * `metresText` does), so the word and the figure next to it never disagree: 8.4 m shows as 9 m and is not called अचूक.
+ * A figure that is not a number is refused, never called good.
+ */
+export function cornerAccuracyWord(metres: number): CornerAccuracyWord {
+    const shown = Math.ceil(metres);
+    if (shown <= ACCURATE_CORNER_METRES) return 'accurate';
+    if (shown <= MAX_CORNER_ACCURACY_METRES) return 'lessAccurate';
+    return 'refused';
+}
 
 /** A phone that says "0 m" is not believed to be perfect: it weighs as 1 m, so it cannot silence every other reading. */
 const FINEST_WEIGHED_METRES = 1;
