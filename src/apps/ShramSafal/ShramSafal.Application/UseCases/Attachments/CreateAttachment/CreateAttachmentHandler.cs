@@ -177,6 +177,13 @@ public sealed class CreateAttachmentHandler(
                 return Result.Failure(ShramSafalErrors.RecordAudienceClosed);
             }
 
+            // spec: r18-build-plan-2026-12-31 (X5, D-242) - reads and writes agree: a seat that does not see शेतीतील प्रयोग (a कामगार with
+            // प्रयोग switched off) saves no photo on an observation, not even on his own; the same refusal as ExperimentWriteGate (X4).
+            if (!scope.SeesExperiments)
+            {
+                return Result.Failure(ShramSafalErrors.Forbidden);
+            }
+
             // D-209b — and never on an observation fed from a work log kept from him.
             if (place.DailyLogId is not { } fedFrom)
             {

@@ -30,6 +30,7 @@ public sealed class ExperimentAttachmentTests
     private static readonly Guid ObsA = Guid.Parse("f6100000-0000-4000-8000-0000000000c1");
     private static readonly Guid ObsB = Guid.Parse("f6100000-0000-4000-8000-0000000000c2");
     private static readonly Guid ObsElsewhere = Guid.Parse("f6100000-0000-4000-8000-0000000000c3");
+    private static readonly Guid ObsByWorker = Guid.Parse("f6100000-0000-4000-8000-0000000000c4");
 
     private static (FakeRepo Repo, FakeExperiments Store) Seed()
     {
@@ -42,6 +43,7 @@ public sealed class ExperimentAttachmentTests
         store.Places[ObsA] = new ExperimentObservationPlace(ObsA, Farm, PlotA, Owner);
         store.Places[ObsB] = new ExperimentObservationPlace(ObsB, Farm, PlotB, Owner);
         store.Places[ObsElsewhere] = new ExperimentObservationPlace(ObsElsewhere, OtherFarm, PlotA, Owner);
+        store.Places[ObsByWorker] = new ExperimentObservationPlace(ObsByWorker, Farm, PlotA, Worker);
         return (repo, store);
     }
 
@@ -116,6 +118,38 @@ public sealed class ExperimentAttachmentTests
         (await CountAsync(Worker, ObsA, store)).Should().Be(0, "own-records-only seat, the owner's observation");
         (await CountAsync(Owner, ObsB, store)).Should().Be(1);
         (await CountAsync(Owner, ObsA, null)).Should().Be(0, "a caller that passes no store sees no experiment photo (fail closed)");
+    }
+
+    // spec: r18-build-plan-2026-12-31 (X5, D-242) - reads and writes agree for experiment photos too: a seat that does not see शेतीतील प्रयोग
+    // (a कामगार with प्रयोग switched off, FarmReadScope.SeesExperiments false) saves no photo on an observation, not even on his own, and is
+    // refused with the same ShramSafal.Forbidden as ExperimentWriteGate (X4). Owner and Mukadam seats are unchanged.
+    [Fact]
+    public async Task Photo_on_an_observation_is_Forbidden_for_a_seat_that_does_not_see_experiments()
+    {
+        var (repo, store) = Seed();
+        var refused = await Create(repo, store).HandleAsync(Photo(Worker, ObsByWorker));
+        refused.IsSuccess.Should().BeFalse();
+        refused.Error.Should().Be(ShramSafalErrors.Forbidden, "his own observation, but प्रयोग is switched off for his seat");
+        repo.Attachments.Should().BeEmpty();
+
+        (await Create(repo, store).HandleAsync(Photo(Mukadam, ObsA))).IsSuccess.Should().BeTrue("a Mukadam always sees प्रयोग");
+        (await Create(repo, store).HandleAsync(Photo(Owner, ObsB))).IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Experiment_photo_is_not_read_by_a_seat_that_does_not_see_experiments()
+    {
+        var (repo, store) = Seed();
+        var photo = Attachment.Create(Guid.NewGuid(), new FarmId(Farm), ObsByWorker, "ExperimentObservation", "w.jpg", "image/jpeg", new UserId(Worker), Now);
+        var place = store.Places[ObsByWorker];
+        bool Reads(Guid reader) =>
+            AttachmentParentRule.MayRead(FarmReadScope.Of(Farm, repo.Seats[(Farm, reader)], Now), reader, photo, null, place);
+
+        Reads(Worker).Should().BeFalse("his own observation's photo, but प्रयोग is switched off for his seat");
+        Reads(Owner).Should().BeTrue();
+        var photoA = Attachment.Create(Guid.NewGuid(), new FarmId(Farm), ObsA, "ExperimentObservation", "a.jpg", "image/jpeg", new UserId(Owner), Now);
+        AttachmentParentRule.MayRead(FarmReadScope.Of(Farm, repo.Seats[(Farm, Mukadam)], Now), Mukadam, photoA, null, store.Places[ObsA])
+            .Should().BeTrue("a Mukadam on his plot is unchanged");
     }
 
     private sealed class FixedClock(DateTime utcNow) : IClock
