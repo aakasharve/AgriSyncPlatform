@@ -196,6 +196,43 @@ public sealed class LiveWordsRealPostgresTests(TrialSafetyDatabase db) : IClassF
         fake.Calls.Should().Be(0);
     }
 
+    /// <summary>
+    /// R17 release review item 8, through the REAL notice gate and the consent ledger: a person with no privacy notice on record
+    /// is refused before any audio reaches the speech-to-text service, with words that say so; once a GRANTED acceptance of an
+    /// older notice (the Play Store phone's) is on record, he is heard (any accepted version counts, P11).
+    /// </summary>
+    [Fact]
+    public async Task No_notice_on_record_sends_nothing_and_an_older_accepted_notice_lets_him_be_heard()
+    {
+        await db.AssertAppRoleIsNotVacuousAsync();
+        var (farm, account, owner) = await SeedExpiredFarmAsync();
+        await db.SeedExtensionAsync(account, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddDays(10));
+        var fake = new FakeLiveWords { Reply = new LiveWordsResult(LiveWordsOutcome.Words, "आज पाच मजूर होते", 700) };
+        await using var app = await db.BuildHostAsync(
+            configureServices: s => s.AddScoped<ILiveWordsTranscriber>(_ => fake), realNoticeGate: true);
+        using var client = app.GetTestClient();
+
+        using (var refused = await PostAsync(client, owner, farm, Wav(3)))
+        {
+            var text = await refused.Content.ReadAsStringAsync();
+            refused.StatusCode.Should().Be(HttpStatusCode.Forbidden, text);
+            text.Should().Contain("ShramSafal.Forbidden");
+            text.Should().Contain("Nothing was sent to any AI service: this account has not accepted the privacy notice.");
+        }
+
+        fake.Calls.Should().Be(0, "no audio of a person with no notice reaches speech-to-text");
+
+        await db.SeedNoticeAcceptanceAsync(owner, "notice-2026-10-13.2");
+        using (var heard = await PostAsync(client, owner, farm, Wav(3)))
+        {
+            var text = await heard.Content.ReadAsStringAsync();
+            heard.StatusCode.Should().Be(HttpStatusCode.OK, text);
+            text.Should().Contain("आज पाच मजूर होते");
+        }
+
+        fake.Calls.Should().Be(1);
+    }
+
     [Fact]
     public async Task With_spoken_answers_switched_off_the_answer_route_says_so()
     {

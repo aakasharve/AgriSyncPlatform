@@ -153,6 +153,20 @@ public sealed class TrialSafetyDatabase : IAsyncLifetime
             VALUES (@id, '00000000-0000-0000-0000-00000000a000', @u, 0, @u, NOW(), TRUE);
             """, ("id", Guid.NewGuid()), ("u", user));
 
+    /// <summary>
+    /// R17 release review item 8: a GRANTED privacy-notice acceptance of <paramref name="noticeVersion"/> for <paramref name="user"/>,
+    /// the row the real notice gate reads (<c>ssf.terms_acceptance_events</c>).
+    /// </summary>
+    public Task SeedNoticeAcceptanceAsync(Guid user, string noticeVersion) =>
+        PurveshDemoReseedHarness.ExecAsync(SuperuserConn, """
+            INSERT INTO ssf.terms_acceptance_events
+                ("Id", event_type, user_id, pre_registration_session_id, notice_version, privacy_policy_version,
+                 terms_version, displayed_language, accepted_purpose_codes, data_category_codes, source,
+                 app_version, notice_hash, status, recorded_at_utc)
+            VALUES (@id, 'TermsAccepted', @uid, 'sess-trial-safety', @notice, 'p1', 't1', 'mr-IN',
+                    'core', 'voice', 'app', '1.0.0', 'sha256:notice', 'Granted', NOW());
+            """, ("id", Guid.NewGuid()), ("uid", user), ("notice", noticeVersion));
+
     public Task<long> CountAsync(string sql, params (string Name, object Value)[] args) =>
         PurveshDemoReseedHarness.CountAsync(SuperuserConn, sql, args);
 
@@ -161,10 +175,14 @@ public sealed class TrialSafetyDatabase : IAsyncLifetime
     /// <param name="trialEnforcementEnabled">spec: plr-d10 pilot lane NO-TRIAL — <c>Pilot:TrialEnforcementEnabled</c>. TRUE here by
     /// default, so every trial-safety test written before the switch existed still proves the commercial rules unchanged; the
     /// pilot tests pass false (the shipped default).</param>
+    /// <param name="realNoticeGate">R17 release review item 8: no AI service hears a person with no privacy notice on record. These
+    /// proofs are about the trial and plan gates, so by default everyone here has an older notice on record
+    /// (<see cref="OlderNoticeOnRecordGate"/>); true keeps the real gate, which reads <see cref="SeedNoticeAcceptanceAsync"/>'s rows.</param>
     public async Task<WebApplication> BuildHostAsync(
         IAiOrchestrator? orchestrator = null,
         Action<IServiceCollection>? configureServices = null,
-        bool trialEnforcementEnabled = true)
+        bool trialEnforcementEnabled = true,
+        bool realNoticeGate = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -191,6 +209,11 @@ public sealed class TrialSafetyDatabase : IAsyncLifetime
         if (orchestrator is not null)
         {
             builder.Services.AddSingleton(orchestrator);
+        }
+
+        if (!realNoticeGate)
+        {
+            builder.Services.AddScoped<ShramSafal.Infrastructure.AI.IOpenAiNoticeGate, OlderNoticeOnRecordGate>();
         }
 
         configureServices?.Invoke(builder.Services); // a test swaps one port for a fake (e.g. the live-words transcriber)
