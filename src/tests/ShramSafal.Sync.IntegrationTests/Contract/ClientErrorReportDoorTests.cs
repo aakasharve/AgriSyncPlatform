@@ -1,15 +1,16 @@
 // spec: control-room-go-live-must-haves-2026-11-10 (plan CR-1a; asked for by the independent review of 2026-11-14).
+// spec: r14-test-build-review-repair-plan-2026-12-14 (R17 fix lane: the rule below is 22ee70acd's, 11 Dec 2026).
 //
-// THE APP'S FAILURE-REPORT DOOR REFUSES VERY LARGE BODIES.
+// THE APP'S FAILURE-REPORT DOOR REFUSES LARGE BODIES AND KEEPS ONLY THE PHONE'S FIELDS.
 //
-// POST /telemetry/client-error is anonymous. It binds its body as any JSON value and stores that value, whole, as the
-// props of a client.error row in analytics.events, a table that is append-only and never cleaned. Until this change
-// the only limit on that body was the server's 50 MB limit for every request, so anybody could add 50 MB to that table
-// ten times a minute from one address.
-//
-// The rule these tests hold:
-//   - a body larger than 64 KB (65,536 bytes) is answered 413 and nothing is written;
-//   - a body of ordinary size is still answered 204 and written exactly as before.
+// POST /telemetry/client-error is anonymous. Until CR-1a it bound its body as any JSON value and stored that value,
+// whole, as the props of a client.error row in analytics.events, a table that is append-only and never cleaned; the
+// only limit was the server's 50 MB limit for every request. CR-1a first asked for 64 KB. The pre-pilot gate of
+// 11 Dec (22ee70acd, ClientErrorTelemetryEndpoints.cs) made the rule tighter, and this class holds that rule:
+//   - a body larger than 4 KB (4,096 bytes) is answered 413 and nothing is written, whether or not it declares its length;
+//   - a body of ordinary size is still answered 204 (the released app expects it, P11) and written, keeping only the
+//     fields the phone sends (type, endpoint, statusCode, latencyMs, message; the message cut to 1,000 characters);
+//     any other key a caller adds is dropped.
 //
 // WHY THIS CLASS STARTS THE REAL SERVER. The route is written inline in Program.cs. No test host in this repository
 // can mount it: every in-process harness maps a module's own Map...() method, and the one harness that builds the real
@@ -35,8 +36,7 @@
 // HOW TO TELL A BROKEN HARNESS FROM THE MISSING RULE. A harness problem throws from the class fixture, so all four
 // tests fail with one and the same message: "RequiresPostgres: ..." when no throwaway database is configured or
 // reachable, "HARNESS: ..." (with the server's last log lines) when the server did not start. When the harness works,
-// the first test below is a control that passes before the rule exists, and the other three fail before it exists
-// with "expected ... RequestEntityTooLarge ... but found NoContent".
+// a failure names the rule it found broken: a status (413 against 204), a kept or dropped key, or a written row.
 //
 // A test run that is killed from outside can leave the child running and its database behind (the database's name
 // begins "ssf_reportdoor_"). Stop that process and drop that database by hand.
@@ -67,30 +67,36 @@ public sealed class ClientErrorReportDoorTests(ClientErrorReportDoorTests.Served
 {
     private const string Route = "/telemetry/client-error";
 
-    /// <summary>64 KB. A body of this many bytes is accepted; one byte more is refused.</summary>
-    private const int LargestAcceptedBodyBytes = 65_536;
+    /// <summary>4 KB, written out here (not read from the code under test). A body of this many bytes is accepted; one byte
+    /// more is refused.</summary>
+    private const int LargestAcceptedBodyBytes = 4_096;
+
+    /// <summary>The longest message the door keeps; a longer one is cut to this many characters.</summary>
+    private const int LongestStoredMessageChars = 1_000;
 
     /// <summary>The server's own log, after each test, so a failure can be read without a second run.</summary>
     public void Dispose() => output.WriteLine(host.LogTail());
 
     // ------------------------------------------------------------------
-    // The control: what the door did before, it still does
+    // The control: what the phone sends is accepted and kept
     // ------------------------------------------------------------------
 
     [Fact]
-    public async Task A_body_of_ordinary_size_is_answered_204_and_written_as_before()
+    public async Task A_body_of_ordinary_size_is_answered_204_and_only_the_phones_fields_are_written()
     {
         var marker = NewMarker();
 
-        // What the app's failure reporter posts when a request fails, and one key to find the row by.
+        // What the app's failure reporter posts (ClientErrorReporter.ts: type, endpoint, statusCode, latencyMs, message),
+        // the marker in its message so the row can be found, and one key the phone never sends.
         var body = Ascii(
-            "{\"type\":\"api_failure\",\"endpoint\":\"/sync/push\",\"statusCode\":500,\"marker\":\"" + marker + "\"}");
+            "{\"type\":\"api_failure\",\"endpoint\":\"/sync/push\",\"statusCode\":500,\"latencyMs\":1234.5,"
+            + "\"message\":\"" + marker + "\",\"marker\":\"" + marker + "\"}");
         var before = await host.ClientErrorRowCountAsync();
 
         using var response = await host.PostAsync(Route, WithDeclaredLength(body));
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent,
-            "an ordinary failure report is accepted exactly as before: the released app expects 204 (P11)");
+            "an ordinary failure report is accepted: the released app expects 204 (P11)");
 
         var rows = await host.ClientErrorRowsMarkedAsync(marker);
         rows.Should().ContainSingle("the report is written, once");
@@ -102,15 +108,17 @@ public sealed class ClientErrorReportDoorTests(ClientErrorReportDoorTests.Served
         row.Trigger.Should().Be("browser");
         row.SchemaVersion.Should().Be("v1");
 
-        // The props are the caller's body: these four keys and no other.
+        // The props are the phone's five fields and no other: the key the phone never sends is dropped.
         using var props = JsonDocument.Parse(row.PropsJson);
         props.RootElement.ValueKind.Should().Be(JsonValueKind.Object);
         props.RootElement.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
-            new[] { "type", "endpoint", "statusCode", "marker" });
+            new[] { "type", "endpoint", "statusCode", "latencyMs", "message" },
+            "only the fields the phone sends are kept; \"marker\" is not one of them");
         props.RootElement.GetProperty("type").GetString().Should().Be("api_failure");
         props.RootElement.GetProperty("endpoint").GetString().Should().Be("/sync/push");
         props.RootElement.GetProperty("statusCode").GetInt32().Should().Be(500);
-        props.RootElement.GetProperty("marker").GetString().Should().Be(marker);
+        props.RootElement.GetProperty("latencyMs").GetDouble().Should().Be(1234.5);
+        props.RootElement.GetProperty("message").GetString().Should().Be(marker);
 
         (await host.ClientErrorRowCountAsync()).Should().Be(before + 1, "one report, one row");
     }
@@ -120,7 +128,7 @@ public sealed class ClientErrorReportDoorTests(ClientErrorReportDoorTests.Served
     // ------------------------------------------------------------------
 
     [Fact]
-    public async Task A_body_larger_than_64_KB_is_answered_413_and_nothing_is_written()
+    public async Task A_body_larger_than_4_KB_is_answered_413_and_nothing_is_written()
     {
         var marker = NewMarker();
         var body = BodyOfExactly(70_000, marker);
@@ -134,7 +142,7 @@ public sealed class ClientErrorReportDoorTests(ClientErrorReportDoorTests.Served
         using (new AssertionScope())
         {
             response.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge,
-                "a 70,000-byte body is larger than 64 KB (65,536 bytes): the door answers 413, it does "
+                "a 70,000-byte body is larger than 4 KB (4,096 bytes): the door answers 413, it does "
                 + "not accept whatever the server's 50 MB limit allows");
             rowsHoldingIt.Should().Be(0,
                 "nothing of a refused body is kept: no row of any type in analytics.events holds it");
@@ -143,7 +151,7 @@ public sealed class ClientErrorReportDoorTests(ClientErrorReportDoorTests.Served
     }
 
     [Fact]
-    public async Task The_limit_is_65536_bytes_that_many_are_accepted_and_one_more_is_refused()
+    public async Task The_limit_is_4096_bytes_that_many_are_accepted_and_one_more_is_refused()
     {
         var atTheLimit = NewMarker();
         var oneMore = NewMarker();
@@ -154,18 +162,26 @@ public sealed class ClientErrorReportDoorTests(ClientErrorReportDoorTests.Served
         using var refused = await host.PostAsync(
             Route, WithDeclaredLength(BodyOfExactly(LargestAcceptedBodyBytes + 1, oneMore)));
 
-        var rowsAtTheLimit = await host.RowsHoldingAsync(atTheLimit);
+        var rowsAtTheLimit = await host.ClientErrorRowsMarkedAsync(atTheLimit);
         var rowsOneMore = await host.RowsHoldingAsync(oneMore);
         var after = await host.ClientErrorRowCountAsync();
 
         using (new AssertionScope())
         {
             accepted.StatusCode.Should().Be(HttpStatusCode.NoContent,
-                "a body of exactly 65,536 bytes is not larger than 64 KB: it is accepted");
-            rowsAtTheLimit.Should().Be(1, "and it is written");
+                "a body of exactly 4,096 bytes is not larger than 4 KB: it is accepted");
+            rowsAtTheLimit.Should().ContainSingle("and it is written");
+            if (rowsAtTheLimit.Count == 1)
+            {
+                using var props = JsonDocument.Parse(rowsAtTheLimit[0].PropsJson);
+                var message = props.RootElement.GetProperty("message").GetString();
+                message.Should().StartWith(atTheLimit, "the message keeps its start");
+                message!.Length.Should().Be(LongestStoredMessageChars,
+                    "a message of about 4,000 characters is stored cut to 1,000");
+            }
 
             refused.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge,
-                "a body of 65,537 bytes is larger than 64 KB: it is refused");
+                "a body of 4,097 bytes is larger than 4 KB: it is refused");
             rowsOneMore.Should().Be(0, "and nothing of it is kept");
 
             after.Should().Be(before + 1, "of the two reports, one was written");
@@ -210,13 +226,13 @@ public sealed class ClientErrorReportDoorTests(ClientErrorReportDoorTests.Served
     private static byte[] Ascii(string text) => Encoding.ASCII.GetBytes(text);
 
     /// <summary>
-    /// A well-formed failure report of exactly <paramref name="bytes"/> bytes: the keys the app sends, the marker, and a
-    /// message padded to size. Well-formed on purpose, so the only thing wrong with a large one is its size.
+    /// A well-formed failure report of exactly <paramref name="bytes"/> bytes: the keys the app sends and a message that
+    /// starts with the marker (a kept field, inside the 1,000 characters kept) padded to size. Well-formed on purpose, so the
+    /// only thing wrong with a large one is its size.
     /// </summary>
     private static byte[] BodyOfExactly(int bytes, string marker)
     {
-        var head = "{\"type\":\"api_failure\",\"endpoint\":\"/sync/push\",\"statusCode\":500,\"marker\":\""
-            + marker + "\",\"message\":\"";
+        var head = "{\"type\":\"api_failure\",\"endpoint\":\"/sync/push\",\"statusCode\":500,\"message\":\"" + marker;
         const string tail = "\"}";
         var padding = bytes - head.Length - tail.Length;
         padding.Should().BeGreaterThan(0, "HARNESS: the body asked for is smaller than its own keys");
@@ -225,7 +241,7 @@ public sealed class ClientErrorReportDoorTests(ClientErrorReportDoorTests.Served
         body.Length.Should().Be(bytes, "HARNESS: the body must be exactly the size the test names");
         using (var parsed = JsonDocument.Parse(body))
         {
-            parsed.RootElement.GetProperty("marker").GetString().Should().Be(marker, "HARNESS: the body must be valid JSON");
+            parsed.RootElement.GetProperty("message").GetString().Should().StartWith(marker, "HARNESS: the body must be valid JSON");
         }
 
         return body;
