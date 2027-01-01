@@ -25,7 +25,7 @@ vi.mock('../../../i18n/LanguageContext', async () => {
     const ctx = () => ({ language: 'mr', setLanguage: () => undefined, t: (k: string) => t(k, 'mr') });
     return { useLanguage: ctx, useOptionalLanguage: ctx };
 });
-vi.mock('../../../core/session/FarmContext', () => ({ useFarmContext: () => ({ currentFarmId: 'farm-1' }) }));
+vi.mock('../../../core/session/FarmContext', () => ({ useOptionalFarmContext: () => null, useFarmContext: () => ({ currentFarmId: 'farm-1' }) }));
 vi.mock('../../../shared/hooks/useUiPref', async () => {
     const { useState } = await import('react');
     return { useUiPref: <T,>(_key: string, fallback: T) => { const [v, set] = useState<T>(fallback); return [v, set, true] as const; } };

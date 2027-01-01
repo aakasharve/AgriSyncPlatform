@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
-vi.mock('../../../core/session/FarmContext', () => ({ useFarmContext: () => ({ currentFarmId: null }) }));
+vi.mock('../../../core/session/FarmContext', () => ({ useOptionalFarmContext: () => null, useFarmContext: () => ({ currentFarmId: null }) }));
 // spec: plr-d10 (I22, D-4) — the remembered folds / order, in memory: survives a remount (a reopen), cleared per test.
 const prefs = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('../../../shared/hooks/useUiPref', async () => {
@@ -206,7 +206,7 @@ describe('ReflectPage (redesigned, real data)', () => {
         expect(screen.getByTestId('week-total')).toHaveTextContent('₹ १,५००');
         expect(screen.getByTestId('plot-money-grape:g1')).toHaveTextContent('₹ १,५००'); // IT-D2: the card's chip; the week total is not on the plot card
         expect(document.body.textContent).not.toContain('9,999'); // the log's own guessed total is gone
-        expect(screen.getByTestId('plot-state-grape:g1')).toHaveTextContent('पक्कं नाही');
+        expect(screen.getByTestId('plot-wait-grape:g1-title')).toHaveTextContent('अजून पक्कं केलेलं नाही'); // R18 F5: the amber band
         // R16 P4 (founder: "completely remove the हातात आलेलं उत्पन्न, उत्पन्न आणि खर्च is below"): no in-hand card any more
         expect(screen.queryByTestId('in-hand-amount')).toBeNull();
         expect(screen.queryByTestId('overview-money')).toBeNull();
@@ -349,7 +349,7 @@ describe('ReflectPage — lane RF: every piece of work, the result screen\'s way
         // each card carries its own lines, who and state; बदला opens the record
         const card = screen.getByTestId('rf-note-g1-today');
         expect(within(card).getByTestId('rf-note-g1-today-who')).toHaveTextContent('प्रकाश');
-        expect(within(card).getByTestId('rf-note-g1-today-state')).toHaveTextContent('पक्कं नाही');
+        expect(within(card).getByTestId('rf-note-g1-today-wait-title')).toHaveTextContent('अजून पक्कं केलेलं नाही'); // R18 F5: the amber band
         expect(within(card).getByTestId('rf-note-g1-today-line-crop')).toHaveTextContent('छाटणी');
         expect(within(card).queryByTestId('vr-words')).toBeNull(); // no source-words panel
         fireEvent.click(within(card).getByTestId('rf-feed-rec-g1-today-edit-g1-today'));

@@ -25,6 +25,7 @@ import { withoutQuotes } from '../../logs/components/voiceResult/partNames';
 import { showsProducts } from '../../logs/components/voiceResult/productModel';
 import type { DayRecording } from './dayRecordings';
 import { ListenControl, LogPhotos, StatusChip, useReflectCopy } from './RecordingParts';
+import { NoteWaitBand, useNoteWait } from '../../approval/NoteWaitBand';
 import type { DayListen } from './useDayListen';
 import { AudienceLockChip } from '../../recordAudience/AudienceRow';
 import { CheckProductsButton } from './CheckProducts';
@@ -70,12 +71,15 @@ export const RecordingInline: React.FC<{
     const others = entries.filter(e => !boxed(e));
     const boxes = entries.flatMap(e => (boxed(e) && e.products ? [e.products] : []));
     const nothing = others.length === 0 && boxes.length === 0 && blockers.length === 0;
+    // R18 F5 - his checked note says who approved it; an unchecked one carries the band at the foot instead of a grey chip.
+    const wait = useNoteWait();
+    const own = view.who.you;
     return (
         <div data-testid={testId} data-confirmed={view.confirmed ? 'yes' : 'no'} className={extrasOnly ? 'empty:hidden' : 'rounded-2xl border border-dashed border-stone-300 bg-white p-3'}>
             <div className="flex flex-wrap items-center gap-1.5 empty:hidden" data-testid={`${testId}-line`}>
                 {!extrasOnly && showWho && <WhoChip who={view.who} testId={`${testId}-who`} />}
                 {!extrasOnly && view.typed && <TypedTag testId={`${testId}-typed`} />}
-                {!extrasOnly && <StatusChip confirmed={view.confirmed} testId={`${testId}-state`} />}
+                {!extrasOnly && <StatusChip confirmed={view.confirmed} testId={`${testId}-state`} checked={wait.checkedWords(own, rec.voiceLog.verification?.verifiedByOperatorId)} />}
                 {/* D-204 — said about another place and not answered yet: "बदला" → "प्लॉट बदला" places it. */}
                 {rec.logs.some(isOpenPlaceLog) && (
                     <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[12.5px] font-extrabold text-amber-900" data-testid={`${testId}-undecided`}>
@@ -113,6 +117,7 @@ export const RecordingInline: React.FC<{
                 </div>
             )}
             {rec.logs.map(l => <LogPhotos key={l.id} logId={l.id} />)}
+            {!extrasOnly && !view.confirmed && <NoteWaitBand viewer={wait.viewerOf(own)} testId={`${testId}-wait`} className="mt-2" />}
         </div>
     );
 };

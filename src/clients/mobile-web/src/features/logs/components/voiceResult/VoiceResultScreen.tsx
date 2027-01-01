@@ -29,6 +29,7 @@
  * question is the design's amber card (the container's panel, `look="sathi"`).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { NoteWaitBand, useNoteWait } from '../../../approval/NoteWaitBand';
 import { CalendarDays, Check, ChevronDown, MapPin, Pencil } from 'lucide-react';
 import { Mic } from '../../../../shared/components/ui/MicIcon';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
@@ -135,6 +136,8 @@ const plotsOf = (r: RecordingView, RS: ResultStr, language: string | undefined):
 export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
     const { day } = p;
     const primary: RecordingView | undefined = day.current.find(r => !!r.transcript) ?? day.current[0];
+    // R18 F5 - who is looking: the talk's mark (the green chip's words, or the amber band at its foot).
+    const wait = useNoteWait();
     const [focus, setFocus] = useState<PartKey | null>(null);
     const [openLines, setOpenLines] = useState<ReadonlySet<string>>(() => new Set());
     // Lane RWF (founder 2026-11-20): his words are OPEN when the screen comes - no tap, no scroll. A tap on the title still hides them.
@@ -257,9 +260,8 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                     <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-800" data-testid="vr-remembered">{RS.remembered}</span>
                     {p.sync === 'onServer' && <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800" data-testid="vr-on-server">{RS.onServer}</span>}
                     {p.sync === 'needsFix' && <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-amber-800" data-testid="vr-needs-fix">{RS.needsFix}</span>}
-                    {p.confirmed
-                        ? <span className="rounded-full bg-emerald-900 px-2.5 py-1 text-white" data-testid="vr-confirmed-badge">{RS.confirmedBadge}</span>
-                        : <span className="rounded-full border border-stone-300 bg-stone-50 px-2.5 py-1 text-stone-700" data-testid="vr-not-confirmed-badge">{RS.notConfirmed}</span>}
+                    {/* R18 F5 - checked: the chip (the speaker reads who approved it); unchecked: the amber band at the card's foot. */}
+                    {p.confirmed && <span className="rounded-full bg-emerald-900 px-2.5 py-1 text-white" data-testid="vr-confirmed-badge">{wait.checkedWords(primary.who.you, primary.log.verification?.verifiedByOperatorId) ?? RS.confirmedBadge}</span>}
                 </div>
                 {!severalPlots && <NotQueuedForServerBadge syncQueued={p.syncQueuedOf(primary.id)} />}
                 {primary.legacyPartial && <LegacyNote />}
@@ -347,6 +349,7 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                         <Pencil size={18} aria-hidden="true" /> {RS.edit}
                     </button>
                 )}
+                {!p.confirmed && <NoteWaitBand viewer={wait.viewerOf(primary.who.you)} testId="vr-wait" className="mt-2" />}
             </section>
 
             {p.extras}

@@ -32,6 +32,7 @@ import { sharedCountsOf } from '../shared/plotRecordContext';
 import { SharedTag } from '../shared/SharedRecordParts';
 import type { DayRecording } from './dayRecordings';
 import { StatusChip, useReflectCopy } from './RecordingParts';
+import { NoteWaitBand, useNoteWait } from '../../approval/NoteWaitBand';
 import { RecordingInline, recId } from './RecordingTimes';
 import type { DayListen } from './useDayListen';
 
@@ -146,6 +147,8 @@ export const DayNoteCard: React.FC<{
         return text ? [{ part: p.key, tint: p.tint, text }] : [];
     });
     const stoppage = blockersLineOf(view.blockers);
+    // R18 F5 - his checked note says who approved it; an unchecked one carries the band at the card's foot (no grey chip on top).
+    const wait = useNoteWait();
     return (
         <article ref={ref} data-testid={id} data-focused={focused ? 'yes' : 'no'} data-confirmed={view.confirmed ? 'yes' : 'no'}
             className={`relative overflow-hidden rounded-2xl border bg-white shadow-sm ${focused ? 'border-amber-500 ring-2 ring-amber-400' : 'border-stone-200'}`}>
@@ -157,7 +160,7 @@ export const DayNoteCard: React.FC<{
                     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                         {view.timeLabel && <span className="inline-flex" data-testid={`${id}-time`}><TimePill label={digitsFor(view.timeLabel, language)} strong /></span>}
                         {plainLength != null && <span className="text-[12.5px] font-extrabold tabular-nums text-stone-700" data-testid={`${id}-length`}>{digitsFor(mmss(plainLength), language)}</span>}
-                        <StatusChip confirmed={view.confirmed} testId={`${id}-state`} />
+                        <StatusChip confirmed={view.confirmed} testId={`${id}-state`} checked={wait.checkedWords(view.who.you, rec.voiceLog.verification?.verifiedByOperatorId)} />
                         {view.typed && <TypedTag testId={`${id}-typed`} />}
                         {showWho && <WhoChip who={view.who} testId={`${id}-who`} />}
                         {sharedCountsOf(rec.logs).map(plots => <SharedTag key={plots} plots={plots} testId={`${id}-shared`} />)}
@@ -191,6 +194,7 @@ export const DayNoteCard: React.FC<{
                         </div>
                     )}
                 <RecordingInline rec={rec} listen={listen} testId={`rf-feed-rec-${recId(rec)}`} showWho={showWho} onEdit={onEdit} extrasOnly />
+                {!view.confirmed && <NoteWaitBand viewer={wait.viewerOf(view.who.you)} testId={`${id}-wait`} />}
             </div>
         </article>
     );

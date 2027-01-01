@@ -11,6 +11,7 @@
  * fact (P4). Typed entries show the typed note in place of a player; words withheld by the money rule show the rule card (MU-3).
  */
 import React from 'react';
+import { NoteWaitBand, useNoteWait } from '../../../approval/NoteWaitBand';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import type { VoiceClipCacheRecord } from '../../../../infrastructure/storage/DexieDatabase';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
@@ -49,6 +50,7 @@ export const SavedEarlier: React.FC<SavedEarlierProps> = ({ earlier, onDay, clip
     const language = useOptionalLanguage()?.language;
     const SW = savedWords(language);
     const copy = resultCopy(language);
+    const wait = useNoteWait();
     if (earlier.length === 0) return null;
     const title = onDay ? resultDayStr(language).earlier : SW.earlierToday;
     return (
@@ -66,7 +68,8 @@ export const SavedEarlier: React.FC<SavedEarlierProps> = ({ earlier, onDay, clip
                             {rec.timeLabel && <Bd>{rec.timeLabel}</Bd>}
                             {showWho && <Bd tone="who" testId={`vr-earlier-who-${rec.id}`} you={rec.who.you}>{rec.who.name}</Bd>}
                             {rec.typed && <Bd tone="amber" testId={`vr-earlier-typed-${rec.id}`}>{copy.typedTag}</Bd>}
-                            <Bd tone={rec.confirmed ? 'green' : 'plain'} testId={`vr-earlier-state-${rec.id}`}>{rec.confirmed ? `✔ ${RS.confirmedBadge}` : RS.notConfirmed}</Bd>
+                            {/* R18 F5 - checked: the green chip (the speaker reads who approved it); unchecked: the amber band at the foot. */}
+                            {rec.confirmed && <Bd tone="green" testId={`vr-earlier-state-${rec.id}`}>{`✔ ${wait.checkedWords(rec.who.you, rec.log.verification?.verifiedByOperatorId) ?? RS.confirmedBadge}`}</Bd>}
                         </div>
                         {rec.typed
                             ? <TypedNote testId={`vr-earlier-typed-note-${rec.id}`} />
@@ -76,6 +79,7 @@ export const SavedEarlier: React.FC<SavedEarlierProps> = ({ earlier, onDay, clip
                             ? <MoneyWordsWithheldCard testId={`vr-earlier-withheld-${rec.id}`} />
                             : rec.transcript && <div className="text-[14.5px] text-[#1C1917]" data-testid={`vr-earlier-words-${rec.id}`}>“{rec.transcript}”</div>}
                         {line && <div className="text-[12.5px] font-bold text-[#5F6B63]" data-testid={`vr-earlier-told-${rec.id}`}>{line}</div>}
+                        {!rec.confirmed && <NoteWaitBand viewer={wait.viewerOf(rec.who.you)} testId={`vr-earlier-wait-${rec.id}`} />}
                     </div>
                 );
             })}

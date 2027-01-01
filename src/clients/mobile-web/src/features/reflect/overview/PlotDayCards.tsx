@@ -28,6 +28,16 @@ import { PartIcon } from '../../logs/components/voiceResult/HisWords';
 import { cropNameIn, partNameIn } from '../../logs/components/voiceResult/partNames';
 import { partMeta } from '../../logs/components/voiceResult/resultModel';
 import { StatusChip, useReflectCopy } from '../day/RecordingParts';
+import { NoteWaitBand, useNoteWait } from '../../approval/NoteWaitBand';
+
+/**
+ * R18 F5 - a place's day with a recording nobody has checked carries the ONE amber band at the card's foot (no grey chip on top). Whose
+ * it is, as far as the card knows: its newest record (`card.log`); no record named = someone else's.
+ */
+const DayWaitBand: React.FC<{ card: DayCardCore; testId: string }> = ({ card, testId }) => {
+    const wait = useNoteWait();
+    return card.confirmed === false ? <NoteWaitBand viewer={wait.viewerOf(wait.ownOf(card.log ? [card.log] : []))} testId={testId} className="mt-2" /> : null;
+};
 import { RowContext, SharedLine, SharedTag } from '../shared/SharedRecordParts';
 import { WATER_LABEL, type DayCardCore, type DayChip, type PlotDayCard, type WaterState } from './plotDayModel';
 import { rupees } from './reflectDates';
@@ -374,6 +384,7 @@ const PlotDayCardView: React.FC<{ card: PlotDayCard; isToday: boolean; onOpen: (
                 </span>
             )}
             <Foot card={card} isToday={isToday} testKey={ref.key} />
+            <DayWaitBand card={card} testId={`plot-wait-${ref.key}`} />
         </CardButton>
     );
 };
@@ -393,6 +404,7 @@ export const FarmDayCardView: React.FC<{ card: DayCardCore; isToday: boolean; on
             </span>
             <Chips card={card} testKey="farm" />
             <Foot card={card} isToday={isToday} testKey="farm" />
+            <DayWaitBand card={card} testId="plot-wait-farm" />
         </CardButton>
     );
 };

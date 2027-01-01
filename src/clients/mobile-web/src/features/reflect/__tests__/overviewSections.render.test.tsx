@@ -163,7 +163,10 @@ describe.each(['mr', 'en'] as const)('प्लॉटनिहाय काम (
 
     it('lane RF: the ONE status wording on the card; hidden money stays hidden (no chip, no door)', () => {
         render(wrap(<PlotDayCards cards={cards} isToday onOpen={vi.fn()} />));
-        expect(screen.getByTestId('plot-state-grape:g1')).toHaveTextContent(language === 'en' ? 'Not confirmed' : 'पक्कं नाही');
+        // R18 F5 - a day nobody checked carries the ONE amber band at the card's foot, no grey chip on top.
+        expect(screen.queryByTestId('plot-state-grape:g1')).toBeNull();
+        expect(screen.getByTestId('plot-wait-grape:g1-title')).toHaveTextContent(language === 'en' ? 'Not confirmed yet' : 'अजून पक्कं केलेलं नाही');
+        expect(screen.queryByTestId('plot-wait-grape:g2')).toBeNull();
         expect(screen.queryByTestId('plot-state-grape:g2')).toBeNull(); // nothing told: no status at all
         // B008: with no lens to open, a figure is a plain chip, never a button that lands somewhere else
         expect(screen.getByTestId('plot-money-grape:g1')).toHaveAttribute('data-tappable', 'no');
