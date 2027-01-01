@@ -101,6 +101,11 @@ interface Props {
     language?: Language;
     /** lane IT5 (Task 2b) - the phone holder's own name (his profile's): his check on a product reads by it, never "तुम्ही". */
     ownName?: string;
+    /**
+     * R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - this seat's see-money answer
+     * (`mayShowFarmMoney`, read by the host). Only `true` draws a stated cost; absent = none (fail closed).
+     */
+    maySeeMoney?: boolean;
 }
 
 // The confirm animation plays for CONFIRM_ANIM_MS, then the undo bar shows for UNDO_WINDOW_MS before anything is
@@ -181,8 +186,9 @@ export function isBulkEligible(item: ReviewItem, changed: boolean): boolean {
 
 const ReviewSheet: React.FC<Props> = ({
     open, data, onClose, onToast, onApproved, farmId, history, reviewListUnknown, reviewListLoading,
-    conflicts = [], onConflictSettled, focusLogId, language: languageOverride, pendingDecisionIds = [], listTicket = null, ownName,
+    conflicts = [], onConflictSettled, focusLogId, language: languageOverride, pendingDecisionIds = [], listTicket = null, ownName, maySeeMoney,
 }) => {
+    const moneyShown = maySeeMoney === true;
     const appLanguage = useOptionalLanguage()?.language;
     const language: Language = languageOverride ?? (appLanguage === 'en' ? 'en' : 'mr');
     const words = approvalWords(language);
@@ -477,8 +483,8 @@ const ReviewSheet: React.FC<Props> = ({
         return (
             <div key={it.id} data-testid={`review-card-${it.id}`} data-focused={it.id === focusLogId ? 'true' : undefined} className={`review-card-shell shrink-0 rounded-2xl ${kind ? 'is-collapsing' : ''}`}>
                 <div className="relative rounded-2xl border border-stone-200 bg-white p-3.5 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md">
-                    {changed && <ChangedNotice item={it} seen={seenFactsOf(it.id, farmId)} words={words} language={language} />}
-                    <ReviewNote item={it} words={words} language={language} farmId={farmId} mayPlay={mayApprove} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))} />
+                    {changed && <ChangedNotice item={it} seen={seenFactsOf(it.id, farmId)} words={words} language={language} maySeeMoney={moneyShown} />}
+                    <ReviewNote item={it} words={words} language={language} farmId={farmId} mayPlay={mayApprove} maySeeMoney={moneyShown} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))} />
                     {/* register G27 - who confirmed, approved or doubted it before; the recorder's own mark is never another's. */}
                     <ReviewDecisions item={it} words={words} language={language} />
                     {/* lane IT5 (Task 2b) - the products of this record, only when the server sent them to this reader. */}

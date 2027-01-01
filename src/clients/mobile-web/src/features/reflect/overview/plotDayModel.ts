@@ -176,7 +176,7 @@ const ONE_EACH: ReadonlySet<PartKey> = new Set(['observation']);
  *   - a label-only chip (a part told with nothing more) shows ONCE per card, however many recordings told it: a label
  *     is not a number, so this adds nothing up (P4). Values are never merged across recordings.
  */
-export function dayChipsOf(logs: readonly DailyLog[], language?: string | null): DayChip[] {
+export function dayChipsOf(logs: readonly DailyLog[], language?: string | null, hideMoney = false): DayChip[] {
     const byPart = new Map<PartKey, DayChip[]>(PARTS.map(p => [p.key, []]));
     const blockers: DayChip[] = [];
     const names = new Map<string, DayChip>(); // `${part}|${verified}` → the one shared crop-work chip
@@ -189,7 +189,8 @@ export function dayChipsOf(logs: readonly DailyLog[], language?: string | null):
     };
     for (const group of groupByRecording(logs)) {
         // Lane IT-D2: the card's chips carry the numbers he said in Devanagari digits in Marathi mode (English mode keeps 0-9).
-        const view = withoutInventedStoppage(recordingOf(group, { ...NO_WHO, language: language ?? undefined, nativeDigits: true }), group);
+        // R18: a seat that may not see money gets no amount on a chip (a machine's money rides its chip since R15).
+        const view = withoutInventedStoppage(recordingOf(group, { ...NO_WHO, language: language ?? undefined, nativeDigits: true, hideMoney }), group);
         const key = recordingKeyOf(view.log);
         const legacy = view.legacyPartial;
         const textOf = (e: PartEntry): string => (legacy ? '' : entryText(e, language, true));
@@ -226,14 +227,14 @@ export function dayChipsOf(logs: readonly DailyLog[], language?: string | null):
     return [...PARTS.flatMap(p => byPart.get(p.key) ?? []), ...blockers];
 }
 
-function sharedBlockOf(log: DailyLog, plots: number, place: CardPlace, language?: string | null): SharedBlock {
+function sharedBlockOf(log: DailyLog, plots: number, place: CardPlace, language?: string | null, hideMoney = false): SharedBlock {
     const context = place.plotId
         ? plotRowContext(plotEntryOf(log, place.plotId), place.templateOf, language, log, place.editOnItsWay?.(log.id) === true)
         : undefined;
     return {
         key: log.id,
         plots,
-        chips: dayChipsOf([log], language).map(chip => ({ ...chip, id: `shared:${log.id}:${chip.id}` })),
+        chips: dayChipsOf([log], language, hideMoney).map(chip => ({ ...chip, id: `shared:${log.id}:${chip.id}` })),
         ...(context && { context }),
     };
 }
@@ -242,7 +243,7 @@ function sharedBlockOf(log: DailyLog, plots: number, place: CardPlace, language?
  * The card facts every place shares: status, chips, money, trust, how many times told. For a plot's card (`place`) a
  * record over several plots is kept out of the plot's chips and drawn as its own block (D-205, A6).
  */
-export function buildDayCardCore(logs: readonly DailyLog[], money?: MoneyFigure, language?: string | null, place?: CardPlace): DayCardCore {
+export function buildDayCardCore(logs: readonly DailyLog[], money?: MoneyFigure, language?: string | null, place?: CardPlace, hideMoney = false): DayCardCore {
     const statuses = logs.map(l => getDayStatus(l));
     // Worked when any recording of the day says work was done; stopped only when none did and one says it stopped.
     const status: DayCardCore['status'] = statuses.includes('worked') ? 'worked' : statuses.includes('blocked') ? 'blocked' : 'empty';
@@ -251,14 +252,14 @@ export function buildDayCardCore(logs: readonly DailyLog[], money?: MoneyFigure,
     const shared: SharedBlock[] = [];
     for (const log of logs) {
         const plots = place ? sharedPlotCountOf(log) : null;
-        if (place && plots !== null) shared.push(sharedBlockOf(log, plots, place, language));
+        if (place && plots !== null) shared.push(sharedBlockOf(log, plots, place, language, hideMoney));
         else own.push(log);
     }
     return {
         log: logs[0],
         status,
         stoppedReason: status === 'blocked' ? stopper?.disturbance?.reason : undefined,
-        chips: dayChipsOf(own, language),
+        chips: dayChipsOf(own, language, hideMoney),
         ...(shared.length > 0 && { shared }),
         ...(money && money.amount !== null && !money.hidden ? { money } : {}),
         ...(logs.length > 0 ? { confirmed: logs.every(isConfirmed) } : {}),
@@ -296,7 +297,7 @@ export function buildPlotDayCard(ref: PlotRef, history: readonly DailyLog[], _sc
     const lastAtIso = newestTimeOf(logs);
     return {
         ref,
-        ...buildDayCardCore(logs, money, language, { plotId: ref.plotId, templateOf, editOnItsWay }),
+        ...buildDayCardCore(logs, money, language, { plotId: ref.plotId, templateOf, editOnItsWay }, who?.hideMoney === true),
         weather: plotCardWeather(logs, ref.plotId, language),
         area: baseline?.totalArea ? `${digitsFor(baseline.totalArea, language)} ${AREA_UNIT[baseline.unit] ?? baseline.unit}` : undefined,
         dayLabel: plotDayLabelOf(logs, ref.plotId, dayLabelOf(timeline.phase, timeline.day, !!timelinePlot, language), language),

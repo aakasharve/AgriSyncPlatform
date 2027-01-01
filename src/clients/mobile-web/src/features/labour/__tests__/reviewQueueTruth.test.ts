@@ -73,9 +73,10 @@ function dataWith(review: ReviewItem[]): LabourData {
     };
 }
 
+// R18: the owner's seat (the host reads the seat's see-money answer); a seat without it is pinned in `ReviewNote.roleWords.test.tsx`.
 const mount = (review: ReviewItem[]) =>
     render(React.createElement(ReviewSheet, {
-        open: true, data: dataWith(review), onClose: vi.fn(), onToast: vi.fn(),
+        open: true, data: dataWith(review), onClose: vi.fn(), onToast: vi.fn(), maySeeMoney: true,
     }));
 
 afterEach(cleanup);

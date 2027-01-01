@@ -105,12 +105,14 @@ describe('a confirmed line on the record (review B001: "पक्का" only on
         expect(expense('en', states('sent'))).toEqual(['Tractor — confirmed from the rate list · ₹1200']);
     });
 
-    it('the same in the feed headline (a record holding only the confirmed line)', () => {
+    // R18: the feed headline shows an amount only for a seat the owner lets see money (fail closed).
+    it('the same in the feed headline (a record holding only the confirmed line), for a seat that sees money', () => {
         const only = { ...confirmed, machinery: [] } as DailyLog;
-        expect(workDoneOf(only, 'mr')).toBe('यंत्र — दरपत्रकातून · ₹1200');
-        expect(workDoneOf(only, 'mr', states('held'))).toBe('यंत्र — पक्का केला, अजून पाठवलेला नाही · ₹1200');
-        expect(workDoneOf(only, 'mr', states('refused'))).toBe('यंत्र — पक्का झाला नाही · ₹1200');
-        expect(workDoneOf(only, 'mr', states('sent'))).toBe('यंत्र — दरपत्रकातून पक्का · ₹1200');
+        expect(workDoneOf(only, 'mr', undefined, true)).toBe('यंत्र — दरपत्रकातून · ₹1200');
+        expect(workDoneOf(only, 'mr', states('held'), true)).toBe('यंत्र — पक्का केला, अजून पाठवलेला नाही · ₹1200');
+        expect(workDoneOf(only, 'mr', states('refused'), true)).toBe('यंत्र — पक्का झाला नाही · ₹1200');
+        expect(workDoneOf(only, 'mr', states('sent'), true)).toBe('यंत्र — दरपत्रकातून पक्का · ₹1200');
+        expect(workDoneOf(only, 'mr', states('sent'))).toBe('इतर खर्च');
     });
 
     it('the states come from the real sync queue: held (waiting), refused (parked), sent (applied, or no edit carrying it)', async () => {

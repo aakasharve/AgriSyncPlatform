@@ -28,6 +28,11 @@ interface JobCardRowProps {
      * seat holding review money: `mayCheckPayout`). Without it a Completed card offers no "पेआउट तपासा".
      */
     mayCheckPayout?: boolean;
+    /**
+     * R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - this seat's see-money answer
+     * (`mayShowFarmMoney`). `false` = the amount reads the rule's words, as an amount the server held back does. Absent = shown.
+     */
+    maySeeMoney?: boolean;
 }
 
 const formatDate = (iso: string): string => {
@@ -65,7 +70,7 @@ const getPrimaryAction = (card: JobCard, mayCheckPayout: boolean): { label: stri
     }
 };
 
-const JobCardRow: React.FC<JobCardRowProps> = ({ card, onAction, onPress, mayCheckPayout = false }) => {
+const JobCardRow: React.FC<JobCardRowProps> = ({ card, onAction, onPress, mayCheckPayout = false, maySeeMoney = true }) => {
     // spec I18 — a work type in his language ("Spraying" ↔ "फवारणी"), never uppercase English in Marathi mode.
     const language = useOptionalLanguage()?.language ?? 'mr';
     const action = getPrimaryAction(card, mayCheckPayout);
@@ -150,7 +155,7 @@ const JobCardRow: React.FC<JobCardRowProps> = ({ card, onAction, onPress, mayChe
                         className="text-sm font-bold text-stone-900"
                         style={{ fontFamily: "'DM Sans', sans-serif" }}
                     >
-                        {jobCardAmountText(card.estimatedTotalCurrency, card.estimatedTotalAmount, language)}
+                        {jobCardAmountText(card.estimatedTotalCurrency, maySeeMoney ? card.estimatedTotalAmount : null, language)}
                     </p>
                 </div>
             </div>

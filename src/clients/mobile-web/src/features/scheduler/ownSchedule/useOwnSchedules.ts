@@ -168,26 +168,6 @@ export function useChangeBlocked(sourceId: string | null, knownVersionIds: reado
 /**
  * spec: plr-d10 lane SCH-OWN-b fix round 1 (P006) - the owner of the open farm, as the pull's farm row says (`ownerUserId`); null while the phone does
  * not know it. A person's own schedule is followable only on plots of a farm his owner owns (the server's rule: another owner's is "not found").
+ * R18: it lives with the farm's other registrant reads (`recordHolder`), so आढावा's approval chip reads the same answer.
  */
-export function useFarmOwnerUserId(farmId: string | null | undefined): string | null {
-    const [owner, setOwner] = useState<string | null>(null);
-    useEffect(() => {
-        if (!farmId) { setOwner(null); return undefined; }
-        let alive = true;
-        let unsubscribe = () => {};
-        try {
-            const sub = liveQuery(() => getDatabase().farms.get(farmId)).subscribe({
-                next: record => {
-                    const id = (record?.payload as { ownerUserId?: unknown } | null | undefined)?.ownerUserId;
-                    if (alive) setOwner(typeof id === 'string' && id.trim() ? id.trim() : null);
-                },
-                error: () => { if (alive) setOwner(null); },
-            });
-            unsubscribe = () => sub.unsubscribe();
-        } catch {
-            setOwner(null);
-        }
-        return () => { alive = false; unsubscribe(); };
-    }, [farmId]);
-    return owner;
-}
+export { useFarmOwnerUserId } from '../../recordAudience/recordHolder';

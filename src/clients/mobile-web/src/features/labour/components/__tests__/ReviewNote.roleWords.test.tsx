@@ -23,8 +23,8 @@ const item = (extra: Partial<ReviewItem> = {}): ReviewItem => ({
     id: 'l1', who: 'शंकर', initial: 'श', tone: 'amber' as ReviewItem['tone'], detail: '2026-12-31', status: 'Draft',
     plot: 'द्राक्ष प्लॉट १', points: { count: 5, task: 'छाटणी', amount: 2500, names: [] }, ...extra,
 });
-const draw = (it: ReviewItem) =>
-    render(<ReviewNote item={it} words={approvalWords('mr')} language="mr" mayPlay={false} onHeard={() => undefined} />);
+const draw = (it: ReviewItem, maySeeMoney = true) =>
+    render(<ReviewNote item={it} words={approvalWords('mr')} language="mr" mayPlay={false} maySeeMoney={maySeeMoney} onHeard={() => undefined} />);
 
 afterEach(cleanup);
 
@@ -51,6 +51,17 @@ describe('the opened note: role, his words and the stated cost', () => {
         expect(screen.queryByTestId('review-fact-amount-l1')).toBeNull();
         expect(screen.getByTestId('review-not-said-l1').textContent).toBe('सांगितलं नाही: खर्च');
         expect(container.textContent).not.toMatch(/₹|(^|[^0-9०-९])[0०]([^0-9०-९]|$)/);
+    });
+
+    // R18 (3-phone test T8 / N-J; founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it").
+    it('a seat that may not see money: no cost row, no ₹, no amount - and the cost is not called "not said" either', () => {
+        const { container } = draw(item({ points: { count: 5, task: 'छाटणी', amount: 2500, names: [] } }), false);
+        expect(screen.queryByTestId('review-fact-amount-l1')).toBeNull();
+        expect(container.textContent).not.toMatch(/₹|2,?500|२,?५००/);
+        expect(screen.queryByTestId('review-not-said-l1')).toBeNull();
+        expect(screen.getByTestId('review-fact-count-l1').textContent).toContain('५');
+        const none = draw(item({ id: 'l2', points: { count: 5, names: [] } }), false);
+        expect(none.getByTestId('review-not-said-l2').textContent).toBe('सांगितलं नाही: काम');
     });
 
     it('the wire: only the two known role words are read; his words trimmed; null or missing stays absent', () => {

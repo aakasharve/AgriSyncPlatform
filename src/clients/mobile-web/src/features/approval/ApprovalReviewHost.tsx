@@ -18,6 +18,8 @@ import type { DailyLog } from '../../types';
 import ReviewSheet from '../labour/components/ReviewSheet';
 import { EMPTY_LABOUR_DATA } from '../labour/labourMock';
 import { useOptionalFarmContext } from '../../core/session/FarmContext';
+import { seeMoneyDoor, useStoredAccessScopes } from '../../core/session/storedFarmScope';
+import { mayShowFarmMoney } from '../labour/homeAttendanceDoor';
 import {
     approvalReadTicket, notifyApprovalSent, refreshApprovalQueue, settleVersionConflict, takeApprovalFocus,
 } from './approvalQueue';
@@ -39,6 +41,11 @@ export const ApprovalReviewHost: React.FC<ApprovalReviewHostProps> = ({ open, on
     const farmCtx = useOptionalFarmContext();
     const farmId = farmOverride ?? farmCtx?.currentFarmId ?? null;
     const queue = useApprovalQueue(farmId, { autoRefresh: false });
+    // R18 (founder 31 Dec: no money on a phone unless the owner allowed it) - the seat's see-money answer, the one rule every money
+    // screen reads: the stored scope for this farm, else /me/context's SeeMoney, else only the primary account holder.
+    const storedScopes = useStoredAccessScopes();
+    const meFarm = farmCtx?.currentFarm && (!farmId || farmCtx.currentFarm.farmId === farmId) ? farmCtx.currentFarm : null;
+    const maySeeMoney = mayShowFarmMoney(meFarm?.role, seeMoneyDoor(storedScopes, farmId, meFarm));
     const [focusLogId, setFocusLogId] = useState<string | null>(null);
     const [toast, setToast] = useState<string | null>(null);
     // M-1 — the read ticket when the sheet opened: only a list read after it may settle a parked conflict.
@@ -95,6 +102,7 @@ export const ApprovalReviewHost: React.FC<ApprovalReviewHostProps> = ({ open, on
                 pendingDecisionIds={queue.pendingDecisionIds}
                 listTicket={queue.factsTicket}
                 ownName={ownName}
+                maySeeMoney={maySeeMoney}
             />
             {toast && (
                 <div role="status" data-testid="approval-toast" className="fixed inset-x-4 top-4 z-[70] mx-auto max-w-[440px] rounded-2xl bg-stone-900 px-4 py-3 text-center text-[16px] font-bold text-white shadow-xl">
