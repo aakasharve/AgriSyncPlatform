@@ -95,6 +95,8 @@ export interface VoiceResultContainerProps {
     onTellMore?: (part: PartKey) => void;
     questionPanel?: React.ReactNode;
     extras?: React.ReactNode;
+    /** spec: r18-build-plan-2026-12-31 (F9) - the server's card about work given to him (drawn above "यातून काय समजलं"). */
+    handedTask?: React.ReactNode;
     /** Test seam for the audio element. */
     createAudio?: AudioFactory;
     /**
@@ -122,7 +124,7 @@ export interface VoiceResultContainerProps {
 
 export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     result, history, farmerProfile, operatorNameById, farmId, crops, farmRole, placeLabel, syncQueuedById,
-    onEdit, onBack, onAddAnother, onTellMore, questionPanel, extras, createAudio, onMoveDay, onAnswerPlace, mixRules, onAutoClose, onOpenSetupHub, onFinish,
+    onEdit, onBack, onAddAnother, onTellMore, questionPanel, extras, handedTask, createAudio, onMoveDay, onAnswerPlace, mixRules, onAutoClose, onOpenSetupHub, onFinish,
 }) => {
     const [pickingDay, setPickingDay] = useState(false);
     // spec voice-flow-v2 (M5): the recording whose detail page is open (null = the saved screen). Keyed by the recording, so a new
@@ -370,6 +372,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 pickingDay={pickingDay}
                 questionPanel={questionPanel}
                 extras={extras}
+                handedTask={handedTask}
                 answerKit={answerKit}
                 mixRules={mixRules}
                 firstRecordOffer={firstRecordOffer}
@@ -430,7 +433,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
             onAddAnother={leave(onAddAnother)}
             onTellMore={onTellPart}
             questionPanel={questionPanel}
-            extras={extras}
+            extras={handedTask ? <>{handedTask}{extras}</> : extras}
             onChangeDay={moveDay ? () => setPickingDay(true) : undefined}
             answerKit={answerKit}
             mixRules={mixRules}

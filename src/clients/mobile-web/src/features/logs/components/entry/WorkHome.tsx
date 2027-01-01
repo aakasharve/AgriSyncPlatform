@@ -43,6 +43,7 @@ import { RunningCostCard, type RunningCost } from './RunningCostCard';
 import { HomeAttendanceCard } from './HomeAttendanceCard';
 import { attendanceCardWords } from './attendanceCardWords';
 import { homeAttendanceShape } from './homeAttendanceShape';
+import { TeamAttendanceSlot } from './TeamAttendanceCard';
 import { PlanDoor, type PlanDoorProps } from '../../../plannedWork/components/PlanDoor';
 import type { TodayAttendance } from './todayAttendance';
 import { ExperimentHomeDoor, type ExperimentHomeDoorProps } from '../../../experiments/components/ExperimentHomeCard';
@@ -55,6 +56,11 @@ export interface WorkHomeProps {
     attendance?: TodayAttendance;
     /** Both told: open the हजेरी screen's names. */
     onAttendanceNames?: () => void;
+    /**
+     * spec: r18-build-plan-2026-12-31 (F7) - the farm whose people's हजेरी today the "आजची हजेरी" card shows (who is marked, who
+     * remains). Drawn only with `onAttendance` (a seat that may take हजेरी); absent = no such card.
+     */
+    attendanceFarmId?: string;
     /** The running-cost card; absent = not shown to this person. */
     cost?: RunningCost;
     /** Lane L8c-2 - the plan door (which kind, and its farm and person); absent = no door (no farm yet). */
@@ -81,9 +87,12 @@ const RestDayLine: React.FC<{ onTap: () => void }> = ({ onTap }) => {
     );
 };
 
-export const WorkHome: React.FC<WorkHomeProps> = ({ onTell, onAttendance, attendance, onAttendanceNames, cost, planDoor, dayCard, experimentCard }) => {
+export const WorkHome: React.FC<WorkHomeProps> = ({ onTell, onAttendance, attendance, onAttendanceNames, attendanceFarmId, cost, planDoor, dayCard, experimentCard }) => {
     // Only a person handed the हजेरी door (and its state) gets any हजेरी part; the others get none at all.
     const shape = onAttendance && attendance ? homeAttendanceShape(attendance) : null;
+    // F7: "बाकीची हजेरी घ्या" opens the names once today's work and head count are told (the हजेरी rule, as the card above);
+    // before that, the हजेरी place, whose own door keeps the rule.
+    const namesReady = shape === 'card' && !!attendance?.work && attendance.headcount !== null && !!onAttendanceNames;
     return (
         <div className="space-y-3 px-3 pb-6 pt-3" style={{ fontFamily: SANS }} data-testid="work-home">
             <AppUpdateCard />
@@ -107,6 +116,10 @@ export const WorkHome: React.FC<WorkHomeProps> = ({ onTell, onAttendance, attend
                         ? <RestDayLine onTap={onAttendance} />
                         : <HomeAttendanceCard shape={shape} state={attendance} onTell={onTell} onOpenNames={onAttendanceNames} onOpenRegister={onAttendance} />}
                 </div>
+            )}
+
+            {onAttendance && attendanceFarmId && (
+                <TeamAttendanceSlot farmId={attendanceFarmId} onTakeRest={namesReady ? onAttendanceNames! : onAttendance} />
             )}
 
             {dayCard}

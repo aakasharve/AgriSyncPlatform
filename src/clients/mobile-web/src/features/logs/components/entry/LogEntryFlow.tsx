@@ -97,6 +97,8 @@ export interface LogEntryFlowProps {
     attendance?: TodayAttendance;
     /** Lane FX-1 — both told: the हजेरी card opens the names. */
     onOpenAttendanceNames?: () => void;
+    /** spec: r18-build-plan-2026-12-31 (F7) - passed straight to WorkHome (its "आजची हजेरी" card of who is marked, who remains). */
+    attendanceFarmId?: string;
     /** The running-cost card for the home; absent = not shown to this person. */
     cost?: RunningCost;
     /** Lane L8c-2 - the plan door on the work home (its kind follows the server's authorities); absent = none. */
@@ -140,7 +142,7 @@ export const hasOnlyOnePlot = (crops: readonly { plots: readonly unknown[] }[]):
 export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     const {
         crops, logScope, setLogScope, onChooseVoice, labourIntent, onBackToLabour, onClearLabourIntent,
-        recordingSegment, onCancelSegment, homeRequested = false, onHomeRequestHandled, onOpenAttendance, attendance, onOpenAttendanceNames, cost, planDoor, dayCard, experimentCard,
+        recordingSegment, onCancelSegment, homeRequested = false, onHomeRequestHandled, onOpenAttendance, attendance, onOpenAttendanceNames, attendanceFarmId, cost, planDoor, dayCard, experimentCard,
         pinnedQuestion, micLead, renderRecorder, startAt, onExit, forDay, fullScreen = false, history,
     } = props;
     const hasSelection = logScope.selectedCropIds.length > 0;
@@ -237,7 +239,7 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
             <div data-testid="log-entry-flow" data-step="home">
                 {/* The हजेरी card's button is this same "झालेले काम सांगा" step: the crop question first (rule CTX-1). */}
                 <WorkHome onTell={() => { setLogScope(EMPTY_SCOPE); setEntryStep('crop'); setStep('entry'); }} onAttendance={onOpenAttendance}
-                    attendance={attendance} onAttendanceNames={onOpenAttendanceNames} cost={cost} planDoor={planDoor} dayCard={dayCard} experimentCard={experimentCard} />
+                    attendance={attendance} onAttendanceNames={onOpenAttendanceNames} attendanceFarmId={attendanceFarmId} cost={cost} planDoor={planDoor} dayCard={dayCard} experimentCard={experimentCard} />
             </div>
         );
     }

@@ -69,6 +69,8 @@ export interface TalkBodyProps {
     idPrefix: string;
     /** The line under the products ("press the name to see inside again"); absent = none. */
     productsHint?: string;
+    /** spec: r18-build-plan-2026-12-31 (F9) - drawn right above "यातून काय समजलं" (the saved screen's server card); absent = none. */
+    beforeUnderstood?: React.ReactNode;
 }
 
 export const TalkBody: React.FC<TalkBodyProps> = (p) => {
@@ -86,6 +88,7 @@ export const TalkBody: React.FC<TalkBodyProps> = (p) => {
                 )}
             </div>
             {primary.legacyPartial && <LegacyNote testId={`${p.idPrefix}-legacy-note`} />}
+            {p.beforeUnderstood}
             <SavedUnderstood talk={p.talk} kit={p.kit} verdicts={p.verdicts} onOpenProduct={p.onOpenProduct} onTellMore={p.onTellMore}
                 testId={`${p.idPrefix}-understood`} productsHint={p.productsHint} />
         </>

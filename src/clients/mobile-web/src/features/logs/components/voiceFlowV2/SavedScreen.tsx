@@ -119,6 +119,8 @@ export interface SavedScreenProps {
     pickingDay?: boolean;
     questionPanel?: React.ReactNode;
     extras?: React.ReactNode;
+    /** spec: r18-build-plan-2026-12-31 (F9) - the server's "हे काम तुम्हाला दिलं होतं" card(s), above "यातून काय समजलं"; absent = none. */
+    handedTask?: React.ReactNode;
     /** "ही नोंद कोण पाहू शकतो" (the holder's row): drawn at the end of the talk card, under "बदला". */
     audience?: React.ReactNode;
     answerKit?: ProductAnswerKit;
@@ -359,7 +361,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                 <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={nowUnclear}
                     clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}
                     onTogglePlay={() => p.onTogglePlay(primary.id)} heard={heardYes.has(primary.id)} kit={kit} verdicts={verdictsOf(nowLogs)}
-                    onOpenProduct={openProduct} onTellMore={p.onTellMore} idPrefix="vr2" productsHint={popFirst ? FW.productsHint : undefined} />
+                    onOpenProduct={openProduct} onTellMore={p.onTellMore} idPrefix="vr2" productsHint={popFirst ? FW.productsHint : undefined}
+                    beforeUnderstood={p.handedTask} />
                 {closedNow ? (
                     <p className="m-0 flex items-start gap-2 rounded-2xl border border-[#E7E5E4] bg-[#FAFAF9] p-3 text-[15px] font-bold leading-snug text-[#44403C]" data-testid="vr2-edit-closed">
                         <LineGlyph name="pen" size={16} className="mt-0.5 flex-none" />{p.viewerIsOwner ? CW.windowClosedOwner : CW.windowClosed}

@@ -324,6 +324,8 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             onOpenAttendanceNames={ctx.canOpenAttendanceFromHome
                                 ? () => { requestLabourOpening('names'); openLabourPlace(); }
                                 : undefined}
+                            // spec: r18-build-plan-2026-12-31 (F7) - who of his people has today's हजेरी, who remains (same seat rule).
+                            attendanceFarmId={ctx.canOpenAttendanceFromHome ? ctx.activeFarmId ?? undefined : undefined}
                             // The running-cost card (c95afa1c), re-homed on the work home. A worker sees no
                             // money (PLR-D9 §6: "कामगार — … no money"), and neither does a role the
                             // server has not told this phone yet (unknown stays closed, I12-V1-m6).
