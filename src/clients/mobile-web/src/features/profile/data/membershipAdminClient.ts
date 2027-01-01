@@ -188,6 +188,32 @@ export async function setMemberMayStartExperiments(farmId: string, userId: strin
     return response.data;
 }
 
+/** spec: r18-build-plan-2026-12-31 (F6 option B) - the seat rights part of the one save: a right left null is left as it is. */
+export interface SeatRightsChoice {
+    seeSchedule: boolean | null;
+    seeExperiments: boolean | null;
+    recordObservations: boolean | null;
+}
+
+/** The ticks page's ONE save: every part is optional, and a part left out is left as it is on the server. */
+export interface SetRightsBody {
+    plotScope?: PlotScopeName;
+    plotIds?: string[];
+    /** The WHOLE desired set (as PUT …/authorities). */
+    authorities?: AuthorityGrant[];
+    workKinds?: string[];
+    seatRights?: SeatRightsChoice;
+}
+
+/**
+ * spec: r18-build-plan-2026-12-31 (F6 option B) - the ticks page's "ठेवा": the plots, the whole authority set, the kinds of work and the seat rights in
+ * ONE call (PUT …/rights, one unit of work on the server). The server's row is adopted, never assumed. The farm's registrant only (403 otherwise).
+ */
+export async function setMemberRights(farmId: string, userId: string, body: SetRightsBody): Promise<LabourPermission> {
+    const response = await agriSyncClient.http.put<LabourPermission>(`${membershipPath(farmId, userId)}/rights`, body);
+    return response.data;
+}
+
 /** Why a decision did not land, as the screen must say it (never "done" when it was not). */
 export type MembershipErrorKind = 'last_owner' | 'wrong_status' | 'forbidden' | 'failed';
 

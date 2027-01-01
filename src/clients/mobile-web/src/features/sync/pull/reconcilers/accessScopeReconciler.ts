@@ -120,9 +120,11 @@ export async function reconcileAccessScopes(
     await db.plots.where('farmId').anyOf(gone).delete();
     await removeCatalogPlots(db, gonePlotIds);
     await db.cropCycles.where('farmId').anyOf(gone).delete();
+    // r18-build-plan-2026-12-31 (F6): the planned work also goes where the seat holds no शेड्यूल बघणे (said only when false)
+    const noSchedule = (farmId: string) => scopeOf(farmId)?.seeFarmOverview === false || scopeOf(farmId)?.seeSchedule === false;
     for (const task of await db.plannedTasks.toArray()) {
         const farmId = cycleFarm.get(task.cropCycleId);
-        if (farmId && (goneSet.has(farmId) || scopeOf(farmId)?.seeFarmOverview === false)) {
+        if (farmId && (goneSet.has(farmId) || noSchedule(farmId))) {
             await db.plannedTasks.delete(task.id);
         }
     }
@@ -130,7 +132,7 @@ export async function reconcileAccessScopes(
     // lane L8b-2 fix round 1 (B004) - the schedule choices follow the planned work: gone with a farm he no longer reads, and
     // with the farm's overview (the same rule the server sends them under).
     for (const sub of await db.scheduleSubscriptions.toArray()) {
-        if (goneSet.has(sub.farmId) || scopeOf(sub.farmId)?.seeFarmOverview === false) await db.scheduleSubscriptions.delete(sub.id);
+        if (goneSet.has(sub.farmId) || noSchedule(sub.farmId)) await db.scheduleSubscriptions.delete(sub.id);
     }
 
     // ── Money: where the farm is gone or its money is not his ───────────────────────────

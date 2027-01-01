@@ -27,12 +27,14 @@ import {
     setMemberAccess,
     setMemberMayStartExperiments,
     setMemberPlotScope,
+    setMemberRights,
     setMemberWorkKinds,
     suspendMember,
     plotScopeBody,
     type ApprovePreset,
     type MembershipErrorKind,
     type PlotScopeChoice,
+    type SetRightsBody,
 } from '../data/membershipAdminClient';
 import { TEAM_COPY } from '../team/teamCopy';
 
@@ -58,6 +60,8 @@ export interface UseMembershipDecisionsResult {
     setPlots: (userId: string, plots: PlotScopeChoice) => Promise<boolean>;
     /** pilot lane PERM - the kinds of work he may record (the whole set; the server's row is adopted). */
     setWorkKinds: (userId: string, workKinds: readonly string[]) => Promise<boolean>;
+    /** spec: r18-build-plan-2026-12-31 (F6 option B) - the ticks page's one save (PUT …/rights). */
+    setRights: (userId: string, body: SetRightsBody) => Promise<boolean>;
     /** FIS (D-208) - प्रयोग on or off for this seat (DESIRED state). */
     setMayStartExperiments: (userId: string, on: boolean) => Promise<boolean>;
     /**
@@ -125,6 +129,9 @@ export function useMembershipDecisions(
     const setWorkKinds = useCallback((userId: string, workKinds: readonly string[]) =>
         run(userId, async farm => [await setMemberWorkKinds(farm, userId, workKinds)]), [run]);
 
+    const setRights = useCallback((userId: string, body: SetRightsBody) =>
+        run(userId, async farm => [await setMemberRights(farm, userId, body)]), [run]);
+
     const keepStart = useCallback((userId: string, on: boolean | null) => setStartKnown(known => {
         const next = { ...known };
         if (on === null) delete next[`${farmId}|${userId}`]; else next[`${farmId}|${userId}`] = on;
@@ -163,7 +170,7 @@ export function useMembershipDecisions(
     const dismissError = useCallback(() => setError(null), []);
 
     return {
-        busyUserId, error, approve, setPlots, setWorkKinds, setMayStartExperiments, knownMayStartExperiments, decline, suspend, restore, remove, changePreset,
+        busyUserId, error, approve, setPlots, setWorkKinds, setRights, setMayStartExperiments, knownMayStartExperiments, decline, suspend, restore, remove, changePreset,
         dismissError,
     };
 }

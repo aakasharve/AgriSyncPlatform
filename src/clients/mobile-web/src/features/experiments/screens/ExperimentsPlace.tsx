@@ -6,6 +6,9 @@
 //     experimentId alone -> its page; deck 'new' -> the wizard. An unknown or unreadable id -> the list (or the wizard when there is none).
 // A seat the server says may not start (`appMeta['fis.mayStart.<farmId>']` = false, D-208) never gets the wizard: the list's greyed button says why,
 // and with no experiment at all the place shows that line instead. Before the first pull answers, the owner tiers may start (the server decides).
+// spec: r18-build-plan-2026-12-31 (F1): a server that says the record rule (`fis.mayRecord.<farmId>`) - only the owner tier starts one; any other
+// seat's list has no "+ नवीन प्रयोग", says "मालकाने सुरू केलेला प्रयोग", and has the purple "निरीक्षण नोंदवा" only with the observation right
+// (then straight to the observation deck); with no experiment at all, the place says the seat's line. An older server's phone keeps the rule above.
 // A kept spoken idea that is not an experiment yet counts for the list (its own row). From the list or the page, that idea, or a draft that waits for
 // his yes, opens the SAME creation deck again by its key - no wizard, and no second experiment.
 // The decks are handed in, so this file never imports another lane's screens; `simpleRoutes.tsx` wires the real ones.
@@ -20,7 +23,7 @@ import { EXPERIMENTS_OPEN_EVENT, takeExperimentsRequest, type ExperimentsRequest
 import { ExperimentList } from './ExperimentList';
 import { ExperimentPlaceStep } from './ExperimentPlaceStep';
 import { pageWords } from './pageWords';
-import { readMayStart } from '../data/mayStart';
+import { readMayRecordSaid, readMayStart } from '../data/mayStart';
 
 /** Lane P-b's creation deck (Task P6) takes these. */
 export interface CreationDeckSlotProps {
@@ -56,6 +59,8 @@ export interface ExperimentPageSlotProps {
     nameOf?: (userId: string | null) => string | null;
     meUserId?: string | null;
     onReview?: () => void;
+    /** spec: r18-build-plan-2026-12-31 (F1) - false = no observation button for this seat. */
+    mayRecord?: boolean;
 }
 
 export interface ExperimentsPlaceProps {
@@ -95,26 +100,31 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
     const [list, setList] = useState<LocalExperiment[]>([]);
     const [ideas, setIdeas] = useState<WaitingIdea[]>([]);
     const [mayStart, setMayStart] = useState(false);
+    // null = an older server (no record rule said): the page as before
+    const [mayRecord, setMayRecord] = useState<boolean | null>(null);
     const [view, setView] = useState<View>({ k: 'loading' });
     const [today] = useState(localToday);
     const alive = useRef(true);
 
-    const load = useCallback(async (): Promise<{ list: LocalExperiment[]; ideas: WaitingIdea[]; mayStart: boolean }> => {
-        if (!farmId) return { list: [], ideas: [], mayStart: false };
-        const [all, may] = await Promise.all([
+    const load = useCallback(async (): Promise<{ list: LocalExperiment[]; ideas: WaitingIdea[]; mayStart: boolean; mayRecord: boolean | null }> => {
+        if (!farmId) return { list: [], ideas: [], mayStart: false, mayRecord: null };
+        const [all, may, record] = await Promise.all([
             getLocalExperiments(getDatabase(), { today }).catch(() => [] as LocalExperiment[]),
             readMayStart(farmId, farmRole),
+            readMayRecordSaid(farmId),
         ]);
         const mine = all.filter(e => e.farmId === farmId);
         const waiting = await getWaitingIdeas(getDatabase(), farmId, mine).catch(() => [] as WaitingIdea[]);
-        if (alive.current) { setList(mine); setIdeas(waiting); setMayStart(may); }
-        return { list: mine, ideas: waiting, mayStart: may };
+        if (alive.current) { setList(mine); setIdeas(waiting); setMayStart(may); setMayRecord(record); }
+        return { list: mine, ideas: waiting, mayStart: may, mayRecord: record };
     }, [farmId, farmRole, today]);
 
     const openFromRequest = useCallback(async () => {
         const request = takeExperimentsRequest();
         const got = await load();
-        if (alive.current) setView(openingView(request, got.list, got.mayStart, got.ideas.length));
+        const opening = openingView(request, got.list, got.mayStart, got.ideas.length);
+        // a reminder tap on a seat the server says may not add an observation opens the experiment's page instead
+        if (alive.current) setView(opening.k === 'observe' && got.mayRecord === false ? { k: 'page', id: opening.id } : opening);
     }, [load]);
 
     useEffect(() => {
@@ -155,12 +165,14 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
 
     if (!farmId || view.k === 'loading') return <div data-testid="experiments-place" data-view="loading" style={{ fontFamily: SANS }} />;
 
+    const seat = mayRecord === null ? undefined : { ownerTier: mayStart, mayRecord };
     let body: React.ReactNode = null;
     switch (view.k) {
         case 'list':
             body = <ExperimentList experiments={list} today={today} mayStart={mayStart} onOpen={id => setView({ k: 'page', id })}
                 onNew={() => setView({ k: 'pick' })} onBack={onBack} ideas={ideas}
-                onOpenIdea={id => reopen(ideas.find(i => i.id === id), 'list')} onReview={id => reopen(find(id), 'list')} />;
+                onOpenIdea={id => reopen(ideas.find(i => i.id === id), 'list')} onReview={id => reopen(find(id), 'list')}
+                seat={seat} onObserve={id => setView({ k: 'observe', id })} />;
             break;
         case 'pick':
             body = <ExperimentPlaceStep crops={crops} onPick={(plotId, cropCycleId) => setView({ k: 'create', plotId, cropCycleId })}
@@ -170,7 +182,9 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
             body = (
                 <div className="px-4 pb-8">
                     <PageBar title={W.place.title} onBack={onBack} backLabel={backLabel} />
-                    <p data-testid="experiment-may-not-start" data-words="page" className="m-0 px-1 pt-4 text-center text-[16px] font-bold leading-snug text-stone-700">{W.list.mayNotStart}</p>
+                    <p data-testid="experiment-may-not-start" data-words="page" className="m-0 px-1 pt-4 text-center text-[16px] font-bold leading-snug text-stone-700">
+                        {seat && !seat.ownerTier ? (seat.mayRecord ? W.list.seatMayRecord : W.list.seatMayNotRecord) : W.list.mayNotStart}
+                    </p>
                 </div>
             );
             break;
@@ -184,7 +198,7 @@ export const ExperimentsPlace: React.FC<ExperimentsPlaceProps> = ({ farmId, crop
             const e = find(view.id);
             if (!e) { body = null; break; }
             body = ExperimentPage
-                ? <ExperimentPage experiment={e} today={today} farmRole={farmRole} onBack={toList} onObserve={how => setView({ k: 'observe', id: e.id, typingFirst: how?.typingFirst === true })} onChanged={() => { void load(); }} nameOf={nameOf} meUserId={meUserId} onReview={() => reopen(e, 'page')} />
+                ? <ExperimentPage experiment={e} today={today} farmRole={farmRole} mayRecord={mayRecord !== false} onBack={toList} onObserve={how => setView({ k: 'observe', id: e.id, typingFirst: how?.typingFirst === true })} onChanged={() => { void load(); }} nameOf={nameOf} meUserId={meUserId} onReview={() => reopen(e, 'page')} />
                 : null;
             break;
         }

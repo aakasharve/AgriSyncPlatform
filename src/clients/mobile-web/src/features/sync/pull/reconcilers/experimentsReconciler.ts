@@ -25,6 +25,9 @@ export interface ExperimentsReconcileOutcome {
 }
 
 export const fisMayStartKey = (farmId: string): string => `fis.mayStart.${farmId}`;
+/** spec: r18-build-plan-2026-12-31 (F1) - निरीक्षण नोंदवणे and प्रयोग बघणे, per farm, beside the start rule (written only when the server says). */
+export const fisMayRecordKey = (farmId: string): string => `fis.mayRecord.${farmId}`;
+export const fisMaySeeKey = (farmId: string): string => `fis.maySee.${farmId}`;
 
 const noteLater = (action: string, detail: Record<string, unknown>): void => {
     setTimeout(() => console.warn(JSON.stringify({ component: 'experimentsReconciler', action, ...detail })), 0);
@@ -37,9 +40,11 @@ export async function reconcileExperiments(db: AgriLogDatabase, payload: SyncPul
         if (Array.isArray(raw.experimentStart)) {
             const now = new Date().toISOString();
             for (const entry of raw.experimentStart) {
-                const e = entry as { farmId?: unknown; mayStart?: unknown } | null;
+                const e = entry as { farmId?: unknown; mayStart?: unknown; mayRecord?: unknown; maySee?: unknown } | null;
                 if (!e || typeof e.farmId !== 'string' || typeof e.mayStart !== 'boolean') { outcome.skipped += 1; continue; }
                 await db.appMeta.put({ key: fisMayStartKey(e.farmId), value: e.mayStart, updatedAt: now });
+                if (typeof e.mayRecord === 'boolean') await db.appMeta.put({ key: fisMayRecordKey(e.farmId), value: e.mayRecord, updatedAt: now });
+                if (typeof e.maySee === 'boolean') await db.appMeta.put({ key: fisMaySeeKey(e.farmId), value: e.maySee, updatedAt: now });
             }
         }
         if (!Array.isArray(raw.experiments)) return outcome;

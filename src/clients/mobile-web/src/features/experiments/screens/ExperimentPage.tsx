@@ -50,6 +50,8 @@ export interface ExperimentPageProps {
     meUserId?: string | null;
     /** Opens the review card of the draft that waits for his yes. */
     onReview?: () => void;
+    /** spec: r18-build-plan-2026-12-31 (F1) - false = the server says this seat may not add an observation: no observation button. */
+    mayRecord?: boolean;
 }
 
 const OWNER_TIERS = new Set(['PrimaryOwner', 'SecondaryOwner']);
@@ -67,7 +69,7 @@ const KeptNote: React.FC<{ testId: string; text: string; action?: { label: strin
 export const inJourney = (o: LocalObservation): boolean =>
     o.latestReview?.decision !== 'notThis' && !(o.source === 'work_log' && !o.reviewed);
 
-export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, today, farmRole, onBack, onObserve, onChanged, nameOf, meUserId = null, onReview }) => {
+export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, today, farmRole, onBack, onObserve, onChanged, nameOf, meUserId = null, onReview, mayRecord = true }) => {
     const language = useOptionalLanguage()?.language;
     const W = pageWords(language);
     const F = FIS_WORDS[language === 'en' ? 'en' : 'mr'];
@@ -150,7 +152,7 @@ export const ExperimentPage: React.FC<ExperimentPageProps> = ({ experiment: e, t
                         : { label: W.list.open, testId: 'experiment-kept-objective-open', onClick: () => setObjective(true) }} />
             )}
 
-            {e.status === 'running' && (
+            {e.status === 'running' && mayRecord && (
                 <Tap onClick={() => onObserve()} data-testid="experiment-observe" rippleColor="rgba(255,255,255,0.35)"
                     className="flex min-h-[88px] w-full items-center gap-3 rounded-[20px] bg-emerald-700 px-4 py-4 text-left text-white shadow-[0_8px_20px_rgba(4,120,87,0.28)]">
                     <span className={`grid h-[48px] w-[48px] shrink-0 place-items-center rounded-full ring-2 ring-white/70 ${MIC_ORB_IDLE}`}><Mic size={26} aria-hidden="true" /></span>

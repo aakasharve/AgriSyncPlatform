@@ -23,6 +23,11 @@ export interface PageWords {
         review: string;
         newOne: string;
         mayNotStart: string;
+        /** spec: r18-build-plan-2026-12-31 (F1) - a seat that is not the owner's: the experiment's band, the purple button, the one line. */
+        byOwner: string;
+        observe: string;
+        seatMayRecord: string;
+        seatMayNotRecord: string;
         pending: string;
     };
     place: { title: string; leadCrop: string; leadPlot: string; choose: string; onePlot: string };
@@ -167,6 +172,10 @@ const mr: PageWords = {
         review: 'तपासा आणि सुरू करा', // PROPOSED (Marathi)
         newOne: '+ नवीन प्रयोग',
         mayNotStart: 'मालकांनी "प्रयोग" चालू केल्यावर तुम्ही नवीन प्रयोग सुरू करू शकता',
+        byOwner: 'मालकाने सुरू केलेला प्रयोग', // APPROVED (sketch "R18 Fix Sketches" part 2)
+        observe: 'निरीक्षण नोंदवा', // APPROVED
+        seatMayRecord: 'नवीन प्रयोग मालक सुरू करतात. तुम्ही चालू प्रयोगावर निरीक्षण नोंदवू शकता.', // APPROVED
+        seatMayNotRecord: 'निरीक्षण नोंदवण्याची परवानगी मालकाने दिलेली नाही.', // APPROVED
         pending: 'पाठवायचं बाकी',
     },
     place: {
@@ -313,6 +322,10 @@ const en: PageWords = {
         review: 'Check and start', // PROPOSED (English)
         newOne: '+ New experiment',
         mayNotStart: 'Once the owner turns on "Experiments" for you, you can start a new experiment',
+        byOwner: 'Experiment started by the owner',
+        observe: 'Record an observation',
+        seatMayRecord: 'The owner starts new experiments. You can record observations on a running one.',
+        seatMayNotRecord: 'The owner has not given you the right to record observations.',
         pending: 'Not sent yet',
     },
     place: {

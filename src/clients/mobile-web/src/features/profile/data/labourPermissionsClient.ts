@@ -181,6 +181,22 @@ export interface LabourPermission {
      * pull carry no other seat's value), so absent means "this phone does not know", never "off".
      */
     mayStartExperiments?: boolean | null;
+    /**
+     * spec: r18-build-plan-2026-12-31 (F1, F6 option B) - ADDITIVE: the three seat rights as the server holds them NOW (शेड्यूल बघणे, प्रयोग बघणे,
+     * निरीक्षण नोंदवणे), the ones this seat can never hold, and whether the seat is owner tier (holds all three by role, never set). Their own key, never
+     * new authority names, so an installed phone's list of thirteen is never touched. Absent = an older server (or the primary owner's own row).
+     */
+    seatRights?: SeatRights | null;
+}
+
+/** spec: r18-build-plan-2026-12-31 (F1, F6) - one seat's three seat rights, as the roster row carries them. */
+export interface SeatRights {
+    seeSchedule: boolean;
+    seeExperiments: boolean;
+    recordObservations: boolean;
+    /** "SeeSchedule" / "SeeExperiments" / "RecordObservations" this seat can never hold (a कामगार or स्वतःचं काम: the schedule). */
+    notHoldable: string[];
+    ownerTier: boolean;
 }
 
 /** lane 2b — one authority on the wire: the server's name and its end (ISO UTC, null = कायम). */
