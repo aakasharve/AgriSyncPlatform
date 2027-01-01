@@ -50,12 +50,13 @@ describe('the money drawer', () => {
         expect(applyAdjustment).not.toHaveBeenCalled();
     });
 
-    it('a stated amount is saved as the difference from the current one', () => {
+    it('a stated amount is saved as the difference from the current one, with the reason he typed (R18)', () => {
         render(<MoneyLensDrawer isOpen onClose={() => {}} />);
         fireEvent.click(screen.getByText('दुरुस्त करा'));
         fireEvent.change(screen.getByPlaceholderText('बरोबर रक्कम'), { target: { value: '1000' } });
+        fireEvent.change(screen.getByPlaceholderText('कारण / टीप'), { target: { value: 'बिल पाहिले' } });
         fireEvent.click(screen.getByText('दुरुस्ती जतन करा'));
-        expect(applyAdjustment).toHaveBeenCalledWith(expect.objectContaining({ adjustsMoneyEventId: 'm1', deltaAmount: -250 }));
+        expect(applyAdjustment).toHaveBeenCalledWith(expect.objectContaining({ adjustsMoneyEventId: 'm1', deltaAmount: -250, reason: 'बिल पाहिले' }));
     });
 });
 

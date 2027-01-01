@@ -4,7 +4,7 @@ import { financeSelectors } from '../financeSelectors';
 import { financeCommandService } from '../financeCommandService';
 import { financeService } from '../financeService';
 import { isCorrectionAmount } from '../ownCorrections';
-import { CORRECTION_AMOUNT_PROBLEM } from '../correctionWords';
+import { CORRECTION_AMOUNT_PROBLEM, CORRECTION_REASON_NEEDED } from '../correctionWords';
 import { CorrectionMarkChip } from './CorrectionMarkChip';
 import { useMoneyCache } from '../useMoneyCache';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
@@ -79,6 +79,10 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     // A cleared box, ₹ 0 or less is never saved: `Number('')` is 0, and saving it would erase the amount (P4).
     const nextAmount = amount.trim() === '' ? Number.NaN : Number(amount);
     const amountOk = isCorrectionAmount(nextAmount);
+    // R18 (founder 31 Dec) - the typed "कारण / टीप" IS the reason the correction is sent with; none written is refused the correction
+    // sheet's way (the save stays shut and says so). The drawer's old fixed reason (`DRAWER_FIX_REASON`) is no longer sent.
+    const reason = note.trim();
+    const reasonOk = reason.length > 0;
     // fix round 1 (review L4) — and, for a chosen-plots seat, only bills on his plots (the server's write rule).
     // founder C3 = C (2026-11-23) — and never his own bill unless he is the owner: who he is, from the signed-in person.
     const myUserId = farmContext?.meContext?.me?.userId ?? auth?.session?.userId ?? null;
@@ -101,16 +105,17 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
     const openFix = (line: EffectiveMoneyEvent) => {
         setSelected(line);
         setAmount(String(Math.round(line.effectiveAmount)));
-        setNote(line.notes || '');
+        // R18: the reason starts empty - it must be HIS words for this correction, never the entry's own note standing in for one.
+        setNote('');
     };
 
     const handleApplyFix = () => {
-        if (!selected || !amountOk) return;
+        if (!selected || !amountOk || !reasonOk) return;
         financeCommandService.applyAdjustment({
             adjustsMoneyEventId: selected.id,
             deltaAmount: nextAmount - selected.effectiveAmount,
-            correctedFields: { amount: nextAmount, notes: note },
-            reason: 'Owner correction',
+            correctedFields: { amount: nextAmount },
+            reason,
             correctedByUserId: currentUserId
         });
         setSelected(null);
@@ -228,8 +233,13 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                                 {CORRECTION_AMOUNT_PROBLEM}
                             </p>
                         )}
+                        {!reasonOk && (
+                            <p data-testid="lens-reason-problem" role="status" lang="mr" className="m-0 mt-2 text-xs font-bold text-red-600">
+                                {CORRECTION_REASON_NEEDED}
+                            </p>
+                        )}
                         <div className="mt-2 flex gap-2">
-                            <button onClick={handleApplyFix} disabled={!amountOk} className="rounded-lg bg-blue-700 px-3 py-1 text-xs font-bold text-white disabled:opacity-50">
+                            <button onClick={handleApplyFix} disabled={!amountOk || !reasonOk} className="rounded-lg bg-blue-700 px-3 py-1 text-xs font-bold text-white disabled:opacity-50">
                                 दुरुस्ती जतन करा
                             </button>
                             {/* Review fix B001 — a double is removed only by naming the entry it repeats. */}
