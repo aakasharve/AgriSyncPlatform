@@ -287,6 +287,91 @@ public sealed class FarmMembership : Entity<Guid>
         return true;
     }
 
+    /// <summary>spec: r18-build-plan-2026-12-31 (F6) - शेड्यूल बघणे as the owner stored it (<c>sees_schedule</c>); <c>null</c> = the role's default.</summary>
+    public bool? SeesScheduleRight { get; private set; }
+
+    /// <summary>spec: r18-build-plan-2026-12-31 (F1) - प्रयोग बघणे as the owner stored it (<c>sees_experiments</c>); <c>null</c> = the role's default.</summary>
+    public bool? SeesExperimentsRight { get; private set; }
+
+    /// <summary>spec: r18-build-plan-2026-12-31 (F1) - निरीक्षण नोंदवणे as the owner stored it (<c>records_observations</c>); <c>null</c> = the role's default.</summary>
+    public bool? RecordsObservationsRight { get; private set; }
+
+    /// <summary>What is stored for <paramref name="right"/> (<c>null</c> = the role's default).</summary>
+    public bool? StoredSeatRight(SeatRight right) => right switch
+    {
+        SeatRight.SeeSchedule => SeesScheduleRight,
+        SeatRight.SeeExperiments => SeesExperimentsRight,
+        SeatRight.RecordObservations => RecordsObservationsRight,
+        _ => null,
+    };
+
+    /// <summary>Does this seat hold <paramref name="right"/> now (<see cref="SeatRights.Holds"/>)?</summary>
+    public bool HoldsSeatRight(SeatRight right) => SeatRights.Holds(Role, PlotScope, right, StoredSeatRight);
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F1, F6 option B) - the registrant sets the seat rights of this seat. A PARTIAL write: a right given as
+    /// <c>null</c> is left exactly as it is stored (so an older phone that never names them takes nothing away). Returns <c>true</c> only when
+    /// something stored moved (a re-sent choice writes no history).
+    /// <list type="bullet">
+    /// <item>Refused (<see cref="InvalidOperationException"/>): an ended seat, and the owner tier's own seat (it always holds all three).</item>
+    /// <item>Refused, never trimmed (<see cref="ArgumentException"/>): शेड्यूल बघणे on a seat that can never hold it (a कामगार label, a
+    /// स्वतःचं काम scope); निरीक्षण नोंदवणे on while प्रयोग बघणे ends up off.</item>
+    /// <item>प्रयोग बघणे taken away takes निरीक्षण नोंदवणे with it when the same write leaves that one out (unticking the need unticks what
+    /// needs it).</item>
+    /// <item>A change of what शेड्यूल बघणे answers moves <see cref="AccessChangedAtUtc"/>, so the pull re-sends the farm's planned work to a
+    /// seat that was just given it. The experiment rights do not: experiments are sent whole on every pull.</item>
+    /// </list>
+    /// </summary>
+    public bool SetSeatRights(bool? seeSchedule, bool? seeExperiments, bool? recordObservations, DateTime utcNow)
+    {
+        if (IsTerminal)
+        {
+            throw new InvalidOperationException($"Cannot change the seat rights of a {Status} membership.");
+        }
+
+        if (SeatRights.IsOwnerTier(Role))
+        {
+            throw new InvalidOperationException("The owner tier always holds every seat right; they are not chosen.");
+        }
+
+        if (seeSchedule == true && !SeatRights.CanBeHeldBy(Role, SeatRight.SeeSchedule, PlotScope))
+        {
+            throw new ArgumentException($"{SeatRight.SeeSchedule} cannot be given to a {Role} seat on {PlotScope}.", nameof(seeSchedule));
+        }
+
+        var nextSchedule = seeSchedule ?? SeesScheduleRight;
+        var nextSee = seeExperiments ?? SeesExperimentsRight;
+        var nextRecord = recordObservations ?? RecordsObservationsRight;
+        if (seeExperiments == false && recordObservations is null)
+        {
+            nextRecord = false;
+        }
+
+        var seesAfter = nextSee ?? SeatRights.DefaultFor(Role, SeatRight.SeeExperiments);
+        var recordsAfter = nextRecord ?? SeatRights.DefaultFor(Role, SeatRight.RecordObservations);
+        if (recordsAfter && !seesAfter && recordObservations == true)
+        {
+            throw new ArgumentException($"{SeatRight.RecordObservations} needs {SeatRight.SeeExperiments}.", nameof(recordObservations));
+        }
+
+        if (nextSchedule == SeesScheduleRight && nextSee == SeesExperimentsRight && nextRecord == RecordsObservationsRight)
+        {
+            return false;
+        }
+
+        var scheduleBefore = HoldsSeatRight(SeatRight.SeeSchedule);
+        SeesScheduleRight = nextSchedule;
+        SeesExperimentsRight = nextSee;
+        RecordsObservationsRight = nextRecord;
+        ModifiedAtUtc = utcNow;
+        if (HoldsSeatRight(SeatRight.SeeSchedule) != scheduleBefore)
+        {
+            AccessChangedAtUtc = utcNow;
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// lane MU-4 — the plot set a scope stores, or <see cref="ArgumentException"/>: chosen plots need one or more
     /// (non-empty) plot ids, and every other scope names none.
@@ -902,6 +987,14 @@ public sealed class FarmMembership : Entity<Guid>
         if (Role == role && Permissions == permissions)
         {
             return false;
+        }
+
+        if (Role != role)
+        {
+            // spec: r18-build-plan-2026-12-31 (F1, F6) - a new role starts from ITS defaults, the seat rights too (as its stored authorities).
+            SeesScheduleRight = null;
+            SeesExperimentsRight = null;
+            RecordsObservationsRight = null;
         }
 
         Role = role;

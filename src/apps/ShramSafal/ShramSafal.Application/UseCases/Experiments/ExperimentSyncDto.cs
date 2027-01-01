@@ -95,5 +95,8 @@ public sealed record ExperimentReviewSyncDto(Guid Id, string Decision, string? O
 
 public sealed record ExperimentLogLinkSyncDto(Guid Id, Guid DailyLogId, string FeedOutcome, Guid? ObservationId, DateTime AtUtc);
 
-/// <summary>The caller's start rule on one farm (D-208): may he start an experiment there (+ नवीन प्रयोग shown or greyed while offline).</summary>
-public sealed record ExperimentStartSyncDto(Guid FarmId, bool MayStart);
+/// <summary>
+/// The caller's start rule on one farm (D-208): may he start an experiment there (+ नवीन प्रयोग shown only for the owner tier since
+/// r18-build-plan-2026-12-31 F1), and (F1, additive: absent = an older server) may he add an observation to a running one (निरीक्षण नोंदवणे).
+/// </summary>
+public sealed record ExperimentStartSyncDto(Guid FarmId, bool MayStart, bool? MayRecord = null);

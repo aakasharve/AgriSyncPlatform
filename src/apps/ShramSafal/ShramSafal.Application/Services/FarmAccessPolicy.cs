@@ -33,10 +33,28 @@ public sealed record FarmAccess(
     // registrant limits it), and when that last changed (the late-arrival window). They decide writes only (WorkKindGate), never what he reads.
     IReadOnlyCollection<string>? WorkKinds = null,
     DateTime? WorkKindsChangedAtUtc = null,
-    // spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat in माझी टीम (farm_memberships.may_start_experiments, default off):
-    // a seat other than the registrant, the primary owner or a co-owner may START an experiment only with it. It decides starts only, never reads.
-    bool MayStartExperiments = false)
+    // spec: farmer-experiments-fis-2026-11-30 (D-208) - the OLD प्रयोग switch of this seat (farm_memberships.may_start_experiments). Since
+    // r18-build-plan-2026-12-31 (F1) it decides nothing: only the owner tier starts, and what a seat sees and records is the seat rights below.
+    bool MayStartExperiments = false,
+    // spec: r18-build-plan-2026-12-31 (F1, F6) - the three seat rights as stored (null = the role's default, SeatRights): शेड्यूल बघणे, प्रयोग बघणे,
+    // निरीक्षण नोंदवणे. A hand-built standing that names none answers each role's default, exactly as before these rights existed.
+    bool? SeesScheduleRight = null,
+    bool? SeesExperimentsRight = null,
+    bool? RecordsObservationsRight = null)
 {
+    /// <summary>spec: r18-build-plan-2026-12-31 (F1) - the registrant, the primary owner or a co-owner / family seat: the only standings that start an experiment.</summary>
+    public bool IsOwnerTier => IsRegistrant || SeatRights.IsOwnerTier(Role);
+
+    /// <summary>spec: r18-build-plan-2026-12-31 (F1, F6) - does this standing hold <paramref name="right"/> (<see cref="SeatRights.Holds"/>)?</summary>
+    public bool HoldsSeatRight(SeatRight right) =>
+        IsRegistrant || SeatRights.Holds(Role, PlotScope, right, r => r switch
+        {
+            SeatRight.SeeSchedule => SeesScheduleRight,
+            SeatRight.SeeExperiments => SeesExperimentsRight,
+            SeatRight.RecordObservations => RecordsObservationsRight,
+            _ => null,
+        });
+
     /// <summary>
     /// lane MU-4 — the plots this standing covers, or <c>null</c> for every plot: the registrant and the primary owner's
     /// label always cover every plot; a chosen-plots seat covers its chosen plots (an empty set — a row the check

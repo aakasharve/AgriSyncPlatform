@@ -1,5 +1,4 @@
 using AgriSync.BuildingBlocks.Results;
-using AgriSync.SharedKernel.Contracts.Roles;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Services;
 using ShramSafal.Domain.Common;
@@ -30,11 +29,12 @@ public enum WriteKind
 /// <see cref="ShramSafalErrors.PlotScopeForbidden"/>.</item>
 /// <item>The seat sees experiments at all (<see cref="FarmReadScope.SeesExperiments"/>, D-242: a कामगार only with प्रयोग switched on), else
 /// <see cref="ShramSafalErrors.ExperimentStartNotAllowed"/> for a start and <see cref="ShramSafalErrors.Forbidden"/> for anything else.</item>
-/// <item><see cref="WriteKind.Start"/>: the registrant, the primary owner, a co-owner, or a seat with प्रयोग switched on
-/// (<see cref="FarmAccess.MayStartExperiments"/>), else <see cref="ShramSafalErrors.ExperimentStartNotAllowed"/>. Answers and the confirm of an
-/// experiment that exists are its creator's alone (<see cref="ShramSafalErrors.Forbidden"/>).</item>
+/// <item><see cref="WriteKind.Start"/>: the owner tier only - the registrant, the primary owner or a co-owner (r18-build-plan-2026-12-31 F1: no
+/// seat right grants it, the old प्रयोग switch included), else <see cref="ShramSafalErrors.ExperimentStartNotAllowed"/>. Answers and the confirm
+/// of an experiment that exists are its creator's alone (<see cref="ShramSafalErrors.Forbidden"/>).</item>
 /// <item><see cref="WriteKind.Govern"/>: the creator, the registrant, the primary owner or a co-owner, else <see cref="ShramSafalErrors.Forbidden"/>.</item>
-/// <item><see cref="WriteKind.Record"/>: nothing more; when the change touches someone's record (<paramref name="recordAuthorId"/>), the seat must be
+/// <item><see cref="WriteKind.Record"/>: the seat holds निरीक्षण नोंदवणे (<see cref="FarmReadScope.RecordsObservations"/>, F1), else
+/// <see cref="ShramSafalErrors.Forbidden"/>; when the change touches someone's record (<paramref name="recordAuthorId"/>), the seat must be
 /// allowed to read it (<see cref="FarmReadScope.MayReadRecordOf"/>).</item>
 /// </list>
 /// </summary>
@@ -77,12 +77,13 @@ public static class ExperimentWriteGate
             return kind == WriteKind.Start ? ShramSafalErrors.ExperimentStartNotAllowed : ShramSafalErrors.Forbidden;
         }
 
-        var ownerSeat = access.IsRegistrant || access.Role is AppRole.PrimaryOwner or AppRole.SecondaryOwner;
+        var ownerSeat = access.IsOwnerTier;
         var isCreator = experiment is not null && (Guid)experiment.CreatedBy == userId;
         switch (kind)
         {
             case WriteKind.Start:
-                if (!ownerSeat && !access.MayStartExperiments)
+                // spec: r18-build-plan-2026-12-31 (F1) - the owner tier only; no seat right can grant a start.
+                if (!ownerSeat)
                 {
                     return ShramSafalErrors.ExperimentStartNotAllowed;
                 }
@@ -93,14 +94,26 @@ public static class ExperimentWriteGate
                 return ownerSeat || isCreator ? null : ShramSafalErrors.Forbidden;
 
             default:
+                // spec: r18-build-plan-2026-12-31 (F1) - निरीक्षण नोंदवणे, a right the owner gives per seat.
+                if (!scope.RecordsObservations)
+                {
+                    return ShramSafalErrors.Forbidden;
+                }
+
                 return recordAuthorId is { } author && !scope.MayReadRecordOf(userId, author) ? ShramSafalErrors.Forbidden : null;
         }
     }
 
-    /// <summary>The caller's start rule on one farm (D-208), for the pull's <c>experimentStart</c>: the same answer <see cref="WriteKind.Start"/> gives.</summary>
+    /// <summary>The caller's start rule on one farm (D-208, F1), for the pull's <c>experimentStart</c>: the same answer <see cref="WriteKind.Start"/> gives.</summary>
     public static bool MayStart(FarmAccess? access) =>
-        FarmAccessPolicy.MayRead(access)
-        && (access!.IsRegistrant || access.Role is AppRole.PrimaryOwner or AppRole.SecondaryOwner || access.MayStartExperiments);
+        FarmAccessPolicy.MayRead(access) && access!.IsOwnerTier;
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F1) - the caller's record rule on one farm, for the pull's <c>experimentStart.mayRecord</c>: the same answer
+    /// <see cref="WriteKind.Record"/> gives before the plot is asked (प्रयोग बघणे and निरीक्षण नोंदवणे).
+    /// </summary>
+    public static bool MayRecord(Guid farmId, FarmAccess? access, DateTime atUtc) =>
+        FarmReadScope.Of(farmId, access, atUtc) is { SeesExperiments: true, RecordsObservations: true };
 }
 
 /// <summary>

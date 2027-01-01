@@ -177,8 +177,11 @@ public sealed class FisEndpointsTests
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ShramSafal.ExperimentStartNotAllowed.Forbidden", doc.RootElement.GetProperty("error").GetString());
 
+        // spec: r18-build-plan-2026-12-31 (F1) - only the owner tier starts: the old प्रयोग switch grants a मुकादम no start any more.
         await using var switchedOn = await FisHost.StartAsync(MukadamNoSwitch with { MayStartExperiments = true });
-        Assert.Equal(HttpStatusCode.OK, (await switchedOn.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await switchedOn.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody())).StatusCode);
+        await using var owner = await FisHost.StartAsync(Owner);
+        Assert.Equal(HttpStatusCode.OK, (await owner.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody())).StatusCode);
     }
 
     [Fact]
@@ -277,9 +280,10 @@ public sealed class FisEndpointsTests
     {
         var onPlot = RunningExperiment(Plot);
         var elsewhere = RunningExperiment(OtherPlot);
+        // r18 F1: a start (these questions) is the owner tier's alone, so the chosen-plots seat is a co-owner's.
         var chosenPlotSeat = new FarmAccess(
-            AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null,
-            PlotScope: MembershipPlotScope.ChosenPlots, ScopePlotIds: [Plot], MayStartExperiments: true);
+            AppRole.SecondaryOwner, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null,
+            PlotScope: MembershipPlotScope.ChosenPlots, ScopePlotIds: [Plot]);
 
         await using var host = await FisHost.StartAsync(chosenPlotSeat, experiments: [onPlot, elsewhere], modelText: QuestionsModelText(elsewhere.Id));
         var result = await ReadObject(await host.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody()));
@@ -338,7 +342,10 @@ public sealed class FisEndpointsTests
 
         Assert.Equal(0, off.Http.Calls);
 
-        await using var on = await FisHost.StartAsync(workerSwitchOff with { MayStartExperiments = true }, experiments: [experiment], modelText: DraftModelText);
+        // r18 F1: what migration AddSeatRights carried from the old switch (प्रयोग बघणे and निरीक्षण नोंदवणे).
+        await using var on = await FisHost.StartAsync(
+            workerSwitchOff with { MayStartExperiments = true, SeesExperimentsRight = true, RecordsObservationsRight = true },
+            experiments: [experiment], modelText: DraftModelText);
         Assert.Equal(HttpStatusCode.OK, (await on.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(experiment.Id))).StatusCode);
 
         await using var mukadam = await FisHost.StartAsync(MukadamNoSwitch, experiments: [experiment], modelText: DraftModelText);
