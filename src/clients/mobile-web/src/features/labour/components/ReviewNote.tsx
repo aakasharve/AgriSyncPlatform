@@ -15,6 +15,9 @@
  *     The picture's small line "मंजूर केल्यावरच हिशोबात धरला जाईल" is left out: a stated labour total becomes money when the note is
  *     saved (`LogCommandService` labour entries -> `labour_misc`), and the totals count it before any approval.
  * The decisions, notices, मंजूर करा / शंका and नावे जोडा stay with the sheet that owns them (`ReviewSheet`).
+ * R18 (3-phone test T8 / N-J; founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it"): a seat that may not see
+ * money (`maySeeMoney`, the seat's see-money answer `mayShowFarmMoney`) gets no cost row and no ₹; the cost is then not named in
+ * "सांगितलं नाही" either (that would be a claim about money he may not see).
  */
 import React from 'react';
 import { Pause, Play } from 'lucide-react';
@@ -62,8 +65,10 @@ export const ReviewNote: React.FC<{
     farmId?: string | null;
     /** The voice is offered only to whoever may approve (today's rule) and only when a recording is linked. */
     mayPlay: boolean;
+    /** R18 - may this seat see money (`mayShowFarmMoney`)? Only `true` draws the stated cost. */
+    maySeeMoney: boolean;
     onHeard: (id: string) => void;
-}> = ({ item, words, language, farmId, mayPlay, onHeard }) => {
+}> = ({ item, words, language, farmId, mayPlay, maySeeMoney, onHeard }) => {
     const person = reviewPersonIn(item, words, language);
     const place = plotLabelOf(item, language);
     const task = reviewTaskIn(item.points.task, language);
@@ -72,7 +77,7 @@ export const ReviewNote: React.FC<{
         count == null ? words.partPeople : null,
         !task ? words.partWork : null,
         place == null ? words.factPlot : null,
-        amount == null ? words.factCost : null,
+        maySeeMoney && amount == null ? words.factCost : null,
     ].filter((x): x is string => x !== null);
     const part = (testId: string, name: string, value: React.ReactNode) => (
         <div data-testid={testId} className="flex items-baseline gap-3 border-b border-stone-100 py-2 last:border-b-0">
@@ -120,7 +125,7 @@ export const ReviewNote: React.FC<{
                     </>
                 ))}
                 {task && part(`review-fact-task-${item.id}`, words.partWork, task)}
-                {amount != null && part(`review-fact-amount-${item.id}`, words.factCost, words.statedCost(digitsFor(inr(amount), language)))}
+                {maySeeMoney && amount != null && part(`review-fact-amount-${item.id}`, words.factCost, words.statedCost(digitsFor(inr(amount), language)))}
             </div>
             {notSaid.length > 0 && (
                 <p data-testid={`review-not-said-${item.id}`} className="m-0 mt-2 text-[14.5px] font-bold text-stone-500">{words.notSaid(notSaid.join(', '))}</p>

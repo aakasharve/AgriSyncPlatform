@@ -115,7 +115,7 @@ export const ReviewFacts: React.FC<{ item: ReviewItem; words: ApprovalWords; lan
 };
 
 /** "What changed": each of the four facts whose value moved between what he saw and the new version. */
-export function changedFactLines(seen: SeenFacts | null, item: ReviewItem, words: ApprovalWords, language: Language): string[] {
+export function changedFactLines(seen: SeenFacts | null, item: ReviewItem, words: ApprovalWords, language: Language, maySeeMoney = true): string[] {
     if (!seen) return [];
     const show = (v: string | number | null | undefined, money = false): string =>
         v == null || v === '' ? words.unknownMark : typeof v === 'number' ? (money ? inr(v) : numberIn(v, language)) : v;
@@ -128,12 +128,13 @@ export function changedFactLines(seen: SeenFacts | null, item: ReviewItem, words
     const [workWas, workIs] = [reviewTaskIn(seen.task, language), reviewTaskIn(item.points.task, language)];
     if ((seen.task ?? null) !== (item.points.task || null) && workWas !== workIs) lines.push(`${words.factWork}: ${show(workWas)} → ${show(workIs)}`);
     if ((seen.plot ?? null) !== plotNow) lines.push(`${words.factPlot}: ${show(plotText(seen.plot))} → ${show(plotText(plotNow))}`);
-    if ((seen.amount ?? null) !== (item.points.amount ?? null)) lines.push(`${words.factCost}: ${show(seen.amount, true)} → ${show(item.points.amount, true)}`);
+    // R18: a seat that may not see money is not told how the cost changed.
+    if (maySeeMoney && (seen.amount ?? null) !== (item.points.amount ?? null)) lines.push(`${words.factCost}: ${show(seen.amount, true)} → ${show(item.points.amount, true)}`);
     return lines;
 }
 
-export const ChangedNotice: React.FC<{ item: ReviewItem; seen: SeenFacts | null; words: ApprovalWords; language: Language }> = ({ item, seen, words, language }) => {
-    const lines = changedFactLines(seen, item, words, language);
+export const ChangedNotice: React.FC<{ item: ReviewItem; seen: SeenFacts | null; words: ApprovalWords; language: Language; maySeeMoney: boolean }> = ({ item, seen, words, language, maySeeMoney }) => {
+    const lines = changedFactLines(seen, item, words, language, maySeeMoney);
     return (
         <div data-testid={`review-changed-${item.id}`} role="status" className="mb-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5">
             <p className="flex items-center gap-2 text-[16px] font-extrabold text-amber-900">

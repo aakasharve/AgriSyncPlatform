@@ -86,10 +86,14 @@ export function previewLogs(draft: AgriLogResponse, scope: LogScope | null, crop
     }
 }
 
-/** What was understood, part by part, the result screen's way (his words are shown once, above). */
-export function understoodOf(logs: readonly DailyLog[], language: string | null | undefined): { entries: PartEntry[]; blockers: BlockerEntry[] } {
+/**
+ * What was understood, part by part, the result screen's way (his words are shown once, above). R18 (founder 31 Dec: "money must not
+ * appear anywhere on a phone unless the owner allowed it") - `hideMoney` (the seat may not see money, his own recording too): every
+ * amount is left out, the result screen's way (`hiddenMoney`).
+ */
+export function understoodOf(logs: readonly DailyLog[], language: string | null | undefined, hideMoney = false): { entries: PartEntry[]; blockers: BlockerEntry[] } {
     if (logs.length === 0) return { entries: [], blockers: [] };
-    const view = withoutInventedStoppage(recordingOf(logs, { ...NO_WHO, language: language ?? undefined }), logs);
+    const view = withoutInventedStoppage(recordingOf(logs, { ...NO_WHO, language: language ?? undefined, hideMoney }), logs);
     return {
         entries: withoutQuotes(view.entries).map(e => ({ ...e, value: entryText(e, language) || e.value })),
         blockers: withoutQuotes(view.blockers),

@@ -25,6 +25,7 @@ import { AUTHORITY, holdsAuthority, isPrimaryAccountHolderRole } from '../../cor
 import type { AgriLogDatabase } from '../../infrastructure/storage/DexieDatabase';
 import { getDatabase } from '../../infrastructure/storage/DexieDatabase';
 import { mutationQueue } from '../../infrastructure/sync/MutationQueue';
+import { backgroundSyncWorker } from '../../infrastructure/sync/BackgroundSyncWorker';
 import { SyncMutationName } from '../../infrastructure/sync/SyncMutationCatalog';
 import { onItsWay } from '../../infrastructure/sync/recordSubjects';
 import type { MoneyEvent } from './finance.types';
@@ -178,8 +179,22 @@ export function buildApprovePayload(bill: Pick<MoneyEvent, 'id' | 'farmId' | 'bi
 }
 
 /**
+ * R18 (3-phone test; founder 31 Dec) - start the sync now, so a मंजूर goes at once instead of on the next round (~15 s, while the screen
+ * says "मंजुरी पाठवायची आहे"). Best effort: the queued row is the durable path, so a sync that cannot start (or fails) never reaches
+ * the screen; the periodic sync sends it later.
+ */
+function startSyncNow(): void {
+    try {
+        void Promise.resolve(backgroundSyncWorker.triggerNow()).catch(() => undefined);
+    } catch {
+        // The approval is queued; the next sync round sends it.
+    }
+}
+
+/**
  * Queues one मंजूर for the version of the bill on screen. A refusal parked for this bill because it changed is settled
  * by it (the reviewer is approving the NEW version now): the old row leaves "needs you" (soft-dropped, never deleted).
+ * R18: the sync is started right after the queue takes it (`startSyncNow`).
  */
 export async function approveBill(
     bill: Pick<MoneyEvent, 'id' | 'farmId' | 'billVersion'>,
@@ -195,5 +210,6 @@ export async function approveBill(
             // The parked row stays visible in the sync drawer: nothing is lost.
         }
     }
+    startSyncNow();
     return payload;
 }

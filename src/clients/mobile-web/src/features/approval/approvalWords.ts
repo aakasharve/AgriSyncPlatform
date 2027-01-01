@@ -146,6 +146,12 @@ export interface ApprovalWords {
     trailDoubtBy: (name: string) => string;
     trailRecordedBy: (name: string) => string;
     trailReason: (reason: string) => string;
+    /** R18 - the same lines when this phone does not hold the name: by the farm's owner, or with no name at all (never "अज्ञात"). */
+    trailApprovedByOwner: string;
+    trailApproved: string;
+    trailDoubtByOwner: string;
+    trailDoubt: string;
+    trailRecorded: string;
     // ── register G27 - who decided, on the तपासणी card ──
     trailConfirmedBy: (name: string) => string;
     /** The server cannot, or may not, name him to this reader. */
@@ -254,6 +260,11 @@ const MR: ApprovalWords = {
     trailDoubtBy: (name) => `शंका नोंदवली: ${name}`, // PROPOSED
     trailRecordedBy: (name) => `नोंद केली: ${name}`, // PROPOSED
     trailReason: (reason) => `कारण: ${reason}`, // PROPOSED
+    trailApprovedByOwner: 'मालकाने मंजूर केलं', // R18 - the founder's words (31 Dec)
+    trailApproved: 'मंजूर केलं', // R18 - the approved line without a name
+    trailDoubtByOwner: 'मालकाने शंका नोंदवली', // PROPOSED (Marathi) - R18
+    trailDoubt: 'शंका नोंदवली', // PROPOSED (Marathi) - R18
+    trailRecorded: 'नोंद केली', // PROPOSED (Marathi) - R18
     trailConfirmedBy: (name) => `पक्कं केलं: ${name}`, // PROPOSED
     anotherPerson: 'दुसरी व्यक्ती', // PROPOSED
     ownConfirm: 'नोंद करणाऱ्याने स्वतः पक्की केली — ही दुसऱ्याची मंजुरी नाही', // PROPOSED
@@ -347,6 +358,11 @@ const EN: ApprovalWords = {
     trailDoubtBy: (name) => `Doubt raised by: ${name}`, // PROPOSED
     trailRecordedBy: (name) => `Recorded by: ${name}`, // PROPOSED
     trailReason: (reason) => `Reason: ${reason}`, // PROPOSED
+    trailApprovedByOwner: 'Approved by the owner', // PROPOSED (English) - R18
+    trailApproved: 'Approved', // PROPOSED (English) - R18
+    trailDoubtByOwner: 'Doubt raised by the owner', // PROPOSED (English) - R18
+    trailDoubt: 'Doubt raised', // PROPOSED (English) - R18
+    trailRecorded: 'Recorded', // PROPOSED (English) - R18
     trailConfirmedBy: (name) => `Confirmed by: ${name}`, // PROPOSED
     anotherPerson: 'another person', // PROPOSED
     ownConfirm: 'Confirmed by the person who recorded it — this is not another person’s approval', // PROPOSED

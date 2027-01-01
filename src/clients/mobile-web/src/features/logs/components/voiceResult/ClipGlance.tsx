@@ -12,6 +12,9 @@
  *
  * One recording that named several plots became one log per plot, and only the log carrying his words holds
  * the clip link: every plot's card of that recording plays that same clip and opens that same recording.
+ *
+ * R18 (3-phone test T8 / N-J; founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it"): the glance reads
+ * the one see-money rule itself (`useMoneySeat`), so a seat without it sees no amount of any recording, his own included.
  */
 import React, { useMemo, useState } from 'react';
 import { Pencil } from 'lucide-react';
@@ -30,6 +33,7 @@ import { useResultStr } from './resultStrings';
 import { clipSeconds, useClipPlayback, useLogClips, type AudioFactory } from './useClipPlayback';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
+import { useMoneySeat } from '../../../finance/questions/useMoneySeat';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 
@@ -56,7 +60,9 @@ export const ClipGlanceSheet: React.FC<GlanceProps> = ({ entry, recording, clip,
     const logs = recording && recording.length > 0 ? recording : entry.log ? [entry.log] : [];
     const said = primaryOf(logs)?.fullTranscript?.trim() ?? '';
     // Lane IT-D2 (founder D-123b): this sheet writes its numbers and times in Devanagari digits in Marathi mode.
-    const entries = logs.flatMap(l => partEntriesOf(l, language, true));
+    // R18 - a seat that may not see money: every amount left out (`hiddenMoney`), fail closed (no farm yet = hidden).
+    const hideMoney = !useMoneySeat().maySee;
+    const entries = logs.flatMap(l => partEntriesOf(l, language, true, undefined, hideMoney));
     const blockers: BlockerEntry[] = logs.flatMap(l => blockersOf(l, language));
     const words = said ? markTranscript(said, entries) : [];
     const confirmed = logs.length > 0 && logs.every(isConfirmed);

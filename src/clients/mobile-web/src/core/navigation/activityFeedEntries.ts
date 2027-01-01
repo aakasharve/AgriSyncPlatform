@@ -23,6 +23,7 @@ import type { CropProfile } from '../../types';
 import type { FeedEntry } from '../../features/logs/components/TodayActivityFeed';
 import { PART_LABEL_EN, blockersOf, partEntriesOf, partMeta, type ConfirmedLineStates, type PartEntry } from '../../features/logs/components/voiceResult/resultModel';
 import { resultStr } from '../../features/logs/components/voiceResult/resultStrings';
+import { HIDDEN_MONEY } from '../../features/logs/components/voiceResult/hiddenMoney';
 import { formatFarmerLogTime, getVerificationPresentation, isCheckedByAnotherPerson } from './helpers';
 import { cropNameIn } from '../../shared/names/namesIn';
 
@@ -43,6 +44,11 @@ export interface FeedDeps {
     language?: string;
     /** S5 review B001: where each confirmed rate-list line stands (the sync queue); absent = the neutral label, never "पक्का". */
     confirms?: ConfirmedLineStates;
+    /**
+     * R18 (founder 31 Dec: no money on a phone unless the owner allowed it, his own notes too) - this seat's see-money answer
+     * (`mayShowFarmMoney`). Only `true` shows an amount on a card; absent or false leaves every amount out (fail closed).
+     */
+    maySeeMoney?: boolean;
 }
 
 /**
@@ -50,8 +56,9 @@ export interface FeedDeps {
  * Only what the server could VERIFY in his words may headline a card: an item it could not find there is shown
  * flagged inside the glance, never as the card's fact.
  */
-export function workDoneOf(log: DailyLog, language: string | null | undefined = 'mr', confirms?: ConfirmedLineStates): string {
-    return headlineOf(partEntriesOf(log, language, false, confirms), blockersOf(log, language).length > 0, language);
+export function workDoneOf(log: DailyLog, language: string | null | undefined = 'mr', confirms?: ConfirmedLineStates, maySeeMoney = false): string {
+    // R18: an amount headlines a card only for a seat the owner lets see money (fail closed).
+    return headlineOf(partEntriesOf(log, language, false, confirms, maySeeMoney !== true), blockersOf(log, language).length > 0, language);
 }
 
 /**
@@ -61,7 +68,9 @@ export function workDoneOf(log: DailyLog, language: string | null | undefined = 
  */
 export function headlineOf(all: readonly PartEntry[], hasBlockers: boolean, language: string | null | undefined = 'mr'): string {
     const entries = all.filter(e => e.verified);
-    const valued = entries.find(e => e.part === 'crop' && e.value) ?? entries.find(e => e.value);
+    // R18: a hidden amount's mark ("—") is no value to headline with.
+    const shown = (e: PartEntry) => !!e.value && e.value !== HIDDEN_MONEY;
+    const valued = entries.find(e => e.part === 'crop' && shown(e)) ?? entries.find(shown);
     if (valued?.value) return valued.value;
     // spec I18 — the part's name and the stoppage word in his language.
     if (entries[0]) return language === 'en' ? PART_LABEL_EN[entries[0].part] : partMeta(entries[0].part).label;
@@ -85,7 +94,7 @@ export function buildFeedEntries(logs: readonly DailyLog[], deps: FeedDeps): Fee
             logId: log.id,
             log,
             byYou,
-            workDone: workDoneOf(log, deps.language, deps.confirms),
+            workDone: workDoneOf(log, deps.language, deps.confirms, deps.maySeeMoney === true),
             plotName: contextDetails.plotName,
             cropName: cropNameIn(contextDetails.cropName, deps.language),
             cropColor,

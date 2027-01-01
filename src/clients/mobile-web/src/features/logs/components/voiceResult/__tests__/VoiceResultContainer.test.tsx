@@ -503,6 +503,21 @@ describe('the ONE result screen — one recording, several plots; a stoppage; a 
         expect(screen.getByTestId('vr-line-head-part:expense').textContent).toContain('मजूर · ₹१६००');
     });
 
+    // R18 (3-phone test T8 / N-J; founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it", his own notes too).
+    it('a worker\'s phone (no see-money right), his OWN note: no ₹ and no amount anywhere on the saved screen; the work is still there', () => {
+        const paid = log(NOW, {
+            fullTranscript: 'दोन मजूर आले, ट्रॅक्टर लावला',
+            labour: [{ id: 'lab-w', count: 2, wagePerPerson: 400, sourceText: 'दोन मजूर आले' }],
+            machinery: [{ id: 'm1', type: 'tractor', ownership: 'rented', hoursUsed: 2, rentalCost: 1000, sourceText: 'ट्रॅक्टर लावला' }],
+            meta: { createdAtISO: '2026-10-26T10:00:00.000Z', createdByOperatorId: ME },
+        });
+        const { container } = mount(props({ history: [paid], farmRole: 'Worker' }));
+        const text = container.textContent ?? '';
+        expect(text).not.toContain('₹');
+        for (const amount of ['400', '४००', '1000', '१०००', '1,000', '१,०००']) expect(text).not.toContain(amount);
+        expect(text).toContain('ट्रॅक्टर');
+    });
+
     it('a save whose sync enqueue gave NO evidence (null) offers no confirm: its verify would reach the server before any create', async () => {
         mount(props({ syncQueuedById: new Map([[NOW, null]]) }));
         await waitFor(() => expect(screen.getByTestId('vr-play')).toBeTruthy());

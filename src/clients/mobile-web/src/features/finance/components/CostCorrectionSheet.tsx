@@ -5,7 +5,7 @@ import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { financeCommandService } from '../financeCommandService';
 import { categoryLabel } from '../moneyLabels';
 import { isCorrectionAmount } from '../ownCorrections';
-import { CORRECTION_AMOUNT_PROBLEM } from '../correctionWords';
+import { CORRECTION_AMOUNT_PROBLEM, CORRECTION_REASON_NEEDED } from '../correctionWords';
 import { SANS } from '../../../shared/components/ui/placeUi';
 
 interface Props {
@@ -112,7 +112,7 @@ const CostCorrectionSheet: React.FC<Props> = ({ costEntryId, originalAmount, cat
                               <div className="flex justify-between mt-1">
                                    {reason.length === 0 && (
                                         <span className="text-[10px] text-red-400 font-medium flex items-center gap-1">
-                                             <AlertCircle size={10} /> कारण लिहायला हवं
+                                             <AlertCircle size={10} /> {CORRECTION_REASON_NEEDED}
                                         </span>
                                    )}
                                    <span className="text-[10px] text-slate-300 font-medium ml-auto">{reason.length}/500</span>

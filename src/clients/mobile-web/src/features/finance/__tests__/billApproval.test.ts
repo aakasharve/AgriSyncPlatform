@@ -12,7 +12,11 @@
  */
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// R18: a मंजूर is sent at once (the sync is started right after the queue takes it), not on the next 15 s round.
+const sync = vi.hoisted(() => ({ triggerNow: vi.fn(async () => undefined) }));
+vi.mock('../../../infrastructure/sync/BackgroundSyncWorker', () => ({ backgroundSyncWorker: { triggerNow: sync.triggerNow } }));
 import { ApproveCostEntryPayload } from '../../../../../../../sync-contract/schemas/payloads';
 import { getDatabase, type AgriLogDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { SyncMutationName } from '../../../infrastructure/sync/SyncMutationCatalog';
@@ -207,6 +211,28 @@ describe('the queued approval', () => {
         expect(queued.farmId).toBe(FARM);
         expect(rows.find(r => r.id === parked)?.status).toBe('REJECTED_DROPPED');
         expect(rows.some(r => r.mutationType === SyncMutationName.VerifyLog)).toBe(false);
+    });
+
+    // R18 (3-phone test; founder 31 Dec: after मंजूर the screen kept saying "मंजुरी पाठवायची आहे"): the sync starts at once.
+    it('starts the sync right after the approval is queued', async () => {
+        sync.triggerNow.mockClear();
+        let queuedWhenCalled = -1;
+        sync.triggerNow.mockImplementationOnce(async () => {
+            queuedWhenCalled = (await db.mutationQueue.where('mutationType').equals(SyncMutationName.ApproveCostEntry).toArray()).length;
+        });
+        await approveBill({ id: BILL, farmId: FARM, billVersion: 2 });
+        expect(sync.triggerNow).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(queuedWhenCalled).toBe(1));
+    });
+
+    it('a sync that cannot start never throws into the screen: the approval stays queued', async () => {
+        sync.triggerNow.mockImplementationOnce(() => { throw new Error('no worker'); });
+        const sent = await approveBill({ id: BILL, farmId: FARM, billVersion: 2 });
+        sync.triggerNow.mockImplementationOnce(async () => { throw new Error('offline'); });
+        await expect(approveBill({ id: BILL, farmId: FARM, billVersion: 3 })).resolves.toMatchObject({ billVersion: 3 });
+        const rows = await db.mutationQueue.where('mutationType').equals(SyncMutationName.ApproveCostEntry).toArray();
+        expect(rows.map(r => (r.payload as { approvalId: string }).approvalId)).toContain(sent.approvalId);
+        expect(rows).toHaveLength(2);
     });
 });
 

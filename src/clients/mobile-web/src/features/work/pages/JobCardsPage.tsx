@@ -39,6 +39,8 @@ import type { JobCard, JobCardStatus } from '../../../domain/work/JobCard';
 import { LoadErrorBanner } from '../../labour/components/LabourUiKit';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { mayCheckPayout, payoutRefusalText } from '../payoutCheckWords';
+import { seeMoneyDoor, useStoredAccessScopes } from '../../../core/session/storedFarmScope';
+import { mayShowFarmMoney } from '../../labour/homeAttendanceDoor';
 
 type FilterChip = 'Draft' | 'Assigned' | 'InProgress' | 'Completed' | 'VerifiedForPayout' | 'PaidOut' | 'All';
 
@@ -85,6 +87,10 @@ const JobCardsPage: React.FC<JobCardsPageProps> = ({ onNavigateToDetail }) => {
     } = useJobCards({ farmId: currentFarmId });
     // lane L4b fix round 1 (H-1 / CTO D-89) — the payout check is offered only to a seat the server lets pass.
     const seatMayCheckPayout = mayCheckPayout(currentFarm);
+    // R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - the seat's see-money answer, the
+    // one rule every money screen reads: without it no card shows its amount, and no card is settled (that states and sends one).
+    const storedScopes = useStoredAccessScopes();
+    const maySeeMoney = mayShowFarmMoney(currentFarm?.role, seeMoneyDoor(storedScopes, currentFarmId, currentFarm));
     const [refusal, setRefusal] = useState<string | null>(null);
 
     const [activeFilter, setActiveFilter] = useState<FilterChip>('All');
@@ -278,6 +284,7 @@ const JobCardsPage: React.FC<JobCardsPageProps> = ({ onNavigateToDetail }) => {
                                             onAction={handleAction}
                                             onPress={c => onNavigateToDetail?.(c.id)}
                                             mayCheckPayout={seatMayCheckPayout}
+                                            maySeeMoney={maySeeMoney}
                                         />
                                     ))}
                                 </div>
@@ -309,7 +316,7 @@ const JobCardsPage: React.FC<JobCardsPageProps> = ({ onNavigateToDetail }) => {
                 />
             )}
 
-            {settleTarget && (
+            {settleTarget && maySeeMoney && (
                 <PayoutConfirmationSheet
                     card={settleTarget}
                     onClose={() => setSettleTarget(null)}

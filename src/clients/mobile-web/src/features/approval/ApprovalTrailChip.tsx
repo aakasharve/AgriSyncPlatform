@@ -11,7 +11,7 @@ import { MessageSquare, ShieldCheck } from 'lucide-react';
 import { getDateKey } from '../../core/domain/services/DateKeyService';
 import type { Language } from '../../i18n/language';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
-import type { ApprovalStep, ApprovalTrail } from './approvalTrail';
+import { recordedLineOf, stepLineOf, type ApprovalStep, type ApprovalTrail } from './approvalTrail';
 import { approvalWords, workDateIn } from './approvalWords';
 
 const LOOK: Readonly<Record<ApprovalStep['kind'], string>> = {
@@ -23,7 +23,8 @@ export const ApprovalTrailChip: React.FC<{ trail: ApprovalTrail; testId: string 
     const language: Language = useOptionalLanguage()?.language === 'en' ? 'en' : 'mr';
     const words = approvalWords(language);
     const [open, setOpen] = useState(false);
-    const lineOf = (s: ApprovalStep) => (s.kind === 'approved' ? words.trailApprovedBy(s.byName) : words.trailDoubtBy(s.byName));
+    // R18: his name when this phone holds it; else "मालकाने मंजूर केलं" for the owner; else no name - never "अज्ञात".
+    const lineOf = (s: ApprovalStep) => stepLineOf(s, words);
     /** " · आज" / " · २ डिसेंबर"; nothing when the time is not held. */
     const when = (iso: string | undefined) => (iso && !Number.isNaN(Date.parse(iso)) ? ` · ${workDateIn(getDateKey(iso), language)}` : '');
     return (
@@ -39,7 +40,7 @@ export const ApprovalTrailChip: React.FC<{ trail: ApprovalTrail; testId: string 
             </div>
             {open && (
                 <div className="mt-1.5 space-y-1 rounded-xl bg-stone-50 px-3 py-2 text-[13.5px] font-bold leading-snug text-stone-800 [overflow-wrap:anywhere]" data-testid={`${testId}-detail`}>
-                    <p className="m-0">{words.trailRecordedBy(trail.recordedByName)}{when(trail.recordedAtISO)}</p>
+                    <p className="m-0">{recordedLineOf(trail, words)}{when(trail.recordedAtISO)}</p>
                     {trail.steps.map((s, i) => (
                         <p key={`${s.kind}-${i}`} className="m-0">
                             {lineOf(s)}{when(s.atISO)}

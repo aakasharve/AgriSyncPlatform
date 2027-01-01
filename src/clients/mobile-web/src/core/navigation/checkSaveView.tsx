@@ -33,6 +33,7 @@ import { DayPickSheet } from '../../features/logs/components/dayPick/DayPickShee
 import { dayFull, dayRel } from '../../features/logs/components/dayPick/dayWords';
 import { PlacePickerSheet } from '../../features/context/components/PlacePickerSheet';
 import { requestSpeak } from '../speak/speakStore';
+import { useMoneySeat } from '../../features/finance/questions/useMoneySeat';
 import { markFirstRecordSaved } from '../../features/onboarding/firstRun/firstRecordGate';
 import type { AppRouterContext } from './routeContext';
 
@@ -53,7 +54,9 @@ export const CheckSaveHost: React.FC<{ ctx: AppRouterContext }> = ({ ctx }) => {
     const [saving, setSaving] = useState(false);
     const [failed, setFailed] = useState(false);
     const logs = useMemo(() => (draft ? previewLogs(draft, chosen, ctx.crops, ctx.farmerProfile) : []), [draft, chosen, ctx.crops, ctx.farmerProfile]);
-    const understood = useMemo(() => understoodOf(logs, language), [logs, language]);
+    // R18 (founder 31 Dec) - only which amounts show: none to a seat that may not see money (the one rule, `useMoneySeat`).
+    const hideMoney = !useMoneySeat().maySee;
+    const understood = useMemo(() => understoodOf(logs, language, hideMoney), [logs, language, hideMoney]);
     if (!draft) return null;
 
     const guess = guessScope(draft);
