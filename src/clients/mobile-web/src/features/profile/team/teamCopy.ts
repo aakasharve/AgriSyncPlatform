@@ -74,7 +74,7 @@ export const TEAM_COPY = {
     pausedNote: 'काम थांबवलं आहे. जुनी माहिती तशीच आहे.',
     reasonLine: (reason: string) => `कारण: ${reason}`, // PROPOSED (Marathi)
     you: 'तुम्ही', // preview MS.roleBarFor
-    registrantNote: 'शेत यांच्या नावावर आहे', // PROPOSED (Marathi)
+    registrantNote: '७/१२ वर नाव', // APPROVED (founder 2 Jan 2027: the owner is the one whose name is on the ७/१२)
 
     // The reason step (decline / pause / remove).
     reasonLabel: 'कारण (हवं तर लिहा)', // PROPOSED (Marathi)

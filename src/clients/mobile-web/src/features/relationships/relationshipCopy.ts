@@ -102,7 +102,7 @@ const mr: RelationshipCopy = {
     role: {
         Owner: 'मालक', // PROPOSED (Marathi)
         CoOwner: 'सहमालक',
-        Family: 'कुटुंब',
+        Family: 'कुटुंबातील सदस्य', // founder 2 Jan 2027
         Mukadam: 'मुकादम',
         Worker: 'कामगार',
     },
@@ -196,7 +196,7 @@ const en: RelationshipCopy = {
         farmCount: n => `${n} farms`, // shown only with 2 or more farms
         now: farmName => `Now: ${farmName}`, // PROPOSED (English twin)
     },
-    role: { Owner: 'Owner', CoOwner: 'Co-owner', Family: 'Family', Mukadam: 'Mukadam', Worker: 'Worker' },
+    role: { Owner: 'Owner', CoOwner: 'Co-owner', Family: 'Family member', Mukadam: 'Mukadam', Worker: 'Worker' },
     allPlots: 'All plots',
     plotCount: n => `${n} ${n === 1 ? 'plot' : 'plots'}`,
     ownWork: 'Own work',

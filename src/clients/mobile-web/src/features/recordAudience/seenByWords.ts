@@ -23,7 +23,7 @@ const mr: SeenByWords = {
     only: who => `फक्त ${who}`, // PROPOSED (Marathi)
     holder: 'मालक', // REUSED - the role word
     you: 'तुम्ही', // PROPOSED (Marathi) - contract §2.9
-    seat: { CoOwner: 'सहमालक', Family: 'कुटुंब', Mukadam: 'मुकादम', Worker: 'कामगार', SecondaryOwner: 'सहमालक / कुटुंब' }, // REUSED - seatWord; SecondaryOwner contract §3.3
+    seat: { CoOwner: 'सहमालक', Family: 'कुटुंबातील सदस्य', Mukadam: 'मुकादम', Worker: 'कामगार', SecondaryOwner: 'सहमालक / कुटुंबातील सदस्य' }, // REUSED - seatWord; SecondaryOwner contract §3.3
     otherSeat: 'इतर सदस्य', // PROPOSED (Marathi) - a seat kind this phone does not know yet (never guessed)
     change: 'सेटिंग बदला', // the founder's own words (27 Nov)
 };
@@ -34,7 +34,7 @@ const en: SeenByWords = {
     only: who => `${who} only`, // PROPOSED (English)
     holder: 'Owner', // PROPOSED (English)
     you: 'You', // PROPOSED (English)
-    seat: { CoOwner: 'Co-owner', Family: 'Family', Mukadam: 'Mukadam', Worker: 'Worker', SecondaryOwner: 'Co-owner / Family' }, // PROPOSED (English)
+    seat: { CoOwner: 'Co-owner', Family: 'Family member', Mukadam: 'Mukadam', Worker: 'Worker', SecondaryOwner: 'Co-owner / Family member' }, // PROPOSED (English)
     otherSeat: 'Another member', // PROPOSED (English)
     change: 'Change setting', // PROPOSED (English)
 };

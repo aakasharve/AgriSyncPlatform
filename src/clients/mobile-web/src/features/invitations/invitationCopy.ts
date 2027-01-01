@@ -96,7 +96,7 @@ export interface InvitationCopy {
 const mr: InvitationCopy = {
     labels: {
         CoOwner: 'सहमालक', // the design's word (MU §2)
-        Family: 'कुटुंब', // the design's word (MU §2)
+        Family: 'कुटुंबातील सदस्य', // APPROVED (founder 2 Jan 2027: मालकाच्या कुटुंबातील व्यक्ती)
         Mukadam: 'मुकादम', // the design's word (MU §2)
         Worker: 'कामगार', // the design's word (MU §2)
     },
@@ -209,7 +209,7 @@ const mr: InvitationCopy = {
 };
 
 const en: InvitationCopy = {
-    labels: { CoOwner: 'Co-owner', Family: 'Family', Mukadam: 'Mukadam', Worker: 'Worker' }, // PROPOSED (English)
+    labels: { CoOwner: 'Co-owner', Family: 'Family member', Mukadam: 'Mukadam', Worker: 'Worker' }, // PROPOSED (English)
     can: {
         TakeAttendance: 'Can take attendance', // PROPOSED (English)
         ConfirmRecords: 'Can confirm records', // PROPOSED (English)

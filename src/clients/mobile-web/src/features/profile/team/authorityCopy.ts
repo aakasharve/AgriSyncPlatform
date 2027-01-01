@@ -68,7 +68,7 @@ export const AUTHORITY_GROUPS: readonly { key: AuthorityGroupKey; names: readonl
 
 const mr: AuthorityCopy = {
     title: 'जबाबदाऱ्या', // PROPOSED (Marathi)
-    hint: 'प्रत्येक जबाबदारी तुम्हीच देता किंवा काढून घेता. सहमालक, कुटुंब किंवा मुकादम हे नाव स्वतःहून काहीही देत नाही.', // PROPOSED (Marathi)
+    hint: 'प्रत्येक जबाबदारी तुम्हीच देता किंवा काढून घेता. सहमालक, कुटुंबातील सदस्य किंवा मुकादम हे नाव स्वतःहून काहीही देत नाही.', // PROPOSED (Marathi)
     label: {
         TakeAttendance: 'हजेरी घेणे', // PROPOSED (Marathi)
         ConfirmRecords: 'नोंदी पक्क्या करणे (मंजूर / शंका)', // PROPOSED (Marathi)
