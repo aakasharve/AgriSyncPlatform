@@ -17,6 +17,7 @@
  * the one see-money rule itself (`useMoneySeat`), so a seat without it sees no amount of any recording, his own included.
  */
 import React, { useMemo, useState } from 'react';
+import { NoteWaitBand, useNoteWait } from '../../../approval/NoteWaitBand';
 import { Pencil } from 'lucide-react';
 import { BackStrip } from '../../../../shared/components/ui/BackStrip';
 import { TitleBand } from '../../../../shared/components/ui/TitleBand';
@@ -66,6 +67,7 @@ export const ClipGlanceSheet: React.FC<GlanceProps> = ({ entry, recording, clip,
     const blockers: BlockerEntry[] = logs.flatMap(l => blockersOf(l, language));
     const words = said ? markTranscript(said, entries) : [];
     const confirmed = logs.length > 0 && logs.every(isConfirmed);
+    const wait = useNoteWait();
     return (
         <div className="fixed inset-0 z-[60] flex justify-center bg-stone-900/30">
             <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" aria-label={FEED_STR.title} data-testid="clip-glance" style={{ fontFamily: SANS }}>
@@ -76,9 +78,12 @@ export const ClipGlanceSheet: React.FC<GlanceProps> = ({ entry, recording, clip,
                             <span className="inline-flex flex-wrap items-center justify-center gap-2">
                                 {/* Who spoke it, the result screen's way: a real name, the phone holder's own name too (lane IT5; never "तुम्ही"). */}
                                 <WhoChip who={{ name: entry.loggedBy, you: !!entry.byYou }} testId="clip-glance-who" />
-                                <span className={confirmed ? 'text-emerald-700' : 'text-stone-600'} data-testid="clip-glance-state">
-                                    {confirmed ? `✔ ${RS.confirmedBadge}` : RS.notConfirmed}
-                                </span>
+                                {/* R18 F5 - checked: the green chip; unchecked: the amber band at the foot of the note (below). */}
+                                {confirmed && (
+                                    <span className="text-emerald-700" data-testid="clip-glance-state">
+                                        ✔ {wait.checkedWords(!!entry.byYou, primaryOf(logs)?.verification?.verifiedByOperatorId) ?? RS.confirmedBadge}
+                                    </span>
+                                )}
                             </span>
                         )} />
                 </div>
@@ -93,6 +98,7 @@ export const ClipGlanceSheet: React.FC<GlanceProps> = ({ entry, recording, clip,
                             {blockers.map(b => <BlockerRow key={b.id} entry={b} />)}
                         </div>
                     </div>
+                    {!confirmed && logs.length > 0 && <NoteWaitBand viewer={wait.viewerOf(!!entry.byYou)} testId="clip-glance-wait" />}
                     <button type="button" onClick={onEdit} data-testid="clip-glance-edit"
                         className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white text-base font-extrabold text-stone-700">
                         <Pencil size={18} aria-hidden="true" /> {RS.edit}

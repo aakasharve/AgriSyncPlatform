@@ -47,6 +47,7 @@ import type { DailyLog } from '../../../types';
 import { ReviewList, type ReviewRowStatus } from './ReviewList';
 import { ReviewNote } from './ReviewNote';
 import { BackStrip, BACK_STRIP_PX } from '../../../shared/components/ui/BackStrip';
+import ReviewUnderstood, { reviewDayOf } from './ReviewUnderstood';
 import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { WorkAttributionPickers, useWorkAttribution } from './WorkAttribution';
 import type { OwnerConfirmEvidence } from '../../../application/usecases/sync/VerifyLogCommand';
@@ -478,13 +479,17 @@ const ReviewSheet: React.FC<Props> = ({
         const kept = unsent.get(it.id);
         const notSentLines = kept && !(changed && conflict?.rowId === kept.rowId) ? kept.lines : [];
         // F5 — a change he removed still shows in this record: no मंजूर / शंका of it is sent.
-        const removedEdit = notSentLines.length === 0 && history?.find((l) => l.id === it.id)?.discardedEditStillShown === true;
+        const held = history?.find((l) => l.id === it.id);
+        // R18 F3 - "यातून काय समजलं" from the record this phone holds; null (none here, or nothing understood) keeps the short rows.
+        const understoodDay = reviewDayOf(held, language, moneyShown);
+        const removedEdit = notSentLines.length === 0 && held?.discardedEditStillShown === true;
         // `shrink-0` is load-bearing: inside a flex column with overflow, a shrinking card clipped its own मंजूर / शंका buttons.
         return (
             <div key={it.id} data-testid={`review-card-${it.id}`} data-focused={it.id === focusLogId ? 'true' : undefined} className={`review-card-shell shrink-0 rounded-2xl ${kind ? 'is-collapsing' : ''}`}>
                 <div className="relative rounded-2xl border border-stone-200 bg-white p-3.5 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md">
                     {changed && <ChangedNotice item={it} seen={seenFactsOf(it.id, farmId)} words={words} language={language} maySeeMoney={moneyShown} />}
-                    <ReviewNote item={it} words={words} language={language} farmId={farmId} mayPlay={mayApprove} maySeeMoney={moneyShown} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))} />
+                    <ReviewNote item={it} words={words} language={language} farmId={farmId} mayPlay={mayApprove} maySeeMoney={moneyShown} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))}
+                        understood={understoodDay ? <ReviewUnderstood itemId={it.id} day={understoodDay} who={reviewPersonIn(it, words, language).who} words={words} language={language} maySeeMoney={moneyShown} productsElsewhere={it.products !== undefined} /> : undefined} />
                     {/* register G27 - who confirmed, approved or doubted it before; the recorder's own mark is never another's. */}
                     <ReviewDecisions item={it} words={words} language={language} />
                     {/* lane IT5 (Task 2b) - the products of this record, only when the server sent them to this reader. */}
@@ -497,22 +502,34 @@ const ReviewSheet: React.FC<Props> = ({
                             {notSentLines.map((line) => <p key={line}>{line}</p>)}
                         </div>
                     )}
-                    {disputeFor !== it.id && (
-                        <div className="mt-3 flex gap-3">
-                            {mayApprove && <button type="button" data-testid={`review-approve-${it.id}`} disabled={!!kind} onClick={() => approve(it.id)} className="flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 py-3.5 text-[19px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"><Check size={24} strokeWidth={2.6} /> {isOwn(it.id) ? words.confirmOwn : words.approve}</button>}
-                            {mayApprove && <button type="button" data-testid={`review-query-${it.id}`} disabled={!!kind} onClick={() => setDisputeFor(it.id)} className="flex min-h-[60px] w-[112px] flex-shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-stone-200 bg-white py-3.5 text-[19px] font-bold text-stone-600 active:scale-[0.98] disabled:opacity-60"><MessageSquare size={20} /> {words.dispute}</button>}
-                        </div>
-                    )}
-                    {mayApprove && disputeFor !== it.id && productsLeftToCheck(it, history?.find((l) => l.id === it.id), { viewerUserId: getSessionUserId(), canCheck: mayApprove }) > 0 && (
-                        <p data-testid={`review-approve-anyway-${it.id}`} className="mt-1.5 text-center text-[12.5px] font-bold text-stone-500">{words.approveWithoutChecking}</p>
-                    )}
-                    {mayApprove && disputeFor === it.id && !kind && (
-                        <DisputeReasonPanel itemId={it.id} words={words} language={language} onSend={(reason) => sendDispute(it.id, reason)} onCancel={() => setDisputeFor(null)} />
-                    )}
                     {/* Labour V1 Task 13 — naming people sits BELOW मंजूर / शंका: never a step owed first (P9). */}
                     {farmId && <WorkAttributionPickers farmId={farmId} logId={it.id} attribution={attribution} onToast={onToast} />}
                     {kind && <ConfirmOverlay kind={kind} words={approvalActWords(language, isOwn(it.id))} />}
                 </div>
+            </div>
+        );
+    };
+
+    /**
+     * R18 F3 - the opened note's मंजूर करा / शंका (and the reason box after शंका) sit at the sheet's foot, outside the part that scrolls
+     * and above the back strip: the note above them may be long ("यातून काय समजलं"), the buttons never scroll away.
+     */
+    const renderNoteActions = (it: ReviewItem) => {
+        const kind = confirming[it.id];
+        return (
+            <div data-testid={`review-note-actions-${it.id}`} className="shrink-0 border-t border-stone-200 bg-white px-3.5 pb-2 pt-2.5">
+                {disputeFor !== it.id && (
+                    <div className="flex gap-3">
+                        {mayApprove && <button type="button" data-testid={`review-approve-${it.id}`} disabled={!!kind} onClick={() => approve(it.id)} className="flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 py-3.5 text-[19px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"><Check size={24} strokeWidth={2.6} /> {isOwn(it.id) ? words.confirmOwn : words.approve}</button>}
+                        {mayApprove && <button type="button" data-testid={`review-query-${it.id}`} disabled={!!kind} onClick={() => setDisputeFor(it.id)} className="flex min-h-[60px] w-[112px] flex-shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-stone-200 bg-white py-3.5 text-[19px] font-bold text-stone-600 active:scale-[0.98] disabled:opacity-60"><MessageSquare size={20} /> {words.dispute}</button>}
+                    </div>
+                )}
+                {mayApprove && disputeFor !== it.id && productsLeftToCheck(it, history?.find((l) => l.id === it.id), { viewerUserId: getSessionUserId(), canCheck: mayApprove }) > 0 && (
+                    <p data-testid={`review-approve-anyway-${it.id}`} className="mt-1.5 text-center text-[12.5px] font-bold text-stone-500">{words.approveWithoutChecking}</p>
+                )}
+                {mayApprove && disputeFor === it.id && !kind && (
+                    <DisputeReasonPanel itemId={it.id} words={words} language={language} farmId={farmId} onSend={(reason) => sendDispute(it.id, reason)} onCancel={() => setDisputeFor(null)} />
+                )}
             </div>
         );
     };
@@ -533,7 +550,7 @@ const ReviewSheet: React.FC<Props> = ({
             <div data-testid="review-sheet" data-view={opened ? 'note' : 'list'} aria-hidden={!open} className={`fixed inset-x-0 bottom-0 z-[60] mx-auto flex max-h-[88%] w-full max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-[640px] xl:max-w-[720px] ${open ? 'translate-y-0' : 'translate-y-full'}`}>
                 <TitleBand variant="sheet" title={words.title} testId="review-sheet-title"
                     sub={opened ? words.noteOf(items.indexOf(opened) + 1, items.length) : listSub || undefined} />
-                <div ref={bodyRef} className={`flex flex-col gap-2.5 overflow-y-auto p-3.5 ${topUndo ? 'pb-44' : ''}`}>
+                <div ref={bodyRef} data-testid="review-sheet-body" className={`flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3.5 ${topUndo ? 'pb-44' : ''}`}>
                     {opened ? renderNote(opened) : (
                         <ReviewList items={items} statusOf={statusOf} onOpen={(id) => setNoteId(id)} language={language} words={words}
                             bulk={offerBulk ? {
@@ -562,6 +579,7 @@ const ReviewSheet: React.FC<Props> = ({
                         </div>
                     )}
                 </div>
+                {opened && renderNoteActions(opened)}
                 {topUndo && (
                     <div data-testid="review-undo-bar" className="absolute inset-x-3 z-[35] flex flex-col gap-1.5 rounded-2xl bg-slate-800 px-3.5 py-2.5 text-white shadow-xl" style={{ bottom: `calc(0.75rem + ${BACK_STRIP_PX}px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))` }}>
                         {/* The only chance to take back an irreversible send: a full-width 60px button, never a small pill. */}

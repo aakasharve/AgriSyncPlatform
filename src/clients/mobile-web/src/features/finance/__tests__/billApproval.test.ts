@@ -292,7 +292,7 @@ describe('lane BILL-1b (founder D-105 (b)): the main owner changed an approved b
         // The mark's own words (PROPOSED).
         expect(billWord('changedByOwner', 'mr')).toBe('मालकाने बदलला');
         expect(billWord('changedByOwner', 'en')).toBe('Changed by owner');
-        expect(ownerChangeLine('2026-11-08T05:30:00Z', 'mr')).toMatch(/^मालकाने बदलला · 8 /);
+        expect(ownerChangeLine('2026-11-08T05:30:00Z', 'mr')).toMatch(/^मालकाने बदलला · ८ /); // R18: Marathi digits
         expect(ownerChangeLine('not a day', 'en')).toBe('Changed by owner');
     });
 });

@@ -99,7 +99,8 @@ export const TodayActivityFeed: React.FC<{ entries: readonly FeedEntry[]; dateLa
                     <ActivityFeedCard key={e.id} logId={e.logId} workDone={e.workDone} plotName={e.plotName} cropName={e.cropName} cropColor={e.cropColor}
                         loggedBy={e.loggedBy} timeLabel={e.timeLabel} statusTone={e.statusTone} checkedByOther={e.checkedByOther}
                         counts={e.counts} summaryLines={e.summaryLines} snippet={e.snippet} audio={e.audio} chips={e.chips}
-                        attachmentCount={e.logId ? undefined : 0} onClick={e.onOpen} />
+                        attachmentCount={e.logId ? undefined : 0} onClick={e.onOpen}
+                        byYou={e.byYou} verifiedBy={e.log?.verification?.verifiedByOperatorId} />
                 ))}
             </div>
         )}

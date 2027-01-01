@@ -113,5 +113,6 @@ public sealed record CreateDailyLogPayload(
     // generator: unhandled zod typeName ZodEffects — emitted as object
     object? Content = null,
     Guid? CompletesPlannedTaskId = null,
-    bool? FromSamplePlot = null
+    bool? FromSamplePlot = null,
+    bool? HandedTaskCard = null
 );

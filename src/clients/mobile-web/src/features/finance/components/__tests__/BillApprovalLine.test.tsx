@@ -55,7 +55,7 @@ describe('the action shows only for reviewers', () => {
 
     it('anyone else sees the stamp where he sees the bill, and never the action', () => {
         draw({ mayApprove: false, bill: bill({ approval: approval(1) }) });
-        expect(screen.getByTestId('bill-stamp-bill-1')).toHaveTextContent('मंजूर · मुकादम-गणेश ·');
+        expect(screen.getByTestId('bill-stamp-bill-1')).toHaveTextContent('मंजूर केलं · मुकादम-गणेश ·');
         expect(screen.queryByTestId('bill-approve-bill-1')).toBeNull();
         expect(screen.queryAllByRole('button')).toHaveLength(0);
     });
@@ -74,10 +74,10 @@ describe('the action shows only for reviewers', () => {
 });
 
 describe('the stamp words, one language at a time', () => {
-    it('Marathi: मंजूर · ‹नाव› · ‹दिवस› (the farm\'s calendar)', () => {
+    it('Marathi: मंजूर केलं · ‹नाव› · ‹दिवस› (the farm\'s calendar, Marathi digits; R18 F8 a)', () => {
         draw({ mayApprove: false, bill: bill({ approval: approval(1) }) });
         const line = screen.getByTestId('bill-stamp-bill-1');
-        expect(line).toHaveTextContent(/^मंजूर · मुकादम-गणेश · 7 नोव्हें\.?,? 2026$/);
+        expect(line).toHaveTextContent(/^मंजूर केलं · मुकादम-गणेश · ७ नोव्हें\.?,? २०२६$/);
         expect(line.textContent).not.toMatch(/[A-Za-z]/);
     });
 
@@ -101,7 +101,7 @@ describe('the stamp words, one language at a time', () => {
 
     it('a name this person is not sent is left out, never guessed', () => {
         draw({ mayApprove: false, bill: bill({ approval: approval(1, null) }) });
-        expect(screen.getByTestId('bill-stamp-bill-1')).toHaveTextContent(/^मंजूर · 7 नोव्हें/);
+        expect(screen.getByTestId('bill-stamp-bill-1')).toHaveTextContent(/^मंजूर केलं · ७ नोव्हें/);
     });
 });
 
@@ -159,7 +159,7 @@ describe('the mark "changed by owner"', () => {
     it('Marathi: मालकाने बदलला · ‹दिवस›, shown to a reviewer AND to a seat that cannot approve (the owner sees it the same way)', () => {
         draw({ bill: changedByOwner() });
         const mark = screen.getByTestId('bill-owner-change-bill-1');
-        expect(mark).toHaveTextContent(/^मालकाने बदलला · 8 नोव्हें\.?,? 2026$/);
+        expect(mark).toHaveTextContent(/^मालकाने बदलला · ८ नोव्हें\.?,? २०२६$/); // R18: Marathi digits
         expect(mark.textContent).not.toMatch(/[A-Za-z]/);
         // The old stamp stays in the history beside it.
         expect(screen.getByTestId('bill-stamp-bill-1')).toHaveAttribute('data-stamp', 'approvedOlder');

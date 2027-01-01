@@ -79,6 +79,21 @@ describe('F9 - the server\'s answer about work given to him is kept when the not
         expect(kept.map(a => [a.dailyLogId, a.outcome, a.farmId, a.tasks[0].plannedWorkId])).toEqual([[LOG, 'closed', FARM, WORK]]);
     });
 
+    it('item 0: every note\'s save says this phone shows the card (handedTaskCard: true), a note kept before this build included; nothing else carries it', async () => {
+        await mutationQueue.enqueue(SyncMutationName.CreateDailyLog, saveOf(LOG)); // queued the way an older build queued it: no key
+        await mutationQueue.enqueue(SyncMutationName.PlannedworkReopen, { plannedWorkId: WORK, farmId: FARM, reason: 'नाही' });
+
+        await backgroundSyncWorker.triggerNow();
+
+        const sent = pushBatchMock.mock.calls.flatMap(([request]) => (request as { mutations: Sent[] }).mutations);
+        const save = sent.find(m => m.mutationType === SyncMutationName.CreateDailyLog);
+        expect(save?.payload).toEqual({ ...saveOf(LOG), handedTaskCard: true });
+        expect(sent.find(m => m.mutationType === SyncMutationName.PlannedworkReopen)?.payload).not.toHaveProperty('handedTaskCard');
+        // the queued row itself is left as it was: the key is added only to what is sent
+        const row = (await getDatabase().mutationQueue.toArray()).find(r => r.mutationType === SyncMutationName.CreateDailyLog);
+        expect(row?.payload).not.toHaveProperty('handedTaskCard');
+    });
+
     it('the undo is said done only after the server answered the reopen', async () => {
         await mutationQueue.enqueue(SyncMutationName.CreateDailyLog, saveOf(LOG));
         await backgroundSyncWorker.triggerNow();

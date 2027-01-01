@@ -251,7 +251,9 @@ describe('the ONE result screen — what he reads', () => {
         expect(ids).toEqual([`vr-earlier-${NOON}`, `vr-earlier-${MORNING}`]);
         expect(screen.getByTestId(`vr-earlier-who-${MORNING}`).textContent).toBe('रमेश');
         expect(screen.getByTestId(`vr-earlier-state-${MORNING}`).textContent).toContain('पक्कं केलं');
-        expect(screen.getByTestId(`vr-earlier-state-${NOON}`).textContent).toBe('पक्कं नाही');
+        // R18 F5 - nobody checked it yet: the ONE amber band, never the grey "पक्कं नाही" chip as well.
+        expect(screen.queryByTestId(`vr-earlier-state-${NOON}`)).toBeNull();
+        expect(screen.getByTestId(`vr-earlier-wait-${NOON}-title`).textContent).toBe('अजून पक्कं केलेलं नाही');
         await waitFor(() => expect(screen.getByTestId(`vr-earlier-play-${NOON}`)).toBeTruthy());
         expect(screen.queryByTestId(`vr-earlier-play-${MORNING}`)).toBeNull(); // his clip is not on this phone
         expect(screen.getByTestId('vr-count').textContent).toBe('आज ३ वेळा सांगितलं');
@@ -309,7 +311,7 @@ describe('the ONE result screen — what his taps do', () => {
         await waitFor(() => expect(screen.getByTestId('vr-play')).toBeTruthy());
         expect((screen.getByTestId('vr-confirm') as HTMLButtonElement).disabled).toBe(false);
         expect(screen.getByTestId('vr-confirm-basis').textContent).toBe('वाचा आणि पक्कं करा');
-        expect(screen.getByTestId('vr-not-confirmed-badge').textContent).toBe('पक्कं नाही'); // D-46: until he confirms
+        expect(screen.getByTestId('vr-wait-title').textContent).toBe('अजून पक्कं केलेलं नाही'); // D-46: until he confirms (R18 F5: the band)
 
         expect(screen.queryByTestId('vr-play-electric')).toBeNull(); // the flowing trace only while it plays
         await act(async () => { fireEvent.click(screen.getByTestId('vr-play')); });
@@ -385,18 +387,20 @@ describe('the ONE result screen — what his taps do', () => {
             mount(props({ farmRole }));
             await waitFor(() => expect(screen.getByTestId('vr-play')).toBeTruthy());
             expect(screen.queryByTestId('vr-confirm')).toBeNull();
-            expect(screen.getByTestId('vr-not-confirmed-badge').textContent).toBe('पक्कं नाही');
+            // R18 F5 - his own note waits for the owner: the band says so.
+            expect(screen.getByTestId('vr-wait-title').textContent).toBe('अजून पक्कं केलेलं नाही');
+            expect(screen.getByTestId('vr-wait-second').textContent).toBe('मालकाच्या मंजुरीची वाट');
             cleanup();
         }
         expect(await verifyRows()).toHaveLength(0);
     });
 
-    it('once the owner (or whoever the owner trusts) confirmed it, the speaker sees "पक्कं केलं"', async () => {
+    it('once the owner (or whoever the owner trusts) confirmed it, the speaker sees "मंजूर केलं" (R18 F5, D-244: someone else approved HIS note)', async () => {
         const confirmed = [{ ...HISTORY[0], verification: { status: LogVerificationStatus.VERIFIED, required: true } } as DailyLog, ...HISTORY.slice(1)];
         mount(props({ farmRole: 'Worker', history: confirmed }));
         await waitFor(() => expect(screen.getByTestId('vr-play')).toBeTruthy());
-        expect(screen.getByTestId('vr-confirmed-badge').textContent).toBe('पक्कं केलं');
-        expect(screen.queryByTestId('vr-not-confirmed-badge')).toBeNull();
+        expect(screen.getByTestId('vr-confirmed-badge').textContent).toBe('मंजूर केलं'); // who checked it is not known here: never a guess
+        expect(screen.queryByTestId('vr-wait')).toBeNull();
     });
 });
 
@@ -543,7 +547,7 @@ describe('the ONE result screen — lane L6b (founder design)', () => {
         expect(container.textContent).not.toContain('ऐका');
         expect(container.textContent).not.toMatch(/[A-Za-z]/);
         // A capture, not a confirmation (D-44 / D-46): "पक्कं नाही" until the primary owner's own "पक्कं आहे".
-        expect(screen.getByTestId('vr-not-confirmed-badge').textContent).toBe('पक्कं नाही');
+        expect(screen.getByTestId('vr-wait-title').textContent).toBe('अजून पक्कं केलेलं नाही');
         expect(screen.getByTestId('vr-confirm-basis').textContent).toBe('वाचा आणि पक्कं करा');
         // He told Sathi in writing ("लिहून सांगा"): it counts as a time he told it, as the design counts it.
         expect(screen.getByTestId('vr-count').textContent).toBe('आज पहिल्यांदा सांगितलं');

@@ -35,7 +35,7 @@ async function load() {
             return React.createElement('div', { 'data-testid': 'voice-result-stub' }, p.questionPanel as React.ReactNode);
         },
     }));
-    vi.doMock('../../../i18n/LanguageContext', () => ({ useLanguage: () => ({ language: 'mr', setLanguage: () => {}, t: (k: string) => k }), useOptionalLanguage: () => ({ language: 'mr', setLanguage: () => {}, t: (k: string) => k }) }));
+    vi.doMock('../../../i18n/LanguageContext', () => ({ useLanguage: () => ({ language: 'mr', setLanguage: () => {}, t: (k: string) => k }), useOptionalLanguage: () => ({ language: 'mr' }) }));
     vi.doMock('../../../app/featureFlags', () => ({
         FEATURE_FLAGS: { dailyLoop: false, voiceContinuity: false, taskCloseConfirm: false, understandingMeter: false },
         IS_E2E_HARNESS_ENABLED: false,

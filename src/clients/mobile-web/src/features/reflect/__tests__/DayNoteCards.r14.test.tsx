@@ -26,7 +26,7 @@ vi.mock('../../../i18n/LanguageContext', async (importActual) => ({
     ...(await importActual<typeof import('../../../i18n/LanguageContext')>()),
     useOptionalLanguage: () => ({ language: lang.value }),
 }));
-vi.mock('../../../core/session/FarmContext', () => ({ useFarmContext: () => ({ currentFarmId: null }) }));
+vi.mock('../../../core/session/FarmContext', () => ({ useOptionalFarmContext: () => null, useFarmContext: () => ({ currentFarmId: null }) }));
 vi.mock('../../../shared/hooks/useUiPref', async () => {
     const { useState } = await import('react');
     return { useUiPref: <T,>(_key: string, fallback: T) => { const [v, set] = useState<T>(fallback); return [v, set, true] as const; } };
@@ -148,7 +148,7 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
         it('names follow the page\'s one rule: one speaker all day shows none, a second speaker brings them', () => {
             renderPage([said('g1-me', '03:40', ME, { fullTranscript: 'छाटणी केली' }), said('g1-me-2', '06:00', ME, { fullTranscript: 'पाणी दिलं' })]);
             fireEvent.click(screen.getByTestId('activity-feed-button'));
-            expect(screen.getByTestId('rf-note-g1-me-state')).toBeInTheDocument();
+            expect(screen.getByTestId('rf-note-g1-me-wait')).toBeInTheDocument(); // R18 F5: the amber band
             expect(chipsIn(screen.getByTestId('rf-feed'))).toEqual([]);
             cleanup();
             renderPage([said('g1-me', '03:40', ME, { fullTranscript: 'छाटणी केली' }), said('g1-sunil', '05:00', SUNIL, { fullTranscript: 'पाणी दिलं' })]);
@@ -172,7 +172,8 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
             expect(screen.getByTestId('rf-note-a-time')).toHaveTextContent(toDevanagariDigits(notes[0].view.timeLabel));
             expect(screen.getByTestId('rf-note-a-length')).toHaveTextContent('०:०५');
             expect(screen.queryByTestId('rf-note-b-length')).toBeNull(); // never a made-up length
-            expect(screen.getByTestId('rf-note-a-state')).toHaveTextContent(reflectCopy('mr').notConfirmed);
+            expect(screen.queryByTestId('rf-note-a-state')).toBeNull(); // R18 F5: no grey chip on top
+            expect(screen.getByTestId('rf-note-a-wait-title')).toHaveTextContent('अजून पक्कं केलेलं नाही');
             const lines = (id: string) => Array.from(screen.getByTestId(`rf-note-${id}-lines`).children).map(c => c.getAttribute('data-testid'));
             expect(lines('a')).toEqual(['rf-note-a-line-crop', 'rf-note-a-line-labour']);
             expect(lines('b')).toEqual(['rf-note-b-line-irrigation']);
@@ -315,7 +316,7 @@ describe('R14 B10 - आजचा आढावा: one card per voice note', () =
             const card = screen.getByTestId('rf-note-g1-sunil');
             expect(within(card).getByTestId('rf-note-g1-sunil-line-inputs')).toHaveTextContent('कॉन्फिडॉर');
             expect(within(card).getByTestId('rf-note-g1-sunil-who')).toHaveTextContent('सुनील');
-            expect(within(card).getByTestId('rf-note-g1-sunil-state')).toHaveTextContent(reflectCopy('mr').notConfirmed);
+            expect(within(card).getByTestId('rf-note-g1-sunil-wait-title')).toHaveTextContent('अजून पक्कं केलेलं नाही'); // R18 F5: the band at the card's foot
             expect(within(card).getByTestId('ov-mini-play-g1-sunil')).toBeInTheDocument();
             expect(within(card).getByTestId('rf-feed-rec-g1-sunil-check')).toHaveTextContent('औषधं तपासा (२)');
             fireEvent.click(within(card).getByTestId('rf-feed-rec-g1-sunil-edit-g1-sunil'));

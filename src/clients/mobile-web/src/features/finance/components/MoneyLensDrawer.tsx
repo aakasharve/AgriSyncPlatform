@@ -16,6 +16,7 @@ import { seeMoneyDoor, useStoredAccessScopes } from '../../../core/session/store
 import { isReadableScope, scopeForFarm } from '../../../infrastructure/storage/accessScopeStore';
 import { AUTHORITY, holdsAuthority } from '../../../core/session/farmAuthorities';
 import { useOptionalFarmContext } from '../../../core/session/FarmContext';
+import { SpokenReasonBox } from '../../approval/SpokenReasonBox';
 import { useOptionalAuth } from '../../../app/providers/AuthProvider';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { MarkDoubleButton } from '../questions/MarkDoubleButton';
@@ -213,7 +214,7 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                 {selected && canAdjust && (
                     <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3">
                         <p className="text-sm font-bold text-blue-900">दुरुस्ती: {categoryLabel(selected.category)}</p>
-                        <div className="mt-2 grid grid-cols-2 gap-2">
+                        <div className="mt-2 flex flex-col gap-2">
                             <input
                                 value={amount}
                                 onChange={(e) => setAmount(e.target.value)}
@@ -221,12 +222,10 @@ export const MoneyLensDrawer: React.FC<MoneyLensDrawerProps> = ({
                                 type="number"
                                 placeholder="बरोबर रक्कम"
                             />
-                            <input
-                                value={note}
-                                onChange={(e) => setNote(e.target.value)}
-                                className="rounded-lg border border-blue-200 bg-white px-2 py-1 text-sm"
+                            {/* R18 - the reason is said first ("कारण बोलून सांगा"), typed as the fallback; the words in the box are the reason. */}
+                            <SpokenReasonBox value={note} onChange={setNote} testId="lens-reason" farmId={selected.farmId} rows={2}
                                 placeholder="कारण / टीप"
-                            />
+                                boxClassName="w-full resize-none rounded-lg border border-blue-200 bg-white px-2 py-1 text-sm" />
                         </div>
                         {!amountOk && (
                             <p data-testid="lens-amount-problem" role="status" lang="mr" className="m-0 mt-2 text-xs font-bold text-red-600">

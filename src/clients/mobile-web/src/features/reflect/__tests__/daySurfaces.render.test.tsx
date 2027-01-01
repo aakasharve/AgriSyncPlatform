@@ -25,7 +25,7 @@ vi.mock('../../../i18n/LanguageContext', async () => {
     const ctx = () => ({ language: lang.value, setLanguage: () => undefined, t: (k: string) => t(k, lang.value) });
     return { useLanguage: ctx, useOptionalLanguage: ctx };
 });
-vi.mock('../../../core/session/FarmContext', () => ({ useFarmContext: () => ({ currentFarmId: 'farm-1' }) }));
+vi.mock('../../../core/session/FarmContext', () => ({ useOptionalFarmContext: () => null, useFarmContext: () => ({ currentFarmId: 'farm-1' }) }));
 const emitClosureSummaryViewed = vi.hoisted(() => vi.fn());
 vi.mock('../../../core/telemetry/eventEmitters', () => ({ emitClosureSummaryViewed }));
 vi.mock('../../attachments', () => ({ AttachmentList: () => null, useAttachmentRetry: () => ({ retryUpload: vi.fn() }) }));
@@ -45,6 +45,7 @@ import { NotesList } from '../overview/NotesList';
 import { groupNotesByPlace } from '../day/dayGroupModel';
 import { selectAll, toViewScope } from '../overview/reflectSelection';
 import { reflectCopy } from '../reflectCopy';
+import { noteWaitWords } from '../../approval/noteWait';
 import { CROPS, TODAY_KEY, log } from './reflectFixtures';
 
 const ME = 'user-me';
@@ -227,7 +228,8 @@ describe.each(['mr', 'en'] as const)('DayFeedSheet — the "आजचा आढ�
         const cards = within(screen.getByTestId('rf-notes')).getAllByRole('article').map(a => a.getAttribute('data-testid'));
         expect(cards).toEqual(['rf-note-a', 'rf-note-b']);
         expect(screen.getByTestId('rf-note-b-who')).toHaveTextContent('सुनील');
-        expect(screen.getByTestId('rf-note-b-state')).toHaveTextContent(copy().notConfirmed);
+        expect(screen.queryByTestId('rf-note-b-state')).toBeNull(); // R18 F5: the amber band instead of the grey chip
+        expect(screen.getByTestId('rf-note-b-wait-title')).toHaveTextContent(noteWaitWords(language).title);
         expect(screen.getByTestId('rf-note-b-line-labour')).toHaveTextContent('10 जण');
         // nothing summed across recordings
         expect(screen.getByTestId('rf-feed').textContent).not.toContain('15');
@@ -280,7 +282,8 @@ describe.each(['mr', 'en'] as const)('NotesList — each note links to its recor
         const { onOpen, recs } = renderNotes('none');
         expect(screen.getByTestId('note-o1-who')).toHaveTextContent('सुनील');
         expect(screen.getByTestId('note-o1')).toHaveTextContent('सकाळी 9:10');
-        expect(screen.getByTestId('note-o1-state')).toHaveTextContent(copy().notConfirmed);
+        expect(screen.queryByTestId('note-o1-state')).toBeNull(); // R18 F5: the amber band instead of the grey chip
+        expect(screen.getByTestId('note-o1-wait-title')).toHaveTextContent(noteWaitWords(language).title);
         expect(screen.getByTestId('note-o1-place').textContent).toContain('सोनाका');
         expect(screen.getByTestId('note-o1-place').className).toContain('bg-'); // the crop's colour
         expect(screen.queryByTestId('note-o1-source')).toBeNull();
