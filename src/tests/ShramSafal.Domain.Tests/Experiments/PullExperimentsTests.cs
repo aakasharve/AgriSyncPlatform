@@ -165,23 +165,28 @@ public sealed class PullExperimentsTests
     public void Start_rule_per_farm_is_the_owner_tier_and_the_record_rule_rides_with_it()
     {
         var mukadamNoRecord = AllPlotsMukadam with { RecordsObservationsRight = false };
+        var mukadamSeesNothing = AllPlotsMukadam with { SeesExperimentsRight = false, RecordsObservationsRight = false };
         var rules = PullExperiments.StartRules(
-            [Farm, OtherFarm, Guid.Empty, ThirdFarm, FourthFarm],
+            [Farm, OtherFarm, Guid.Empty, ThirdFarm, FourthFarm, FifthFarm],
             new Dictionary<Guid, FarmAccess?>
             {
                 [Farm] = OwnRecordsMukadam,
                 [OtherFarm] = ChosenPlotsMukadam,
                 [ThirdFarm] = OwnerAccess,
                 [FourthFarm] = mukadamNoRecord,
+                [FifthFarm] = mukadamSeesNothing,
             },
             T0.AddDays(10));
 
-        rules.Select(r => r.MayStart).Should().Equal([false, false, false, true, false]);
-        rules.Select(r => r.MayRecord).Should().Equal([true, true, false, true, false]);
+        rules.Select(r => r.MayStart).Should().Equal([false, false, false, true, false, false]);
+        rules.Select(r => r.MayRecord).Should().Equal([true, true, false, true, false, false]);
+        // प्रयोग बघणे: a seat that sees but may not record still gets the प्रयोग place; one without the see right gets none.
+        rules.Select(r => r.MaySee).Should().Equal([true, true, false, true, true, false]);
     }
 
     private static readonly Guid ThirdFarm = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0003");
     private static readonly Guid FourthFarm = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0004");
+    private static readonly Guid FifthFarm = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0005");
 
     // spec: r18-build-plan-2026-12-31 (D-242) - a कामगार reads शेतीतील प्रयोग only when प्रयोग is switched on for him in माझी टीम.
     private static readonly Guid WorkerId = Guid.Parse("44444444-4444-4444-8444-444444444444");

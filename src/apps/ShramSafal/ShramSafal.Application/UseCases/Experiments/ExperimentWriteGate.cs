@@ -114,6 +114,11 @@ public static class ExperimentWriteGate
     /// </summary>
     public static bool MayRecord(Guid farmId, FarmAccess? access, DateTime atUtc) =>
         FarmReadScope.Of(farmId, access, atUtc) is { SeesExperiments: true, RecordsObservations: true };
+
+    /// <summary>spec: r18-build-plan-2026-12-31 (F1) - प्रयोग बघणे: may this seat read the farm's experiments at all (the Home's section and the
+    /// प्रयोग place are drawn only then).</summary>
+    public static bool MaySee(Guid farmId, FarmAccess? access, DateTime atUtc) =>
+        FarmReadScope.Of(farmId, access, atUtc) is { SeesExperiments: true };
 }
 
 /// <summary>

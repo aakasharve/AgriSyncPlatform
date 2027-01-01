@@ -97,6 +97,6 @@ public sealed record ExperimentLogLinkSyncDto(Guid Id, Guid DailyLogId, string F
 
 /// <summary>
 /// The caller's start rule on one farm (D-208): may he start an experiment there (+ नवीन प्रयोग shown only for the owner tier since
-/// r18-build-plan-2026-12-31 F1), and (F1, additive: absent = an older server) may he add an observation to a running one (निरीक्षण नोंदवणे).
+/// r18-build-plan-2026-12-31 F1), and (F1, additive: absent = an older server) may he add an observation to a running one (निरीक्षण नोंदवणे), and may he see the farm's experiments at all (प्रयोग बघणे).
 /// </summary>
-public sealed record ExperimentStartSyncDto(Guid FarmId, bool MayStart, bool? MayRecord = null);
+public sealed record ExperimentStartSyncDto(Guid FarmId, bool MayStart, bool? MayRecord = null, bool? MaySee = null);

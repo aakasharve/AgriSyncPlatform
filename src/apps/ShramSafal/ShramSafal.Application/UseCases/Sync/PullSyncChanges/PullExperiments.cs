@@ -85,7 +85,8 @@ internal static class PullExperiments
                 id,
                 ExperimentWriteGate.MayStart(accesses.GetValueOrDefault(id)),
                 // spec: r18-build-plan-2026-12-31 (F1) - निरीक्षण नोंदवणे, so the phone shows "निरीक्षण नोंदवा" only to a seat the server lets record.
-                MayRecord: ExperimentWriteGate.MayRecord(id, accesses.GetValueOrDefault(id), atUtc)))
+                MayRecord: ExperimentWriteGate.MayRecord(id, accesses.GetValueOrDefault(id), atUtc),
+                MaySee: ExperimentWriteGate.MaySee(id, accesses.GetValueOrDefault(id), atUtc)))
             .ToList();
 
     private static ExperimentVersionSyncDto Version(ExperimentVersion v, bool mayReadAuthorsWords) =>
