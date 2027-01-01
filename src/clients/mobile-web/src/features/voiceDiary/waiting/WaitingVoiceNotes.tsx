@@ -57,6 +57,7 @@ import { nothingHeardWords } from '../../voice/components/recorder/recorderWords
 import { useWaitingVoiceNotes } from './useWaitingVoiceNotes';
 import { voiceNotesWords } from './voiceNotesWords';
 import { scopeOfJob, voiceNoteDraft } from './voiceNoteDraft';
+import { useMoneySeat } from '../../finance/questions/useMoneySeat';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const FARM_GLOBAL = 'FARM_GLOBAL';
@@ -149,7 +150,9 @@ const NoteCheck: React.FC<{ note: WaitingVoiceNote; deps: VoiceNoteCheckDeps; la
     const [failed, setFailed] = useState<'save' | 'clear' | null>(null);
     const [alreadyAt, setAlreadyAt] = useState<string | null>(null);
     const logs = useMemo(() => (draft ? previewLogs(draft.draft, chosen, deps.crops, deps.profile) : []), [draft, chosen, deps.crops, deps.profile]);
-    const understood = useMemo(() => understoodOf(logs, language), [logs, language]);
+    // R18 (founder 31 Dec) - only which amounts show: none to a seat that may not see money (the one rule, `useMoneySeat`).
+    const hideMoney = !useMoneySeat().maySee;
+    const understood = useMemo(() => understoodOf(logs, language, hideMoney), [logs, language, hideMoney]);
     // मागे is blocked while saving (fix 1, M1): the save finishes, or says what went wrong, before he leaves.
     useBackDismiss(open === null && !saving, onClose);
     if (!draft) return null;

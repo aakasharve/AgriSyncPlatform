@@ -18,6 +18,7 @@ import { entryText, partNameIn } from '../voiceResult/partNames';
 import { productBoxesOf, productName } from '../voiceResult/productModel';
 import { identityOf, typeKeyOfItem, type TypeKey } from '../voiceResult/inputIdentityModel';
 import { resultCopy } from '../voiceResult/resultCopy';
+import { HIDDEN_MONEY } from '../voiceResult/hiddenMoney';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
 
 /** A journey that started more than this before the screen appeared belongs to an earlier recording (spec §3). */
@@ -86,9 +87,12 @@ const unique = (chips: JourneyChip[]): JourneyChip[] => {
  * What the answer understood, for the chips: built through the save's own factory on the place he chose (never saved),
  * then read with the result screen's models. The sprays and fertilisers are named once, under their own step; under the
  * parts step they are the part's name. One plot's log stands for all (the same parse on several plots is the same words).
+ * R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - `hideMoney` (the seat may not see
+ * money): every amount is left out (`hiddenMoney`); such a chip reads its part's name, as a chip with no words of its own already does.
  */
 export function journeyFactsOf(
     draft: AgriLogResponse | undefined, scope: LogScope | null, crops: CropProfile[], profile: FarmerProfile, language: string | null | undefined,
+    hideMoney = false,
 ): JourneyFacts {
     if (!draft) return NO_FACTS;
     const logs = previewLogs(draft, scope, crops, profile);
@@ -96,9 +100,9 @@ export function journeyFactsOf(
     const excerpt = excerptOf(draft.fullTranscript);
     const places = [...new Set(logs.flatMap(l => (l.context?.selection ?? []).flatMap(s => s.selectedPlotNames ?? [])).filter(Boolean))];
     if (!primary) return { ...NO_FACTS, excerpt, places };
-    const parts = unique(partEntriesOf(primary, language, true).map(e => ({
+    const parts = unique(partEntriesOf(primary, language, true, undefined, hideMoney).map(e => ({
         part: e.part,
-        text: e.part === 'inputs' ? partNameIn('inputs', language) : entryText(e, language, true) || partNameIn(e.part, language),
+        text: e.part === 'inputs' || e.value === HIDDEN_MONEY ? partNameIn(e.part, language) : entryText(e, language, true) || partNameIn(e.part, language),
     })));
     const typeNames = resultCopy(language ?? undefined).typeNames;
     const products = unique(productBoxesOf(primary).flatMap(box => box.items.map(item => {
