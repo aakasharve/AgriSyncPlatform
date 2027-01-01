@@ -2,6 +2,9 @@
 // CreateDailyLogHandler, the REAL ShramSafalRepository and the REAL EF model, on EF Core's in-memory provider (no database of any
 // kind is opened). The worker saves a note of pruning on his plot; the task the owner gave him for that plot and day is marked done
 // by him, linked to the note, with its history row, and the save's answer says so. With two such tasks, nothing is marked.
+// spec: r18-build-plan-2026-12-31 (item 0, old phones) - only a save whose phone says it can show the card and its undo
+// (`handedTaskCard: true`) gets the mark; a note from an installed older phone marks nothing and its answer is as before.
+using System.Text.Json;
 using AgriSync.BuildingBlocks.Abstractions;
 using AgriSync.BuildingBlocks.Analytics;
 using AgriSync.SharedKernel.Contracts.Ids;
@@ -10,11 +13,14 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
+using ShramSafal.Application.Abstractions.Sync;
 using ShramSafal.Application.Contracts.Dtos;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Ports.External;
+using ShramSafal.Application.Services;
 using ShramSafal.Application.UseCases.Logs.CreateDailyLog;
 using ShramSafal.Application.UseCases.Planning.PlannedWork;
+using ShramSafal.Application.UseCases.Sync.PushSyncBatch;
 using ShramSafal.Domain.AI;
 using ShramSafal.Domain.Crops;
 using ShramSafal.Domain.Farms;
@@ -89,6 +95,62 @@ public sealed class HandedTaskFromNoteWholePathTests
         (await db.PlannedWork.AsNoTracking().SingleAsync(w => w.Id == task)).Status.Should().Be(PlannedWorkStatus.Assigned);
     }
 
+    [Fact]
+    public async Task A_note_from_a_phone_that_cannot_show_the_card_marks_nothing_and_says_nothing()
+    {
+        await using var db = await SeededAsync();
+        var task = await GiveAsync(db, "छाटणी करा");
+
+        var (logId, answer) = await SaveNoteAsync(db, Pruned, handedTaskCard: false);
+
+        answer.Should().BeNull("an installed older phone reads the save's answer exactly as before");
+        var stored = await db.PlannedWork.AsNoTracking().SingleAsync(w => w.Id == task);
+        stored.Status.Should().Be(PlannedWorkStatus.Assigned);
+        stored.LinkedDailyLogIds.Should().BeEmpty();
+        (await db.AuditEvents.AsNoTracking().AnyAsync(a => a.Action == "PlannedWorkCompletedFromNote")).Should().BeFalse();
+        (await db.DailyLogs.AsNoTracking().AnyAsync(l => l.Id == logId)).Should().BeTrue("the note is saved either way");
+    }
+
+    [Fact]
+    public async Task Through_the_sync_push_a_phone_that_shows_the_card_gets_the_mark()
+    {
+        await using var db = await SeededAsync();
+        var task = await GiveAsync(db, "छाटणी करा");
+
+        var result = await PushNoteAsync(db, handedTaskCard: true);
+
+        result.Status.Should().Be("applied", result.ErrorMessage);
+        (await db.PlannedWork.AsNoTracking().SingleAsync(w => w.Id == task)).Status.Should().Be(PlannedWorkStatus.Done);
+    }
+
+    [Fact]
+    public async Task Through_the_sync_push_an_older_phone_that_sends_no_mark_gets_no_mark()
+    {
+        await using var db = await SeededAsync();
+        var task = await GiveAsync(db, "छाटणी करा");
+
+        var result = await PushNoteAsync(db, handedTaskCard: null);
+
+        result.Status.Should().Be("applied", result.ErrorMessage);
+        (await db.PlannedWork.AsNoTracking().SingleAsync(w => w.Id == task)).Status.Should().Be(PlannedWorkStatus.Assigned);
+        (await db.AuditEvents.AsNoTracking().AnyAsync(a => a.Action == "PlannedWorkCompletedFromNote")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Through_the_sync_push_a_mark_that_is_not_a_boolean_is_refused_before_anything_is_written()
+    {
+        await using var db = await SeededAsync();
+        var task = await GiveAsync(db, "छाटणी करा");
+
+        var result = await PushNoteAsync(db, handedTaskCard: "true");
+
+        result.Status.Should().Be("failed");
+        result.ErrorCode.Should().Be("ShramSafal.SyncInvalidPayload");
+        result.ErrorMessage.Should().Be("create_daily_log handedTaskCard must be a boolean.");
+        (await db.DailyLogs.AsNoTracking().AnyAsync()).Should().BeFalse();
+        (await db.PlannedWork.AsNoTracking().SingleAsync(w => w.Id == task)).Status.Should().Be(PlannedWorkStatus.Assigned);
+    }
+
     private static async Task<Guid> GiveAsync(ShramSafalDbContext db, string title, DateOnly? due = null)
     {
         var task = PlannedWork.Create(
@@ -106,12 +168,8 @@ public sealed class HandedTaskFromNoteWholePathTests
         return task.Id;
     }
 
-    private static async Task<(Guid LogId, HandedTaskAnswerDto? Answer)> SaveNoteAsync(ShramSafalDbContext db, string content)
-    {
-        var logId = Guid.NewGuid();
-        var repo = new ShramSafalRepository(db);
-        var clock = new FixedClock(SavedAt);
-        var handler = new CreateDailyLogHandler(
+    private static CreateDailyLogHandler HandlerOver(ShramSafalDbContext db, ShramSafalRepository repo, IClock clock) =>
+        new(
             repo,
             new Ids(),
             clock,
@@ -123,6 +181,12 @@ public sealed class HandedTaskFromNoteWholePathTests
             new DailyRichnessDerivationService(repo, new NoJobs(), new Ids(), clock),
             dbContext: db,
             handedTasks: new HandedTaskFromNote(repo));
+
+    private static async Task<(Guid LogId, HandedTaskAnswerDto? Answer)> SaveNoteAsync(ShramSafalDbContext db, string content, bool handedTaskCard = true)
+    {
+        var logId = Guid.NewGuid();
+        var repo = new ShramSafalRepository(db);
+        var handler = HandlerOver(db, repo, new FixedClock(SavedAt));
         var created = await handler.HandleAsync(new CreateDailyLogCommand(
             FarmId: FarmGuid,
             PlotId: PlotGuid,
@@ -137,10 +201,75 @@ public sealed class HandedTaskFromNoteWholePathTests
             ActorRole: "Worker",
             SourceAiJobId: null,
             ClientAppVersion: "1.0.18",
-            ContentJson: content));
+            ContentJson: content,
+            HandedTaskCard: handedTaskCard));
         created.IsSuccess.Should().BeTrue(created.IsSuccess ? "" : $"{created.Error.Code}: {created.Error.Description}");
         db.ChangeTracker.Clear();
         return (logId, created.Value.HandedTask);
+    }
+
+    /// <summary>
+    /// The worker's phone sends the same note through /sync/push: the REAL PushSyncBatchHandler over the REAL create handler. Only the
+    /// collaborators this mutation touches are given; every other is left null, so a path that reaches another one fails loudly here.
+    /// </summary>
+    private static async Task<SyncMutationResultDto> PushNoteAsync(ShramSafalDbContext db, object? handedTaskCard)
+    {
+        var repo = new ShramSafalRepository(db);
+        var clock = new FixedClock(SavedAt);
+        var faults = new Faults();
+        object[] known = [clock, new Answers(), repo, db, HandlerOver(db, repo, clock), new ScheduleMechanismSwitch(repo), new NoOpFailPushesProbe(), faults];
+        var constructor = typeof(PushSyncBatchHandler).GetConstructors().Single();
+        var push = (PushSyncBatchHandler)constructor.Invoke(
+            constructor.GetParameters().Select(p => known.FirstOrDefault(p.ParameterType.IsInstanceOfType)).ToArray());
+        var payload = new Dictionary<string, object?>
+        {
+            ["dailyLogId"] = Guid.NewGuid(),
+            ["farmId"] = FarmGuid,
+            ["plotId"] = PlotGuid,
+            ["cropCycleId"] = CycleGuid,
+            ["logDate"] = Day.ToString("yyyy-MM-dd"),
+            ["content"] = JsonDocument.Parse(Pruned).RootElement,
+        };
+        if (handedTaskCard is not null) payload["handedTaskCard"] = handedTaskCard;
+        var pushed = await push.HandleAsync(new PushSyncBatchCommand("device-f9", Worker, "worker",
+        [
+            new PushSyncMutationCommand($"req-{Guid.NewGuid():N}", "create_daily_log", JsonSerializer.SerializeToElement(payload)),
+        ]));
+        pushed.IsSuccess.Should().BeTrue();
+        db.ChangeTracker.Clear();
+        faults.Seen.Should().BeEmpty("the push must not fault on its way");
+        return pushed.Value!.Results.Should().ContainSingle().Subject;
+    }
+
+    /// <summary>The push handler's log: any exception it caught and swallowed is kept, so a fault is named by the test, not hidden.</summary>
+    private sealed class Faults : Microsoft.Extensions.Logging.ILogger<PushSyncBatchHandler>
+    {
+        public List<string> Seen { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (exception is not null) Seen.Add($"{formatter(state, exception)}: {exception}");
+        }
+    }
+
+    private sealed class Answers : ISyncMutationStore
+    {
+        private readonly Dictionary<(string, string), StoredSyncMutation> stored = [];
+
+        public Task<StoredSyncMutation?> GetAsync(string deviceId, string clientRequestId, CancellationToken ct = default) =>
+            Task.FromResult(stored.GetValueOrDefault((deviceId, clientRequestId)));
+
+        public Task<bool> TryStoreSuccessAsync(
+            string deviceId, string clientRequestId, string mutationType, string responsePayloadJson, DateTime processedAtUtc,
+            CancellationToken ct = default) =>
+            Task.FromResult(stored.TryAdd(
+                (deviceId, clientRequestId),
+                new StoredSyncMutation(deviceId, clientRequestId, mutationType, responsePayloadJson, processedAtUtc)));
     }
 
     private static async Task<ShramSafalDbContext> SeededAsync()

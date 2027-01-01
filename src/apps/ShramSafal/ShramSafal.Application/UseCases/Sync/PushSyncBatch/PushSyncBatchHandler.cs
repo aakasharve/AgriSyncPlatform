@@ -1558,7 +1558,8 @@ public sealed class PushSyncBatchHandler(
         // PLR-D10 lane F1 adds "content" (what Sathi understood, stored with the log).
         // PLR-D10 S9 adds "completesPlannedTaskId" (the task this record is the done-record of).
         // Control-room pilot T5 adds "fromSamplePlot" (spoken or typed on a phone-only sample plot: practice, never real work).
-        if (!PayloadHasOnly(payload, "dailyLogId", "farmId", "scope", "plotIds", "plotId", "cropCycleId", "operatorUserId", "logDate", "location", "weatherStamp", "sourceAiJobId", "labour", "manualDraft", "captureScope", "autoSavedFromVoice", "voiceClipId", "content", "completesPlannedTaskId", "fromSamplePlot"))
+        // R18 item 0 adds "handedTaskCard" (the phone shows the "work given to you" card and its undo).
+        if (!PayloadHasOnly(payload, "dailyLogId", "farmId", "scope", "plotIds", "plotId", "cropCycleId", "operatorUserId", "logDate", "location", "weatherStamp", "sourceAiJobId", "labour", "manualDraft", "captureScope", "autoSavedFromVoice", "voiceClipId", "content", "completesPlannedTaskId", "fromSamplePlot", "handedTaskCard"))
         {
             return MutationExecutionOutcome.Failure(
                 "ShramSafal.SyncInvalidPayload",
@@ -1614,6 +1615,17 @@ public sealed class PushSyncBatchHandler(
             return MutationExecutionOutcome.Failure(
                 "ShramSafal.SyncInvalidPayload",
                 "create_daily_log fromSamplePlot must be a boolean.");
+        }
+
+        // spec: r18-build-plan-2026-12-31 (item 0) - "this phone shows the card of the work given to him, and its undo". Same posture as
+        // fromSamplePlot: a plain JSON boolean, or nothing; a stand-in ("true", 1) is refused loudly before any write. Absent = an older
+        // phone: the server marks none of his given work from the note (CreateDailyLogCommand.HandedTaskCard).
+        if (payload.TryGetProperty("handedTaskCard", out var handedTaskCard)
+            && handedTaskCard.ValueKind is not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null))
+        {
+            return MutationExecutionOutcome.Failure(
+                "ShramSafal.SyncInvalidPayload",
+                "create_daily_log handedTaskCard must be a boolean.");
         }
 
         // spec: plr-d10 (lane F1) — the content document: same boundary, same posture as the
@@ -1768,7 +1780,9 @@ public sealed class PushSyncBatchHandler(
                 // register S6 - what each labour row states beside its counts (checked above); empty for every older phone (P11).
                 LabourStated: LabourStatedFields.ReadAll(payload) is { Count: > 0 } labourStated ? labourStated : null,
                 // control-room pilot T5 - checked above; null (absent or JSON null) on every older phone (P11).
-                FromSamplePlot: request.FromSamplePlot),
+                FromSamplePlot: request.FromSamplePlot,
+                // R18 item 0 - checked above; only an explicit JSON true lets the server mark his given work from the note.
+                HandedTaskCard: request.HandedTaskCard == true),
             ct);
 
         return ToOutcome(result);

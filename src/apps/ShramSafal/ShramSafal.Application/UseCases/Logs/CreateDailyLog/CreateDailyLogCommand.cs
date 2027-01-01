@@ -107,7 +107,12 @@ public sealed record CreateDailyLogCommand(
     // spec: trusted-control-room-2026-11-20 (control-room pilot plan v2, Task T5) - what the phone said about the phone-only sample plots: true =
     // spoken or typed on a sample plot (practice for the pilot), false = said it was not. Added LAST; null = not said, which is what every older
     // phone sends and stores as NULL (P11, P4).
-    bool? FromSamplePlot = null)
+    bool? FromSamplePlot = null,
+    // spec: r18-build-plan-2026-12-31 (item 0) - the phone that saved this note can show the card "this work was given to you" and its
+    // undo (`handedTaskCard: true` on create_daily_log). Only then may the server mark the speaker's given work done from the note
+    // (HandedTaskFromNote): an installed older phone cannot show either, so it gets no silent mark. Added LAST; false = an older
+    // phone: nothing is marked and the save's answer is exactly what it was before (P11).
+    bool HandedTaskCard = false)
 {
     public string? IdempotencyKey
     {

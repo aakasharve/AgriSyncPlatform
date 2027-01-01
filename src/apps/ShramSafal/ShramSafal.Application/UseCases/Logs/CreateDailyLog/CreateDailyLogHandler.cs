@@ -1071,10 +1071,12 @@ public sealed class CreateDailyLogHandler(
     // non-relational unit tests). A note that names a task itself (CompletesPlannedTaskId, S9) is that task's record already: not
     // read again. A failure is logged and swallowed: the note stays saved and nothing of the task changes (a lost race with another
     // change of the same task is the same: nothing is marked, nothing is said).
+    // Item 0 (old phones): only a phone that says it shows the card and its undo (CreateDailyLogCommand.HandedTaskCard) gets a mark or
+    // an answer; an older phone's note marks nothing and its answer carries no handedTask, exactly as before.
     private async Task<HandedTaskAnswerDto?> HandedTaskSideCarAsync(
         Domain.Logs.DailyLog log, string? contentJson, CreateDailyLogCommand command, string appVersion, CancellationToken ct)
     {
-        if (handedTasks is null || contentJson is null || command.CompletesPlannedTaskId is not null)
+        if (handedTasks is null || contentJson is null || command.CompletesPlannedTaskId is not null || !command.HandedTaskCard)
         {
             return null;
         }

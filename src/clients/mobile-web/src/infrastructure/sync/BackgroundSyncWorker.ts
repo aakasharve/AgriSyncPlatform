@@ -44,6 +44,7 @@ import { restoreRefusedAudienceChoice } from '../../features/recordAudience/refu
 import { settleBillVersions } from '../../features/finance/billVersionsMarker';
 import { noteServerRepeatFlag } from '../../features/finance/questions/questionMarks';
 import { keepHandedTaskAnswerFromSave, noteHandedTaskReopenAnswer } from '../../features/plannedWork/data/handedTaskAnswers';
+import { withHandedTaskCard } from '../../application/usecases/sync/CreateDailyLogCommand';
 import { settleScheduleSubscriptions } from '../../features/scheduler/schedulePage/scheduleSubscriptionsMarker';
 import { emitSyncPushOutcome } from '../../core/telemetry/eventEmitters';
 import { APP_VERSION } from '../../buildInfo';
@@ -522,7 +523,8 @@ export class BackgroundSyncWorker {
                     clientRequestId: item.clientRequestId,
                     clientCommandId: item.clientCommandId ?? item.clientRequestId,
                     mutationType: item.mutationType,
-                    payload: item.payload,
+                    // R18 item 0 - a note's save says this build shows the card of the work given to him (never stored on the row).
+                    payload: withHandedTaskCard(item.mutationType, item.payload),
                 })),
             });
             const byClientRequestId = new Map(
