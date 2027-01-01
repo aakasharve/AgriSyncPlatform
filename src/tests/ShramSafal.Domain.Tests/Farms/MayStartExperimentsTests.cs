@@ -45,14 +45,24 @@ public sealed class MayStartExperimentsTests
         Assert.Equal(accessStampBefore, seat.AccessChangedAtUtc);
     }
 
+    // spec: r18-build-plan-2026-12-31 (F1) - the roster's mayStartExperiments now says what its name says and what the start gate answers: may
+    // this seat START an experiment now. Only the owner tier may, so it is true on an active co-owner / family seat and false on every other seat,
+    // whatever the old प्रयोग switch holds (an installed phone's switch can no longer show a मुकादम or कामगार as able to start). Nothing on the
+    // primary owner's row, as before. What a seat sees and records is the seat rights key.
     [Fact]
-    public void The_team_roster_row_carries_the_switch_and_nothing_for_the_primary_owner()
+    public void The_team_roster_row_says_the_start_rule_and_nothing_for_the_primary_owner()
     {
         var seat = ActiveSeat();
         Assert.Equal(false, LabourPermissionProjection.From(seat, Now).MayStartExperiments);
 
         seat.SetMayStartExperiments(true, Now);
-        Assert.Equal(true, LabourPermissionProjection.From(seat, Now).MayStartExperiments);
+        Assert.Equal(false, LabourPermissionProjection.From(seat, Now).MayStartExperiments);
+        Assert.Equal(false, LabourPermissionProjection.From(ActiveSeat(AppRole.Worker), Now).MayStartExperiments);
+
+        Assert.Equal(true, LabourPermissionProjection.From(ActiveSeat(AppRole.SecondaryOwner), Now).MayStartExperiments);
+        var pausedCoOwner = ActiveSeat(AppRole.SecondaryOwner);
+        pausedCoOwner.Suspend(Owner, "थांबवले", Now);
+        Assert.Equal(false, LabourPermissionProjection.From(pausedCoOwner, Now).MayStartExperiments);
 
         var owner = FarmMembership.Create(Guid.NewGuid(), Farm, Owner, AppRole.PrimaryOwner, Now.AddDays(-3));
         Assert.Null(LabourPermissionProjection.From(owner, Now).MayStartExperiments);
