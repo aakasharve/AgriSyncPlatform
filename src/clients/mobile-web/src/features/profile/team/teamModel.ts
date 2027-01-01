@@ -123,6 +123,12 @@ export function seatWord(row: { role: string; label?: string | null }): string {
 }
 
 /** The role's own colour (preview ROLE_TONE), in the shared look kit's tones. */
+/**
+ * R18 phone test ("माझी टीम ... misaligned"): the ONE shape of every card on the team page (the farm code card, a request's and a
+ * person's card, the named-workers card): the same radius, border and padding. Each card adds its own colours.
+ */
+export const TEAM_CARD_SHAPE = 'rounded-3xl border-2 p-3.5';
+
 export function roleTone(role: string): Tone {
     switch (role) {
         case 'PrimaryOwner': return 'green';

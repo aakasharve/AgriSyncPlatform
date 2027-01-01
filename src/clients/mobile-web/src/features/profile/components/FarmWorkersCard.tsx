@@ -31,6 +31,7 @@ import { NameOnlyNudge } from '../../labour/identity/NameOnlyNudge';
 import { CompleteIdentitySheet } from '../../labour/identity/CompleteIdentitySheet';
 import { widText } from '../../labour/identity/widCopy';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
+import { TEAM_CARD_SHAPE } from '../team/teamModel';
 
 const REMOVE_FAILURE_COPY: Record<WorkerActionFailure, string> = {
     offline: 'इंटरनेट नसल्यामुळे आत्ता काढता आलं नाही.',
@@ -80,7 +81,8 @@ export const FarmWorkersCard: React.FC<FarmWorkersCardProps> = ({ farmId }) => {
     };
 
     return (
-        <div data-testid="farm-workers-card" className="rounded-3xl border border-slate-100 bg-white p-6 shadow-sm">
+        // R18: the team page's one card shape (it sat at p-6 beside cards at p-3.5).
+        <div data-testid="farm-workers-card" className={`${TEAM_CARD_SHAPE} border-stone-200 bg-white`}>
             {wizardOpen && (
                 <AddMemberWizard
                     blocked={farm.loadFailed || farm.loading}

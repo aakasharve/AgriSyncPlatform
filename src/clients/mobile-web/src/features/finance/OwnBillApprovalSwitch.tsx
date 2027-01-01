@@ -74,11 +74,12 @@ export const OwnBillApprovalSwitch: React.FC<{ farmId: string; isPrimaryOwner: b
     };
 
     return (
-        <div className="mb-3 space-y-1.5" data-testid="own-bill-approval">
+        // R18 phone test: the team page spaces its parts (space-y-3); the lines start where the switch's words start (px-3).
+        <div className="space-y-1.5" data-testid="own-bill-approval">
             <SwitchRow on={on} onChange={v => { void toggle(v); }} label={words.label} testId="own-bill-switch" />
-            <p className="m-0 px-1 text-[13px] font-semibold leading-snug text-stone-600">{words.line}</p>
+            <p className="m-0 px-3 text-[13px] font-semibold leading-snug text-stone-600">{words.line}</p>
             {state.waiting && <WaitingLine language={language} />}
-            {busy && <p className="m-0 px-1 text-[13px] font-extrabold text-amber-800" role="status">{farmSetupWords(language).busy}</p>}
+            {busy && <p className="m-0 px-3 text-[13px] font-extrabold text-amber-800" role="status">{farmSetupWords(language).busy}</p>}
         </div>
     );
 };

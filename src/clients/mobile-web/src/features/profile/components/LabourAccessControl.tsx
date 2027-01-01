@@ -106,7 +106,7 @@ export const LabourAccessControl: React.FC<{ memberId: string; memberName: strin
                             setChoosingDuration(false);
                         }
                     }}
-                    className="mt-2 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                    className="mt-2 block w-full min-w-0 max-w-full rounded-lg border border-slate-200 p-2 text-sm" />
             </div>
         );
     }

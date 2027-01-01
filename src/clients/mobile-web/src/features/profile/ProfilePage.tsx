@@ -609,25 +609,28 @@ const ProfilePage: React.FC<ProfilePageProps> = ({
                     return (
                         <div data-testid="hub-page-team">
                             <PageBar title={TEAM_COPY.pageTitle} onBack={() => setActiveTab(null)} />
-                            {mayManageReminders && (
-                                <Tap onClick={() => setActiveExtra('reminders')} data-testid="team-open-reminder-settings"
-                                    className="mb-3 flex min-h-[52px] w-full items-center justify-center rounded-full border-2 border-emerald-600 bg-white text-[15px] font-extrabold text-emerald-800">
-                                    {plannedWorkWords(language).reminders.settingsEntry}
-                                </Tap>
-                            )}
-                            {/* repair D-177 - the farm's own-bill switch: the primary owner's alone. */}
-                            {teamFarmId && <OwnBillApprovalSwitch farmId={teamFarmId} isPrimaryOwner={callerIsPrimary} />}
-                            {/* pilot lane PERM (S5.1) — "पैशांच्या नोंदी फक्त मला दिसू दे": the farm's registrant's own line. */}
-                            {teamFarmId && <MoneyPrivateSwitch farmId={teamFarmId} selfUserId={authSession?.userId} />}
-                            <TeamPage
-                                farmId={teamFarmId}
-                                farmCode={teamFarmCode}
-                                callerRole={farmAdmin.myFarm?.role ?? null}
-                                callerUserId={authSession?.userId ?? null}
-                                operators={farmPeople ?? profile.operators}
-                                roster={teamRoster}
-                                onShowQr={() => { void farmAdmin.handleOpenInviteQr(); }}
-                            />
+                            {/* R18 phone test: one rhythm for the whole page - the same gap between every part, as inside the team page. */}
+                            <div className="space-y-3" data-testid="team-page-body">
+                                {mayManageReminders && (
+                                    <Tap onClick={() => setActiveExtra('reminders')} data-testid="team-open-reminder-settings"
+                                        className="flex min-h-[52px] w-full items-center justify-center rounded-full border-2 border-emerald-600 bg-white px-3 text-center text-[15px] font-extrabold text-emerald-800">
+                                        {plannedWorkWords(language).reminders.settingsEntry}
+                                    </Tap>
+                                )}
+                                {/* repair D-177 - the farm's own-bill switch: the primary owner's alone. */}
+                                {teamFarmId && <OwnBillApprovalSwitch farmId={teamFarmId} isPrimaryOwner={callerIsPrimary} />}
+                                {/* pilot lane PERM (S5.1) — "पैशांच्या नोंदी फक्त मला दिसू दे": the farm's registrant's own line. */}
+                                {teamFarmId && <MoneyPrivateSwitch farmId={teamFarmId} selfUserId={authSession?.userId} />}
+                                <TeamPage
+                                    farmId={teamFarmId}
+                                    farmCode={teamFarmCode}
+                                    callerRole={farmAdmin.myFarm?.role ?? null}
+                                    callerUserId={authSession?.userId ?? null}
+                                    operators={farmPeople ?? profile.operators}
+                                    roster={teamRoster}
+                                    onShowQr={() => { void farmAdmin.handleOpenInviteQr(); }}
+                                />
+                            </div>
                         </div>
                     );
                 }

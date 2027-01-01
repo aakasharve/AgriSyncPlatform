@@ -86,12 +86,13 @@ export const MoneyPrivateSwitch: React.FC<{ farmId: string; selfUserId: string |
     };
 
     return (
-        <div className="mb-3 space-y-1.5" data-testid="money-private">
+        // R18 phone test: the team page spaces its parts (space-y-3); the lines start where the switch's words start (px-3).
+        <div className="space-y-1.5" data-testid="money-private">
             <SwitchRow on={on} onChange={v => { void toggle(v); }} label={words.label} testId="money-private-switch" />
-            <p className="m-0 px-1 text-[13px] font-semibold leading-snug text-stone-600">{on ? words.on : words.off}</p>
-            <p className="m-0 px-1 text-[13px] font-semibold leading-snug text-stone-600" data-testid="money-private-limit">{words.limit}</p>
+            <p className="m-0 px-3 text-[13px] font-semibold leading-snug text-stone-600">{on ? words.on : words.off}</p>
+            <p className="m-0 px-3 text-[13px] font-semibold leading-snug text-stone-600" data-testid="money-private-limit">{words.limit}</p>
             {state.waiting && <WaitingLine language={language} />}
-            {busy && <p className="m-0 px-1 text-[13px] font-extrabold text-amber-800" role="status">{farmSetupWords(language).busy}</p>}
+            {busy && <p className="m-0 px-3 text-[13px] font-extrabold text-amber-800" role="status">{farmSetupWords(language).busy}</p>}
         </div>
     );
 };

@@ -35,7 +35,7 @@ import { WorkKindsPicker } from './WorkKindsPicker';
 import { ExperimentStartRow, type ExperimentStartAccess } from './ExperimentStartRow';
 import type { PlotScopeChoice, PlotScopeName } from '../data/membershipAdminClient';
 import type { FarmPlot } from './useFarmPlots';
-import { PRESETS, arrivalLine, doLine, phoneLine, presetOf, roleTone, seatWord, type DecisionRights } from './teamModel';
+import { PRESETS, TEAM_CARD_SHAPE, arrivalLine, doLine, phoneLine, presetOf, roleTone, seatWord, type DecisionRights } from './teamModel';
 import { ReasonStep } from './ReasonStep';
 import { TEAM_COPY } from './teamCopy';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
@@ -136,7 +136,7 @@ export const TeamPersonCard: React.FC<TeamPersonCardProps> = ({
 
     return (
         <li data-testid={`team-person-${row.userId}`} data-status={row.status}
-            className={`list-none rounded-3xl border-2 bg-white p-3.5 ${paused ? 'border-amber-400 bg-amber-50/50' : 'border-stone-200'}`}>
+            className={`list-none ${TEAM_CARD_SHAPE} bg-white ${paused ? 'border-amber-400 bg-amber-50/50' : 'border-stone-200'}`}>
             <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                     <h3 className="m-0 text-[19px] font-extrabold text-stone-900 [overflow-wrap:anywhere]">{name}</h3>
@@ -162,6 +162,8 @@ export const TeamPersonCard: React.FC<TeamPersonCardProps> = ({
             ) : duties && (
                 <p className="m-0 mt-0.5 text-[14px] font-bold leading-snug text-stone-900" data-testid="team-person-plots">{plotText}</p>
             )}
+            {/* R18 phone test: what he may do is said WITH his role and plots (the three plain lines together), before the rows that open a choice. */}
+            {duties && <p className="m-0 mt-0.5 text-[14px] font-bold leading-snug text-stone-900" data-testid="team-person-can">{canDo}</p>}
             {workKindsAccess && (
                 <div className="mt-2">
                     <WorkKindsPicker memberId={row.userId} value={workKindsAccess.value} busy={busy} onSave={workKindsAccess.onSave} />
@@ -172,7 +174,6 @@ export const TeamPersonCard: React.FC<TeamPersonCardProps> = ({
                     <ExperimentStartRow memberId={row.userId} access={experimentStart} busy={busy} role={row.role} name={name} />
                 </div>
             )}
-            {duties && <p className="m-0 mt-0.5 text-[14px] font-bold leading-snug text-stone-900" data-testid="team-person-can">{canDo}</p>}
             {paused && (
                 <div className="mt-1 space-y-0.5" data-testid="team-person-paused">
                     <p className="m-0 text-[13px] font-extrabold text-amber-900">{TEAM_COPY.pausedNote}</p>
@@ -183,7 +184,7 @@ export const TeamPersonCard: React.FC<TeamPersonCardProps> = ({
             {hasChangeable && (
                 <Tap onClick={() => { setOpen(o => !o); setStep(null); }} aria-expanded={open} data-testid={`team-change-${row.userId}`}
                     rippleColor="rgba(255,255,255,0.35)"
-                    className="mt-2.5 min-h-[44px] rounded-full bg-[#1448E6] px-5 text-[14px] font-extrabold text-white">
+                    className="mt-2.5 flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#1448E6] px-5 text-[15px] font-extrabold text-white">
                     {open ? TEAM_COPY.close : TEAM_COPY.change}
                 </Tap>
             )}

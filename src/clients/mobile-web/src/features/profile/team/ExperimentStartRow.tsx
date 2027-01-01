@@ -57,23 +57,26 @@ export const ExperimentStartRow: React.FC<{
     const worker = role === 'Worker';
     const label = worker ? w.workerLabel : w.label;
     const who = name?.trim();
-    const sub = worker && who
-        ? <p className="m-0 mt-1 px-1 text-[13px] font-semibold leading-snug text-stone-600" data-testid={`experiment-start-sub-${memberId}`}>{w.workerSub(who)}</p>
-        : null;
+    // R18 phone test: under the switch the line starts where the switch's words start (its row's px-3); inside the box it is already in line.
+    const sub = (inBox: boolean) => (worker && who
+        ? <p className={`m-0 mt-1 ${inBox ? '' : 'px-3 '}text-[13px] font-semibold leading-snug text-stone-600`} data-testid={`experiment-start-sub-${memberId}`}>{w.workerSub(who)}</p>
+        : null);
     if (access.value !== null) {
         return (
             <div data-testid={`experiment-start-${memberId}`} aria-busy={busy}>
                 <SwitchRow on={access.value} onChange={on => { if (!busy) access.onChange(on); }} label={label} testId={`experiment-start-switch-${memberId}`} />
-                {sub}
+                {sub(false)}
             </div>
         );
     }
     return (
-        <div data-testid={`experiment-start-${memberId}`} className="space-y-1.5 rounded-2xl bg-white px-3 py-2.5 ring-1 ring-stone-300">
-            <p className="m-0 flex items-center gap-2 text-[15px] font-extrabold text-stone-900">
-                <FlaskConical size={18} className="shrink-0 text-emerald-700" aria-hidden="true" />{label}
+        // R18 phone test: drawn like the other rows of the card (the plot and kinds rows): the same box, a title row as tall, words that wrap.
+        <div data-testid={`experiment-start-${memberId}`} className="space-y-1.5 rounded-2xl bg-white px-3 pb-2.5 ring-1 ring-stone-300">
+            <p className="m-0 flex min-h-[48px] items-center gap-2 text-[15px] font-extrabold text-stone-900" data-testid={`experiment-start-title-${memberId}`}>
+                <FlaskConical size={18} className="shrink-0 text-emerald-700" aria-hidden="true" />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]" data-part="label">{label}</span>
             </p>
-            {sub}
+            {sub(true)}
             <p className="m-0 text-[13px] font-semibold leading-snug text-stone-600" data-testid={`experiment-start-unknown-${memberId}`}>{w.unknown}</p>
             <div className="flex flex-wrap gap-2">
                 <Tap onClick={() => access.onChange(true)} disabled={busy} data-testid={`experiment-start-on-${memberId}`}

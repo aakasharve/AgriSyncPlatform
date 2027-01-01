@@ -155,7 +155,7 @@ export const PlotScopePicker: React.FC<PlotScopePickerProps> = ({ memberId, valu
                                                     chosen={group.plots.filter(plot => ticked.has(plot.id)).map(plot => plot.id)}
                                                     onChange={next => setCropPlots(group, next)}
                                                     allToggle="toggle" color={group.crop?.color} cropNames={group.crop ? cropWordsOf(group.crop) : []}
-                                                    underHeader={!!group.crop} language={lang} groups={groupsOfCrop(group.plots)}
+                                                    underHeader={!!group.crop} language={lang} groups={groupsOfCrop(group.plots)} columns={4}
                                                     testIds={{ plot: id => `plot-scope-plot-${id}-${memberId}`, all: `plot-scope-all-${key}-${memberId}`, grid: `plot-scope-grid-${key}-${memberId}`, quick: id => `plot-scope-quick-${key}-${id}-${memberId}` }} />
                                             </section>
                                         );
