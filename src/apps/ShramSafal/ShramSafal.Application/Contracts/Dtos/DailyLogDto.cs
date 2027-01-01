@@ -226,7 +226,16 @@ public sealed record DailyLogDto(
     /// the farm's overview (<see cref="Services.ReadScopeProjection.PlotSchedules"/>), whatever is followed now.
     /// </summary>
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<DailyLogPlotEntryDto>? PlotEntries = null);
+    IReadOnlyList<DailyLogPlotEntryDto>? PlotEntries = null,
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F9) — only on the answer to the save of this record: a task given to the speaker that the
+    /// note tells of (<see cref="HandedTaskAnswerDto"/>), either marked done by the server (<c>closed</c>) or only to be asked
+    /// about (<c>ask</c>). <c>null</c> (key left out) = nothing to say, and on every other answer (the pull, a replay through
+    /// another door): an older phone reads exactly what it read before.
+    /// </summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    HandedTaskAnswerDto? HandedTask = null);
 
 /// <summary>
 /// spec: plr-d10 (lane F1) — one stored content row on the wire.
