@@ -14,7 +14,8 @@
  * strip's named room above it (BACK_STRIP_CLEARANCE), so the strip never covers it (R18 N-G/H).
  */
 import React, { useMemo, useState } from 'react';
-import { Check, Eye, FlaskConical, Mic, Settings2, Users } from 'lucide-react';
+import { Check, Eye, FlaskConical, Settings2, Users } from 'lucide-react';
+import { Mic } from '../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { BackStrip, BACK_STRIP_CLEARANCE } from '../../../shared/components/ui/BackStrip';
 import { SANS } from '../../../shared/components/ui/placeUi';
@@ -42,7 +43,7 @@ export interface RightsSheetProps {
     onClose: () => void;
 }
 
-const GROUP_LOOK: Record<RightsGroupKey, { Icon: typeof Mic; tone: string }> = {
+const GROUP_LOOK: Record<RightsGroupKey, { Icon: React.ComponentType<{ size?: number }>; tone: string }> = {
     record: { Icon: Mic, tone: 'bg-emerald-100 text-emerald-800' },
     see: { Icon: Eye, tone: 'bg-blue-100 text-blue-800' },
     change: { Icon: Settings2, tone: 'bg-amber-100 text-amber-800' },

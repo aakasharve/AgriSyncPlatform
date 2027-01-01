@@ -203,7 +203,7 @@ public sealed class HandedTaskFromNoteTests
         var undone = await Reopen(repo).HandleAsync(new ReopenPlannedWorkCommand(task.Id, PlannedWorkTests.Farm, "नाही, हे काम अजून बाकी आहे", By(Raju)));
 
         undone.IsSuccess.Should().BeTrue(undone.IsSuccess ? "" : undone.Error.Code);
-        undone.Value.Status.Should().Be("Assigned");
+        undone.Value!.Status.Should().Be("Assigned");
         task.Status.Should().Be(PlannedWorkStatus.Assigned);
         task.SeenAtUtc.Should().BeNull();
         task.AcceptedAtUtc.Should().BeNull();

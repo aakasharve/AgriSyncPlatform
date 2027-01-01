@@ -63,10 +63,10 @@ describe('groupRowsByRole: the farms grouped by his role there', () => {
         const groups = groupRowsByRole([
             row('x', 'X', 'कृषितज्ज्ञ'),
             row('m', 'M', 'मुकादम'),
-            row('f', 'F', 'कुटुंब'),
+            row('f', 'F', 'कुटुंबातील सदस्य'),
             row('c', 'C', 'सहमालक'),
         ], 'mr');
-        expect(groups.map(g => g.heading)).toEqual(['सहमालक म्हणून', 'कुटुंब म्हणून', 'मुकादम म्हणून', 'कृषितज्ज्ञ म्हणून']);
+        expect(groups.map(g => g.heading)).toEqual(['सहमालक म्हणून', 'कुटुंबातील सदस्य म्हणून', 'मुकादम म्हणून', 'कृषितज्ज्ञ म्हणून']);
     });
 
     it('English twin: "As Owner", "As Mukadam"', () => {

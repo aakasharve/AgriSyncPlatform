@@ -35,6 +35,7 @@ async function load() {
     vi.doMock('../../../features/logs/components/shramsathi/VoiceSavedReassurance', () => stub('voice-saved'));
     vi.doMock('../../../i18n/LanguageContext', () => ({
         useLanguage: () => ({ language: 'mr', setLanguage: () => {}, t: (k: string) => k }),
+        useOptionalLanguage: () => ({ language: 'mr', setLanguage: () => {}, t: (k: string) => k }),
     }));
     vi.doMock('../../../app/featureFlags', () => ({
         FEATURE_FLAGS: { dailyLoop: false, voiceContinuity: false },

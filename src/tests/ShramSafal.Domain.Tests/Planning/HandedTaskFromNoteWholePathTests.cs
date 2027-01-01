@@ -140,7 +140,7 @@ public sealed class HandedTaskFromNoteWholePathTests
             ContentJson: content));
         created.IsSuccess.Should().BeTrue(created.IsSuccess ? "" : $"{created.Error.Code}: {created.Error.Description}");
         db.ChangeTracker.Clear();
-        return (logId, created.Value.HandedTask);
+        return (logId, created.Value!.HandedTask);
     }
 
     private static async Task<ShramSafalDbContext> SeededAsync()
