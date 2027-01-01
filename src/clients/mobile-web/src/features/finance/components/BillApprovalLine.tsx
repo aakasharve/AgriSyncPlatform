@@ -128,7 +128,9 @@ export const BillApprovalLine: React.FC<BillApprovalLineProps> = ({ bill, mayApp
                 <p className="m-0 text-[12.5px] font-semibold text-amber-800">{billWord('olderHint', language)}</p>
             )}
             {pending && (
-                <p data-testid={`bill-pending-${bill.id}`} className="m-0 text-[13px] font-bold text-stone-600">
+                // R18 F8 a: the approval has not reached the server yet - amber, and no stamp until the server's own record comes.
+                <p data-testid={`bill-pending-${bill.id}`} data-tone="amber"
+                    className="m-0 self-start rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[13px] font-extrabold text-amber-900">
                     {billWord('pending', language)}
                 </p>
             )}
