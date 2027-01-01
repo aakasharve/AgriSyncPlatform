@@ -51,6 +51,8 @@ import { getDateKey } from '../domain/services/DateKeyService';
 import type { AppRouterContext } from './routeContext';
 import { VoiceResultContainer } from './lazyComponents';
 import { TaskCloseConfirmSlot } from './savedView';
+import { HandedTaskAskSlot, HandedTaskCards } from '../../features/logs/components/shramsathi/HandedTaskCard';
+import { myOwnTasksToAskAbout, plotNameOfCrops } from '../../features/plannedWork/data/handedTaskAsk';
 import { TodayAttendanceCard } from '../../features/logs/components/entry/TodayAttendanceCard';
 import { entryAttendance } from '../../features/logs/components/entry/todayAttendance';
 import { leaveDetailIfOpen } from '../../features/logs/components/voiceFlowV2/detailBack';
@@ -122,14 +124,17 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
     // D-205 — Sathi's question gets a plot only when all he recorded is on that one plot (never the first of several).
     const questionPlace = questionPlaceOf(placedLogs);
     const topTaskClose = FEATURE_FLAGS.taskCloseConfirm && placedSaved
-        ? findConfirmableTaskCloses(ctx.plannedTasks ?? [], placedSaved, placedSaved.date ?? getDateKey())[0]
+        // F9: only his own reminders are asked about from the phone's list; work given to him is asked only when the server says so.
+        ? findConfirmableTaskCloses(myOwnTasksToAskAbout(ctx.plannedTasks ?? []), placedSaved, placedSaved.date ?? getDateKey())[0]
         : undefined;
+    // spec: r18-build-plan-2026-12-31 (F9) - what the server said about work given to him, from its answer to this save.
+    const plotNameOf = plotNameOfCrops(ctx.crops);
 
     // Lane FX-1 — the empty हजेरी card: this recording states work, no headcount, and the day has none yet.
     const attendance = ctx.canOpenAttendanceFromHome ? entryAttendance(logs, ctx.history) : null;
 
-    const extras = (FEATURE_FLAGS.dailyLoop || topTaskClose || attendance) ? (
-        <div className="space-y-3">
+    const extras = (
+        <div className="space-y-3 empty:hidden">
             {attendance && (
                 // No place given: the ONE mic asks the crop, then the plot, then listens (CTX-1) — never the mic directly.
                 <TodayAttendanceCard state={attendance} onTell={() => speakHere({ purpose: 'fillPart', context: { part: 'labour', addedFrom: { kind: 'part', part: 'labour' } } })} />
@@ -145,8 +150,9 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
                     });
                 }} />
             )}
+            <HandedTaskAskSlot logIds={result.logIds} plotNameOf={plotNameOf} />
         </div>
-    ) : undefined;
+    );
 
     const backBar = <SavedScreenBack onBack={ctx.handleReset} onStepBack={FEATURE_FLAGS.voiceFlowV2 ? leaveDetailIfOpen : undefined} variant={FEATURE_FLAGS.voiceFlowV2 ? 'chip' : 'bar'} />;
     // B6 — the recording is done: the log tab is put back on its work home, and पूर्ण शेतीचा आढावा opens.
@@ -214,6 +220,7 @@ export const renderVoiceResultView = (ctx: AppRouterContext, result: VoiceResult
                         </ProductPurposeSlot>
                     ) : undefined}
                     extras={extras}
+                    handedTask={<HandedTaskCards logIds={result.logIds} plotNameOf={plotNameOf} />}
                 />
             </React.Suspense>
         </>

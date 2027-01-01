@@ -56,6 +56,8 @@ import SavedScreenBack from '../../features/logs/components/shramsathi/SavedScre
 import SurfaceSection from '../../features/logs/components/shramsathi/SurfaceSection';
 import { findConfirmableTaskCloses, type TaskCloseCandidate } from '../../features/logs/services/taskAutoClose';
 import TaskCloseConfirm from '../../features/logs/components/shramsathi/TaskCloseConfirm';
+import { HandedTaskAskSlot, HandedTaskCards } from '../../features/logs/components/shramsathi/HandedTaskCard';
+import { myOwnTasksToAskAbout, plotNameOfCrops } from '../../features/plannedWork/data/handedTaskAsk';
 import { logger } from '../../infrastructure/observability/Logger';
 
 import { AppRouterContext } from './routeContext';
@@ -302,6 +304,15 @@ export const renderSavedView = (ctx: AppRouterContext): React.ReactNode => {
                             calls handleUpdateTask (the SAME reversible mutation
                             ToDoTasksBlock's toggle uses) — नाही only hides the card for
                             this render and leaves the task pending, no penalty. */}
+                        {/* spec: r18-build-plan-2026-12-31 (F9) - the work given to him: only what the server said in its answer to
+                            this save (a close he can undo, or a task to ask about); nothing until that answer is here. */}
+                        {lastSavedLogIds && lastSavedLogIds.length > 0 && (
+                            <div className="text-left empty:hidden">
+                                <HandedTaskCards logIds={lastSavedLogIds} plotNameOf={plotNameOfCrops(crops)} />
+                                <HandedTaskAskSlot logIds={lastSavedLogIds} plotNameOf={plotNameOfCrops(crops)} />
+                            </div>
+                        )}
+
                         {FEATURE_FLAGS.taskCloseConfirm && (() => {
                             const savedLogId = lastSavedLogIds && lastSavedLogIds.length > 0
                                 ? lastSavedLogIds[0]
@@ -311,7 +322,8 @@ export const renderSavedView = (ctx: AppRouterContext): React.ReactNode => {
                                 : undefined;
                             const todayLocalDate = savedLog?.date ?? getDateKey();
                             const topCandidate = findConfirmableTaskCloses(
-                                plannedTasks ?? [],
+                                // F9: only his own reminders are asked here; work given to him is the server's (above).
+                                myOwnTasksToAskAbout(plannedTasks ?? []),
                                 savedLog,
                                 todayLocalDate,
                             )[0];

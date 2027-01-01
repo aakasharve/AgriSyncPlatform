@@ -13,6 +13,10 @@
  * `handleUpdateTask(id, { status: 'done', completedAt })` mutation and the
  * traceability log event. नाही must leave the task pending with NO penalty.
  *
+ * spec: r18-build-plan-2026-12-31 (F9) — the same card also asks about work GIVEN to him that the server named but did not mark
+ * (`HandedTaskAskSlot`): it is then given the words to show (`title`) instead of a phone-side candidate, and its caller closes
+ * that work through the server.
+ *
  * The होय/नाही copy is plain UI copy (not agronomy/AI content), so — like
  * the "नंतर" dismiss affordance in MeterDisplay.tsx and the composed line in
  * the saved-screen surfaces — it is hardcoded here rather than routed through the
@@ -21,16 +25,19 @@
 import React from 'react';
 import type { TaskCloseCandidate } from '../../services/taskAutoClose';
 
-export interface TaskCloseConfirmProps {
-    candidate: TaskCloseCandidate;
+export type TaskCloseConfirmProps = (
+    | { candidate: TaskCloseCandidate; title?: undefined }
+    /** F9: work the server named (its words, and its plots as he named them). */
+    | { title: string; candidate?: undefined }
+) & {
     onConfirm: () => void;
     onDismiss: () => void;
-}
+};
 
 // Font rule (CHARTER): Marathi body text -> Noto Sans Devanagari.
 const MARATHI_BODY = "'Noto Sans Devanagari', sans-serif";
 
-const TaskCloseConfirm: React.FC<TaskCloseConfirmProps> = ({ candidate, onConfirm, onDismiss }) => {
+const TaskCloseConfirm: React.FC<TaskCloseConfirmProps> = ({ candidate, title, onConfirm, onDismiss }) => {
     return (
         <div
             data-testid="task-close-confirm"
@@ -48,7 +55,7 @@ const TaskCloseConfirm: React.FC<TaskCloseConfirmProps> = ({ candidate, onConfir
                 className="mt-1 text-base font-black text-stone-900"
                 style={{ fontFamily: MARATHI_BODY }}
             >
-                {candidate.task.title}
+                {title ?? candidate?.task.title}
             </p>
             <div className="mt-3 flex items-center justify-center gap-3">
                 <button

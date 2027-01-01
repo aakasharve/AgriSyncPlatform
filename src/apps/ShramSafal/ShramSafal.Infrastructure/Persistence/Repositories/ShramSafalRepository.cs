@@ -761,6 +761,24 @@ internal sealed partial class ShramSafalRepository(
             .ToList();
     }
 
+    public async Task<List<PlannedWork>> GetOpenPlannedWorkGivenToAsync(Guid farmId, Guid userId, CancellationToken ct = default)
+    {
+        if (farmId == Guid.Empty || userId == Guid.Empty)
+        {
+            return [];
+        }
+
+        var key = new FarmId(farmId);
+        // spec: r18-build-plan-2026-12-31 (F9) - the open work that stands on him: a handful of rows (tracked: one may be marked done).
+        return await db.PlannedWork
+            .Include(w => w.Plots)
+            .Where(w => w.FarmId == key
+                && w.AssigneeUserId == userId
+                && w.Status != PlannedWorkStatus.Done
+                && w.Status != PlannedWorkStatus.Cancelled)
+            .ToListAsync(ct);
+    }
+
     public async Task<List<InputIdentityAssertion>> GetInputIdentityAssertionsChangedSinceAsync(
         IEnumerable<Guid> farmIds, DateTime sinceUtc, CancellationToken ct = default)
     {
