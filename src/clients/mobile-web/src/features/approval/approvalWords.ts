@@ -181,6 +181,12 @@ export interface ApprovalWords {
     role: { mukadam: string; worker: string };
     /** R18 W6.3b - the heading over his own words. */
     saidWhat: (who: string) => string;
+    /** R18 F3 - under his words: the way down to what was understood from them. */
+    scrollToUnderstood: string;
+    /** R18 F3 - the heading of what was understood (the saved screen's own section). */
+    understoodTitle: string;
+    /** R18 F3 - under that heading: only what he said, his words under each part. */
+    understoodSub: (who: string) => string;
 }
 
 const MR: ApprovalWords = {
@@ -280,6 +286,9 @@ const MR: ApprovalWords = {
     statedCost: (amount) => `सांगितलेला खर्च ${amount}`, // R18 W6.3b: the picture's line, said truthfully (the amount is stated, not an estimate)
     role: { mukadam: 'मुकादम', worker: 'कामगार' }, // APPROVED R18 picture 5 (मुकादम); कामगार = the labour section's own word
     saidWhat: (who) => `${who}ने काय सांगितलं`, // APPROVED R18 picture 5
+    scrollToUnderstood: 'खाली सरका: यातून काय समजलं ↓', // FOUNDER R18 F3
+    understoodTitle: 'यातून काय समजलं', // FOUNDER R18 F3 (the saved screen's heading)
+    understoodSub: (who) => `${who}ने जे सांगितलं तेच. त्याचे शब्द प्रत्येक भागाखाली.`, // FOUNDER R18 F3
 };
 
 const EN: ApprovalWords = {
@@ -378,6 +387,9 @@ const EN: ApprovalWords = {
     statedCost: (amount) => `Stated cost ${amount}`, // PROPOSED
     role: { mukadam: 'Mukadam', worker: 'Worker' }, // PROPOSED
     saidWhat: (who) => `What ${who} said`, // PROPOSED
+    scrollToUnderstood: 'Scroll down: what was understood ↓', // PROPOSED (English)
+    understoodTitle: 'What was understood', // PROPOSED (English)
+    understoodSub: (who) => `Only what ${who} said. His words under each part.`, // PROPOSED (English)
 };
 
 export function approvalWords(language: Language | null | undefined): ApprovalWords {

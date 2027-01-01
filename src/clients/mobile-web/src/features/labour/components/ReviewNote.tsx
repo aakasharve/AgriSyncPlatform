@@ -68,7 +68,12 @@ export const ReviewNote: React.FC<{
     /** R18 - may this seat see money (`mayShowFarmMoney`)? Only `true` draws the stated cost. */
     maySeeMoney: boolean;
     onHeard: (id: string) => void;
-}> = ({ item, words, language, farmId, mayPlay, maySeeMoney, onHeard }) => {
+    /**
+     * R18 F3 - "यातून काय समजलं" read from the record this phone holds (`ReviewUnderstood`): drawn under his words in place of the
+     * short rows below. Absent (no record here yet): the short rows from the list stay.
+     */
+    understood?: React.ReactNode;
+}> = ({ item, words, language, farmId, mayPlay, maySeeMoney, onHeard, understood }) => {
     const person = reviewPersonIn(item, words, language);
     const place = plotLabelOf(item, language);
     const task = reviewTaskIn(item.points.task, language);
@@ -117,6 +122,7 @@ export const ReviewNote: React.FC<{
                     {`“${item.spokenText}”`}
                 </div>
             )}
+            {understood ?? (<>
             <div className="mt-2 rounded-xl bg-stone-50 px-3">
                 {count != null && part(`review-fact-count-${item.id}`, words.partPeople, (
                     <>
@@ -130,6 +136,7 @@ export const ReviewNote: React.FC<{
             {notSaid.length > 0 && (
                 <p data-testid={`review-not-said-${item.id}`} className="m-0 mt-2 text-[14.5px] font-bold text-stone-500">{words.notSaid(notSaid.join(', '))}</p>
             )}
+            </>)}
         </>
     );
 };
