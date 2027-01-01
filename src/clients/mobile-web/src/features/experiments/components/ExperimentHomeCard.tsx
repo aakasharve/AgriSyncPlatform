@@ -13,7 +13,7 @@ import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { Chip, SANS, Tap } from '../../../shared/components/ui/placeUi';
 import { getDatabase } from '../../../infrastructure/storage/DexieDatabase';
 import { getLocalExperiments, localToday, type LocalExperiment } from '../data/experimentsLocal';
-import { readMayStart } from '../data/mayStart';
+import { readMaySee, readMayStart } from '../data/mayStart';
 import { requestExperimentsOpen } from '../experimentsNav';
 import { pageWords } from '../screens/pageWords';
 
@@ -91,17 +91,19 @@ export interface ExperimentHomeDoorProps {
  * spec: r18-build-plan-2026-12-31 (W4.1, D-242) - a कामगार sees शेतीतील प्रयोग only while प्रयोग is switched on for him in माझी टीम (the same
  * switch that lets him start one, `readMayStart`), as the server reads them (`FarmReadScope.SeesExperiments`). Until the phone knows, nothing.
  */
-export const hidesExperimentsFor = (farmRole: string | null | undefined, mayStart: boolean): boolean => farmRole === 'Worker' && !mayStart;
+export const hidesExperimentsFor = (farmRole: string | null | undefined, mayStart: boolean, maySee: boolean | null = null): boolean =>
+    // spec: r18-build-plan-2026-12-31 (F1) - the server now says प्रयोग बघणे itself (any seat); an older server's phone keeps the old rule.
+    maySee !== null ? !maySee : farmRole === 'Worker' && !mayStart;
 
 export const ExperimentHomeDoor: React.FC<ExperimentHomeDoorProps> = ({ farmId, onOpen, farmRole = null }) => {
     const language = useOptionalLanguage()?.language;
-    const [state, setState] = useState<{ running: number; dueToday: boolean; mayStart: boolean }>({ running: 0, dueToday: false, mayStart: false });
+    const [state, setState] = useState<{ running: number; dueToday: boolean; mayStart: boolean; maySee: boolean | null }>({ running: 0, dueToday: false, mayStart: false, maySee: null });
     useEffect(() => {
         let alive = true;
         const read = () => {
             const today = localToday();
-            Promise.all([getLocalExperiments(getDatabase(), { today }), readMayStart(farmId, farmRole)])
-                .then(([all, mayStart]) => { if (alive) setState({ ...experimentCardState(all.filter(e => e.farmId === farmId), today), mayStart }); })
+            Promise.all([getLocalExperiments(getDatabase(), { today }), readMayStart(farmId, farmRole), readMaySee(farmId)])
+                .then(([all, mayStart, maySee]) => { if (alive) setState({ ...experimentCardState(all.filter(e => e.farmId === farmId), today), mayStart, maySee }); })
                 .catch(() => undefined);
         };
         read();
@@ -114,7 +116,7 @@ export const ExperimentHomeDoor: React.FC<ExperimentHomeDoorProps> = ({ farmId, 
         };
     }, [farmId, farmRole]);
     const onNew = () => { requestExperimentsOpen({ deck: 'new' }); onOpen(); };
-    if (hidesExperimentsFor(farmRole, state.mayStart)) return null;
+    if (hidesExperimentsFor(farmRole, state.mayStart, state.maySee)) return null;
     return (
         <section data-testid="home-experiments-section" style={{ fontFamily: SANS }}>
             <div className="mb-3 mt-3 flex items-center gap-2.5 text-[13px] font-extrabold text-stone-500">

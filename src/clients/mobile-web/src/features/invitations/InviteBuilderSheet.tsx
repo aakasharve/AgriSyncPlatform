@@ -141,7 +141,7 @@ export const InviteBuilderSheet: React.FC<InviteBuilderSheetProps> = ({
                                     <button key={label} type="button" role="radio" aria-checked={grant.label === label}
                                         data-testid={`invite-label-${label}`}
                                         onClick={() => setGrant(g => withLabel(g, label))}
-                                        className={`min-h-[44px] rounded-full px-4 text-[15px] font-extrabold ring-1 ${grant.label === label ? 'bg-emerald-600 text-white ring-emerald-600' : 'bg-white text-stone-700 ring-stone-300'}`}>
+                                        className={`min-h-[44px] max-w-full rounded-full px-4 text-[15px] font-extrabold ring-1 [overflow-wrap:anywhere] ${grant.label === label ? 'bg-emerald-600 text-white ring-emerald-600' : 'bg-white text-stone-700 ring-stone-300'}`}>
                                         {copy.labels[label]}
                                     </button>
                                 ))}

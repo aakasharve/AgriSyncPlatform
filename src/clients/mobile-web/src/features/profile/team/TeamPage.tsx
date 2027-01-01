@@ -34,6 +34,7 @@ import { useMembershipDecisions } from '../hooks/useMembershipDecisions';
 import { FarmCodeCard } from './FarmCodeCard';
 import { JoinRequestCard } from './JoinRequestCard';
 import { TeamPersonCard } from './TeamPersonCard';
+import { RightsSheet } from './RightsSheet';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { TEAM_COPY, phonesGetNote } from './teamCopy';
 import { useFarmPlots } from './useFarmPlots';
@@ -85,6 +86,8 @@ export const TeamPage: React.FC<TeamPageProps> = ({ farmId, farmCode, callerRole
     const [builderOpen, setBuilderOpen] = useState(false);
     const [showing, setShowing] = useState<PersonalInvitationView | null>(null);
     const [sentKey, setSentKey] = useState(0);
+    // spec: r18-build-plan-2026-12-31 (F6 option B) - whose "अधिकार ठरवा" steps are open (one person at a time).
+    const [rightsFor, setRightsFor] = useState<string | null>(null);
     const farmName = useOptionalFarmContext()?.currentFarm?.name ?? '';
     // lane MU-1 (MU-2 N-6): who an invitation was for, on the request card of whoever opened it.
     const invitedFor = useInvitedFor(decidesPeople ? farmId : null, sentKey);
@@ -208,6 +211,9 @@ export const TeamPage: React.FC<TeamPageProps> = ({ farmId, farmCode, callerRole
                                 const showsStart = FEATURE_FLAGS.fisExperiments && decidesPeople
                                     && (row.status === 'Active' || row.status === 'Suspended');
                                 const alwaysStarts = row.isRegistrant === true || row.role === 'PrimaryOwner' || row.role === 'SecondaryOwner';
+                                // spec: r18-build-plan-2026-12-31 (F6 option B) - a server that sends the seat rights: one "अधिकार ठरवा" (three steps, one save)
+                                // in place of the plot row, the work-kinds row and the old प्रयोग switch. The registrant's alone, as each of those.
+                                const maySetRights = maySetPlots && maySetKinds && !!row.seatRights && Array.isArray(row.authorities) && row.canEditAuthorities === true;
                                 return (
                                     <TeamPersonCard key={row.userId} row={row} name={nameFor(row, operators)}
                                         isYou={row.userId === callerUserId} rights={rights} busy={busy(row.userId)}
@@ -240,7 +246,8 @@ export const TeamPage: React.FC<TeamPageProps> = ({ farmId, farmCode, callerRole
                                             value: row.workKinds,
                                             onSave: kinds => void decisions.setWorkKinds(row.userId, kinds),
                                         } : undefined}
-                                        experimentStart={!showsStart ? undefined : alwaysStarts ? { always: true }
+                                        rightsAccess={maySetRights ? { farmPlots, onOpen: () => setRightsFor(row.userId) } : undefined}
+                                        experimentStart={!showsStart || maySetRights ? undefined : alwaysStarts ? { always: true }
                                             : row.userId === callerUserId ? undefined : {
                                                 always: false,
                                                 value: row.mayStartExperiments ?? decisions.knownMayStartExperiments(row.userId),
@@ -275,6 +282,14 @@ export const TeamPage: React.FC<TeamPageProps> = ({ farmId, farmCode, callerRole
                     <p className="m-0 px-1 text-[13px] font-bold text-stone-500">{TEAM_COPY.ownerAddsOnly}</p>
                 </section>
             )}
+
+            {(() => {
+                const open = rightsFor && decidesPeople ? roster.rows?.find(r => r.userId === rightsFor) : undefined;
+                return open ? (
+                    <RightsSheet row={open} name={nameFor(open, operators)} farmPlots={farmPlots} busy={busy(open.userId)}
+                        onSave={body => decisions.setRights(open.userId, body)} onClose={() => setRightsFor(null)} />
+                ) : null;
+            })()}
 
             {/* Named workers (no login): the primary account holder's team screen (lane 2b). */}
             {ownerTier && farmId && <FarmWorkersCard farmId={farmId} />}

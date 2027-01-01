@@ -394,9 +394,18 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         await db.SaveChangesAsync();
     }
 
-    private Task SwitchStartOnAsync(Guid user) => OnSeatAsync(user, seat => seat.SetMayStartExperiments(true, DateTime.UtcNow).Should().BeTrue());
+    // r18-build-plan-2026-12-31 (F1): the old switch plus what migration AddSeatRights carries from it (प्रयोग बघणे and निरीक्षण नोंदवणे).
+    private Task SwitchStartOnAsync(Guid user) => OnSeatAsync(user, seat =>
+    {
+        seat.SetMayStartExperiments(true, DateTime.UtcNow).Should().BeTrue();
+        seat.SetSeatRights(null, true, true, DateTime.UtcNow);
+    });
 
-    private Task SwitchStartOffAsync(Guid user) => OnSeatAsync(user, seat => seat.SetMayStartExperiments(false, DateTime.UtcNow).Should().BeTrue());
+    private Task SwitchStartOffAsync(Guid user) => OnSeatAsync(user, seat =>
+    {
+        seat.SetMayStartExperiments(false, DateTime.UtcNow).Should().BeTrue();
+        seat.SetSeatRights(null, false, false, DateTime.UtcNow);
+    });
 
     private Task NarrowToOwnRecordsAsync(Guid user) =>
         OnSeatAsync(user, seat => seat.SetPlotScope(MembershipPlotScope.OwnWork, null, DateTime.UtcNow).Should().BeTrue());

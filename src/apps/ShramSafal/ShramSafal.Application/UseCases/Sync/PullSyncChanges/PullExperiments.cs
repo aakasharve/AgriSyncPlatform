@@ -79,8 +79,15 @@ internal static class PullExperiments
         return result;
     }
 
-    internal static IReadOnlyList<ExperimentStartSyncDto> StartRules(IEnumerable<Guid> farmIds, IReadOnlyDictionary<Guid, FarmAccess?> accesses) =>
-        farmIds.Select(id => new ExperimentStartSyncDto(id, ExperimentWriteGate.MayStart(accesses.GetValueOrDefault(id)))).ToList();
+    internal static IReadOnlyList<ExperimentStartSyncDto> StartRules(
+        IEnumerable<Guid> farmIds, IReadOnlyDictionary<Guid, FarmAccess?> accesses, DateTime atUtc) =>
+        farmIds.Select(id => new ExperimentStartSyncDto(
+                id,
+                ExperimentWriteGate.MayStart(accesses.GetValueOrDefault(id)),
+                // spec: r18-build-plan-2026-12-31 (F1) - निरीक्षण नोंदवणे, so the phone shows "निरीक्षण नोंदवा" only to a seat the server lets record.
+                MayRecord: ExperimentWriteGate.MayRecord(id, accesses.GetValueOrDefault(id), atUtc),
+                MaySee: ExperimentWriteGate.MaySee(id, accesses.GetValueOrDefault(id), atUtc)))
+            .ToList();
 
     private static ExperimentVersionSyncDto Version(ExperimentVersion v, bool mayReadAuthorsWords) =>
         new(v.Id, v.VersionNo, Word(v.Kind), Json(v.ProtocolJson), v.StartDate, mayReadAuthorsWords ? v.ChangeNote : null,

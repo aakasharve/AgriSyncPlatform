@@ -818,6 +818,12 @@ public sealed class PendingJoinRequestAccessRealPostgresTests(ITestOutputHelper 
         //    It creates and alters no policy, no farm_memberships or farm_join_requests object, no seat. Down() refuses while any season carries
         //    either column (this proof makes none) and otherwise drops the CHECK and both columns.
         "20261216093454_AddCropCyclePreparation",
+        // ── Reviewed 2027-01-02 by its author (spec: r18-build-plan-2026-12-31, F1 and F6 option B); Up() and Down() read in full: Up() adds three
+        //    nullable boolean columns to ssf.farm_memberships (sees_schedule, sees_experiments, records_observations) and back-fills the two experiment
+        //    rights of a कामगार seat whose old may_start_experiments is on (this proof makes none), inside the RLS-bypass bracket that lifts and
+        //    restores FORCE ROW LEVEL SECURITY in the same transaction. It creates and alters no policy and changes no seat's status. Down() drops the
+        //    three columns. Safe mid-proof.
+        "20270102090000_AddSeatRights",
     ];
 
     /// <summary>

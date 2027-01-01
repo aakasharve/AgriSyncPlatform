@@ -259,7 +259,8 @@ public static class ReadScopeProjection
         IEnumerable<DailyLogPlotEntryDto> his = scope is null ? entries : entries.Where(entry => scope.CoversPlot(entry.PlotId));
         return dto with
         {
-            PlotEntries = (scope?.SeeFarmOverview == true ? his : his.Select(WithoutSchedule)).ToList(),
+            // spec: r18-build-plan-2026-12-31 (F6) - a seat without शेड्यूल बघणे gets no schedule day either (FarmReadScope.SeesSchedule).
+            PlotEntries = (scope?.SeesSchedule == true ? his : his.Select(WithoutSchedule)).ToList(),
         };
 
         static DailyLogPlotEntryDto WithoutSchedule(DailyLogPlotEntryDto entry) => entry with

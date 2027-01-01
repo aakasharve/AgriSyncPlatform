@@ -115,7 +115,7 @@ export function roleWord(role: string): string {
 export function seatWord(row: { role: string; label?: string | null }): string {
     switch (row.label) {
         case 'CoOwner': return 'सहमालक';
-        case 'Family': return 'कुटुंब';
+        case 'Family': return 'कुटुंबातील सदस्य'; // founder 2 Jan 2027
         case 'Mukadam': return 'मुकादम';
         case 'Worker': return 'कामगार';
         default: return roleWord(row.role);

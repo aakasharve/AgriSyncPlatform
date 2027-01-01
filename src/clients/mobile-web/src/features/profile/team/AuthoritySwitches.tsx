@@ -34,6 +34,11 @@ export interface AuthorityAccessView {
     saving: boolean;
     /** The WHOLE desired set. */
     onChange: (next: AuthorityGrant[]) => void;
+    /**
+     * spec: r18-build-plan-2026-12-31 (F6 option B) - draw only these responsibilities (the ones not on the ticks page: शेताची रचना बदलणे and three
+     * more). The whole set still travels back. Absent = every switch, as before.
+     */
+    only?: readonly string[];
 }
 
 export const AuthoritySwitches: React.FC<{ memberId: string; access: AuthorityAccessView }> = ({ memberId, access }) => {
@@ -117,7 +122,8 @@ export const AuthoritySwitches: React.FC<{ memberId: string; access: AuthorityAc
             <p className="m-0 text-[13.5px] font-extrabold text-stone-700">{copy.title}</p>
             <p className="m-0 text-[12px] font-semibold leading-snug text-stone-600">{copy.hint}</p>
             {/* Repair FIX-1 item 9 (R2-B 16 Step A): the same switches, under four headings, each exactly once. */}
-            {groupedSwitches().map(group => (
+            {groupedSwitches().map(g => ({ ...g, names: access.only ? g.names.filter(n => access.only!.includes(n)) : g.names }))
+                .filter(group => group.names.length > 0).map(group => (
                 <div key={group.key ?? 'other'} className="space-y-1.5 pt-1" data-testid={`authority-group-${group.key ?? 'other'}-${memberId}`}>
                     {group.key && (
                         <p className="m-0 text-[13px] font-extrabold text-stone-800" data-part="heading" data-testid={`authority-group-${group.key}-title-${memberId}`}>

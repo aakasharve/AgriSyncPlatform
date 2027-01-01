@@ -161,6 +161,8 @@ public sealed class ExperimentLogFeedPrivacyRealPostgresTests(ITestOutputHelper 
         await using var db = NewSuperuserContext();
         var seat = await db.FarmMemberships.SingleAsync(m => m.FarmId == new FarmId(FarmA) && m.UserId == new UserId(user));
         seat.SetMayStartExperiments(true, DateTime.UtcNow).Should().BeTrue();
+        // r18-build-plan-2026-12-31 (F1): what migration AddSeatRights carries from the old switch (प्रयोग बघणे and निरीक्षण नोंदवणे).
+        seat.SetSeatRights(null, true, true, DateTime.UtcNow);
         await db.SaveChangesAsync();
     }
 

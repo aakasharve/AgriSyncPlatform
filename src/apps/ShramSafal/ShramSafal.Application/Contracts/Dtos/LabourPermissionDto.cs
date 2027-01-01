@@ -158,7 +158,24 @@ public sealed record LabourPermissionDto(
     IReadOnlyList<string>? WorkKinds = null,
     // spec: farmer-experiments-fis-2026-11-30 (D-208) — is प्रयोग switched on for this seat (the team card's switch)? null on the primary owner's row,
     // who may always start. A co-owner may start whatever it says. Additive (P11).
-    bool? MayStartExperiments = null);
+    bool? MayStartExperiments = null,
+    // spec: r18-build-plan-2026-12-31 (F1, F6 option B) — the three seat rights (शेड्यूल बघणे, प्रयोग बघणे, निरीक्षण नोंदवणे) in their OWN key, never
+    // in Authorities: the 13-name list an installed phone reads is unchanged, and its whole-set PUT of authorities cannot take them away. null on the
+    // primary owner's row (he holds all three). Additive (P11).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SeatRightsDto? SeatRights = null);
+
+/// <summary>
+/// spec: r18-build-plan-2026-12-31 (F1, F6) — what this seat holds NOW of the three seat rights (the stored choice, else its role's default), the
+/// rights it can never hold (<c>"SeeSchedule"</c> on a कामगार label or a स्वतःचं काम scope), and whether it is the owner tier (a co-owner / family
+/// seat holds all three and they are not chosen).
+/// </summary>
+public sealed record SeatRightsDto(
+    bool SeeSchedule,
+    bool SeeExperiments,
+    bool RecordObservations,
+    IReadOnlyList<string> NotHoldable,
+    bool OwnerTier);
 
 /// <summary>
 /// lane 2b (MU design §2, §11.1) — one authority a member holds on one farm, as the wire carries it:

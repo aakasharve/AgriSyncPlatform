@@ -3378,6 +3378,10 @@ internal sealed partial class ShramSafalRepository(
                 m.WorkKindsChangedAtUtc,
                 // spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat.
                 m.MayStartExperiments,
+                // spec: r18-build-plan-2026-12-31 (F1, F6) - the three seat rights as stored (null = the role's default).
+                m.SeesScheduleRight,
+                m.SeesExperimentsRight,
+                m.RecordsObservationsRight,
             })
             .FirstOrDefaultAsync(ct);
 
@@ -3404,7 +3408,10 @@ internal sealed partial class ShramSafalRepository(
                 // pilot lane PERM — the kinds of work he may record (null = every kind) and when they last changed.
                 seat.WorkKinds,
                 seat.WorkKindsChangedAtUtc,
-                seat.MayStartExperiments);
+                seat.MayStartExperiments,
+                seat.SeesScheduleRight,
+                seat.SeesExperimentsRight,
+                seat.RecordsObservationsRight);
     }
 
     // lane MU-3 fix 1 (F12) — see the port: two queries for any number of farms (registrant farms, then
@@ -3453,6 +3460,10 @@ internal sealed partial class ShramSafalRepository(
                 m.WorkKindsChangedAtUtc,
                 // spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat.
                 m.MayStartExperiments,
+                // spec: r18-build-plan-2026-12-31 (F1, F6) - the three seat rights as stored (null = the role's default).
+                m.SeesScheduleRight,
+                m.SeesExperimentsRight,
+                m.RecordsObservationsRight,
             })
             .ToListAsync(ct);
         foreach (var seat in seats)
@@ -3478,7 +3489,10 @@ internal sealed partial class ShramSafalRepository(
                 // pilot lane PERM — the kinds of work he may record (null = every kind) and when they last changed.
                 seat.WorkKinds,
                 seat.WorkKindsChangedAtUtc,
-                seat.MayStartExperiments);
+                seat.MayStartExperiments,
+                seat.SeesScheduleRight,
+                seat.SeesExperimentsRight,
+                seat.RecordsObservationsRight);
         }
 
         return result;

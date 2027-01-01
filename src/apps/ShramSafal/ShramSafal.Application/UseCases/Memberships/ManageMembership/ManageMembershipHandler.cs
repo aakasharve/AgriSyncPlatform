@@ -122,6 +122,19 @@ public sealed class ManageMembershipHandler(
             return Invalid();
         }
 
+        // r18-build-plan-2026-12-31 (F1, F6) — the seat rights belong to the one save (SetRights), and that save needs at least one part.
+        if (command.SeatRights is not null && command.Decision != MembershipDecision.SetRights)
+        {
+            return Invalid();
+        }
+
+        if (command.Decision == MembershipDecision.SetRights
+            && requestedPlotScope is null && requestedAuthorities is null && requestedWorkKinds is null
+            && command.SeatRights is not { SeeSchedule: not null } and not { SeeExperiments: not null } and not { RecordObservations: not null })
+        {
+            return Invalid();
+        }
+
         // ── 2. Nobody decides about themselves ───────────────────────────────
         if (command.TargetUserId == command.CallerUserId)
         {
@@ -185,7 +198,8 @@ public sealed class ManageMembershipHandler(
 
         // ── 6b. lane 2b — authorities are set on a person who was let in (working or paused) and
         //        who does not hold everything by label. A waiting request is answered by approval.
-        if (command.Decision == MembershipDecision.SetAuthorities)
+        if (command.Decision == MembershipDecision.SetAuthorities
+            || (command.Decision == MembershipDecision.SetRights && requestedAuthorities is not null))
         {
             if (seat.Status is not (MembershipStatus.Active or MembershipStatus.Suspended))
             {
@@ -203,7 +217,7 @@ public sealed class ManageMembershipHandler(
         //        id of another farm, or one that does not exist, is refused — never silently dropped).
         if (requestedPlotScope is { } plotChoice)
         {
-            if (command.Decision == MembershipDecision.SetPlotScope
+            if (command.Decision is MembershipDecision.SetPlotScope or MembershipDecision.SetRights
                 && seat.Status is not (MembershipStatus.Active or MembershipStatus.Suspended))
             {
                 return Result.Failure<LabourPermissionDto>(ShramSafalErrors.MembershipWrongStatus);
@@ -230,7 +244,7 @@ public sealed class ManageMembershipHandler(
         // ── 6d. pilot lane PERM — the kinds of work are chosen for a person who was let in (working or paused), never for the primary owner's label
         //        (he records every kind; refused as a bad request, contract §3.2).
         // FIS (D-208) — and so is प्रयोग: the primary owner's label always may start, his switch is never chosen.
-        if (command.Decision is MembershipDecision.SetWorkKinds or MembershipDecision.SetMayStartExperiments)
+        if (command.Decision is MembershipDecision.SetWorkKinds or MembershipDecision.SetMayStartExperiments or MembershipDecision.SetRights)
         {
             if (seat.Status is not (MembershipStatus.Active or MembershipStatus.Suspended))
             {
@@ -238,6 +252,12 @@ public sealed class ManageMembershipHandler(
             }
 
             if (seat.Role == AppRole.PrimaryOwner)
+            {
+                return Invalid();
+            }
+
+            // r18-build-plan-2026-12-31 (F1, F6) — the owner tier holds every seat right; they are never chosen for it.
+            if (command.SeatRights is not null && SeatRights.IsOwnerTier(seat.Role))
             {
                 return Invalid();
             }
@@ -266,11 +286,19 @@ public sealed class ManageMembershipHandler(
         // ── 9. Apply ─────────────────────────────────────────────────────────
         var before = new SeatSnapshot(
             seat.Status, seat.Role, seat.EffectivePermissions, seat.CanManageLabourRecords, AuthorityList(seat),
-            seat.PlotScope, seat.ScopePlotIds.Order().ToList(), seat.AllowedWorkKinds?.ToList(), seat.MayStartExperiments);
+            seat.PlotScope, seat.ScopePlotIds.Order().ToList(), seat.AllowedWorkKinds?.ToList(), seat.MayStartExperiments, StoredSeatRights(seat));
         bool changed;
+        // r18-build-plan-2026-12-31 (F6) — which parts of the one save moved (each part writes its own history row).
+        RightsMoved? rightsMoved = null;
         try
         {
-            changed = Apply(command, seat, target, reason, requestedAuthorities, requestedWorkKinds, isLastActivePrimaryOwner, now);
+            if (command.Decision == MembershipDecision.SetRights)
+            {
+                rightsMoved = ApplyRights(command, seat, requestedPlotScope, requestedAuthorities, requestedWorkKinds, now);
+            }
+
+            changed = rightsMoved?.Any
+                ?? Apply(command, seat, target, reason, requestedAuthorities, requestedWorkKinds, isLastActivePrimaryOwner, now);
             // lane MU-4 — an approval may choose the plots in the same tap (the preset's default, कामगार → स्वतःचं काम).
             if (requestedPlotScope is { } plots
                 && command.Decision is MembershipDecision.Approve or MembershipDecision.SetPlotScope)
@@ -293,7 +321,23 @@ public sealed class ManageMembershipHandler(
         }
 
         // ── 10. History only when something moved ────────────────────────────
-        if (changed)
+        if (changed && rightsMoved is { } moved)
+        {
+            // r18-build-plan-2026-12-31 (F6) — the kinds of work keep their OWN row (the late-arrival window reads its "workKindsBefore"); the
+            // plots, the authorities and the seat rights share one "MemberRightsChanged" row with every from and to.
+            if (moved.WorkKinds)
+            {
+                await repository.AddAuditEventAsync(BuildAudit(command, AppRole.PrimaryOwner, seat, before, MembershipDecision.SetWorkKinds), ct);
+            }
+
+            if (moved.PlotScope || moved.Authorities || moved.SeatRights)
+            {
+                await repository.AddAuditEventAsync(BuildAudit(command, AppRole.PrimaryOwner, seat, before), ct);
+            }
+
+            await repository.SaveChangesAsync(ct);
+        }
+        else if (changed)
         {
             await repository.AddAuditEventAsync(BuildAudit(command, AppRole.PrimaryOwner, seat, before), ct);
             // Fix round 1 (review M-1): he is in now — a named invitation still waiting for his number must not outlive a
@@ -462,6 +506,34 @@ public sealed class ManageMembershipHandler(
     }
 
     /// <summary>
+    /// r18-build-plan-2026-12-31 (F6 option B) — the one save of the ticks page: the plots FIRST (what the seat may hold depends on them), then the
+    /// whole authority set, the kinds of work and the seat rights, each only when the request names it. Every domain refusal throws and the caller
+    /// answers it before anything is saved.
+    /// </summary>
+    private static RightsMoved ApplyRights(
+        ManageMembershipCommand command,
+        FarmMembership seat,
+        PlotChoice? plots,
+        IReadOnlyDictionary<FarmAuthority, DateTime?>? authorities,
+        IReadOnlyCollection<string>? workKinds,
+        DateTime now)
+    {
+        var plotMoved = plots is { } choice && seat.SetPlotScope(choice.Scope, choice.PlotIds, now);
+        var authoritiesMoved = authorities is not null && seat.SetAuthorities(authorities, now);
+        var kindsMoved = workKinds is not null && seat.SetWorkKinds(workKinds, now);
+        var seatRightsMoved = command.SeatRights is { } rights
+            && seat.SetSeatRights(rights.SeeSchedule, rights.SeeExperiments, rights.RecordObservations, now);
+        return new RightsMoved(plotMoved, authoritiesMoved, kindsMoved, seatRightsMoved);
+    }
+
+    private static object StoredSeatRights(FarmMembership seat) => new
+    {
+        seeSchedule = seat.SeesScheduleRight,
+        seeExperiments = seat.SeesExperimentsRight,
+        recordObservations = seat.RecordsObservationsRight,
+    };
+
+    /// <summary>
     /// No live seat. A decline or removal asks for "this person is not on the farm", and that is
     /// already true when his newest seat on THIS farm has ended — whether the owner ended it (a
     /// retry on a bad line after the first try landed: Revoked) or the person left or withdrew
@@ -495,8 +567,8 @@ public sealed class ManageMembershipHandler(
     }
 
     private AuditEvent BuildAudit(
-        ManageMembershipCommand command, AppRole callerRole, FarmMembership seat, SeatSnapshot before) =>
-        command.Decision == MembershipDecision.SetWorkKinds
+        ManageMembershipCommand command, AppRole callerRole, FarmMembership seat, SeatSnapshot before, MembershipDecision? writtenAs = null) =>
+        (writtenAs ?? command.Decision) == MembershipDecision.SetWorkKinds
             ? AuditEventFactory.Create(
                 entityType: "FarmMembership",
                 entityId: seat.Id,
@@ -532,6 +604,7 @@ public sealed class ManageMembershipHandler(
                 MembershipDecision.SetAuthorities => "MemberAuthoritiesChanged",
                 MembershipDecision.SetPlotScope => "MemberPlotScopeChanged",
                 MembershipDecision.SetMayStartExperiments => "MemberMayStartExperimentsChanged",
+                MembershipDecision.SetRights => "MemberRightsChanged",
                 _ => "MemberAccessChanged",
             },
             actorUserId: command.CallerUserId.Value,
@@ -564,6 +637,9 @@ public sealed class ManageMembershipHandler(
                 // FIS (D-208) — प्रयोग, before and after (P3).
                 mayStartExperimentsBefore = before.MayStartExperiments,
                 mayStartExperiments = seat.MayStartExperiments,
+                // r18-build-plan-2026-12-31 (F1, F6) — the seat rights as stored (null = the role's default), before and after (P3).
+                seatRightsBefore = before.SeatRights,
+                seatRights = StoredSeatRights(seat),
                 reason = seat.StatusReason,
             },
             farmId: command.FarmId.Value,
@@ -655,7 +731,13 @@ public sealed class ManageMembershipHandler(
         ManageMembershipCommand command, out IReadOnlyDictionary<FarmAuthority, DateTime?>? authorities)
     {
         authorities = null;
-        if (command.Decision != MembershipDecision.SetAuthorities)
+        // r18-build-plan-2026-12-31 (F6) — optional on the one save: absent = leave the authorities as they are.
+        if (command.Decision == MembershipDecision.SetRights && command.Authorities is null)
+        {
+            return true;
+        }
+
+        if (command.Decision is not (MembershipDecision.SetAuthorities or MembershipDecision.SetRights))
         {
             return command.Authorities is null;
         }
@@ -692,14 +774,15 @@ public sealed class ManageMembershipHandler(
     {
         choice = null;
         var raw = command.PlotScope?.Trim();
-        if (command.Decision is not (MembershipDecision.SetPlotScope or MembershipDecision.Approve))
+        if (command.Decision is not (MembershipDecision.SetPlotScope or MembershipDecision.Approve or MembershipDecision.SetRights))
         {
             return string.IsNullOrEmpty(raw) && command.PlotIds is null;
         }
 
         if (string.IsNullOrEmpty(raw))
         {
-            return command.Decision == MembershipDecision.Approve && command.PlotIds is null;
+            // r18-build-plan-2026-12-31 (F6) — optional on the one save too.
+            return command.Decision is MembershipDecision.Approve or MembershipDecision.SetRights && command.PlotIds is null;
         }
 
         if (int.TryParse(raw, out _) || !Enum.TryParse<MembershipPlotScope>(raw, ignoreCase: false, out var scope)
@@ -729,7 +812,13 @@ public sealed class ManageMembershipHandler(
     private static bool TryReadWorkKinds(ManageMembershipCommand command, out IReadOnlyCollection<string>? workKinds)
     {
         workKinds = null;
-        if (command.Decision != MembershipDecision.SetWorkKinds)
+        // r18-build-plan-2026-12-31 (F6) — optional on the one save: absent = leave the kinds as they are.
+        if (command.Decision == MembershipDecision.SetRights && command.WorkKinds is null)
+        {
+            return true;
+        }
+
+        if (command.Decision is not (MembershipDecision.SetWorkKinds or MembershipDecision.SetRights))
         {
             return command.WorkKinds is null;
         }
@@ -772,7 +861,14 @@ public sealed class ManageMembershipHandler(
         MembershipPlotScope PlotScope,
         IReadOnlyList<Guid> PlotIds,
         IReadOnlyList<string>? WorkKinds,
-        bool MayStartExperiments = false);
+        bool MayStartExperiments = false,
+        object? SeatRights = null);
+
+    /// <summary>r18-build-plan-2026-12-31 (F6) — which parts of one save moved.</summary>
+    private sealed record RightsMoved(bool PlotScope, bool Authorities, bool WorkKinds, bool SeatRights)
+    {
+        public bool Any => PlotScope || Authorities || WorkKinds || SeatRights;
+    }
 
     /// <summary>lane MU-4 — one parsed plot choice: the scope and its plots (empty unless chosen plots).</summary>
     private sealed record PlotChoice(MembershipPlotScope Scope, IReadOnlySet<Guid> PlotIds)

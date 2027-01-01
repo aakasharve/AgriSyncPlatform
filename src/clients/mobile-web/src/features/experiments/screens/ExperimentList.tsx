@@ -21,6 +21,13 @@ export interface ExperimentListProps {
     ideas?: readonly WaitingIdea[];
     onOpenIdea?: (ideaId: string) => void;
     onReview?: (experimentId: string) => void;
+    /**
+     * spec: r18-build-plan-2026-12-31 (F1) - who reads the page. Only the owner tier starts a प्रयोग ("+ नवीन प्रयोग" is drawn for it alone);
+     * any other seat sees "मालकाने सुरू केलेला प्रयोग" on each one, the purple "निरीक्षण नोंदवा" on a running one only with the observation
+     * right, and one line that says which. Absent = the page as before (an older caller).
+     */
+    seat?: { ownerTier: boolean; mayRecord: boolean };
+    onObserve?: (experimentId: string) => void;
 }
 
 export const experimentTitle = (e: LocalExperiment): string => e.version?.title ?? e.ideaText;
@@ -32,10 +39,11 @@ export function nextDueLine(e: LocalExperiment, today: string, W: PageWords): st
 
 const STATUS_TONE = { running: 'green', done: 'blue', stopped: 'stone', idea: 'amber' } as const;
 
-export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, today, mayStart, onOpen, onNew, onBack, ideas = [], onOpenIdea, onReview }) => {
+export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, today, mayStart, onOpen, onNew, onBack, ideas = [], onOpenIdea, onReview, seat, onObserve }) => {
     const language = useOptionalLanguage()?.language;
     const W = pageWords(language);
     const [blocked, setBlocked] = useState(false);
+    const notOwner = seat !== undefined && !seat.ownerTier;
     return (
         <div data-testid="experiment-list" className="px-4 pb-8" style={{ fontFamily: SANS }}>
             <PageBar title={W.list.title} onBack={onBack} backLabel={language === 'en' ? 'Back' : 'मागे'} />
@@ -45,6 +53,10 @@ export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, tod
                     const due = nextDueLine(e, today, W);
                     return (
                         <GlassCard key={e.id} testId={`experiment-row-${e.id}`}>
+                            {notOwner && (
+                                <p data-words="page" data-testid={`experiment-by-owner-${e.id}`}
+                                    className="-mx-1 -mt-1 mb-2 rounded-xl bg-[#5B21B6] px-3 py-1.5 text-[12.5px] font-extrabold text-white">{W.list.byOwner}</p>
+                            )}
                             <div className="flex items-center justify-between gap-2">
                                 <span data-words="page" className="text-[13px] font-extrabold text-stone-600">{W.list.no(e.displayNo)}</span>
                                 <span data-words="page"><Chip tone={STATUS_TONE[e.status]}>{W.list.status[e.status]}</Chip></span>
@@ -54,6 +66,12 @@ export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, tod
                             {due && <p data-words="page" data-testid={`experiment-due-${e.id}`} className="m-0 mt-1 text-[13.5px] font-bold text-emerald-800">{due}</p>}
                             {e.pending && <p data-words="page" className="m-0 mt-1 text-[12.5px] font-semibold text-stone-500">{W.list.pending}</p>}
                             <div className="mt-2.5 space-y-2">
+                                {notOwner && seat.mayRecord && e.status === 'running' && onObserve && (
+                                    <Tap onClick={() => onObserve(e.id)} data-testid={`experiment-observe-${e.id}`} rippleColor="rgba(255,255,255,0.35)"
+                                        className="flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-[#7C3AED] px-5 text-[17px] font-extrabold text-white">
+                                        <span data-words="page">{W.list.observe}</span>
+                                    </Tap>
+                                )}
                                 {e.draftReady && onReview && (
                                     <BigButton onClick={() => onReview(e.id)} testId={`experiment-review-${e.id}`}>
                                         <span data-words="page">{W.list.review}</span>
@@ -82,13 +100,19 @@ export const ExperimentList: React.FC<ExperimentListProps> = ({ experiments, tod
                         </GlassCard>
                     );
                 })}
-                <Tap onClick={() => { if (mayStart) onNew(); else setBlocked(true); }} data-testid="experiment-new" aria-disabled={!mayStart}
+                {notOwner && (
+                    <p data-testid="experiment-seat-line" data-words="page"
+                        className="m-0 rounded-2xl bg-violet-50 px-3 py-2.5 text-[14px] font-bold leading-snug text-violet-900 ring-1 ring-violet-200">
+                        {seat.mayRecord ? W.list.seatMayRecord : W.list.seatMayNotRecord}
+                    </p>
+                )}
+                {!notOwner && <Tap onClick={() => { if (mayStart) onNew(); else setBlocked(true); }} data-testid="experiment-new" aria-disabled={!mayStart}
                     rippleColor="rgba(16,185,129,0.2)"
                     className={`flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full border-2 px-5 text-[17px] font-extrabold ${
                         mayStart ? 'border-emerald-600 bg-white text-emerald-800' : 'border-stone-200 bg-stone-100 text-stone-400'}`}>
                     <span data-words="page">{W.list.newOne}</span>
-                </Tap>
-                {blocked && !mayStart && (
+                </Tap>}
+                {!notOwner && blocked && !mayStart && (
                     <p data-testid="experiment-may-not-start" data-words="page" className="m-0 px-1 text-center text-[14px] font-bold leading-snug text-stone-700">{W.list.mayNotStart}</p>
                 )}
             </div>

@@ -31,4 +31,8 @@ export interface ExperimentSyncDto {
 export interface ExperimentStartDto {
     farmId: string;
     mayStart: boolean;
+    /** spec: r18-build-plan-2026-12-31 (F1) - निरीक्षण नोंदवणे on this farm. Absent = an older server. */
+    mayRecord?: boolean | null;
+    /** spec: r18-build-plan-2026-12-31 (F1) - प्रयोग बघणे on this farm. Absent = an older server. */
+    maySee?: boolean | null;
 }

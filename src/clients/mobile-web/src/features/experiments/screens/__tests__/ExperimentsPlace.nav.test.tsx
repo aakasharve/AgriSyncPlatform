@@ -28,7 +28,7 @@ import type { FisDraftRow } from '../../../../infrastructure/storage/experimentR
 import { requestExperimentsOpen, takeExperimentsRequest } from '../../experimentsNav';
 import { getDatabase, resetDatabase } from '../../../../infrastructure/storage/DexieDatabase';
 import type { SyncPullResponse } from '../../../../infrastructure/api/AgriSyncClient';
-import { reconcileExperiments, fisMayStartKey } from '../../../sync/pull/reconcilers/experimentsReconciler';
+import { reconcileExperiments, fisMayRecordKey, fisMayStartKey } from '../../../sync/pull/reconcilers/experimentsReconciler';
 import { AT, EXP, FARM, HASH, PLOT, draft, question, serverExperiment } from '../../data/__tests__/fisFixtures';
 import type { CropProfile } from '../../../../types';
 
@@ -265,6 +265,40 @@ describe('entry into शेतीतील प्रयोग (D-211c)', () => {
         await getDatabase().appMeta.put({ key: fisMayStartKey(FARM), value: false, updatedAt: new Date().toISOString() });
         place({ farmRole: 'Worker' });
         await screen.findByTestId('experiment-may-not-start');
+        expect(screen.queryByTestId('flow-step-crop')).toBeNull();
+    });
+
+    // spec: r18-build-plan-2026-12-31 (F1) - a server that says the record rule: only the owner tier starts one, so "+ नवीन प्रयोग" is not drawn
+    // for any other seat; the owner's experiment says so, and one line says whether he may add an observation.
+    it('F1: a कामगार without the observation right: no "+ नवीन प्रयोग", the owner\'s experiment, and the line', async () => {
+        await seedOne();
+        const now = new Date().toISOString();
+        await getDatabase().appMeta.put({ key: fisMayStartKey(FARM), value: false, updatedAt: now });
+        await getDatabase().appMeta.put({ key: fisMayRecordKey(FARM), value: false, updatedAt: now });
+        place({ farmRole: 'Worker' });
+        await screen.findByTestId('experiment-list');
+        expect(screen.queryByTestId('experiment-new')).toBeNull();
+        expect(screen.getByTestId(`experiment-by-owner-${EXP}`)).toHaveTextContent('मालकाने सुरू केलेला प्रयोग');
+        expect(screen.queryByTestId(`experiment-observe-${EXP}`)).toBeNull();
+        expect(screen.getByTestId('experiment-seat-line')).toHaveTextContent('निरीक्षण नोंदवण्याची परवानगी मालकाने दिलेली नाही.');
+    });
+
+    it('F1: a मुकादम with the right taps the purple "निरीक्षण नोंदवा" and gets the observation deck', async () => {
+        await seedOne();
+        const now = new Date().toISOString();
+        await getDatabase().appMeta.put({ key: fisMayStartKey(FARM), value: false, updatedAt: now });
+        await getDatabase().appMeta.put({ key: fisMayRecordKey(FARM), value: true, updatedAt: now });
+        place({ farmRole: 'Mukadam' });
+        fireEvent.click(await screen.findByTestId(`experiment-observe-${EXP}`));
+        expect(await screen.findByTestId('observation-deck')).toHaveAttribute('data-id', EXP);
+    });
+
+    it('F1: no experiment yet and not the owner: the seat line, never the start words', async () => {
+        const now = new Date().toISOString();
+        await getDatabase().appMeta.put({ key: fisMayStartKey(FARM), value: false, updatedAt: now });
+        await getDatabase().appMeta.put({ key: fisMayRecordKey(FARM), value: true, updatedAt: now });
+        place({ farmRole: 'Mukadam' });
+        expect(await screen.findByTestId('experiment-may-not-start')).toHaveTextContent('नवीन प्रयोग मालक सुरू करतात. तुम्ही चालू प्रयोगावर निरीक्षण नोंदवू शकता.');
         expect(screen.queryByTestId('flow-step-crop')).toBeNull();
     });
 

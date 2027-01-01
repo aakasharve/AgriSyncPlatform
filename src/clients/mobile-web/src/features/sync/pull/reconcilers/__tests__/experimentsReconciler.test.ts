@@ -64,6 +64,17 @@ describe('experiments on the pull', () => {
         expect((await db.appMeta.get(`fis.mayStart.${FARM}`))?.value).toBe(true);
     });
 
+    // spec: r18-build-plan-2026-12-31 (F1) - the start rule now also says, per farm, whether he may record an observation and see experiments at all.
+    it('the record and see rules land beside the start rule; an older server\'s entry (no such key) leaves them unknown', async () => {
+        await reconcileSyncPull(pull({ experimentStart: [{ farmId: FARM, mayStart: false, mayRecord: false, maySee: true }, { farmId: 'old-farm', mayStart: true }] }));
+        const db = getDatabase();
+        expect((await db.appMeta.get(`fis.mayStart.${FARM}`))?.value).toBe(false);
+        expect((await db.appMeta.get(`fis.mayRecord.${FARM}`))?.value).toBe(false);
+        expect((await db.appMeta.get(`fis.maySee.${FARM}`))?.value).toBe(true);
+        expect(await db.appMeta.get('fis.mayRecord.old-farm')).toBeUndefined();
+        expect(await db.appMeta.get('fis.maySee.old-farm')).toBeUndefined();
+    });
+
     it('absent experiments key leaves stores', async () => {
         await reconcileSyncPull(pull({ experiments: [fullExperiment()] }));
         const before = await counts();

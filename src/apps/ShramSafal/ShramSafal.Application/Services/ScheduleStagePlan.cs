@@ -62,7 +62,8 @@ public sealed class ScheduleStagePlan(
     {
         var now = clock.UtcNow;
         var scope = await FarmReadGate.ScopeAsync(repository, farmId, callerUserId, now, ct);
-        if (scope is not { SeeFarmOverview: true })
+        // spec: r18-build-plan-2026-12-31 (F6) - the plot schedule needs शेड्यूल बघणे too (FarmReadScope.SeesSchedule), as the pull.
+        if (scope is not { SeesSchedule: true })
         {
             return Result.Failure<PlotStagePlanDto>(ShramSafalErrors.Forbidden);
         }
