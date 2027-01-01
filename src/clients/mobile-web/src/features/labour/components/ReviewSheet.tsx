@@ -528,7 +528,7 @@ const ReviewSheet: React.FC<Props> = ({
                     <p data-testid={`review-approve-anyway-${it.id}`} className="mt-1.5 text-center text-[12.5px] font-bold text-stone-500">{words.approveWithoutChecking}</p>
                 )}
                 {mayApprove && disputeFor === it.id && !kind && (
-                    <DisputeReasonPanel itemId={it.id} words={words} language={language} onSend={(reason) => sendDispute(it.id, reason)} onCancel={() => setDisputeFor(null)} />
+                    <DisputeReasonPanel itemId={it.id} words={words} language={language} farmId={farmId} onSend={(reason) => sendDispute(it.id, reason)} onCancel={() => setDisputeFor(null)} />
                 )}
             </div>
         );

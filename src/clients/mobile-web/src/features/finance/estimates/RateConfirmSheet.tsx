@@ -10,6 +10,7 @@ import { SANS } from '../../../shared/components/ui/placeUi';
 import { rateRupees } from '../farmRates/farmRateFormat';
 import { confirmableAmount, type ShownEstimate } from './confirmEstimate';
 import type { EstimateWords } from './estimateWords';
+import { SpokenReasonBox } from '../../approval/SpokenReasonBox';
 
 interface RateConfirmSheetProps {
     estimate: ShownEstimate;
@@ -37,11 +38,12 @@ export const RateConfirmSheet: React.FC<RateConfirmSheetProps> = ({ estimate, ti
                         <input type="number" inputMode="decimal" value={typed} onChange={e => setTyped(e.target.value)} data-testid="rate-confirm-amount"
                             className="w-full rounded-xl border border-stone-200 p-3 text-xl font-black text-stone-800 outline-none focus:border-emerald-500" />
                     </label>
-                    <label className="block">
+                    <div className="block">
                         <span className="mb-1 block text-[13px] font-extrabold text-stone-600">{words.sheetReason}</span>
-                        <textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={400} rows={2} data-testid="rate-confirm-reason"
-                            className="w-full resize-none rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm font-medium text-stone-700 outline-none focus:border-emerald-500" />
-                    </label>
+                        {/* R18 - said first ("कारण बोलून सांगा"), typed as the fallback; still optional here, as before. */}
+                        <SpokenReasonBox value={reason} onChange={setReason} testId="rate-confirm-reason" maxLength={400} rows={2}
+                            boxClassName="w-full resize-none rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm font-medium text-stone-700 outline-none focus:border-emerald-500" />
+                    </div>
                 </div>
                 <div className="flex gap-3 border-t border-stone-100 p-4">
                     <button type="button" onClick={onClose} className="min-h-[48px] flex-1 rounded-xl font-bold text-stone-600">{words.cancel}</button>

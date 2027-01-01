@@ -7,6 +7,7 @@ import { categoryLabel } from '../moneyLabels';
 import { isCorrectionAmount } from '../ownCorrections';
 import { CORRECTION_AMOUNT_PROBLEM, CORRECTION_REASON_NEEDED } from '../correctionWords';
 import { SANS } from '../../../shared/components/ui/placeUi';
+import { SpokenReasonBox } from '../../approval/SpokenReasonBox';
 
 interface Props {
      costEntryId: string;
@@ -101,14 +102,10 @@ const CostCorrectionSheet: React.FC<Props> = ({ costEntryId, originalAmount, cat
                          {/* Reason */}
                          <div>
                               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">दुरुस्तीचं कारण *</p>
-                              <textarea
-                                   value={reason}
-                                   onChange={(e) => setReason(e.target.value)}
-                                   maxLength={500}
-                                   rows={3}
+                              {/* R18 - said first ("कारण बोलून सांगा"), typed as the fallback; the saved reason is the words in the box. */}
+                              <SpokenReasonBox value={reason} onChange={setReason} testId="cost-reason" maxLength={500} rows={3}
                                    placeholder="ही रक्कम का बदलायची?"
-                                   className="w-full p-3 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 outline-none focus:border-emerald-400 resize-none transition-colors bg-slate-50"
-                              />
+                                   boxClassName="w-full p-3 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 outline-none focus:border-emerald-400 resize-none transition-colors bg-slate-50" />
                               <div className="flex justify-between mt-1">
                                    {reason.length === 0 && (
                                         <span className="text-[10px] text-red-400 font-medium flex items-center gap-1">

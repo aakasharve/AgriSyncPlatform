@@ -14,15 +14,13 @@
  */
 import React, { useState } from 'react';
 import { Users, Sprout, MapPin, Wallet, AlertTriangle } from 'lucide-react';
-import { Mic } from '../../../shared/components/ui/MicIcon';
-import { Capacitor } from '@capacitor/core';
 import type { ReviewItem } from '../labour.types';
 import { inr } from '../labour.types';
 import type { Language } from '../../../i18n/language';
 import { resolveOversightString } from '../../../i18n/oversightTranslations';
-import { DeviceSpeechRecognizer } from '../../../infrastructure/voice/DeviceSpeechRecognizer';
 import { approvalWords, numberIn, type ApprovalWords } from '../../approval/approvalWords';
 import type { SeenFacts } from '../../approval/approvalQueue';
+import { SpokenReasonBox } from '../../approval/SpokenReasonBox';
 import { workTypeNameIn } from '../../../shared/names/namesIn';
 
 export type ConfirmKind = 'approve' | 'query' | 'approveAll';
@@ -151,44 +149,26 @@ export const ChangedNotice: React.FC<{ item: ReviewItem; seen: SeenFacts | null;
     );
 };
 
-const speechLanguage = (language: Language) => (language === 'en' ? 'en-IN' : 'mr-IN');
-
 export const DisputeReasonPanel: React.FC<{
     itemId: string;
     words: ApprovalWords;
     language: Language;
+    /** The farm the spoken words are heard for; absent = the farm this phone is on. */
+    farmId?: string | null;
     onSend: (reason: string) => void;
     onCancel: () => void;
-}> = ({ itemId, words, language, onSend, onCancel }) => {
+}> = ({ itemId, words, language, farmId, onSend, onCancel }) => {
     const [reason, setReason] = useState('');
-    const [listening, setListening] = useState(false);
-    const [micFailed, setMicFailed] = useState(false);
-    // The phone's own speech recogniser only exists in the installed app; on the web there is no mic button at all
-    // (a button that cannot work would be a painted door, P5). Typing — including the keyboard's voice typing — works.
-    const canSpeak = Capacitor.isNativePlatform();
-    const speak = async () => {
-        setListening(true);
-        setMicFailed(false);
-        const result = await new DeviceSpeechRecognizer().transcribe({ language: speechLanguage(language) });
-        setListening(false);
-        if ('transcript' in result) setReason((r) => (r ? `${r} ${result.transcript}` : result.transcript));
-        else setMicFailed(true);
-    };
     const trimmed = reason.trim();
+    // R18 - the doubt is SAID first ("कारण बोलून सांगा", heard into the box, where he may change it); typing is the fallback. The sent
+    // words are the words in the box; an empty box cannot be sent, as before.
     return (
         <div data-testid={`review-dispute-panel-${itemId}`} className="mt-3 rounded-xl border-2 border-stone-200 bg-stone-50 p-3">
-            <label htmlFor={`review-reason-${itemId}`} className="block text-[16px] font-bold text-stone-800">{words.reasonPrompt}</label>
-            <textarea id={`review-reason-${itemId}`} data-testid={`review-reason-${itemId}`} value={reason} rows={2}
-                onChange={(e) => setReason(e.target.value)} placeholder={words.reasonPlaceholder}
-                className="mt-2 w-full rounded-lg border border-stone-300 bg-white p-2.5 text-[17px] text-stone-900" />
-            {micFailed && <p className="mt-1 text-[14px] font-semibold text-amber-800">{words.reasonNoMic}</p>}
+            <p className="m-0 mb-2 block text-[16px] font-bold text-stone-800">{words.reasonPrompt}</p>
+            <SpokenReasonBox value={reason} onChange={setReason} testId={`review-reason-${itemId}`} id={`review-reason-${itemId}`} farmId={farmId}
+                language={language} rows={2} placeholder={words.reasonPlaceholder}
+                boxClassName="w-full rounded-lg border border-stone-300 bg-white p-2.5 text-[17px] text-stone-900" />
             <div className="mt-2 flex flex-wrap gap-2">
-                {canSpeak && (
-                    <button type="button" data-testid={`review-reason-speak-${itemId}`} disabled={listening} onClick={() => { void speak(); }}
-                        className="flex min-h-[52px] items-center gap-2 rounded-xl border-2 border-emerald-600 bg-white px-3.5 text-[17px] font-bold text-emerald-800 disabled:opacity-60">
-                        <Mic size={20} aria-hidden="true" /> {listening ? words.reasonListening : words.reasonSpeak}
-                    </button>
-                )}
                 <button type="button" data-testid={`review-reason-send-${itemId}`} disabled={trimmed.length === 0} onClick={() => onSend(trimmed)}
                     className="flex min-h-[52px] flex-1 items-center justify-center rounded-xl bg-stone-700 px-3.5 text-[17px] font-extrabold text-white disabled:opacity-40">
                     {words.reasonSend}
