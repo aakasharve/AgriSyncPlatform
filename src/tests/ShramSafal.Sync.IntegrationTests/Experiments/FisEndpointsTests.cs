@@ -342,9 +342,9 @@ public sealed class FisEndpointsTests
 
         Assert.Equal(0, off.Http.Calls);
 
-        // r18 F1: what migration AddSeatRights carried from the old switch (प्रयोग बघणे and निरीक्षण नोंदवणे).
+        // r18 F1: प्रयोग बघणे and निरीक्षण नोंदवणे given to him (the old switch decides nothing any more).
         await using var on = await FisHost.StartAsync(
-            workerSwitchOff with { MayStartExperiments = true, SeesExperimentsRight = true, RecordsObservationsRight = true },
+            workerSwitchOff with { SeesExperimentsRight = true, RecordsObservationsRight = true },
             experiments: [experiment], modelText: DraftModelText);
         Assert.Equal(HttpStatusCode.OK, (await on.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(experiment.Id))).StatusCode);
 

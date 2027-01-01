@@ -40,13 +40,12 @@ public sealed class FisEndpointsRealPostgresTests(ITestOutputHelper output) : Ro
         language = "mr",
     };
 
-    private async Task SwitchStartOnAsync(Guid user)
+    /// <summary>r18-build-plan-2026-12-31 (F1): प्रयोग बघणे and निरीक्षण नोंदवणे for this seat (starting stays the owner tier's alone).</summary>
+    private async Task GiveSeeAndRecordAsync(Guid user)
     {
         await using var db = NewSuperuserContext();
         var seat = await db.FarmMemberships.SingleAsync(m => m.FarmId == new FarmId(FarmA) && m.UserId == new UserId(user));
-        seat.SetMayStartExperiments(true, DateTime.UtcNow).Should().BeTrue();
-        // r18-build-plan-2026-12-31 (F1): what migration AddSeatRights carries from the old switch (प्रयोग बघणे and निरीक्षण नोंदवणे).
-        seat.SetSeatRights(null, true, true, DateTime.UtcNow);
+        seat.SetSeatRights(null, true, true, DateTime.UtcNow).Should().BeTrue();
         await db.SaveChangesAsync();
     }
 
@@ -80,7 +79,7 @@ public sealed class FisEndpointsRealPostgresTests(ITestOutputHelper output) : Ro
     }
 
     [Fact]
-    public async Task Other_farm_and_mukadam_without_the_switch_are_refused_before_Sathi()
+    public async Task Other_farm_and_a_mukadam_are_refused_before_Sathi()
     {
         await AssertAppRoleIsNotVacuousAsync();
 
@@ -90,6 +89,7 @@ public sealed class FisEndpointsRealPostgresTests(ITestOutputHelper output) : Ro
         var (foreignPlot, foreignBody) = await PostAsync("questions", Owner, QuestionsBody(FarmA, PlotB));
         foreignPlot.Should().Be(HttpStatusCode.NotFound, foreignBody);
 
+        // r18 F1: a मुकादम never starts one (the questions are the start's first step), whatever he is given.
         var (mukadam, mukadamBody) = await PostAsync("questions", Mukadam, QuestionsBody(FarmA, PlotA));
         mukadam.Should().Be(HttpStatusCode.Forbidden, mukadamBody);
         mukadamBody.Should().Contain("ShramSafal.ExperimentStartNotAllowed.Forbidden");
@@ -113,7 +113,7 @@ public sealed class FisEndpointsRealPostgresTests(ITestOutputHelper output) : Ro
         JsonDocument.Parse(questionsBody).RootElement.GetProperty("match").GetProperty("experimentId").GetGuid().Should().Be(id);
 
         _model.Text = """{"measurements":[{"label":"प्रयोगाचा भाग","value":"३१२ ग्रॅम","number":312,"unit":"ग्रॅम","part":"trial"}],"seen":null,"sathiLine":null,"followUp":null}""";
-        await SwitchStartOnAsync(Worker); // D-242: a कामगार records on experiments only with प्रयोग switched on for him
+        await GiveSeeAndRecordAsync(Worker); // D-242 / F1: a कामगार records on experiments only with प्रयोग बघणे and निरीक्षण नोंदवणे
         var (observation, observationBody) = await PostAsync("observation", Worker, new
         {
             farmId = FarmA,

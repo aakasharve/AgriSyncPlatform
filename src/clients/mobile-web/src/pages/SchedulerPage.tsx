@@ -58,6 +58,7 @@ import { SCHEDULE_GATE_WORDS } from '../features/scheduler/schedulePage/schedule
 import { useScheduleGate } from '../features/scheduler/schedulePage/useScheduleGate';
 import { isBillingVisible } from '../app/featureFlags';
 import { AtNoteRoom } from '../shared/components/ui/BackStrip';
+import { scheduleWithheldOnFarm, useStoredAccessScopes } from '../core/session/storedFarmScope';
 import { useOptionalLanguage } from '../i18n/LanguageContext';
 import { cropNameIn } from '../shared/names/namesIn';
 import { PlacePickerSheet } from '../features/context/components/PlacePickerSheet';
@@ -132,6 +133,9 @@ const SchedulerPage: React.FC<SchedulerPageProps> = ({ crops, logs, tasks = [], 
     const gate = useScheduleGate();
     const gateWords = SCHEDULE_GATE_WORDS[language === 'en' ? 'en' : 'mr'];
     const todayKey = getDateKey();
+    // spec: r18-build-plan-2026-12-31 (F6) - the owner has not given this seat शेड्यूल बघणे on the open farm (`takeFarmId` is the open farm): the
+    // page keeps its bar and says so in one line where the schedule would be, never a silent empty page. The server sends no planned work then.
+    const scheduleWithheld = scheduleWithheldOnFarm(useStoredAccessScopes(), takeFarmId);
 
     const pick = (id: string) => {
         setCropId(id);
@@ -346,6 +350,14 @@ const SchedulerPage: React.FC<SchedulerPageProps> = ({ crops, logs, tasks = [], 
             )}
         </div>
     );
+
+    if (scheduleWithheld) {
+        return shell(SC.title, onBack, (
+            <GlassCard testId="sched-withheld">
+                <p className="m-0 text-[17px] font-extrabold leading-snug text-stone-900">{gateWords.scheduleWithheld}</p>
+            </GlassCard>
+        ));
+    }
 
     if (crops.length === 0) {
         return shell(SC.title, onBack, (

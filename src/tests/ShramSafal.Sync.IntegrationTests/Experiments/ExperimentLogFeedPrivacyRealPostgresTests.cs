@@ -50,9 +50,10 @@ public sealed class ExperimentLogFeedPrivacyRealPostgresTests(ITestOutputHelper 
     {
         await AssertAppRoleIsNotVacuousAsync();
 
-        // The मुकादम runs the experiment (प्रयोग switched on for him), a कामगार's work log is fed into it.
-        await SwitchStartOnAsync(Mukadam);
-        var experiment = await RunningAsync(Mukadam);
+        // The owner runs the experiment (r18-build-plan-2026-12-31 F1: only the owner tier starts one); the मुकादम reads it and records on it
+        // (प्रयोग बघणे and निरीक्षण नोंदवणे), a कामगार's work log is fed into it.
+        await GiveSeeAndRecordAsync(Mukadam);
+        var experiment = await RunningAsync(Owner);
         var log = await WorkLogAsync(Worker);
         (await FeedAsync()).Should().Be(1);
         var observation = await FedObservationAsync(log);
@@ -75,13 +76,15 @@ public sealed class ExperimentLogFeedPrivacyRealPostgresTests(ITestOutputHelper 
         (await PushAsync(Mukadam, "create_attachment", $"fis-late-{Guid.NewGuid():N}", PhotoPayload(Guid.NewGuid(), observation)))
             .Status.Should().NotBe("applied", "and he puts no photo on it");
         var export = await ExportOfAsync(Mukadam);
-        export.Should().Contain(experiment.ToString(), "his experiment is in his export").And.NotContain(observation.ToString()).And.NotContain(FedMark);
+        // F1: the owner started it, so it is not his data (the export holds the experiments HE created); above all, no fed observation and no fed words.
+        export.Should().NotContain(experiment.ToString(), "an experiment the owner started is not his data")
+            .And.NotContain(observation.ToString()).And.NotContain(FedMark);
 
-        // The person who made the log, and the record holder, keep it. R18 D-242: the कामगार reads experiments only with प्रयोग switched on
-        // for him; without it his pull holds none (his export still holds his own record, below).
+        // The person who made the log, and the record holder, keep it. R18 D-242 / F1: the कामगार reads experiments only with प्रयोग बघणे given
+        // to him; without it his pull holds none (his export still holds his own record, below).
         (await PullExperimentsAsync(Worker)).GetProperty("experiments").EnumerateArray()
-            .Should().NotContain(e => e.GetProperty("id").GetGuid() == experiment, "प्रयोग is not switched on for him");
-        await SwitchStartOnAsync(Worker);
+            .Should().NotContain(e => e.GetProperty("id").GetGuid() == experiment, "प्रयोग बघणे is not given to him");
+        await GiveSeeAndRecordAsync(Worker);
         await ShouldReadItAsync(Worker, experiment, observation, log, photo);
         await ShouldReadItAsync(Owner, experiment, observation, log, photo);
         (await ExportOfAsync(Worker)).Should().Contain(observation.ToString()).And.Contain(FedMark);
@@ -156,13 +159,12 @@ public sealed class ExperimentLogFeedPrivacyRealPostgresTests(ITestOutputHelper 
         return (await db.ExperimentObservations.AsNoTracking().SingleAsync(o => o.DailyLogId == log)).Id;
     }
 
-    private async Task SwitchStartOnAsync(Guid user)
+    /// <summary>r18-build-plan-2026-12-31 (F1): प्रयोग बघणे and निरीक्षण नोंदवणे for this seat (starting stays the owner's alone).</summary>
+    private async Task GiveSeeAndRecordAsync(Guid user)
     {
         await using var db = NewSuperuserContext();
         var seat = await db.FarmMemberships.SingleAsync(m => m.FarmId == new FarmId(FarmA) && m.UserId == new UserId(user));
-        seat.SetMayStartExperiments(true, DateTime.UtcNow).Should().BeTrue();
-        // r18-build-plan-2026-12-31 (F1): what migration AddSeatRights carries from the old switch (प्रयोग बघणे and निरीक्षण नोंदवणे).
-        seat.SetSeatRights(null, true, true, DateTime.UtcNow);
+        seat.SetSeatRights(null, true, true, DateTime.UtcNow).Should().BeTrue();
         await db.SaveChangesAsync();
     }
 

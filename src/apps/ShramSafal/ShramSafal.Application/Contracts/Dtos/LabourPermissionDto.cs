@@ -156,8 +156,9 @@ public sealed record LabourPermissionDto(
     // every kind (every seat until the registrant limits it, and the primary owner). The team card's "काय नोंदवू शकतात" row reads it. Additive (P11).
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? WorkKinds = null,
-    // spec: farmer-experiments-fis-2026-11-30 (D-208) — is प्रयोग switched on for this seat (the team card's switch)? null on the primary owner's row,
-    // who may always start. A co-owner may start whatever it says. Additive (P11).
+    // spec: farmer-experiments-fis-2026-11-30 (D-208) — may this seat start an experiment? null on the primary owner's row, who may always start.
+    // r18-build-plan-2026-12-31 (F1): the start gate's answer, not the old प्रयोग switch - true on an active co-owner / family seat, false on
+    // every other seat. What a seat sees and records is SeatRights. Additive (P11).
     bool? MayStartExperiments = null,
     // spec: r18-build-plan-2026-12-31 (F1, F6 option B) — the three seat rights (शेड्यूल बघणे, प्रयोग बघणे, निरीक्षण नोंदवणे) in their OWN key, never
     // in Authorities: the 13-name list an installed phone reads is unchanged, and its whole-set PUT of authorities cannot take them away. null on the

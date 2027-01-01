@@ -76,3 +76,11 @@ export function seeMoneyDoor(
     if (stored && !farmId) return stored.scopes.some(s => isReadableScope(s) && s.seeMoney) ? undefined : false;
     return undefined;
 }
+
+/**
+ * spec: r18-build-plan-2026-12-31 (F6, शेड्यूल बघणे) - has the owner kept the schedule from this seat on this farm? Only the server's stored answer
+ * says so (`seeSchedule: false`, written ONLY when false): the owner, an older server, no stored answer and no farm all see the schedule, as before.
+ */
+export function scheduleWithheldOnFarm(stored: StoredAccessScopes | null, farmId: string | null | undefined): boolean {
+    return scopeForFarm(stored, farmId)?.seeSchedule === false;
+}
