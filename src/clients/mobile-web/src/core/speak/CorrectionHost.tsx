@@ -28,7 +28,7 @@ import {
 import { saveSpokenCorrection, type SaveCorrectionDeps, type SaveOutcome } from '../../features/logs/components/correction/saveCorrection';
 import { refusalLines, useRefusedChange, type RefusedChange } from '../../features/logs/components/correction/refusedRevision';
 import { moneyNotFollowedLines, useMoneyNotFollowedOf } from '../../features/logs/components/correction/moneyNotFollowed';
-import { hasPricedLine, isConfirmedPart, isPricedPart, keepConfirmedLines, keepSavedPrices } from '../../features/logs/components/correction/pricesKept';
+import { hasPricedLine, isConfirmedPart, isPricedPart, keepConfirmedLines, keepSavedPrices, withoutPrices } from '../../features/logs/components/correction/pricesKept';
 import { useCreatedOnThisPhone } from '../../features/logs/components/correction/madeOnThisPhone';
 import {
     afterOf, canRemove, newItem, partnersOf, tapRows, tapUpdates, withItem, withNew, withRestored, withoutItem, type AddKind, type TapBucket, type TapRow,
@@ -131,23 +131,27 @@ export const CorrectionHost: React.FC<{
     // once its pull is back; before that a non-owner's phone stamps the primary owner, so its own outbox decides.
     const madeHere = useCreatedOnThisPhone(log?.id);
     const isMaker = (!!log?.meta?.createdByOperatorId && log.meta.createdByOperatorId === sessionUserId) || madeHere;
-    const hideMoney = !mayShowFarmMoney(ctx.farmRole, ctx.maySeeMoney) && !isMaker;
+    // R18 (3-phone test T8; founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - the one rule, his
+    // own entry included (the maker exception is gone): a seat that may not see money is shown no amount here.
+    const hideMoney = !mayShowFarmMoney(ctx.farmRole, ctx.maySeeMoney);
     // Lane OF-M fix pass 3 (call 1) — only the entry's maker, or someone who checks money, changes its prices (the server
     // refuses anyone else's price change whole). Not known (no farm context yet) = not held back here; the server decides.
     // TODO(D-12): when money can be approved, approved money will be changed only by someone who checks money.
     const pricesLocked = !!log && !isMaker && ctx.mayReviewMoney === false;
+    // R18 - a price he cannot see is never sent from here: for such a seat every price stays as saved (the same keep), said nowhere.
+    const keepPrices = pricesLocked || (!!log && hideMoney);
     // S5 (D-206) — a line confirmed from the rate list: only someone who checks money changes or removes it, its maker included. Not known
     // yet = locked (review minor 3: fail closed).
     const confirmedLocked = !!log && ctx.mayReviewMoney !== true;
     const keepLocked = (saved: DailyLog, copy: DailyLog): DailyLog => {
-        const prices = pricesLocked ? keepSavedPrices(saved, copy) : copy;
+        const prices = keepPrices ? keepSavedPrices(saved, copy) : copy;
         return confirmedLocked ? keepConfirmedLines(saved, prices) : prices;
     };
     const base = useMemo(() => {
         const copy = working ?? log;
         return copy && log ? keepLocked(log, copy) : copy;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [working, log, pricesLocked, confirmedLocked]);
+    }, [working, log, keepPrices, confirmedLocked]);
 
     // What he said (or typed) is merged into the working copy once (a part he spoke of replaces that part).
     const proposal = correction.proposal;
@@ -169,15 +173,16 @@ export const CorrectionHost: React.FC<{
         });
         setWorking(next);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [log, proposal, base, removed, ctx.crops, ctx.farmerProfile, ctx.plannedTasks, pricesLocked, confirmedLocked, machineOwnershipOf]);
+    }, [log, proposal, base, removed, ctx.crops, ctx.farmerProfile, ctx.plannedTasks, keepPrices, confirmedLocked, machineOwnershipOf]);
 
     const rows = useMemo(() => {
         if (!log || !base) return [];
-        const all = tapRows(log, base, removed, language);
-        // A priced part is not removed by someone who may not change its price (call 1).
-        return all.map(r => ((pricesLocked && isPricedPart(log, r.bucket, r.id)) || (confirmedLocked && isConfirmedPart(log, r.bucket, r.id))
+        // R18 - shown without its prices to a seat that may not see money (the rows read their other words).
+        const all = hideMoney ? tapRows(withoutPrices(log), withoutPrices(base), removed, language) : tapRows(log, base, removed, language);
+        // A priced part is not removed by someone who may not change its price (call 1), nor by one who may not see it (R18).
+        return all.map(r => ((keepPrices && isPricedPart(log, r.bucket, r.id)) || (confirmedLocked && isConfirmedPart(log, r.bucket, r.id))
             ? { ...r, removable: false } : r));
-    }, [log, base, removed, language, pricesLocked, confirmedLocked]);
+    }, [log, base, removed, language, keepPrices, hideMoney, confirmedLocked]);
     const after = useMemo(() => (base ? afterOf(base, removed) : undefined), [base, removed]);
     // Lane OF fix 1 (L7): what he says next is understood against what he sees (his taps applied), not the saved version.
     const logId = log?.id;
@@ -287,7 +292,7 @@ export const CorrectionHost: React.FC<{
                 dayLabel={dayFull(move.dateKey ?? log.date, language)}
                 confirmed={isConfirmed(log)}
                 spoken={spoken}
-                rows={hideMoney ? rows.map(r => (r.part === 'expense' ? { ...r, text: '—', was: r.was === undefined ? undefined : '—' } : r)) : rows}
+                rows={rows}
                 blockers={blockers}
                 changed={changed}
                 keepOne={keepOne}

@@ -103,14 +103,16 @@ const Harness: React.FC<{
     readMoney?: (logId: string) => Promise<string[]>;
     // Lane OF-M fix pass 3: the seat (its server-told role, and whether it may check money).
     farmRole?: string; mayReviewMoney?: boolean;
-}> = ({ start, save, refused = false, hajeri = false, moneyNotFollowed = [], readMoney, farmRole = 'PrimaryOwner', mayReviewMoney }) => {
+    /** R18 - the seat's see-money authority (`ctx.maySeeMoney`); absent = the role decides (`mayShowFarmMoney`). */
+    maySeeMoney?: boolean;
+}> = ({ start, save, refused = false, hajeri = false, moneyNotFollowed = [], readMoney, farmRole = 'PrimaryOwner', mayReviewMoney, maySeeMoney }) => {
     const [history, setHistory] = useState<DailyLog[]>(start);
     const [status, setStatus] = useState<AppStatus>('idle');
     const [logScope, setLogScope] = useState<LogScope>(EMPTY);
     const handleTextReady = vi.fn(async (t: string) => { drive.text(t); });
     drive = { set: setStatus, history: () => history, text: drive.text };
     const ctx = {
-        status, draftLog: null, lastSavedLogIds: [], logScope, crops: CROPS, history, farmerProfile: PROFILE, farmRole, mayReviewMoney,
+        status, draftLog: null, lastSavedLogIds: [], logScope, crops: CROPS, history, farmerProfile: PROFILE, farmRole, mayReviewMoney, maySeeMoney,
         currentRoute: 'main', mainView: 'reflect', isContextReady: logScope.selectedCropIds.length > 0,
         handleReset: vi.fn(), setMode: vi.fn(), setStatus, setLogScope, setCurrentRoute: vi.fn(), setMainView: vi.fn(),
         handleTextReady, canOpenAttendanceFromHome: hajeri, openPlace,
@@ -705,9 +707,9 @@ const SAID_PRICES = {
     inputs: [{ id: 'x', method: 'Spray', mix: [], productName: 'इथरेल', quantity: 350, unit: 'ml', cost: 900 }],
     activityExpenses: [{ id: 'y', reason: 'डिझेल', category: 'Fuel', totalAmount: 800 }],
 } as unknown as AgriLogResponse;
-const openAs = (entry: DailyLog, seat: { farmRole: string; mayReviewMoney: boolean }) => {
+const openAs = (entry: DailyLog, seat: { farmRole: string; mayReviewMoney: boolean; maySeeMoney?: boolean }) => {
     const { deps } = saveFor(entry);
-    render(<Harness start={[entry]} save={deps} farmRole={seat.farmRole} mayReviewMoney={seat.mayReviewMoney} />);
+    render(<Harness start={[entry]} save={deps} farmRole={seat.farmRole} mayReviewMoney={seat.mayReviewMoney} maySeeMoney={seat.maySeeMoney} />);
     act(() => openCorrection(entry.id));
 };
 type PricedPayload = { content: { inputs: Array<Record<string, unknown>>; activityExpenses: Array<Record<string, unknown>>; irrigation?: unknown[] } };
@@ -745,7 +747,8 @@ describe.each(['mr', 'en'] as const)('lane OF-M fix pass 3 — prices on the ब
     });
 
     it.each([
-        ['the entry\'s maker', { ...PRICED, meta: { ...PRICED.meta, createdByOperatorId: 'me' } } as DailyLog, { farmRole: 'Worker', mayReviewMoney: false }],
+        // R18: a maker whose seat may see money (one that may not keeps every price as saved: the R18 block below).
+        ['the entry\'s maker', { ...PRICED, meta: { ...PRICED.meta, createdByOperatorId: 'me' } } as DailyLog, { farmRole: 'Worker', mayReviewMoney: false, maySeeMoney: true }],
         ['someone who checks money', PRICED, { farmRole: 'PrimaryOwner', mayReviewMoney: true }],
     ])('%s changes its prices as before', async (_who, entry, seat) => {
         openAs(entry, seat);
@@ -768,6 +771,41 @@ describe.each(['mr', 'en'] as const)('lane OF-M fix pass 3 — prices on the ब
     });
 });
 
+// R18 (3-phone test T8; founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - on the बदला screen of
+// his OWN entry too, a seat without see-money sees no amount, and since he cannot see a price, none he says is sent: every price stays
+// as saved; every other part is still his to change.
+describe.each(['mr', 'en'] as const)('R18 - the बदला screen of his own entry, on a seat without see-money (%s)', language => {
+    beforeEach(() => { lang.value = language; });
+    const HIS = { ...PRICED, meta: { ...PRICED.meta, createdByOperatorId: 'me' } } as DailyLog;
+    const AMOUNTS = ['₹', '500', '५००', '900', '९००', '800', '८००'];
+
+    it('no amount on any row (the expense keeps its words); the priced parts cannot be removed; other parts still can', () => {
+        openAs(HIS, { farmRole: 'Worker', mayReviewMoney: false, maySeeMoney: false });
+        const rows = screen.getByTestId('corr-rows').textContent ?? '';
+        for (const amount of AMOUNTS) expect(rows).not.toContain(amount);
+        expect(rows).toContain('डिझेल');
+        expect(screen.queryByTestId('corr-toggle-in')).toBeNull();
+        expect(screen.queryByTestId('corr-toggle-exp')).toBeNull();
+        expect(screen.getByTestId('corr-toggle-w')).toBeInTheDocument();
+    });
+
+    it('what he says lands, but never a price: the saved lines keep their saved prices, and no amount shows after he speaks', async () => {
+        openAs(HIS, { farmRole: 'Worker', mayReviewMoney: false, maySeeMoney: false });
+        await speak(SAID_PRICES);
+        const rows = screen.getByTestId('corr-rows').textContent ?? '';
+        for (const amount of AMOUNTS) expect(rows).not.toContain(amount);
+        await pressSave();
+        const payload = enqueue.mock.calls[0][0] as PricedPayload;
+        expect(payload.content.inputs).toEqual([expect.objectContaining({ id: 'in', productName: 'इथरेल', quantity: 350, cost: 500 })]);
+        expect(payload.content.activityExpenses).toEqual([expect.objectContaining({ id: 'exp', totalAmount: 500 })]);
+    });
+
+    it('the same entry on a seat that may see money shows its amount', () => {
+        openAs(HIS, { farmRole: 'Worker', mayReviewMoney: false, maySeeMoney: true });
+        expect(screen.getByTestId('corr-rows')).toHaveTextContent('₹500');
+    });
+});
+
 // ── lane OF-M fix pass 5 (N5) — "the maker" decided as the server decides it ────────────────────────────────────────
 describe.each(['mr', 'en'] as const)('lane OF-M fix pass 5 — a worker on the बदला screen (%s)', language => {
     beforeEach(() => { lang.value = language; outbox.creates = []; });
@@ -777,7 +815,8 @@ describe.each(['mr', 'en'] as const)('lane OF-M fix pass 5 — a worker on the �
     // pull comes back; the server's maker is the person who sends its create. PRICED carries the owner's id.
     it('his own new record, its create still in this phone\'s outbox, keeps its prices his to change', async () => {
         outbox.creates = [{ mutationType: SyncMutationName.CreateDailyLog, payload: { dailyLogId: 'log-1' }, status: 'PENDING' }];
-        openAs(PRICED, { farmRole: 'Worker', mayReviewMoney: false });
+        // R18: on a seat that may see money (without it every price stays as saved, his own too).
+        openAs(PRICED, { farmRole: 'Worker', mayReviewMoney: false, maySeeMoney: true });
         expect(await screen.findByTestId('corr-toggle-in')).toBeInTheDocument();
         expect(screen.queryByTestId('corr-prices-locked')).toBeNull();
         await speak(SAID_PRICES);

@@ -104,6 +104,21 @@ export function keepSavedPrices(saved: DailyLog, working: DailyLog): DailyLog {
     return out;
 }
 
+/**
+ * R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - the entry as a seat that may not see
+ * money is SHOWN it: every price field left out, so a row reads its other words ("डिझेल", never "डिझेल · ₹500"). For display only:
+ * what is saved comes from `keepSavedPrices`, never from this copy.
+ */
+export function withoutPrices(log: DailyLog): DailyLog {
+    let out = log;
+    for (const bucket of PRICED_BUCKETS) {
+        const lines = linesOf(log, bucket);
+        if (!lines.some(l => PRICE_FIELDS[bucket].some(f => l[f] !== undefined))) continue;
+        out = { ...out, [bucket]: lines.map(l => withPriceOf(bucket, l, undefined)) } as DailyLog;
+    }
+    return out;
+}
+
 /** Is this part of the saved entry a priced line? */
 export function isPricedPart(saved: DailyLog, bucket: string, id: string): boolean {
     if (!isPricedBucket(bucket)) return false;

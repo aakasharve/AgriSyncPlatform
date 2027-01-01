@@ -30,7 +30,8 @@ interface JobCardRowProps {
     mayCheckPayout?: boolean;
     /**
      * R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - this seat's see-money answer
-     * (`mayShowFarmMoney`). `false` = the amount reads the rule's words, as an amount the server held back does. Absent = shown.
+     * (`mayShowFarmMoney`). `false` = the amount reads the rule's words, as an amount the server held back does, and "आता सेटल करा" is
+     * not offered (settling states and sends an amount). Absent = shown.
      */
     maySeeMoney?: boolean;
 }
@@ -50,7 +51,7 @@ const getInitials = (name: string): string => {
         .join('');
 };
 
-const getPrimaryAction = (card: JobCard, mayCheckPayout: boolean): { label: string; labelMr: string; action: string; color: string } | null => {
+const getPrimaryAction = (card: JobCard, mayCheckPayout: boolean, maySeeMoney = true): { label: string; labelMr: string; action: string; color: string } | null => {
     switch (card.status) {
         case 'Draft':
             return { label: 'Assign', labelMr: 'नेमणूक करा', action: 'assign', color: 'bg-stone-800 text-white' };
@@ -64,6 +65,7 @@ const getPrimaryAction = (card: JobCard, mayCheckPayout: boolean): { label: stri
                 ? { label: 'Verify for payout', labelMr: 'पेआउट तपासा', action: 'verify', color: 'bg-emerald-700 text-white' }
                 : null;
         case 'VerifiedForPayout':
+            if (!maySeeMoney) return null; // R18 - never settled from a seat that may not see the amount
             return { label: 'Settle now', labelMr: 'आता सेटल करा', action: 'settle', color: 'bg-rose-600 text-white' };
         default:
             return null;
@@ -73,7 +75,7 @@ const getPrimaryAction = (card: JobCard, mayCheckPayout: boolean): { label: stri
 const JobCardRow: React.FC<JobCardRowProps> = ({ card, onAction, onPress, mayCheckPayout = false, maySeeMoney = true }) => {
     // spec I18 — a work type in his language ("Spraying" ↔ "फवारणी"), never uppercase English in Marathi mode.
     const language = useOptionalLanguage()?.language ?? 'mr';
-    const action = getPrimaryAction(card, mayCheckPayout);
+    const action = getPrimaryAction(card, mayCheckPayout, maySeeMoney);
     const workerName = card.assignedWorkerDisplayName ?? 'Unassigned';
     const initials = card.assignedWorkerDisplayName
         ? getInitials(card.assignedWorkerDisplayName)
