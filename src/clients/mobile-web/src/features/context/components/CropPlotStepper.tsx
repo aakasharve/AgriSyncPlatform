@@ -126,6 +126,11 @@ export interface StepperExtras {
      * more plots. A day that is `null` draws no button that needs it.
      */
     workFacts?: PlotWorkFacts | null;
+    /**
+     * R18 phone test (N-G/H) - where the plot step's मागे strip sits: `false` when the stepper is drawn in a full-screen layer with no
+     * tabs under it (the log tab's voice layer), so the strip is on the screen's edge. Absent: it follows the tabs, as before.
+     */
+    backAboveTabs?: boolean;
 }
 export interface CropPlotStepperProps extends StepperExtras {
     crops: readonly StepperCrop[];
@@ -150,7 +155,7 @@ const CropPhotoCard: React.FC<Omit<React.ComponentProps<typeof CropCard>, 'image
 };
 
 export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
-    crops: storedCrops, selectedCrops, selectedPlots, onSelectionChange, disabled, step: stepProp, onStepChange, lead, footer, labels, focusFooter = false, marked, hideEntireFarm: hideEntireFarmProp = false, hideAddCrop = false, calmRings = false, look, workFacts: workFactsProp,
+    crops: storedCrops, selectedCrops, selectedPlots, onSelectionChange, disabled, step: stepProp, onStepChange, lead, footer, labels, focusFooter = false, marked, hideEntireFarm: hideEntireFarmProp = false, hideAddCrop = false, calmRings = false, look, workFacts: workFactsProp, backAboveTabs,
 }) => {
     const languageContext = useOptionalLanguage();
     const language = languageContext?.language ?? 'en';
@@ -482,10 +487,10 @@ export const CropPlotStepper: React.FC<CropPlotStepperProps> = ({
                     {renderFooter(dense)}
                 </div>
             )}
-            {/* Crowded choices cannot fit above the bottom nav; let the step scroll clear of it. */}
-            {shown.length > 4 && !focusFooter && <div className="h-24" aria-hidden="true" />}
-            {/* r18 W10.1 (approved back page): the stacked back tile goes; the one back strip at the bottom goes back to the crop question. */}
-            {!focusFooter && <BackStrip onBack={goBack} testId="flow-back" language={countLanguage} />}
+            {/* r18 W10.1 (approved back page): the stacked back tile goes; the one back strip at the bottom goes back to the crop question.
+                R18 phone test: its own room is the step's only spacer (the app's scroll area already ends with the bar's room; the old
+                extra spacer for crowded choices doubled it). */}
+            {!focusFooter && <BackStrip onBack={goBack} testId="flow-back" language={countLanguage} aboveTabs={backAboveTabs} />}
         </div>
     );
 };

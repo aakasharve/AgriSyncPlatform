@@ -80,6 +80,15 @@ describe('DayCardsViewer', () => {
         expect(screen.getByTestId('answer-sheet').textContent).toContain('यावर काही बदलत नाही');
     });
 
+    it('R18: the answer sheet stands above the back strip, never under it (its close button stays in reach, and so does मागे)', () => {
+        render(<DayCardsViewer source={{ detail }} target={{ taskKey: 'b' }} onClose={() => undefined} />);
+        fireEvent.click(screen.getByTestId('ask-yes'));
+        const sheet = screen.getByTestId('answer-sheet');
+        expect(sheet.className.split(/\s+/)).not.toContain('bottom-0');
+        expect(sheet.getAttribute('style') ?? '').toContain('68px');
+        expect(screen.getByTestId('day-cards-back')).toBeTruthy();
+    });
+
     it('says so, with a way to try again, when the cards are not on the phone', async () => {
         const none = (): Promise<DayCardsLoad> => Promise.resolve({ ok: false, reason: 'offline-no-copy' });
         render(<DayCardsViewer source={{ templateId: detail.templateId }} target={{ day: 1 }} onClose={() => undefined} load={none} />);

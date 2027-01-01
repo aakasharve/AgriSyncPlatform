@@ -67,7 +67,7 @@ import { openApprovalReview } from '../../approval/openApprovalReview';
 import { useApprovalQueue } from '../../approval/useApprovalQueue';
 import { onApprovalSent } from '../../approval/approvalQueue';
 import FarmInviteQrSheet from '../../onboarding/qr/FarmInviteQrSheet';
-import { BOTTOM_BAR_CLEARANCE } from '../../../shared/utils/bottomBar';
+import { AtNoteRoom } from '../../../shared/components/ui/BackStrip';
 import { canTakeManualAttendance } from '../attendanceDoor';
 import { clearLabourOpening, dayOpening, peekLabourOpening } from '../labourOpening';
 import HajeriDayEdit from './HajeriDayEdit';
@@ -690,9 +690,11 @@ export const LabourFeature: React.FC<{
             )}
 
             {toast && (
-                // lane FX-1 (FOOT-1) — above the bar's whole room; at bottom-8 the bar covered it ("लक्षात ठेवलं" after a save).
-                <div className="fixed left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-800 px-4 py-2.5 text-[13px] font-bold text-white shadow-lg"
-                    style={{ bottom: BOTTOM_BAR_CLEARANCE }}>{toast}</div>
+                // lane FX-1 (FOOT-1) — above the bar's whole room; at bottom-8 the bar covered it ("लक्षात ठेवलं" after a save). R18 — above मागे on the tabs.
+                <AtNoteRoom>{noteBottom => (
+                    <div className="fixed left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-800 px-4 py-2.5 text-[13px] font-bold text-white shadow-lg"
+                        style={{ bottom: noteBottom }}>{toast}</div>
+                )}</AtNoteRoom>
             )}
         </div>
     );

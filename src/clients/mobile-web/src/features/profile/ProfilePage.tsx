@@ -51,7 +51,7 @@ import { TeamPage } from './team/TeamPage';
 import { ReminderSettingsPage } from '../plannedWork/reminders/ReminderSettingsPage';
 import { plannedWorkWords } from '../plannedWork/plannedWorkWords';
 import { TEAM_COPY } from './team/teamCopy';
-import { BOTTOM_BAR_CLEARANCE } from '../../shared/utils/bottomBar';
+import { AtNoteRoom } from '../../shared/components/ui/BackStrip';
 import { splitRoster } from './team/teamModel';
 import { HUB_STEP_ORDER, HUB_STEP_TAB, teamSoloKey, teamStepOf, type HubStepId } from './hubSteps';
 import { hubWords } from './hubWords';
@@ -358,11 +358,13 @@ const ProfilePage: React.FC<ProfilePageProps> = ({
                     onClose={() => { setInviteLabel(null); setInviteKey(k => k + 1); }} />
             )}
             {farmAdmin.farmLookupError && farmAdmin.showInviteQr === false && (
-                // lane FX-1 (FOOT-1) — above the bar's whole room (bottom-24 sat under its raised centre button).
-                <div className="fixed left-1/2 -translate-x-1/2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 shadow-lg z-50"
-                    style={{ bottom: BOTTOM_BAR_CLEARANCE }}>
-                    {farmAdmin.farmLookupError}
-                </div>
+                // lane FX-1 (FOOT-1) — above the bar's whole room (bottom-24 sat under its raised centre button); R18 — above मागे on the tabs.
+                <AtNoteRoom>{noteBottom => (
+                    <div className="fixed left-1/2 -translate-x-1/2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 shadow-lg z-50"
+                        style={{ bottom: noteBottom }}>
+                        {farmAdmin.farmLookupError}
+                    </div>
+                )}</AtNoteRoom>
             )}
 
             {cropPlot.wizardCropId && (
