@@ -33,7 +33,7 @@ import { formatFarmerLogTime } from '../../../../core/navigation/helpers';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { getProduct, type CatalogProduct } from '../../../../domain/inputs/inputCatalog';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
-import { BOTTOM_BAR_CLEARANCE } from '../../../../shared/utils/bottomBar';
+import { AtNoteRoom } from '../../../../shared/components/ui/BackStrip';
 import { hapticFeedback } from '../../../../shared/utils/haptics';
 import { toDevanagariDigits } from '../../../../shared/utils/marathiDigits';
 import type { DailyLog } from '../../../../types';
@@ -507,11 +507,14 @@ const Asker: React.FC<{ farmId: string; log: DailyLog; children?: ProductPurpose
         document.body,
     ) : null;
 
+    // The toast's height: the bar's room, or above मागे while it rides on the tabs (R18 phone test).
     const line = toast && typeof document !== 'undefined' ? createPortal(
-        <p role="status" data-testid="pq-toast" style={{ fontFamily: SANS, bottom: BOTTOM_BAR_CLEARANCE }}
-            className="plr-toast fixed inset-x-3 z-[60] m-0 mx-auto max-w-md rounded-[14px] bg-[#1C1917] px-3 py-2.5 text-[14px] font-bold text-white shadow-[0_8px_22px_rgba(0,0,0,0.25)]">
-            {toast}
-        </p>,
+        <AtNoteRoom>{noteBottom => (
+            <p role="status" data-testid="pq-toast" style={{ fontFamily: SANS, bottom: noteBottom }}
+                className="plr-toast fixed inset-x-3 z-[60] m-0 mx-auto max-w-md rounded-[14px] bg-[#1C1917] px-3 py-2.5 text-[14px] font-bold text-white shadow-[0_8px_22px_rgba(0,0,0,0.25)]">
+                {toast}
+            </p>
+        )}</AtNoteRoom>,
         document.body,
     ) : null;
 

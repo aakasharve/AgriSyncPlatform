@@ -7,15 +7,21 @@
  * three short lines (it is safe; understanding it needs the internet; it will be understood and saved by itself), "don't worry", and
  * one big button home. No mic and no back strip on it. Plus the home line under the tabs: "<n> नोंद इंटरनेटची वाट पाहत आहे", which
  * opens आवाज नोंदी.
+ *
+ * R18 phone test (T11, "it still shows the mic and old UI, only one line at the top"): the phone often says it is online when it is not
+ * (Wi-Fi with no internet, flight mode with Wi-Fi left on); the send then fails and the note is kept with the ONLINE code
+ * (`ONLINE_KEPT_MESSAGE`). Either kept code now shows this screen. It is mounted ONCE for the whole app (`KeptSafeHost` in the
+ * router), so a recording from the one mic (`SpeakHost`) shows it too; drawn above that mic's full screen, and never twice.
  */
-import React, { useLayoutEffect, useSyncExternalStore } from 'react';
+import React, { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, Home, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
 import type { CropProfile } from '../../../types';
 import { Tap } from '../../../shared/components/ui/placeUi';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { OFFLINE_SAVED_MESSAGE } from '../../../infrastructure/ai/offlineVoiceQueue';
-import { waitingCounts } from '../../../infrastructure/sync/waitingVoiceNotes';
+import { isKeptMessage } from '../../../infrastructure/voice/keptForLater';
+import { waitingCounts, type WaitingVoiceNote } from '../../../infrastructure/sync/waitingVoiceNotes';
 import type { UnreviewedAiResult } from '../../../infrastructure/sync/PendingAiResultsReader';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { placeLabel } from '../../logs/components/checkSave/checkSaveModel';
@@ -27,7 +33,7 @@ import { formatFarmerLogTime } from '../../../core/navigation/helpers';
 import { formatDisplayTime } from '../../../shared/utils/displayTime';
 import { toDevanagariDigits } from '../../../shared/utils/marathiDigits';
 import { formatClock } from './recorder/recorderWords';
-import { useKeptNote } from '../keptInput';
+import { useKeptNote, type KeptInput } from '../keptInput';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 
@@ -108,7 +114,8 @@ export const KeptSafeScreen: React.FC<KeptSafeScreenProps> = ({ spokenAtUtc, sec
     const length = seconds !== null && Number.isFinite(seconds) && seconds > 0 ? w.length(formatClock(Math.round(seconds))) : '';
     const meta = [time, length, place ?? ''].filter(p => p.length > 0).join(' · ');
     const screen = (
-        <div className="fixed inset-0 z-[48] flex justify-center bg-stone-100" data-testid="kept-safe-screen" role="dialog" aria-modal="true" aria-labelledby="kept-safe-title" style={{ fontFamily: SANS }}>
+        // z-85: over the voice layer (45) and over the one mic's full screen (SpeakScreen, 80); under the pickers and sheets (88 and up).
+        <div className="fixed inset-0 z-[85] flex justify-center bg-stone-100" data-testid="kept-safe-screen" role="dialog" aria-modal="true" aria-labelledby="kept-safe-title" style={{ fontFamily: SANS }}>
             <div className="flex h-full w-full max-w-[480px] flex-col bg-stone-50">
                 <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4" style={{ paddingTop: 'calc(1rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))' }}>
                     <div className="flex flex-col items-center text-center">
@@ -146,19 +153,54 @@ export const KeptSafeScreen: React.FC<KeptSafeScreenProps> = ({ spokenAtUtc, sec
 };
 
 /**
- * Over the log flow, while the last input was a SPOKEN one really written on this phone offline. Its details come from the newest
- * not-yet-understood note; its length only when that job holds it.
+ * Is the calm screen due for this note? A SPOKEN input really written on this phone and kept to be understood later: offline
+ * (`OFFLINE_SAVED_MESSAGE`), or online when the send failed (`ONLINE_KEPT_MESSAGE`). A typed note never (its sheet says so).
  */
-export const KeptSafeLayer: React.FC<{ crops: CropProfile[]; onHome: () => void }> = ({ crops, onHome }) => {
-    const kept = useKeptNote();
-    if (!kept || !kept.saved || kept.typed || kept.message !== OFFLINE_SAVED_MESSAGE) return null;
+export const keptSafeDue = (kept: KeptInput | null): boolean =>
+    !!kept && kept.saved && !kept.typed && (kept.message === OFFLINE_SAVED_MESSAGE || isKeptMessage(kept.message));
+
+/** The newest note not yet understood: waiting for the internet, or already being sent (online the queue picks it up at once). */
+export const newestWaitingNote = (notes: readonly WaitingVoiceNote[]): WaitingVoiceNote | undefined =>
+    notes.filter(n => n.state === 'pending' || n.state === 'working').sort((a, b) => b.spokenAtUtc.localeCompare(a.spokenAtUtc))[0];
+
+/** A part drawn only while the calm screen is NOT due (the older reassurance card must never show beneath it). */
+export const HiddenUnderKeptSafe: React.FC<{ children: React.ReactNode }> = ({ children }) => (keptSafeDue(useKeptNote()) ? null : <>{children}</>);
+
+// ── One calm screen for the whole app: the first mounted layer draws it, any other stays empty ───────────────────────
+const layers: symbol[] = [];
+const layerListeners = new Set<() => void>();
+const subscribeLayers = (l: () => void) => { layerListeners.add(l); return () => { layerListeners.delete(l); }; };
+const firstLayer = (): symbol | null => layers[0] ?? null;
+const noLayer = (): symbol | null => null;
+function useIsFirstLayer(): boolean {
+    const [me] = useState(() => Symbol('kept-safe-layer'));
+    useLayoutEffect(() => {
+        layers.push(me);
+        layerListeners.forEach(l => l());
+        return () => {
+            const at = layers.indexOf(me);
+            if (at >= 0) layers.splice(at, 1);
+            layerListeners.forEach(l => l());
+        };
+    }, [me]);
+    return useSyncExternalStore(subscribeLayers, firstLayer, noLayer) === me;
+}
+
+/**
+ * Over whatever he spoke from, while the last input was a SPOKEN one really written on this phone and kept for later (`keptSafeDue`).
+ * `hidden` while the waiting screen plays. Its details come from the newest not-yet-understood note; its length only when that job holds it.
+ */
+export const KeptSafeLayer: React.FC<{ crops: CropProfile[]; onHome: () => void; hidden?: boolean }> = ({ crops, onHome, hidden = false }) => {
+    const due = keptSafeDue(useKeptNote());
+    const first = useIsFirstLayer();
+    if (hidden || !due || !first) return null;
     return <KeptSafeOfNewest crops={crops} onHome={onHome} />;
 };
 
 const KeptSafeOfNewest: React.FC<{ crops: CropProfile[]; onHome: () => void }> = ({ crops, onHome }) => {
     const { notes } = useWaitingVoiceNotes();
     const language = useOptionalLanguage()?.language;
-    const newest = notes.filter(n => n.state === 'pending').sort((a, b) => b.spokenAtUtc.localeCompare(a.spokenAtUtc))[0];
+    const newest = newestWaitingNote(notes);
     const ms = newest?.job.context.inputRawDurationMs;
     const scope = newest ? scopeOfJob(newest.job as UnreviewedAiResult, crops) : null;
     return (

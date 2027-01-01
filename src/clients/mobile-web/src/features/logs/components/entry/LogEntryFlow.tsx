@@ -282,6 +282,8 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
                         lead: ctx => <SathiAskBand {...ctx} labour={labourIntent} forDay={forDay} />,
                         labels: STEPPER_LABELS,
                         focusFooter: recording,
+                        // R18 phone test (N-G/H): in the full-screen layer there are no tabs: the plot step's मागे is on the screen's edge.
+                        backAboveTabs: fullScreen ? false : undefined,
                         footer: twoPages
                             ? () => <MicPageBar placeOf={placeOf} onOpen={openMicPage} />
                             : () => (

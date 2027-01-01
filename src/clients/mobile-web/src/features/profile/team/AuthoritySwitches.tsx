@@ -104,7 +104,7 @@ export const AuthoritySwitches: React.FC<{ memberId: string; access: AuthorityAc
                                     setPickedDate(iso);
                                     if (iso) give(name, expiryUtcForChip('date', new Date(), iso));
                                 }}
-                                className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                                className="mt-1 block w-full min-w-0 max-w-full rounded-lg border border-slate-200 p-2 text-sm" />
                         </label>
                     </div>
                 )}

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { CheckCircle, XCircle, AlertCircle, X } from 'lucide-react';
-import { BOTTOM_BAR_CLEARANCE } from '../../utils/bottomBar';
+import { useNoteBottom } from './BackStrip';
 
 /**
  * Labour Phase 2 -> Phase 1, Task T2 (review round 1, §R6 item 2).
@@ -52,6 +52,8 @@ const ActionToast: React.FC<ActionToastProps> = ({
     onAction
 }) => {
     const effectiveDuration = duration ?? DEFAULT_DURATION_MS[type];
+    // lane FX-1 (FOOT-1) — above the bar's whole room; R18 phone test — above the back strip while it rides on the tabs.
+    const noteBottom = useNoteBottom();
 
     useEffect(() => {
         if (effectiveDuration > 0) {
@@ -64,9 +66,10 @@ const ActionToast: React.FC<ActionToastProps> = ({
 
     return (
         <div
+            data-testid="action-toast"
+            data-bottom={noteBottom}
             className="fixed left-1/2 transform -translate-x-1/2 z-50 animate-slide-up w-[90%] max-w-sm"
-            // lane FX-1 (FOOT-1) — above the bar's whole room, never under its raised centre button.
-            style={{ bottom: BOTTOM_BAR_CLEARANCE }}
+            style={{ bottom: noteBottom }}
         >
             <div className={`
                 flex items-center justify-between p-4 rounded-2xl shadow-hard border backdrop-blur-md

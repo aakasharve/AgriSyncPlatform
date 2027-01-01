@@ -11,7 +11,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellOff, ChevronLeft, ChevronRight, Volume2, VolumeX } from 'lucide-react';
-import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { BackStrip, BACK_STRIP_CLEARANCE } from '../../../shared/components/ui/BackStrip';
 import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
@@ -175,7 +175,9 @@ export const DayCardsViewer: React.FC<{ source: DayCardsSource; target: DayCards
                 <BackStrip onBack={onClose} aboveTabs={false} testId="day-cards-back" label={words.back} />
 
                 {answer && (
-                    <div className="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-white p-4 shadow-2xl" role="dialog" aria-modal="true" data-testid="answer-sheet">
+                    // R18 phone test: it stands on the back strip, never under it - its close button and मागे both stay in reach.
+                    <div className="absolute inset-x-0 z-10 mx-auto max-w-md rounded-t-3xl bg-white p-4 shadow-2xl" role="dialog" aria-modal="true" data-testid="answer-sheet"
+                        style={{ bottom: BACK_STRIP_CLEARANCE }}>
                         <p className="text-[13px] font-extrabold text-stone-500">{words.answerChanges}</p>
                         <p className="mt-1 text-[19px] font-bold leading-snug text-stone-900">{answer.changes ?? words.answerNothing}</p>
                         <button type="button" onClick={() => setAnswer(null)} className="mt-3 min-h-[48px] w-full rounded-2xl bg-stone-900 text-[18px] font-black text-white">{words.close}</button>

@@ -13,7 +13,7 @@ import { NoWorkReasonSheet } from '../../features/logs/components/NoWorkReasonSh
 import { buildNoWorkDayPayload } from './noWorkDay';
 import { t } from '../../i18n/translations';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
-import { BOTTOM_BAR_CLEARANCE } from '../../shared/utils/bottomBar';
+import { useNoteBottom } from '../../shared/components/ui/BackStrip';
 import { ownNameOf } from '../../shared/utils/ownName';
 
 /**
@@ -23,24 +23,28 @@ import { ownNameOf } from '../../shared/utils/ownName';
 export const quickLogLabel = (language: string | null | undefined): string => t('dfes.whatWorkToday', language === 'en' ? 'en' : 'mr');
 
 /** DFES: the "+" that opens QuickLogSheet, named in his language (spec I18). */
-export const QuickLogFab: React.FC<{ onOpen: () => void; 'data-testid'?: string }> = ({ onOpen, 'data-testid': testId = 'add-log-fab' }) => (
-    <button
-        onClick={onOpen}
-        data-testid={testId}
-        className="fixed z-40 w-14 h-14 bg-white text-emerald-600 rounded-full shadow-lg shadow-emerald-900/10 border border-emerald-100 flex items-center justify-center active:scale-95 transition-transform"
-        style={{
-            // lane FX-1 (FOOT-1) — above the bar's whole room.
-            bottom: BOTTOM_BAR_CLEARANCE,
-            left: 'max(1rem, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)))'
-        }}
-        aria-label={quickLogLabel(useOptionalLanguage()?.language)}
-    >
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-    </button>
-);
+export const QuickLogFab: React.FC<{ onOpen: () => void; 'data-testid'?: string }> = ({ onOpen, 'data-testid': testId = 'add-log-fab' }) => {
+    const noteBottom = useNoteBottom();
+    const label = quickLogLabel(useOptionalLanguage()?.language);
+    return (
+        <button
+            onClick={onOpen}
+            data-testid={testId}
+            className="fixed z-40 w-14 h-14 bg-white text-emerald-600 rounded-full shadow-lg shadow-emerald-900/10 border border-emerald-100 flex items-center justify-center active:scale-95 transition-transform"
+            style={{
+                // lane FX-1 (FOOT-1) — above the bar's whole room; R18 phone test — above मागे while it rides on the tabs.
+                bottom: noteBottom,
+                left: 'max(1rem, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)))'
+            }}
+            aria-label={label}
+        >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+        </button>
+    );
+};
 
 export const renderGlobalSheets = (ctx: AppRouterContext): React.ReactNode => {
     const {

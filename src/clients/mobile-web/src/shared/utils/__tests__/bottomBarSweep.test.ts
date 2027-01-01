@@ -84,17 +84,36 @@ describe('FOOT-1 sweep — every fixed layer in the app', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('a file that floats a fixed layer sets its `bottom` only to the bar\'s room', () => {
+    it('a file that floats a fixed layer sets its `bottom` only to a named room', () => {
         const offenders: string[] = [];
         for (const s of ALL) {
             const floating = classStrings(s.text, 'fixed').filter(c => !reachesBottom(c));
             if (floating.length === 0) continue;
             for (const m of s.text.matchAll(/\bbottom:\s*([^,}\n]+)/g)) {
                 // R18 W10: a footer over a full-screen layer (the tab bar has stepped away) sits on the back strip's named room instead.
-                if (!['BOTTOM_BAR_CLEARANCE', 'BACK_STRIP_CLEARANCE'].includes(m[1].trim())) offenders.push(`${s.rel}: bottom: ${m[1].trim()}`);
+                // R18 phone test (N-G/H): a floating note reads the note room (`useNoteBottom`): the bar's room, or above the strip on the tabs.
+                if (!['noteBottom', 'BACK_STRIP_CLEARANCE'].includes(m[1].trim())) offenders.push(`${s.rel}: bottom: ${m[1].trim()}`);
             }
         }
         expect(offenders).toEqual([]);
+    });
+
+    it('R18 phone test (N-G/H): every floating note that sits at the note room reads it from the back strip (`useNoteBottom`)', () => {
+        const readers: string[] = [];
+        const offenders: string[] = [];
+        for (const s of ALL) {
+            const floating = classStrings(s.text, 'fixed').filter(c => !reachesBottom(c));
+            if (floating.length === 0 || !/\bbottom:\s*noteBottom\b/.test(s.text)) continue;
+            readers.push(s.rel);
+            // read by the note itself: a small note component, or `AtNoteRoom` inside a big page (the page is not drawn again for it)
+            if (!/\bconst noteBottom = useNoteBottom\(\)|<AtNoteRoom>\{noteBottom =>/.test(s.text)) offenders.push(s.rel);
+        }
+        expect(offenders).toEqual([]);
+        // the notes the phone test found over मागे, and the same kind elsewhere
+        for (const rel of [
+            'shared/components/ui/ActionToast.tsx', 'pages/SchedulerPage.tsx', 'features/profile/ProfilePage.tsx',
+            'features/labour/components/LabourFeature.tsx', 'features/logs/components/productPurpose/ProductPurposeSlot.tsx', 'core/navigation/globalSheets.tsx',
+        ]) expect(readers).toContain(rel);
     });
 
     // The one exception (voice repair round 2, 4 Dec): the recording group (clock, stop, cancel, lost-sound warning) is pinned to the very

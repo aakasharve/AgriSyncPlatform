@@ -20,12 +20,18 @@
  * Room: a page's last line is never under the strip. By default an in-flow spacer is drawn where the strip is placed
  * (the end of a page or sheet). A strip drawn from the TOP of a page (`PageBar`) asks the app's scroll area for the
  * room at its end instead (`room="frame"`, drawn by `BackStripRoom`).
+ *
+ * R18 phone test (note on N-G/H, "the back navigation is overlapped"): nothing fixed is drawn over the strip either. While a
+ * strip is really on screen it says where (`useBackStripPlace`: on the tabs, or on the screen's edge). A floating note (a toast,
+ * the "+" button, a sticky save row) sits at the note room `useNoteBottom()`: the bar's room, or, while the strip rides on the
+ * tabs (where the bar's room is under the strip), just above the strip. A bar in the voice layer's bottom slot (`MicPageBar`)
+ * ends with the strip's height while one shows.
  */
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { t } from '../../../i18n/translations';
 import { registerPageBack } from '../../../core/navigation/backStack';
-import { BOTTOM_BAR_RAISE_PX, BOTTOM_BAR_ROW_PX } from '../../utils/bottomBar';
+import { BOTTOM_BAR_CLEARANCE, BOTTOM_BAR_RAISE_PX, BOTTOM_BAR_ROW_PX } from '../../utils/bottomBar';
 
 /** The strip's own height: the 56 px button and 6 px above and below it. */
 export const BACK_STRIP_PX = 68;
@@ -35,7 +41,52 @@ const BUTTON_PX = 56;
 const LANE_PAD_PX = (BACK_STRIP_PX - BUTTON_PX) / 2;
 /** Room under the button on top of the tabs: the raised शेड्यूल button stands this far above the bar, plus a gap. */
 const OVER_TABS_PAD_PX = BOTTOM_BAR_RAISE_PX + 4;
+/** The lane's thin top line. */
+const LANE_LINE_PX = 1;
+/** Between a floating note and the top of the strip under it. */
+const NOTE_GAP_PX = 8;
+/**
+ * The room a floating note leaves under it while the strip rides on the tabs: the bar's row, the whole lane on it (its line,
+ * the padding over and under the button, the button) and a small gap, plus the phone's safe area.
+ */
+export const BACK_STRIP_ON_TABS_CLEARANCE = `calc(${BOTTOM_BAR_ROW_PX + LANE_LINE_PX + LANE_PAD_PX + BUTTON_PX + OVER_TABS_PAD_PX + NOTE_GAP_PX}px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))`;
 const SAFE_AREA_BOTTOM = 'var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))';
+
+// ── Where a strip is on screen right now (R18 phone test: nothing is drawn over it) ─────────────────────────────
+export type BackStripPlace = 'tabs' | 'edge';
+const shownStrips = new Map<symbol, BackStripPlace>();
+const placeListeners = new Set<() => void>();
+const subscribePlace = (listener: () => void) => { placeListeners.add(listener); return () => { placeListeners.delete(listener); }; };
+/** On the tabs wins: that strip stands highest, so a note clears every strip when it clears that one. */
+const readPlace = (): BackStripPlace | null => {
+    let place: BackStripPlace | null = null;
+    for (const p of shownStrips.values()) { if (p === 'tabs') return 'tabs'; place = 'edge'; }
+    return place;
+};
+const readNoPlace = (): BackStripPlace | null => null;
+const tellPlace = () => placeListeners.forEach(l => l());
+function showStrip(place: BackStripPlace): () => void {
+    const key = Symbol('back-strip');
+    shownStrips.set(key, place);
+    tellPlace();
+    return () => { shownStrips.delete(key); tellPlace(); };
+}
+
+/** Where a back strip is on screen now: riding on the tabs, on the screen's edge, or none shown (a closed sheet's, or one away while he types). */
+export function useBackStripPlace(): BackStripPlace | null {
+    return useSyncExternalStore(subscribePlace, readPlace, readNoPlace);
+}
+
+/** The `bottom` of a floating note: the bar's room, or just above the strip while it rides on the tabs (the bar's room is under it there). */
+export function useNoteBottom(): string {
+    return useBackStripPlace() === 'tabs' ? BACK_STRIP_ON_TABS_CLEARANCE : BOTTOM_BAR_CLEARANCE;
+}
+
+/**
+ * The note room for a note drawn inside a big page: `<AtNoteRoom>{noteBottom => <div … style={{ bottom: noteBottom }} />}</AtNoteRoom>`.
+ * Only the note reads the room, so the page around it is not drawn again each time a strip comes or goes.
+ */
+export const AtNoteRoom: React.FC<{ children: (noteBottom: string) => React.ReactElement }> = ({ children }) => children(useNoteBottom());
 const DEVANAGARI_FONT = "'Noto Sans Devanagari', sans-serif";
 const LATIN_FONT = "'DM Sans', sans-serif";
 
@@ -134,6 +185,13 @@ export const BackStrip: React.FC<{
         if (!active) return undefined;
         return registerPageBack(() => latestBack.current());
     }, [active]);
+
+    // R18 phone test: while it is on screen it says where, so nothing fixed is drawn over it (before paint: nothing jumps after).
+    const place: BackStripPlace = overTabs ? 'tabs' : 'edge';
+    useLayoutEffect(() => {
+        if (!active || typing) return undefined;
+        return showStrip(place);
+    }, [active, typing, place]);
 
     useEffect(() => {
         if (room !== 'frame') return undefined;

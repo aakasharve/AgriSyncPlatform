@@ -26,7 +26,7 @@ import { createPortal } from 'react-dom';
 import { Pointer } from 'lucide-react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { voiceFlowWords } from '../../../voice/flowV2/voiceFlowWords';
-import { BackStrip } from '../../../../shared/components/ui/BackStrip';
+import { BackStrip, BACK_STRIP_CLEARANCE, useBackStripPlace } from '../../../../shared/components/ui/BackStrip';
 import { useVoiceLayerBottom } from '../voiceFlowV2/VoiceLayer';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -158,9 +158,14 @@ export const MicPageBar: React.FC<MicPageBarProps> = ({ placeOf, onOpen }) => {
     const attach = useCallback((el: HTMLDivElement | null) => { room.current = el; setMounted(el !== null); }, []);
     const [drag, setDrag] = useState(0);
     useSwipeUp(room, mounted, onOpen, setDrag);
+    // R18 phone test (N-G/H): in the layer's bottom slot the bar sits on the screen's foot, where the plot page's मागे strip is
+    // fixed. While a strip shows, the bar's room ends with the strip's height (which holds the safe area), so the bar stands above
+    // it. Outside a layer the bar is in the page's flow and the strip's own spacer keeps it clear.
+    const stripPlace = useBackStripPlace();
+    const clearsBack = slot !== undefined && stripPlace !== null;
     const bar = (
-        <div ref={attach} className="touch-none px-3.5 pt-1" data-testid="flow-mic-bar-room"
-            style={{ fontFamily: SANS, paddingBottom: 'calc(0.75rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }}>
+        <div ref={attach} className="touch-none px-3.5 pt-1" data-testid="flow-mic-bar-room" data-clears-back={clearsBack ? 'yes' : 'no'}
+            style={{ fontFamily: SANS, paddingBottom: clearsBack ? `calc(0.75rem + ${BACK_STRIP_CLEARANCE})` : 'calc(0.75rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }}>
             <style>{PAGE_CSS}</style>
             <SlideUpGuide />
             <div data-testid="flow-mic-bar-lift" className={drag > 0 ? undefined : 'motion-safe:[animation:vfLift_2.1s_ease-in-out_.6s_infinite]'}
@@ -197,11 +202,14 @@ export const MicPage: React.FC<MicPageProps> = ({ recording, onChangePlot, child
     const top = useRef<HTMLDivElement>(null);
     useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, []);
     return (
-        <div ref={top} className="flex flex-col gap-2.5 pt-1 motion-safe:[animation:vfMicUp_.5s_cubic-bezier(.65,0,.25,1)_both]" style={{ fontFamily: SANS }} data-testid="flow-mic-page">
-            <style>{PAGE_CSS}</style>
-            {children}
-            {/* r18 W10.1 (approved back page): the "प्लॉट बदला" chip goes; मागे at the bottom goes back to the plot choice. Never while he speaks. */}
+        <>
+            <div ref={top} className="flex flex-col gap-2.5 pt-1 motion-safe:[animation:vfMicUp_.5s_cubic-bezier(.65,0,.25,1)_both]" style={{ fontFamily: SANS }} data-testid="flow-mic-page">
+                <style>{PAGE_CSS}</style>
+                {children}
+            </div>
+            {/* r18 W10.1 (approved back page): the "प्लॉट बदला" chip goes; मागे at the bottom goes back to the plot choice. Never while he speaks.
+                R18 phone test: drawn OUTSIDE the sliding page - a fixed strip inside an element that moves is placed against that element. */}
             {!recording && <BackStrip onBack={onChangePlot} aboveTabs={false} testId="flow-change-plot" language={language} />}
-        </div>
+        </>
     );
 };
