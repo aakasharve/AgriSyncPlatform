@@ -42,9 +42,9 @@ import { resultStr } from '../../features/logs/components/voiceResult/resultStri
 import { AutoSaveNotices } from '../../features/voiceDiary/waiting/AutoSaveNoticeCard';
 // R18 W3.4 — the owner is told, once per record, about someone else's note saved by itself.
 import { OwnerSavedNotices } from '../../features/voiceDiary/waiting/OwnerSavedNoticeCard';
-// R18 W3.5 — the calm kept-safe screen after an offline recording, and the home line of notes waiting for the internet.
-import { KeptSafeLayer, WaitingHomeLine } from '../../features/voice/components/KeptSafeScreen';
-import { retireKeptInput } from '../../features/voice/keptInput';
+// R18 W3.5 — the home line of notes waiting for the internet. The calm kept-safe screen itself is drawn once for the whole app
+// (`KeptSafeHost`, AppRouter); the older reassurance card never shows under it (`HiddenUnderKeptSafe`).
+import { HiddenUnderKeptSafe, WaitingHomeLine } from '../../features/voice/components/KeptSafeScreen';
 
 import { AppRouterContext } from './routeContext';
 import { getSessionUserId } from '../../infrastructure/storage/AuthTokenStore';
@@ -364,16 +364,8 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                 </>
             )}
 
-            {/* R18 W3.5 (D-240 = B) — a spoken note written on this phone offline: one calm screen over the flow, no mic, no back strip.
-                Never over the waiting screen (its animation always plays out). "मुख्य पानावर जा" retires the note and opens the work home. */}
-            {status !== 'processing' && (
-                <KeptSafeLayer crops={crops} onHome={() => {
-                    retireKeptInput();
-                    ctx.requestLogHome?.();
-                    setCurrentRoute('main');
-                    ctx.setMainView('log');
-                }} />
-            )}
+            {/* R18 W3.5 (D-240 = B) — the calm kept-safe screen over a spoken note kept for later is drawn ONCE for the whole app
+                (`KeptSafeHost`, AppRouter), so every mic path shows it and the log tab never draws a second one. */}
 
             {/* PROCESSING / CONFIRM / SUCCESS */}
             {/* lane MIC-1 — THE waiting screen (`logRecorder.tsx`), shared with every other speak entry point. */}
@@ -395,16 +387,19 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                 && status !== 'processing'
                 && savedPendingCaptureId
                 && (continuityLevel === 'transcript-only' || continuityLevel === 'audio-only') && (
-                <div className="mt-4">
-                    <VoiceSavedReassurance level={continuityLevel} />
-                    <button
-                        onClick={handleReset}
-                        className="mt-4 w-full rounded-xl bg-stone-900 py-4 text-lg font-bold text-white transition-colors hover:bg-emerald-800"
-                    >
-                        {/* PLR-D5 :65 — "आणखी सांगा", the word नोंद removed from the screens after he speaks. */}
-                        आणखी सांगा
-                    </button>
-                </div>
+                // R18 phone test (T11): never beneath the calm kept-safe screen - one calm screen, not the old card under it.
+                <HiddenUnderKeptSafe>
+                    <div className="mt-4">
+                        <VoiceSavedReassurance level={continuityLevel} />
+                        <button
+                            onClick={handleReset}
+                            className="mt-4 w-full rounded-xl bg-stone-900 py-4 text-lg font-bold text-white transition-colors hover:bg-emerald-800"
+                        >
+                            {/* PLR-D5 :65 — "आणखी सांगा", the word नोंद removed from the screens after he speaks. */}
+                            आणखी सांगा
+                        </button>
+                    </div>
+                </HiddenUnderKeptSafe>
             )}
 
             {/* The saved-to-ledger screen moved to `savedView.tsx` — 311 lines
