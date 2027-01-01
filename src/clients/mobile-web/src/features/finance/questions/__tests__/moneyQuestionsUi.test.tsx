@@ -80,6 +80,8 @@ async function settle(): Promise<void> {
     flags.IS_REACT_ACT_ENVIRONMENT = was;
 }
 const DEVANAGARI = /[ऀ-ॿ]/;
+/** The seeded work is dated 27 Oct 2026: shown without its year in 2026, with it from 2027 on (a date of another year names it). */
+const OCT_27 = new Date().getFullYear() === 2026 ? '२७ ऑक्टोबर' : '२७ ऑक्टोबर, २०२६';
 
 async function spokenForPlots(plots: string[], amount: number) {
     await seedRecord(LOG_1, plots, { labour: [{ id: 'l1', amount }] });
@@ -107,7 +109,7 @@ describe('the split question, asked once after he saves', () => {
         await spokenForPlots([PLOT_A, PLOT_B], 3000);
         render(<MoneyQuestionsHost busy={false} />);
         expect(await find('split-question')).toHaveTextContent('₹३,००० दोन्ही प्लॉटसाठी आहेत. खर्च कसा वाटायचा?');
-        expect(screen.getByTestId('split-context')).toHaveTextContent('२७ ऑक्टोबर · फवारणी · ₹३,००० · थॉम्पसन आणि सोनाका');
+        expect(screen.getByTestId('split-context')).toHaveTextContent(`${OCT_27} · फवारणी · ₹३,००० · थॉम्पसन आणि सोनाका`);
         expect(screen.getByTestId('split-equal')).toHaveTextContent('समान वाटा');
         expect(screen.getByTestId('split-custom')).toHaveTextContent('वेगळी वाटणी');
         expect(screen.getByTestId('split-later')).toHaveTextContent('नंतर ठरवू');
