@@ -940,6 +940,8 @@ public sealed class GetLabourDataHandler(IShramSafalRepository repository, ICloc
         }
         catch (System.Text.Json.JsonException)
         {
+            // Not silent: no words are shown (never a guess), and the trace says the stored document was unreadable.
+            System.Diagnostics.Activity.Current?.AddEvent(new System.Diagnostics.ActivityEvent("labour.review_spoken_text_unreadable"));
             return null;
         }
     }

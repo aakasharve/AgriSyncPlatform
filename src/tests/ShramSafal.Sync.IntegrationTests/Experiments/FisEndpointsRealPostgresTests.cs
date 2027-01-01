@@ -7,7 +7,9 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using AgriSync.SharedKernel.Contracts.Ids;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using ShramSafal.Sync.IntegrationTests.Memberships;
@@ -37,6 +39,14 @@ public sealed class FisEndpointsRealPostgresTests(ITestOutputHelper output) : Ro
         varietyHint = (string?)null,
         language = "mr",
     };
+
+    private async Task SwitchStartOnAsync(Guid user)
+    {
+        await using var db = NewSuperuserContext();
+        var seat = await db.FarmMemberships.SingleAsync(m => m.FarmId == new FarmId(FarmA) && m.UserId == new UserId(user));
+        seat.SetMayStartExperiments(true, DateTime.UtcNow).Should().BeTrue();
+        await db.SaveChangesAsync();
+    }
 
     private async Task<(HttpStatusCode Status, string Body)> PostAsync(string route, Guid user, object body)
     {
@@ -101,6 +111,7 @@ public sealed class FisEndpointsRealPostgresTests(ITestOutputHelper output) : Ro
         JsonDocument.Parse(questionsBody).RootElement.GetProperty("match").GetProperty("experimentId").GetGuid().Should().Be(id);
 
         _model.Text = """{"measurements":[{"label":"प्रयोगाचा भाग","value":"३१२ ग्रॅम","number":312,"unit":"ग्रॅम","part":"trial"}],"seen":null,"sathiLine":null,"followUp":null}""";
+        await SwitchStartOnAsync(Worker); // D-242: a कामगार records on experiments only with प्रयोग switched on for him
         var (observation, observationBody) = await PostAsync("observation", Worker, new
         {
             farmId = FarmA,

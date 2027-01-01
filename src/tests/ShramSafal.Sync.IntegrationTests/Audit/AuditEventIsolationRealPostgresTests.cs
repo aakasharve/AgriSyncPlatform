@@ -226,7 +226,13 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         services.AddScoped<IClock, SystemClock>();
         services.AddSingleton<IEntitlementPolicy, AllowAllEntitlementPolicy>();
         services.AddSingleton<IAnalyticsWriter, NoopAnalyticsWriter>();
+        services.AddScoped<AgriSync.BuildingBlocks.Auth.IControlRoomSession, DoorSession>(); // fa6dd2615: the console asks from its door
         return services.BuildServiceProvider();
+    }
+
+    private sealed class DoorSession : AgriSync.BuildingBlocks.Auth.IControlRoomSession
+    {
+        public bool BeganAtTheDoor => true;
     }
 
     public async Task DisposeAsync()
