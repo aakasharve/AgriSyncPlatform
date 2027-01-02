@@ -62,6 +62,12 @@ export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // requests the first one sent, and on a slow network the whole app sat on a blank "Loading..." until they ended.
     const awaitingAuth = authStatus === 'checking';
     const [hasBooted, setHasBooted] = useState<boolean>(false);
+    // spec: r18-build-plan-2026-12-31 (R19 G3) - whose records the last finished start opened. A sign-in or sign-out is known one
+    // draw BEFORE the start below runs, so the new person's screens used to be drawn for a moment on the previous records and then
+    // thrown away - with the farm code he gave before signing in and his "been here before" marks. Until the two match: wait.
+    const startFor = `${isAuthenticated}|${isDemoMode}|${session?.userId ?? ''}`;
+    const [openedFor, setOpenedFor] = useState<string | null>(null);
+    const isWaiting = isLoading || openedFor !== startFor;
     // True when the workers were started without a token (an offline-presence start).
     const workersAwaitTokenRef = useRef(false);
     const hasToken = Boolean(session?.accessToken);
@@ -229,6 +235,7 @@ export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             } finally {
                 if (!cancelled) {
                     setIsLoading(false);
+                    setOpenedFor(startFor);
                     setHasBooted(true);
                 }
             }
@@ -266,10 +273,10 @@ export const DataSourceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         auditPort: legacyAuditPort,
         isDemoMode,
         setDemoMode: handleSetDemoMode,
-        isLoading
+        isLoading: isWaiting
     };
 
-    if (isLoading) {
+    if (isWaiting) {
         return (
             <DataSourceContext.Provider value={value}>
                 {hasBooted ? (
