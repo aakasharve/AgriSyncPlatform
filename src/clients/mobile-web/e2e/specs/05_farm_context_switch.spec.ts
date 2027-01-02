@@ -1,80 +1,109 @@
 /**
- * Spec 05 - Farm context switch
+ * Spec 05 - Farm switch
  *
- * Verifies that a user with memberships in two farms can:
- *  1. See the FarmContextSwitcher pill in the app header after login.
- *  2. Open the switcher sheet and see both farms listed.
- *  3. Confirm Farm Alpha is the initially active farm.
- *  4. Switch to Farm Beta and see the pill update to reflect the new active farm.
+ * Verifies that a person with two farms can:
+ *  1. See on the name board which farm is open, and find both farms on the farms screen, the open one marked.
+ *  2. Open Farm Alpha, then Farm Beta: the seal names the new farm, and the board and the mark follow.
+ *  3. Close the farms screen without changing the farm.
  *
  * Fixture: admin_two_orgs
  *   - Phone 7777777777 / password admin123.
- *   - Two farms: "E2E Farm Alpha" and "E2E Farm Beta".
+ *   - Two farms: "E2E Farm Alpha" and "E2E Farm Beta", both his own.
+ *
+ * Switched on again in R19 (G7): it was parked while the switch was half built. R17 finished it (the founder's farm switch
+ * "E", 17 Dec 2026): the line under the board opens a full screen of farms, and a round seal says where he is now. The
+ * pill and the English sheet the old steps used are gone.
+ *
+ * WHICH FARM IS OPEN FIRST is not checked. The old steps expected Alpha, but the server lists his farms in no set order
+ * (ShramSafalRepository.GetMyFarmsAsync), and in the GitHub run its database login is above the row rules, so the list also
+ * holds every other farm of that database, Purvesh's too. Each test therefore opens Alpha itself and goes on from there.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { resetAndSeed } from '../fixtures/seed.api';
 import { loginViaPassword } from '../fixtures/loginHelper';
 
 const FARM_ALPHA = 'E2E Farm Alpha';
 const FARM_BETA = 'E2E Farm Beta';
 
-async function loginAsAdmin(page: import('@playwright/test').Page) {
+async function loginAsAdmin(page: Page): Promise<void> {
+    await resetAndSeed('admin_two_orgs');
     await loginViaPassword(page, '7777777777', 'admin123');
 }
 
-// PARKED pending the multi-farm feature build. The FarmContextSwitcher pill +
-// sheet are half-built, so these fail on all browsers. This is the acceptance
-// check for the multi-farm-per-single-login feature, tracked in
-// _COFOUNDER plan MULTI_FARM_SINGLE_LOGIN_AND_FPO_DASHBOARD_PLAN_2026-06-16 and
-// spec ci-red-to-green-handover-2026-06-16. When the feature is built (Phase 1:
-// give Purvesh multiple farms), rewrite this to log in as Purvesh and un-skip.
-test.describe.skip('Farm context switch', () => {
-    test('switcher pill is visible and shows Farm Alpha as active after login', async ({ page }) => {
-        await resetAndSeed('admin_two_orgs');
+/** The open farm's name on the board (FarmNameBoard.tsx:334). */
+const board = (page: Page): Locator => page.getByTestId('farm-nameboard-name');
+
+/** A farm's row on the farms screen (FarmContextSwitcher.tsx:319): a button, found by the farm's own name. */
+const rowOf = (sheet: Locator, farm: string): Locator =>
+    sheet.locator('button[data-testid^="farm-switcher-row-"]').filter({ hasText: farm });
+
+/** Taps the line under the board (farmSwitchMoment.ts:23), a button only for a person with a second farm. */
+async function openFarmsScreen(page: Page): Promise<Locator> {
+    const roleLine = page.locator('button[data-testid="farm-role-line"]');
+    await expect(roleLine).toBeVisible({ timeout: 15_000 });
+    await roleLine.click();
+    const sheet = page.getByTestId('farm-switcher-sheet');
+    await expect(sheet).toBeVisible({ timeout: 5_000 });
+    return sheet;
+}
+
+/** Opens Farm Alpha, whichever farm is open now (its own row only closes the screen when it is the open one). */
+async function openFarmAlpha(page: Page): Promise<void> {
+    const sheet = await openFarmsScreen(page);
+    await rowOf(sheet, FARM_ALPHA).click();
+    await expect(sheet).toBeHidden({ timeout: 5_000 });
+    await expect(board(page)).toHaveText(FARM_ALPHA, { timeout: 10_000 });
+}
+
+test.describe('Farm context switch', () => {
+    // Sign-in takes about 20 s on webkit.
+    test.describe.configure({ timeout: 120_000 });
+
+    test('the board names the open farm, and the farms screen lists both farms and marks the open one', async ({ page }) => {
         await loginAsAdmin(page);
 
-        const pill = page.getByRole('button', { name: new RegExp(`Current farm: ${FARM_ALPHA}`, 'i') });
-        await expect(pill).toBeVisible({ timeout: 15_000 });
+        const sheet = await openFarmsScreen(page);
+        await expect(rowOf(sheet, FARM_ALPHA)).toHaveCount(1);
+        await expect(rowOf(sheet, FARM_BETA)).toHaveCount(1);
+
+        // One farm is marked "you are here", and it is the one on the board.
+        const marked = sheet.locator('button[aria-current="true"]');
+        await expect(marked).toHaveCount(1);
+        await expect(marked.getByTestId('farm-switcher-row-current')).toBeVisible();
+        await expect(marked.getByTestId('farm-switcher-row-name')).toHaveText(await board(page).textContent() ?? '');
     });
 
-    test('switcher sheet lists both farms and allows switching to Farm Beta', async ({ page }) => {
-        await resetAndSeed('admin_two_orgs');
+    test('a tap on Farm Beta opens it: the seal names it, and the board and the mark follow', async ({ page }) => {
         await loginAsAdmin(page);
+        await openFarmAlpha(page);
 
-        const pillAlpha = page.getByRole('button', { name: new RegExp(`Current farm: ${FARM_ALPHA}`, 'i') });
-        await expect(pillAlpha).toBeVisible({ timeout: 15_000 });
+        const sheet = await openFarmsScreen(page);
+        await expect(rowOf(sheet, FARM_ALPHA).getByTestId('farm-switcher-row-current')).toBeVisible();
+        await expect(rowOf(sheet, FARM_BETA).getByTestId('farm-switcher-row-current')).toHaveCount(0);
 
-        await pillAlpha.click();
-        const sheet = page.getByTestId('farm-switcher-sheet');
-        await expect(sheet.getByText(/Your farms/)).toBeVisible({ timeout: 5_000 });
+        // The seal stays 1.6 s when his role is the same on both farms, so the wait for it starts before the tap.
+        await Promise.all([
+            page.getByTestId('farm-switch-seal-farm').filter({ hasText: FARM_BETA }).waitFor({ timeout: 10_000 }),
+            rowOf(sheet, FARM_BETA).click(),
+        ]);
+        await expect(sheet).toBeHidden({ timeout: 5_000 });
+        await expect(board(page)).toHaveText(FARM_BETA, { timeout: 10_000 });
+        await expect(page.getByTestId('farm-switch-seal')).toBeHidden({ timeout: 5_000 });
 
-        const rowAlpha = sheet.getByRole('button', { name: new RegExp(FARM_ALPHA) });
-        const rowBeta = sheet.getByRole('button', { name: new RegExp(FARM_BETA) });
-        await expect(rowAlpha).toBeVisible({ timeout: 5_000 });
-        await expect(rowBeta).toBeVisible({ timeout: 5_000 });
-
-        await rowBeta.click();
-
-        const pillBeta = page.getByRole('button', { name: new RegExp(`Current farm: ${FARM_BETA}`, 'i') });
-        await expect(pillBeta).toBeVisible({ timeout: 10_000 });
-        await expect(pillAlpha).not.toBeVisible();
+        const again = await openFarmsScreen(page);
+        await expect(rowOf(again, FARM_BETA).getByTestId('farm-switcher-row-current')).toBeVisible();
+        await expect(rowOf(again, FARM_ALPHA).getByTestId('farm-switcher-row-current')).toHaveCount(0);
     });
 
-    test('switcher sheet can be closed without switching', async ({ page }) => {
-        await resetAndSeed('admin_two_orgs');
+    test('the farms screen can be closed without switching', async ({ page }) => {
         await loginAsAdmin(page);
+        await openFarmAlpha(page);
 
-        const pillAlpha = page.getByRole('button', { name: new RegExp(`Current farm: ${FARM_ALPHA}`, 'i') });
-        await expect(pillAlpha).toBeVisible({ timeout: 15_000 });
-
-        await pillAlpha.click();
-        const sheet = page.getByTestId('farm-switcher-sheet');
-        await expect(sheet.getByText(/Your farms/)).toBeVisible({ timeout: 5_000 });
-
+        const sheet = await openFarmsScreen(page);
         await sheet.getByTestId('farm-switcher-close').click();
 
-        await expect(sheet).not.toBeVisible({ timeout: 5_000 });
-        await expect(pillAlpha).toBeVisible({ timeout: 5_000 });
+        await expect(sheet).toBeHidden({ timeout: 5_000 });
+        await expect(board(page)).toHaveText(FARM_ALPHA);
     });
 });
