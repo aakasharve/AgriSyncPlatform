@@ -200,11 +200,18 @@ jobs:
           tail -n 50 backend.log || true
           exit 1
 
+      - name: Keep a clean copy of the database
+        # Before the first test. Each test puts these rows back (e2e/fixtures/seed.api.ts, clean-db.sh).
+        env:
+          E2E_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash src/clients/mobile-web/e2e/fixtures/clean-db.sh save
+
       - name: Run Playwright specs
         working-directory: src/clients/mobile-web
         env:
           E2E_API_URL: "http://localhost:5000"
           E2E_BASE_URL: "http://localhost:4173"
+          E2E_PG_CONTAINER: ${{ job.services.postgres.id }}
           # Empty on a push or a pull request. Handed over as variables, never written into the script text.
           E2E_PROJECT: ${{ inputs.project }}
           E2E_SPEC: ${{ inputs.spec }}

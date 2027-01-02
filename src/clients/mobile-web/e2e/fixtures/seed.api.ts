@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { request } from '@playwright/test';
 
 export const BACKEND_URL = process.env.E2E_API_URL ?? 'http://localhost:5000';
@@ -14,7 +16,17 @@ export interface E2ESeed {
 // the admin-dashboard org fixtures (a distinct, non-login concern).
 export type SeedFixture = 'purvesh-demo' | 'admin_two_orgs';
 
+/**
+ * On GitHub the rows of the throw-away database go back to what they were before the first test (clean-db.sh says why). On any
+ * other machine E2E_PG_CONTAINER is not set and nothing is touched here; the server's own reset and seed below do their part.
+ */
+function restoreCleanDatabase(): void {
+  if (!process.env.E2E_PG_CONTAINER) return;
+  execFileSync('bash', [fileURLToPath(new URL('./clean-db.sh', import.meta.url)), 'restore'], { stdio: 'pipe', timeout: 45_000 });
+}
+
 export async function resetAndSeed(fixture: SeedFixture = 'purvesh-demo'): Promise<E2ESeed> {
+  restoreCleanDatabase();
   const ctx = await request.newContext();
   const reset = await ctx.post(`${BACKEND_URL}/__e2e/reset`);
   if (!reset.ok()) {
