@@ -8,6 +8,37 @@ export async function goOnline(page: Page): Promise<void> {
   await page.context().setOffline(false);
 }
 
+/** Every address on a network, and nothing the browser holds itself (`blob:`, `data:`). */
+const ANY_NETWORK_ADDRESS = /^(https?|wss?):/i;
+
+const isWebkit = (page: Page): boolean => page.context().browser()?.browserType().name() === 'webkit';
+
+/**
+ * No internet, for a step that picks a file from the phone.
+ *
+ * Playwright's own switch goes too far on webkit: with `setOffline(true)` webkit also refuses to read the picked file itself
+ * ("NotReadableError: The I/O read operation failed", GitHub run 53293651390), which no lost connection does on a phone. So on
+ * webkit every network request fails and the page is told it is offline, the way the browser would tell it. The other
+ * browsers use the real switch.
+ */
+export async function loseInternet(page: Page): Promise<void> {
+  if (!isWebkit(page)) return goOffline(page);
+  await page.context().route(ANY_NETWORK_ADDRESS, (route) => route.abort('internetdisconnected'));
+  await page.evaluate(() => {
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
+    window.dispatchEvent(new Event('offline'));
+  });
+}
+
+export async function regainInternet(page: Page): Promise<void> {
+  if (!isWebkit(page)) return goOnline(page);
+  await page.context().unroute(ANY_NETWORK_ADDRESS);
+  await page.evaluate(() => {
+    delete (window.navigator as { onLine?: boolean }).onLine; // the browser's own answer again
+    window.dispatchEvent(new Event('online'));
+  });
+}
+
 export interface QueueSummary {
   /** Every row in the signed-in farmer's `mutationQueue`, by status. */
   byStatus: Record<string, number>;

@@ -18,7 +18,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { resetAndSeed } from '../fixtures/seed.api';
 import { loginViaPassword } from '../fixtures/loginHelper';
-import { goOffline, goOnline, readAttachments } from '../fixtures/offlineHelper';
+import { loseInternet, readAttachments, regainInternet } from '../fixtures/offlineHelper';
 
 // Minimal 1×1 transparent PNG — inline base64, no binary file committed.
 // Generated from: Buffer containing the canonical 1×1 PNG bytes.
@@ -79,7 +79,8 @@ test.describe('Attachment upload state machine', () => {
         // Its name is this run's own: the phone also lists the farm's photos of earlier runs (see readAttachments).
         const photoName = `test-receipt-${Date.now()}.png`;
         const thisPhoto = async () => (await readAttachments(page)).filter((a) => a.originalFileName === photoName);
-        await goOffline(page);
+        await loseInternet(page);
+        expect(await page.evaluate(() => navigator.onLine)).toBe(false);
         await attachmentInput.setInputFiles({
             name: photoName,
             mimeType: 'image/png',
@@ -101,7 +102,7 @@ test.describe('Attachment upload state machine', () => {
         expect(waiting.map((a) => a.status)).toEqual(['pending']);
 
         // --- Back online: the worker sends it by itself (its `online` handler, then every 10 s) ---
-        await goOnline(page);
+        await regainInternet(page);
         await expect
             .poll(async () => (await readAttachments(page)).find((a) => a.id === waiting[0].id)?.status, {
                 // Worker interval is 10s; allow 3 cycles + network latency.
