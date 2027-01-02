@@ -3,15 +3,16 @@
  *
  * spec_id: voice-diary-e2e-2026-05-17 (Envelope G — Playwright e2e smoke)
  *
- * Verifies the full Settings -> Voice Diary journey from the Farmer's
+ * Verifies the full voice notes journey (आवाज नोंदी) from the Farmer's
  * perspective, in NORMAL navigation (no test-only door):
  *
  *   1. Launch the app and log in (Purvesh fixture).
- *   2. Open the Setup Hub (profile avatar in the header) and tap the
- *      "Settings" row (data-testid hub-settings-voice-diary). The header gear
- *      that used to lead here was removed with the floating header, and for a
- *      while nothing in the signed-in app reached Settings at all; this step
- *      is the regression guard for that.
+ *   2. Open the Setup Hub (header) and tap the voice notes row
+ *      (data-testid hub-settings-voice-diary). Since D-59 that row opens the
+ *      voice notes page itself (ProfilePage.tsx:560), and the "keep my
+ *      recordings" switch stands at the foot of it (VoiceDiaryPage.tsx:349).
+ *      For a while nothing in the signed-in app reached this switch at all;
+ *      this step is the regression guard for that.
  *   3. Consent gate: the retention toggle starts OFF (server has no grant).
  *      DECLINE path - toggle ON, the first-grant attestation opens, tap the
  *      secondary "not now" button: the banner closes, the toggle stays OFF and
@@ -26,7 +27,7 @@
  *      the same row shape is seeded instead. Either way the clip must land in
  *      the PER-USER database (AgriLogDB_u_<userId>), never the legacy
  *      AgriLogDB.
- *   7. Open the Voice Diary from the Settings link: the clip's calendar dot,
+ *   7. Open the voice notes page again: the clip's calendar dot,
  *      day list and player card are visible, with the granted retention banner.
  *      PLAYBACK: tap play and assert the <audio> element actually advances.
  *   8. The clip is still there after a reload (persisted in the per-user DB).
@@ -41,17 +42,15 @@
  *  app's own MediaRecorder encodes, so the recorder -> Dexie write path is
  *  exercised for real. What headless cannot prove: audible output (we assert
  *  the media element's clock advances, not that sound reaches a speaker) and
- *  the server-side AI parse of the clip (Sarvam/Gemini are not reachable from a
- *  throwaway backend).
+ *  the server turning the clip into words (a throwaway backend has no speech
+ *  service). So the recording normally ends on the "kept safe" screen, which
+ *  covers the whole app; recordClipWithFakeMic taps its one button, as he would.
  *
  * Backend dependency:
  *  This spec requires the backend to be running with `ALLOW_E2E_SEED=true`
  *  AND the Wave 1.B endpoints mounted under /shramsafal/voice-diary/*
- *  AND the Phase 06.4 consent endpoint /shramsafal/consent/me. All three
- *  ship in HEAD on `akash_edits` (Wave 1 + 2 are APPROVED at 7c9625c5).
- *  No Docker required — runs against the host Postgres :5433 per the
- *  team's local-no-Docker convention. CI mirrors this by spinning the
- *  same backend in the e2e.yml workflow.
+ *  AND the Phase 06.4 consent endpoint /shramsafal/consent/me. The e2e.yml
+ *  workflow starts that backend with a database of its own.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -221,22 +220,22 @@ async function seedLocalVoiceClip(page: Page, dbName: string, clipId: string): P
 }
 
 /**
- * Normal navigation to Settings: header profile avatar -> Setup Hub ->
- * "Settings" row. The route is state-machine driven (not URL), so we walk it
- * by tapping, exactly like a farmer.
+ * Normal navigation to the voice notes page: header -> Setup Hub -> voice
+ * notes row. The route is state-machine driven (not URL), so we walk it by
+ * tapping, exactly like a farmer. The same walk works from the page itself.
  */
-async function openSettings(page: Page): Promise<void> {
-    const avatar = page.getByTestId('header-setup-hub');
-    await expect(avatar).toBeVisible({ timeout: 15_000 });
-    await avatar.click();
+async function openVoiceNotes(page: Page): Promise<void> {
+    const hub = page.getByTestId('header-setup-hub');
+    await expect(hub).toBeVisible({ timeout: 15_000 });
+    await hub.click();
 
-    const settingsRow = page.getByTestId('hub-settings-voice-diary');
-    await settingsRow.scrollIntoViewIfNeeded();
-    await expect(settingsRow).toBeVisible({ timeout: 10_000 });
-    await settingsRow.click();
+    const voiceNotesRow = page.getByTestId('hub-settings-voice-diary');
+    await voiceNotesRow.scrollIntoViewIfNeeded();
+    await expect(voiceNotesRow).toBeVisible({ timeout: 10_000 });
+    await voiceNotesRow.click();
 
-    // The consent toggle is the canonical marker that pages/SettingsPage.tsx
-    // is mounted (rendered right under the Voice Journal card).
+    // The page, and the "keep my recordings" switch at its foot.
+    await expect(page.getByTestId('voice-diary-page')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('voice-retained-consent-toggle')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -253,14 +252,28 @@ async function readServerConsent(page: Page): Promise<{ status: number; fullHist
 }
 
 /**
- * Open the Voice Diary from the Settings consent toggle's "Open Voice Diary"
- * link (data-testid voice-retained-open-diary).
+ * Starts the consent steps from OFF, through the same switch a farmer uses.
+ *
+ * /__e2e/reset does NOT clear ssf.user_consent_state (verified against the
+ * schema: the row survives a reset, keyed on the fixture's fixed user id), so
+ * an earlier attempt may have left a grant behind. The switch shows OFF and is
+ * disabled until the server has answered (VoiceRetainedConsentToggle.tsx:154),
+ * so it is read only once it is enabled, and the server says whether there is
+ * a grant to take back (R19 G6).
  */
-async function openVoiceDiary(page: Page): Promise<void> {
-    const openLink = page.getByTestId('voice-retained-open-diary');
-    await expect(openLink).toBeVisible({ timeout: 10_000 });
-    await openLink.click();
-    await expect(page.getByTestId('voice-diary-page')).toBeVisible({ timeout: 15_000 });
+async function startWithConsentOff(page: Page): Promise<void> {
+    const consentCheckbox = page.getByTestId('voice-retained-consent-checkbox');
+    await expect(consentCheckbox).toBeEnabled({ timeout: 10_000 });
+    const before = await readServerConsent(page);
+    expect(before.status, 'the server did not say whether he agreed').toBe(200);
+    if (before.fullHistoryJournal) {
+        await expect(consentCheckbox).toBeChecked();
+        await consentCheckbox.click();
+        await page.getByTestId('voice-retained-stop-future-confirm').click();
+        await expect.poll(async () => (await readServerConsent(page)).fullHistoryJournal, { timeout: 10_000 }).toBe(false);
+    }
+    await expect(consentCheckbox).not.toBeChecked({ timeout: 10_000 });
+    expect((await readServerConsent(page)).fullHistoryJournal).toBe(false);
 }
 
 /** IST-adjusted date key, same arithmetic as the app's DateKeyService. */
@@ -275,22 +288,26 @@ async function todayKeyIst(page: Page): Promise<string> {
 }
 
 /**
- * Drive the real recorder: pick a plot, switch to voice input, start, let the
- * fake tone run for ~3 s, stop. Returns the id of the voiceClips row that the
- * app wrote into the per-user database.
+ * Drive the real recorder: pick a plot (the recorder stands under the plots,
+ * LogEntryFlow.tsx `flow-mic-anchor`), start, let the fake tone run for ~3 s,
+ * stop. Returns the id of the voiceClips row that the app wrote into the
+ * per-user database, with the app free to be used again.
  */
 async function recordClipWithFakeMic(page: Page, dbName: string): Promise<string> {
     await selectFirstPlotLogContext(page);
-    await page.getByTestId('input-method-voice').click();
 
-    const startBtn = page.getByRole('button', { name: 'Start Recording' });
-    await expect(startBtn).toBeVisible({ timeout: 15_000 });
-    await startBtn.click();
+    // RecorderFace.tsx:232-234 (at rest) and :122 (recording); VoiceLevelRing.tsx `mic-stop`.
+    const recorder = page.getByTestId('mic-ui');
+    await expect(recorder).toHaveAttribute('data-disabled', 'no', { timeout: 15_000 });
+    const mic = page.getByTestId('mic-button');
+    await expect(mic).toBeVisible();
+    await mic.click();
 
-    const stopBtn = page.getByRole('button', { name: 'Stop Recording' });
-    await expect(stopBtn).toBeVisible({ timeout: 10_000 });
+    const stop = page.getByTestId('mic-stop');
+    await expect(stop).toBeVisible({ timeout: 10_000 });
+    await expect(recorder).toHaveAttribute('data-recording', 'yes');
     await page.waitForTimeout(3_000);
-    await stopBtn.click();
+    await stop.click();
 
     await expect
         .poll(async () => (await readVoiceClips(page, dbName)).length, {
@@ -299,7 +316,30 @@ async function recordClipWithFakeMic(page: Page, dbName: string): Promise<string
         })
         .toBeGreaterThan(0);
     const clips = await readVoiceClips(page, dbName);
+    await leaveTheWaitingScreen(page);
     return clips[0].id;
+}
+
+/**
+ * The recording was sent as it stopped, and the header is closed until its answer is here (AppContent.tsx, `disabled`).
+ * With no speech service behind this server the note is kept for later: the calm "kept safe" screen then stands over the
+ * whole app (KeptSafeScreen.tsx:93) until he taps its one button. Any other answer leaves the app in the open. Which
+ * one came is the server's business, not this spec's, so it is only written down.
+ */
+async function leaveTheWaitingScreen(page: Page): Promise<void> {
+    const keptHome = page.getByTestId('kept-safe-home');
+    const hub = page.getByTestId('header-setup-hub');
+    await expect
+        .poll(
+            async () => await keptHome.isVisible() || (await hub.isVisible() && await hub.isEnabled({ timeout: 1_000 }).catch(() => false)),
+            { timeout: 60_000, message: 'the app was still busy with the recording a minute after it was stored' },
+        )
+        .toBe(true);
+    const kept = await keptHome.isVisible();
+    test.info().annotations.push({ type: 'recording-answer', description: kept ? 'kept for later' : 'answered, refused or nothing heard' });
+    if (!kept) return;
+    await keptHome.click();
+    await expect(page.getByTestId('kept-safe-screen')).toBeHidden({ timeout: 10_000 });
 }
 
 test.describe('Voice Diary consent gate @persona:Farmer', () => {
@@ -326,22 +366,12 @@ test.describe('Voice Diary consent gate @persona:Farmer', () => {
             .poll(async () => listAgriDatabases(page), { timeout: 20_000, message: 'per-user database was never created' })
             .toContain(dbName);
 
-        // --- 2. Settings is reachable in normal navigation ----------------
-        await openSettings(page);
+        // --- 2. The switch is reachable in normal navigation --------------
+        await openVoiceNotes(page);
 
         // --- 3. Consent gate: starts OFF; DECLINE keeps it OFF ------------
         const consentCheckbox = page.getByTestId('voice-retained-consent-checkbox');
-        await expect(consentCheckbox).toBeVisible({ timeout: 10_000 });
-        // /__e2e/reset does NOT clear ssf.user_consent_state (verified against
-        // the schema: the row survives a reset, keyed on the fixture's fixed
-        // user id), so a previous run may have left a grant behind. Start from
-        // a known OFF state through the same UI a farmer would use.
-        if (await consentCheckbox.isChecked()) {
-            await consentCheckbox.click();
-            await page.getByTestId('voice-retained-stop-future-confirm').click();
-        }
-        await expect(consentCheckbox).not.toBeChecked({ timeout: 10_000 });
-        expect((await readServerConsent(page)).fullHistoryJournal).toBe(false);
+        await startWithConsentOff(page);
 
         // The checkbox is controlled: the first ON tap opens the attestation
         // and the state only flips after the server round-trip, so use
@@ -367,8 +397,8 @@ test.describe('Voice Diary consent gate @persona:Farmer', () => {
 
         // --- 5. Retention consent survives a full reload -------------------
         await reloadAndExpectHome(page);
-        await openSettings(page);
-        await expect(page.getByTestId('voice-retained-consent-checkbox')).toBeChecked({ timeout: 10_000 });
+        await openVoiceNotes(page);
+        await expect(consentCheckbox).toBeChecked({ timeout: 10_000 });
 
         // --- 6. Record a clip (real recorder on chromium) -----------------
         // A reload lands on Home, where the recorder lives.
@@ -391,25 +421,26 @@ test.describe('Voice Diary consent gate @persona:Farmer', () => {
         expect(await readVoiceClips(page, 'AgriLogDB')).toEqual([]);
         expect(await readVoiceClips(page, 'AgriLogDB_unidentified')).toEqual([]);
 
-        // --- 7. Voice Diary shows the clip; playback advances --------------
-        await openSettings(page);
-        await openVoiceDiary(page);
+        // --- 7. The voice notes page shows the clip; playback advances -----
+        await openVoiceNotes(page);
         const todayKey = await todayKeyIst(page);
         await expect(page.getByTestId(`voice-diary-calendar-cell-${todayKey}`)).toBeVisible({ timeout: 15_000 });
         await expect(page.getByTestId('voice-diary-day-list')).toBeVisible({ timeout: 10_000 });
-        await expect(page.getByTestId(`voice-diary-clip-card-${clipId}`)).toBeVisible({ timeout: 10_000 });
+        const clipCard = page.getByTestId(`voice-diary-clip-card-${clipId}`);
+        await expect(clipCard).toBeVisible({ timeout: 10_000 });
         await expect(page.getByTestId('voice-diary-retention-banner-granted')).toBeVisible({ timeout: 5_000 });
 
         if (browserName === 'chromium') {
             // Real audio: tapping play must start the media element and its
-            // clock must advance (headless cannot prove it is audible).
+            // clock must advance (headless cannot prove it is audible). This
+            // card's own element: an earlier browser's clip may be listed too.
             await page.getByTestId(`voice-diary-clip-play-${clipId}`).click();
             await expect
                 .poll(
                     async () =>
-                        page.evaluate(() => {
-                            const a = document.querySelector('audio');
-                            return a ? a.currentTime > 0 || (!a.paused && !a.ended) : false;
+                        clipCard.locator('audio').evaluate((el) => {
+                            const a = el as HTMLAudioElement;
+                            return a.currentTime > 0 || (!a.paused && !a.ended);
                         }),
                     { timeout: 10_000, message: 'audio element never started playing' },
                 )
@@ -419,13 +450,11 @@ test.describe('Voice Diary consent gate @persona:Farmer', () => {
         // --- 8. Clip survives a reload (persisted per-user) ----------------
         await reloadAndExpectHome(page);
         expect((await readVoiceClips(page, dbName)).some((r) => r.id === clipId)).toBe(true);
-        await openSettings(page);
-        await openVoiceDiary(page);
-        await expect(page.getByTestId(`voice-diary-clip-card-${clipId}`)).toBeVisible({ timeout: 15_000 });
+        await openVoiceNotes(page);
+        await expect(clipCard).toBeVisible({ timeout: 15_000 });
 
         // --- 9. Revoke: stop-future confirmation, then fail-closed persist --
-        await openSettings(page);
-        await expect(consentCheckbox).toBeChecked();
+        await expect(consentCheckbox).toBeChecked({ timeout: 10_000 });
         await consentCheckbox.click();
         // Turning OFF asks first and says what it does NOT do.
         const stopBanner = page.getByTestId('voice-retained-stop-future-banner');
@@ -460,9 +489,9 @@ test.describe('Voice Diary consent gate @persona:Farmer', () => {
         const persistBody = await persistResponse.json().catch(() => ({}));
         expect(JSON.stringify(persistBody)).toMatch(/ConsentRequired/i);
 
-        // Re-open the diary: denied banner, and the recorded clip is kept.
-        await openVoiceDiary(page);
+        // Re-open the page: denied banner, and the recorded clip is kept.
+        await openVoiceNotes(page);
         await expect(page.getByTestId('voice-diary-retention-banner-denied')).toBeVisible({ timeout: 10_000 });
-        await expect(page.getByTestId(`voice-diary-clip-card-${clipId}`)).toBeVisible({ timeout: 10_000 });
+        await expect(clipCard).toBeVisible({ timeout: 10_000 });
     });
 });
