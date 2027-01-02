@@ -182,6 +182,8 @@ public static class DependencyInjection
         services.AddScoped<ShramSafal.Application.UseCases.Planning.PlannedWork.CancelPlannedWorkHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Planning.PlannedWork.CompletePlannedWorkHandler>();
         services.AddScoped<ShramSafal.Application.UseCases.Planning.PlannedWork.ReopenPlannedWorkHandler>();
+        // spec: r18-build-plan-2026-12-31 (F9) - a saved note read against the open work given to its speaker (CreateDailyLogHandler).
+        services.AddScoped<ShramSafal.Application.UseCases.Planning.PlannedWork.HandedTaskFromNote>();
         services.AddScoped<ShramSafal.Application.UseCases.Planning.PlannedWork.PlannedWorkReads>();
         services.AddScoped<ShramSafal.Application.UseCases.Planning.PlannedWork.ReminderSettingsHandler>();
         services.AddScoped<GetFinanceSummaryHandler>();

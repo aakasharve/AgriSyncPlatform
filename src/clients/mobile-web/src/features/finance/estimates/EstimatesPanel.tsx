@@ -17,6 +17,8 @@ import { estimateWords } from './estimateWords';
 import { useRateConfirmSaver, type RateConfirmSaver } from './rateConfirmSaver';
 import { estimatedTotal } from './recordEstimate';
 import { useRecordEstimates } from './useRecordEstimates';
+import { getSessionUserId } from '../../../infrastructure/storage/AuthTokenStore';
+import { useOwnEntries } from '../../approval/ownEntry';
 
 export interface EstimatesPanelProps {
     farmId: string | null;
@@ -34,11 +36,15 @@ const SHOWN = 5;
 
 export const EstimatesPanel: React.FC<EstimatesPanelProps> = ({ farmId, logs, title, testId, homeView = false, save }) => {
     const language = useOptionalLanguage()?.language ?? 'mr';
-    const words = estimateWords(language);
     const view = useRecordEstimates(farmId, logs);
     const [showAll, setShowAll] = useState(false);
     const routerSaver = useRateConfirmSaver();
     const saver = save === undefined ? routerSaver : save;
+    // R18 W6.1 (D-244) — his own record's cost he makes पक्का; someone else's he approves (मंजूर). The block's last line: पक्का only when every
+    // record in it is his own.
+    const isOwn = useOwnEntries([...view.estimates.map(e => e.logId), ...view.unsent.map(u => u.logId)], logs, getSessionUserId());
+    const allOwn = [...view.estimates, ...view.unsent].every(e => isOwn(e.logId));
+    const blockWords = estimateWords(language, allOwn);
 
     if (view.readsRates === false || (view.estimates.length === 0 && view.unsent.length === 0)) return null;
     const drawn = homeView && !showAll ? view.estimates.slice(0, SHOWN) : view.estimates;
@@ -65,10 +71,10 @@ export const EstimatesPanel: React.FC<EstimatesPanelProps> = ({ farmId, logs, ti
         <section className="rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/80 p-3.5" data-testid={testId}>
             <p className="m-0 text-[16px] font-extrabold text-stone-900">{title}</p>
             <ul className="m-0 mt-2 list-none space-y-2 p-0">
-                {view.unsent.map(item => <UnsentConfirmLine key={item.key} item={item} language={language} testId={`${testId}-held-${item.key}`} />)}
+                {view.unsent.map(item => <UnsentConfirmLine key={item.key} item={item} language={language} testId={`${testId}-held-${item.key}`} own={isOwn(item.logId)} />)}
                 {drawn.map(estimate => (
                     <EstimateLine key={estimate.key} estimate={estimate} language={language} offer={offerOf(estimate)}
-                        onConfirm={onConfirm} testId={`${testId}-${estimate.key}`} />
+                        onConfirm={onConfirm} testId={`${testId}-${estimate.key}`} own={isOwn(estimate.logId)} />
                 ))}
             </ul>
             {view.estimates.length > drawn.length && (
@@ -80,7 +86,7 @@ export const EstimatesPanel: React.FC<EstimatesPanelProps> = ({ farmId, logs, ti
             {total !== null && (
                 <p className="m-0 mt-2 text-right text-[15px] font-extrabold text-amber-900" data-testid={`${testId}-total`}>{machineRateWords(language).estimatedTotal(rateRupees(total))}</p>
             )}
-            <p className="m-0 mt-1.5 text-[12.5px] font-bold leading-snug text-stone-700" data-testid={`${testId}-apart`}>{words.apart}</p>
+            <p className="m-0 mt-1.5 text-[12.5px] font-bold leading-snug text-stone-700" data-testid={`${testId}-apart`}>{blockWords.apart}</p>
         </section>
     );
 };

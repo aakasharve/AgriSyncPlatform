@@ -55,8 +55,8 @@ The founder wants OpenAI's bill reading proven during the pilot. प्रयो
 - **No key, no OpenAI.** The key is `OPENAI_API_KEY` on the server; without it the next company does the work.
 
 **To switch OpenAI off** (settings and a restart, no migration):
-- Sarvam only: `Ai__Structurer__Provider=Sarvam`, `Ai__Structurer__Fallback=None`. Bills are then not read, and प्रयोग साथी falls to Gemini.
-- Gemini back, once its credit is topped up: `Ai__Structurer__Provider=Gemini`, `Ai__Structurer__Fallback=Sarvam`, `Ai__Documents__Provider=Gemini`, `Ai__Documents__Fallback=None`, `Ai__Sathi__Provider=Gemini`.
+- Sarvam only: `Ai__Structurer__Provider=Sarvam`, `Ai__Structurer__Fallback=None`. Bills are then not read, and प्रयोग साथी gives no answer (it never falls back to Gemini, D-224).
+- Gemini back, once its credit is topped up: `Ai__Structurer__Provider=Gemini`, `Ai__Structurer__Fallback=Sarvam`, `Ai__Documents__Provider=Gemini`, `Ai__Documents__Fallback=None`. प्रयोग साथी stays OpenAI only: Gemini in `Ai__Sathi__*` is ignored (R18 S3.2).
 
 **Gemini never receives audio.** The 23 Nov order ("no Gemini on voice") is reversed for the text-sorting step only.
 Gemini is handed the words Sarvam heard, as plain text, and nothing else. This is enforced three times: the orchestrator asks

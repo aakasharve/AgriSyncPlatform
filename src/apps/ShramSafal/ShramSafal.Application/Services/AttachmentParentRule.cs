@@ -82,7 +82,9 @@ public static class AttachmentParentRule
                     && parentMaker.DailyLogId == attachment.LinkedEntityId
                     && parentMaker.FarmId == (Guid)attachment.FarmId
                     && scope.MayReadRecordOf(readerUserId, parentMaker.OperatorUserId)),
-            ExperimentObservationParent => observationPlace is not null
+            // spec: r18-build-plan-2026-12-31 (X5, D-242) - and only by a seat that sees शेतीतील प्रयोग at all (ExperimentReadRule's first term).
+            ExperimentObservationParent => scope.SeesExperiments
+                && observationPlace is not null
                 && observationPlace.ObservationId == attachment.LinkedEntityId
                 && observationPlace.FarmId == (Guid)attachment.FarmId
                 && scope.CoversPlot(observationPlace.PlotId)

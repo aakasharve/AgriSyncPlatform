@@ -20,6 +20,7 @@ import React, { useState } from 'react';
 import { TimePill, WhoChip } from '../../logs/components/voiceResult/DayParts';
 import type { DayRecording } from '../day/dayRecordings';
 import { StatusChip, useReflectCopy } from '../day/RecordingParts';
+import { NoteWaitBand, useNoteWait } from '../../approval/NoteWaitBand';
 import type { NoteItem } from './notesModel';
 
 const KIND_TONE: Record<NoteItem['kind'], string> = {
@@ -44,6 +45,8 @@ export interface NoteSources {
  * the day's recordings, `namesWorthShowing`); the time stays either way.
  */
 export const NotesList: React.FC<{ notes: readonly NoteItem[]; sources?: NoteSources; showWho: boolean }> = ({ notes, sources, showWho }) => {
+    // R18 F5 - a checked note says who approved it on the speaker's phone; an unchecked one carries the band at its foot.
+    const wait = useNoteWait();
     const copy = useReflectCopy();
     const [openIds, setOpenIds] = useState<string[]>([]);
     if (!notes.length) {
@@ -69,7 +72,7 @@ export const NotesList: React.FC<{ notes: readonly NoteItem[]; sources?: NoteSou
                                 {n.severityLabel && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-extrabold text-amber-800">{n.severityLabel}</span>}
                                 {n.who && <TimePill label={n.time} />}
                                 {n.who && showWho && <WhoChip who={n.who} testId={`note-${n.id}-who`} />}
-                                <StatusChip confirmed={n.confirmed} testId={`note-${n.id}-state`} />
+                                <StatusChip confirmed={n.confirmed} testId={`note-${n.id}-state`} checked={wait.checkedWords(n.who?.you === true, rec?.voiceLog.verification?.verifiedByOperatorId)} />
                                 {meta}
                             </span>
                             <span className={`mt-1.5 block text-[15px] font-bold leading-snug text-stone-800 ${open ? '' : 'line-clamp-2'}`}>{n.text}</span>
@@ -80,6 +83,7 @@ export const NotesList: React.FC<{ notes: readonly NoteItem[]; sources?: NoteSou
                                 {copy.noteHear} ›
                             </button>
                         )}
+                        {!n.confirmed && <NoteWaitBand viewer={wait.viewerOf(n.who?.you === true)} testId={`note-${n.id}-wait`} className="mt-2" />}
                     </div>
                 );
             })}

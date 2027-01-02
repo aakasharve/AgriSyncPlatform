@@ -154,7 +154,8 @@ describe('SavedScreen — what he sees first', () => {
     it('the talk card: पक्कं नाही, his words, then his voice under them (final design); no meter card without the meter flag or a pulled history', () => {
         render(<SavedScreen {...props()} />);
         const talk = within(screen.getByTestId('vr2-talk'));
-        expect(talk.getByTestId('vr2-not-confirmed-badge')).toBeTruthy();
+        expect(talk.getByTestId('vr2-wait-title').textContent).toBe('अजून पक्कं केलेलं नाही'); // R18 F5: the amber band at the talk's foot
+        expect(talk.queryByTestId('vr2-confirmed-badge')).toBeNull();
         expect(talk.getByTestId('vr2-play')).toBeTruthy();
         expect(before('vr2-words', 'vr2-play')).toBe(true);
         // F3: the meter is the cream card's own dial, drawn only with the meter flag (as the result screen's meter is).

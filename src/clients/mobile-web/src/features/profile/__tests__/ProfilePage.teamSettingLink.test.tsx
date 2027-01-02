@@ -84,4 +84,14 @@ describe('PERM S5.3 - the owner\'s सेटिंग बदला opens मा�
         expect(await screen.findByTestId('hub-team')).toBeInTheDocument(); // the hub menu, as before
         expect(screen.queryByTestId('hub-page-team')).toBeNull();
     });
+
+    it('R18 phone test: the team page\'s parts keep one rhythm (the switches above it and the team page, one gap between each)', async () => {
+        requestOpenTeamSetting('money');
+        mountHub();
+        expect(await screen.findByTestId('hub-page-team')).toBeInTheDocument();
+        const body = screen.getByTestId('team-page-body');
+        expect(body.className.split(/\s+/)).toContain('space-y-3');
+        expect(body).toContainElement(await screen.findByTestId('team-page'));
+        for (const el of Array.from(body.children)) expect(el.className.split(/\s+/), el.getAttribute('data-testid') ?? '').not.toContain('mb-3');
+    });
 });

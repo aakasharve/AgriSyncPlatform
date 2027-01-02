@@ -324,6 +324,7 @@ function preserveLocalOnlyFields(
             fullTranscript: existing.fullTranscript ?? details.fullTranscript,
             unclearSegments: existing.unclearSegments ?? details.unclearSegments, // register S6 (D12): task lines cannot carry them
             addedFrom: existing.addedFrom ?? details.addedFrom, // founder 8 Dec 2026: task lines cannot carry it either
+            savedByItself: existing.savedByItself ?? details.savedByItself, // R18 W3.1: nor this
         }),
         contentVersion: incoming.contentVersion ?? existing.contentVersion,
         // lane RF2 fix pass (review B002) — "saved at the हजेरी door" survives the pull: the server's statement when it

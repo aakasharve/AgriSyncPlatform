@@ -20,7 +20,9 @@
  * note under the count (with this plot's own row) and a mark beside each of its values and its time.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, LayoutGrid } from 'lucide-react';
+import { LayoutGrid } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { Mic } from '../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { useFarmContext } from '../../../core/session/FarmContext';
@@ -48,13 +50,14 @@ const SANS = "'Noto Sans Devanagari', sans-serif";
 const NO_IDS: ReadonlySet<string> = new Set();
 
 /**
- * The frame of a full-screen view here: one big back, a head, a scrolling body.
+ * The frame of a full-screen view here: the title band, a scrolling body, the one back strip.
  *
- * spec: r14-test-build-review-repair-plan-2026-12-14 (R17 lane L2, "more room" option B, founder 17 Dec 2026): scrolled down, the big मागे bar becomes a
- * slim 48 px bar with ← and the title (`slimTitle`, and the date beside it), so the page keeps more room and मागे is still one tap away. Back at the
- * top the big bar returns. A sheet that gives no `slimTitle` keeps its big bar. Only one back button is ever on screen (same test id).
+ * spec: r14-test-build-review-repair-plan-2026-12-14 (R17 lane L2, "more room" option B, founder 17 Dec 2026): scrolled down, the band becomes the
+ * slim 48 px bar, so the page keeps more room. A sheet that gives no `slimTitle` keeps its full band.
+ * spec: r18-build-plan-2026-12-31 (W10.1, the approved back and titles pages): the name (`title`, else `slimTitle`, else `label`) sits in the
+ * middle of the title band with its line (`sub`, else `slimDate`) under it; the back is the one strip at the bottom, never an arrow at the top.
  */
-export const Sheet: React.FC<{ testId: string; label: string; z: string; onBack: () => void; head?: React.ReactNode; slimTitle?: string; slimDate?: string; children: React.ReactNode }> = ({ testId, label, z, onBack, head, slimTitle, slimDate, children }) => {
+export const Sheet: React.FC<{ testId: string; label: string; z: string; onBack: () => void; title?: string; titleTestId?: string; sub?: React.ReactNode; slimTitle?: string; slimDate?: string; children: React.ReactNode }> = ({ testId, label, z, onBack, title, titleTestId, sub, slimTitle, slimDate, children }) => {
     const copy = useReflectCopy();
     const [scrolled, setScrolled] = useState(false);
     const slim = scrolled && !!slimTitle;
@@ -66,26 +69,11 @@ export const Sheet: React.FC<{ testId: string; label: string; z: string; onBack:
     return (
         <div className={`fixed inset-0 ${z} flex justify-center bg-stone-900/30`}>
             <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" aria-label={label} data-testid={testId} style={{ fontFamily: SANS }}>
-                {slim ? (
-                    <div data-testid={`${testId}-slimbar`} className="flex h-12 shrink-0 items-center gap-2 border-b border-stone-200 bg-white pl-1 pr-3 shadow-[0_6px_14px_-10px_rgba(0,0,0,0.35)]">
-                        <button type="button" onClick={onBack} data-testid={`${testId}-back`} aria-label={copy.back}
-                            className="grid min-h-[48px] min-w-[48px] shrink-0 place-items-center rounded-full text-stone-800 active:scale-95">
-                            <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={20} strokeWidth={2.8} aria-hidden="true" /></span>
-                        </button>
-                        <span className="min-w-0 flex-1 truncate text-[16px] font-extrabold text-stone-900">{slimTitle}</span>
-                        {slimDate && <span className="shrink-0 text-[13px] font-bold text-stone-700">{slimDate}</span>}
-                    </div>
-                ) : (
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-3 py-2.5">
-                        <button type="button" onClick={onBack} data-testid={`${testId}-back`}
-                            className="inline-flex min-h-[52px] items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95">
-                            <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
-                            <span className="text-[17px] font-extrabold">{copy.back}</span>
-                        </button>
-                        {head}
-                    </div>
-                )}
+                <div className="shrink-0">
+                    <TitleBand title={title ?? slimTitle ?? label} testId={titleTestId ?? `${testId}-title`} sub={sub ?? slimDate} scrolled={slim} />
+                </div>
                 <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-24 pt-3" data-testid={`${testId}-body`} onScroll={onScroll}>{children}</div>
+                <BackStrip onBack={onBack} aboveTabs={false} testId={`${testId}-back`} label={copy.back} />
             </div>
         </div>
     );
@@ -152,12 +140,6 @@ export const PlotDayView: React.FC<{
         if (currentFarmId) emitClosureSummaryViewed({ farmId: currentFarmId, dateKey, logsCount, source: 'drawer_open' });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-    const head = (
-        <span className="min-w-0 flex-1">
-            <span className="block truncate text-[17px] font-extrabold leading-tight text-stone-900" data-testid="rf-day-title">{title}</span>
-            <span className="block truncate text-[13px] font-bold text-stone-600" data-testid="rf-day-date">{[dayLabel, subtitle].filter(Boolean).join(' · ')}</span>
-        </span>
-    );
     const tellMore = onTellMore && (
         <button type="button" onClick={() => { listen.stop(); onTellMore(); }} data-testid="rf-day-tell"
             className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-5 text-[17px] font-extrabold text-white active:scale-95">
@@ -165,7 +147,8 @@ export const PlotDayView: React.FC<{
         </button>
     );
     return (
-        <Sheet testId="rf-day" label={title} z="z-50" onBack={() => { listen.stop(); onClose(); }} head={head} slimTitle={title} slimDate={[dayLabel, subtitle].filter(Boolean).join(' · ')}>
+        <Sheet testId="rf-day" label={title} z="z-50" onBack={() => { listen.stop(); onClose(); }} title={title} titleTestId="rf-day-title"
+            sub={<span data-testid="rf-day-date">{[dayLabel, subtitle].filter(Boolean).join(' · ')}</span>} slimTitle={title}>
             {recordings.length === 0 ? (
                 <div className="space-y-3 rounded-2xl border-2 border-dashed border-stone-200 bg-white p-6 text-center" data-testid="rf-day-empty">
                     <p className="m-0 text-[16px] font-bold text-stone-700">{copy.nothingTold(isToday)}</p>
@@ -230,11 +213,9 @@ export const DayFeedSheet: React.FC<{
         setMode(next);
     };
     return (
-        <Sheet testId="rf-feed" label={copy.feedTitle(isToday)} z="z-[55]" onBack={() => { listen.stop(); onClose(); }} slimTitle={copy.feedTitle(isToday)} slimDate={dayLabel}>
-            <div className="flex items-center justify-between gap-2 px-1">
-                <h3 className="m-0 text-[20px] font-extrabold tracking-tight text-stone-900" data-testid="rf-feed-title">{copy.feedTitle(isToday)}</h3>
-                <span className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[13px] font-bold text-stone-700 shadow-sm" data-testid="rf-feed-date">{dayLabel}</span>
-            </div>
+        <Sheet testId="rf-feed" label={copy.feedTitle(isToday)} z="z-[55]" onBack={() => { listen.stop(); onClose(); }} titleTestId="rf-feed-title"
+            sub={<span data-testid="rf-feed-date">{dayLabel}</span>} slimTitle={copy.feedTitle(isToday)}>
+            {/* r18 W10.1: the page's own name and date, right under the old bar, moved up into the band. */}
             {farmWide}
             {notes.length === 0
                 ? <div className="rounded-2xl border-2 border-dashed border-stone-200 bg-stone-50 p-8 text-center text-[16px] font-semibold text-stone-600" data-testid="rf-feed-empty">{copy.feedEmpty(isToday)}</div>

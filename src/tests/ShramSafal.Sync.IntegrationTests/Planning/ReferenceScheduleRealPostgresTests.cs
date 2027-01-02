@@ -189,7 +189,7 @@ public sealed class ReferenceScheduleRealPostgresTests(ITestOutputHelper output)
         listed.Should().NotBeNull("checked: the farm caller's library lists it");
         listed!.Value.GetProperty("check").GetProperty("state").GetString().Should().Be("Checked");
         listed.Value.GetProperty("hasTaskFormat").GetBoolean().Should().BeTrue();
-        (await CheckViewAsync(PlatformAnalyst, id)).GetProperty("checkedTaskKeys").EnumerateArray().Should().HaveCount(7);
+        (await CheckViewAsync(PlatformOwner, id)).GetProperty("checkedTaskKeys").EnumerateArray().Should().HaveCount(7);
     }
 
     [Fact]
@@ -334,9 +334,10 @@ public sealed class ReferenceScheduleRealPostgresTests(ITestOutputHelper output)
             (await ApproveAsync(notPlatform, id, ["t-prune"], [], "x")).Status.Should().Be(HttpStatusCode.Forbidden);
         }
 
-        // The Analyst reads the check view (read seat) but may not approve.
-        (await CheckViewAsync(PlatformAnalyst, id)).GetProperty("tasks").GetArrayLength().Should().Be(7);
+        // CR-3 Lock 2 (K07): a non-owner Platform seat without the Schedules tick holds no review seat.
+        (await SendJsonAsync(HttpMethod.Get, $"/shramsafal/schedule-templates/{id}/check-view", PlatformAnalyst, null)).Status.Should().Be(HttpStatusCode.Forbidden);
         (await ApproveAsync(PlatformAnalyst, id, ["t-prune"], [], "x")).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await CheckViewAsync(PlatformEmployee, id)).GetProperty("tasks").GetArrayLength().Should().Be(7);
 
         // Unchecked: no farm (his own or a foreign one) reads its tasks; the answer is "unknown", never "exists but hidden" (E4).
         (await SendJsonAsync(HttpMethod.Get, $"/shramsafal/reference/schedule-templates/{id}/tasks?scheduleFormat=2", Owner, null)).Status.Should().Be(HttpStatusCode.NotFound);

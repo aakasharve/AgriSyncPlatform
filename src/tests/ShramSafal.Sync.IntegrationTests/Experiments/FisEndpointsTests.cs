@@ -41,8 +41,9 @@ using ShramSafal.Domain.AI;
 using ShramSafal.Domain.Common;
 using ShramSafal.Domain.Experiments;
 using ShramSafal.Domain.Farms;
+using ShramSafal.Infrastructure.AI;
 using ShramSafal.Infrastructure.AI.Fis;
-using ShramSafal.Infrastructure.Integrations.Gemini;
+using ShramSafal.Infrastructure.Integrations.OpenAi;
 using Xunit;
 
 namespace ShramSafal.Sync.IntegrationTests.Experiments;
@@ -50,8 +51,8 @@ namespace ShramSafal.Sync.IntegrationTests.Experiments;
 // spec: farmer-experiments-fis-2026-11-30 (Task A3) - the three प्रयोग साथी routes on a small in-process host (TestServer). No database: the farm
 // scope, the farm standing, the plots, the experiment store and the entitlement check are stand-ins; the start rule and the read rule are the real
 // ExperimentWriteGate and ExperimentReadRule. The farm stand-ins fail closed as TenantConnectionInterceptor does: a farm read before the request's
-// farm scope is open throws. The model is a fake HttpMessageHandler (or down). The same routes under real row security:
-// FisEndpointsRealPostgresTests.
+// farm scope is open throws. The model is a fake HttpMessageHandler (or down) answering as OpenAI, the only company that answers प्रयोग साथी since
+// D-224, for a person whose notice names it here. The same routes under real row security: FisEndpointsRealPostgresTests.
 public sealed class FisEndpointsTests
 {
     private static readonly Guid Farm = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -176,8 +177,11 @@ public sealed class FisEndpointsTests
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ShramSafal.ExperimentStartNotAllowed.Forbidden", doc.RootElement.GetProperty("error").GetString());
 
+        // spec: r18-build-plan-2026-12-31 (F1) - only the owner tier starts: the old प्रयोग switch grants a मुकादम no start any more.
         await using var switchedOn = await FisHost.StartAsync(MukadamNoSwitch with { MayStartExperiments = true });
-        Assert.Equal(HttpStatusCode.OK, (await switchedOn.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await switchedOn.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody())).StatusCode);
+        await using var owner = await FisHost.StartAsync(Owner);
+        Assert.Equal(HttpStatusCode.OK, (await owner.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody())).StatusCode);
     }
 
     [Fact]
@@ -276,18 +280,19 @@ public sealed class FisEndpointsTests
     {
         var onPlot = RunningExperiment(Plot);
         var elsewhere = RunningExperiment(OtherPlot);
+        // r18 F1: a start (these questions) is the owner tier's alone, so the chosen-plots seat is a co-owner's.
         var chosenPlotSeat = new FarmAccess(
-            AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null,
-            PlotScope: MembershipPlotScope.ChosenPlots, ScopePlotIds: [Plot], MayStartExperiments: true);
+            AppRole.SecondaryOwner, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null,
+            PlotScope: MembershipPlotScope.ChosenPlots, ScopePlotIds: [Plot]);
 
         await using var host = await FisHost.StartAsync(chosenPlotSeat, experiments: [onPlot, elsewhere], modelText: QuestionsModelText(elsewhere.Id));
         var result = await ReadObject(await host.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody()));
 
-        // The model was shown only the experiment he may read on this plot; a match to any other id is nulled.
-        Assert.Contains(onPlot.Id.ToString(), host.Http.Bodies.Single());
+        // Since D-224 only OpenAI answers, and it is shown no experiment at all; a match to one he may not read is still nulled.
+        Assert.DoesNotContain(onPlot.Id.ToString(), host.Http.Bodies.Single());
         Assert.DoesNotContain(elsewhere.Id.ToString(), host.Http.Bodies.Single());
         Assert.Equal(JsonValueKind.Null, result.GetProperty("match").ValueKind);
-        Assert.True(result.GetProperty("matchChecked").GetBoolean());
+        Assert.False(result.GetProperty("matchChecked").GetBoolean());
 
         await using var matched = await FisHost.StartAsync(chosenPlotSeat, experiments: [onPlot], modelText: QuestionsModelText(onPlot.Id));
         var kept = await ReadObject(await matched.Client.PostAsJsonAsync("/shramsafal/fis/questions", QuestionsBody()));
@@ -317,6 +322,34 @@ public sealed class FisEndpointsTests
         var draft = await mukadam.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.Forbidden, draft.StatusCode);
         Assert.Equal(0, outside.Http.Calls + mukadam.Http.Calls);
+    }
+
+    // spec: r18-build-plan-2026-12-31 (D-242, Task S2.2) - a कामगार reads an experiment only with प्रयोग switched on for him: the single read (a
+    // draft for an experiment that is already synced) is the existing ShramSafal.Forbidden without it, before Sathi is asked.
+    [Fact]
+    public async Task Switch_off_single_read_is_403_Forbidden()
+    {
+        var experiment = RunningExperiment(Plot);
+        var workerSwitchOff = new FarmAccess(AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null);
+
+        await using var off = await FisHost.StartAsync(workerSwitchOff, experiments: [experiment], modelText: DraftModelText);
+        var refused = await off.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(experiment.Id));
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        using (var doc = JsonDocument.Parse(await refused.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("ShramSafal.Forbidden", doc.RootElement.GetProperty("error").GetString());
+        }
+
+        Assert.Equal(0, off.Http.Calls);
+
+        // r18 F1: प्रयोग बघणे and निरीक्षण नोंदवणे given to him (the old switch decides nothing any more).
+        await using var on = await FisHost.StartAsync(
+            workerSwitchOff with { SeesExperimentsRight = true, RecordsObservationsRight = true },
+            experiments: [experiment], modelText: DraftModelText);
+        Assert.Equal(HttpStatusCode.OK, (await on.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(experiment.Id))).StatusCode);
+
+        await using var mukadam = await FisHost.StartAsync(MukadamNoSwitch, experiments: [experiment], modelText: DraftModelText);
+        Assert.Equal(HttpStatusCode.OK, (await mukadam.Client.PostAsJsonAsync("/shramsafal/fis/draft", DraftBody(experiment.Id))).StatusCode);
     }
 
     [Fact]
@@ -530,12 +563,17 @@ public sealed class FisEndpointsTests
             }));
             builder.Services.AddSingleton<IAiStreamEntitlementCheck>(new FakeEntitlement(entitlement));
             builder.Services.AddSingleton<IAiJobRepository>(new NoJobs());
-            builder.Services.AddSingleton(Options.Create(new GeminiOptions { ApiKey = "test-key" }));
             builder.Services.AddSingleton<IHttpClientFactory>(new FakeFactory(http));
+            builder.Services.AddScoped(sp => new OpenAiAiProvider(
+                sp.GetRequiredService<IOptions<OpenAiOptions>>(),
+                sp.GetRequiredService<IHttpClientFactory>(),
+                new AiResponseNormalizer(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiAiProvider>.Instance,
+                new NoAdminDb()));
+            UseOpenAiForSathi(builder.Services);
             builder.Services.AddSingleton<FisPromptSet>();
             builder.Services.AddSingleton<FisQuestionBank>();
-            builder.Services.AddScoped<FisModelCaller>();
-            builder.Services.AddScoped<FisAnswerers>(); // with no OpenAI or notice gate here, Gemini alone answers
+            builder.Services.AddScoped<FisAnswerers>(); // OpenAI alone answers (D-224)
             builder.Services.AddScoped<FisAudit>();
             builder.Services.AddScoped<FisContextBuilder>();
             builder.Services.AddScoped<FisNormaliser>();
@@ -622,7 +660,7 @@ public sealed class FisEndpointsTests
     {
         public Task<Error?> CheckAsync(Guid farmId, Guid userId, CancellationToken ct = default) => Task.FromResult(refusal);
 
-        public Task<Error?> CheckVoiceAsync(Guid farmId, Guid userId, CancellationToken ct = default) => Task.FromResult(refusal);
+        public Task<Error?> CheckVoiceAsync(Guid farmId, Guid userId, string? appVersion, CancellationToken ct = default) => Task.FromResult(refusal);
     }
 
     private sealed class NoJobs : IAiJobRepository
@@ -655,6 +693,41 @@ public sealed class FisEndpointsTests
         public Task<Dictionary<AiProviderType, int>> GetFailureCountByProviderAsync(DateTime since, CancellationToken ct = default) => Task.FromResult(new Dictionary<AiProviderType, int>());
     }
 
+    /// <summary>
+    /// प्रयोग साथी on a test host: OpenAI with a test key on a fake address, and a notice that names it here for everyone, so OpenAI answers.
+    /// D-224: nobody else may (a host left without this asks nobody). The real consent check is proven in ExperimentLogFeedRealPostgresTests.
+    /// </summary>
+    internal static void UseOpenAiForSathi(IServiceCollection services)
+    {
+        services.PostConfigure<OpenAiOptions>(o =>
+        {
+            o.ApiKey = "test-key";
+            o.BaseUrl = "https://unit.test/v1";
+        });
+        services.Configure<FisSathiOptions>(o =>
+        {
+            o.Provider = "OpenAI";
+            o.Fallback = "None";
+        });
+        services.AddScoped<IOpenAiNoticeGate, SathiNotice>();
+    }
+
+    internal sealed class SathiNotice : IOpenAiNoticeGate
+    {
+        public Task<bool> AllowsOpenAiAsync(Guid userId, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct) => Task.FromResult(true);
+    }
+
+    private sealed class NoAdminDb : AgriSync.BuildingBlocks.Persistence.IAdminDbContextFactory<ShramSafalDbContext>
+    {
+        public Task<ShramSafalDbContext> CreateAsync(string reason, Guid actorUserId, CancellationToken ct) =>
+            throw new InvalidOperationException("No database here: the cross-border log is best effort and is skipped.");
+    }
+
+    /// <summary>A model that answers as OpenAI's responses API does.</summary>
     internal sealed class FakeModel(HttpStatusCode status, string text) : HttpMessageHandler
     {
         /// <summary>The text of the next answers.</summary>
@@ -668,7 +741,11 @@ public sealed class FisEndpointsTests
         {
             Calls++;
             Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
-            var body = JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = Text } } }, finishReason = "STOP" } } });
+            var body = JsonSerializer.Serialize(new
+            {
+                status = "completed",
+                output = new object[] { new { type = "message", content = new[] { new { type = "output_text", text = Text } } } },
+            });
             return new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
         }
     }

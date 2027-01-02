@@ -218,6 +218,20 @@ export interface CreateDailyLogPayload {
      // whole farm): the server keeps it as practice for the pilot counts. Omitted for every other record. Same RELEASE GATE as
      // autoSavedFromVoice (server first).
      fromSamplePlot?: boolean;
+     // spec: r18-build-plan-2026-12-31 (item 0) — `true` = this phone shows the card "this work was given to you" and its undo after the
+     // save: only then does the server mark his given work done from the note. Not stored on the queued row: added to what is SENT
+     // (`withHandedTaskCard`, BackgroundSyncWorker), so a note kept by an older build says it too once this build sends it. Same RELEASE
+     // GATE as autoSavedFromVoice (server first).
+     handedTaskCard?: boolean;
+}
+
+/**
+ * spec: r18-build-plan-2026-12-31 (item 0) — what a `create_daily_log` says when it is sent from this build: it can show the card of the
+ * work given to him and its undo (`HandedTaskCard`, `HandedTaskFromNote`). Every other mutation goes as it is queued.
+ */
+export function withHandedTaskCard(mutationType: string, payload: unknown): unknown {
+     if (mutationType !== SyncMutationName.CreateDailyLog || payload === null || typeof payload !== 'object' || Array.isArray(payload)) return payload;
+     return { ...(payload as Record<string, unknown>), handedTaskCard: true };
 }
 
 export class CreateDailyLogCommand {

@@ -20,6 +20,10 @@ interface Props {
 
 const BASE = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[13px] font-extrabold';
 
+/** True when `IdentityLevelBadge` draws a label for these values (the same three cases, in the same order). */
+export const hasIdentityLevelBadge = (level: Props['level'], needsPhoneAndPin: Props['needsPhoneAndPin']): boolean =>
+    level === 'PhoneVerified' || needsPhoneAndPin === true || level === 'Card';
+
 export const IdentityLevelBadge: React.FC<Props> = ({ level, needsPhoneAndPin, language }) => {
     if (level === 'PhoneVerified') {
         return (

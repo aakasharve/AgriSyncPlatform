@@ -136,8 +136,8 @@ internal sealed class AiOrchestrator(
         var payload = await ReadPayloadAsync(audioStream, ct);
 
         // R17 review item 8: no AI service hears or reads anything of a person with no privacy notice on record, and his
-        // recording is not stored either (see AllowsAnyAiAsync).
-        var mayUseAi = await AllowsAnyAiAsync(userId, ct);
+        // recording is not stored either (see AllowsAnyAiAsync). R18 S3.1: except a Play 1.0.17 phone (AllowsAnyAiForWordsAsync).
+        var mayUseAi = await AllowsAnyAiForWordsAsync(userId, clientAppVersion, ct);
 
         // DATA_PRINCIPLE_SPINE 02-patch (cold-storage wiring) — persist raw
         // voice bytes to the cold tier BEFORE creating the AiJob so the
@@ -539,8 +539,8 @@ internal sealed class AiOrchestrator(
         // same moment throw. So the bookkeeping runs on its own, right after both calls are done.
         // A switched-off AI processing starts no speech-to-text at all (nothing to pay for), only the PUT, as before.
         // R17 review item 8: a person with no privacy notice on record - Sarvam does not hear the recording and it is not
-        // stored (see AllowsAnyAiAsync).
-        var mayUseAi = await AllowsAnyAiAsync(userId, ct);
+        // stored (see AllowsAnyAiAsync). R18 S3.1: except a Play 1.0.17 phone (AllowsAnyAiForWordsAsync).
+        var mayUseAi = await AllowsAnyAiForWordsAsync(userId, clientAppVersion, ct);
         var transcribeMode = string.IsNullOrWhiteSpace(config.TranscriberMode) ? "codemix" : config.TranscriberMode!;
         var putTask = mayUseAi ? TimedPutRawBlobAsync(payload, mimeType, clock, ct) : Task.FromResult<RawBlobRef?>(null);
         var sttTask = config.IsAiProcessingDisabled || !mayUseAi
@@ -2027,6 +2027,34 @@ internal sealed class AiOrchestrator(
     /// </summary>
     private async Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct) =>
         openAiNotice is not null && await openAiNotice.AllowsAnyAiAsync(userId, ct);
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (Task S3.1, P11) - <see cref="AllowsAnyAiAsync"/> for his spoken or typed words, with one more
+    /// door: a Play 1.0.17 phone (<see cref="LegacyApp.IsLegacyOrUnknown"/>) cannot show the notice to a person already signed in, so
+    /// with no acceptance on record he is served as before R17. A caller that reports a real version is refused as R17 made it. No gate
+    /// wired is still no. OpenAI keeps its own question (<see cref="AllowsOpenAiAsync"/>), so such a person never reaches OpenAI, and a
+    /// photo keeps <see cref="AllowsAnyAiAsync"/> with no version at all.
+    /// </summary>
+    private async Task<bool> AllowsAnyAiForWordsAsync(Guid userId, string? clientAppVersion, CancellationToken ct)
+    {
+        if (openAiNotice is null)
+        {
+            return false;
+        }
+
+        if (await openAiNotice.AllowsAnyAiAsync(userId, ct))
+        {
+            return true;
+        }
+
+        if (!LegacyApp.IsLegacyOrUnknown(clientAppVersion))
+        {
+            return false;
+        }
+
+        logger.LogInformation("[ai-consent] legacy app {Version}: no notice on record, served as before", LegacyApp.LogLabel(clientAppVersion));
+        return true;
+    }
 
     /// <summary>
     /// The refusal for a person with no notice on record, the same shape as "AI processing is disabled": the job row says it

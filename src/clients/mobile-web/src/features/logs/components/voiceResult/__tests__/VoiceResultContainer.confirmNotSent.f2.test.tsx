@@ -101,7 +101,7 @@ describe('F2 - the result screen after a confirm that did not go', () => {
         expect((await verifyRows()).map(r => r.status)).toEqual(['REJECTED_USER_REVIEW']);
         expect(screen.queryByTestId('vr-confirm-done')).toBeNull();
         expect(screen.queryByTestId('vr-confirmed-badge')).toBeNull();
-        expect(screen.getByTestId('vr-not-confirmed-badge')).toBeTruthy();
+        expect(screen.getByTestId('vr-wait')).toBeTruthy(); // R18 F5: the amber band
         expect(screen.getByTestId('vr-confirm')).toBeTruthy();
 
         // The button is a real one: a second tap is a second try.
@@ -119,7 +119,7 @@ describe('F2 - the result screen after a confirm that did not go', () => {
 
         await waitFor(() => expect(screen.getByTestId('vr-confirm-not-sent').textContent).toBe(NOT_TAKEN));
         expect(screen.queryByTestId('vr-confirm-done')).toBeNull();
-        expect(screen.getByTestId('vr-not-confirmed-badge')).toBeTruthy();
+        expect(screen.getByTestId('vr-wait')).toBeTruthy(); // R18 F5: the amber band
 
         await act(async () => { fireEvent.click(screen.getByTestId('vr-confirm')); });
         await waitFor(() => expect(screen.getByTestId('vr-confirm-done')).toBeTruthy());
@@ -142,7 +142,7 @@ describe('F2 - the result screen after a confirm that did not go', () => {
         await queued(SyncMutationName.VerifyLogV2, 'REJECTED_USER_REVIEW', { logId: NOW, decision: 'verify' }, { errorCode: 'ShramSafal.Forbidden' });
         render(<VoiceResultContainer {...props()} />);
         await waitFor(() => expect(screen.getByTestId('vr2-confirm-not-sent').textContent).toBe(NOT_TAKEN));
-        expect(screen.getByTestId('vr2-not-confirmed-badge')).toBeTruthy();
+        expect(screen.getByTestId('vr2-wait')).toBeTruthy(); // R18 F5: the amber band
         expect(screen.getByTestId('vr2-idle-clock').getAttribute('data-state')).toBe('off');
     });
 });

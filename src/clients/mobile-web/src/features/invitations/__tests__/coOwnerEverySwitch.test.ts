@@ -21,8 +21,17 @@ describe('PERM S5.4 - the सहमालक starting set', () => {
         expect(createBody(grant, { name: '', mobile: null }).authorities).toEqual(grant.authorities);
     });
 
+    // spec: r18-build-plan-2026-12-31 (founder 2 Jan 2027, कुटुंबातील सदस्य "as like owner"): a new family member starts from the same set as a सहमालक
+    // (every right the owner can give, every plot); the owner unticks what he does not want. Still a stored set: the label grants nothing (D-26).
+    it('a new कुटुंबातील सदस्य starts with every switch on and every plot, like a सहमालक', () => {
+        const grant = presetGrant('Family');
+        expect(grant.plotScope).toBe('AllPlots');
+        expect(grant.authorities.map(a => a.name)).toEqual([...SWITCHABLE_AUTHORITIES]);
+        expect(grant.authorities.every(a => a.expiresAtUtc === null)).toBe(true);
+        expect(createBody(grant, { name: '', mobile: null }).authorities).toEqual(grant.authorities);
+    });
+
     it('the other labels keep their starting sets', () => {
-        expect(presetGrant('Family').authorities.map(a => a.name)).toEqual(['TakeAttendance', 'ConfirmRecords']);
         expect(presetGrant('Mukadam').authorities.map(a => a.name)).toEqual(['TakeAttendance']);
         expect(presetGrant('Worker').authorities).toEqual([]);
     });

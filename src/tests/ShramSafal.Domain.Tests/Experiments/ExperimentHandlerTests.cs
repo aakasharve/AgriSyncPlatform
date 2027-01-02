@@ -1,5 +1,5 @@
 // spec: farmer-experiments-fis-2026-11-30 (FIS build plan rev 2, Task S3; D-208 who may start; CTO call 5 who may read)
-// The nine experiment handlers over an in-memory store: who may start (owner and co-owner always; a mukadam only with प्रयोग on), who may record (anyone
+// The nine experiment handlers over an in-memory store: who may start (the owner tier only since r18 F1), who may record (a seat with निरीक्षण नोंदवणे
 // on the plot, under his own name), who may govern (creator or owner seat), the plot scope, a paused seat, the reading's id rule, the review rows (the
 // latest wins), and that a missed plan day is never filled in. Every refusal is asserted by its CODE.
 using AgriSync.BuildingBlocks.Abstractions;
@@ -26,6 +26,11 @@ public sealed class ExperimentHandlerTests
     private static readonly Guid MukadamOnId = Guid.Parse("44444444-4444-4444-8444-444444444444");
     private static readonly Guid ChosenId = Guid.Parse("55555555-5555-4555-8555-555555555555");
     private static readonly Guid PausedId = Guid.Parse("66666666-6666-4666-8666-666666666666");
+    private static readonly Guid WorkerOffId = Guid.Parse("77777777-7777-4777-8777-777777777777");
+    private static readonly Guid WorkerOnId = Guid.Parse("88888888-8888-4888-8888-888888888888");
+    // spec: r18-build-plan-2026-12-31 (F1) - a मुकादम the owner did not give निरीक्षण नोंदवणे, and a कामगार who may see experiments but not record.
+    private static readonly Guid MukadamNoRecordId = Guid.Parse("99999999-9999-4999-8999-999999999991");
+    private static readonly Guid WorkerSeeOnlyId = Guid.Parse("99999999-9999-4999-8999-999999999992");
     private static readonly Guid FarmGuid = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     private static readonly Guid PlotGuid = Guid.Parse("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
     private static readonly Guid OtherPlot = Guid.Parse("cccccccc-cccc-4ccc-8ccc-cccccccccc02");
@@ -72,6 +77,15 @@ public sealed class ExperimentHandlerTests
                 AppRole.Mukadam, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, PlotScope: MembershipPlotScope.ChosenPlots,
                 ScopePlotIds: [OtherPlot], MayStartExperiments: true),
             [PausedId] = new FarmAccess(AppRole.SecondaryOwner, MembershipStatus.Suspended, IsRegistrant: false, StoredPermissions: null),
+            [WorkerOffId] = new FarmAccess(AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null),
+            // The row migration AddSeatRights leaves for a कामगार whose old प्रयोग switch was on: प्रयोग बघणे and निरीक्षण नोंदवणे.
+            [WorkerOnId] = new FarmAccess(
+                AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, MayStartExperiments: true,
+                SeesExperimentsRight: true, RecordsObservationsRight: true),
+            [MukadamNoRecordId] = new FarmAccess(
+                AppRole.Mukadam, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, RecordsObservationsRight: false),
+            [WorkerSeeOnlyId] = new FarmAccess(
+                AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, SeesExperimentsRight: true, RecordsObservationsRight: false),
         };
 
         public List<AuditEvent> Audit { get; } = [];
@@ -270,19 +284,44 @@ public sealed class ExperimentHandlerTests
         w.Store.Observations.Values.Single().ByUserId.Value.Should().Be(MukadamId);
     }
 
+    // spec: r18-build-plan-2026-12-31 (F1) - only the owner tier starts an experiment: the old प्रयोग switch (or any seat right) grants no start,
+    // to a मुकादम or a कामगार; the refusal keeps its own code. He still records on the owner's experiment.
     [Fact]
-    public async Task Mukadam_with_switch_may_start_and_answer_his_own()
+    public async Task Only_the_owner_tier_may_start_and_no_switch_grants_it()
     {
         var w = new World();
-        var his = await w.Running(MukadamOnId);
-        (await w.Answer(his, MukadamOnId)).IsSuccess.Should().BeTrue();
+        foreach (var who in new[] { MukadamOnId, WorkerOnId, MukadamNoRecordId })
+        {
+            var refused = await w.Create(who);
+            refused.Error.Code.Should().Be("ShramSafal.ExperimentStartNotAllowed.Forbidden");
+        }
 
-        // An experiment another person started is not his to answer or confirm.
+        w.Store.Experiments.Should().BeEmpty();
+
+        // An experiment the owner started is not his to answer or confirm either (a start write), and he records on it as before.
         var owners = Guid.NewGuid();
         (await w.Create(OwnerId, owners)).IsSuccess.Should().BeTrue();
-        (await w.Answer(owners, MukadamOnId)).Error.Code.Should().Be("ShramSafal.Forbidden");
-        (await w.Confirm(owners, MukadamOnId)).Error.Code.Should().Be("ShramSafal.Forbidden");
-        w.Store.Answers.Should().ContainSingle();
+        (await w.Answer(owners, MukadamOnId)).Error.Code.Should().Be("ShramSafal.ExperimentStartNotAllowed.Forbidden");
+        (await w.Confirm(owners, MukadamOnId)).Error.Code.Should().Be("ShramSafal.ExperimentStartNotAllowed.Forbidden");
+        (await w.Confirm(owners, OwnerId)).IsSuccess.Should().BeTrue();
+        (await w.Observe(owners, MukadamOnId)).IsSuccess.Should().BeTrue();
+        w.Store.Answers.Should().BeEmpty();
+    }
+
+    // spec: r18-build-plan-2026-12-31 (F1) - निरीक्षण नोंदवणे is its own right: a seat that sees experiments but was not given it records nothing.
+    [Fact]
+    public async Task A_seat_without_the_record_right_sees_but_records_no_observation()
+    {
+        var w = new World();
+        var id = await w.Running(OwnerId);
+
+        (await w.Observe(id, MukadamNoRecordId)).Error.Code.Should().Be("ShramSafal.Forbidden");
+        (await w.Observe(id, WorkerSeeOnlyId)).Error.Code.Should().Be("ShramSafal.Forbidden");
+        w.Store.Observations.Should().BeEmpty();
+
+        (await w.Observe(id, MukadamId)).IsSuccess.Should().BeTrue("a मुकादम holds it by default");
+        (await w.Observe(id, CoOwnerId)).IsSuccess.Should().BeTrue("the owner tier always holds it");
+        w.Store.Observations.Should().HaveCount(2);
     }
 
     [Fact]
@@ -290,11 +329,29 @@ public sealed class ExperimentHandlerTests
     {
         var w = new World();
         (await w.Create(ChosenId)).Error.Code.Should().Be("ShramSafal.PlotScope.Forbidden");
-        (await w.Create(ChosenId, plotId: OtherPlot)).IsSuccess.Should().BeTrue();
+        // r18 F1: on his own plot the start is still the owner tier's alone.
+        (await w.Create(ChosenId, plotId: OtherPlot)).Error.Code.Should().Be("ShramSafal.ExperimentStartNotAllowed.Forbidden");
 
         var id = await w.Running(OwnerId);
         (await w.Observe(id, ChosenId)).Error.Code.Should().Be("ShramSafal.PlotScope.Forbidden");
         w.Store.Observations.Should().BeEmpty();
+    }
+
+    // spec: r18-build-plan-2026-12-31 (X4, D-242) - reads and writes agree: a कामगार who does not see प्रयोग (switched off) writes none of it.
+    [Fact]
+    public async Task Worker_with_switch_off_writes_nothing_on_an_experiment()
+    {
+        var w = new World();
+        var id = await w.Running(OwnerId);
+
+        (await w.Observe(id, WorkerOffId)).Error.Code.Should().Be("ShramSafal.Forbidden");
+        (await w.Create(WorkerOffId)).Error.Code.Should().Be("ShramSafal.ExperimentStartNotAllowed.Forbidden");
+        w.Store.Observations.Should().BeEmpty();
+        w.Store.Experiments.Should().ContainSingle("only the owner's");
+
+        // The same seat given प्रयोग बघणे and निरीक्षण नोंदवणे (what migration AddSeatRights carried from the old switch) records as before.
+        (await w.Observe(id, WorkerOnId)).IsSuccess.Should().BeTrue();
+        w.Store.Observations.Values.Single().ByUserId.Value.Should().Be(WorkerOnId);
     }
 
     [Fact]

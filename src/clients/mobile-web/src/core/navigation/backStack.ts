@@ -37,7 +37,30 @@ export function openOverlayCount(): number {
     return stack.length;
 }
 
+// spec: r18-build-plan-2026-12-31 (Task W10.3) - the phone's back does what the back strip on screen does. Every shown
+// back strip (`BackStrip`) puts its own back here while it is on screen; the phone's back takes the NEWEST one after the
+// open overlays and before the app's own history. Kept apart from the overlay stack, so `openOverlayCount` (the quiet
+// screen rules) still counts only real overlays, never an inner page's strip.
+const pageBacks: Dismiss[] = [];
+
+export function registerPageBack(back: Dismiss): () => void {
+    pageBacks.push(back);
+    return () => {
+        const idx = pageBacks.lastIndexOf(back);
+        if (idx >= 0) pageBacks.splice(idx, 1);
+    };
+}
+
+/** Does what the newest back strip on screen does. Returns false when no strip is shown (home, sign-in, recording). */
+export function takePageBack(): boolean {
+    const top = pageBacks[pageBacks.length - 1];
+    if (!top) return false;
+    top();
+    return true;
+}
+
 /** Test seam only. */
 export function __resetBackStackForTests(): void {
     stack.length = 0;
+    pageBacks.length = 0;
 }

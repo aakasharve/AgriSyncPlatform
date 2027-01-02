@@ -385,7 +385,24 @@ public sealed record LabourReviewItemDto(
     /// says which state they were about. Absent when nobody did anything (and on an older server).
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<LabourReviewDecisionDto>? Decisions = null);
+    IReadOnlyList<LabourReviewDecisionDto>? Decisions = null,
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (W6.3b) - the recorder's labour role on this farm, <c>"mukadam"</c> or <c>"worker"</c> (the same
+    /// words the people list sends). An extra key, never an enum value: absent when the recorder holds no labour seat (an owner), and on
+    /// an older server.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? WhoRole = null,
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (W6.3b) - his own words: the record's <c>fullTranscript</c> from its LATEST stored content, exactly as
+    /// kept. Sent only to a reader who may hear the record's words (<c>RecordWordsGate</c>'s rule, as <see cref="Products"/>) and who
+    /// may hear money words (the speaker himself, or a seat with see wages: words can state a named worker's pay, D-67). Absent when no
+    /// words are kept, for any other reader, and on an older server. Never rebuilt from the parts.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? SpokenText = null);
 
 /// <summary>
 /// spec: plr-d10 (test app register G27) - one deliberate act of a person on a record: <c>Confirmed</c> (he confirmed the

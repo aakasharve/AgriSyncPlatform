@@ -3,7 +3,7 @@
  * One corner from several GPS readings, and the refusal when the phone is too unsure.
  */
 import { describe, expect, it } from 'vitest';
-import { accuracyRangeOf, combineReadings, type PositionReading } from '../cornerReadings';
+import { ACCURATE_CORNER_METRES, MAX_CORNER_ACCURACY_METRES, accuracyRangeOf, combineReadings, cornerAccuracyWord, type PositionReading } from '../cornerReadings';
 
 const T = Date.UTC(2026, 11, 7, 4, 0, 0);
 const reading = (lat: number, accuracyMeters: number, offsetMs = 0): PositionReading =>
@@ -57,5 +57,21 @@ describe('accuracyRangeOf', () => {
     it('gives the best and the worst corner, or nothing for a drawn boundary', () => {
         expect(accuracyRangeOf([corner(4), corner(11.5), corner(null)])).toEqual({ bestMeters: 4, worstMeters: 11.5 });
         expect(accuracyRangeOf([corner(null), corner(null)])).toBeNull();
+    });
+});
+
+describe('cornerAccuracyWord (R18 W9.2)', () => {
+    it('reads the whole metres the screen shows: up to 8 accurate, 9 to 20 a little less, over 20 refused', () => {
+        expect(ACCURATE_CORNER_METRES).toBe(8);
+        expect(MAX_CORNER_ACCURACY_METRES).toBe(20);
+        expect(cornerAccuracyWord(3)).toBe('accurate');
+        expect(cornerAccuracyWord(8)).toBe('accurate');
+        // 8.4 m is shown as 9 m (rounded up), so it must not be called accurate.
+        expect(cornerAccuracyWord(8.4)).toBe('lessAccurate');
+        expect(cornerAccuracyWord(15)).toBe('lessAccurate');
+        expect(cornerAccuracyWord(20)).toBe('lessAccurate');
+        expect(cornerAccuracyWord(20.1)).toBe('refused');
+        expect(cornerAccuracyWord(25)).toBe('refused');
+        expect(cornerAccuracyWord(Number.NaN)).toBe('refused');
     });
 });

@@ -329,7 +329,7 @@ describe('a person let in', () => {
         fetchLabourPermissions.mockResolvedValue([OWNER, RAMESH]);
         render(<Harness />);
         const me = await screen.findByTestId('team-person-me');
-        expect(within(me).getByText('शेत यांच्या नावावर आहे')).toBeTruthy();
+        expect(within(me).getByText('७/१२ वर नाव')).toBeTruthy(); // r18 (founder 2 Jan 2027): the owner is the one whose name is on the ७/१२
         expect(within(me).queryByTestId('team-change-me')).toBeNull();
         expect(screen.queryByTestId('team-pause-me')).toBeNull();
         expect(screen.queryByTestId('team-remove-me')).toBeNull();

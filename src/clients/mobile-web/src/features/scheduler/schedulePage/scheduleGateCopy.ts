@@ -31,6 +31,8 @@ interface GateWords {
     ownTitle: string;
     // nothing to follow
     noCheckedForCrop: string;
+    /** spec: r18-build-plan-2026-12-31 (F6) - where the schedule would be, for a seat the owner has not given शेड्यूल बघणे. */
+    scheduleWithheld: string;
     sampleMark: string;
     // the trial view (R10)
     trialHeading: string;
@@ -66,6 +68,7 @@ export const SCHEDULE_GATE_WORDS: Readonly<Record<GateLanguage, GateWords>> = {
         chooseSample: 'नमुना शेड्यूल — अजून तपासलेलं नाही', // PROPOSED (Marathi)
         ownTitle: 'स्वतःचं शेड्यूल बनवा', // PLAN WORD LIST
         noCheckedForCrop: 'या पिकासाठी अजून श्रमसफलने तपासलेलं शेड्यूल नाही', // PLAN WORD LIST
+        scheduleWithheld: 'शेड्यूल बघण्याची परवानगी मालकाने दिलेली नाही.', // PLAN WORD LIST (r18-build-plan-2026-12-31 F6, given 2 Jan 2027)
         sampleMark: 'हे नमुना शेड्यूल आहे — श्रमसफलने अजून तपासलेलं नाही', // PROPOSED (Marathi)
         trialHeading: 'चाचणी', // PLAN WORD LIST
         trialRule: 'श्रमसफलच्या नियमानुसार चाचणीच्या काळात आजची स्टेज पूर्ण दिसते', // PLAN WORD LIST (R10)
@@ -97,6 +100,7 @@ export const SCHEDULE_GATE_WORDS: Readonly<Record<GateLanguage, GateWords>> = {
         chooseSample: 'Sample schedule — not yet checked', // PROPOSED (English)
         ownTitle: 'Make your own schedule', // PLAN WORD LIST
         noCheckedForCrop: 'No ShramSafal-checked schedule for this crop yet', // PLAN WORD LIST
+        scheduleWithheld: 'The owner has not allowed you to see the schedule.', // PLAN WORD LIST (r18-build-plan-2026-12-31 F6, given 2 Jan 2027)
         sampleMark: 'This is a sample schedule — not yet checked by ShramSafal', // PROPOSED (English)
         trialHeading: 'Trial', // PLAN WORD LIST
         trialRule: "By ShramSafal's rule, during the trial today's stage shows in full", // PLAN WORD LIST (R10)

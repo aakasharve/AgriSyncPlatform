@@ -23,7 +23,7 @@
  * is what lets this module import `agriSyncClient` without closing a cycle.
  */
 
-import { apiUrl } from './transport';
+import { APP_VERSION, apiUrl } from './transport';
 import { getAuthSession } from '../storage/AuthTokenStore';
 import { agriSyncClient } from './AgriSyncClient';
 
@@ -38,6 +38,13 @@ function attempt(path: string, init: RequestInit): Promise<Response> {
         if (token) {
             headers.set('Authorization', `Bearer ${token}`);
         }
+    }
+
+    // spec: r18-build-plan-2026-12-31 (Task W1.2) - the app's release, as every axios call sends it. Live words and
+    // answer words come through here, and the server's voice notice gate serves a request with no version as the old
+    // Play 1.0.17 app (S3.1). A caller's own value is left alone.
+    if (!headers.has('X-App-Version')) {
+        headers.set('X-App-Version', APP_VERSION);
     }
 
     return fetch(apiUrl(path), { ...init, headers });

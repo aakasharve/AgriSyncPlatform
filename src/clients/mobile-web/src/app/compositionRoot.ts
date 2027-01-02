@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CropProfile, InputMode } from '../types';
 import type { VoiceDraftSink } from '../features/voice/useVoiceRecorder.types';
 import { useVoiceAutoSave } from './hooks/useVoiceAutoSave';
+import { useWaitingNoteAutoSave } from './hooks/useWaitingNoteAutoSave';
+import { useOptionalFarmContext } from '../core/session/FarmContext';
+import { addAutoSaveNotice } from '../features/voiceDiary/waiting/autoSaveNotices';
 // Lane MIC-1 — a parse spoken for a purpose that keeps it unsaved (a correction) goes back to that screen, not to the auto-save.
 import { correctionEntryNow, mayKeepOffline, withSpeakPurpose } from '../core/speak/speakFlow';
 import { setOfflineVoiceDayProvider, setOfflineVoiceQueueGate, setOfflineVoiceSourceProvider } from '../infrastructure/ai/offlineVoiceQueue';
@@ -154,6 +157,18 @@ export const useAgriLogApp = ({ initialCrops, currentFarmId, currentFarmName }: 
         isFirstRecord: isFirstRecordOnPhone,
         // plr-d10-ai-s6 (D13) — a parse held for his check is kept with the place he had chosen before speaking.
         logScope,
+    });
+    // --- 5c. WAITING NOTES SAVE BY THEMSELVES (R18 W3.2, founder D-240 = B) ---
+    // An understood offline note is saved through the same checked save, with its own once-key; the same first-record gate.
+    const farmCtx = useOptionalFarmContext();
+    useWaitingNoteAutoSave({
+        farmId: currentFarmId ?? null,
+        oneFarm: (farmCtx?.farms.length ?? 0) <= 1, // the same rule as the आवाज नोंदी list (`useWaitingVoiceNotes`)
+        crops: appData.crops,
+        saveChecked: autoSave.saveChecked,
+        isFirstRecord: isFirstRecordOnPhone,
+        // R18 W3.3 — the speaker is told on home: saved (look once and पक्कं करा) or refused (why; the note is kept).
+        onOutcome: outcome => { void addAutoSaveNotice(outcome, currentFarmId ?? null); },
     });
     const { setStatus: setVoiceStatus } = voice;
     useEffect(() => { voiceDraftSink.current = withSpeakPurpose(autoSave.sink, { setStatus: setVoiceStatus }); }, [autoSave.sink, setVoiceStatus]);

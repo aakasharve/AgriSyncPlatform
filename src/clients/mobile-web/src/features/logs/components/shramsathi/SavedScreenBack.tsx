@@ -25,7 +25,7 @@
  * screen is a property of the app having one home, not duplication to remove.
  *
  * TWO AFFORDANCES, because Android users reach for both:
- *   1. a sticky icon-led control pinned to the top-left of the scroll area, so
+ *   1. the one back strip at the bottom (r18 W10.1, the approved back page), so
  *      it stays reachable however far down the card the farmer has scrolled;
  *   2. the hardware back button, via one history sentinel pushed on mount.
  *
@@ -41,14 +41,13 @@
  * suppress; the only transition is a colour change on press.
  */
 import React from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { useLanguage } from '../../../../i18n/LanguageContext';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
+import { useVoiceLayerBottom } from '../voiceFlowV2/VoiceLayer';
 
 /** Marks the one history entry this screen owns. */
 const BACK_TRAP = 'agrisyncSavedBackTrap';
-
-// Font rule (CHARTER): Marathi body text -> Noto Sans Devanagari.
-const MARATHI_BODY = "'Noto Sans Devanagari', sans-serif";
 
 export interface SavedScreenBackProps {
     /** Leave the post-save surface. Wired to `handleReset` in mainView. */
@@ -70,6 +69,7 @@ function hasBackTrap(): boolean {
 
 export function SavedScreenBack({ onBack, onStepBack, variant = 'bar' }: SavedScreenBackProps): React.ReactElement {
     const { t } = useLanguage();
+    const layerBottom = useVoiceLayerBottom();
 
     // `handleReset` is a fresh function object on every AppRouter render, so it
     // must NOT be an effect dependency — the effect would re-run (and re-push)
@@ -108,46 +108,15 @@ export function SavedScreenBack({ onBack, onStepBack, variant = 'bar' }: SavedSc
         }
     };
 
+    // spec: r18-build-plan-2026-12-31 (W10.1) - the one back strip at the bottom, never a back at the top. In the voice layer (chip)
+    // it is drawn in the layer's bottom slot, on the screen's edge; on the page (bar) it rides on the tabs, its room at the end
+    // of the app's scroll area. The history entry above is kept: the browser's back still does what the strip does.
     if (variant === 'chip') {
-        return (
-            <button type="button" data-testid="saved-back" aria-label={t('common.back')} onClick={handleClick}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-stone-300 bg-white pl-1.5 pr-3.5 text-stone-800 shadow-sm active:scale-95">
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-stone-100"><ArrowLeft size={18} strokeWidth={2.75} aria-hidden="true" /></span>
-                <span className="text-[14px] font-bold" style={{ fontFamily: MARATHI_BODY }}>{t('common.back')}</span>
-            </button>
-        );
+        const strip = <BackStrip onBack={handleClick} aboveTabs={false} testId="saved-back" label={t('common.back')} />;
+        if (layerBottom === undefined) return strip;
+        return layerBottom ? createPortal(strip, layerBottom) : <></>;
     }
-    return (
-        // Opaque, not translucent: the surface scrolls UNDER this bar, and a
-        // semi-transparent strip leaves a ghost of Devanagari text bleeding
-        // through it — the last thing a farmer who reads slowly needs. The
-        // colour is the body's own bg-surface-100, so at rest the bar is
-        // invisible and only the hairline separates chrome from content.
-        <div
-            data-testid="saved-back-bar"
-            // PLR-D10 I13: marks a bar that stays on top, so a scroll to his words lands below it (scrollBelowHeader).
-            data-sticky-top=""
-            className="sticky top-0 z-30 -mx-4 mb-2 border-b border-stone-200/80 bg-surface-100 px-4 py-2"
-        >
-            <button
-                type="button"
-                data-testid="saved-back"
-                aria-label={t('common.back')}
-                onClick={handleClick}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full pl-1 pr-4 text-stone-700 transition-colors hover:bg-stone-200/70 active:bg-stone-200"
-            >
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-stone-200">
-                    <ArrowLeft size={20} strokeWidth={2.75} aria-hidden="true" />
-                </span>
-                <span
-                    className="text-sm font-bold"
-                    style={{ fontFamily: MARATHI_BODY }}
-                >
-                    {t('common.back')}
-                </span>
-            </button>
-        </div>
-    );
+    return <BackStrip onBack={handleClick} testId="saved-back" label={t('common.back')} room="frame" />;
 }
 
 export default SavedScreenBack;

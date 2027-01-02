@@ -12,7 +12,9 @@
  * Every target is at least 44 px (TAP-1).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../../shared/components/ui/TitleBand';
 import type { AudioData, CropProfile, FarmerProfile } from '../../../../types';
 import { Tap } from '../../../../shared/components/ui/placeUi';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
@@ -23,17 +25,12 @@ import { nothingHeardLine } from '../../../voice/components/recorder/recorderWor
 import type { ScheduleTaskKind } from '../../../../../../../../sync-contract/schemas/schedule-task.zod';
 import type { OwnLanguage } from '../ownScheduleWords';
 
+/** r18 W10.1: the maker's name in the middle of the title band, its line under it; the back (now with its word) is the one strip at the bottom. */
 export const MakerHeader: React.FC<{ title: string; onBack: () => void; sub?: string; backLabel: string }> = ({ title, onBack, sub, backLabel }) => (
-    <div className="flex items-center gap-2">
-        <Tap onClick={onBack} data-testid="own-back" data-mic-exit aria-label={backLabel}
-            className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-md">
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} aria-hidden="true" /></span>
-        </Tap>
-        <div className="min-w-0 flex-1">
-            <h3 className="m-0 truncate text-[20px] font-extrabold leading-tight text-stone-900" data-testid="own-title">{title}</h3>
-            {sub && <p className="m-0 truncate text-[13.5px] font-bold text-stone-600">{sub}</p>}
-        </div>
-    </div>
+    <>
+        <TitleBand title={title} sub={sub} testId="own-title" />
+        <BackStrip onBack={onBack} testId="own-back" label={backLabel} room="frame" />
+    </>
 );
 
 type VoiceState = 'idle' | 'working' | 'offline' | 'failed' | 'nothingHeard';

@@ -57,7 +57,8 @@ import { defaultScheduleForCrop } from '../features/scheduler/planning/followabl
 import { SCHEDULE_GATE_WORDS } from '../features/scheduler/schedulePage/scheduleGateCopy';
 import { useScheduleGate } from '../features/scheduler/schedulePage/useScheduleGate';
 import { isBillingVisible } from '../app/featureFlags';
-import { BOTTOM_BAR_CLEARANCE } from '../shared/utils/bottomBar';
+import { AtNoteRoom } from '../shared/components/ui/BackStrip';
+import { scheduleWithheldOnFarm, useStoredAccessScopes } from '../core/session/storedFarmScope';
 import { useOptionalLanguage } from '../i18n/LanguageContext';
 import { cropNameIn } from '../shared/names/namesIn';
 import { PlacePickerSheet } from '../features/context/components/PlacePickerSheet';
@@ -132,6 +133,9 @@ const SchedulerPage: React.FC<SchedulerPageProps> = ({ crops, logs, tasks = [], 
     const gate = useScheduleGate();
     const gateWords = SCHEDULE_GATE_WORDS[language === 'en' ? 'en' : 'mr'];
     const todayKey = getDateKey();
+    // spec: r18-build-plan-2026-12-31 (F6) - the owner has not given this seat शेड्यूल बघणे on the open farm (`takeFarmId` is the open farm): the
+    // page keeps its bar and says so in one line where the schedule would be, never a silent empty page. The server sends no planned work then.
+    const scheduleWithheld = scheduleWithheldOnFarm(useStoredAccessScopes(), takeFarmId);
 
     const pick = (id: string) => {
         setCropId(id);
@@ -335,15 +339,25 @@ const SchedulerPage: React.FC<SchedulerPageProps> = ({ crops, logs, tasks = [], 
             )}
             <MoneyLensDrawer isOpen={moneyOpen} onClose={() => setMoneyOpen(false)} filters={moneyFilters} />
             {toast && (
-                // Above the bottom bar, never behind it (FOOT-1: the bar's room, BOTTOM_BAR_CLEARANCE, not a height of its own).
-                <div className="fixed inset-x-4 z-[60] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-stone-900 px-4 py-3 text-white shadow-lg" style={{ bottom: BOTTOM_BAR_CLEARANCE }} role="status" data-testid="schedule-toast">
-                    <span className="text-[16px] font-extrabold" data-testid="schedule-toast-text">{toast.text}</span>
-                    <Tap onClick={() => { const undo = toast.undo; setToast(null); undo(); }} data-testid="schedule-toast-undo"
-                        className="min-h-[48px] rounded-full px-3 text-[16px] font-extrabold text-emerald-300 underline underline-offset-2">{words.undo}</Tap>
-                </div>
+                // Above the bottom bar, never behind it (FOOT-1: the note room, not a height of its own), and above the back strip (R18).
+                <AtNoteRoom>{noteBottom => (
+                    <div className="fixed inset-x-4 z-[60] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-stone-900 px-4 py-3 text-white shadow-lg" style={{ bottom: noteBottom }} role="status" data-testid="schedule-toast">
+                        <span className="text-[16px] font-extrabold" data-testid="schedule-toast-text">{toast.text}</span>
+                        <Tap onClick={() => { const undo = toast.undo; setToast(null); undo(); }} data-testid="schedule-toast-undo"
+                            className="min-h-[48px] rounded-full px-3 text-[16px] font-extrabold text-emerald-300 underline underline-offset-2">{words.undo}</Tap>
+                    </div>
+                )}</AtNoteRoom>
             )}
         </div>
     );
+
+    if (scheduleWithheld) {
+        return shell(SC.title, onBack, (
+            <GlassCard testId="sched-withheld">
+                <p className="m-0 text-[17px] font-extrabold leading-snug text-stone-900">{gateWords.scheduleWithheld}</p>
+            </GlassCard>
+        ));
+    }
 
     if (crops.length === 0) {
         return shell(SC.title, onBack, (

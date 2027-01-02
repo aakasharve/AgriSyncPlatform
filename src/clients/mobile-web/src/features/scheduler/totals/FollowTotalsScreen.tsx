@@ -9,7 +9,8 @@
  * signal is drawn and says so in words (no machine date).
  */
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import { dayCardWords } from '../dayCards/dayCardWords';
@@ -98,15 +99,13 @@ export const FollowTotalsScreen: React.FC<{
     return (
         <div className="fixed inset-0 z-[120] flex justify-center bg-stone-900/40" data-testid="follow-totals-screen">
             <div className="flex h-full w-full max-w-md flex-col bg-stone-50" role="dialog" aria-modal="true" aria-label={words.title}>
-                <div className="flex shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-3 py-2.5">
-                    <button type="button" onClick={onClose} data-testid="totals-back" aria-label={words.back}
-                        className="flex min-h-[48px] shrink-0 items-center gap-1 rounded-full border border-stone-300 bg-white px-3 text-[16px] font-extrabold text-stone-800"><ChevronLeft size={20} aria-hidden="true" />{words.back}</button>
-                    <h2 className="m-0 min-w-0 text-[18px] font-black text-stone-900" data-testid="totals-title">{words.title}</h2>
-                </div>
+                {/* r18 W10.1: the name in the middle of the title band; the back is the one strip at the bottom. */}
+                <div className="shrink-0"><TitleBand title={words.title} testId="totals-title" /></div>
                 <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-24 pt-3">
                     <p className="m-0 rounded-2xl bg-indigo-50 px-3 py-2.5 text-[14.5px] font-extrabold leading-snug text-indigo-900" data-testid="totals-rule">{words.rule}</p>
                     {schedules.map(s => <TotalsCard key={s.templateId} schedule={s} state={states[s.templateId] ?? 'loading'} language={language} loadDetail={loadDetail} />)}
                 </div>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="totals-back" label={words.back} language={language} />
             </div>
         </div>
     );

@@ -22,6 +22,7 @@ import { AttachmentList } from '../../attachments';
 import { useAttachmentRetry } from '../../attachments/hooks/useAttachmentRetry';
 import LocationBadge from '../../location/components/LocationBadge';
 import VerificationStatusBadge from './verification/VerificationStatusBadge';
+import { NoteWaitBand, useNoteWait } from '../../approval/NoteWaitBand';
 import { PlaybackUnavailableNote, usePlaybackSwitch } from './voiceResult/playbackSwitch';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
@@ -60,6 +61,10 @@ export interface ActivityFeedCardProps {
     summaryLines?: string[];
     location?: LocationDto | null;
     verificationStatus?: string;
+    /** R18 F5 - the person holding this phone spoke it (the wait band's second line and his checked chip's words read it). */
+    byYou?: boolean;
+    /** R18 F5 - the server's mark of who checked it (his checked chip: "मालकाने मंजूर केलं" when it is the farm's owner). */
+    verifiedBy?: string | null;
     attachmentCount?: number;
     /** What he said, in his words (two lines). */
     snippet?: string;
@@ -83,8 +88,12 @@ const Count: React.FC<{ icon: React.ReactNode; count: number; label: string }> =
 
 const ActivityFeedCard: React.FC<ActivityFeedCardProps> = ({
     logId, workDone, plotName, cropName, cropColor, loggedBy, timeLabel, statusTone, checkedByOther, counts, summaryLines = [], location,
-    verificationStatus, attachmentCount, snippet, audio, chips, onClick,
+    verificationStatus, attachmentCount, snippet, audio, chips, onClick, byYou = false, verifiedBy,
 }) => {
+    // R18 F5 - a note nobody has checked carries the ONE amber band at the card's foot, never a small chip on top as well.
+    const wait = useNoteWait();
+    const waiting = !verificationStatus && statusTone === 'pending';
+    const speakerChecked = statusTone === 'approved' ? wait.checkedWords(byYou, verifiedBy) : null;
     const playbackOff = usePlaybackSwitch() === false; // fix round 3 (M1): OFF - no ▶, the founder's words instead
     const [attachmentsOpen, setAttachmentsOpen] = useState(false);
     const [attachments, setAttachments] = useState<number>(attachmentCount ?? 0);
@@ -128,7 +137,7 @@ const ActivityFeedCard: React.FC<ActivityFeedCardProps> = ({
                             {audio && !playbackOff && <span className="text-[12px] font-bold tabular-nums text-stone-700" data-testid="card-duration">{audio.durationLabel}</span>}
                             {verificationStatus
                                 ? <VerificationStatusBadge status={verificationStatus} size="sm" />
-                                : <span className={`rounded-full border px-2 py-0.5 text-[12px] font-extrabold ${TONE[statusTone]}`} data-testid="card-status">{statusTone === 'approved' && checkedByOther !== true ? CARD_STR.status.confirmed : CARD_STR.status[statusTone]}</span>}
+                                : !waiting && <span className={`rounded-full border px-2 py-0.5 text-[12px] font-extrabold ${TONE[statusTone]}`} data-testid="card-status">{speakerChecked ?? (statusTone === 'approved' && checkedByOther !== true ? CARD_STR.status.confirmed : CARD_STR.status[statusTone])}</span>}
                         </span>
                         <span className="mt-1 block text-[17px] font-extrabold leading-tight text-stone-900" data-testid="card-work">{workDone}</span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] font-bold text-stone-800">
@@ -166,6 +175,7 @@ const ActivityFeedCard: React.FC<ActivityFeedCardProps> = ({
                     {attachmentsOpen && logId && <div className="mt-1"><AttachmentList linkedEntityId={logId} compact onRetry={retryUpload} /></div>}
                 </div>
             )}
+            {waiting && <div className="pb-2 pl-3.5 pr-2"><NoteWaitBand viewer={wait.viewerOf(byYou)} testId="card-wait" /></div>}
         </div>
     );
 };

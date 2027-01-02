@@ -26,6 +26,7 @@ vi.mock('../../../logs/components/originalVoice/OriginalVoiceButton', () => ({ d
 vi.mock('../../../../application/use-cases/CaptureAttachment', () => ({ captureAttachment: vi.fn() }));
 
 import ReviewSheet from '../ReviewSheet';
+import { backToReviewList } from './openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../../labourMock';
 import type { LabourData, ReviewItem } from '../../labourMock';
 import type { ReviewProduct } from '../../labour.types';
@@ -276,8 +277,11 @@ describe('the review card - what reaches it from the server (IT5 Task 2b)', () =
     it('CheckButton_OpensReviewFocusedOnThatRecord (sheet): the record the door names is first on the sheet', () => {
         const other = card({ id: 'other-record', who: 'रमेश', products: undefined, uncheckedProductCount: undefined });
         render(<ReviewSheet open data={dataOf([other, card()])} onClose={vi.fn()} onToast={vi.fn()} farmId={FARM} focusLogId={LOG} />);
-        const cards = Array.from(document.querySelectorAll('[data-testid^="review-card-"]')).map(e => e.getAttribute('data-testid'));
-        expect(cards).toEqual([`review-card-${LOG}`, 'review-card-other-record']);
+        // R18 W6.2: the note the door names opens by itself; back in the list it is the first row.
         expect(screen.getByTestId(`review-card-${LOG}`).getAttribute('data-focused')).toBe('true');
+        expect(screen.queryByTestId('review-card-other-record')).toBeNull();
+        backToReviewList();
+        const rows = Array.from(document.querySelectorAll('[data-testid^="review-row-"]:not([data-testid^="review-row-status-"])')).map(e => e.getAttribute('data-testid'));
+        expect(rows).toEqual([`review-row-${LOG}`, 'review-row-other-record']);
     });
 });

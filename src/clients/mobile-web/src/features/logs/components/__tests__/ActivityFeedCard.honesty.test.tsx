@@ -42,9 +42,10 @@ describe('H8 - the card says "तपासलं" only when another person appro
         expect(document.body.textContent).not.toContain('तपासलं');
     });
 
-    it('waiting and sent-back records are unchanged', () => {
+    it('a waiting record carries the amber band (R18 F5), a sent-back one is unchanged', () => {
         const { unmount } = render(card({ statusTone: 'pending', checkedByOther: true }));
-        expect(screen.getByTestId('card-status').textContent).toBe('तपासणी बाकी');
+        expect(screen.queryByTestId('card-status')).toBeNull();
+        expect(screen.getByTestId('card-wait-title').textContent).toBe('अजून पक्कं केलेलं नाही');
         unmount();
         render(card({ statusTone: 'rejected' }));
         expect(screen.getByTestId('card-status').textContent).toBe('दुरुस्ती हवी');
@@ -106,6 +107,7 @@ describe('H8 - the real mapping from logs', () => {
         ]);
         render(<TodayActivityFeed entries={entries} dateLabel="d" />);
         const statuses = screen.getAllByTestId('card-status').map(n => n.textContent);
-        expect(statuses).toEqual(['पक्कं केलं', 'तपासलं', 'तपासणी बाकी']);
+        expect(statuses).toEqual(['पक्कं केलं', 'तपासलं']);
+        expect(screen.getAllByTestId('card-wait')).toHaveLength(1); // R18 F5: the waiting one carries the band instead
     });
 });

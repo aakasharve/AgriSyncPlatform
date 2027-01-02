@@ -136,10 +136,11 @@ describe('a crop with 15 plots: the photo once, two small cards across', () => {
         expect(screen.queryByTestId('plot-group-left-grape')).toBeNull();
     });
 
-    it('the cards stay in the plot-number order, so a plot is always in the same place', () => {
+    it('R18 W7: the plots told that day come first, newest on top, then the rest in plot-number order; a card keeps its own number', () => {
         render(<PlotDayCards cards={cardsOf()} isToday onOpen={vi.fn()} />);
         const names = [...screen.getByTestId('plot-small-cards-grape').children].map(c => part(c as HTMLElement, 'number')?.textContent);
-        expect(names).toEqual(['१', '२', '३', '४', '५', '६', '७', '८', '९', '१०', '११', '१२', '१३', '१४', '१५']);
+        // g1 09:00, g9 08:30 ... g2 01:30; g13 (a stoppage with no time on record) after the timed ones; then nothing told.
+        expect(names).toEqual(['१', '९', '८', '७', '६', '५', '४', '३', '२', '१३', '१०', '११', '१२', '१४', '१५']);
     });
 });
 

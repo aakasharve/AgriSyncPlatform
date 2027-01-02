@@ -6,9 +6,14 @@
  * boundary screen and of the plot card's boundary lines, one language at a time (the founder's rule): Marathi mode Marathi
  * only, English mode English only. "शेतात चालत मोजा", "इथे कोपरा घ्या" and "मोजलेलं क्षेत्र या प्लॉटचं क्षेत्र म्हणून वापरा" are
  * the brief's own words; EVERY other line is PROPOSED until the founder says yes.
+ *
+ * R18 (D-245, the approved boundary page of 31 Dec): the start choices' one-line hints, the drawing tools (नकाशा हलवा /
+ * कोपरा टाका / कोपरा सरकवा, सगळं पुसा), the accuracy words (अचूक / थोडं कमी अचूक), fixing a walked corner on the map
+ * (नकाशावर एखादा कोपरा सुधारा, आधी इथे होता, नकाशावर सुधारला, पूर्वीसारखा करा), the line under the tick, हद्द बदला and
+ * चालत मोजलं are as drawn there and approved.
  */
 import { GUNTHA_PER_ACRE, type BoundaryFault } from '../../../domain/plotBoundary/boundaryGeometry';
-import { MAX_CORNER_ACCURACY_METRES } from '../../../domain/plotBoundary/cornerReadings';
+import { MAX_CORNER_ACCURACY_METRES, type CornerAccuracyWord } from '../../../domain/plotBoundary/cornerReadings';
 import { digitsFor } from '../../../shared/utils/marathiDigits';
 import { SANS } from '../../../shared/components/ui/placeUi';
 
@@ -37,16 +42,22 @@ const MR = {
     close: 'बंद करा',
     farmSaveFailed: 'शेताची हद्द सर्व्हरवर गेली नाही. नेट आहे का बघा आणि पुन्हा जतन करा.',
 
+    chooseAsk: 'हद्द कशी घ्यायची?',
+    changeAsk: 'हद्द बदला',
     walk: 'शेतात चालत मोजा',
-    walkHint: 'प्रत्येक कोपऱ्यावर उभे राहून बटण दाबा',
+    walkHint: 'शेतात असताना, नेट नसलं तरी चालतं',
     draw: 'नकाशावर आखा',
-    drawHint: 'नकाशावर कोपऱ्यांवर टॅप करा',
-    drawNeedsMap: 'नकाशा उघडत नाही, म्हणून आखता येत नाही. चालत मोजा.',
+    drawHint: 'शेत नकाशावर ओळखता येत असेल तेव्हा',
+    drawNeedsMap: 'यासाठी नेट लागतं. आत्ता नकाशा उघडत नाही.',
     adjust: 'आत्ताची हद्द सुधारा',
     current: (acres: number) => `आत्ताची हद्द: ${acresText(acres, 'mr')} एकर · ${gunthaText(acres, 'mr')} गुंठे`,
+    savedWalked: 'चालत मोजलं',
+    savedDrawn: 'नकाशावर आखलेला',
 
     searching: 'तुमचं ठिकाण शोधत आहे…',
-    youAreHere: (metres: number) => `तुम्ही इथे आहात · अचूकता ±${metresText(metres, 'mr')} मी`,
+    youAreHere: 'तुम्ही इथे आहात',
+    accuracyWord: { accurate: 'अचूक', lessAccurate: 'थोडं कमी अचूक' } satisfies Record<Exclude<CornerAccuracyWord, 'refused'>, string>,
+    plusMinus: (metres: number) => `±${metresText(metres, 'mr')} मी`,
     denied: 'लोकेशन बंद आहे. फोनच्या सेटिंगमध्ये या ॲपला लोकेशन द्या.',
     noLocation: 'तुमचं ठिकाण मिळत नाही. फोनचं लोकेशन चालू करा.',
     retry: 'पुन्हा प्रयत्न करा',
@@ -80,6 +91,20 @@ const MR = {
     tapMore: 'पुढच्या कोपऱ्यावर टॅप करा, सगळे झाले की “झालं” दाबा',
     drag: 'कोपरा बोटाने धरून सरकवा',
 
+    toolPan: 'नकाशा हलवा',
+    toolAdd: 'कोपरा टाका',
+    toolMove: 'कोपरा सरकवा',
+    clear: 'सगळं पुसा',
+    areaLabel: 'क्षेत्र',
+    acresOnly: (acres: number) => `${acresText(acres, 'mr')} एकर`,
+    gunthaOnly: (acres: number) => `${gunthaText(acres, 'mr')} गुंठे`,
+
+    fixLink: 'नकाशावर एखादा कोपरा सुधारा',
+    fixedOnMap: 'नकाशावर सुधारला',
+    wasHere: 'आधी इथे होता',
+    putBack: 'पूर्वीसारखा करा',
+    movedLine: (n: number) => `कोपरा ${countText(n, 'mr')} नकाशावर सरकवला. बाकी कोपरे चालत घेतलेलेच राहिले.`,
+
     fault: {
         points: 'किमान ३ वेगवेगळे कोपरे हवेत.',
         position: 'एक कोपरा चुकीचा आहे. तो काढून पुन्हा घ्या.',
@@ -98,6 +123,7 @@ const MR = {
     drawnOnMap: 'नकाशावर आखलेलं',
     notSurvey: 'फोनच्या मोजणीत काही मीटरचा फरक असू शकतो. ही सरकारी मोजणी नाही.',
     useAsArea: 'मोजलेलं क्षेत्र या प्लॉटचं क्षेत्र म्हणून वापरा',
+    useAsAreaNote: 'टिक केली तरच नोंदीतलं क्षेत्र बदलेल',
     save: 'जतन करा',
     saving: 'जतन करत आहे…',
     back: 'मागे',
@@ -128,16 +154,22 @@ const EN: BoundaryWords = {
     close: 'Close',
     farmSaveFailed: 'The farm boundary did not reach the server. Check the network and save again.',
 
+    chooseAsk: 'How to take the boundary?',
+    changeAsk: 'Change the boundary',
     walk: 'Walk and measure',
-    walkHint: 'Stand on each corner and press the button',
+    walkHint: 'When you are in the field; works without internet',
     draw: 'Draw on the map',
-    drawHint: 'Tap the corners on the map',
-    drawNeedsMap: 'The map is not opening, so drawing is not possible. Walk and measure.',
+    drawHint: 'When you can recognise the field on the map',
+    drawNeedsMap: 'This needs internet. The map is not opening now.',
     adjust: 'Adjust the saved boundary',
     current: acres => `Saved boundary: ${acresText(acres, 'en')} acres · ${gunthaText(acres, 'en')} guntha`,
+    savedWalked: 'Walked',
+    savedDrawn: 'Drawn on the map',
 
     searching: 'Finding where you are…',
-    youAreHere: metres => `You are here · accuracy ±${metresText(metres, 'en')} m`,
+    youAreHere: 'You are here',
+    accuracyWord: { accurate: 'Accurate', lessAccurate: 'A little less accurate' },
+    plusMinus: metres => `±${metresText(metres, 'en')} m`,
     denied: 'Location is off. Allow location for this app in the phone settings.',
     noLocation: 'Your position is not coming. Turn on the phone\'s location.',
     retry: 'Try again',
@@ -171,6 +203,20 @@ const EN: BoundaryWords = {
     tapMore: 'Tap the next corner; press "Done" when all are marked',
     drag: 'Hold a corner and drag it',
 
+    toolPan: 'Move map',
+    toolAdd: 'Add corner',
+    toolMove: 'Move corner',
+    clear: 'Clear all',
+    areaLabel: 'Area',
+    acresOnly: acres => `${acresText(acres, 'en')} acres`,
+    gunthaOnly: acres => `${gunthaText(acres, 'en')} guntha`,
+
+    fixLink: 'Fix a corner on the map',
+    fixedOnMap: 'Fixed on the map',
+    wasHere: 'It was here',
+    putBack: 'Put it back',
+    movedLine: n => `Corner ${countText(n, 'en')} moved on the map. The other corners stay as walked.`,
+
     fault: {
         points: 'At least 3 different corners are needed.',
         position: 'One corner is wrong. Remove it and take it again.',
@@ -189,6 +235,7 @@ const EN: BoundaryWords = {
     drawnOnMap: 'Drawn on the map',
     notSurvey: 'A phone can be a few metres off. This is not a government survey.',
     useAsArea: 'Use the measured area as this plot\'s area',
+    useAsAreaNote: 'The area on record changes only if you tick this',
     save: 'Save',
     saving: 'Saving…',
     back: 'Back',

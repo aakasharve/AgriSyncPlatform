@@ -97,6 +97,27 @@ public abstract class AdminCountingRealPostgresHarness(Xunit.Abstractions.ITestO
                 GRANT SELECT ON ALL TABLES IN SCHEMA public, analytics, mis TO {IntegrationPostgres.AppRoleUser};
                 """);
 
+            // The chain makes this month's part and the next 24 only (ProvisionAnalyticsEventPartitions starts at
+            // now()). A live database also keeps the parts of the months it has lived through; seeds dated in an
+            // earlier month (e.g. 11 Dec 2026, read on 1 Jan 2027) need those, or the insert finds no partition
+            // (23514). Same names and bounds as the migrations; IF NOT EXISTS keeps this a no-op for any that exist.
+            await ExecAsync(raw, """
+                DO $$
+                DECLARE
+                    first_month date := date_trunc('month', now() AT TIME ZONE 'UTC')::date;
+                    month_start date;
+                BEGIN
+                    FOR i IN 1..24 LOOP
+                        month_start := (first_month - make_interval(months => i))::date;
+                        EXECUTE format(
+                            'CREATE TABLE IF NOT EXISTS analytics.%I PARTITION OF analytics.events FOR VALUES FROM (%L) TO (%L);',
+                            to_char(month_start, '"events_p_"YYYY_MM'), month_start,
+                            (month_start + make_interval(months => 1))::date);
+                    END LOOP;
+                END
+                $$;
+                """);
+
             await SeedAsync(raw);
         }
         catch

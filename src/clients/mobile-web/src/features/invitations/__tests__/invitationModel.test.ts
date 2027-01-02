@@ -23,10 +23,12 @@ import { SWITCHABLE_AUTHORITIES } from '../../../core/session/farmAuthorities';
 const names = (g: { authorities: { name: string }[] }) => g.authorities.map(a => a.name);
 
 describe('the starting sets (D-26) — a label grants nothing, it only pre-fills', () => {
-    it('सहमालक: setup, attendance, confirm, money · कुटुंब: attendance and confirm · कामगार: nothing, his own work', () => {
+    it('सहमालक and कुटुंबातील सदस्य: every switch · मुकादम: attendance · कामगार: nothing, his own work', () => {
         // pilot lane PERM S5.4 (CTO ruling Q4): a new सहमालक starts with every switch on (was D-26's four).
         expect(names(presetGrant('CoOwner'))).toEqual([...SWITCHABLE_AUTHORITIES]);
-        expect(names(presetGrant('Family'))).toEqual(['TakeAttendance', 'ConfirmRecords']);
+        // r18-build-plan-2026-12-31 (founder 2 Jan 2027): a new कुटुंबातील सदस्य starts like a सहमालक (was D-26's attendance and confirm).
+        expect(names(presetGrant('Family'))).toEqual([...SWITCHABLE_AUTHORITIES]);
+        expect(presetGrant('Family').plotScope).toBe('AllPlots');
         expect(names(presetGrant('Mukadam'))).toEqual(['TakeAttendance']);
         expect(presetGrant('Worker')).toEqual({ label: 'Worker', plotScope: 'OwnWork', plotIds: [], authorities: [] });
         expect(presetGrant('Family').authorities.every(a => a.expiresAtUtc === null)).toBe(true);
@@ -70,7 +72,8 @@ describe('the three questions edit one grant', () => {
 
 describe('the body is exactly the grant shown', () => {
     it('label, plots, every authority with its end, and the optional person', () => {
-        const grant = withPlots(withMoney(presetGrant('Family'), true), 'ChosenPlots', ['p1']);
+        const chosen = withAuthorities(presetGrant('Family'), [{ name: 'TakeAttendance', expiresAtUtc: null }, { name: 'ConfirmRecords', expiresAtUtc: null }]);
+        const grant = withPlots(withMoney(chosen, true), 'ChosenPlots', ['p1']);
         expect(createBody(grant, { name: ' रमेश ', mobile: '6000012345', fieldOperatorId: 'w1' })).toEqual({
             label: 'Family',
             name: 'रमेश',
@@ -114,7 +117,7 @@ describe("the card's words come from the grant the server sent", () => {
                 { name: 'ConfirmRecords', expiresAtUtc: '2026-11-20T12:00:00Z' },
             ] },
             INVITATION_COPY_FOR_TESTS.en, 'en');
-        expect(lines.responsibility).toBe('Responsibility: Family');
+        expect(lines.responsibility).toBe('Responsibility: Family member');
         expect(lines.plots).toBe('Plots: All plots');
         expect(lines.authorities[0]).toMatch(/^Can confirm records \(until .+\)$/);
         expect(lines.authorities[1]).toBe('Sees money');

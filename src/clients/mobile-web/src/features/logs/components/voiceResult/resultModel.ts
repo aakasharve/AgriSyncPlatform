@@ -39,6 +39,7 @@ import { reminderTasksOf } from '../../../../core/domain/helpers/plannedTaskTags
 import { saidMachineWord } from '../../../../shared/names/machineWord';
 import { rateBasisWords, rateIsPerPersonDay } from './rateBasisWords';
 import { machineMoneyKind, machineMoneyLines } from './machineMoney';
+import { withoutMoney } from './hiddenMoney';
 import { estimateWords } from '../../../finance/estimates/estimateWords';
 import { labourPartsView, type LabourPartsView } from './labourParts';
 
@@ -316,8 +317,9 @@ export function plannedOnce(log: DailyLog): { observations: ObservationNote[]; t
 /**
  * Everything understood from ONE log, part by part, in the parts' order — its words in `language` (spec I18: Marathi
  * mode Marathi only, English mode English only; his own quoted words stay as he said them).
+ * R18 `hideMoney` (the seat may not see money, his own recording too): every amount is left out (`hiddenMoney`).
  */
-export function partEntriesOf(log: DailyLog, language: string | null | undefined = 'mr', nativeDigits = false, confirms?: ConfirmedLineStates): PartEntry[] {
+export function partEntriesOf(log: DailyLog, language: string | null | undefined = 'mr', nativeDigits = false, confirms?: ConfirmedLineStates, hideMoney = false): PartEntry[] {
     const lang = language === 'en' ? 'en' : 'mr';
     // IT-D2 (founder D-123b): only the result screen asks for Devanagari digits; every other reader of this model keeps what it had.
     const num: Numeral = nativeDigits && lang === 'mr' ? devanagariNumeral : asRecorded;
@@ -373,7 +375,7 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
     });
     // R15 (founder 16 Dec): a machine's money is shown WITH the machine ("ट्रॅक्टर · भाडे खर्च ₹1000"), never under इतर खर्च (`machineMoney`).
     const machineMoney = machineMoneyLines(log);
-    const moneyOn = (kind: 'rent' | 'fuel' | 'driver' | null, n: number | undefined): string => (rupees(n) ? [kind && u[kind], rupees(n, '', num)].filter(Boolean).join(' ') : '');
+    const moneyOn = (kind: 'rent' | 'fuel' | 'driver' | null, n: number | undefined): string => (!hideMoney && rupees(n) ? [kind && u[kind], rupees(n, '', num)].filter(Boolean).join(' ') : '');
     (log.activityExpenses ?? []).forEach((e, i) => {
         if (!machineMoney.has(i)) add('expense', i, e, join(e.rateConfirmed ? confirmedLineLabel(log, e, lang, confirms) : inLang(e.reason), rupees(e.totalAmount, '', num)));
     });
@@ -392,7 +394,8 @@ export function partEntriesOf(log: DailyLog, language: string | null | undefined
     tasks.forEach((task, i) => add('planned', i, task, inLang(task.title)));
 
     const order = new Map(PARTS.map((p, i) => [p.key, i]));
-    return [...out, ...costs].sort((a, b) => (order.get(a.part) ?? 0) - (order.get(b.part) ?? 0));
+    const all = [...out, ...costs].sort((a, b) => (order.get(a.part) ?? 0) - (order.get(b.part) ?? 0));
+    return hideMoney ? all.map(e => (e.part === 'expense' ? withoutMoney(e) : e)) : all;
 }
 
 /** The stoppage the log's day-level disturbance records, as he said it; null when there is none. */
@@ -486,6 +489,10 @@ export interface WhoDeps {
     nativeDigits?: boolean;
     /** S5 (review B001): where each confirmed rate-list line stands, when the caller read the sync queue; absent = the neutral label. */
     confirms?: ConfirmedLineStates;
+    /** R18 - this seat may NOT see money (`!mayShowFarmMoney`): every amount is left out, his own recording too. Absent = shown. */
+    hideMoney?: boolean;
+    /** R18 - the farm owner's user id (the pulled farm row's `ownerUserId`) when the phone holds it (`approvalTrailOf`). */
+    farmOwnerId?: string | null;
 }
 
 /**
@@ -581,7 +588,7 @@ export const recordingOf = (all: readonly DailyLog[], deps: WhoDeps): RecordingV
         addedFrom: addedFromOf(all.find(l => l.addedFrom)?.addedFrom),
         byForm: all.every(l => l.meta?.provenance?.source === 'manual'),
         transcript: clean(log.fullTranscript),
-        entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits, deps.confirms)),
+        entries: all.flatMap(l => partEntriesOf(l, deps.language, deps.nativeDigits, deps.confirms, deps.hideMoney === true)),
         blockers: all.flatMap(l => blockersOf(l, deps.language)),
     };
 };

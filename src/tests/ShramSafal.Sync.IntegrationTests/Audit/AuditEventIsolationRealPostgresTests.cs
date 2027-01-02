@@ -226,7 +226,13 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         services.AddScoped<IClock, SystemClock>();
         services.AddSingleton<IEntitlementPolicy, AllowAllEntitlementPolicy>();
         services.AddSingleton<IAnalyticsWriter, NoopAnalyticsWriter>();
+        services.AddScoped<AgriSync.BuildingBlocks.Auth.IControlRoomSession, DoorSession>(); // fa6dd2615: the console asks from its door
         return services.BuildServiceProvider();
+    }
+
+    private sealed class DoorSession : AgriSync.BuildingBlocks.Auth.IControlRoomSession
+    {
+        public bool BeganAtTheDoor => true;
     }
 
     public async Task DisposeAsync()
@@ -1596,6 +1602,10 @@ public sealed class AuditEventIsolationRealPostgresTests(Xunit.Abstractions.ITes
         //    policy or grant. It never touches ssf.audit_events, its policies or its grants. Down() refuses while any season carries either column
         //    (counted with row security off; this proof makes none) and otherwise drops the CHECK and both columns. Safe mid-proof.
         "20261216093454_AddCropCyclePreparation",
+        // ── Reviewed 2027-01-02 by its author (spec: r18-build-plan-2026-12-31, F1 and F6 option B); Up() and Down() read in full: Up() adds three
+        //    nullable boolean columns to ssf.farm_memberships and back-fills the two experiment rights of a कामगार seat whose old switch is on. It
+        //    never touches ssf.audit_events, its policies or its grants. Down() drops the three columns. Safe mid-proof.
+        "20270102090000_AddSeatRights",
     ];
 
     /// <summary>

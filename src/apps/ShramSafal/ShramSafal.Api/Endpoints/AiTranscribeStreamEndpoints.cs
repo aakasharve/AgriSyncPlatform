@@ -134,7 +134,7 @@ public static class AiTranscribeStreamEndpoints
 
         var refusal = await httpContext.RequestServices
             .GetRequiredService<IAiStreamEntitlementCheck>()
-            .CheckVoiceAsync(farmId, userId, ct);
+            .CheckVoiceAsync(farmId, userId, httpContext.Request.Headers["X-App-Version"].FirstOrDefault(), ct);
         if (refusal is not null)
         {
             httpContext.Response.StatusCode = refusal.Kind switch

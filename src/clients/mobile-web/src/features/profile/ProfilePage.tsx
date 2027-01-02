@@ -51,7 +51,7 @@ import { TeamPage } from './team/TeamPage';
 import { ReminderSettingsPage } from '../plannedWork/reminders/ReminderSettingsPage';
 import { plannedWorkWords } from '../plannedWork/plannedWorkWords';
 import { TEAM_COPY } from './team/teamCopy';
-import { BOTTOM_BAR_CLEARANCE } from '../../shared/utils/bottomBar';
+import { AtNoteRoom } from '../../shared/components/ui/BackStrip';
 import { splitRoster } from './team/teamModel';
 import { HUB_STEP_ORDER, HUB_STEP_TAB, teamSoloKey, teamStepOf, type HubStepId } from './hubSteps';
 import { hubWords } from './hubWords';
@@ -358,11 +358,13 @@ const ProfilePage: React.FC<ProfilePageProps> = ({
                     onClose={() => { setInviteLabel(null); setInviteKey(k => k + 1); }} />
             )}
             {farmAdmin.farmLookupError && farmAdmin.showInviteQr === false && (
-                // lane FX-1 (FOOT-1) — above the bar's whole room (bottom-24 sat under its raised centre button).
-                <div className="fixed left-1/2 -translate-x-1/2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 shadow-lg z-50"
-                    style={{ bottom: BOTTOM_BAR_CLEARANCE }}>
-                    {farmAdmin.farmLookupError}
-                </div>
+                // lane FX-1 (FOOT-1) — above the bar's whole room (bottom-24 sat under its raised centre button); R18 — above मागे on the tabs.
+                <AtNoteRoom>{noteBottom => (
+                    <div className="fixed left-1/2 -translate-x-1/2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 shadow-lg z-50"
+                        style={{ bottom: noteBottom }}>
+                        {farmAdmin.farmLookupError}
+                    </div>
+                )}</AtNoteRoom>
             )}
 
             {cropPlot.wizardCropId && (
@@ -607,25 +609,28 @@ const ProfilePage: React.FC<ProfilePageProps> = ({
                     return (
                         <div data-testid="hub-page-team">
                             <PageBar title={TEAM_COPY.pageTitle} onBack={() => setActiveTab(null)} />
-                            {mayManageReminders && (
-                                <Tap onClick={() => setActiveExtra('reminders')} data-testid="team-open-reminder-settings"
-                                    className="mb-3 flex min-h-[52px] w-full items-center justify-center rounded-full border-2 border-emerald-600 bg-white text-[15px] font-extrabold text-emerald-800">
-                                    {plannedWorkWords(language).reminders.settingsEntry}
-                                </Tap>
-                            )}
-                            {/* repair D-177 - the farm's own-bill switch: the primary owner's alone. */}
-                            {teamFarmId && <OwnBillApprovalSwitch farmId={teamFarmId} isPrimaryOwner={callerIsPrimary} />}
-                            {/* pilot lane PERM (S5.1) — "पैशांच्या नोंदी फक्त मला दिसू दे": the farm's registrant's own line. */}
-                            {teamFarmId && <MoneyPrivateSwitch farmId={teamFarmId} selfUserId={authSession?.userId} />}
-                            <TeamPage
-                                farmId={teamFarmId}
-                                farmCode={teamFarmCode}
-                                callerRole={farmAdmin.myFarm?.role ?? null}
-                                callerUserId={authSession?.userId ?? null}
-                                operators={farmPeople ?? profile.operators}
-                                roster={teamRoster}
-                                onShowQr={() => { void farmAdmin.handleOpenInviteQr(); }}
-                            />
+                            {/* R18 phone test: one rhythm for the whole page - the same gap between every part, as inside the team page. */}
+                            <div className="space-y-3" data-testid="team-page-body">
+                                {mayManageReminders && (
+                                    <Tap onClick={() => setActiveExtra('reminders')} data-testid="team-open-reminder-settings"
+                                        className="flex min-h-[52px] w-full items-center justify-center rounded-full border-2 border-emerald-600 bg-white px-3 text-center text-[15px] font-extrabold text-emerald-800">
+                                        {plannedWorkWords(language).reminders.settingsEntry}
+                                    </Tap>
+                                )}
+                                {/* repair D-177 - the farm's own-bill switch: the primary owner's alone. */}
+                                {teamFarmId && <OwnBillApprovalSwitch farmId={teamFarmId} isPrimaryOwner={callerIsPrimary} />}
+                                {/* pilot lane PERM (S5.1) — "पैशांच्या नोंदी फक्त मला दिसू दे": the farm's registrant's own line. */}
+                                {teamFarmId && <MoneyPrivateSwitch farmId={teamFarmId} selfUserId={authSession?.userId} />}
+                                <TeamPage
+                                    farmId={teamFarmId}
+                                    farmCode={teamFarmCode}
+                                    callerRole={farmAdmin.myFarm?.role ?? null}
+                                    callerUserId={authSession?.userId ?? null}
+                                    operators={farmPeople ?? profile.operators}
+                                    roster={teamRoster}
+                                    onShowQr={() => { void farmAdmin.handleOpenInviteQr(); }}
+                                />
+                            </div>
                         </div>
                     );
                 }

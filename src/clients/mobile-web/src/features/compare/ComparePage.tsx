@@ -16,7 +16,9 @@
  * the server refuses anyway). `logs` and `onTellPlot` / `onTell` are kept in the props for the caller; nothing here reads the phone's logs.
  */
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
+import { BackStrip } from '../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../shared/components/ui/TitleBand';
 import type { CropProfile, DailyLog, FarmerProfile, Plot } from '../../types';
 import { useOptionalLanguage } from '../../i18n/LanguageContext';
 import { useOptionalFarmContext } from '../../core/session/FarmContext';
@@ -28,7 +30,7 @@ import { useFarmCompare } from './data/compareClient';
 import { SANS_FONT } from './compareBits';
 import { compareWords } from './compareWords';
 import CompareView from './CompareView';
-import PlotCompareCards from './PlotCompareCards';
+import PlotCompareTable from './PlotCompareTable';
 
 interface Props {
     /** Kept for callers; the page reads each crop's own plots. */
@@ -44,7 +46,7 @@ interface Props {
     farmerProfile?: FarmerProfile;
 }
 
-/** What the page shows: the picker, one card per ticked plot, or one plot's full comparison (`fromCards`: मागे goes back to the cards). */
+/** What the page shows: the picker, the ticked plots side by side (R18 W8.2), or one plot's full comparison (`fromCards`: मागे goes back to the table). */
 type View = { kind: 'pick' } | { kind: 'cards' } | { kind: 'full'; plotId: string; fromCards: boolean; auto: boolean };
 
 export const ComparePage: React.FC<Props> = ({ crops = [], onOpenSchedule, farmerProfile }) => {
@@ -137,6 +139,7 @@ export const ComparePage: React.FC<Props> = ({ crops = [], onOpenSchedule, farme
                         hideEntireFarm: true,
                         hideAddCrop: true,
                         calmRings: true, // two colours only: no amber ring on the chosen crop
+                        look: 'shared', // R18 W8.1: the log page's look (crop photo tiles, round plot chips); the three flags above still hold
                     }}
                 />
             </div>
@@ -152,32 +155,31 @@ export const ComparePage: React.FC<Props> = ({ crops = [], onOpenSchedule, farme
         // the server refused (403/404: the farm's तुलना is not his to see) or the answer could not be read: nothing of an answer is drawn
         body = <ScreenLine chip={chip} words={words.change} onChange={backToSelector} line={words.refused} testId="compare-refused" />;
     } else if (view.kind === 'cards') {
+        // R18 W8.2: the chosen plots side by side (`PlotCompareTable`); "पूर्ण तुलना" in a column opens that plot, मागे comes back here
         body = (
-            <div className="space-y-3 px-3 pb-4 pt-2">
-                <button type="button" onClick={backToSelector} data-testid="compare-cards-chip" aria-label={`${chip} · ${words.change}`}
-                    className="flex min-h-[48px] w-full items-center gap-1.5 rounded-2xl border-2 border-emerald-700 bg-white px-3 text-left text-[16px] font-extrabold text-emerald-900">
-                    <span className="min-w-0 flex-1 truncate">{chip}</span><span className="shrink-0 text-[14px] font-bold text-stone-600">{words.change}</span>
-                </button>
-                <PlotCompareCards plots={ticked} answer={answer.compare.plots} language={language} onOpenSchedule={onOpenSchedule}
+            <div className="pb-4">
+                <div className="px-3 pb-3 pt-2">
+                    <button type="button" onClick={backToSelector} data-testid="compare-cards-chip" aria-label={`${chip} · ${words.change}`}
+                        className="flex min-h-[48px] w-full items-center gap-1.5 rounded-2xl border-2 border-emerald-700 bg-white px-3 text-left text-[16px] font-extrabold text-emerald-900">
+                        <span className="min-w-0 flex-1 truncate">{chip}</span><span className="shrink-0 text-[14px] font-bold text-stone-600">{words.change}</span>
+                    </button>
+                </div>
+                <PlotCompareTable plots={ticked} answer={answer.compare.plots} language={language} onOpenSchedule={onOpenSchedule} fresh={answer.source === 'server'}
                     onFull={plotId => setView({ kind: 'full', plotId, fromCards: true, auto: false })} />
             </div>
         );
     } else {
         body = (
             <>
-                {view.kind === 'full' && view.fromCards && (
-                    <div className="px-3 pt-2">
-                        <button type="button" onClick={() => setView({ kind: 'cards' })} data-testid="compare-cards-back"
-                            className="inline-flex min-h-[48px] items-center gap-1 rounded-2xl border border-stone-300 bg-white px-4 text-[16px] font-extrabold text-stone-900">
-                            <ChevronLeft size={18} strokeWidth={3} aria-hidden="true" />{words.backToCards}
-                        </button>
-                    </div>
-                )}
+                {/* r18 W10.1 (titles page A5): the row that held only the back goes; this view's name is in the title band, and मागे (the
+                    strip at the bottom) goes back to the plot cards. */}
+                {view.kind === 'full' && view.fromCards && <TitleBand title={cropName ? `${words.fullCompare} · ${cropName}` : words.fullCompare} testId="compare-full-title" />}
                 <CompareView
                     key={fullPlotId ?? ''}
                     result={answer} plot={plot} farmId={farmId} chip={chip} language={language}
                     crops={crops} profile={farmerProfile} onChange={backToSelector} onOpenSchedule={onOpenSchedule}
                 />
+                {view.kind === 'full' && view.fromCards && <BackStrip onBack={() => setView({ kind: 'cards' })} testId="compare-cards-back" language={language} />}
             </>
         );
     }

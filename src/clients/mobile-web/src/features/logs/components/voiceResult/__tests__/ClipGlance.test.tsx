@@ -111,7 +111,9 @@ describe('TodayActivityClipsSheet — ▶ and the glance', () => {
         expect(within(glance).getByTestId('clip-glance-understood').textContent).toContain('यातून काय समजलं');
         expect(glance.textContent).toContain('४ जण'); // IT-D2: Devanagari digits in Marathi mode
         expect(glance.textContent).toContain('२ तास');
-        expect(within(glance).getByTestId('clip-glance-state').textContent).toBe('पक्कं नाही');
+        // R18 F5 - the ONE amber band, never the grey "पक्कं नाही" under the time as well.
+        expect(within(glance).queryByTestId('clip-glance-state')).toBeNull();
+        expect(within(glance).getByTestId('clip-glance-wait-title').textContent).toBe('अजून पक्कं केलेलं नाही');
         const marks = [...within(glance).getByTestId('clip-glance-words').querySelectorAll('mark')].map(m => m.getAttribute('data-part'));
         expect(marks).toEqual(['labour', 'irrigation']);
         expect(within(glance).getByTestId('clip-glance-play')).toBeTruthy();

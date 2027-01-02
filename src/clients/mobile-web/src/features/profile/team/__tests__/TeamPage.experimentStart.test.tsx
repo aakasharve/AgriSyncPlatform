@@ -97,6 +97,19 @@ describe('प्रयोग on a person\'s card (D-208)', () => {
         expect(within(await ramu()).getByTestId('experiment-start-switch-ramu').getAttribute('aria-checked')).toBe('false');
     });
 
+    it('team switch says the new words: a कामगार is shown प्रयोग and may start one (D-242); a मुकादम keeps the start-only words', async () => {
+        const GANESH = row({ userId: 'ganesh', role: 'Worker', displayName: 'गणेश', mayStartExperiments: false });
+        fetchLabourPermissions.mockResolvedValue([OWNER, { ...RAMU, mayStartExperiments: false }, GANESH]);
+        render(<Harness />);
+        const card = await screen.findByTestId('team-person-ganesh');
+        expect(within(card).getByTestId('experiment-start-switch-ganesh').textContent).toContain('प्रयोग दाखवा आणि सुरू करू द्या');
+        expect(within(card).getByTestId('experiment-start-sub-ganesh').textContent)
+            .toBe('चालू केलं की गणेशला शेतीतील प्रयोग दिसतील आणि तो नवा प्रयोग सुरू करू शकेल.');
+        const mukadam = screen.getByTestId('team-person-ramu');
+        expect(within(mukadam).getByTestId('experiment-start-switch-ramu').textContent).toContain('प्रयोग सुरू करू शकतो');
+        expect(within(mukadam).queryByTestId('experiment-start-sub-ramu')).toBeNull();
+    });
+
     it('owner and co-owner cards say they always may, with no switch', async () => {
         render(<Harness />);
         await ramu();

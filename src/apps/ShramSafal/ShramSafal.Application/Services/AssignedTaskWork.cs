@@ -90,6 +90,9 @@ public static class AssignedTaskWork
         ReopenedStep,
         "PlannedWorkFollowedSchedule",
         $"PlannedWork{SpokenReminders.RedatedFromVoiceStep}",
+        // spec: r18-build-plan-2026-12-31 (F9) - the server's mark from his note, and his taking it back: neither hands anything to anyone.
+        ShramSafal.Application.UseCases.Planning.PlannedWork.HandedTaskFromNote.ClosedAction,
+        ShramSafal.Application.UseCases.Planning.PlannedWork.HandedTaskFromNote.UndoneAction,
     };
 
     /// <summary>

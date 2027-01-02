@@ -53,7 +53,10 @@ export interface ApprovalWords {
     listUnknownTitle: string;
     listUnknownHint: string;
     close: string;
+    /** D-244: the act on someone else's record ("मंजूर करा"). */
     approve: string;
+    /** D-244: the act on his OWN record - he cross-checks it himself, so it is never "मंजूर" ("पक्कं करा"). */
+    confirmOwn: string;
     dispute: string;
     undo: string;
     /** register G71 (A3) - the card's overlay and the 3-second undo bar: nothing has been sent yet. */
@@ -143,6 +146,12 @@ export interface ApprovalWords {
     trailDoubtBy: (name: string) => string;
     trailRecordedBy: (name: string) => string;
     trailReason: (reason: string) => string;
+    /** R18 - the same lines when this phone does not hold the name: by the farm's owner, or with no name at all (never "अज्ञात"). */
+    trailApprovedByOwner: string;
+    trailApproved: string;
+    trailDoubtByOwner: string;
+    trailDoubt: string;
+    trailRecorded: string;
     // ── register G27 - who decided, on the तपासणी card ──
     trailConfirmedBy: (name: string) => string;
     /** The server cannot, or may not, name him to this reader. */
@@ -152,6 +161,32 @@ export interface ApprovalWords {
     ownDoubt: string;
     /** Said under an act that no longer stands (the record is on this list again). */
     decisionSetAside: string;
+    // ── R18 W6.2 / W6.3 (approved titles page, part C: the shorter तपासणी) ──
+    /** The list's line under the title. */
+    listSub: (n: number) => string;
+    /** The opened note's line under the title: "<n> पैकी <i>". */
+    noteOf: (i: number, n: number) => string;
+    /** The small button in front of today's ticking of several notes. */
+    bulkOpen: string;
+    /** The one status word on a row. */
+    rowStatus: { toApprove: string; changed: string; incomplete: string; notSent: string };
+    /** The parts he did not mention, named together in one line. */
+    notSaid: (parts: string) => string;
+    /** The work part of an opened note, and the people part. */
+    partWork: string;
+    partPeople: string;
+    /** R18 W6.3b - the opened note's money line: the cost he STATED (never an estimate). */
+    statedCost: (amount: string) => string;
+    /** R18 W6.3b - the recorder's labour role beside his name. */
+    role: { mukadam: string; worker: string };
+    /** R18 W6.3b - the heading over his own words. */
+    saidWhat: (who: string) => string;
+    /** R18 F3 - under his words: the way down to what was understood from them. */
+    scrollToUnderstood: string;
+    /** R18 F3 - the heading of what was understood (the saved screen's own section). */
+    understoodTitle: string;
+    /** R18 F3 - under that heading: only what he said, his words under each part. */
+    understoodSub: (who: string) => string;
 }
 
 const MR: ApprovalWords = {
@@ -163,7 +198,8 @@ const MR: ApprovalWords = {
     listUnknownTitle: 'तपासायची यादी आत्ता आणता आली नाही',
     listUnknownHint: 'नेट आल्यावर पुन्हा उघडा.',
     close: 'बंद करा',
-    approve: 'मंजूर',
+    approve: 'मंजूर करा', // FOUNDER D-244 (31 Dec): मंजूर where someone else approves
+    confirmOwn: 'पक्कं करा', // FOUNDER D-244 (31 Dec): पक्कं करा when he cross-verifies his own
     dispute: 'शंका',
     undo: 'मागे घ्या',
     approvingMark: 'मंजूर करत आहे…', // PROPOSED
@@ -230,11 +266,29 @@ const MR: ApprovalWords = {
     trailDoubtBy: (name) => `शंका नोंदवली: ${name}`, // PROPOSED
     trailRecordedBy: (name) => `नोंद केली: ${name}`, // PROPOSED
     trailReason: (reason) => `कारण: ${reason}`, // PROPOSED
+    trailApprovedByOwner: 'मालकाने मंजूर केलं', // R18 - the founder's words (31 Dec)
+    trailApproved: 'मंजूर केलं', // R18 - the approved line without a name
+    trailDoubtByOwner: 'मालकाने शंका नोंदवली', // PROPOSED (Marathi) - R18
+    trailDoubt: 'शंका नोंदवली', // PROPOSED (Marathi) - R18
+    trailRecorded: 'नोंद केली', // PROPOSED (Marathi) - R18
     trailConfirmedBy: (name) => `पक्कं केलं: ${name}`, // PROPOSED
     anotherPerson: 'दुसरी व्यक्ती', // PROPOSED
     ownConfirm: 'नोंद करणाऱ्याने स्वतः पक्की केली — ही दुसऱ्याची मंजुरी नाही', // PROPOSED
     ownDoubt: 'नोंद करणाऱ्याने स्वतः शंका नोंदवली', // PROPOSED
     decisionSetAside: 'त्यानंतर ही नोंद पुन्हा तपासणीत आली', // PROPOSED
+    listSub: (n) => `${numberIn(n, 'mr')} नोंदी मंजूर करायच्या`, // APPROVED R18 titles part C
+    noteOf: (i, n) => `${numberIn(n, 'mr')} पैकी ${numberIn(i, 'mr')}`, // APPROVED R18 titles part C
+    bulkOpen: 'अनेक एकदम मंजूर करा', // APPROVED R18 titles part C
+    rowStatus: { toApprove: 'मंजूर करायची', changed: 'बदलली', incomplete: 'अपूर्ण', notSent: 'पाठवणे बाकी' }, // APPROVED R18 titles part C
+    notSaid: (parts) => `सांगितलं नाही: ${parts}`, // APPROVED R18 titles part C
+    partWork: 'काम', // REUSED (factWork)
+    partPeople: 'मजूर', // APPROVED R18 picture 5 (the part's name)
+    statedCost: (amount) => `सांगितलेला खर्च ${amount}`, // R18 W6.3b: the picture's line, said truthfully (the amount is stated, not an estimate)
+    role: { mukadam: 'मुकादम', worker: 'कामगार' }, // APPROVED R18 picture 5 (मुकादम); कामगार = the labour section's own word
+    saidWhat: (who) => `${who}ने काय सांगितलं`, // APPROVED R18 picture 5
+    scrollToUnderstood: 'खाली सरका: यातून काय समजलं ↓', // FOUNDER R18 F3
+    understoodTitle: 'यातून काय समजलं', // FOUNDER R18 F3 (the saved screen's heading)
+    understoodSub: (who) => `${who}ने जे सांगितलं तेच. त्याचे शब्द प्रत्येक भागाखाली.`, // FOUNDER R18 F3
 };
 
 const EN: ApprovalWords = {
@@ -247,6 +301,7 @@ const EN: ApprovalWords = {
     listUnknownHint: 'Open it again when you have internet.', // PROPOSED
     close: 'Close', // PROPOSED
     approve: 'Approve', // PROPOSED
+    confirmOwn: 'Confirm', // PROPOSED (English twin of D-244)
     dispute: 'Doubt', // PROPOSED
     undo: 'Undo', // PROPOSED
     approvingMark: 'Approving…', // PROPOSED
@@ -312,13 +367,68 @@ const EN: ApprovalWords = {
     trailDoubtBy: (name) => `Doubt raised by: ${name}`, // PROPOSED
     trailRecordedBy: (name) => `Recorded by: ${name}`, // PROPOSED
     trailReason: (reason) => `Reason: ${reason}`, // PROPOSED
+    trailApprovedByOwner: 'Approved by the owner', // PROPOSED (English) - R18
+    trailApproved: 'Approved', // PROPOSED (English) - R18
+    trailDoubtByOwner: 'Doubt raised by the owner', // PROPOSED (English) - R18
+    trailDoubt: 'Doubt raised', // PROPOSED (English) - R18
+    trailRecorded: 'Recorded', // PROPOSED (English) - R18
     trailConfirmedBy: (name) => `Confirmed by: ${name}`, // PROPOSED
     anotherPerson: 'another person', // PROPOSED
     ownConfirm: 'Confirmed by the person who recorded it — this is not another person’s approval', // PROPOSED
     ownDoubt: 'The person who recorded it raised a doubt', // PROPOSED
     decisionSetAside: 'The record came back for review after this', // PROPOSED
+    listSub: (n) => `${numberIn(n, 'en')} records to approve`, // PROPOSED
+    noteOf: (i, n) => `${numberIn(i, 'en')} of ${numberIn(n, 'en')}`, // PROPOSED
+    bulkOpen: 'Approve several at once', // PROPOSED
+    rowStatus: { toApprove: 'To approve', changed: 'Changed', incomplete: 'Incomplete', notSent: 'Not sent yet' }, // PROPOSED
+    notSaid: (parts) => `Not said: ${parts}`, // PROPOSED
+    partWork: 'Work', // PROPOSED
+    partPeople: 'Workers', // PROPOSED
+    statedCost: (amount) => `Stated cost ${amount}`, // PROPOSED
+    role: { mukadam: 'Mukadam', worker: 'Worker' }, // PROPOSED
+    saidWhat: (who) => `What ${who} said`, // PROPOSED
+    scrollToUnderstood: 'Scroll down: what was understood ↓', // PROPOSED (English)
+    understoodTitle: 'What was understood', // PROPOSED (English)
+    understoodSub: (who) => `Only what ${who} said. His words under each part.`, // PROPOSED (English)
 };
 
 export function approvalWords(language: Language | null | undefined): ApprovalWords {
     return language === 'en' ? EN : MR;
+}
+
+/**
+ * spec: r18-build-plan-2026-12-31 (founder D-244, 31 Dec): "keep मंजूर where it's approved by someone else and keep the word पक्कं करा when
+ * it's being cross verified by himself". The short words of the act (the card's mark, the undo bar, the toast) on HIS OWN records say
+ * पक्कं; someone else's keep मंजूर. Which records are his is `useOwnEntries` (features/approval/ownEntry.ts). Words only: what is sent
+ * (the same VerifyLog states) never changes with them.
+ */
+const MR_OWN: Partial<ApprovalWords> = {
+    approvingMark: 'पक्कं करत आहे…', // PROPOSED (D-244)
+    approvingMany: (n) => `${numberIn(n, 'mr')} नोंदी पक्क्या करत आहे…`, // PROPOSED (D-244)
+    toastApproved: (onPhone) => `पक्कं केलं — ${onPhone}`, // PROPOSED (D-244)
+    toastApprovedMany: (onPhone) => `निवडलेल्या नोंदी पक्क्या केल्या — ${onPhone}`, // PROPOSED (D-244)
+    failedOne: 'पक्कं करता आलं नाही — पुन्हा प्रयत्न करा', // PROPOSED (D-244)
+    failedMany: (n) => `${numberIn(n, 'mr')} नोंदी पक्क्या करता आल्या नाहीत — पुन्हा प्रयत्न करा`, // PROPOSED (D-244)
+    restApproved: (n, onPhone) => `बाकी ${numberIn(n, 'mr')} पक्क्या — ${onPhone}`, // PROPOSED (D-244)
+    toastApprovedQueued: 'पक्कं केलेलं फोनवर ठेवलं — अजून पाठवलेलं नाही', // PROPOSED (D-244)
+    toastApprovedManyQueued: 'पक्क्या केलेल्या नोंदी फोनवर ठेवल्या — अजून पाठवलेल्या नाहीत', // PROPOSED (D-244)
+};
+const EN_OWN: Partial<ApprovalWords> = {
+    approvingMark: 'Confirming…', // PROPOSED (D-244)
+    approvingMany: (n) => `Confirming ${n} records…`, // PROPOSED (D-244)
+    toastApproved: (onPhone) => `Confirmed — ${onPhone}`, // PROPOSED (D-244)
+    toastApprovedMany: (onPhone) => `Selected records confirmed — ${onPhone}`, // PROPOSED (D-244)
+    failedOne: 'Could not confirm — try again', // PROPOSED (D-244)
+    failedMany: (n) => `${n} records could not be confirmed — try again`, // PROPOSED (D-244)
+    restApproved: (n, onPhone) => `${n} confirmed — ${onPhone}`, // PROPOSED (D-244)
+    toastApprovedQueued: 'Confirmation kept on this phone — not sent yet', // PROPOSED (D-244)
+    toastApprovedManyQueued: 'Confirmations kept on this phone — not sent yet', // PROPOSED (D-244)
+};
+const MR_OWN_WORDS: ApprovalWords = { ...MR, ...MR_OWN };
+const EN_OWN_WORDS: ApprovalWords = { ...EN, ...EN_OWN };
+
+/** The words of the act for records that are all HIS OWN (`own` true): पक्कं; otherwise the same words as `approvalWords` (मंजूर). */
+export function approvalActWords(language: Language | null | undefined, own: boolean): ApprovalWords {
+    if (!own) return approvalWords(language);
+    return language === 'en' ? EN_OWN_WORDS : MR_OWN_WORDS;
 }

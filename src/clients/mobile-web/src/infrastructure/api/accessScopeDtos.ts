@@ -45,6 +45,11 @@ export interface FarmAccessScopeDto {
      */
     seeAllTasks?: boolean | null;
     /**
+     * spec: r18-build-plan-2026-12-31 (F6, शेड्यूल बघणे) - false = this seat may not see the farm's schedule (the server then sends no planned work).
+     * Written ONLY when false; absent = an older server, or the right is held: the phone removes nothing.
+     */
+    seeSchedule?: boolean | null;
+    /**
      * spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (repair D-177) - the farm's switch: a money checker may approve a bill he made himself. Written by
      * the server ONLY when the primary owner turned it on; absent = off (and an older server never sends it: the stricter rule stays).
      */

@@ -73,7 +73,7 @@ export interface RateConfirmedMark {
 
 /** The fixed words the system itself stores as a reason (never a person's words). */
 export const EDIT_MONEY_REASON = 'Changed with its record'; // server EditMoney.CorrectionReason
-export const DRAWER_FIX_REASON = 'Owner correction'; // MoneyLensDrawer's own fix: his note is not the reason
+export const DRAWER_FIX_REASON = 'Owner correction'; // what MoneyLensDrawer sent before R18 (older corrections still carry it); it now sends his typed reason
 
 const amount = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);

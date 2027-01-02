@@ -45,6 +45,7 @@ vi.mock('../../../infrastructure/sync/BackgroundSyncWorker', () => ({
 }));
 
 import ReviewSheet, { sendVerification } from '../components/ReviewSheet';
+import { startReviewBulk } from '../components/__tests__/openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../labourMock';
 import type { LabourData, ReviewItem } from '../labourMock';
 
@@ -145,6 +146,7 @@ function makeEligible(id: string): ReviewItem {
 }
 
 function selectAndApprove(ids: string[]): void {
+    startReviewBulk(); // R18 W6.2: the ticking sits behind "अनेक एकदम मंजूर करा"
     ids.forEach((id) => fireEvent.click(screen.getByTestId(`review-select-${id}`)));
     fireEvent.click(screen.getByTestId('review-approve-selected'));
     fireEvent.click(screen.getByTestId('review-bulk-yes'));
@@ -253,16 +255,17 @@ describe('ReviewSheet — confirm animation + 3s undo-before-send (Task 3.2)', (
         selectAndApprove(['r4', 'r5']);
         await act(async () => { await vi.advanceTimersByTimeAsync(PAST_ANIM_MS); });
 
-        expect(screen.queryByTestId('review-card-r4')).toBeNull();
-        expect(screen.queryByTestId('review-card-r5')).toBeNull();
+        // R18 W6.2: the list's rows (one per note) go and come back.
+        expect(screen.queryByTestId('review-row-r4')).toBeNull();
+        expect(screen.queryByTestId('review-row-r5')).toBeNull();
         expect(screen.getByTestId('review-undo-bar')).toBeInTheDocument();
 
         fireEvent.click(screen.getByTestId('review-undo-button'));
         await act(async () => { await vi.advanceTimersByTimeAsync(PAST_UNDO_WINDOW_MS); });
 
         expect(mockEnqueue).not.toHaveBeenCalled();
-        expect(screen.getByTestId('review-card-r4')).toBeInTheDocument();
-        expect(screen.getByTestId('review-card-r5')).toBeInTheDocument();
+        expect(screen.getByTestId('review-row-r4')).toBeInTheDocument();
+        expect(screen.getByTestId('review-row-r5')).toBeInTheDocument();
     });
 
     it('closing the sheet (open -> false) while a send is pending also flushes it', async () => {
@@ -325,7 +328,7 @@ describe('ReviewSheet — screen honesty (Decision 4b)', () => {
             open: true, data: dataWith([makeItem('t1', 'Confirmed'), makeItem('t2', 'Confirmed')]), onClose: vi.fn(), onToast: vi.fn(),
         }));
 
-        expect(screen.getByText('२ नोंदी — मंजूर करा')).toBeInTheDocument();
+        expect(screen.getByText('२ नोंदी मंजूर करायच्या')).toBeInTheDocument();
         expect(screen.queryByText(/टीमच्या/)).toBeNull();
     });
 
@@ -352,9 +355,9 @@ describe('ReviewSheet — screen honesty (Decision 4b)', () => {
             open: true, data: dataWith([recent, old]), onClose: vi.fn(), onToast: vi.fn(),
         }));
 
-        expect(screen.getByTestId('review-card-recent-1')).toBeInTheDocument();
-        expect(screen.getByTestId('review-card-old-1')).toBeInTheDocument();
-        expect(screen.getByText('२ नोंदी — मंजूर करा')).toBeInTheDocument();
+        expect(screen.getByTestId('review-row-recent-1')).toBeInTheDocument();
+        expect(screen.getByTestId('review-row-old-1')).toBeInTheDocument();
+        expect(screen.getByText('२ नोंदी मंजूर करायच्या')).toBeInTheDocument();
     });
 
     it('reformats a real backend ISO-date detail (आज) instead of leaking the raw yyyy-MM-dd string', () => {

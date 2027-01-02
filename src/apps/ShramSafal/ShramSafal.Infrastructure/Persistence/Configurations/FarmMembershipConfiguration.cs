@@ -212,6 +212,16 @@ internal sealed class FarmMembershipConfiguration : IEntityTypeConfiguration<Far
             .HasDefaultValue(false)
             .IsRequired();
 
+        // spec: r18-build-plan-2026-12-31 (F1, F6 option B) - migration AddSeatRights. The three seat rights, NULLABLE with no default: NULL = the
+        // role's default (SeatRights), so every seat reads what it read before. Back-filled once: a कामगार whose old प्रयोग switch was on gets
+        // प्रयोग बघणे and निरीक्षण नोंदवणे. No new table, so no new RLS policy: p_tenant_farm_memberships names the row, not the column.
+        builder.Property(x => x.SeesScheduleRight)
+            .HasColumnName("sees_schedule");
+        builder.Property(x => x.SeesExperimentsRight)
+            .HasColumnName("sees_experiments");
+        builder.Property(x => x.RecordsObservationsRight)
+            .HasColumnName("records_observations");
+
         // spec: plr-d10 lane MU-2 — three additive, nullable columns: every existing row reads NULL (no label guessed,
         // no invitation, no worker link), so an old seat answers exactly what it answered (P10, P11).
         builder.Property(x => x.Label)

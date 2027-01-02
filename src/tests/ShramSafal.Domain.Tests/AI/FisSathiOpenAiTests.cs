@@ -1,8 +1,8 @@
 // spec: plr-d10-schedule-mechanism-pilot-2026-11-22 (founder, 7 Dec 2026: "change the model for prayog sathi as well")
 //
-// प्रयोग साथी is answered by OpenAI first and Gemini if it cannot, under the same promises as voice sorting: only for a person
-// who accepted a notice that says so, and OpenAI never gets the plot or crop details the app already holds. No real model and
-// no database: stub wires and a fake job store.
+// प्रयोग साथी is answered by OpenAI alone (D-224, 14 Dec 2026: Gemini is nobody's backup), under the same promises as voice sorting:
+// only for a person who accepted a notice that says so, and OpenAI never gets the plot or crop details the app already holds. When
+// OpenAI may not answer, nobody is asked. No real model and no database: a stub wire and a fake job store.
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
@@ -19,7 +19,6 @@ using ShramSafal.Domain.Crops;
 using ShramSafal.Domain.Farms;
 using ShramSafal.Infrastructure.AI;
 using ShramSafal.Infrastructure.AI.Fis;
-using ShramSafal.Infrastructure.Integrations.Gemini;
 using ShramSafal.Infrastructure.Integrations.OpenAi;
 using Xunit;
 
@@ -48,13 +47,12 @@ public sealed class FisSathiOpenAiTests
     // ---- who answers, and what each one is sent ------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task OpenAi_answers_first_and_gets_the_words_without_the_plot_crop_or_other_experiments()
+    public async Task OpenAI_allowed_gets_words_only_as_before()
     {
         var rig = Rig.Create(openAiText: Questions);
 
         var result = await rig.Service.QuestionsAsync(QuestionsInput());
 
-        rig.Gemini.Calls.Should().Be(0);
         var sent = rig.OpenAi.UserText(0);
         sent.Should().Contain(Idea).And.Contain("KNOWN CONTEXT:").And.Contain("(none)").And.Contain("[]");
         sent.Should().NotContain(PlotName).And.NotContain("पीक:").And.NotContain("क्षेत्र:").And.NotContain(RunningTitle).And.NotContain(Running.ToString());
@@ -74,57 +72,61 @@ public sealed class FisSathiOpenAiTests
         job.Attempts.Should().ContainSingle().Which.Provider.Should().Be(AiProviderType.OpenAI);
     }
 
+    // D-224 (founder, 14 Dec 2026: "ignore the gemini we are going forward with open ai and sarvam"): Gemini is nobody's backup here.
     [Theory]
     [InlineData("no-gate")]
     [InlineData("not-accepted")]
     [InlineData("older-notice")] // named OpenAI for sorting and photos, not for this
-    public async Task Without_a_notice_that_names_it_for_this_only_Gemini_is_asked_with_the_farm_details_as_before(string who)
+    [InlineData("unreadable")]   // a consent record that cannot be read means no
+    public async Task OpenAI_not_allowed_gives_no_step_and_the_fixed_bank(string who)
     {
         IOpenAiNoticeGate? gate = who switch
         {
             "not-accepted" => Notice.NotAccepted,
             "older-notice" => new Notice(accepted: true, forSathi: false),
+            "unreadable" => new BrokenGate(),
             _ => null,
         };
         var rig = Rig.Create(openAiText: Questions, gate: gate, noGate: who == "no-gate");
 
-        var result = await rig.Service.QuestionsAsync(QuestionsInput());
+        (await rig.Answerers.StepsAsync(Caller, "prompt", "words", CancellationToken.None)).Should().BeEmpty();
+        var questions = await rig.Service.QuestionsAsync(QuestionsInput());
+        var draft = await rig.Service.DraftAsync(DraftInput());
+        var observation = await rig.Service.ObservationAsync(ObservationInput());
+        var feed = () => rig.Service.LogFeedAsync(LogFeedInput());
 
         rig.OpenAi.Calls.Should().Be(0);
-        rig.Gemini.Calls.Should().Be(1);
-        GeminiUserText(rig).Should().Contain(PlotName).And.Contain(RunningTitle);
-        result.MatchChecked.Should().BeTrue();
-        result.Stamp!.Model.Should().Be("gemini-3.5-flash-lite");
-        rig.Jobs.Jobs.Single().Attempts.Should().ContainSingle().Which.Provider.Should().Be(AiProviderType.Gemini);
+        questions.Source.Should().Be("bank");
+        questions.Questions.Should().BeEquivalentTo(new FisQuestionBank().For(questions.ExperimentType));
+        questions.MatchChecked.Should().BeFalse();
+        questions.Stamp.Should().BeNull();
+        draft.Source.Should().Be("pending");
+        observation.Source.Should().Be("pending");
+        await feed.Should().ThrowAsync<FisUnavailable>("the feed worker tries the log again later");
+        rig.Jobs.Jobs.Should().BeEmpty("nothing was sent to anyone, so there is nothing to record");
     }
 
     [Theory]
     [InlineData(HttpStatusCode.TooManyRequests, Questions)]
+    [InlineData(HttpStatusCode.InternalServerError, Questions)]
     [InlineData(HttpStatusCode.OK, "माफ करा")] // not a JSON object
-    public async Task When_OpenAi_cannot_answer_Gemini_does_and_the_job_says_so(HttpStatusCode openAiStatus, string openAiText)
+    public async Task When_OpenAi_cannot_answer_nobody_else_is_asked_and_the_fixed_questions_are_shown(HttpStatusCode openAiStatus, string openAiText)
     {
         var rig = Rig.Create(openAiText: openAiText, openAiStatus: openAiStatus);
 
         var result = await rig.Service.QuestionsAsync(QuestionsInput());
 
         rig.OpenAi.Calls.Should().Be(1);
-        rig.Gemini.Calls.Should().Be(1);
-        result.Source.Should().Be("sathi");
-        result.MatchChecked.Should().BeTrue("Gemini saw the running experiments");
-        result.Stamp!.Model.Should().Be("gemini-3.5-flash-lite");
-
+        result.Source.Should().Be("bank");
+        result.MatchChecked.Should().BeFalse();
         var job = rig.Jobs.Jobs.Single();
-        job.Status.Should().Be(AiJobStatus.FallbackSucceeded);
-        job.Provenance.ModelVersion.Should().Be("gemini-3.5-flash-lite");
-        job.Attempts.OrderBy(a => a.AttemptNumber).Select(a => (a.Provider, a.IsSuccess))
-            .Should().Equal((AiProviderType.OpenAI, false), (AiProviderType.Gemini, true));
+        job.Status.Should().Be(AiJobStatus.Failed);
+        job.Attempts.Should().ContainSingle().Which.Provider.Should().Be(AiProviderType.OpenAI);
 
-        // The same request again: the stored answer, nobody is asked, and it still says who wrote it.
-        var again = await rig.Service.QuestionsAsync(QuestionsInput());
-        rig.OpenAi.Calls.Should().Be(1);
-        rig.Gemini.Calls.Should().Be(1);
-        again.Stamp!.Model.Should().Be("gemini-3.5-flash-lite");
-        again.MatchChecked.Should().BeTrue();
+        // A failed answer is not kept: the same request again asks OpenAI again, on the same audit row, and never anyone else.
+        await rig.Service.QuestionsAsync(QuestionsInput());
+        rig.OpenAi.Calls.Should().Be(2);
+        rig.Jobs.Jobs.Single().Attempts.Should().HaveCount(2).And.OnlyContain(a => a.Provider == AiProviderType.OpenAI);
     }
 
     [Fact]
@@ -141,20 +143,41 @@ public sealed class FisSathiOpenAiTests
     }
 
     [Theory]
-    [InlineData(null, null)] // no Ai:Sathi setting at all
+    [InlineData(null, null)] // no Ai:Sathi setting at all: nobody, no longer Gemini
     [InlineData("Gemini", null)]
-    public async Task Without_the_setting_naming_OpenAi_Gemini_answers_as_before(string? provider, string? fallback)
+    [InlineData("Gemini", "None")]
+    [InlineData("None", "OpenAI")] // no first answerer named: nobody
+    public async Task Config_naming_Gemini_is_ignored(string? provider, string? fallback)
     {
-        var rig = Rig.Create(openAiText: Questions, setting: new FisSathiOptions { Provider = provider, Fallback = fallback });
+        var setting = new FisSathiOptions { Provider = provider, Fallback = fallback };
+        var rig = Rig.Create(openAiText: Questions, setting: setting);
+
+        var result = await rig.Service.QuestionsAsync(QuestionsInput());
+
+        setting.ResolveAnswerers().Should().BeEmpty();
+        rig.OpenAi.Calls.Should().Be(0);
+        result.Source.Should().Be("bank");
+        rig.Jobs.Jobs.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("OpenAI", "Gemini")]
+    [InlineData("Gemini", "OpenAI")]
+    [InlineData("OpenAI", "None")] // as shipped
+    public async Task Config_naming_OpenAi_anywhere_asks_OpenAi_alone(string provider, string fallback)
+    {
+        var setting = new FisSathiOptions { Provider = provider, Fallback = fallback };
+        var rig = Rig.Create(openAiText: Questions, setting: setting);
 
         await rig.Service.QuestionsAsync(QuestionsInput());
 
-        rig.OpenAi.Calls.Should().Be(0);
-        rig.Gemini.Calls.Should().Be(1);
+        setting.ResolveAnswerers().Should().Equal(AiProviderType.OpenAI);
+        rig.OpenAi.Calls.Should().Be(1);
+        rig.Jobs.Jobs.Single().Attempts.Should().ContainSingle().Which.Provider.Should().Be(AiProviderType.OpenAI);
     }
 
     [Fact]
-    public async Task Without_an_OpenAi_key_Gemini_is_simply_first()
+    public async Task Without_an_OpenAi_key_nobody_is_asked()
     {
         var rig = Rig.Create(openAiText: Questions, openAiKey: string.Empty);
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")))
@@ -162,10 +185,11 @@ public sealed class FisSathiOpenAiTests
             return;
         }
 
-        await rig.Service.QuestionsAsync(QuestionsInput());
+        var result = await rig.Service.QuestionsAsync(QuestionsInput());
 
         rig.OpenAi.Calls.Should().Be(0);
-        rig.Jobs.Jobs.Single().Status.Should().Be(AiJobStatus.Succeeded);
+        result.Source.Should().Be("bank");
+        rig.Jobs.Jobs.Should().BeEmpty();
     }
 
     [Fact]
@@ -176,28 +200,13 @@ public sealed class FisSathiOpenAiTests
         var result = await rig.Service.QuestionsAsync(QuestionsInput());
 
         rig.OpenAi.Calls.Should().Be(0);
-        rig.Gemini.Calls.Should().Be(0);
         result.Source.Should().Be("bank");
-    }
-
-    [Fact]
-    public async Task When_neither_can_answer_the_fixed_questions_are_shown()
-    {
-        var rig = Rig.Create(openAiText: Questions, openAiStatus: HttpStatusCode.InternalServerError, geminiStatus: HttpStatusCode.InternalServerError);
-
-        var result = await rig.Service.QuestionsAsync(QuestionsInput());
-
-        result.Source.Should().Be("bank");
-        result.MatchChecked.Should().BeFalse();
-        rig.Jobs.Jobs.Single().Status.Should().Be(AiJobStatus.Failed);
-        rig.Jobs.Jobs.Single().Attempts.Should().HaveCount(2);
     }
 
     [Fact]
     public async Task The_draft_goes_to_OpenAi_without_the_plot_and_crop_details()
     {
         var rig = Rig.Create(openAiText: "{}");
-
         await rig.Service.DraftAsync(new FisDraftInput(
             Farm, Plot, Cycle, ExperimentId, Caller, Idea, "now", "nutrition", new FisQuestionBank().For("nutrition"),
             [new FisAnswer("change", "आंबवलेलं सोयाबीन ठिबकने", "voice")], "mr"));
@@ -222,7 +231,6 @@ public sealed class FisSathiOpenAiTests
             [new FisPlanItem("p1", 7, null, "डाग", "मोजा", "पाने", ["meas"], ["C1"], false)],
             ["फवारणी"], ["पानांवर डाग कमी दिसले"], null, "mr"));
 
-        rig.Gemini.Calls.Should().Be(0);
         rig.OpenAi.UserText(0).Should().Contain("पानं ठीक आहेत.").And.Contain("१०० मण्यांचं वजन").And.Contain("C1: मण्यांचं वजन");
         rig.OpenAi.UserText(1).Should().Contain("सोयाबीन प्रयोग").And.Contain("पानांवर डाग कमी दिसले");
         observation.Stamp!.Model.Should().Be("gpt-6-luna");
@@ -239,18 +247,6 @@ public sealed class FisSathiOpenAiTests
         await rig.Service.QuestionsAsync(QuestionsInput());
 
         notice.Asked.Should().Equal(Caller);
-    }
-
-    [Fact]
-    public async Task A_consent_record_that_cannot_be_read_means_no()
-    {
-        var rig = Rig.Create(openAiText: Questions, gate: new BrokenGate());
-
-        var result = await rig.Service.QuestionsAsync(QuestionsInput());
-
-        rig.OpenAi.Calls.Should().Be(0);
-        rig.Gemini.Calls.Should().Be(1);
-        result.Source.Should().Be("sathi");
     }
 
     // ---- which accepted notice counts ----------------------------------------------------------------------------------------------------------------
@@ -292,25 +288,23 @@ public sealed class FisSathiOpenAiTests
 
     // ---- builders ------------------------------------------------------------------------------------------------------------------------------------
 
-    // A JSON object that is not the thing asked for is no answer: the backup is asked, and it is never kept as the answer.
+    // A JSON object that is not the thing asked for is no answer: it is never kept as the answer, and nobody else is asked.
     [Fact]
-    public async Task A_draft_OpenAi_cannot_shape_is_asked_of_Gemini()
+    public async Task A_draft_OpenAi_cannot_shape_waits_and_nobody_else_is_asked()
     {
         var rig = Rig.Create(openAiText: """{"title":"x","criteria":[],"plan":[]}""");
-        rig.Gemini.Respond(FisAiServiceTests.DraftJson());
 
         var result = await rig.Service.DraftAsync(DraftInput());
 
-        result.Source.Should().Be("sathi");
-        result.Stamp!.Model.Should().Be("gemini-3.5-flash-lite");
-        rig.Jobs.Jobs.Single().Status.Should().Be(AiJobStatus.FallbackSucceeded);
+        result.Source.Should().Be("pending");
+        rig.OpenAi.Calls.Should().Be(1);
+        rig.Jobs.Jobs.Single().Status.Should().Be(AiJobStatus.Failed);
     }
 
     [Fact]
     public async Task A_draft_nobody_can_shape_is_not_kept_so_the_next_try_asks_again()
     {
         var rig = Rig.Create(openAiText: "{}");
-        rig.Gemini.Respond("{}");
 
         var first = await rig.Service.DraftAsync(DraftInput());
         var second = await rig.Service.DraftAsync(DraftInput());
@@ -318,26 +312,23 @@ public sealed class FisSathiOpenAiTests
         first.Source.Should().Be("pending");
         second.Source.Should().Be("pending");
         rig.OpenAi.Calls.Should().Be(2);
-        rig.Gemini.Calls.Should().Be(2);
     }
 
     [Fact]
-    public async Task A_reading_or_work_log_answer_with_none_of_its_keys_is_asked_of_Gemini()
+    public async Task A_reading_or_work_log_answer_with_none_of_its_keys_is_no_answer()
     {
         var rig = Rig.Create(openAiText: """{"note":"ok"}""");
-        rig.Gemini.Respond(Reading);
-        var observation = await rig.Service.ObservationAsync(ObservationInput());
-        rig.Gemini.Respond(Feed);
-        var feed = await rig.Service.LogFeedAsync(LogFeedInput());
 
+        var observation = await rig.Service.ObservationAsync(ObservationInput());
+        var feed = () => rig.Service.LogFeedAsync(LogFeedInput());
+
+        observation.Source.Should().Be("pending");
+        await feed.Should().ThrowAsync<FisUnavailable>();
         rig.OpenAi.Calls.Should().Be(2);
-        observation.Stamp!.Model.Should().Be("gemini-3.5-flash-lite");
-        feed.Relevant.Should().BeTrue();
-        feed.Stamp.Model.Should().Be("gemini-3.5-flash-lite");
     }
 
     [Fact]
-    public async Task Nothing_relevant_in_a_work_log_is_an_answer_and_Gemini_is_not_asked()
+    public async Task Nothing_relevant_in_a_work_log_is_an_answer()
     {
         var rig = Rig.Create(openAiText: """{"relevant":false,"clauses":[]}""");
 
@@ -345,7 +336,7 @@ public sealed class FisSathiOpenAiTests
 
         feed.Relevant.Should().BeFalse();
         feed.Stamp.Model.Should().Be("gpt-6-luna");
-        rig.Gemini.Calls.Should().Be(0);
+        rig.OpenAi.Calls.Should().Be(1);
     }
 
     private static FisDraftInput DraftInput() => new(
@@ -379,9 +370,6 @@ public sealed class FisSathiOpenAiTests
     private static FisQuestionsInput QuestionsInput() => new(
         Farm, Plot, Cycle, Caller, Idea, "voice", null, "mr",
         [new FisRunningExperiment(Running, RunningTitle, "आंबवलेलं सोयाबीन देणं", "वजन वाढेल")]);
-
-    private static string GeminiUserText(Rig rig) =>
-        JsonNode.Parse(rig.Gemini.Bodies.Single())!["contents"]![0]!["parts"]![0]!["text"]!.GetValue<string>();
 
     private sealed class BrokenGate : IOpenAiNoticeGate
     {
@@ -419,12 +407,11 @@ public sealed class FisSathiOpenAiTests
         }));
     }
 
-    private sealed record Rig(FisAiService Service, OpenAiWire OpenAi, FisAiServiceTests.FakeHandler Gemini, FisAiServiceTests.FakeJobs Jobs)
+    private sealed record Rig(FisAiService Service, FisAnswerers Answerers, OpenAiWire OpenAi, FisAiServiceTests.FakeJobs Jobs)
     {
         public static Rig Create(
             string openAiText,
             HttpStatusCode openAiStatus = HttpStatusCode.OK,
-            HttpStatusCode geminiStatus = HttpStatusCode.OK,
             IOpenAiNoticeGate? gate = null,
             bool noGate = false,
             FisSathiOptions? setting = null,
@@ -433,8 +420,6 @@ public sealed class FisSathiOpenAiTests
         {
             var openAi = new OpenAiWire(openAiStatus);
             openAi.Respond(openAiText);
-            var gemini = new FisAiServiceTests.FakeHandler(geminiStatus);
-            gemini.Respond(openAiText is Reading or Feed ? openAiText : Questions);
             var jobs = new FisAiServiceTests.FakeJobs(disabled);
             var bank = new FisQuestionBank();
 
@@ -445,10 +430,9 @@ public sealed class FisSathiOpenAiTests
                 NullLogger<OpenAiAiProvider>.Instance,
                 new ThrowingAdminDbContextFactory());
             var answerers = new FisAnswerers(
-                new FisModelCaller(new StaticHttpClientFactory(new HttpClient(gemini)), Options.Create(new GeminiOptions { ApiKey = "test-key" })),
                 provider,
                 noGate ? null : gate ?? Notice.Accepted,
-                Options.Create(setting ?? new FisSathiOptions { Provider = "OpenAI", Fallback = "Gemini" }));
+                Options.Create(setting ?? new FisSathiOptions { Provider = "OpenAI", Fallback = "None" }));
 
             var repository = Stub<IShramSafalRepository>.Create(s =>
             {
@@ -463,7 +447,7 @@ public sealed class FisSathiOpenAiTests
                 new FisPromptSet(),
                 bank,
                 new FisContextBuilder(repository, Stub<IFarmSetupStore>.Create(), Stub<IExperimentStore>.Create(), Stub<AgriSync.BuildingBlocks.Abstractions.IClock>.Create()));
-            return new Rig(service, openAi, gemini, jobs);
+            return new Rig(service, answerers, openAi, jobs);
         }
     }
 }

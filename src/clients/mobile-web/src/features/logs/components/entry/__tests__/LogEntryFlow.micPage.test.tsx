@@ -89,7 +89,7 @@ describe('LogEntryFlow — the plot page and the mic page (A1)', () => {
         expect(step()).toBe('mic');
         expect(screen.getByTestId('voice-layer')).toHaveAttribute('data-step', 'mic');
         expect(screen.getByTestId('fake-recorder')).toHaveAttribute('data-arm', '1');
-        expect(screen.getByTestId('flow-change-plot')).toHaveTextContent('प्लॉट बदला');
+        expect(screen.getByTestId('flow-change-plot')).toHaveTextContent('मागे'); // r18 W10.1: the chip went; मागे at the bottom goes back to the plot choice
         expect(screen.queryByTestId('flow-mic-bar')).not.toBeInTheDocument();
     });
 

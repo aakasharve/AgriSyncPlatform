@@ -209,6 +209,14 @@ describe('accessScopeReconciler (lane MU-3)', () => {
         expect(await db.plannedTasks.get(`plan-${FARM_A}`)).toBeUndefined();
     });
 
+    // spec: r18-build-plan-2026-12-31 (F6) - "शेड्यूल बघणे" off: the planned work leaves the phone although he still reads the farm; his records stay.
+    it('NO SCHEDULE RIGHT: the planned work goes, the records stay; an absent key (every older server) keeps it', async () => {
+        await run(db, [scope(FARM_A, { seeSchedule: false }), scope(FARM_GONE)]);
+        expect(await db.plannedTasks.get(`plan-${FARM_A}`)).toBeUndefined();
+        expect(await db.logs.get('owner-log')).toBeDefined();
+        expect(await db.plannedTasks.get(`plan-${FARM_GONE}`)).toBeDefined();
+    });
+
     it('an older server (no scopes on the wire) changes nothing at all', async () => {
         const before = await db.logs.count();
         const outcome = await run(db, undefined);

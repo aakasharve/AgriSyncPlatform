@@ -6,7 +6,7 @@
  * mode: Marathi only; English mode: English only). A kind's own name is the result screen's part name (REUSED, `partNameIn`); every other line is
  * PROPOSED, with its English twin.
  */
-import type { WorkKind } from '../../core/session/workKinds';
+import { LIMITABLE_WORK_KINDS, type WorkKind } from '../../core/session/workKinds';
 import type { PartKey } from '../logs/components/voiceResult/resultModel';
 import { partNameIn } from '../logs/components/voiceResult/partNames';
 
@@ -91,3 +91,90 @@ const teamEn = (language: string | null | undefined): TeamWorkKindWords => ({
 });
 
 export const teamWorkKindWords = (language: string | null | undefined): TeamWorkKindWords => (language === 'en' ? teamEn(language) : teamMr(language));
+
+// ── R18 W5.2 / W5.3 (D-243; approved R18 picture 8): the limits said BEFORE he speaks ─────────────────────────────────────────────────
+
+/** Does this answer limit him at all? `null` (every kind, or not known) and a full list do not: nothing is drawn. */
+export const limitsKinds = (allowed: ReadonlySet<WorkKind> | null): allowed is ReadonlySet<WorkKind> =>
+    allowed !== null && LIMITABLE_WORK_KINDS.some(kind => !allowed.has(kind));
+
+/** The kinds he may record, and those closed to him, in the contract's order. */
+export const splitKinds = (allowed: ReadonlySet<WorkKind>): { open: WorkKind[]; closed: WorkKind[] } => ({
+    open: LIMITABLE_WORK_KINDS.filter(kind => allowed.has(kind)),
+    closed: LIMITABLE_WORK_KINDS.filter(kind => !allowed.has(kind)),
+});
+
+export interface LimitWords {
+    /** The mic page's box (picture 8, "Mukadam's mic page"). */
+    onlyThese: string;
+    alwaysOpen: string;
+    closedLine: (kinds: readonly WorkKind[]) => string;
+    /** The हजेरी door with मजूर closed (picture 8, last screen). */
+    labourClosed: string;
+    tellOwner: string;
+    youMay: (kinds: readonly WorkKind[]) => string;
+    /** The closed mic card's title: the door he came from. */
+    attendanceTitle: string;
+    micOff: string;
+    needsOwner: string;
+    goBack: string;
+    /** "असं सांगा" on the mic card, built from what he may record. */
+    example: (allowed: ReadonlySet<WorkKind>) => string;
+}
+
+/** One short spoken clause per kind; the first two allowed are said (R18 picture 8: "आज पाच मजूर होते, ठिबकने दोन तास पाणी दिलं."). */
+const SAID_ORDER: readonly WorkKind[] = ['labour', 'cropActivities', 'irrigation', 'inputs', 'machinery', 'activityExpenses'];
+const CLAUSE_MR: Readonly<Record<WorkKind, string>> = {
+    labour: 'पाच मजूर होते', // APPROVED R18 picture 8
+    irrigation: 'ठिबकने दोन तास पाणी दिलं', // APPROVED R18 picture 8
+    cropActivities: 'पूर्ण दिवस छाटणी केली', // APPROVED R18 picture 5 (his words)
+    inputs: 'कॉन्फिडॉर अडीचशे एमएल फवारलं', // PROPOSED (Marathi) - today's example's product
+    machinery: 'ट्रॅक्टरने रोटर मारला', // PROPOSED (Marathi)
+    activityExpenses: 'डिझेलवर पाचशे रुपये खर्च झाले', // PROPOSED (Marathi)
+};
+const CLAUSE_EN: Readonly<Record<WorkKind, string>> = {
+    labour: 'there were five workers', // PROPOSED (English)
+    irrigation: 'gave two hours of drip water', // PROPOSED (English)
+    cropActivities: 'did pruning all day', // PROPOSED (English)
+    inputs: 'sprayed 250 ml of Confidor', // PROPOSED (English)
+    machinery: 'ran the rotavator with the tractor', // PROPOSED (English)
+    activityExpenses: 'spent 500 rupees on diesel', // PROPOSED (English)
+};
+const NOTHING_OPEN_MR = 'पानांवर डाग दिसले'; // PROPOSED (Marathi) - an observation, always open
+const NOTHING_OPEN_EN = 'saw spots on the leaves'; // PROPOSED (English)
+
+const exampleOf = (allowed: ReadonlySet<WorkKind>, clauses: Readonly<Record<WorkKind, string>>, none: string, today: string): string => {
+    const said = SAID_ORDER.filter(kind => allowed.has(kind)).slice(0, 2).map(kind => clauses[kind]);
+    return `“${today} ${(said.length > 0 ? said : [none]).join(', ')}.”`;
+};
+
+const limitMr = (language: string | null | undefined): LimitWords => ({
+    onlyThese: 'तुम्ही फक्त हे काम नोंदवू शकता', // APPROVED R18 picture 8
+    alwaysOpen: 'निरीक्षण आणि उद्याचं काम कधीही सांगू शकता.', // APPROVED R18 picture 8
+    closedLine: kinds => `${kindNames(kinds, language)} — मालकाची परवानगी नाही`, // APPROVED R18 picture 8
+    labourClosed: 'तुम्हाला मजूर (हजेरी) नोंदवण्याची परवानगी नाही.', // APPROVED R18 picture 8
+    tellOwner: 'मालकाला सांगा. परवानगी मिळाली की इथेच बोलता येईल.', // APPROVED R18 picture 8
+    youMay: kinds => `तुम्ही ${kindNames(kinds, language)} नोंदवू शकता.`, // APPROVED R18 picture 8
+    attendanceTitle: 'आजची हजेरी', // REUSED - entryWords HOME_WORDS.attendance (R18 picture 8)
+    micOff: 'माइक बंद आहे', // APPROVED R18 picture 8
+    needsOwner: 'आधी मालकाची परवानगी लागेल', // APPROVED R18 picture 8
+    goBack: 'मागे जा', // APPROVED R18 picture 8
+    example: allowed => exampleOf(allowed, CLAUSE_MR, NOTHING_OPEN_MR, 'आज'),
+});
+
+const limitEn = (language: string | null | undefined): LimitWords => ({
+    onlyThese: 'You may record only this work', // PROPOSED (English)
+    alwaysOpen: 'You can always tell an observation and tomorrow’s work.', // PROPOSED (English)
+    closedLine: kinds => `${kindNames(kinds, language)} — not allowed by the owner`, // PROPOSED (English)
+    labourClosed: 'You may not record workers (attendance).', // PROPOSED (English)
+    tellOwner: 'Tell the owner. Once he allows it, you can speak right here.', // PROPOSED (English)
+    youMay: kinds => `You may record ${kindNames(kinds, language)}.`, // PROPOSED (English)
+    attendanceTitle: 'Today’s attendance', // PROPOSED (English)
+    micOff: 'The mic is off', // PROPOSED (English)
+    needsOwner: 'The owner’s permission comes first', // PROPOSED (English)
+    goBack: 'Go back', // PROPOSED (English)
+    example: allowed => exampleOf(allowed, CLAUSE_EN, NOTHING_OPEN_EN, 'Today'),
+});
+
+/** English only for 'en'; every other language reads Marathi. */
+export const limitWords = (language: string | null | undefined): LimitWords => (language === 'en' ? limitEn(language) : limitMr(language));

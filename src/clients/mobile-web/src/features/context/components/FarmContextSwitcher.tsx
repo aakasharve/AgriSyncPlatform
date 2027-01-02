@@ -24,7 +24,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronRight, Sprout, Plus, QrCode, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Sprout, Plus, QrCode } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import type { MyFarmDto } from '../../onboarding/qr/inviteApi';
 import { JOIN_DOOR_LABEL } from '../../onboarding/qr/farmCodeEntry';
 import { getRoleLabel } from '../../../shared/roles/roleLabels';
@@ -214,7 +216,6 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
     const language = toRelationshipLanguage(languageProp);
     const copy = relationshipCopy(language);
     const screenRef = useRef<HTMLDivElement>(null);
-    const closeRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         const handleKey = (event: KeyboardEvent) => {
@@ -227,10 +228,11 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
         return () => window.removeEventListener('keydown', handleKey);
     }, [onClose]);
 
-    // The focus starts on ✕ and goes back to what opened the screen (the board or the role line) when it closes.
+    // The focus starts on the back strip and goes back to what opened the screen (the board or the role line) when it closes.
     useEffect(() => {
         const opener = typeof document !== 'undefined' ? document.activeElement as HTMLElement | null : null;
-        closeRef.current?.focus({ preventScroll: true });
+        // r18 W10.2: the way back is the strip at the bottom (it was the ✕ at the top).
+        screenRef.current?.querySelector<HTMLButtonElement>('[data-testid="farm-switcher-close"]')?.focus({ preventScroll: true });
         return () => {
             if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
         };
@@ -296,26 +298,9 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
             className="farm-switch-screen fixed inset-0 z-[100] flex flex-col bg-white pt-safe-area pb-safe-area"
         >
             <div className="mx-auto flex min-h-0 w-full max-w-[480px] flex-1 flex-col">
-                <div className="flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-[#EEECE8] pl-[18px] pr-3">
-                    <h2
-                        id="farm-switcher-title"
-                        data-testid="farm-switcher-title"
-                        className="min-w-0 text-[22px] font-extrabold leading-[1.2] text-stone-900"
-                        style={language === 'en' ? { fontFamily: "'DM Sans', sans-serif" } : { fontFamily: "'Noto Serif Devanagari', serif" }}
-                    >
-                        {copy.switcher.title}
-                    </h2>
-                    <button
-                        ref={closeRef}
-                        type="button"
-                        onClick={onClose}
-                        data-testid="farm-switcher-close"
-                        aria-label={copy.switcher.close}
-                        className={`grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#F0EEEA] text-stone-700 ${FOCUS_RING}`}
-                    >
-                        <X size={22} strokeWidth={2.6} aria-hidden="true" />
-                    </button>
-                </div>
+                {/* r18 W10.2 (titles page A4.2, full screen): the name in the middle of the title band; the ✕ goes, the strip at the
+                    bottom closes. */}
+                <span id="farm-switcher-title" className="contents"><TitleBand title={copy.switcher.title} testId="farm-switcher-title" /></span>
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2 pt-1">
                     {groups.map(group => (
@@ -418,6 +403,7 @@ export const FarmSwitcherSheet: React.FC<FarmSwitcherSheetProps> = ({
                         {language === 'en' ? 'Join with a code or QR' : JOIN_DOOR_LABEL}
                     </button>
                 </div>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="farm-switcher-close" language={language} />
             </div>
         </div>,
         document.body,

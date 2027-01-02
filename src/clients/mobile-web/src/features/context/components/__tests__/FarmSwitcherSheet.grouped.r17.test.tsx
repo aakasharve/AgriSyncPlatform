@@ -52,7 +52,7 @@ const open = (current = 'h', over: Partial<React.ComponentProps<typeof FarmSwitc
 };
 
 describe('the farms screen (E): a full screen, grouped by his role', () => {
-    it('covers the whole screen as a dialog titled "तुमच्या शेती", with a ✕ of 48 px', () => {
+    it('covers the whole screen as a dialog titled "तुमच्या शेती", with the one मागे strip (R18 W10.2: the ✕ went)', () => {
         open();
         const sheet = screen.getByTestId('farm-switcher-sheet');
         expect(sheet).toHaveAttribute('role', 'dialog');
@@ -63,9 +63,8 @@ describe('the farms screen (E): a full screen, grouped by his role', () => {
         expect(screen.getByTestId('farm-switcher-title')).toHaveTextContent('तुमच्या शेती');
         expect(sheet).toHaveAccessibleName('तुमच्या शेती');
         const close = screen.getByTestId('farm-switcher-close');
-        expect(close).toHaveAccessibleName('बंद करा');
-        expect(close.className).toContain('h-12');
-        expect(close.className).toContain('w-12');
+        expect(close).toHaveAccessibleName('मागे');
+        expect(close.style.height).toBe('56px');
     });
 
     it('headings "मालक म्हणून", "मुकादम म्हणून", "कामगार म्हणून", in that order, each over its own farms; no empty group', () => {
@@ -152,7 +151,7 @@ describe('the farms screen (E): a full screen, grouped by his role', () => {
 });
 
 describe('the farms screen: keyboard', () => {
-    it('opening moves the focus to ✕; closing gives it back to what opened it', () => {
+    it('opening moves the focus to the back strip; closing gives it back to what opened it', () => {
         const opener = document.createElement('button');
         opener.textContent = 'opener';
         document.body.appendChild(opener);
@@ -167,30 +166,28 @@ describe('the farms screen: keyboard', () => {
         opener.remove();
     });
 
-    it('✕, each farm and the join door are buttons, in that order, each with a clear ring', () => {
+    it('each farm, the join door and the back strip are buttons, in that order; the farms and the door each with a clear ring', () => {
         open();
         const buttons = within(screen.getByTestId('farm-switcher-sheet')).getAllByRole('button');
         expect(buttons.map(b => b.getAttribute('data-testid'))).toEqual([
-            'farm-switcher-close', 'farm-switcher-row-h', 'farm-switcher-row-t', 'farm-switcher-row-a', 'farm-switcher-row-p', 'farm-switcher-join',
+            'farm-switcher-row-h', 'farm-switcher-row-t', 'farm-switcher-row-a', 'farm-switcher-row-p', 'farm-switcher-join', 'farm-switcher-close',
         ]);
-        for (const b of buttons) {
-            expect(b).toHaveAttribute('type', 'button');
-            expect(b.className).toContain('focus-visible:ring-[3px]');
-        }
+        for (const b of buttons) expect(b).toHaveAttribute('type', 'button');
+        for (const b of buttons.slice(0, -1)) expect(b.className).toContain('focus-visible:ring-[3px]');
         // every farm is a large target
         for (const r of screen.getAllByTestId(/^farm-switcher-row-[a-z]$/)) expect(r.className).toContain('min-h-[76px]');
     });
 
-    it('Tab stays inside the screen: from the last door to ✕, and Shift+Tab from ✕ to the last door', () => {
+    it('Tab stays inside the screen: from the back strip (last) to the first farm, and Shift+Tab from the first farm to the strip', () => {
         open();
         const sheet = screen.getByTestId('farm-switcher-sheet');
         const close = screen.getByTestId('farm-switcher-close');
-        const join = screen.getByTestId('farm-switcher-join');
-        join.focus();
+        const first = screen.getByTestId('farm-switcher-row-h');
+        close.focus();
         fireEvent.keyDown(sheet, { key: 'Tab' });
-        expect(document.activeElement).toBe(close);
+        expect(document.activeElement).toBe(first);
         fireEvent.keyDown(sheet, { key: 'Tab', shiftKey: true });
-        expect(document.activeElement).toBe(join);
+        expect(document.activeElement).toBe(close);
     });
 });
 

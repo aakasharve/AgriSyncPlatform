@@ -154,23 +154,24 @@ describe('renderLogView — going back from the post-save surface (BUG 2)', () =
         expect(screen.getByTestId('saved-to-ledger')).toBeInTheDocument();
         const back = screen.getByTestId('saved-back');
         expect(back).toBeInTheDocument();
-        // >= 44px tap target (CHARTER).
-        expect(back.className).toContain('min-h-[44px]');
+        // R18 W10: the one back strip, a 56 px button (>= 44 px, CHARTER); its height is set inline.
+        expect(back.style.height).toBe('56px');
         // Icon-led: an SVG arrow, not a bare text link.
         expect(back.querySelector('svg')).not.toBeNull();
     });
 
-    it('the control sits OUTSIDE the overflow-hidden card, above it, and sticks', async () => {
+    it('R18 W10: the control is the one back strip, fixed at the bottom and OUTSIDE the overflow-hidden card', async () => {
         const renderLogView = await loadRenderLogView();
         render(<>{renderLogView(makeCtx())}</>);
 
-        const bar = screen.getByTestId('saved-back-bar');
+        const back = screen.getByTestId('saved-back');
         const card = screen.getByTestId('saved-to-ledger');
+        const strip = back.closest('[data-testid="back-strip"]') as HTMLElement;
 
-        // `overflow-hidden` on the card would neutralise position: sticky.
-        expect(card.contains(bar)).toBe(false);
-        expect(bar.className).toContain('sticky');
-        expect(bar.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // `overflow-hidden` on the card would clip it; the strip is fixed to the screen's bottom.
+        expect(card.contains(back)).toBe(false);
+        expect(strip.className).toContain('fixed');
+        expect(strip.className).toContain('bottom-0');
     });
 
     it('tapping back runs the same reset the bottom "log another" button uses', async () => {

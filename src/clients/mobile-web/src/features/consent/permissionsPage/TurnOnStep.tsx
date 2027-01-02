@@ -9,7 +9,9 @@
 // The page's words come from `permissionsPageWords` - the same words `canonicalPermissionsPageText` hashes.
 
 import React, { useRef } from 'react';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import PageSwitchCard from './PageSwitchCard';
 import { scrollOn, useReadToEnd } from './useReadToEnd';
 import type { PageSwitch, PermissionsPageWords } from './permissionsPageWords';
@@ -36,14 +38,13 @@ const TurnOnStep: React.FC<Props> = ({ words: w, note, choices, onFlip, onTurnAl
 
     return (
         <div data-testid="permissions-turn-on" className="flex min-h-0 flex-1 flex-col">
+            {/* r18 W10.1: the step's name in the middle of the title band; the back is the one strip at the bottom. */}
+            <div className="shrink-0" style={{ paddingTop: 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))', background: '#FBF5EC' }}>
+                <span id="permissions-turn-on-title" className="contents"><TitleBand title={w.turnOn.title} testId="permissions-turn-on-name" /></span>
+            </div>
             <div ref={boxRef} data-testid="permissions-turn-on-scroll"
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-[calc(0.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]">
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3">
                 <div className="mx-auto max-w-[560px] pb-6">
-                    <button type="button" data-testid="permissions-turn-on-back" onClick={onBack} disabled={recording}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-[15px] font-bold text-emerald-800">
-                        <ArrowLeft size={18} aria-hidden="true" />{w.turnOn.back}
-                    </button>
-                    <h2 id="permissions-turn-on-title" className="m-0 mt-2 text-[23px] font-black leading-tight text-stone-900">{w.turnOn.title}</h2>
                     <p data-testid="permissions-turn-on-note" className="m-0 mt-2 text-[15.5px] font-medium leading-[1.7] text-stone-800">{note}</p>
                     {w.switches.map((s) => (
                         <PageSwitchCard key={s.id} item={s} on={choices[s.id]} onFlip={() => onFlip(s.id)} disabled={recording} />
@@ -67,6 +68,7 @@ const TurnOnStep: React.FC<Props> = ({ words: w, note, choices, onFlip, onTurnAl
                     </button>
                 </div>
             </footer>
+            <BackStrip onBack={onBack} disabled={recording} aboveTabs={false} testId="permissions-turn-on-back" label={w.turnOn.back} />
         </div>
     );
 };

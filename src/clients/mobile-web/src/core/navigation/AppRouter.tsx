@@ -21,6 +21,7 @@ import { AppRouterContext } from './routeContext';
 import { SimpleRoutes } from './simpleRoutes';
 import { renderReflectView, renderCompareView, renderLogView } from './mainView';
 import { renderGlobalSheets } from './globalSheets';
+import { KeptSafeHost } from './keptSafeHost';
 import MainViewTransition from './MainViewTransition';
 import { useUiPref } from '../../shared/hooks/useUiPref';
 import { useFarmContext } from '../session/FarmContext';
@@ -428,6 +429,7 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
         logIntent, setLogIntent, lastLabourLogIds,
         logHomePending: navigation.logHomePending,
         consumeLogHome: navigation.consumeLogHome,
+        requestLogHome: navigation.requestLogHome,
         farmRole,
         // S5 review minor 3: not known (no server permissions yet) stays `undefined` - a confirmed line is locked until it is known.
         mayReviewMoney: currentFarm && Array.isArray(currentFarm.permissions) ? mayChangeRecordedMoney(currentFarm) : undefined,
@@ -517,6 +519,8 @@ const AppRouter: React.FC<AppRouterProps> = ({ firstRunFarm = null, farmsKnown =
 
                 {renderGlobalSheets(ctx)}
                 <SpeakHost ctx={ctx} save={correctionSave} />
+                {/* R18 W3.5 / phone test T11 — the calm kept-safe screen, once for every mic path (the log tab and the one mic). */}
+                <KeptSafeHost ctx={ctx} />
                 <TaskDoneHost ctx={ctx} />
                 <PlotsHost ctx={ctx} />
                 <MoneyQuestionsHost busy={moneyQuestionsMustWait(ctx)} nameOf={id => ctx.operatorNameById.get(id)} />

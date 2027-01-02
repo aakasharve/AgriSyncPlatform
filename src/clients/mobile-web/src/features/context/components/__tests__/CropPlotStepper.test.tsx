@@ -116,7 +116,7 @@ describe('CropSelector layout="stepper"', () => {
         fireEvent.click(screen.getByTestId('flow-crop-cane'));
         const back = screen.getByTestId('flow-back');
         expect(back.textContent).toContain('मागे');
-        expect(back.className).toContain('h-[76px]'); // big, labelled, a 64px-wide target
+        expect(back.style.height).toBe('56px'); // r18 W10.1: the one back strip at the bottom (the tall tile went), big and labelled
         fireEvent.click(back);
         expect(onChange).toHaveBeenLastCalledWith([], {});
         expect(screen.getByTestId('flow-step-crop')).toBeTruthy();

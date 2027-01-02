@@ -30,11 +30,13 @@ export interface OpenPlaceCardProps {
     language: string | null | undefined;
     /** Put the record on the place he picked. Absent = he cannot answer here: no question and no picker is drawn. */
     onAnswer?: (log: DailyLog, scope: LogScope) => Promise<unknown>;
+    /** R18 (founder 31 Dec) - this seat may not see money: every amount is left out of the card's lines, his own record too. */
+    hideMoney?: boolean;
 }
 
 const same = (s: string): string => s.trim().toLowerCase();
 
-export const OpenPlaceCard: React.FC<OpenPlaceCardProps> = ({ log, crops, language, onAnswer }) => {
+export const OpenPlaceCard: React.FC<OpenPlaceCardProps> = ({ log, crops, language, onAnswer, hideMoney = false }) => {
     const [picking, setPicking] = useState(false);
     const [saving, setSaving] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -45,7 +47,7 @@ export const OpenPlaceCard: React.FC<OpenPlaceCardProps> = ({ log, crops, langua
     // S5 review B001: a confirmed rate-list line reads "पक्का" only once the server holds it.
     const oneLog = useMemo(() => [log], [log]);
     const confirms = useConfirmedLineStates(oneLog);
-    const lines = withoutQuotes(partEntriesOf(log, language, true, confirms))
+    const lines = withoutQuotes(partEntriesOf(log, language, true, confirms, hideMoney))
         .map(e => ({ id: e.id, part: partNameIn(e.part, language), text: entryText(e, language, true) }));
     const suggestedIds = question.suggestedPlotName
         ? crops.flatMap(c => c.plots).filter(p => same(p.name) === same(question.suggestedPlotName as string)).map(p => p.id)

@@ -125,6 +125,13 @@ export const SpeakHost: React.FC<{
         void ctx.handleTextReady(text);
     });
 
+    // R18 (W3.5): a request ended from outside (the calm kept-safe screen's "मुख्य पानावर जा"): nothing of its run is left for the next one.
+    useEffect(() => {
+        if (request || !session.current) return;
+        session.current = null;
+        setRecording(false);
+    }, [request]);
+
     // His words went to Sathi for THIS request (the waiting screen showed).
     useEffect(() => {
         if (request && session.current?.id === request.id && ctx.status === 'processing') session.current.spoke = true;

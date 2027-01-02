@@ -60,7 +60,9 @@ describe('the feed', () => {
         expect(screen.getByTestId('card-where').textContent).toContain('द्राक्ष · सोनाका');
         expect(screen.getByTestId('card-by').textContent).toContain('कोणी: Purvesh');
         expect(screen.getByTestId('card-time').textContent).toBe('04:10 PM');
-        expect(screen.getByTestId('card-status').textContent).toBe('तपासणी बाकी');
+        // R18 F5 - a note nobody checked: the ONE amber band at the card's foot, no chip on top.
+        expect(screen.queryByTestId('card-status')).toBeNull();
+        expect(screen.getByTestId('card-wait-title').textContent).toBe('अजून पक्कं केलेलं नाही');
         expect(screen.getByTestId('log-list-item').textContent).toContain('Input: Ethrel'); // summary line
         expect(screen.getByTestId('log-list-item').textContent).toContain('औषध / खत 2'); // per-bucket count
         expect(screen.queryByTestId('card-play')).toBeNull();
@@ -79,7 +81,7 @@ describe('the sheet', () => {
         expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('आजचा आढावा');
         const back = screen.getByTestId('activity-feed-back');
         expect(back.textContent).toContain('मागे');
-        expect(back.className).toContain('min-h-[52px]');
+        expect(back.style.height).toBe('56px'); // r18 W10.1: the one back strip at the bottom
         fireEvent.click(back);
         expect(onClose).toHaveBeenCalledTimes(1);
     });

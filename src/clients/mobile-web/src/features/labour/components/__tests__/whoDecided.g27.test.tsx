@@ -28,6 +28,7 @@ vi.mock('../../useLabourState', () => ({ useLabourState: () => mockLabourState.v
 vi.mock('../../../../core/session/FarmContext', () => ({ useOptionalFarmContext: () => null }));
 
 import ReviewSheet from '../ReviewSheet';
+import { openReviewNote } from './openReviewNote';
 import LabourFeature from '../LabourFeature';
 import MukadamDetail from '../MukadamDetail';
 import PersonDetail from '../PersonDetail';
@@ -59,8 +60,9 @@ function sheet(language: 'mr' | 'en', review: ReviewItem[]) {
     const data: LabourData = { ...EMPTY_LABOUR_DATA, review, canConfirm: true };
     return render(<ReviewSheet open data={data} onClose={vi.fn()} onToast={vi.fn()} language={language} />);
 }
-const decisionsOf = (id: string) => screen.getByTestId(`review-decisions-${id}`);
-const line = (id: string, i = 0) => screen.getByTestId(`review-decision-${id}-${i}`);
+// R18 W6.2: the list draws one row per note; each read opens that note first, as he would.
+const decisionsOf = (id: string) => { openReviewNote(id); return screen.getByTestId(`review-decisions-${id}`); };
+const line = (id: string, i = 0) => { openReviewNote(id); return screen.getByTestId(`review-decision-${id}-${i}`); };
 
 beforeEach(async () => { await resetDatabase(); await getDatabase().open(); });
 afterEach(() => cleanup());
@@ -151,6 +153,7 @@ describe('B3 - the तपासणी card says who decided', () => {
         sheet('mr', [card('unnamed', { decisions: [bySuresh({ byName: undefined, byNameMr: undefined })] }), card('none')]);
 
         expect(line('unnamed')).toHaveTextContent('पक्कं केलं: दुसरी व्यक्ती');
+        openReviewNote('none');
         expect(screen.queryByTestId('review-decisions-none')).toBeNull();
     });
 });

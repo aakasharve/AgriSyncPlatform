@@ -429,7 +429,13 @@ public sealed record FarmAccessScopeDto(
     // on. Written ONLY when on: off (every farm's default) is no key at all, so an old phone's bytes are unchanged (P11). A not-readable entry carries
     // none. It only makes the phone ask; no photo is ever required.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    bool? AskPacketPhoto = null)
+    bool? AskPacketPhoto = null,
+    // spec: r18-build-plan-2026-12-31 (F6) - शेड्यूल बघणे: false when this seat reads the farm overview but was not given the schedule (the plot
+    // schedule, today's and the coming planned steps are then not sent, FarmReadScope.SeesSchedule). Written ONLY when false: every other seat, and a
+    // seat without the overview (seeFarmOverview already says it), is no key at all, so an old phone's bytes are unchanged (P11). The phone hides its
+    // schedule part and removes the planned steps it holds for the farm. A not-readable entry carries none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? SeeSchedule = null)
 {
     public const string Active = "Active";
     public const string Paused = "Paused";
@@ -448,7 +454,8 @@ public sealed record FarmAccessScopeDto(
             scope.SeeFarmOverview,
             PlotScope: scope.PlotScope.ToString(),
             PlotIds: scope.PlotIds?.Order().ToList(),
-            SeeAllTasks: scope.SeeAllTasks);
+            SeeAllTasks: scope.SeeAllTasks,
+            SeeSchedule: scope.SeeFarmOverview && !scope.SeeScheduleRight ? false : null);
 
     /// <summary>
     /// A farm the phone holds that this person may no longer read: a paused seat says Paused, a waiting

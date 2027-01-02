@@ -322,19 +322,18 @@ export interface CorrectionRow {
     changed: boolean;
 }
 
-/** Shown in place of money the person holding this phone may not see (the same mark as आढावा). */
-export const HIDDEN_MONEY = '—';
+/** Shown in place of money the person holding this phone may not see (the same mark as आढावा: the result model's one mark). */
+export { HIDDEN_MONEY } from '../voiceResult/hiddenMoney';
 
 const valuesKey = (entries: readonly PartEntry[], language: string | null | undefined): string =>
     JSON.stringify(entries.map(e => [entryText(e, language), e.verified]));
-const masked = (entries: PartEntry[], hideMoney: boolean): PartEntry[] =>
-    (hideMoney ? entries.map(e => (e.part === 'expense' ? { ...e, value: HIDDEN_MONEY, quote: undefined } : e)) : entries);
 
 /** The entry part by part, before and after, in the result screen's order; only parts that say something. */
 export function correctionRows(before: DailyLog, after: DailyLog, opts: { hideMoney?: boolean; language?: string | null; confirms?: ConfirmedLineStates } = {}): CorrectionRow[] {
     // S5 review B001: a confirmed rate-list line reads "पक्का" only with the queue's facts (`confirms`); else the neutral label.
-    const b = masked(partEntriesOf(before, opts.language, false, opts.confirms), !!opts.hideMoney);
-    const a = masked(partEntriesOf(after, opts.language, false, opts.confirms), !!opts.hideMoney);
+    // R18: money he may not see is left out at the source (`partEntriesOf`), a machine's money in its machine line included.
+    const b = partEntriesOf(before, opts.language, false, opts.confirms, !!opts.hideMoney);
+    const a = partEntriesOf(after, opts.language, false, opts.confirms, !!opts.hideMoney);
     return PARTS.map(m => {
         const was = b.filter(e => e.part === m.key);
         const now = a.filter(e => e.part === m.key);

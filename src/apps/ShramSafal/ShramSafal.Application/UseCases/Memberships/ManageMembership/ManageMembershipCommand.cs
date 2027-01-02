@@ -52,6 +52,13 @@ public enum MembershipDecision
     /// authorities, the plots and the kinds of work are untouched. Wired by lane S-sync (T1); until then no route sends it.
     /// </summary>
     SetMayStartExperiments,
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F6 option B) - the ticks page's ONE save (ठेवा): any of the plots, the whole authority set, the kinds of
+    /// work and the seat rights of a let-in person, in one unit of work. A part left out is left exactly as it is (an older phone's single-part
+    /// writes keep working, and this one never takes away what it did not name).
+    /// </summary>
+    SetRights,
 }
 
 /// <param name="FarmId">The farm.</param>
@@ -98,4 +105,11 @@ public sealed record ManageMembershipCommand(
     string? PlotScope = null,
     IReadOnlyList<Guid>? PlotIds = null,
     IReadOnlyList<string>? WorkKinds = null,
-    bool? MayStartExperiments = null);
+    bool? MayStartExperiments = null,
+    SeatRightsChoice? SeatRights = null);
+
+/// <summary>
+/// spec: r18-build-plan-2026-12-31 (F1, F6) - the seat rights one save sets: शेड्यूल बघणे, प्रयोग बघणे, निरीक्षण नोंदवणे. <c>null</c> = leave that
+/// right as it is stored.
+/// </summary>
+public sealed record SeatRightsChoice(bool? SeeSchedule, bool? SeeExperiments, bool? RecordObservations);

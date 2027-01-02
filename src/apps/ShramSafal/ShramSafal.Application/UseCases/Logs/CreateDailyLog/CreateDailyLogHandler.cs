@@ -72,7 +72,11 @@ public sealed class CreateDailyLogHandler(
     // after the record is saved. Optional so the direct-construction unit tests keep compiling; without it no row is written.
     ShramSafal.Application.Services.IPlotEntryDerivation? plotEntries = null,
     // spec: plr-d10 (register G31; B007) - whether "text" may be WRITTEN (Provenance:WriteTypedTextSource). Absent or off: not.
-    Microsoft.Extensions.Options.IOptions<ProvenanceWriteOptions>? provenanceWrites = null)
+    Microsoft.Extensions.Options.IOptions<ProvenanceWriteOptions>? provenanceWrites = null,
+    // spec: r18-build-plan-2026-12-31 (F9) - reads the saved note against the open work given to its speaker, isolated after the
+    // note is saved (HandedTaskSideCarAsync). Optional so the direct-construction unit tests keep compiling; without it the answer
+    // says nothing about such work and no task is touched.
+    ShramSafal.Application.UseCases.Planning.PlannedWork.HandedTaskFromNote? handedTasks = null)
     : IHandler<CreateDailyLogCommand, DailyLogDto>
 {
     private static readonly JsonSerializerOptions DraftReadOptions = new(JsonSerializerDefaults.Web);
@@ -1025,6 +1029,9 @@ public sealed class CreateDailyLogHandler(
         await PersistSideCarAsync(
             log, command, sourceJobForEvidence, confirmedContentJson, storedContentOrigin is not null, kindsDecision.ClosedKinds, ct);
         await WritePlotEntriesAsync(log, ct);
+        // spec: r18-build-plan-2026-12-31 (F9) - the work given to him that this note tells of: marked done when it is certain, else
+        // only named so the phone may ask. Isolated like the side-car: a failure here never touches the saved note.
+        var handedTask = await HandedTaskSideCarAsync(log, confirmedContentJson, command, stampedAppVersion, ct);
 
         await analytics.EmitAsync(new AnalyticsEvent(
             EventId: Guid.NewGuid(),
@@ -1056,7 +1063,95 @@ public sealed class CreateDailyLogHandler(
             })
         ), ct);
 
-        return Result.Success(log.ToDto());
+        return Result.Success(handedTask is null ? log.ToDto() : log.ToDto() with { HandedTask = handedTask });
+    }
+
+    // spec: r18-build-plan-2026-12-31 (F9) - the non-blocking isolation contract of PersistSideCarAsync for the work given to the
+    // speaker (savepoint on the sync path's ambient transaction / own transaction on the HTTP path / plain try-catch for the
+    // non-relational unit tests). A note that names a task itself (CompletesPlannedTaskId, S9) is that task's record already: not
+    // read again. A failure is logged and swallowed: the note stays saved and nothing of the task changes (a lost race with another
+    // change of the same task is the same: nothing is marked, nothing is said).
+    // Item 0 (old phones): only a phone that says it shows the card and its undo (CreateDailyLogCommand.HandedTaskCard) gets a mark or
+    // an answer; an older phone's note marks nothing and its answer carries no handedTask, exactly as before.
+    private async Task<HandedTaskAnswerDto?> HandedTaskSideCarAsync(
+        Domain.Logs.DailyLog log, string? contentJson, CreateDailyLogCommand command, string appVersion, CancellationToken ct)
+    {
+        if (handedTasks is null || contentJson is null || command.CompletesPlannedTaskId is not null || !command.HandedTaskCard)
+        {
+            return null;
+        }
+
+        var caller = new ShramSafal.Application.UseCases.Planning.PlannedWork.PlannedWorkCaller(
+            command.OperatorUserId,
+            string.IsNullOrWhiteSpace(command.ActorRole) ? "unknown" : command.ActorRole,
+            command.ClientRequestId,
+            appVersion,
+            command.AuditDeviceId,
+            command.AuditIpHash);
+
+        async Task<HandedTaskAnswerDto?> RunAsync()
+        {
+            var answer = await handedTasks.AnswerAsync(log, contentJson, caller, clock.UtcNow, ct);
+            if (answer?.Outcome == HandedTaskAnswerDto.Closed)
+            {
+                await repository.SaveChangesAsync(ct);
+            }
+
+            return answer;
+        }
+
+        var relational = dbContext?.Database.IsRelational() == true;
+        var ambientTx = relational ? dbContext!.Database.CurrentTransaction : null;
+        if (ambientTx is not null)
+        {
+            const string savepoint = "ssf_daily_log_sidecar_handed_task";
+            await ambientTx.CreateSavepointAsync(savepoint, ct);
+            try
+            {
+                return await RunAsync();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex,
+                    "The work given to the speaker was not read for daily log {LogId} (rolled back to savepoint, non-blocking); the record is durable.",
+                    log.Id);
+                await ambientTx.RollbackToSavepointAsync(savepoint, ct);
+                dbContext!.ChangeTracker.Clear();
+                return null;
+            }
+        }
+
+        if (relational)
+        {
+            await using var sideCarTx = await dbContext!.Database.BeginTransactionAsync(ct);
+            try
+            {
+                var answer = await RunAsync();
+                await sideCarTx.CommitAsync(ct);
+                return answer;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex,
+                    "The work given to the speaker was not read for daily log {LogId} (rolled back, non-blocking); the record is durable.",
+                    log.Id);
+                await sideCarTx.RollbackAsync(ct);
+                dbContext!.ChangeTracker.Clear();
+                return null;
+            }
+        }
+
+        try
+        {
+            return await RunAsync();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex,
+                "The work given to the speaker was not read for daily log {LogId} (non-blocking); the record is durable.",
+                log.Id);
+            return null;
+        }
     }
 
     // ── Fix F1: isolated side-car persistence ────────────────────────────────

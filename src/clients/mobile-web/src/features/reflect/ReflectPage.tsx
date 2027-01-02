@@ -98,6 +98,7 @@ import { useSubscriptionTemplates } from './shared/useSubscriptionTemplates';
 import { useEditsOnTheirWay } from './shared/useEditsOnTheirWay';
 import { usePlotUnderstanding } from './overview/usePlotUnderstanding';
 import { ownNameOf } from '../../shared/utils/ownName';
+import { useFarmOwnerUserId } from '../recordAudience/recordHolder';
 import { PlotDayCards } from './overview/PlotDayCards';
 import { atNoon, dateLabel, fromDateKey, relLabel, weekdayOf } from './overview/reflectDates';
 import { clearReflectDay, peekReflectDay } from './reflectOpening';
@@ -204,13 +205,18 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     const operatorNameById = useMemo(() => Object.fromEntries(operators.map(o => [o.id, o.name])), [operators]);
     // S5 review B001: a confirmed rate-list line in a headline reads "पक्का" only once the server holds it.
     const confirms = useConfirmedLineStates(history);
+    // R18: an approval by the farm's owner whose name this phone does not hold says "मालकाने मंजूर केलं" (the pulled farm row's owner).
+    const farmOwnerId = useFarmOwnerUserId(currentFarmId);
     const whoDeps = useMemo(() => ({
         // lane IT5 (founder 2026-11-06): "who told it" is a real name - the phone holder's own name from his profile too, never
         // "तुम्ही"; nobody known reads the unknown word.
         youIds: new Set(sessionUserId ? [sessionUserId] : []), nameOf: (id: string) => operatorNameById[id], ownName: ownNameOf(ownName), unknownLabel: copy.unknownPerson,
         language: language ?? undefined, // spec I18 — what was understood, in his language
         confirms,
-    }), [sessionUserId, operatorNameById, ownName, copy, language, confirms]);
+        // R18 (founder 31 Dec): money he may not see is left out everywhere on this page - the plot cards' chips too - his own notes included.
+        hideMoney: !moneyVisible,
+        farmOwnerId,
+    }), [sessionUserId, operatorNameById, ownName, copy, language, confirms, moneyVisible, farmOwnerId]);
     const shown = useCallback((r: DayRecording) => withMoneyShown(r, moneyVisible, language), [moneyVisible, language]);
     // The chosen day's recordings, farm-wide (the notes' links, the one player).
     const dayRecs = useMemo(() => dayRecordings(history, dateKey, anyLog, whoDeps, crops).map(shown), [history, dateKey, whoDeps, crops, shown]);
@@ -249,7 +255,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
     // Lane RF2 — whole-farm work (no plot card takes it) gets its own card, when the page shows the whole farm.
     const farmFilter = useMemo(() => farmLogFilter(new Set(crops.filter(c => (c.plots ?? []).length === 0).map(c => c.id))), [crops]);
     const farmCard = useMemo(
-        () => (wholeFarm ? buildDayCardCore(placeDayLogs(history, dateKey, farmFilter), farmWideDayMoney(ledger, dateKey, moneyVisible), language) : undefined),
+        () => (wholeFarm ? buildDayCardCore(placeDayLogs(history, dateKey, farmFilter), farmWideDayMoney(ledger, dateKey, moneyVisible), language, undefined, !moneyVisible) : undefined),
         [wholeFarm, history, dateKey, farmFilter, ledger, moneyVisible, language],
     );
     // R14 B10 — the "आजचा आढावा" screen: ONE card per voice note, each recording once (one over two plots is one card). It takes
@@ -386,7 +392,7 @@ const ReflectPage: React.FC<ReflectPageProps> = ({
                             {tellPastDay && <PastDayTell dateKey={dateKey} onTell={tellPastDay} />}
                             {cards.length > 0
                                 ? <PlotDayCards cards={hintedCards} farm={farmCard} isToday={isToday} onOpen={ref => openPlace({ ref })} onOpenFarm={() => openPlace({ farm: true })}
-                                    onCost={openPlotMoney} onTell={isToday && onSpeak ? ref => tellMoreFor({ ref })?.() : undefined} />
+                                    onCost={openPlotMoney} onTell={isToday && onSpeak ? ref => tellMoreFor({ ref })?.() : undefined} dayKey={dateKey} />
                                 : <p className="m-0 rounded-2xl bg-stone-50 p-3 text-center text-[14.5px] font-bold text-stone-600" data-testid="plot-cards-empty">पीक आणि प्लॉट जोडले की इथे रोजचं काम दिसेल.</p>}
                         </div>
                     </SectionBlock>

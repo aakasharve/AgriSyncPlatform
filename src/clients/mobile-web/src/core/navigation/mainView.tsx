@@ -35,8 +35,16 @@ import { renderLogRecorder, renderProcessingScreen } from './logRecorder';
 import { refuseTapWhileMicOpen } from '../../shared/utils/recordingPathBusy';
 import { AfterStopNotice } from '../../features/voice/components/recorder/AfterStopNotice';
 import { placeLabelOf } from './placeLabel';
+import { KindClosedGate } from '../../features/workKinds/KindClosedMicScreen';
 import { VoiceLayer } from '../../features/logs/components/voiceFlowV2/VoiceLayer';
 import { resultStr } from '../../features/logs/components/voiceResult/resultStrings';
+// spec: r18-build-plan-2026-12-31 (W3.3, D-240 = B) — the notices after a waiting note was saved by itself, or refused, on home.
+import { AutoSaveNotices } from '../../features/voiceDiary/waiting/AutoSaveNoticeCard';
+// R18 W3.4 — the owner is told, once per record, about someone else's note saved by itself.
+import { OwnerSavedNotices } from '../../features/voiceDiary/waiting/OwnerSavedNoticeCard';
+// R18 W3.5 — the home line of notes waiting for the internet. The calm kept-safe screen itself is drawn once for the whole app
+// (`KeptSafeHost`, AppRouter); the older reassurance card never shows under it (`HiddenUnderKeptSafe`).
+import { HiddenUnderKeptSafe, WaitingHomeLine } from '../../features/voice/components/KeptSafeScreen';
 
 import { AppRouterContext } from './routeContext';
 import { getSessionUserId } from '../../infrastructure/storage/AuthTokenStore';
@@ -270,6 +278,27 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             </div>
                         </>
                     ) : (
+                        <>
+                        {/* R18 W3.3 (D-240 = B) — under the home tabs: a note saved by itself, or refused, with the one way on. */}
+                        {!recordingSegment && logIntent !== 'labour' && (
+                            <>
+                                <WaitingHomeLine onOpen={() => setCurrentRoute('voiceDiary')} />
+                                <AutoSaveNotices
+                                    farmId={ctx.activeFarmId}
+                                    crops={crops}
+                                    onLook={request => { ctx.setReflectFocusRequest(request); ctx.setMainView('reflect'); }}
+                                    onOpenNotes={() => setCurrentRoute('voiceDiary')}
+                                    save={ctx.saveCheckedDraft}
+                                />
+                                <OwnerSavedNotices
+                                    history={ctx.history}
+                                    meUserId={ctx.meUserId ?? null}
+                                    farmId={ctx.activeFarmId}
+                                    people={ctx.farmPeople ?? ctx.farmerProfile.operators}
+                                    crops={crops}
+                                />
+                            </>
+                        )}
                         <LogEntryFlow
                             crops={crops}
                             logScope={logScope}
@@ -295,6 +324,8 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             onOpenAttendanceNames={ctx.canOpenAttendanceFromHome
                                 ? () => { requestLabourOpening('names'); openLabourPlace(); }
                                 : undefined}
+                            // spec: r18-build-plan-2026-12-31 (F7) - who of his people has today's हजेरी, who remains (same seat rule).
+                            attendanceFarmId={ctx.canOpenAttendanceFromHome ? ctx.activeFarmId ?? undefined : undefined}
                             // The running-cost card (c95afa1c), re-homed on the work home. A worker sees no
                             // money (PLR-D9 §6: "कामगार — … no money"), and neither does a role the
                             // server has not told this phone yet (unknown stays closed, I12-V1-m6).
@@ -319,11 +350,24 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                             // lane MIC-1 — THE log recorder (`logRecorder.tsx`), the same one every speak entry point opens.
                             // Lane E1 — the typing sheet no longer offers the old hand-filled form ("किंवा फॉर्ममध्ये स्वतः भरा").
                             // spec voice-flow-v2-2026-11-23 — armSeq (the mic card's ring) is set by LogEntryFlow only with the flag on.
-                            renderRecorder={({ onRecordingChange, armSeq }) => renderLogRecorder(ctx, { onRecordingChange, armSeq })}
+                            // R18 W5.3 (D-243) — on the हजेरी door, a seat the owner has not let record मजूर gets the closed mic instead:
+                            // the recorder is never mounted, so no voice is sent and nothing is spent on a note that would be refused.
+                            renderRecorder={({ onRecordingChange, armSeq }) => (logIntent === 'labour'
+                                ? (
+                                    <KindClosedGate kind="labour" onBack={() => setCurrentRoute('labour')}
+                                        placeOf={language => placeLabelOf(logScope, crops, language, resultStr(language).wholeFarm)}>
+                                        {renderLogRecorder(ctx, { onRecordingChange, armSeq })}
+                                    </KindClosedGate>
+                                )
+                                : renderLogRecorder(ctx, { onRecordingChange, armSeq }))}
                         />
+                        </>
                     )}
                 </>
             )}
+
+            {/* R18 W3.5 (D-240 = B) — the calm kept-safe screen over a spoken note kept for later is drawn ONCE for the whole app
+                (`KeptSafeHost`, AppRouter), so every mic path shows it and the log tab never draws a second one. */}
 
             {/* PROCESSING / CONFIRM / SUCCESS */}
             {/* lane MIC-1 — THE waiting screen (`logRecorder.tsx`), shared with every other speak entry point. */}
@@ -345,16 +389,19 @@ export const renderLogView = (ctx: AppRouterContext): React.ReactNode => {
                 && status !== 'processing'
                 && savedPendingCaptureId
                 && (continuityLevel === 'transcript-only' || continuityLevel === 'audio-only') && (
-                <div className="mt-4">
-                    <VoiceSavedReassurance level={continuityLevel} />
-                    <button
-                        onClick={handleReset}
-                        className="mt-4 w-full rounded-xl bg-stone-900 py-4 text-lg font-bold text-white transition-colors hover:bg-emerald-800"
-                    >
-                        {/* PLR-D5 :65 — "आणखी सांगा", the word नोंद removed from the screens after he speaks. */}
-                        आणखी सांगा
-                    </button>
-                </div>
+                // R18 phone test (T11): never beneath the calm kept-safe screen - one calm screen, not the old card under it.
+                <HiddenUnderKeptSafe>
+                    <div className="mt-4">
+                        <VoiceSavedReassurance level={continuityLevel} />
+                        <button
+                            onClick={handleReset}
+                            className="mt-4 w-full rounded-xl bg-stone-900 py-4 text-lg font-bold text-white transition-colors hover:bg-emerald-800"
+                        >
+                            {/* PLR-D5 :65 — "आणखी सांगा", the word नोंद removed from the screens after he speaks. */}
+                            आणखी सांगा
+                        </button>
+                    </div>
+                </HiddenUnderKeptSafe>
             )}
 
             {/* The saved-to-ledger screen moved to `savedView.tsx` — 311 lines

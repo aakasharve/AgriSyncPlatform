@@ -39,6 +39,16 @@ export interface CompareWords {
     dueWorks: string;
     cropNoPlots: string;
     noCropsAtAll: string;
+    // --- पूर्ण तुलना (R18 W8.2): the chosen plots side by side
+    tableTitle: (count: number) => string;
+    rowStage: string;
+    rowStageWork: string;
+    rowNext: string;
+    daysLeftShort: (days: number) => string;
+    ownPlan: string;
+    noRecord: string;
+    plotNoRecordAtAll: string;
+    allStageWorks: string;
     // --- chrome
     change: string;
     previousStage: string;
@@ -149,6 +159,15 @@ const MR: CompareWords = {
     dueWorks: 'अजून नोंद नाही:', // R17 prototype
     cropNoPlots: 'या पिकाचा अजून प्लॉट नाही.', // PROPOSED (Marathi)
     noCropsAtAll: 'अजून पीक किंवा प्लॉट नोंदलेला नाही. पीक आणि प्लॉट जोडले की इथे शेड्यूलशी तुलना दिसेल.', // the old page's words (PLR-D9 T7)
+    tableTitle: c => `${n('mr', c)} प्लॉट शेजारी शेजारी`, // R18 picture group 6
+    rowStage: 'स्टेज', // R18 picture group 6
+    rowStageWork: 'या स्टेजचं काम', // R18 picture group 6
+    rowNext: 'पुढची स्टेज', // R18 picture group 6
+    daysLeftShort: d => `संपायला ${n('mr', d)} दिवस`, // R18 picture group 6
+    ownPlan: 'माझं नियोजन', // the primary card's own-plan word, without "· मुख्य"
+    noRecord: 'नोंद नाही', // R18 picture group 6
+    plotNoRecordAtAll: 'या प्लॉटची अजून एकही नोंद नाही', // R18 picture group 6
+    allStageWorks: 'या स्टेजची सगळी कामं', // R18 picture group 6
     change: 'बदला', // PROPOSED (Marathi)
     previousStage: 'मागची', // PROPOSED (Marathi)
     nextStage: 'पुढची', // PROPOSED (Marathi)
@@ -253,6 +272,15 @@ const EN: CompareWords = {
     dueWorks: 'No record yet:', // PROPOSED (English)
     cropNoPlots: 'This crop has no plot yet.', // PROPOSED (English)
     noCropsAtAll: 'No crop or plot is recorded yet. Once you add a crop and a plot, the comparison with the schedule shows here.', // PROPOSED (English)
+    tableTitle: c => `${n('en', c)} plots side by side`, // PROPOSED (English)
+    rowStage: 'Stage', // PROPOSED (English)
+    rowStageWork: 'Work of this stage', // PROPOSED (English)
+    rowNext: 'Next stage', // PROPOSED (English)
+    daysLeftShort: d => `${n('en', d)} days left`, // PROPOSED (English)
+    ownPlan: 'My plan', // PROPOSED (English)
+    noRecord: 'No record', // PROPOSED (English)
+    plotNoRecordAtAll: 'This plot has no record yet', // PROPOSED (English)
+    allStageWorks: 'All the works of this stage', // PROPOSED (English)
     change: 'Change', // PROPOSED (English)
     previousStage: 'Previous', // PROPOSED (English)
     nextStage: 'Next', // PROPOSED (English)

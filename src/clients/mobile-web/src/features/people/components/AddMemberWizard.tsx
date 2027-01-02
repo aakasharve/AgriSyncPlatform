@@ -19,7 +19,9 @@
  * once when the form opens and REUSED on every retry, so a retry after a lost response cannot create a second copy.
  */
 import React, { useRef, useState } from 'react';
-import { ChevronRight, QrCode, X } from 'lucide-react';
+import { ChevronRight, QrCode } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { idGenerator } from '../../../core/domain/services/IdGenerator';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { WorkerActionFailure, WorkerActionResult } from '../../profile/hooks/useFarmWorkers';
@@ -84,17 +86,8 @@ export const AddMemberWizard: React.FC<AddMemberWizardProps> = ({
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
             <div className="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-100 max-h-[90vh]">
-                <div className="bg-slate-50/90 p-4 border-b border-slate-100 flex items-center justify-between backdrop-blur-md shrink-0">
-                    <h3 className="font-bold text-slate-800 text-lg">{widText('addTitle', language)}</h3>
-                    <button
-                        type="button"
-                        onClick={onCancel}
-                        aria-label={widText('close', language)}
-                        className="p-2 hover:bg-slate-200/50 rounded-full transition-colors"
-                    >
-                        <X size={20} className="text-slate-500" />
-                    </button>
-                </div>
+                {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                <div className="shrink-0"><TitleBand variant="sheet" title={widText('addTitle', language)} testId="add-member-title" /></div>
 
                 <div className="p-5 space-y-4 overflow-y-auto">
                     {onLinkByCard && (
@@ -160,6 +153,7 @@ export const AddMemberWizard: React.FC<AddMemberWizardProps> = ({
                     </button>
                     <p className="mt-2 text-center text-[12px] text-slate-500">{widText('cardAuto', language)}</p>
                 </div>
+                <BackStrip onBack={onCancel} disabled={busy} aboveTabs={false} testId="add-member-back" language={language} />
             </div>
         </div>
     );

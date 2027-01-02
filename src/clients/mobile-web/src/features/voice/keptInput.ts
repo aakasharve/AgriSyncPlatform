@@ -74,6 +74,14 @@ export function useRetireKeptOnNewPage(page: string): void {
     }, [page]);
 }
 
+/**
+ * spec: r18-build-plan-2026-12-31 (W3.5) — the current note, whatever message it belongs to: the kept-safe screen (G1) stands over the
+ * log flow while the last input was really written on this phone offline, and goes when the note is retired.
+ */
+export function useKeptNote(): KeptInput | null {
+    return useSyncExternalStore(subscribe, () => note, () => null);
+}
+
 /** The note that belongs to the message on the screen, if any. */
 export function useKeptInput(message: string | null | undefined): KeptInput | null {
     const current = useSyncExternalStore(subscribe, () => note, () => null);

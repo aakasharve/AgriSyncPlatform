@@ -9,7 +9,9 @@
  * for NRCG's: SM-17); the source is TEXT. Reads the phone's copy first (`loadDayCards`), so it draws with no signal (P10). Draws nothing until the version is known. Slice 13: "तुम्ही घेतलेली N कामं" for a followed schedule (`totals/ownTaken`).
  */
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { PickerCropPhoto } from '../../context/components/CropPlotPicker';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { CropProfile } from '../../../types';
@@ -94,11 +96,9 @@ const IdentitySheet: React.FC<{ detail: DayCardsDetail; language: 'mr' | 'en'; d
     const day = (d: { shown: number | null; daysBeforeStart: number | null }) => (d.shown !== null ? num(d.shown) : d.daysBeforeStart !== null ? pw.dayBefore(num(d.daysBeforeStart)) : '');
     return (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={pw.fullTitle} data-testid="profile-identity">
-            <div className="max-h-[88vh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl bg-white px-4 pb-8 pt-3">
-                <div className="flex items-center justify-between gap-2">
-                    <h2 className="m-0 text-[20px] font-black text-stone-900">{scheduleNameIn(detail.name, language)}</h2>
-                    <button type="button" onClick={onClose} aria-label={pw.close} data-testid="profile-identity-close" className="grid min-h-[48px] min-w-[48px] place-items-center rounded-full text-stone-700"><X size={22} aria-hidden="true" /></button>
-                </div>
+            <div className="max-h-[88vh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl bg-white px-4 pb-8 pt-0">
+                {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                <div className="-mx-4"><TitleBand variant="sheet" title={scheduleNameIn(detail.name, language)} testId="profile-identity-title" /></div>
                 <Row id="identity-made-by" label={pw.madeBy} lines={[madeByLine(detail, words)]} />
                 <Row id="identity-checked-by" label={pw.checkedBy} lines={[checkedByLine(detail, words)]} />
                 <h3 className="m-0 text-[17px] font-black text-stone-900">{pw.stages} · {num(detail.stages.length)}</h3>
@@ -113,6 +113,7 @@ const IdentitySheet: React.FC<{ detail: DayCardsDetail; language: 'mr' | 'en'; d
                 <ul className="m-0 list-none space-y-1 p-0" data-testid="identity-docs">
                     {(docs.length > 0 ? docs : [words.source.noSource]).map(d => <li key={d} className="text-[15px] font-bold text-stone-800">{d}</li>)}
                 </ul>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="profile-identity-close" language={language} />
             </div>
         </div>
     );

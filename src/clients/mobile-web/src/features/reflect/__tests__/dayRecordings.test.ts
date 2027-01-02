@@ -136,9 +136,20 @@ describe('withMoneyShown — money he may not see is "—"', () => {
         expect(JSON.stringify({ headline: hidden.headline, entries: hidden.view.entries })).not.toContain('800');
     });
 
-    it('his own recording keeps it (he said it); money he may see is untouched', () => {
-        expect(withMoneyShown(recs[1], false).view.entries.find(e => e.part === 'expense')?.value).toBe('मजूर · ₹300');
+    // R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it"): his OWN recording too.
+    it('his own recording is hidden too; money he may see is untouched', () => {
+        expect(withMoneyShown(recs[1], false).view.entries.find(e => e.part === 'expense')).toMatchObject({ value: HIDDEN_MONEY, quote: undefined });
+        expect(JSON.stringify(withMoneyShown(recs[1], false).view.entries)).not.toContain('300');
         expect(withMoneyShown(recs[0], true)).toBe(recs[0]);
+    });
+
+    it('R18: a machine\'s money (shown with the machine since R15) leaves the machine\'s line; the machine and its hours stay', () => {
+        const tractor = said('tr', at('08:00'), ME, { machinery: [{ id: 'm', type: 'tractor', hoursUsed: 2, rentalCost: 1000 }] } as Partial<DailyLog>);
+        const [rec] = dayRecordings([tractor], TODAY_KEY, anyLog, mr, CROPS);
+        expect(rec.view.entries.find(e => e.part === 'machinery')?.value).toBe('ट्रॅक्टर · 2 तास · भाडे खर्च ₹1000');
+        const hidden = withMoneyShown(rec, false);
+        expect(hidden.view.entries.find(e => e.part === 'machinery')?.value).toBe('ट्रॅक्टर · 2 तास');
+        expect(JSON.stringify({ headline: hidden.headline, entries: hidden.view.entries })).not.toMatch(/₹|1000/);
     });
 });
 

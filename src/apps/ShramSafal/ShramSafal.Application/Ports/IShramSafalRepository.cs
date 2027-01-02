@@ -375,6 +375,13 @@ public interface IShramSafalRepository
     Task<List<PlannedWork>> GetRemindersOfFarmForChangeAsync(Guid farmId, CancellationToken ct = default)
         => Task.FromResult(new List<PlannedWork>());
 
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F9) — the OPEN tasks of this farm that stand on <paramref name="userId"/> now (Assigned,
+    /// Seen or Accepted to him), with their plot rows, TRACKED: a note he saves may mark one of them done. Default: none.
+    /// </summary>
+    Task<List<PlannedWork>> GetOpenPlannedWorkGivenToAsync(Guid farmId, Guid userId, CancellationToken ct = default)
+        => Task.FromResult(new List<PlannedWork>());
+
     /// <summary>The pull: answers kept on these farms strictly after <paramref name="sinceUtc"/>, oldest first.</summary>
     Task<List<InputIdentityAssertion>> GetInputIdentityAssertionsChangedSinceAsync(
         IEnumerable<Guid> farmIds, DateTime sinceUtc, CancellationToken ct = default)

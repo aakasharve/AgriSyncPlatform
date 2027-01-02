@@ -431,7 +431,7 @@ public sealed class ExperimentLogFeedRealPostgresTests : IAsyncLifetime
         {
             services.AddSingleton<IClock, SystemClock>();
             services.AddSingleton<IHttpClientFactory>(new FisEndpointsTests.FakeFactory(model));
-            services.PostConfigure<GeminiOptions>(o => o.ApiKey = "test-key");
+            FisEndpointsTests.UseOpenAiForSathi(services);
         });
         var worker = Worker(provider);
 
@@ -516,13 +516,23 @@ public sealed class ExperimentLogFeedRealPostgresTests : IAsyncLifetime
             });
         });
 
-        (await PassAsync(Worker(provider))).Should().Be(1);
+        // spec: r18-build-plan-2026-12-31 (Task S3.2, D-224) - NOT RUN by the S3 builder. Gemini, still named as the backup above, is never asked:
+        // without the notice nobody is, nothing is written, and the log stays a candidate for a later pass.
+        (await PassAsync(Worker(provider))).Should().Be(toOpenAi ? 1 : 0);
 
         openAi.Calls.Should().Be(toOpenAi ? 1 : 0);
-        gemini.Calls.Should().Be(toOpenAi ? 0 : 1);
+        gemini.Calls.Should().Be(0, "D-224: Gemini is nobody's backup for प्रयोग साथी");
         await using var db = _db.SuperContext();
-        var job = await db.AiJobs.AsNoTracking().Include(j => j.Attempts).SingleAsync(j => j.OperationType == AiOperationType.FisSathi);
-        job.Attempts.Should().ContainSingle().Which.Provider.Should().Be(toOpenAi ? AiProviderType.OpenAI : AiProviderType.Gemini);
+        var jobs = await db.AiJobs.AsNoTracking().Include(j => j.Attempts).Where(j => j.OperationType == AiOperationType.FisSathi).ToListAsync();
+        if (toOpenAi)
+        {
+            jobs.Should().ContainSingle().Which.Attempts.Should().ContainSingle().Which.Provider.Should().Be(AiProviderType.OpenAI);
+        }
+        else
+        {
+            jobs.Should().BeEmpty("nothing was sent to anyone, so there is nothing to record");
+            (await db.ExperimentLogLinks.CountAsync()).Should().Be(0);
+        }
     }
 
     private sealed class ByNameFactory(Func<string, HttpMessageHandler> pick) : IHttpClientFactory
@@ -612,7 +622,11 @@ public sealed class ExperimentLogFeedRealPostgresTests : IAsyncLifetime
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
-            var body = JsonSerializer.Serialize(new { candidates = new[] { new { content = new { parts = new[] { new { text = Text } } }, finishReason = "STOP" } } });
+            var body = JsonSerializer.Serialize(new
+            {
+                status = "completed",
+                output = new object[] { new { type = "message", content = new[] { new { type = "output_text", text = Text } } } },
+            });
             return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
         }
     }

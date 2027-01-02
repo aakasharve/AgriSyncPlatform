@@ -4018,6 +4018,10 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("AllPlots")
                         .HasColumnName("plot_scope");
 
+                    b.Property<bool?>("RecordsObservationsRight")
+                        .HasColumnType("boolean")
+                        .HasColumnName("records_observations");
+
                     b.Property<DateTime?>("RevokedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at_utc");
@@ -4027,6 +4031,14 @@ namespace ShramSafal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("role");
+
+                    b.Property<bool?>("SeesExperimentsRight")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sees_experiments");
+
+                    b.Property<bool?>("SeesScheduleRight")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sees_schedule");
 
                     b.Property<int>("Status")
                         .ValueGeneratedOnAdd()

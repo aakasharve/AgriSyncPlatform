@@ -64,6 +64,7 @@ import { useWorkTabViewChange } from './features/logs/components/entry/workHomeR
 import { BOTTOM_BAR_CLEARANCE } from './shared/utils/bottomBar';
 import { useScrollAwayTop } from './shared/hooks/useScrollAwayTop';
 import { SlimTopBar } from './shared/components/ui/SlimTopBar';
+import { BackStripRoom } from './shared/components/ui/BackStrip';
 import { readFullScreenTrial } from './infrastructure/storage/FullScreenTrialStore';
 import { farmColoursFor } from './features/context/components/farmColour';
 
@@ -327,6 +328,9 @@ const AppContent: React.FC<AppContentProps> = ({ crops: initialCrops, setCrops }
                         शेतात आहात"…); the first-run steps wait until it is closed. */}
                     <AppRouter firstRunFarm={showJoinByCode ? null : firstRunFarm} farmsKnown={myFarms !== null} />
                 </AppFeatureProviders>
+                {/* spec: r18-build-plan-2026-12-31 (Task W2.3) - the room for the back strip a page draws from its top (PageBar), so
+                    the page's last line and any button at its end scroll fully above the strip. */}
+                <BackStripRoom />
             </main>
 
             {/* The 0-farm screen: two equal doors (my own farm → the 2-field form; I was invited →

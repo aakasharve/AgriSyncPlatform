@@ -198,6 +198,10 @@ export interface LabourReviewItemDto {
     whoMr?: string | null;
     /** register G27 - the acts of people on this record, oldest first; null when there are none (additive). */
     decisions?: ReviewDecisionWireDto[] | null;
+    /** R18 W6.3b - "mukadam" | "worker": the recorder's labour role (an extra key; absent for an owner and on an older server). */
+    whoRole?: string | null;
+    /** R18 W6.3b - his own words as the record keeps them (absent when this reader may not hear them). */
+    spokenText?: string | null;
 }
 
 export interface ReviewDecisionWireDto {
@@ -462,6 +466,9 @@ export const mapReview = (r: LabourReviewItemDto): ReviewItem => ({
     ...(Array.isArray(r.products) && typeof r.uncheckedProductCount === 'number' && r.uncheckedProductCount >= 0 && { uncheckedProductCount: r.uncheckedProductCount }),
     ...(r.whoMr?.trim() && { whoMr: r.whoMr.trim() }),
     ...(mapDecisions(r.decisions) && { decisions: mapDecisions(r.decisions) }),
+    // R18 W6.3b - only the two known words are read; any other value (a newer server's word) stays absent, never a guessed role
+    ...((r.whoRole === 'mukadam' || r.whoRole === 'worker') && { whoRole: r.whoRole }),
+    ...(typeof r.spokenText === 'string' && r.spokenText.trim() && { spokenText: r.spokenText.trim() }),
 });
 
 /**

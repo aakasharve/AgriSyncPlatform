@@ -14,9 +14,10 @@ import React from 'react';
 import { KeyRound, QrCode } from 'lucide-react';
 import { SANS, Tap } from '../../../shared/components/ui/placeUi';
 import { TEAM_COPY } from './teamCopy';
+import { TEAM_CARD_SHAPE } from './teamModel';
 
 export const FarmCodeCard: React.FC<{ code: string | null | undefined; onShowQr?: () => void }> = ({ code, onShowQr }) => (
-    <div className="rounded-2xl border-2 border-emerald-600 bg-emerald-50 p-3" data-testid="farm-code-card" style={{ fontFamily: SANS }}>
+    <div className={`${TEAM_CARD_SHAPE} border-emerald-600 bg-emerald-50`} data-testid="farm-code-card" style={{ fontFamily: SANS }}>
         <p className="m-0 flex items-center gap-1.5 text-[13px] font-extrabold text-emerald-900"><KeyRound size={16} aria-hidden="true" />{TEAM_COPY.code}</p>
         {code ? (
             <>

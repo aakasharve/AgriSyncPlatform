@@ -44,7 +44,8 @@ import { archiveIdForRecording, linkClipToLog } from '../../infrastructure/voice
 import { logger } from '../../infrastructure/observability/Logger';
 import { noteVoiceJourney, type VoiceJourneyEvent } from '../../infrastructure/voice/voiceJourneySignal';
 import { emitClosureSubmitted } from '../../core/telemetry/eventEmitters';
-import { isAutoSavableVoiceDraft, primaryLogOf } from '../helpers/autoSavedVoiceLog';
+import { isAutoSavableVoiceDraft, movesThePlot, primaryLogOf } from '../helpers/autoSavedVoiceLog';
+import type { SavedByItself } from '../../domain/logs/savedByItself';
 import { bindDraftAddedFrom, bindDraftDecline, bindDraftHeld, draftAddedFrom, draftDay, draftDecline, draftHeld, draftSuggestion, type HeldVoiceNote } from '../../features/voice/draftFacts';
 import { holdsForCheck } from '../helpers/suggestedActionGate';
 import { takeHeldToReplace } from '../../features/voice/heldNoteReplace';
@@ -102,6 +103,14 @@ export interface CheckedSave {
     stayOnScreen?: boolean;
     /** Lane OF fix 1 (M1): this capture becomes logs only ONCE (an offline job's own key) — see `AutoSaveOptions.onceKey`. */
     onceKey?: string;
+    /**
+     * R18 W3.2 (D-240 B) — the phone saves this waiting note BY ITSELF (the net came back; nobody tapped): every log it writes carries
+     * the mark, and nothing pops up for it. A plot with no boundary announces no stop sheet and keeps no second note (the waiting
+     * note is bound to the draft, `bindDraftHeld`): the refusal goes to `onNotWritten` and the caller tells him in its notice.
+     */
+    savedByItself?: SavedByItself;
+    /** Why nothing was written (what was thrown), for a caller that answers the refusal itself. Not called for a save that wrote. */
+    onNotWritten?: (error: unknown) => void;
 }
 
 export interface UseVoiceAutoSaveProps {
@@ -134,9 +143,6 @@ export interface UseVoiceAutoSaveProps {
 const partsFilled = (d: AgriLogResponse): number => [
     d.cropActivities, d.irrigation, d.labour, d.inputs, d.machinery, d.activityExpenses, d.observations, d.plannedTasks,
 ].filter(bucket => (bucket?.length ?? 0) > 0).length;
-
-/** The AI wants this save on a plot he did not pick: only the review form may do that, in front of him. */
-const movesThePlot = (d: AgriLogResponse): boolean => !!(d.suggestedContext?.cropId && d.suggestedContext?.plotId);
 
 /** spec voice-flow-v2-2026-11-23 — tells the v2 step list a real moment. Display only: it can never reach the save. */
 const say = (event: VoiceJourneyEvent): void => {
@@ -316,7 +322,7 @@ export function useVoiceAutoSave({
      * It is still a capture, not his confirmation (founder D-44 / D-46): only the primary owner confirms, on the result
      * screen. Resolves the logs once they are on the phone, or null when nothing was written (he can press again).
      */
-    const saveChecked = useCallback(async (draft: AgriLogResponse, provenance: LogProvenance | undefined, how: CheckedSave): Promise<DailyLog[] | null> => {
+    const saveCheckedOnce = useCallback(async (draft: AgriLogResponse, provenance: LogProvenance | undefined, how: CheckedSave): Promise<DailyLog[] | null> => {
         const recording = how.recording;
         const typed = recording?.typed === true;
         try {
@@ -339,9 +345,10 @@ export function useVoiceAutoSave({
             const saved = await handleAutoSave(chosen as AgriLogResponse, provenance, {
                 autoSavedFromVoice: true,
                 ...(addedFrom && { addedFrom }),
+                ...(how.savedByItself && { savedByItself: how.savedByItself }),
                 ...(typed && { typedEntry: true }),
                 ...(voiceClipId && { voiceClipId }),
-                onNotWritten: (error) => { refusedBecause = error; },
+                onNotWritten: (error) => { refusedBecause = error; how.onNotWritten?.(error); },
                 scope: how.scope,
                 ...(how.dateKey && { dateKey: how.dateKey }),
                 ...(how.stayOnScreen && { stayOnScreen: true }),
@@ -362,8 +369,9 @@ export function useVoiceAutoSave({
                 await putDownHeld(heldNote.jobId).catch((error: unknown) => logger.warn('checked save: saved, but its held note could not be put down', { error: String(error) }));
             }
             // spec: plr-d10 pilot APK day (lane B2; P9) - "जतन करा" for a plot that still has no boundary stops again, with the same two ways on
-            // (his parse is already a note on the phone; one is kept here only when it somehow is not).
-            if (!saved && refusedBecause instanceof BoundaryPendingError) {
+            // (his parse is already a note on the phone; one is kept here only when it somehow is not). R18 W3.2: never for a note the phone
+            // saves by itself — nobody is looking; its caller keeps the note waiting and says why in a notice.
+            if (!saved && refusedBecause instanceof BoundaryPendingError && !how.savedByItself) {
                 if (recording && !heldNote) await keepForCheck(draft, provenance, recording, recordingKey(recording));
                 stopForBoundary(draft, provenance, recording, refusedBecause.plots);
             }
@@ -373,6 +381,20 @@ export function useVoiceAutoSave({
             return null;
         }
     }, [handleAutoSave, linkClip, archiveIdOf, putDownHeld, keepForCheck, stopForBoundary]);
+
+    // R18 W3.2 — the once-key's own check is check-then-write (`handleAutoSave`: build, look, then write). Two saves of the SAME note at
+    // once (the net back while he taps "जतन करा" in आवाज नोंदी, or two triggers) would both look before either wrote. So a save of a note
+    // whose save is already running waits for that one and gets its answer: one record, never two.
+    const inFlight = useRef(new Map<string, Promise<DailyLog[] | null>>());
+    const saveChecked = useCallback((draft: AgriLogResponse, provenance: LogProvenance | undefined, how: CheckedSave): Promise<DailyLog[] | null> => {
+        const onceKey = how.onceKey ?? draftHeld(draft)?.onceKey;
+        if (!onceKey) return saveCheckedOnce(draft, provenance, how);
+        const running = inFlight.current.get(onceKey);
+        if (running) return running;
+        const save = saveCheckedOnce(draft, provenance, how).finally(() => { inFlight.current.delete(onceKey); });
+        inFlight.current.set(onceKey, save);
+        return save;
+    }, [saveCheckedOnce]);
     saveCheckedRef.current = saveChecked;
 
     const clearVoiceResult = useCallback(() => setVoiceResult(null), []);

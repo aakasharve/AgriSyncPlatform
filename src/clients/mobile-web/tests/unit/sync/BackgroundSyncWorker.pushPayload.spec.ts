@@ -259,7 +259,10 @@ describe('BackgroundSyncWorker — what is sent to /sync/push stays exactly what
         expectExactlyTodaysFields(body);
 
         // And the values are the queue's own: nothing renamed, nothing wrapped, nothing added
-        // inside a payload. A row with no command id is sent with its request id in that place.
+        // inside a payload, with ONE named exception (spec: r18-build-plan-2026-12-31, item 0): a
+        // note's save says `handedTaskCard: true`, that this build shows the card of the work given
+        // to him. The field is on the server's allow-list (sync-contract create_daily_log). A row
+        // with no command id is sent with its request id in that place.
         expect(body).toStrictEqual({
             deviceId: mutationQueue.getDeviceId(),
             mutations: [
@@ -267,7 +270,7 @@ describe('BackgroundSyncWorker — what is sent to /sync/push stays exactly what
                     clientRequestId: first,
                     clientCommandId: 'command-of-the-first-save',
                     mutationType: 'create_daily_log',
-                    payload: logPayload,
+                    payload: { ...logPayload, handedTaskCard: true },
                 },
                 {
                     clientRequestId: second,
@@ -317,7 +320,7 @@ describe('BackgroundSyncWorker — what is sent to /sync/push stays exactly what
         expectExactlyTodaysFields(secondSend.body);
         expect(secondSend.body).toStrictEqual({
             deviceId: mutationQueue.getDeviceId(),
-            mutations: [{ clientRequestId: id, clientCommandId: id, mutationType: 'create_daily_log', payload }],
+            mutations: [{ clientRequestId: id, clientCommandId: id, mutationType: 'create_daily_log', payload: { ...payload, handedTaskCard: true } }],
         });
 
         // The same save, sent twice, is the same request: that is what lets the server know it.

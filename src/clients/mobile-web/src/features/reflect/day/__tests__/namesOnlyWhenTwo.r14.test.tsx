@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
-vi.mock('../../../../core/session/FarmContext', () => ({ useFarmContext: () => ({ currentFarmId: null }) }));
+vi.mock('../../../../core/session/FarmContext', () => ({ useOptionalFarmContext: () => null, useFarmContext: () => ({ currentFarmId: null }) }));
 const prefs = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('../../../../shared/hooks/useUiPref', async () => {
     const { useState } = await import('react');
@@ -104,20 +104,20 @@ describe('R14 B4: names only when two or more people recorded that day', () => {
         const day = screen.getByTestId('rf-day');
         expect(within(day).getAllByTestId(/^vr-day-entry-/).length).toBeGreaterThan(1);
         fireEvent.click(screen.getByTestId('rf-time-g1-me'));
-        expect(screen.getByTestId('rf-rec-g1-me-state')).toBeInTheDocument();
+        expect(screen.getByTestId('rf-rec-g1-me-wait')).toBeInTheDocument(); // R18 F5: the amber band
         expect(screen.queryByTestId('rf-rec-g1-me-who')).toBeNull();
         expect(chipsIn(day)).toEqual([]);
         expect(day).not.toHaveTextContent('प्रकाश');
         fireEvent.click(screen.getByTestId('rf-day-back'));
         // the day's work screen (R14 B10: one card per voice note, opened under its card)
         fireEvent.click(screen.getByTestId('activity-feed-button'));
-        expect(within(screen.getByTestId('rf-note-g1-me')).getByTestId('rf-note-g1-me-state')).toBeInTheDocument();
+        expect(within(screen.getByTestId('rf-note-g1-me')).getByTestId('rf-note-g1-me-wait')).toBeInTheDocument(); // R18 F5: the amber band
         expect(screen.queryByTestId('rf-note-g1-me-who')).toBeNull();
         expect(chipsIn(screen.getByTestId('rf-feed'))).toEqual([]);
         fireEvent.click(screen.getByTestId('rf-feed-back'));
         // the notes
         fireEvent.click(screen.getByTestId('reflect-section-notes-toggle'));
-        expect(screen.getByTestId('note-o1-state')).toBeInTheDocument();
+        expect(screen.getByTestId('note-o1-wait')).toBeInTheDocument(); // R18 F5: the amber band
         expect(screen.queryByTestId('note-o1-who')).toBeNull();
         expect(screen.getByTestId('note-o1')).not.toHaveTextContent('प्रकाश');
     });
@@ -167,7 +167,7 @@ describe('R14 B4: names only when two or more people recorded that day', () => {
         const earlier = day.earlier[0];
         const quiet = render(<EarlierRecording rec={earlier} playing={false} progress={0} lengthSec={null} onToggle={vi.fn()} showWho={false} />);
         expect(screen.queryByTestId(`vr-earlier-who-${earlier.id}`)).toBeNull();
-        expect(screen.getByTestId(`vr-earlier-state-${earlier.id}`)).toBeInTheDocument();
+        expect(screen.getByTestId(`vr-earlier-wait-${earlier.id}`)).toBeInTheDocument(); // R18 F5: the amber band
         quiet.unmount();
         render(<EarlierRecording rec={earlier} playing={false} progress={0} lengthSec={null} onToggle={vi.fn()} showWho />);
         expect(screen.getByTestId(`vr-earlier-who-${earlier.id}`)).toHaveTextContent('प्रकाश');
@@ -178,7 +178,7 @@ describe('R14 B4: names only when two or more people recorded that day', () => {
             <SavedEarlier earlier={day.earlier} onDay={null} clips={new Map()} playingId={null} lengthOf={() => null} onTogglePlay={vi.fn()} showWho={showWho} />,
         );
         const shut = fold(false);
-        expect(screen.getByTestId(`vr-earlier-state-${earlier.id}`)).toBeInTheDocument();
+        expect(screen.getByTestId(`vr-earlier-wait-${earlier.id}`)).toBeInTheDocument(); // R18 F5: the amber band
         expect(screen.queryByTestId(`vr-earlier-who-${earlier.id}`)).toBeNull();
         shut.unmount();
         fold(true);

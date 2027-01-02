@@ -29,12 +29,12 @@
  * question is the design's amber card (the container's panel, `look="sathi"`).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { NoteWaitBand, useNoteWait } from '../../../approval/NoteWaitBand';
 import { CalendarDays, Check, ChevronDown, MapPin, Pencil } from 'lucide-react';
 import { Mic } from '../../../../shared/components/ui/MicIcon';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
 import { dayRel, dayShort } from '../dayPick/dayWords';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
-import FlowBackButton from '../../../context/components/FlowBackButton';
 import { NotQueuedForServerBadge } from '../../../../core/navigation/mainViewComponents';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { isOpenPlaceLog } from '../../../../domain/logs/openPlace';
@@ -136,6 +136,8 @@ const plotsOf = (r: RecordingView, RS: ResultStr, language: string | undefined):
 export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
     const { day } = p;
     const primary: RecordingView | undefined = day.current.find(r => !!r.transcript) ?? day.current[0];
+    // R18 F5 - who is looking: the talk's mark (the green chip's words, or the amber band at its foot).
+    const wait = useNoteWait();
     const [focus, setFocus] = useState<PartKey | null>(null);
     const [openLines, setOpenLines] = useState<ReadonlySet<string>>(() => new Set());
     // Lane RWF (founder 2026-11-20): his words are OPEN when the screen comes - no tap, no scroll. A tap on the title still hides them.
@@ -258,9 +260,8 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                     <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-800" data-testid="vr-remembered">{RS.remembered}</span>
                     {p.sync === 'onServer' && <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-800" data-testid="vr-on-server">{RS.onServer}</span>}
                     {p.sync === 'needsFix' && <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-amber-800" data-testid="vr-needs-fix">{RS.needsFix}</span>}
-                    {p.confirmed
-                        ? <span className="rounded-full bg-emerald-900 px-2.5 py-1 text-white" data-testid="vr-confirmed-badge">{RS.confirmedBadge}</span>
-                        : <span className="rounded-full border border-stone-300 bg-stone-50 px-2.5 py-1 text-stone-700" data-testid="vr-not-confirmed-badge">{RS.notConfirmed}</span>}
+                    {/* R18 F5 - checked: the chip (the speaker reads who approved it); unchecked: the amber band at the card's foot. */}
+                    {p.confirmed && <span className="rounded-full bg-emerald-900 px-2.5 py-1 text-white" data-testid="vr-confirmed-badge">{wait.checkedWords(primary.who.you, primary.log.verification?.verifiedByOperatorId) ?? RS.confirmedBadge}</span>}
                 </div>
                 {!severalPlots && <NotQueuedForServerBadge syncQueued={p.syncQueuedOf(primary.id)} />}
                 {primary.legacyPartial && <LegacyNote />}
@@ -348,6 +349,7 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
                         <Pencil size={18} aria-hidden="true" /> {RS.edit}
                     </button>
                 )}
+                {!p.confirmed && <NoteWaitBand viewer={wait.viewerOf(primary.who.you)} testId="vr-wait" className="mt-2" />}
             </section>
 
             {p.extras}
@@ -384,7 +386,7 @@ export const VoiceResultScreen: React.FC<VoiceResultScreenProps> = (p) => {
             <p className="px-1.5 text-center text-xs leading-relaxed text-stone-600">{RS.foot}</p>
 
             <div className="flex items-center gap-2 pt-1" data-testid="vr-actionbar">
-                <FlowBackButton onClick={p.onBack} testId="vr-back" />
+                {/* r18 W10.1: मागे is the page's one back strip (the saved view's `SavedScreenBack`, the same `handleReset`). */}
                 <button type="button" onClick={p.onAddAnother} data-testid="vr-add-another"
                     className={`flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-[17px] font-extrabold text-white active:scale-95 ${p.canConfirm && !p.confirmed ? '' : 'motion-safe:animate-plr-cue'}`}>
                     <Mic size={20} aria-hidden="true" /> {RS.addAnother}

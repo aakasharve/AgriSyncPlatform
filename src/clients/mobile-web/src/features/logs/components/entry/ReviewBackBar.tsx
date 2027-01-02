@@ -13,14 +13,15 @@
  * same step while the review is on screen.
  */
 import React from 'react';
-import FlowBackButton from '../../../context/components/FlowBackButton';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 
 export const ReviewBackBar: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     useBackDismiss(true, onBack);
     return (
-        <div className="flex items-center gap-2 px-3 pb-2 pt-2" data-testid="review-back-bar" data-mic-exit>
-            <FlowBackButton onClick={onBack} testId="review-back" />
+        // r18 W10.1: the same one step back, now the back strip at the bottom (its room at the end of the app's scroll area).
+        <div data-testid="review-back-bar">
+            <BackStrip onBack={onBack} testId="review-back" room="frame" />
         </div>
     );
 };

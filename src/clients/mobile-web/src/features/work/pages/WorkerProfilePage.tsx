@@ -17,6 +17,8 @@ import { getRoleLabel } from '../../../shared/roles/roleLabels';
 // TASK 8 — reused as-is, no new copy. See the note in `JobCardsPage.tsx`.
 import { LoadErrorBanner } from '../../labour/components/LabourUiKit';
 import { ruleWithheldCopy } from '../../../i18n/ruleWithheldTranslations';
+import { seeMoneyDoor, useStoredAccessScopes } from '../../../core/session/storedFarmScope';
+import { mayShowFarmMoney } from '../../labour/homeAttendanceDoor';
 
 interface WorkerProfilePageProps {
     userId: string;
@@ -42,7 +44,11 @@ const WorkerProfilePage: React.FC<WorkerProfilePageProps> = ({
     displayName,
     role,
 }) => {
-    const { currentFarmId } = useFarmContext();
+    const { currentFarmId, currentFarm } = useFarmContext();
+    // R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it", his own pay too) - the seat's
+    // see-money answer, the one rule every money screen reads. The server sends a worker his own cards WITH their amounts.
+    const storedScopes = useStoredAccessScopes();
+    const maySeeMoney = mayShowFarmMoney(currentFarm?.role, seeMoneyDoor(storedScopes, currentFarmId, currentFarm));
     const { profile, recentCards, isLoading, loadFailed, refresh } = useWorkerProfile(userId, currentFarmId);
     // lane MU-3 fix 1 (F7) — his earnings, when held back by rule, read in the person's language.
     const language = useOptionalLanguage()?.language;
@@ -158,7 +164,7 @@ const WorkerProfilePage: React.FC<WorkerProfilePageProps> = ({
                                 className="text-xl font-black text-emerald-800"
                                 style={{ fontFamily: "'DM Sans', sans-serif" }}
                             >
-                                {profile.earnedLast30d == null
+                                {profile.earnedLast30d == null || !maySeeMoney
                                     ? ruleWithheldCopy(language).amount
                                     : `${Math.round(profile.earnedLast30d / 1000)}k`}
                             </p>
@@ -193,6 +199,7 @@ const WorkerProfilePage: React.FC<WorkerProfilePageProps> = ({
                                     key={card.id}
                                     card={card}
                                     onPress={c => onNavigateToJobCard?.(c.id)}
+                                    maySeeMoney={maySeeMoney}
                                 />
                             ))}
                         </div>

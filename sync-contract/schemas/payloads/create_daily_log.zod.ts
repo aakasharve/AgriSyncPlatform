@@ -289,6 +289,13 @@ export const CreateDailyLogPayload = z.object({
     // OPTIONAL, absent = not said (stored as NULL), which is what every older client sends (P11). A plain boolean: no string or
     // number stand-ins. RELEASE GATE: an older server refuses the key (allow-list), so the server ships first.
     fromSamplePlot: z.boolean().optional(),
+    // spec: r18-build-plan-2026-12-31 (item 0) — `true` = this phone shows the card "this work was given to you" and its undo after the
+    // save. Only then does the server mark the speaker's given work done from the note (and say so in the save's answer): a note from an
+    // installed older phone, which can show neither, marks nothing and gets today's answer.
+    //
+    // OPTIONAL, absent = an older phone (P11). A plain boolean: no string or number stand-ins. RELEASE GATE: an older server refuses the
+    // key (allow-list), so the server ships first.
+    handedTaskCard: z.boolean().optional(),
 });
 
 export type CreateDailyLogPayloadType = z.infer<typeof CreateDailyLogPayload>;

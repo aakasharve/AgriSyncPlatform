@@ -28,6 +28,7 @@ import type { PartKey } from '../voiceResult/resultModel';
 import type { TypeKey } from '../voiceResult/inputIdentityModel';
 import { journeyFactsOf, journeyStepsOf, liveJourney, type JourneyChip, type JourneyStep } from './journeyModel';
 import { HOLD_MS, holdOnScreen } from './holdOnScreen';
+import { useMoneySeat } from '../../../finance/questions/useMoneySeat';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 
@@ -130,7 +131,9 @@ export const VoiceJourney: React.FC<VoiceJourneyProps> = ({ crops, farmerProfile
     const snapshot = useSyncExternalStore(subscribeVoiceJourney, readVoiceJourney, readVoiceJourney);
     const journey = liveJourney(snapshot, mountedAt);
     const draft = journey?.draft;
-    const facts = useMemo(() => journeyFactsOf(draft, logScope, crops, farmerProfile, language), [draft, logScope, crops, farmerProfile, language]);
+    // R18 (founder 31 Dec) - only which amounts show: none to a seat that may not see money (the one rule, `useMoneySeat`).
+    const hideMoney = !useMoneySeat().maySee;
+    const facts = useMemo(() => journeyFactsOf(draft, logScope, crops, farmerProfile, language, hideMoney), [draft, logScope, crops, farmerProfile, language, hideMoney]);
     const view = journeyStepsOf(journey, facts, language);
     const drawn = view.steps.filter(s => s.state !== 'skipped').length;
     const done = view.steps.filter(s => s.state === 'done').length;

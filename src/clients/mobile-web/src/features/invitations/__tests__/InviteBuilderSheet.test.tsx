@@ -34,14 +34,18 @@ afterEach(cleanup);
 const shown = () => within(screen.getByTestId('invite-shown-grant')).getAllByRole('listitem').map(li => li.textContent);
 
 describe('the invite builder sends the grant it shows', () => {
-    it('कुटुंब: the D-26 set is shown, money "हो" adds it, and the body carries exactly those', async () => {
+    // r18-build-plan-2026-12-31 (founder 2 Jan 2027): कुटुंबातील सदस्य starts like a सहमालक - every switch, every plot; money "नाही" takes money
+    // with wages and money checking, and the body carries exactly what is shown.
+    it('कुटुंबातील सदस्य: every switch is shown, money "नाही" takes money, and the body carries exactly those', async () => {
         render(<InviteBuilderSheet farmId="farm-1" farmName="पाटील फार्म" farmPlots={[]} onClose={vi.fn()} />);
 
         fireEvent.click(screen.getByTestId('invite-label-Family'));
-        expect(shown()).toEqual(['हजेरी घेऊ शकतात', 'नोंदी पक्क्या करू शकतात', 'पैसे दिसत नाहीत']);
+        expect(screen.getByTestId('invite-label-Family')).toHaveTextContent('कुटुंबातील सदस्य');
+        expect(shown()).toHaveLength(SWITCHABLE_AUTHORITIES.length);
+        for (const line of ['शेताची रचना बदलू शकतात', 'हजेरी घेऊ शकतात', 'नोंदी पक्क्या करू शकतात', 'पैसे दिसतात']) expect(shown()).toContain(line);
 
-        fireEvent.click(screen.getByTestId('invite-money-yes'));
-        expect(shown()).toEqual(['हजेरी घेऊ शकतात', 'नोंदी पक्क्या करू शकतात', 'पैसे दिसतात']);
+        fireEvent.click(screen.getByTestId('invite-money-no'));
+        expect(shown()).toContain('पैसे दिसत नाहीत');
 
         fireEvent.change(screen.getByTestId('invite-mobile'), { target: { value: '60000 12345' } });
         fireEvent.click(screen.getByTestId('invite-make'));
@@ -51,11 +55,7 @@ describe('the invite builder sends the grant it shows', () => {
             label: 'Family',
             invitedPhone: '6000012345',
             plotScope: 'AllPlots',
-            authorities: [
-                { name: 'TakeAttendance', expiresAtUtc: null },
-                { name: 'ConfirmRecords', expiresAtUtc: null },
-                { name: 'SeeMoney', expiresAtUtc: null },
-            ],
+            authorities: SWITCHABLE_AUTHORITIES.filter(n => !['SeeMoney', 'SeeWages', 'ReviewMoney'].includes(n)).map(name => ({ name, expiresAtUtc: null })),
         });
         expect(await screen.findByTestId('invite-code')).toHaveTextContent('4821-7730');
         expect(screen.getByTestId('invite-show-qr')).toHaveTextContent('समोर आहेत — QR दाखवा');

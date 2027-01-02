@@ -1,6 +1,8 @@
 // spec: farmer-experiments-fis-2026-11-30 (Task S5) - GET /sync/pull with experiments=1 on real Postgres as agrisync_app: no key without the flag; another
 // farm's experiments never travel; an own-records-only seat sees the plan and only his own observations; each observation carries its author, day and
-// plan item; a work-log observation comes unreviewed with its log id; his start rule per farm rides with it (D-208).
+// plan item; a work-log observation comes unreviewed with its log id; his start rule per farm rides with it (D-208). R18 (D-242): a कामगार reads them only
+// with प्रयोग switched on for him, and switching it off empties his next pull. r18-build-plan-2026-12-31 (F1): only the owner tier starts one (the
+// registrant, the primary owner, a सहमालक / कुटुंबातील सदस्य); "switched on" is now the seat rights प्रयोग बघणे and निरीक्षण नोंदवणे.
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -104,6 +106,8 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
     [Fact]
     public async Task Own_records_only_mukadam_sees_plan_and_only_his_observations()
     {
+        // D-242 / F1: a कामगार reads experiments only with प्रयोग बघणे given to him; this test is about what such a seat then reads.
+        await GiveSeeAndRecordAsync(Worker);
         var id = await RunningAsync(Owner, FarmA, PlotA);
         var answerId = Guid.NewGuid();
         (await PushAsync(Owner, "experiment.answer.save", answerId.ToString(), new()
@@ -154,8 +158,11 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
             .GetProperty("mayStart").GetBoolean().Should().BeFalse();
     }
 
+    // spec: r18-build-plan-2026-12-31 (F1) - the roster's mayStartExperiments is the start rule itself: nothing on the primary owner's row, true
+    // on the सहमालक's, false on a मुकादम's. The old switch's PUT is still answered (an installed phone sends it), but it grants no start, so
+    // the row keeps saying false; what a seat sees and records travels in seatRights.
     [Fact]
-    public async Task The_team_roster_sends_the_experiment_switch_and_it_moves_with_the_owners_decision()
+    public async Task The_team_roster_says_who_may_start_and_the_old_switch_grants_no_start()
     {
         async Task<JsonElement> RowAsync(Guid user)
         {
@@ -166,16 +173,21 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         }
 
         (await RowAsync(Owner)).GetProperty("mayStartExperiments").ValueKind.Should().Be(JsonValueKind.Null, "the primary owner may always start");
+        (await RowAsync(CoOwner)).GetProperty("mayStartExperiments").GetBoolean().Should().BeTrue("the owner tier starts one");
         (await RowAsync(Mukadam)).GetProperty("mayStartExperiments").GetBoolean().Should().BeFalse();
 
         using (var changed = await SendAsync(HttpMethod.Put, $"/shramsafal/farms/{FarmA}/memberships/{Mukadam}/may-start-experiments", Owner, new { mayStartExperiments = true }))
         {
             var body = await changed.Content.ReadAsStringAsync();
             changed.StatusCode.Should().Be(HttpStatusCode.OK, body);
-            JsonDocument.Parse(body).RootElement.GetProperty("mayStartExperiments").GetBoolean().Should().BeTrue();
+            JsonDocument.Parse(body).RootElement.GetProperty("mayStartExperiments").GetBoolean().Should().BeFalse("the old switch grants no start");
         }
 
-        (await RowAsync(Mukadam)).GetProperty("mayStartExperiments").GetBoolean().Should().BeTrue();
+        var mukadam = await RowAsync(Mukadam);
+        mukadam.GetProperty("mayStartExperiments").GetBoolean().Should().BeFalse();
+        mukadam.GetProperty("seatRights").GetProperty("seeExperiments").GetBoolean().Should().BeTrue("a मुकादम sees experiments by his role's default");
+        mukadam.GetProperty("seatRights").GetProperty("recordObservations").GetBoolean().Should().BeTrue();
+        await StartIsRefusedAsync(Mukadam);
     }
 
     [Fact]
@@ -254,6 +266,8 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
     [Fact]
     public async Task Pull_sends_observation_photo_to_owner()
     {
+        // D-242 / F1: a कामगार reads experiments only with प्रयोग बघणे given to him; this test is about what such a seat then reads.
+        await GiveSeeAndRecordAsync(Worker);
         var id = await RunningAsync(Owner, FarmA, PlotA);
         var photo = await PhotoOnAsync(Owner, await ObserveAsync(Owner, id));
 
@@ -265,6 +279,8 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
     [Fact]
     public async Task Pull_never_sends_observation_photo_of_others_to_own_records_only_seat()
     {
+        // D-242 / F1: a कामगार reads experiments only with प्रयोग बघणे given to him; this test is about what such a seat then reads.
+        await GiveSeeAndRecordAsync(Worker);
         var id = await RunningAsync(Owner, FarmA, PlotA);
         var ownersObservation = await ObserveAsync(Owner, id);
         var hisObservation = await ObserveAsync(Worker, id);
@@ -362,19 +378,23 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
     [Fact]
     public async Task Pull_sends_a_persons_own_words_only_to_those_who_may_read_his_records()
     {
+        // D-242 / F1: both कामगार seats read experiments only with प्रयोग बघणे given to them.
+        await GiveSeeAndRecordAsync(Worker);
+        await GiveSeeAndRecordAsync(Worker2);
         var owners = await ChangedTwiceAsync(Owner);
 
         await ShouldReadThePlanButNoWordsAsync(Worker, owners, author: Owner);
         await ShouldReadTheWordsAsync(Owner, owners);
         await ShouldReadTheWordsAsync(Mukadam, owners);
 
-        // An own-records-only seat as the author: प्रयोग switched on for him (D-208). Another such seat sees the versions, not his words.
-        await SwitchStartOnAsync(Worker);
-        var his = await ChangedTwiceAsync(Worker);
+        // F1: only the owner tier authors an experiment now, so the other author is the सहमालक (an owner-tier seat that is not the registrant).
+        // An own-records-only seat sees the versions, not his words; the registrant and the author read them.
+        var his = await ChangedTwiceAsync(CoOwner);
 
-        await ShouldReadTheWordsAsync(Worker, his);
+        await ShouldReadTheWordsAsync(CoOwner, his);
         await ShouldReadTheWordsAsync(Owner, his);
-        await ShouldReadThePlanButNoWordsAsync(Worker2, his, author: Worker);
+        await ShouldReadTheWordsAsync(Mukadam, his);
+        await ShouldReadThePlanButNoWordsAsync(Worker2, his, author: CoOwner);
     }
 
     private async Task OnSeatAsync(Guid user, Action<FarmMembership> change)
@@ -385,7 +405,21 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         await db.SaveChangesAsync();
     }
 
-    private Task SwitchStartOnAsync(Guid user) => OnSeatAsync(user, seat => seat.SetMayStartExperiments(true, DateTime.UtcNow).Should().BeTrue());
+    // r18-build-plan-2026-12-31 (F1): प्रयोग बघणे and निरीक्षण नोंदवणे on this seat (starting stays the owner tier's alone, whatever is given).
+    private Task GiveSeeAndRecordAsync(Guid user) => OnSeatAsync(user, seat => seat.SetSeatRights(null, true, true, DateTime.UtcNow).Should().BeTrue());
+
+    private Task TakeSeeAndRecordAsync(Guid user) => OnSeatAsync(user, seat => seat.SetSeatRights(null, false, false, DateTime.UtcNow).Should().BeTrue());
+
+    /// <summary>F1 on the real push: a start by a seat below the owner tier is refused by name, and no experiment row is written.</summary>
+    private async Task StartIsRefusedAsync(Guid by)
+    {
+        var id = Guid.NewGuid();
+        var refused = await PushAsync(by, "experiment.create", id.ToString(), ExperimentPushRealPostgresTests.Create(id, FarmA, PlotA));
+        refused.Status.Should().NotBe("applied");
+        refused.ErrorCode.Should().Be("ShramSafal.ExperimentStartNotAllowed.Forbidden");
+        await using var db = NewSuperuserContext();
+        (await db.Experiments.AsNoTracking().AnyAsync(e => e.Id == id)).Should().BeFalse();
+    }
 
     private Task NarrowToOwnRecordsAsync(Guid user) =>
         OnSeatAsync(user, seat => seat.SetPlotScope(MembershipPlotScope.OwnWork, null, DateTime.UtcNow).Should().BeTrue());
@@ -399,6 +433,9 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
     [Fact]
     public async Task Pull_never_sends_another_persons_unconfirmed_idea_to_a_seat_that_may_not_read_him()
     {
+        // D-242 / F1: both कामगार seats read experiments only with प्रयोग बघणे given to them; this test is about what such a seat then reads.
+        await GiveSeeAndRecordAsync(Worker);
+        await GiveSeeAndRecordAsync(Worker2);
         var idea = await IdeaAsync(Owner, FarmA, PlotA, IdeaWords);
 
         var before = await PullAsync(Worker);
@@ -420,10 +457,11 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
         after.GetRawText().Should().NotContain(WordsMark);
         await ShouldHaveTheIdeaAsync(Owner, idea);
 
-        // An own-records-only creator has his own idea from the start, and so has the owner; another such seat has not.
-        await SwitchStartOnAsync(Worker);
-        var his = await IdeaAsync(Worker, FarmA, PlotA, IdeaWords);
-        await ShouldHaveTheIdeaAsync(Worker, his);
+        // F1: a कामगार may not start one at all. Another owner-tier creator (the सहमालक) has his own idea from the start, and so has the
+        // registrant; an own-records-only seat has not.
+        await StartIsRefusedAsync(Worker);
+        var his = await IdeaAsync(CoOwner, FarmA, PlotA, IdeaWords);
+        await ShouldHaveTheIdeaAsync(CoOwner, his);
         await ShouldHaveTheIdeaAsync(Owner, his);
         ExperimentIdsIn(await PullAsync(Worker2)).Should().NotContain(his);
     }
@@ -481,26 +519,62 @@ public sealed class ExperimentPullRealPostgresTests(ITestOutputHelper output) : 
     [Fact]
     public async Task Export_gives_a_creator_another_persons_words_only_where_he_may_read_that_persons_records()
     {
-        await SwitchStartOnAsync(Worker);
-        await SwitchStartOnAsync(Mukadam);
-        var workers = await RunningAsync(Worker, FarmA, PlotA, IdeaWords);
-        var mukadams = await RunningAsync(Mukadam, FarmA, PlotA, IdeaWords);
-        foreach (var id in new[] { workers, mukadams })
-        {
-            await ChangeTwiceAsync(Owner, id);
-            await CloseAsync(Owner, id);
-        }
+        // F1: only the owner tier starts one, so neither the कामगार nor the मुकादम creates here (even with प्रयोग बघणे and निरीक्षण नोंदवणे),
+        // and their exports hold no experiment. The creator is the सहमालक; the registrant changes it twice and closes it.
+        await GiveSeeAndRecordAsync(Worker);
+        await StartIsRefusedAsync(Worker);
+        await StartIsRefusedAsync(Mukadam);
+        var coOwners = await RunningAsync(CoOwner, FarmA, PlotA, IdeaWords);
+        await ChangeTwiceAsync(Owner, coOwners);
+        await CloseAsync(Owner, coOwners);
 
-        ShouldHoldHisRowsButNoneOfTheOtherPersonsWords(await ExportOfAsync(Worker), workers);
-        ShouldHoldTheOtherPersonsWords(await ExportOfAsync(Mukadam));
+        ShouldHoldTheOtherPersonsWords(await ExportOfAsync(CoOwner));
+        (await ExportOfAsync(Worker)).GetProperty("experiments").GetArrayLength().Should().Be(0);
+        (await ExportOfAsync(Mukadam)).GetProperty("experiments").GetArrayLength().Should().Be(0);
 
         // Asked as of today: the same creator, narrowed to his own records, no longer gets them.
-        await NarrowToOwnRecordsAsync(Mukadam);
-        ShouldHoldHisRowsButNoneOfTheOtherPersonsWords(await ExportOfAsync(Mukadam), mukadams);
+        await NarrowToOwnRecordsAsync(CoOwner);
+        ShouldHoldHisRowsButNoneOfTheOtherPersonsWords(await ExportOfAsync(CoOwner), coOwners);
 
-        // The person who said them keeps them in his own export, on experiments that are not his.
+        // The person who said them keeps them in his own export, on an experiment that is not his.
         var author = await ExportOfAsync(Owner);
         author.GetProperty("experiments").GetArrayLength().Should().Be(0);
-        author.GetProperty("versions").EnumerateArray().Select(v => TextOf(v, "change_note")).Where(text => text is not null).Should().Equal(WhyWords, WhyWords);
+        author.GetProperty("versions").EnumerateArray().Select(v => TextOf(v, "change_note")).Where(text => text is not null).Should().Equal(WhyWords);
+    }
+
+    // spec: r18-build-plan-2026-12-31 (D-242, Task S2.2) - NOT RUN by the S2 builder (founder 31 Dec: tests at the final stage).
+    [Fact]
+    public async Task Switch_off_next_pull_sends_empty_list_for_that_farm()
+    {
+        var onFarmA = await RunningAsync(Owner, FarmA, PlotA);
+
+        var before = await PullAsync(Worker);
+        before.GetProperty("experiments").ValueKind.Should().Be(JsonValueKind.Array, "the key is sent, the list is empty");
+        ExperimentIdsIn(before).Should().NotContain(onFarmA, "a कामगार without प्रयोग बघणे reads no experiment, not even the plan");
+
+        await GiveSeeAndRecordAsync(Worker);
+        var given = await PullAsync(Worker);
+        ExperimentIdsIn(given).Should().Contain(onFarmA, "given प्रयोग बघणे, he reads the plan of his farm's experiments");
+        var rule = given.GetProperty("experimentStart").EnumerateArray().Single(f => f.GetProperty("farmId").GetGuid() == FarmA);
+        rule.GetProperty("mayStart").GetBoolean().Should().BeFalse("F1: seeing and recording never grant a start");
+        rule.GetProperty("maySee").GetBoolean().Should().BeTrue();
+        rule.GetProperty("mayRecord").GetBoolean().Should().BeTrue();
+
+        // The owner takes it away again: the list is FULL on every pull, so his next pull simply holds none of that farm's experiments
+        // and the phone clears its store (experimentsReconciler).
+        await TakeSeeAndRecordAsync(Worker);
+        var after = await PullAsync(Worker);
+        after.GetProperty("experiments").ValueKind.Should().Be(JsonValueKind.Array, "the key is present");
+        after.GetProperty("experiments").EnumerateArray()
+            .Where(e => e.GetProperty("farmId").GetGuid() == FarmA).Should().BeEmpty("none of that farm's experiments travel");
+        var ruleAfter = after.GetProperty("experimentStart").EnumerateArray().Single(f => f.GetProperty("farmId").GetGuid() == FarmA);
+        ruleAfter.GetProperty("mayStart").GetBoolean().Should().BeFalse();
+        ruleAfter.GetProperty("maySee").GetBoolean().Should().BeFalse();
+        ruleAfter.GetProperty("mayRecord").GetBoolean().Should().BeFalse();
+
+        // Every other seat reads as before: a मुकादम holds प्रयोग बघणे by his role's default.
+        ExperimentIdsIn(await PullAsync(Mukadam)).Should().Contain(onFarmA, "a मुकादम reads the plan by his role's default");
+        ExperimentIdsIn(await PullAsync(CoOwner)).Should().Contain(onFarmA);
+        ExperimentIdsIn(await PullAsync(Owner)).Should().Contain(onFarmA);
     }
 }

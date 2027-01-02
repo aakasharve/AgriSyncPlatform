@@ -10,6 +10,8 @@
  *     "दर बदलला आहे…" and nothing is saved;
  *   - a confirmed line not sent yet: "पक्का केला — अजून पाठवलेला नाही", totals unchanged;
  *   - nothing to estimate, no rates, or a seat that does not read work rates: no card at all; English mode is English only.
+ * R18 W6.1 (founder D-244): these records carry no maker stamp and were not made on this phone, so they are SOMEONE ELSE's: the owner approves
+ * their cost ("खर्च मंजूर करा", "मंजूर केला — अजून पाठवलेला नाही"); his own records keep the पक्का words (`wordRule.d244.test.tsx`).
  */
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
@@ -98,7 +100,7 @@ describe('the अंदाजे cost from the rate list, apart from confirmed m
         expect(within(row).getByTestId('machine-estimate-l1:m1-source')).toHaveTextContent('दरपत्रकातून · दर आवृत्ती 1');
         expect(within(card).queryByTestId('machine-estimate-l2:m2')).not.toBeInTheDocument();
         expect(within(card).getByTestId('machine-estimate-total')).toHaveTextContent('अंदाजे एकूण ₹ 2,700');
-        expect(within(card).getByTestId('machine-estimate-apart')).toHaveTextContent('हा अंदाज आहे. पक्का केल्याशिवाय तो कोणत्याही एकूण खर्चात धरला जात नाही.');
+        expect(within(card).getByTestId('machine-estimate-apart')).toHaveTextContent('हा अंदाज आहे. मंजूर केल्याशिवाय तो कोणत्याही एकूण खर्चात धरला जात नाही.');
     });
 
     it('a rate the record cannot use says so, with no amount; a per-acre rate with no plot area is refused with words', async () => {
@@ -195,7 +197,7 @@ describe('the confirm', () => {
         render(<MachineEstimateCard farmId={FARM_A} logs={LOGS} save={s} />);
         fireEvent.click(await screen.findByTestId('machine-estimate-l1:m1-change'));
         const sheet = await screen.findByTestId('rate-confirm-sheet');
-        expect(sheet).toHaveTextContent('खर्च पक्का करा');
+        expect(sheet).toHaveTextContent('खर्च मंजूर करा');
         expect(sheet).toHaveTextContent('कारण (हवं तर)');
         fireEvent.change(within(sheet).getByTestId('rate-confirm-amount'), { target: { value: '2500' } });
         fireEvent.click(within(sheet).getByTestId('rate-confirm-save'));
@@ -260,7 +262,7 @@ describe('the confirm', () => {
         expect((s.updateLog.mock.calls[0] as unknown as [string, Partial<DailyLog>])[1].activityExpenses?.[0].rateConfirmed).toMatchObject({ rateVersion: 2, estimate: 3000 });
     });
 
-    it('a confirmed line not sent yet reads "पक्का केला — अजून पाठवलेला नाही"; no second estimate; totals unchanged', async () => {
+    it('a confirmed line not sent yet reads "मंजूर केला — अजून पाठवलेला नाही" (another\'s record, D-244); no second estimate; totals unchanged', async () => {
         const line = { id: 'conf-1', reason: 'महिंद्रा 575 — दरपत्रकातून', category: 'Machinery', items: [], totalAmount: 2700, provenance: 'confirmed',
             rateConfirmed: { forBucket: 'machinery', forLineId: 'm1', rateLineId: MACHINE_A, rateVersion: 1, basis: 'PerHour', quantity: 3, quantityFrom: 'saidHours', rateAmount: 900, estimate: 2700 } };
         const confirmed = log('l1', '2026-11-25', [machine()], { activityExpenses: [line] } as Partial<DailyLog>);
@@ -270,7 +272,7 @@ describe('the confirm', () => {
         });
         render(<FinanceManagerHome currentRoute="finance-manager" onNavigate={vi.fn()} onBack={vi.fn()} farmId={FARM_A} logs={[confirmed]} />);
         const held = await screen.findByTestId('machine-estimate-held-l1:conf-1');
-        expect(held).toHaveTextContent('पक्का केला — अजून पाठवलेला नाही');
+        expect(held).toHaveTextContent('मंजूर केला — अजून पाठवलेला नाही');
         expect(screen.queryByTestId('machine-estimate-l1:m1')).not.toBeInTheDocument();
         expect(screen.queryByTestId('machine-estimate-total')).not.toBeInTheDocument();
         expect(screen.getByTestId('fin-home-empty')).toBeInTheDocument();

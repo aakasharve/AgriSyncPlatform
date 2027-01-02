@@ -18,7 +18,9 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Capacitor } from '@capacitor/core';
-import { Check, CircleAlert, Printer, RefreshCw, Share2, ShieldCheck, X } from 'lucide-react';
+import { Check, CircleAlert, Printer, RefreshCw, Share2, ShieldCheck } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { useBackDismiss } from '../../../core/navigation/useBackDismiss';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { FieldOperator } from '../data/fieldOperatorClient';
@@ -192,13 +194,9 @@ export const WorkerCardSheet: React.FC<Props> = ({ farmId, worker, onClose, onCh
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/60 p-3 backdrop-blur-sm sm:items-center" onClick={onClose}>
-            <div data-testid="worker-card-sheet" className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-                <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-[17px] font-extrabold text-stone-800">{current.displayName} · {widText('cardTitle', language)}</h3>
-                    <button type="button" onClick={onClose} aria-label={widText('close', language)} className="rounded-full p-2 hover:bg-stone-100">
-                        <X size={20} className="text-stone-500" />
-                    </button>
-                </div>
+            <div data-testid="worker-card-sheet" className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-4 pt-0 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+                <div className="-mx-4 mb-3"><TitleBand variant="sheet" title={`${current.displayName} · ${widText('cardTitle', language)}`} testId="worker-card-title" /></div>
 
                 {!native && <style data-testid="card-print-style">{PRINT_CARD_ONLY}</style>}
                 <div id="wid-print-card" className="rounded-[20px] bg-gradient-to-br from-emerald-900 to-emerald-700 p-4 text-white">
@@ -275,6 +273,7 @@ export const WorkerCardSheet: React.FC<Props> = ({ farmId, worker, onClose, onCh
                         {note.text}
                     </p>
                 )}
+                <BackStrip onBack={onClose} aboveTabs={false} testId="worker-card-back" language={language} />
             </div>
         </div>
     );

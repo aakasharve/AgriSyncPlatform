@@ -28,6 +28,10 @@
  * the mic page straight away. Arriving with a place already chosen (back from the result, an error, the whole farm chosen for him)
  * opens the mic page unarmed (spec V2-5). "प्लॉट बदला" and Back go from the mic page to the plot page. Elsewhere (the ONE mic's
  * in-page flow, the flag off) the mic stays under the plots, as before.
+ *
+ * spec: r18-build-plan-2026-12-31 (W5.2, D-243; approved R18 picture 8) — a seat the owner limited to some kinds of work is told what he may
+ * record BEFORE the mic (`AllowedKindsBox` above the recorder), and the 3 s countdown waits for his tap (`armSeq` 0, never armed), so he has
+ * time to read. A seat that may record every kind, or a phone that does not know, is unchanged.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { hapticFeedback } from '../../../../shared/utils/haptics';
@@ -35,7 +39,7 @@ import type { CropProfile, DailyLog } from '../../../../types';
 import type { LogScope, LogSegment } from '../../../../domain/types/log.types';
 import CropSelector from '../../../context/components/CropSelector';
 import type { StepperStep } from '../../../context/components/CropPlotStepper';
-import FlowBackButton from '../../../context/components/FlowBackButton';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
 import { useBackDismiss } from '../../../../core/navigation/useBackDismiss';
 import { SathiAskBand } from './SathiAskBand';
 import { WorkHome } from './WorkHome';
@@ -54,6 +58,9 @@ import { isMicOpen } from '../../../../shared/utils/recordingPathBusy';
 import { clearEntryOpening, peekEntryOpening } from './entryOpening';
 import { MicPage, MicPageBar, useSwipeUp } from './MicPage';
 import { retireKeptInput } from '../../../voice/keptInput';
+import { useOpenFarmWorkKinds } from '../../../../core/session/workKinds';
+import { AllowedKindsBox } from '../../../workKinds/AllowedKindsBox';
+import { limitsKinds } from '../../../workKinds/workKindWords';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 const EMPTY_SCOPE: LogScope = { selectedCropIds: [], selectedPlotIds: [], mode: 'single', applyPolicy: 'broadcast' };
@@ -90,6 +97,8 @@ export interface LogEntryFlowProps {
     attendance?: TodayAttendance;
     /** Lane FX-1 — both told: the हजेरी card opens the names. */
     onOpenAttendanceNames?: () => void;
+    /** spec: r18-build-plan-2026-12-31 (F7) - passed straight to WorkHome (its "आजची हजेरी" card of who is marked, who remains). */
+    attendanceFarmId?: string;
     /** The running-cost card for the home; absent = not shown to this person. */
     cost?: RunningCost;
     /** Lane L8c-2 - the plan door on the work home (its kind follows the server's authorities); absent = none. */
@@ -133,7 +142,7 @@ export const hasOnlyOnePlot = (crops: readonly { plots: readonly unknown[] }[]):
 export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     const {
         crops, logScope, setLogScope, onChooseVoice, labourIntent, onBackToLabour, onClearLabourIntent,
-        recordingSegment, onCancelSegment, homeRequested = false, onHomeRequestHandled, onOpenAttendance, attendance, onOpenAttendanceNames, cost, planDoor, dayCard, experimentCard,
+        recordingSegment, onCancelSegment, homeRequested = false, onHomeRequestHandled, onOpenAttendance, attendance, onOpenAttendanceNames, attendanceFarmId, cost, planDoor, dayCard, experimentCard,
         pinnedQuestion, micLead, renderRecorder, startAt, onExit, forDay, fullScreen = false, history,
     } = props;
     const hasSelection = logScope.selectedCropIds.length > 0;
@@ -199,7 +208,13 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     const plotPage = useRef<HTMLDivElement | null>(null);
     useSwipeUp(plotPage, twoPages && !micPage && step === 'entry' && ready, openMicPage);
 
-    const hooks: RecorderHooks = micCountdown ? { onRecordingChange: setRecording, armSeq } : { onRecordingChange: setRecording };
+    // R18 W5.2 (D-243) — limited kinds: the box names them before the mic, and the countdown waits for his tap (0 = never armed).
+    const allowedKinds = useOpenFarmWorkKinds();
+    const kindsLimited = limitsKinds(allowedKinds);
+    // On the हजेरी door with मजूर closed the closed mic says it all (W5.3, `KindClosedGate`): no second box above it.
+    const labourClosedHere = labourIntent && kindsLimited && !allowedKinds.has('labour');
+    const kindsBox = kindsLimited && !recording && !labourClosedHere ? <AllowedKindsBox allowed={allowedKinds} /> : null;
+    const hooks: RecorderHooks = micCountdown ? { onRecordingChange: setRecording, armSeq: kindsLimited ? 0 : armSeq } : { onRecordingChange: setRecording };
     const placeOf = (language: string | undefined) => placeLabelOf(logScope, crops, language, resultStr(language).wholeFarm);
     const monthOf = { history, plotId: logScope.selectedPlotIds.length === 1 ? logScope.selectedPlotIds[0] : null };
     const pinned = pinnedQuestion ? (
@@ -224,7 +239,7 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
             <div data-testid="log-entry-flow" data-step="home">
                 {/* The हजेरी card's button is this same "झालेले काम सांगा" step: the crop question first (rule CTX-1). */}
                 <WorkHome onTell={() => { setLogScope(EMPTY_SCOPE); setEntryStep('crop'); setStep('entry'); }} onAttendance={onOpenAttendance}
-                    attendance={attendance} onAttendanceNames={onOpenAttendanceNames} cost={cost} planDoor={planDoor} dayCard={dayCard} experimentCard={experimentCard} />
+                    attendance={attendance} onAttendanceNames={onOpenAttendanceNames} attendanceFarmId={attendanceFarmId} cost={cost} planDoor={planDoor} dayCard={dayCard} experimentCard={experimentCard} />
             </div>
         );
     }
@@ -235,6 +250,7 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
             <VoiceLayer step="mic" monthOf={monthOf} placeLabel={placeOf}>
                 <div data-testid="log-entry-flow" data-step="mic" data-recording={recording ? 'yes' : 'no'}>
                     <MicPage recording={recording} onChangePlot={() => setMicPage(false)}>
+                        {kindsBox}
                         {micLead}
                         {pinned}
                         {renderRecorder(hooks)}
@@ -247,11 +263,6 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
     const entry = (
         // Repair 02: on the two-page flow the plot page fills the screen, so a swipe up in its empty part opens the mic page too.
         <div ref={plotPage} data-testid="log-entry-flow" data-step={entryStep} data-recording={recording ? 'yes' : 'no'} className={twoPages ? 'min-h-full' : undefined}>
-            {entryStep === 'crop' && (
-                <div className="flex items-center gap-2 px-3 pt-2">
-                    <FlowBackButton onClick={backFromCrop} testId="entry-back-home" />
-                </div>
-            )}
             <div id="crop-selector-container">
                 <CropSelector
                     mode="log" layout="stepper" crops={crops}
@@ -273,11 +284,14 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
                         lead: ctx => <SathiAskBand {...ctx} labour={labourIntent} forDay={forDay} />,
                         labels: STEPPER_LABELS,
                         focusFooter: recording,
+                        // R18 phone test (N-G/H): in the full-screen layer there are no tabs: the plot step's मागे is on the screen's edge.
+                        backAboveTabs: fullScreen ? false : undefined,
                         footer: twoPages
                             ? () => <MicPageBar placeOf={placeOf} onOpen={openMicPage} />
                             : () => (
                                 // scroll margins keep the card clear of the bottom bar (its whole room, lane FX-1) and of the top edge
                                 <div ref={micAnchor} className="scroll-mt-2" style={{ scrollMarginBottom: BOTTOM_BAR_CLEARANCE }} data-testid="flow-mic-anchor">
+                                    {kindsBox && <div className="mb-2.5">{kindsBox}</div>}
                                     {micLead}
                                     {pinned}
                                     {renderRecorder(hooks)}
@@ -286,6 +300,8 @@ export const LogEntryFlow: React.FC<LogEntryFlowProps> = (props) => {
                     }}
                 />
             </div>
+            {/* r18 W10.1: the crop step's मागे is the back strip at the bottom (the plot step draws its own, `CropPlotStepper`). */}
+            {entryStep === 'crop' && <BackStrip onBack={backFromCrop} testId="entry-back-home" aboveTabs={fullScreen ? false : undefined} />}
         </div>
     );
     if (!fullScreen) return entry;

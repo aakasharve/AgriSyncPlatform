@@ -23,13 +23,17 @@ import type { DayListen } from './useDayListen';
 /** This page's words in the person's language. */
 export const useReflectCopy = (): ReflectCopy => reflectCopy(useOptionalLanguage()?.language);
 
-/** "पक्कं नाही" / "✔ पक्कं केलं" — the result screen's words, the same on every view of a recording. */
-export const StatusChip: React.FC<{ confirmed: boolean; testId?: string }> = ({ confirmed, testId }) => {
+/**
+ * "✔ पक्कं केलं" — the result screen's words, the same on every view of a recording. R18 F5: a note nobody has checked no longer carries
+ * the small grey "पक्कं नाही": its card draws the ONE amber band at its foot instead (`NoteWaitBand`), so this chip draws nothing then.
+ * `checked` - the speaker's own words for his checked note ("मालकाने मंजूर केलं" / "मंजूर केलं", `useNoteWait().checkedWords`).
+ */
+export const StatusChip: React.FC<{ confirmed: boolean; testId?: string; checked?: string | null }> = ({ confirmed, testId, checked }) => {
     const copy = useReflectCopy();
+    if (!confirmed) return null;
     return (
-        <span data-testid={testId} data-confirmed={confirmed ? 'yes' : 'no'}
-            className={`shrink-0 text-[12px] font-extrabold ${confirmed ? 'text-emerald-700' : 'text-stone-600'}`}>
-            {confirmed ? copy.confirmed : copy.notConfirmed}
+        <span data-testid={testId} data-confirmed="yes" className="shrink-0 text-[12px] font-extrabold text-emerald-700">
+            {checked ? `✔ ${checked}` : copy.confirmed}
         </span>
     );
 };

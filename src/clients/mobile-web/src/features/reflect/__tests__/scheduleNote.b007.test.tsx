@@ -28,7 +28,7 @@ vi.mock('../../../app/state/RootStore', () => ({ getRootStore: () => ({ sync: { 
 vi.mock('../../../infrastructure/storage/SessionStore', () => ({
     SessionStore: { getCurrentFarmId: () => 'f0000000-0000-4000-8000-000000000001', setCurrentFarmId: vi.fn(), clearCurrentFarmId: vi.fn() },
 }));
-vi.mock('../../../core/session/FarmContext', () => ({ useFarmContext: () => ({ currentFarmId: null }) }));
+vi.mock('../../../core/session/FarmContext', () => ({ useOptionalFarmContext: () => null, useFarmContext: () => ({ currentFarmId: null }) }));
 vi.mock('../../../shared/hooks/useUiPref', async () => {
     const { useState } = await import('react');
     return { useUiPref: <T,>(_key: string, fallback: T) => { const [v, set] = useState<T>(fallback); return [v, set, true] as const; } };

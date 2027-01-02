@@ -45,6 +45,12 @@ internal sealed class FisAudit(IAiJobRepository jobs)
         }
 
         var asked = await steps(ct);
+        if (asked.Count == 0)
+        {
+            // D-224: nobody may answer this person (OpenAI not allowed or not set up). Nothing was sent, so there is nothing to record.
+            return (false, null, null);
+        }
+
         var job = existing ?? AiJob.Create(
             Guid.NewGuid(),
             key,

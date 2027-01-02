@@ -141,6 +141,8 @@ const LogContentObject = z.object({
     unclearSegments: z.array(ZUnclearSegment).max(LOG_CONTENT_UNCLEAR_MAX).optional(),
     /** Added later, from what (`ZAddedFrom`). RELEASE GATE: server first. */
     addedFrom: ZAddedFrom.optional(),
+    /** R18 W3.1 (D-240 B): the phone saved it by itself once the net came back; when he spoke (UTC, ends in Z). Strict. RELEASE GATE: server first. */
+    savedByItself: z.object({ spokenAtUtc: z.string().max(40).datetime() }).strict().optional(),
     /** The groups inside a labour total, keyed by the labour row's id (`ZLabourPartsEntry`). Not a bucket. RELEASE GATE: server first. */
     labourParts: z.array(ZLabourPartsEntry).max(LOG_CONTENT_LABOUR_PARTS_MAX).optional(),
 }).strict();

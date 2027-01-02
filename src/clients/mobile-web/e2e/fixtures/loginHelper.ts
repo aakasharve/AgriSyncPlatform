@@ -159,6 +159,12 @@ export async function loginViaPassword(
             await page.getByTestId('first-record-later').click();
             continue;
         }
+        if (landing === 'deviceCheck') {
+            // spec: plr-d10 lane NP-1 (founder D-56) — a password sign-in on a phone the account has not used asks once
+            // "is this account yours?"; every fresh test browser is such a phone. "हो" goes on to the farm.
+            await page.getByTestId('device-check-yes').click();
+            continue;
+        }
         await page.getByTestId(landing === 'welcome' ? 'welcome-continue' : 'permissions-continue').click();
     }
 
@@ -167,13 +173,14 @@ export async function loginViaPassword(
     await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
 }
 
-async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' | 'voice' | 'welcome' | 'firstRecord'> {
+async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' | 'voice' | 'welcome' | 'firstRecord' | 'deviceCheck'> {
     const deadline = Date.now() + 30_000;
     const homeGreeting = page.getByTestId(HOME_READY_TESTID);
     const welcomeContinue = page.getByTestId('welcome-continue');
     const skipBtn = page.getByTestId('permissions-continue');
     const voiceSkip = page.getByTestId('welcome-story-skip');
     const firstRecordLater = page.getByTestId('first-record-later');
+    const deviceCheckYes = page.getByTestId('device-check-yes');
     const alert = page.getByRole('alert').first();
 
     while (Date.now() < deadline) {
@@ -195,6 +202,10 @@ async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' |
 
         if (await firstRecordLater.isVisible().catch(() => false)) {
             return 'firstRecord';
+        }
+
+        if (await deviceCheckYes.isVisible().catch(() => false)) {
+            return 'deviceCheck';
         }
 
         if (await alert.isVisible().catch(() => false)) {

@@ -30,6 +30,7 @@ import { partEntriesOf, type ConfirmedLineState, type ConfirmedLineStates } from
 import { workDoneOf } from '../../../../../core/navigation/activityFeedEntries';
 import { useConfirmedLineStates } from '../../../../finance/estimates/confirmState';
 import { SyncMutationName } from '../../../../../infrastructure/sync/SyncMutationCatalog';
+import { clearAuthSession, setAuthSession } from '../../../../../infrastructure/storage/AuthTokenStore';
 
 const rate = (over: Record<string, unknown> = {}) => ({
     id: '00000000-0000-4000-8000-00000000c001', rateLineId: MACHINE_A, farmId: FARM_A, version: 3, kind: 'Work', itemName: 'महिंद्रा 575', unit: null,
@@ -55,11 +56,13 @@ beforeEach(async () => {
         { id: 'p2', name: 'G2', baseline: { totalArea: 1, unit: 'Acre' } },
     ] } });
 });
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); clearAuthSession(); });
 
 describe('the result screen block', () => {
     it('per acre: the record\'s plots\' recorded area (20 गुंठे + 1 एकर = 1.5 acres) x ₹800 = ₹1,200, labelled, with the version and the apart line', async () => {
-        render(<RateEstimateBlock farmId={FARM_A} logs={[record()]} save={null} />);
+        // R18 W6.1 (D-244): the result screen shows the record HE just spoke (his stamp), so its estimate keeps the पक्का words.
+        setAuthSession({ userId: 'owner', accessToken: 't', expiresAtUtc: new Date(Date.now() + 3_600_000).toISOString() });
+        render(<RateEstimateBlock farmId={FARM_A} logs={[record({ meta: { createdByOperatorId: 'owner' } } as Partial<DailyLog>)]} save={null} />);
         const block = await screen.findByTestId('vr-rate-estimate');
         expect(block).toHaveTextContent('दरपत्रकातून अंदाज');
         await waitFor(() => expect(within(block).getByTestId('vr-rate-estimate-log-now:m1-basis')).toHaveTextContent('1.5 एकर × ₹ 800 एकरी · प्लॉटचं पूर्ण क्षेत्र धरून'));
@@ -102,12 +105,14 @@ describe('a confirmed line on the record (review B001: "पक्का" only on
         expect(expense('en', states('sent'))).toEqual(['Tractor — confirmed from the rate list · ₹1200']);
     });
 
-    it('the same in the feed headline (a record holding only the confirmed line)', () => {
+    // R18: the feed headline shows an amount only for a seat the owner lets see money (fail closed).
+    it('the same in the feed headline (a record holding only the confirmed line), for a seat that sees money', () => {
         const only = { ...confirmed, machinery: [] } as DailyLog;
-        expect(workDoneOf(only, 'mr')).toBe('यंत्र — दरपत्रकातून · ₹1200');
-        expect(workDoneOf(only, 'mr', states('held'))).toBe('यंत्र — पक्का केला, अजून पाठवलेला नाही · ₹1200');
-        expect(workDoneOf(only, 'mr', states('refused'))).toBe('यंत्र — पक्का झाला नाही · ₹1200');
-        expect(workDoneOf(only, 'mr', states('sent'))).toBe('यंत्र — दरपत्रकातून पक्का · ₹1200');
+        expect(workDoneOf(only, 'mr', undefined, true)).toBe('यंत्र — दरपत्रकातून · ₹1200');
+        expect(workDoneOf(only, 'mr', states('held'), true)).toBe('यंत्र — पक्का केला, अजून पाठवलेला नाही · ₹1200');
+        expect(workDoneOf(only, 'mr', states('refused'), true)).toBe('यंत्र — पक्का झाला नाही · ₹1200');
+        expect(workDoneOf(only, 'mr', states('sent'), true)).toBe('यंत्र — दरपत्रकातून पक्का · ₹1200');
+        expect(workDoneOf(only, 'mr', states('sent'))).toBe('इतर खर्च');
     });
 
     it('the states come from the real sync queue: held (waiting), refused (parked), sent (applied, or no edit carrying it)', async () => {

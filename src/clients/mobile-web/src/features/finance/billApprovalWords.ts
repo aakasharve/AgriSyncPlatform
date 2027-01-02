@@ -6,7 +6,8 @@
  * language at a time: Marathi in Marathi mode, the English twin in English mode. Every line here is PROPOSED copy (founder
  * review). A day is shown on the farm's calendar (IST); a name only when the server sent it (MU-3), never a guess.
  */
-import { DISPLAY_TIME_ZONE } from '../../shared/utils/displayTime';
+import { DISPLAY_TIME_ZONE, formatDisplayTime, formatFarmerTime } from '../../shared/utils/displayTime';
+import { digitsFor } from '../../shared/utils/marathiDigits';
 import type { MoneyApproval } from './finance.types';
 import { BILL_PRICE_LOCKED_CODE, BILL_VERSION_CONFLICT_CODE, OWN_BILL_REFUSED_CODE } from './billApproval';
 
@@ -16,7 +17,10 @@ const said = (mr: string, en: string) => ({ mr, en });
 
 const WORDS = {
     approve: said('मंजूर करा', 'Approve'),
-    approved: said('मंजूर', 'Approved'),
+    // R18 F8 a (founder's sketch): the server's stamp reads "मंजूर केलं · ‹who› · ‹when›".
+    approved: said('मंजूर केलं', 'Approved'),
+    today: said('आज', 'today'),
+    yesterday: said('काल', 'yesterday'),
     approvedOlder: said('आधीच्या रूपाला मंजूर', 'Approved for an earlier version'),
     // fix round 1 (review L1) — a version also moves with the bill's place or day: the BILL changed, not always its amount.
     olderHint: said('नंतर बिल बदललं — पुन्हा पाहून मंजूर करा', 'The bill changed later — look again and approve'),
@@ -30,9 +34,6 @@ const WORDS = {
         'Not approved — by ShramSafal rules you cannot approve this bill'),
     failed: said('मंजुरी पाठवता आली नाही — पुन्हा प्रयत्न करा', 'Could not send the approval — try again'),
     newAmount: said('आताची रक्कम', 'Amount now'),
-    meaning: said(
-        'बिल मंजूर म्हणजे हा खर्च तपासला. पैसे दिल्याची नोंद वेगळी आहे.',
-        'Approving a bill means this expense was checked. A payment record is separate.'),
     whoApproves: said(
         'श्रमसफलच्या नियमानुसार बिल मालक किंवा त्यांनी परवानगी दिलेली व्यक्ती मंजूर करते.',
         'By ShramSafal rules a bill is approved by the owner or someone they allowed.'),
@@ -58,21 +59,41 @@ export function billWord(key: BillWord, language: BillLang): string {
     return WORDS[key][language];
 }
 
-/** The stamp's day on the farm's calendar, in his language's month names; nothing when it cannot be read. */
+/** The stamp's day on the farm's calendar, in his language's month names and digits; nothing when it cannot be read. */
 export function stampDay(atUtc: string, language: BillLang): string {
     const d = new Date(atUtc);
     if (Number.isNaN(d.getTime())) return '';
     const locale = language === 'en' ? 'en-IN' : 'mr-IN-u-nu-latn';
-    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: DISPLAY_TIME_ZONE }).format(d);
+    return digitsFor(new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: DISPLAY_TIME_ZONE }).format(d), language);
+}
+
+/** The farm-calendar day key (yyyy-mm-dd) of an instant. */
+const farmDayOf = (d: Date): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: DISPLAY_TIME_ZONE }).format(d);
+
+/**
+ * R18 F8 a - when the stamp was given: "आज सकाळी ११:३२" today, "काल सकाळी ११:३२" yesterday (the farm's calendar), else the day
+ * itself. The time is the app's one farmer clock (`formatFarmerTime`: the part of the day, then a 12-hour time; English keeps
+ * `11:32 AM`), in his language's digits; nothing when the time cannot be read.
+ */
+export function stampWhen(atUtc: string, language: BillLang, now: Date = new Date()): string {
+    const d = new Date(atUtc);
+    if (Number.isNaN(d.getTime())) return '';
+    const day = farmDayOf(d);
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const near = day === farmDayOf(now) ? 'today' : day === farmDayOf(yesterday) ? 'yesterday' : null;
+    if (!near) return stampDay(atUtc, language);
+    const time = language === 'mr' ? formatFarmerTime(d) : formatDisplayTime(d);
+    return time ? `${billWord(near, language)} ${digitsFor(time, language)}` : billWord(near, language);
 }
 
 /**
- * "मंजूर · ‹नाव› · ‹दिवस›" — or, for a stamp on an older version, "आधीच्या रूपाला मंजूर · ‹नाव› · ‹दिवस›". A name the
- * server did not send is left out (never "unknown"), and so is a day it could not say.
+ * "मंजूर केलं · ‹नाव› · ‹केव्हा›" — or, for a stamp on an older version, "आधीच्या रूपाला मंजूर · ‹नाव› · ‹केव्हा›". Read from the
+ * server's record of the bill (`approval`), never from this phone's queue. A name the server did not send is left out (never
+ * "unknown"), and so is a time it could not say.
  */
-export function stampLine(approval: MoneyApproval, older: boolean, language: BillLang): string {
+export function stampLine(approval: MoneyApproval, older: boolean, language: BillLang, now: Date = new Date()): string {
     const head = billWord(older ? 'approvedOlder' : 'approved', language);
-    return [head, approval.approvedByName, stampDay(approval.approvedAtUtc, language)].filter(Boolean).join(' · ');
+    return [head, approval.approvedByName, stampWhen(approval.approvedAtUtc, language, now)].filter(Boolean).join(' · ');
 }
 
 /**

@@ -64,7 +64,9 @@ afterEach(cleanup);
 describe('the review inbox, now that a bill can be approved (D-12)', () => {
     it('a reviewer of this farm sees "मंजूर करा", and it queues the BILL approval for the version on screen', async () => {
         drawAs(asSeat('Mukadam', [{ name: 'SeeMoney' }, { name: 'ReviewMoney' }]));
-        expect(screen.getByTestId('review-approve-meaning')).toHaveTextContent('बिल मंजूर म्हणजे हा खर्च तपासला. पैसे दिल्याची नोंद वेगळी आहे.');
+        // R18 F8 a (founder's sketch): the fixed help line on top is gone; the bill's own line says where it stands.
+        expect(screen.queryByTestId('review-approve-meaning')).toBeNull();
+        expect(document.body.textContent).not.toContain('बिल मंजूर म्हणजे हा खर्च तपासला');
         fireEvent.click(screen.getByTestId('bill-approve-me-1'));
         await waitFor(() => expect(h.approveBill).toHaveBeenCalledTimes(1));
         expect(h.approveBill).toHaveBeenCalledWith(expect.objectContaining({ id: 'me-1', farmId: FARM, billVersion: 1 }), undefined);

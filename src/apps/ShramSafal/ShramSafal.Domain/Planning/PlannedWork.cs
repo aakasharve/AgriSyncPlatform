@@ -701,6 +701,43 @@ public sealed class PlannedWork : Entity<Guid>
     }
 
     /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F9, P3): the speaker says "नाही, हे काम अजून बाकी आहे" about a task the server marked done
+    /// from his note. The task goes back EXACTLY as it stood before that mark: every plot row that was Done is Pending again, the
+    /// note is unlinked, the done stamps are cleared, and the seen and accepted stamps are what they were before (the mark itself
+    /// stamped them), so the status is Accepted, Seen or Assigned as it was. Whether the mark was the server's, from a note, and
+    /// who may take it back is the door's rule (it reads the task's history); the history of the undo is the audit row.
+    /// </summary>
+    public PlannedWorkStep UndoCloseFromNote(DateTime? seenAtBefore, DateTime? acceptedAtBefore, DateTime nowUtc)
+    {
+        if (Status == PlannedWorkStatus.Cancelled)
+        {
+            return PlannedWorkStep.Closed;
+        }
+
+        if (Status != PlannedWorkStatus.Done)
+        {
+            return PlannedWorkStep.NotDone;
+        }
+
+        foreach (var row in plots.Where(p => p.Status == PlannedWorkPlotStatus.Done))
+        {
+            row.Reopen();
+        }
+
+        LinkedDailyLogIds = [];
+        DoneAtUtc = null;
+        DoneByUserId = null;
+        SeenAtUtc = seenAtBefore;
+        AcceptedAtUtc = acceptedAtBefore;
+        Status = acceptedAtBefore is not null ? PlannedWorkStatus.Accepted
+            : AssigneeUserId is null ? PlannedWorkStatus.Open
+            : seenAtBefore is not null ? PlannedWorkStatus.Seen
+            : PlannedWorkStatus.Assigned;
+        Touch(nowUtc);
+        return PlannedWorkStep.Applied;
+    }
+
+    /// <summary>
     /// Lane L8c-3: a log this task links to changed its standing (the owner confirmed it, or doubted it). Moves the task past
     /// every phone's cursor and nothing else - what it says and where it stands are untouched - so the next pull resends it
     /// with its new confirmation state. The state itself is never stored here: it is read from the logs.

@@ -495,6 +495,10 @@ public sealed class AppendOnlyLedgerGrantsRealPostgresTests(Xunit.Abstractions.I
         //    it grants and revokes nothing and touches no ledger asserted here. Down() refuses while any season carries either column (this proof
         //    makes none) and otherwise drops the CHECK and both columns.
         "20261216093454_AddCropCyclePreparation",
+        // ── Reviewed 2027-01-02 by its author (spec: r18-build-plan-2026-12-31, F1 and F6 option B); Up() and Down() read in full: Up() adds three
+        //    nullable boolean columns to ssf.farm_memberships and back-fills the two experiment rights of a कामगार seat whose old switch is on; it
+        //    grants and revokes nothing and touches no ledger asserted here. Down() drops the three columns.
+        "20270102090000_AddSeatRights",
     ];
 
     private static readonly Guid Farm = Guid.Parse("a0a00000-1111-4111-8111-000000000001");

@@ -122,7 +122,20 @@ internal static class LabourPermissionProjection
             PersonalInvitationId: membership.Status == MembershipStatus.PendingApproval ? membership.PersonalInvitationId : null,
             // pilot lane PERM — the kinds he may record (null = every kind; the primary owner always every kind).
             WorkKinds: isPrimary ? null : membership.AllowedWorkKinds?.ToList(),
-            // FIS (D-208) — the stored प्रयोग switch of this seat (nothing to say on the primary owner's).
-            MayStartExperiments: isPrimary ? null : membership.MayStartExperiments);
+            // FIS (D-208); r18-build-plan-2026-12-31 (F1) — may this seat START an experiment now: the start gate's own answer (the owner tier, Active),
+            // never the old प्रयोग switch, which decides nothing since F1 (nothing to say on the primary owner's row).
+            MayStartExperiments: isPrimary ? null : SeatRights.IsOwnerTier(membership.Role) && membership.Status == MembershipStatus.Active,
+            // r18-build-plan-2026-12-31 (F1, F6) — the seat rights in their own key (nothing to say on the primary owner's row).
+            SeatRights: isPrimary
+                ? null
+                : new SeatRightsDto(
+                    membership.HoldsSeatRight(SeatRight.SeeSchedule),
+                    membership.HoldsSeatRight(SeatRight.SeeExperiments),
+                    membership.HoldsSeatRight(SeatRight.RecordObservations),
+                    SeatRights.All
+                        .Where(r => !SeatRights.CanBeHeldBy(membership.Role, r, membership.PlotScope))
+                        .Select(r => r.ToString())
+                        .ToList(),
+                    SeatRights.IsOwnerTier(membership.Role)));
     }
 }

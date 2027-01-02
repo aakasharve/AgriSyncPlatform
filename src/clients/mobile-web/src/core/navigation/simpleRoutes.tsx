@@ -52,6 +52,7 @@ import { ExperimentsPlace } from '../../features/experiments/screens/Experiments
 import { ExperimentPage } from '../../features/experiments/screens/ExperimentPage';
 import { CreationDeck } from '../../features/experiments/screens/CreationDeck';
 import { ObservationDeck } from '../../features/experiments/screens/ObservationDeck';
+import { readMayStart } from '../../features/experiments/data/mayStart';
 import { requestOwnScheduleMaker } from '../../features/scheduler/ownSchedule/makerHandoff';
 import { startTaskDone } from '../../features/plannedWork/doneFlow/startTaskDone';
 import { MoneyWithheldPage } from '../../features/finance/components/MoneyWithheldPage';
@@ -270,12 +271,38 @@ export const renderExperimentsRoute = (ctx: AppRouterContext): React.ReactNode =
     if (ctx.currentRoute !== 'experiments') return null;
     const people = ctx.farmPeople ?? ctx.farmerProfile.operators;
     const nameOf = (userId: string | null) => (userId ? people.find(p => p.id === userId)?.name ?? null : null);
+    const place = (
+        <ExperimentsPlace farmId={ctx.activeFarmId} crops={ctx.crops} farmRole={ctx.farmRole ?? null} onBack={() => ctx.goBackOr('main')}
+            nameOf={nameOf} meUserId={ctx.meUserId ?? null} CreationDeck={CreationDeck} ExperimentPage={ExperimentPage} ObservationDeck={ObservationDeck} />
+    );
     return (
         <div className="animate-in fade-in slide-in-from-right-4 duration-300">
-            <ExperimentsPlace farmId={ctx.activeFarmId} crops={ctx.crops} farmRole={ctx.farmRole ?? null} onBack={() => ctx.goBackOr('main')}
-                nameOf={nameOf} meUserId={ctx.meUserId ?? null} CreationDeck={CreationDeck} ExperimentPage={ExperimentPage} ObservationDeck={ObservationDeck} />
+            {ctx.farmRole === 'Worker'
+                ? <WorkerExperimentsGate farmId={ctx.activeFarmId} onClosed={() => ctx.goBackOr('main')}>{place}</WorkerExperimentsGate>
+                : place}
         </div>
     );
+};
+
+/**
+ * spec: r18-build-plan-2026-12-31 (W4.1, D-242) - a कामगार reaches शेतीतील प्रयोग (a reminder tap, an old link) only while प्रयोग is switched on
+ * for him (`readMayStart`, what the server last told this phone). Nothing is drawn until the phone knows; switched off, he goes back.
+ */
+const WorkerExperimentsGate: React.FC<{ farmId: string | null | undefined; onClosed: () => void; children: React.ReactNode }> = ({ farmId, onClosed, children }) => {
+    const [open, setOpen] = React.useState<boolean | null>(null);
+    const closed = React.useRef(onClosed);
+    closed.current = onClosed;
+    React.useEffect(() => {
+        let alive = true;
+        if (!farmId) { setOpen(false); closed.current(); return () => { alive = false; }; }
+        void readMayStart(farmId, 'Worker').then(may => {
+            if (!alive) return;
+            setOpen(may);
+            if (!may) closed.current();
+        });
+        return () => { alive = false; };
+    }, [farmId]);
+    return open ? <>{children}</> : null;
 };
 
 export const renderScheduleRoute = (ctx: AppRouterContext): React.ReactNode => {

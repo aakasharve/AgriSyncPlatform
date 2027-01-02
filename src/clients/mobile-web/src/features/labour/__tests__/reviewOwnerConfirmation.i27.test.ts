@@ -32,6 +32,7 @@ vi.mock('../../logs/components/originalVoice/OriginalVoiceButton', () => ({
 }));
 
 import ReviewSheet from '../components/ReviewSheet';
+import { openReviewNote } from '../components/__tests__/openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../labourMock';
 import type { LabourData, ReviewItem } from '../labourMock';
 import { clearAuthSession, setAuthSession } from '../../../infrastructure/storage/AuthTokenStore';
@@ -76,7 +77,9 @@ describe('review sheet — the owner\'s confirmation (I27)', () => {
 
     it('"मूळ आवाज ऐका" only where the record has a recording', () => {
         mount(data([item('with', { hasRecording: true }), item('without')], { canConfirm: true }));
+        openReviewNote('with'); // R18 W6.2: one note open at a time, from its row
         expect(screen.getByTestId('ov-play-with')).toBeInTheDocument();
+        openReviewNote('without');
         expect(screen.queryByTestId('ov-play-without')).toBeNull();
     });
 

@@ -12,22 +12,29 @@
  *
  * One recording that named several plots became one log per plot, and only the log carrying his words holds
  * the clip link: every plot's card of that recording plays that same clip and opens that same recording.
+ *
+ * R18 (3-phone test T8 / N-J; founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it"): the glance reads
+ * the one see-money rule itself (`useMoneySeat`), so a seat without it sees no amount of any recording, his own included.
  */
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { NoteWaitBand, useNoteWait } from '../../../approval/NoteWaitBand';
+import { Pencil } from 'lucide-react';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../../shared/components/ui/TitleBand';
 import type { VoiceClipCacheRecord } from '../../../../infrastructure/storage/DexieDatabase';
 import { clipScanFloor } from '../../../../infrastructure/voice/clipLogLink';
 import type { DailyLog } from '../../../../types';
 import { PHONE_COLUMN } from '../phoneColumn';
 import { FEED_STR, TodayActivitySheet, type FeedEntry } from '../TodayActivityFeed';
 import ClipPlayer, { mmss } from './ClipPlayer';
-import { AddedRow, BlockerRow, TimePill, WhoChip } from './DayParts';
+import { AddedRow, BlockerRow, WhoChip } from './DayParts';
 import { Words } from './HisWords';
 import { blockersOf, groupByRecording, isConfirmed, markTranscript, partEntriesOf, primaryOf, type BlockerEntry } from './resultModel';
 import { useResultStr } from './resultStrings';
 import { clipSeconds, useClipPlayback, useLogClips, type AudioFactory } from './useClipPlayback';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { digitsFor } from '../../../../shared/utils/marathiDigits';
+import { useMoneySeat } from '../../../finance/questions/useMoneySeat';
 
 const SANS = "'Noto Sans Devanagari', sans-serif";
 
@@ -54,25 +61,31 @@ export const ClipGlanceSheet: React.FC<GlanceProps> = ({ entry, recording, clip,
     const logs = recording && recording.length > 0 ? recording : entry.log ? [entry.log] : [];
     const said = primaryOf(logs)?.fullTranscript?.trim() ?? '';
     // Lane IT-D2 (founder D-123b): this sheet writes its numbers and times in Devanagari digits in Marathi mode.
-    const entries = logs.flatMap(l => partEntriesOf(l, language, true));
+    // R18 - a seat that may not see money: every amount left out (`hiddenMoney`), fail closed (no farm yet = hidden).
+    const hideMoney = !useMoneySeat().maySee;
+    const entries = logs.flatMap(l => partEntriesOf(l, language, true, undefined, hideMoney));
     const blockers: BlockerEntry[] = logs.flatMap(l => blockersOf(l, language));
     const words = said ? markTranscript(said, entries) : [];
     const confirmed = logs.length > 0 && logs.every(isConfirmed);
+    const wait = useNoteWait();
     return (
         <div className="fixed inset-0 z-[60] flex justify-center bg-stone-900/30">
             <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" aria-label={FEED_STR.title} data-testid="clip-glance" style={{ fontFamily: SANS }}>
-                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-3 py-2.5">
-                    <button type="button" onClick={onClose} data-testid="clip-glance-back"
-                        className="inline-flex min-h-[52px] items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95">
-                        <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
-                        <span className="text-[17px] font-extrabold">{RS.back}</span>
-                    </button>
-                    <TimePill label={digitsFor(entry.timeLabel, language)} strong />
-                    {/* Who spoke it, the result screen's way: a real name, the phone holder's own name too (lane IT5; never "तुम्ही"). */}
-                    <WhoChip who={{ name: entry.loggedBy, you: !!entry.byYou }} testId="clip-glance-who" />
-                    <span className={`text-[12px] font-extrabold ${confirmed ? 'text-emerald-700' : 'text-stone-600'}`} data-testid="clip-glance-state">
-                        {confirmed ? `✔ ${RS.confirmedBadge}` : RS.notConfirmed}
-                    </span>
+                {/* spec: r18-build-plan-2026-12-31 (W10.1) - the time is the band's name; who spoke it and its state go under it. */}
+                <div className="shrink-0">
+                    <TitleBand title={digitsFor(entry.timeLabel, language)} testId="clip-glance-title"
+                        sub={(
+                            <span className="inline-flex flex-wrap items-center justify-center gap-2">
+                                {/* Who spoke it, the result screen's way: a real name, the phone holder's own name too (lane IT5; never "तुम्ही"). */}
+                                <WhoChip who={{ name: entry.loggedBy, you: !!entry.byYou }} testId="clip-glance-who" />
+                                {/* R18 F5 - checked: the green chip; unchecked: the amber band at the foot of the note (below). */}
+                                {confirmed && (
+                                    <span className="text-emerald-700" data-testid="clip-glance-state">
+                                        ✔ {wait.checkedWords(!!entry.byYou, primaryOf(logs)?.verification?.verifiedByOperatorId) ?? RS.confirmedBadge}
+                                    </span>
+                                )}
+                            </span>
+                        )} />
                 </div>
                 <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-24 pt-3">
                     {words.length > 0 && <Words runs={words} testId="clip-glance-words" />}
@@ -85,11 +98,13 @@ export const ClipGlanceSheet: React.FC<GlanceProps> = ({ entry, recording, clip,
                             {blockers.map(b => <BlockerRow key={b.id} entry={b} />)}
                         </div>
                     </div>
+                    {!confirmed && logs.length > 0 && <NoteWaitBand viewer={wait.viewerOf(!!entry.byYou)} testId="clip-glance-wait" />}
                     <button type="button" onClick={onEdit} data-testid="clip-glance-edit"
                         className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-stone-300 bg-white text-base font-extrabold text-stone-700">
                         <Pencil size={18} aria-hidden="true" /> {RS.edit}
                     </button>
                 </div>
+                <BackStrip onBack={onClose} aboveTabs={false} testId="clip-glance-back" label={RS.back} language={language} />
             </div>
         </div>
     );

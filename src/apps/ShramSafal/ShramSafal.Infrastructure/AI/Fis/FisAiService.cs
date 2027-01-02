@@ -83,7 +83,7 @@ internal sealed class FisAiService(
                 understood.ValueKind == JsonValueKind.Object ? FisNormaliser.Cap(FisBanned.StripBanned(Text(understood, "expectation")), 200) : string.Empty,
                 known,
                 match,
-                MatchChecked: running.Length == 0 || model == answerers.GeminiModelId, // only the full text names the other experiments
+                MatchChecked: running.Length == 0, // only the full text names the other experiments, and since D-224 nobody is sent it
                 questions,
                 usedBank ? "bank" : "sathi",
                 Stamp(prompts.Questions, model));
@@ -234,7 +234,7 @@ internal sealed class FisAiService(
         var planUnits = input.Plan.Select(p => p.Unit).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToArray();
         if (logWords.Length == 0)
         {
-            return new FisLogFeedResult(false, [], null, Stamp(prompts.LogFeed, answerers.GeminiModelId));
+            return new FisLogFeedResult(false, [], null, Stamp(prompts.LogFeed, FisAnswerers.NoAnswererModelId));
         }
 
         var user = new StringBuilder()
@@ -273,8 +273,8 @@ internal sealed class FisAiService(
     // ---- shared ----------------------------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// One audited question; no JSON when AI processing is off or nobody gave a usable answer. <paramref name="wordsOnly"/> is the same request without
-    /// the plot and crop details the app holds, for a company that is not given them; where there are none it is <paramref name="user"/> itself.
+    /// One audited question; no JSON when AI processing is off, when nobody may be asked, or nobody gave a usable answer. <paramref name="wordsOnly"/> is
+    /// the same request without the plot and crop details the app holds, and the only text sent (D-224); where there are none it is <paramref name="user"/>.
     /// <paramref name="isAnswer"/> says whether a JSON object is the thing asked for: if not, the backup is asked and nothing is kept as the answer.
     /// The questions need none: an answer without them still shows the fixed bank.
     /// </summary>
@@ -286,10 +286,10 @@ internal sealed class FisAiService(
         var (ok, json, model) = await audit.RunAsync(
             kind, requestId, userId, farmId, ShramSafal.Infrastructure.AI.AiPromptLineage.ComputeFullContentHash(user), prompt,
             source, appVersion: null,
-            token => answerers.StepsAsync(userId, prompt.Text, user, wordsOnly ?? user, token),
+            token => answerers.StepsAsync(userId, prompt.Text, wordsOnly ?? user, token),
             usable: answer => FisNormaliser.ParseObject(answer) is { } parsed && (isAnswer?.Invoke(parsed) ?? true),
             ct);
-        return (ok ? json : null, model ?? answerers.GeminiModelId);
+        return (ok ? json : null, model ?? FisAnswerers.NoAnswererModelId);
     }
 
     private static bool IsReading(JsonElement a) =>

@@ -17,7 +17,9 @@
  * tap-detail — the founder's resolved placement). Keep it a component.
  */
 import React from 'react';
-import { Clock, X } from 'lucide-react';
+import { Clock } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import type { LedgerRow } from '../labour.types';
 import { Avatar } from './LabourUiKit';
 import { formatLedgerDayHead } from '../marathiDate';
@@ -58,14 +60,11 @@ const HajeriCellDetail: React.FC<{
     return (
         // above the app's bottom bar (z-50): at z-40 the sheet's lower half sat hidden behind it (found 2026-10-25)
         <div className="fixed inset-0 z-[60] flex items-end bg-black/30" onClick={onClose}>
-            <div className="w-full rounded-t-[24px] bg-white p-4 pb-8" onClick={(e) => e.stopPropagation()}>
-                <div className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-2 text-[19px] font-bold text-stone-800">
-                        <Avatar tone={row.tone} initial={row.initial} size="sm" />{row.name}
-                        <span className="text-[16px] font-semibold text-stone-500">{formatLedgerDayHead(dayIso)}</span>
-                    </span>
-                    <button type="button" onClick={onClose} aria-label="बंद करा" className="flex h-9 w-9 items-center justify-center rounded-full bg-stone-100 text-stone-500"><X size={18} /></button>
-                </div>
+            <div className="w-full rounded-t-[24px] bg-white p-4 pb-8 pt-0" onClick={(e) => e.stopPropagation()}>
+                {/* r18 W10.2 (titles page A4.11): the name in the middle of the band under the grab handle, the photo circle kept on the
+                    left; the × goes, the strip at the bottom closes. */}
+                <div className="-mx-4"><TitleBand variant="sheet" title={row.name} sub={formatLedgerDayHead(dayIso)} testId="hajeri-cell-title"
+                    left={<Avatar tone={row.tone} initial={row.initial} size="sm" />} /></div>
 
                 {c === null ? (
                     // रिकामं — nobody has said anything about this day. Blank, not absent.
@@ -104,6 +103,7 @@ const HajeriCellDetail: React.FC<{
                         {weekParts.join(' · ')}
                     </div>
                 )}
+                <BackStrip onBack={onClose} aboveTabs={false} testId="hajeri-cell-back" />
             </div>
         </div>
     );

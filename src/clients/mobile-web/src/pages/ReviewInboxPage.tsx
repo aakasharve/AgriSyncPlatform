@@ -72,10 +72,11 @@ const ReviewInboxPage: React.FC<ReviewInboxPageProps> = ({ currentRoute, onNavig
                 <p className="m-0 px-1 text-[14px] font-semibold leading-snug text-stone-700">या नोंदी एकदा पाहा.</p>
             )}
 
-            {entries.length > 0 && (
-                // PROPOSED (both languages) — a bill's मंजूर is money review, not a work record's (D-40), and not a payment.
+            {entries.length > 0 && !seatMayApprove && (
+                // PROPOSED (both languages) — a seat that may not approve is told who does. R18 F8 a (founder's sketch): the fixed help
+                // line over a reviewer's bills ("बिल मंजूर म्हणजे …") is gone; each bill's own line says where it stands.
                 <p data-testid="review-approve-meaning" className="m-0 rounded-2xl bg-amber-50 p-3 text-[14px] font-extrabold leading-snug text-amber-900 ring-1 ring-amber-200">
-                    {billWord(seatMayApprove ? 'meaning' : 'whoApproves', language)}
+                    {billWord('whoApproves', language)}
                 </p>
             )}
 

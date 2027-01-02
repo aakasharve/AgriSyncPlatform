@@ -19,7 +19,9 @@
  * access the screen says where it can be changed.
  */
 import React from 'react';
-import { ArrowLeft, CalendarDays, Clock, Keyboard, MapPin, Pencil, Plus, RotateCcw, Users, X } from 'lucide-react';
+import { CalendarDays, Clock, Keyboard, MapPin, Pencil, Plus, RotateCcw, Users, X } from 'lucide-react';
+import { BackStrip } from '../../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../../shared/components/ui/TitleBand';
 import { Mic, MIC_ORB_IDLE } from '../../../../shared/components/ui/MicIcon';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import { PHONE_COLUMN } from '../phoneColumn';
@@ -133,16 +135,10 @@ export const CorrectionScreen: React.FC<CorrectionScreenProps> = (p) => {
     return (
         <div className="fixed inset-0 z-[70] flex justify-center bg-stone-900/30">
             <div className={`flex h-full flex-col bg-stone-50 ${PHONE_COLUMN}`} role="dialog" aria-modal="true" aria-label={head} data-testid="corr-screen" style={{ fontFamily: SANS }}>
-                <div className="flex shrink-0 items-center gap-2 border-b border-stone-200 bg-white px-3 py-2.5">
-                    <button type="button" onClick={p.onBack} data-testid="corr-back"
-                        className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full border border-stone-300 bg-white pl-2 pr-5 text-stone-800 shadow-sm active:scale-95">
-                        <span className="grid h-9 w-9 place-items-center rounded-full bg-stone-100"><ArrowLeft size={22} strokeWidth={2.75} /></span>
-                        <span className="text-[17px] font-extrabold">{words.back}</span>
-                    </button>
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[16px] font-extrabold text-stone-900" data-testid="corr-title">{head}</span>
-                        <span className={`text-[12px] font-extrabold ${p.confirmed ? 'text-emerald-700' : 'text-stone-600'}`} data-testid="corr-state">{p.confirmed ? words.confirmed : words.notConfirmed}</span>
-                    </span>
+                {/* spec: r18-build-plan-2026-12-31 (W10.1) - the title band, the state line under the name; the back is the strip. */}
+                <div className="shrink-0">
+                    <TitleBand title={head} testId="corr-title"
+                        sub={<span className={p.confirmed ? 'text-emerald-700' : 'text-stone-600'} data-testid="corr-state">{p.confirmed ? words.confirmed : words.notConfirmed}</span>} />
                 </div>
                 <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-24 pt-3">
                     {p.serverRefused && (
@@ -244,6 +240,7 @@ export const CorrectionScreen: React.FC<CorrectionScreenProps> = (p) => {
                         </>
                     )}
                 </div>
+                <BackStrip onBack={p.onBack} aboveTabs={false} testId="corr-back" label={words.back} language={language} />
             </div>
         </div>
     );

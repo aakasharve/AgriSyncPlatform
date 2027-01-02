@@ -10,6 +10,7 @@
 import { LogVerificationStatus, type AgriLogResponse, type DailyLog } from '../../types';
 import { asTypedNotes } from '../../core/domain/helpers/typedNotes';
 import type { AddedFrom } from '../../domain/logs/addedFrom';
+import type { SavedByItself } from '../../domain/logs/savedByItself';
 import { onDay } from './onDay';
 
 /**
@@ -25,6 +26,12 @@ export function isAutoSavableVoiceDraft(draft: AgriLogResponse): boolean {
         draft.activityExpenses, draft.observations, draft.plannedTasks];
     return parts.some(part => (part?.length ?? 0) > 0) || !!draft.disturbance;
 }
+
+/**
+ * The AI wants this save on a plot he did not pick: only the review form may do that, in front of him. Shared by the voice auto-save
+ * and (R18 W3.2) the waiting-note auto-save, which leaves such a note in आवाज नोंदी for him.
+ */
+export const movesThePlot = (d: AgriLogResponse): boolean => !!(d.suggestedContext?.cropId && d.suggestedContext?.plotId);
 
 /**
  * Mark a freshly built voice log as auto-saved. Two things change, both to tell the truth:
@@ -84,12 +91,15 @@ export function isOwnAutoSavedVoiceLog(log: DailyLog, youIds: ReadonlySet<string
  */
 export function asAutoSaved(
     created: DailyLog[],
-    options: { autoSavedFromVoice?: boolean; typedEntry?: boolean; voiceClipId?: string; dateKey?: string; addedFrom?: AddedFrom },
+    options: { autoSavedFromVoice?: boolean; typedEntry?: boolean; voiceClipId?: string; dateKey?: string; addedFrom?: AddedFrom; savedByItself?: SavedByItself },
 ): DailyLog[] {
     const source = options.addedFrom;
+    const bySelf = options.savedByItself;
     const stamped = options.autoSavedFromVoice ? created.map(l => markAutoSavedFromVoice(l, { typed: options.typedEntry === true })) : created;
     // founder 8 Dec 2026 — added later (a question, a missing part, "tell more"): every record of it says so.
-    const marked = withVoiceClipOnPrimary(source ? stamped.map(l => ({ ...l, addedFrom: source })) : stamped, options.voiceClipId);
+    // R18 W3.2 (D-240 B) — saved by itself once the net came back: every record of that note says so, with when he spoke.
+    const sourced = source ? stamped.map(l => ({ ...l, addedFrom: source })) : stamped;
+    const marked = withVoiceClipOnPrimary(bySelf ? sourced.map(l => ({ ...l, savedByItself: { ...bySelf } })) : sourced, options.voiceClipId);
     const day = options.dateKey;
     return day ? marked.map(l => onDay(l, day)) : marked;
 }

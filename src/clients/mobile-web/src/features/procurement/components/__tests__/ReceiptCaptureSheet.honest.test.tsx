@@ -142,14 +142,14 @@ describe('R-3 — the bill goes to a known farm, never a guessed one', () => {
         takePhoto();
         await screen.findByTestId('bill-farm-unknown');
 
-        fireEvent.click(screen.getByLabelText('बंद करा'));
+        fireEvent.click(screen.getByTestId('receipt-capture-back')); // r18 W10.2: the × went; the strip closes
         expect(onClose).not.toHaveBeenCalled();
         expect(screen.getByTestId('bill-close-confirm')).toHaveTextContent(CLOSE_WAITING_MR);
         fireEvent.click(screen.getByText(KEEP_OPEN_MR));
         expect(screen.queryByTestId('bill-close-confirm')).toBeNull();
         expect(screen.getByTestId('bill-farm-unknown')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByLabelText('बंद करा'));
+        fireEvent.click(screen.getByTestId('receipt-capture-back')); // r18 W10.2: the × went; the strip closes
         fireEvent.click(screen.getByText(CLOSE_ANYWAY_MR));
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(captureAttachment).not.toHaveBeenCalled();
@@ -158,7 +158,7 @@ describe('R-3 — the bill goes to a known farm, never a guessed one', () => {
     it('with no photo waiting, the close button closes at once', () => {
         const onClose = vi.fn();
         render(withFarm('farm-1', sheet({ onClose })));
-        fireEvent.click(screen.getByLabelText('बंद करा'));
+        fireEvent.click(screen.getByTestId('receipt-capture-back')); // r18 W10.2: the × went; the strip closes
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId('bill-close-confirm')).toBeNull();
     });

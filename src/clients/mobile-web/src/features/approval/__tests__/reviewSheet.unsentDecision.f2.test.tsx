@@ -18,6 +18,7 @@ vi.mock('../../labour/data/labourClient', () => ({ fetchLabourData }));
 vi.mock('../../logs/components/originalVoice/OriginalVoiceButton', () => ({ default: () => null }));
 
 import ReviewSheet from '../../labour/components/ReviewSheet';
+import { openReviewNote, startReviewBulk } from '../../labour/components/__tests__/openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../../labour/labourMock';
 import type { LabourData, ReviewItem } from '../../labour/labourMock';
 import { clearAuthSession, setAuthSession } from '../../../infrastructure/storage/AuthTokenStore';
@@ -94,6 +95,7 @@ describe('F2 - the review sheet after a decision that did not go', () => {
         await queued(SyncMutationName.ReviseLogContent, 'REJECTED_USER_REVIEW', { dailyLogId: A });
         serverTakesWhatWaits();
         const spies = mount({ data: data([complete(A), complete(B)]) });
+        startReviewBulk(); // R18 W6.2: the ticking sits behind "अनेक एकदम मंजूर करा"
         fireEvent.click(screen.getByTestId(`review-select-${A}`));
         fireEvent.click(screen.getByTestId(`review-select-${B}`));
         fireEvent.click(screen.getByTestId('review-approve-selected'));
@@ -109,6 +111,7 @@ describe('F2 - the review sheet after a decision that did not go', () => {
     it('several at once, one kept back, the rest only waiting on the phone: the rest are NOT called approved (fix round 1)', async () => {
         await queued(SyncMutationName.ReviseLogContent, 'REJECTED_USER_REVIEW', { dailyLogId: A });
         const spies = mount({ data: data([complete(A), complete(B)]) });
+        startReviewBulk(); // R18 W6.2: the ticking sits behind "अनेक एकदम मंजूर करा"
         fireEvent.click(screen.getByTestId(`review-select-${A}`));
         fireEvent.click(screen.getByTestId(`review-select-${B}`));
         fireEvent.click(screen.getByTestId('review-approve-selected'));
@@ -141,6 +144,7 @@ describe('F2 - the review sheet after a decision that did not go', () => {
     it('several at once, all taken by the server: the old words; waiting on the phone, none of them says approved', async () => {
         serverTakesWhatWaits();
         const took = mount({ data: data([complete(A), complete(B)]) });
+        startReviewBulk(); // R18 W6.2: the ticking sits behind "अनेक एकदम मंजूर करा"
         fireEvent.click(screen.getByTestId(`review-select-${A}`));
         fireEvent.click(screen.getByTestId(`review-select-${B}`));
         fireEvent.click(screen.getByTestId('review-approve-selected'));
@@ -153,6 +157,7 @@ describe('F2 - the review sheet after a decision that did not go', () => {
         await queued(SyncMutationName.ReviseLogContent, 'REJECTED_USER_REVIEW', { dailyLogId: A });
         await queued(SyncMutationName.ReviseLogContent, 'REJECTED_USER_REVIEW', { dailyLogId: B });
         const spies = mount({ data: data([complete(A), complete(B)]), language: 'en' });
+        startReviewBulk(); // R18 W6.2: the ticking sits behind "अनेक एकदम मंजूर करा"
         fireEvent.click(screen.getByTestId(`review-select-${A}`));
         fireEvent.click(screen.getByTestId(`review-select-${B}`));
         fireEvent.click(screen.getByTestId('review-approve-selected'));
@@ -189,7 +194,9 @@ describe('F2 - the review sheet after a decision that did not go', () => {
 
     it('a record that still shows a change he removed says so before he taps', () => {
         mount({ data: data([complete(A), complete(B)]), history: [{ id: A, discardedEditStillShown: true, context: { selection: [] } } as unknown as DailyLog] });
+        openReviewNote(A);
         expect(screen.getByTestId(`review-removed-edit-${A}`)).toHaveTextContent(REMOVED);
+        openReviewNote(B);
         expect(screen.queryByTestId(`review-removed-edit-${B}`)).toBeNull();
     });
 });

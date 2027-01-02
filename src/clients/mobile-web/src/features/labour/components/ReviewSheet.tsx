@@ -31,27 +31,38 @@
  * register G60, review fix round 3 (F2): a decision that did not go (kept back, refused, out of its tries - read live from
  * its queue row) hides nothing and claims nothing: no success toast, the card carries the reason, and an earlier "this
  * record changed" notice stays.
+ *
+ * spec: r18-build-plan-2026-12-31 (W6.2 / W6.3; the approved titles page, part C "तपासणी: clear, and much shorter") - two views of the one list:
+ *  - the LIST (`ReviewList`): one short row per note, the मंजुरी line once, two small buttons (the help, and "अनेक एकदम मंजूर करा" in front
+ *    of today's ticking of several notes);
+ *  - ONE opened NOTE (`ReviewNote` + today's decisions, notices, मंजूर करा / शंका and नावे जोडा), "<n> पैकी <i>" under the title.
+ *  The title band replaces the header and its ×; the back strip at the foot closes the sheet from the list and goes back to the list from a
+ *  note. A note the door asked for (`focusLogId`), or the only note waiting, opens straight away. Every write, the undo window and the
+ *  flush on close are as before.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Check, MessageSquare, Undo2, Square, CheckSquare } from 'lucide-react';
+import { Check, MessageSquare, Undo2 } from 'lucide-react';
 import type { LabourData, ReviewItem, ReviewVerificationStatus } from '../labourMock';
 import type { DailyLog } from '../../../types';
-import { Avatar, HelpNote } from './LabourUiKit';
-import LabourDataPoints from './LabourDataPoints';
+import { ReviewList, type ReviewRowStatus } from './ReviewList';
+import { ReviewNote } from './ReviewNote';
+import { BackStrip, BACK_STRIP_PX } from '../../../shared/components/ui/BackStrip';
+import ReviewUnderstood, { reviewDayOf } from './ReviewUnderstood';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { WorkAttributionPickers, useWorkAttribution } from './WorkAttribution';
 import type { OwnerConfirmEvidence } from '../../../application/usecases/sync/VerifyLogCommand';
-import OriginalVoiceButton from '../../logs/components/originalVoice/OriginalVoiceButton';
 import { getSessionUserId } from '../../../infrastructure/storage/AuthTokenStore';
 import { t as translate } from '../../../i18n/translations';
 import { useOptionalLanguage } from '../../../i18n/LanguageContext';
 import type { Language } from '../../../i18n/language';
 import { SYNC_HONESTY_I18N_KEYS } from '../../sync/status/syncHonestyState';
-import { approvalWords, workDateIn, type ApprovalWords } from '../../approval/approvalWords';
+import { approvalActWords, approvalWords, type ApprovalWords } from '../../approval/approvalWords';
+import { useOwnEntries } from '../../approval/ownEntry';
 import { approvalReadTicket, rememberSeen, seenFactsOf, forgetSeen, type ApprovalConflict } from '../../approval/approvalQueue';
 import { enqueueVerificationSteps, sendVerification, triggerSyncBestEffort } from './reviewSend';
 import { readTakenDecisions, readUnsentDecisions, useUnsentDecisions } from '../../sync/conflict/unsentDecisions';
 import { removedStillShownWords } from '../../sync/conflict/decisionWords';
-import { BulkConfirmPanel, ChangedNotice, ConfirmOverlay, DisputeReasonPanel, ReviewFacts, reviewPersonIn, type ConfirmKind } from './ReviewCardParts';
+import { BulkConfirmPanel, ChangedNotice, ConfirmOverlay, DisputeReasonPanel, reviewPersonIn, type ConfirmKind } from './ReviewCardParts';
 // spec: dfes-input-truth-and-mix-check-2026-11-06 (lane IT5, Task 2b) - the card's "औषधं" block; checking is optional and never gates मंजूर.
 import ReviewProducts from './ReviewProducts';
 import ReviewDecisions from './ReviewDecisions';
@@ -91,6 +102,11 @@ interface Props {
     language?: Language;
     /** lane IT5 (Task 2b) - the phone holder's own name (his profile's): his check on a product reads by it, never "तुम्ही". */
     ownName?: string;
+    /**
+     * R18 (founder 31 Dec: "money must not appear anywhere on a phone unless the owner allowed it") - this seat's see-money answer
+     * (`mayShowFarmMoney`, read by the host). Only `true` draws a stated cost; absent = none (fail closed).
+     */
+    maySeeMoney?: boolean;
 }
 
 // The confirm animation plays for CONFIRM_ANIM_MS, then the undo bar shows for UNDO_WINDOW_MS before anything is
@@ -108,6 +124,8 @@ interface PendingBatchItem { id: string; status: ReviewVerificationStatus | unde
 
 interface PendingBatch {
     items: PendingBatchItem[];
+    /** D-244: every record of the batch is his own, so its short words say पक्कं (someone else's keep मंजूर). Words only. */
+    own: boolean;
     kind: ConfirmKind;
     finalStatus: 'verified' | 'disputed';
     reason?: string;
@@ -115,7 +133,7 @@ interface PendingBatch {
     timer: ReturnType<typeof setTimeout> | null;
 }
 
-interface UndoEntry { batchId: string; kind: ConfirmKind; count: number }
+interface UndoEntry { batchId: string; kind: ConfirmKind; count: number; /** D-244: every record of it is his own (पक्कं words). */ own: boolean }
 
 /**
  * Labour Phase 2 → Phase 1, Task T4 - the toast claims only what has happened. register G71 (fix round 1): "approved" only when the
@@ -169,8 +187,9 @@ export function isBulkEligible(item: ReviewItem, changed: boolean): boolean {
 
 const ReviewSheet: React.FC<Props> = ({
     open, data, onClose, onToast, onApproved, farmId, history, reviewListUnknown, reviewListLoading,
-    conflicts = [], onConflictSettled, focusLogId, language: languageOverride, pendingDecisionIds = [], listTicket = null, ownName,
+    conflicts = [], onConflictSettled, focusLogId, language: languageOverride, pendingDecisionIds = [], listTicket = null, ownName, maySeeMoney,
 }) => {
+    const moneyShown = maySeeMoney === true;
     const appLanguage = useOptionalLanguage()?.language;
     const language: Language = languageOverride ?? (appLanguage === 'en' ? 'en' : 'mr');
     const words = approvalWords(language);
@@ -186,6 +205,12 @@ const ReviewSheet: React.FC<Props> = ({
     const [bulkAsking, setBulkAsking] = useState(false);
     const [disputeFor, setDisputeFor] = useState<string | null>(null);
     const [heardIds, setHeardIds] = useState<ReadonlySet<string>>(() => new Set());
+    // R18 W6.2 / W6.3 — the opened note: `undefined` = not chosen (the door's note, or the only one, opens by itself), `null` = he went back
+    // to the list, an id = the note he opened. `bulkOn`: "अनेक एकदम मंजूर करा" is on (the rows can be ticked).
+    const [noteId, setNoteId] = useState<string | null | undefined>(undefined);
+    const [bulkOn, setBulkOn] = useState(false);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    useEffect(() => { setNoteId(undefined); }, [open, focusLogId]);
 
     const batchesRef = useRef<Map<string, PendingBatch>>(new Map());
     const batchSeqRef = useRef(0);
@@ -212,6 +237,19 @@ const ReviewSheet: React.FC<Props> = ({
     const eligible = actionable.filter((i) => isBulkEligible(i, isChangedCard(i, conflictOf(i.id))));
     const selectedItems = eligible.filter((i) => selected.has(i.id));
     const offerBulk = mayApprove && eligible.length > 1;
+    // R18 W6.1 (D-244) — his own record is "पक्कं करा" (he cross-checks it himself), someone else's "मंजूर करा". Words only: the same act is sent.
+    const isOwn = useOwnEntries(data.review.map((i) => i.id), history, getSessionUserId());
+    const autoNote = focusLogId && items.some((i) => i.id === focusLogId) ? focusLogId : items.length === 1 ? items[0].id : null;
+    const openId = noteId === undefined ? autoNote : noteId;
+    const opened = openId ? items.find((i) => i.id === openId) : undefined;
+    useEffect(() => { bodyRef.current?.scrollTo?.({ top: 0 }); }, [opened?.id]);
+    /** The row's one status word (W6.2), from what the note shows today. */
+    const statusOf = (it: ReviewItem): ReviewRowStatus => {
+        if (unsent.has(it.id)) return 'notSent';
+        if (isChangedCard(it, conflictOf(it.id))) return 'changed';
+        const plotKnown = it.plotScope === 'Farm' || !!it.plot;
+        return !it.who || !it.detail || !plotKnown || !it.points.task ? 'incomplete' : 'toApprove';
+    };
 
     /** The ONLY place that sends. Takes the batch out first, so a timer/flush race can never double-send. */
     const finalizeBatch = async (batchId: string) => {
@@ -285,8 +323,8 @@ const ReviewSheet: React.FC<Props> = ({
         // F2 — never a success toast over one that did not go: its card says why. A failure to queue is still said.
         // register G71 (A4) - a bulk मंजूर with some kept back says so: how many, and only the rest as approved.
         if (batch.kind === 'approveAll' && (notSent.size > 0 || (waiting > 0 && taken.size > 0))) {
-            onToast(keptBackToast({ kept: notSent.size, failed: failedIds.size, queued: waiting, taken: taken.size }, words, onPhone));
-        } else if (notSent.size === 0 || failedIds.size > 0) onToast(toastFor(batch.kind, failedIds.size, waiting > 0, words, onPhone));
+            onToast(keptBackToast({ kept: notSent.size, failed: failedIds.size, queued: waiting, taken: taken.size }, approvalActWords(language, batch.own), onPhone));
+        } else if (notSent.size === 0 || failedIds.size > 0) onToast(toastFor(batch.kind, failedIds.size, waiting > 0, approvalActWords(language, batch.own), onPhone));
         if (failedIds.size < batch.items.length) onApproved?.();
     };
 
@@ -330,6 +368,7 @@ const ReviewSheet: React.FC<Props> = ({
         const verifierUserId = getSessionUserId();
 
         const batch: PendingBatch = {
+            own: targets.length > 0 && targets.every((t) => isOwn(t.id)),
             items: targets.map((t) => {
                 const conflict = conflictOf(t.id);
                 if (finalStatus === 'verified') rememberSeen(t, farmId);
@@ -372,7 +411,7 @@ const ReviewSheet: React.FC<Props> = ({
                 ids.forEach((id) => { next[id] = true; });
                 return next;
             });
-            setUndoQueue((q) => [...q, { batchId, kind, count: ids.length }]);
+            setUndoQueue((q) => [...q, { batchId, kind, count: ids.length, own: batch.own }]);
             batch.timer = setTimeout(() => { void finalizeBatch(batchId); }, UNDO_WINDOW_MS);
         }, animMs);
     };
@@ -428,101 +467,101 @@ const ReviewSheet: React.FC<Props> = ({
         : topUndo.kind === 'query'
             ? words.doubtingMark
             : topUndo.kind === 'approveAll'
-                ? words.approvingMany(topUndo.count)
-                : words.approvingMark;
+                ? approvalActWords(language, topUndo.own).approvingMany(topUndo.count)
+                : approvalActWords(language, topUndo.own).approvingMark;
     const listKnown = !reviewListLoading && !reviewListUnknown;
+
+    const renderNote = (it: ReviewItem) => {
+        const kind = confirming[it.id];
+        const conflict = conflictOf(it.id);
+        const changed = isChangedCard(it, conflict);
+        // F2 — why his last decision did not go; the "record changed" notice already says it for its own row.
+        const kept = unsent.get(it.id);
+        const notSentLines = kept && !(changed && conflict?.rowId === kept.rowId) ? kept.lines : [];
+        // F5 — a change he removed still shows in this record: no मंजूर / शंका of it is sent.
+        const held = history?.find((l) => l.id === it.id);
+        // R18 F3 - "यातून काय समजलं" from the record this phone holds; null (none here, or nothing understood) keeps the short rows.
+        const understoodDay = reviewDayOf(held, language, moneyShown);
+        const removedEdit = notSentLines.length === 0 && held?.discardedEditStillShown === true;
+        // `shrink-0` is load-bearing: inside a flex column with overflow, a shrinking card clipped its own मंजूर / शंका buttons.
+        return (
+            <div key={it.id} data-testid={`review-card-${it.id}`} data-focused={it.id === focusLogId ? 'true' : undefined} className={`review-card-shell shrink-0 rounded-2xl ${kind ? 'is-collapsing' : ''}`}>
+                <div className="relative rounded-2xl border border-stone-200 bg-white p-3.5 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md">
+                    {changed && <ChangedNotice item={it} seen={seenFactsOf(it.id, farmId)} words={words} language={language} maySeeMoney={moneyShown} />}
+                    <ReviewNote item={it} words={words} language={language} farmId={farmId} mayPlay={mayApprove} maySeeMoney={moneyShown} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))}
+                        understood={understoodDay ? <ReviewUnderstood itemId={it.id} day={understoodDay} who={reviewPersonIn(it, words, language).who} words={words} language={language} maySeeMoney={moneyShown} productsElsewhere={it.products !== undefined} /> : undefined} />
+                    {/* register G27 - who confirmed, approved or doubted it before; the recorder's own mark is never another's. */}
+                    <ReviewDecisions item={it} words={words} language={language} />
+                    {/* lane IT5 (Task 2b) - the products of this record, only when the server sent them to this reader. */}
+                    <ReviewProducts item={reviewPersonIn(it, words, language)} words={words} language={language} history={history} farmId={farmId} canCheck={mayApprove} ownName={ownName} />
+                    {removedEdit && (
+                        <p data-testid={`review-removed-edit-${it.id}`} className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[15px] font-bold leading-snug text-amber-950">{removedStillShownWords(language)}</p>
+                    )}
+                    {notSentLines.length > 0 && !kind && (
+                        <div data-testid={`review-not-sent-${it.id}`} role="status" className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[15px] font-bold leading-snug text-amber-950">
+                            {notSentLines.map((line) => <p key={line}>{line}</p>)}
+                        </div>
+                    )}
+                    {/* Labour V1 Task 13 — naming people sits BELOW मंजूर / शंका: never a step owed first (P9). */}
+                    {farmId && <WorkAttributionPickers farmId={farmId} logId={it.id} attribution={attribution} onToast={onToast} />}
+                    {kind && <ConfirmOverlay kind={kind} words={approvalActWords(language, isOwn(it.id))} />}
+                </div>
+            </div>
+        );
+    };
+
+    /**
+     * R18 F3 - the opened note's मंजूर करा / शंका (and the reason box after शंका) sit at the sheet's foot, outside the part that scrolls
+     * and above the back strip: the note above them may be long ("यातून काय समजलं"), the buttons never scroll away.
+     */
+    const renderNoteActions = (it: ReviewItem) => {
+        const kind = confirming[it.id];
+        return (
+            <div data-testid={`review-note-actions-${it.id}`} className="shrink-0 border-t border-stone-200 bg-white px-3.5 pb-2 pt-2.5">
+                {disputeFor !== it.id && (
+                    <div className="flex gap-3">
+                        {mayApprove && <button type="button" data-testid={`review-approve-${it.id}`} disabled={!!kind} onClick={() => approve(it.id)} className="flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 py-3.5 text-[19px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"><Check size={24} strokeWidth={2.6} /> {isOwn(it.id) ? words.confirmOwn : words.approve}</button>}
+                        {mayApprove && <button type="button" data-testid={`review-query-${it.id}`} disabled={!!kind} onClick={() => setDisputeFor(it.id)} className="flex min-h-[60px] w-[112px] flex-shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-stone-200 bg-white py-3.5 text-[19px] font-bold text-stone-600 active:scale-[0.98] disabled:opacity-60"><MessageSquare size={20} /> {words.dispute}</button>}
+                    </div>
+                )}
+                {mayApprove && disputeFor !== it.id && productsLeftToCheck(it, history?.find((l) => l.id === it.id), { viewerUserId: getSessionUserId(), canCheck: mayApprove }) > 0 && (
+                    <p data-testid={`review-approve-anyway-${it.id}`} className="mt-1.5 text-center text-[12.5px] font-bold text-stone-500">{words.approveWithoutChecking}</p>
+                )}
+                {mayApprove && disputeFor === it.id && !kind && (
+                    <DisputeReasonPanel itemId={it.id} words={words} language={language} farmId={farmId} onSend={(reason) => sendDispute(it.id, reason)} onCancel={() => setDisputeFor(null)} />
+                )}
+            </div>
+        );
+    };
+
+    const listSub = items.length ? words.listSub(items.length) : reviewListLoading ? '' : reviewListUnknown ? words.listUnknown : sendingCount > 0 ? words.listSending : words.empty;
+    const bulkActions = offerBulk && bulkOn && selectedItems.length > 0 ? (
+        bulkAsking
+            ? <BulkConfirmPanel count={selectedItems.length} words={words} onYes={approveSelected} onNo={() => setBulkAsking(false)} />
+            : <button type="button" data-testid="review-approve-selected" onClick={() => setBulkAsking(true)} className="flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-4 text-[19px] font-bold text-white shadow-lg shadow-emerald-200 active:scale-[0.98]"><Check size={24} strokeWidth={2.5} /> {words.approveSelected(selectedItems.length)}</button>
+    ) : null;
 
     return (
         <>
             <div onClick={onClose} className={`fixed inset-0 z-[60] bg-black/50 transition-opacity duration-200 ${open ? 'opacity-100' : 'pointer-events-none opacity-0'}`} />
             {/* PHONE-FRAME FIX (2026-08-10): the max-widths mirror AppShell's breakpoints, so the sheet tracks the app
-                frame. z-[60]: above the bottom bar (z-50), which used to hide the last card's buttons. */}
-            <div data-testid="review-sheet" aria-hidden={!open} className={`fixed inset-x-0 bottom-0 z-[60] mx-auto flex max-h-[88%] w-full max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-[640px] xl:max-w-[720px] ${open ? 'translate-y-0' : 'translate-y-full'}`}>
-                <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300" />
-                <div className="flex items-center justify-between border-b border-stone-200 px-4 pb-3 pt-2">
-                    <div>
-                        <h2 className="text-[22px] font-bold text-stone-800">{words.title}</h2>
-                        <p data-testid="review-sheet-count" className="text-[16px] text-stone-500">{items.length ? words.countLine(items.length) : reviewListLoading ? '' : reviewListUnknown ? words.listUnknown : sendingCount > 0 ? words.listSending : words.empty}</p>
-                    </div>
-                    <button type="button" onClick={onClose} aria-label={words.close} className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-500"><X size={26} /></button>
-                </div>
-                <div className={`flex flex-col gap-2.5 overflow-y-auto p-3.5 ${topUndo ? 'pb-44' : ''}`}>
-                    {/* D-40 §5 — said once, here; never repeated on each card. */}
-                    <p data-testid="review-sheet-explanation" className="rounded-xl bg-stone-50 px-3 py-2 text-[15px] font-semibold leading-snug text-stone-700">{words.explanation}</p>
-                    <HelpNote what={words.helpWhat} act={words.helpAct} why={words.helpWhy} label={words.helpLabel} />
-                    {offerBulk && selectedItems.length > 0 && !bulkAsking && (
-                        <button type="button" data-testid="review-approve-selected" onClick={() => setBulkAsking(true)} className="flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-4 text-[19px] font-bold text-white shadow-lg shadow-emerald-200 active:scale-[0.98]"><Check size={24} strokeWidth={2.5} /> {words.approveSelected(selectedItems.length)}</button>
+                frame. z-[60]: above the bottom bar (z-50), which used to hide the last card's buttons. The sheet's own transform makes the back
+                strip (fixed) sit on the sheet's foot. */}
+            <div data-testid="review-sheet" data-view={opened ? 'note' : 'list'} aria-hidden={!open} className={`fixed inset-x-0 bottom-0 z-[60] mx-auto flex max-h-[88%] w-full max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 md:max-w-[640px] xl:max-w-[720px] ${open ? 'translate-y-0' : 'translate-y-full'}`}>
+                <TitleBand variant="sheet" title={words.title} testId="review-sheet-title"
+                    sub={opened ? words.noteOf(items.indexOf(opened) + 1, items.length) : listSub || undefined} />
+                <div ref={bodyRef} data-testid="review-sheet-body" className={`flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3.5 ${topUndo ? 'pb-44' : ''}`}>
+                    {opened ? renderNote(opened) : (
+                        <ReviewList items={items} statusOf={statusOf} onOpen={(id) => setNoteId(id)} language={language} words={words}
+                            bulk={offerBulk ? {
+                                on: bulkOn,
+                                onToggle: () => { setBulkOn((o) => !o); setSelected(new Set()); setBulkAsking(false); },
+                                canSelect: (it) => !confirming[it.id] && isBulkEligible(it, isChangedCard(it, conflictOf(it.id))),
+                                isSelected: (id) => selected.has(id),
+                                onSelect: toggleSelected,
+                            } : null}
+                            bulkActions={bulkActions} />
                     )}
-                    {offerBulk && bulkAsking && selectedItems.length > 0 && (
-                        <BulkConfirmPanel count={selectedItems.length} words={words} onYes={approveSelected} onNo={() => setBulkAsking(false)} />
-                    )}
-                    {items.map((it) => {
-                        const kind = confirming[it.id];
-                        const conflict = conflictOf(it.id);
-                        const changed = isChangedCard(it, conflict);
-                        // F2 — why his last decision did not go; the "record changed" notice already says it for its own row.
-                        const kept = unsent.get(it.id);
-                        const notSentLines = kept && !(changed && conflict?.rowId === kept.rowId) ? kept.lines : [];
-                        // F5 — a change he removed still shows in this record: no मंजूर / शंका of it is sent.
-                        const removedEdit = notSentLines.length === 0 && history?.find((l) => l.id === it.id)?.discardedEditStillShown === true;
-                        const canSelect = offerBulk && !kind && isBulkEligible(it, changed);
-                        const isSelected = selected.has(it.id);
-                        // `shrink-0` is load-bearing: inside a flex column with overflow, a shrinking card clipped its
-                        // own मंजूर / शंका buttons (measured 189px of content in a 77px box).
-                        return (
-                            <div key={it.id} data-testid={`review-card-${it.id}`} data-focused={it.id === focusLogId ? 'true' : undefined} className={`review-card-shell shrink-0 rounded-2xl ${kind ? 'is-collapsing' : ''}`}>
-                                <div className={`relative rounded-2xl border bg-white p-3.5 shadow-[0_6px_20px_-10px_rgba(20,40,30,0.28)] backdrop-blur-md ${isSelected ? 'border-emerald-500 ring-2 ring-emerald-200' : 'border-stone-200'}`}>
-                                    {changed && <ChangedNotice item={it} seen={seenFactsOf(it.id, farmId)} words={words} language={language} />}
-                                    <div className="flex items-center gap-3">
-                                        <Avatar tone={it.tone} initial={reviewPersonIn(it, words, language).initial} size="sm" />
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-2 text-[20px] font-bold text-stone-800">{reviewPersonIn(it, words, language).who}</div>
-                                            <div className="truncate text-[16px] text-stone-500">{workDateIn(it.detail, language)}</div>
-                                        </div>
-                                        {canSelect && (
-                                            <button type="button" data-testid={`review-select-${it.id}`} aria-pressed={isSelected} onClick={() => toggleSelected(it.id)}
-                                                className={`flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl border-2 px-2.5 text-[16px] font-bold ${isSelected ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-stone-200 bg-white text-stone-600'}`}>
-                                                {isSelected ? <CheckSquare size={20} /> : <Square size={20} />} {isSelected ? words.selected : words.select}
-                                            </button>
-                                        )}
-                                    </div>
-                                    <div className="mt-2.5"><ReviewFacts item={it} words={words} language={language} /></div>
-                                    <div className="mt-1.5"><LabourDataPoints entry={{ shift: it.points.shift, names: it.points.names }} /></div>
-                                    {/* register G27 - who confirmed, approved or doubted it before; the recorder's own mark is never another's. */}
-                                    <ReviewDecisions item={it} words={words} language={language} />
-                                    {offerBulk && !canSelect && !kind && !changed && (
-                                        <p className="mt-1.5 text-[14px] font-semibold text-stone-500">{words.lookAlone}</p>
-                                    )}
-                                    {mayApprove && it.hasRecording && farmId && <OriginalVoiceButton dailyLogId={it.id} farmId={farmId} onHeard={(id) => setHeardIds((h) => new Set(h).add(id))} />}
-                                    {/* lane IT5 (Task 2b) - the products of this record, only when the server sent them to this reader. */}
-                                    <ReviewProducts item={reviewPersonIn(it, words, language)} words={words} language={language} history={history} farmId={farmId} canCheck={mayApprove} ownName={ownName} />
-                                    {removedEdit && (
-                                        <p data-testid={`review-removed-edit-${it.id}`} className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[15px] font-bold leading-snug text-amber-950">{removedStillShownWords(language)}</p>
-                                    )}
-                                    {notSentLines.length > 0 && !kind && (
-                                        <div data-testid={`review-not-sent-${it.id}`} role="status" className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[15px] font-bold leading-snug text-amber-950">
-                                            {notSentLines.map((line) => <p key={line}>{line}</p>)}
-                                        </div>
-                                    )}
-                                    {disputeFor !== it.id && (
-                                        <div className="mt-3 flex gap-3">
-                                            {mayApprove && <button type="button" data-testid={`review-approve-${it.id}`} disabled={!!kind} onClick={() => approve(it.id)} className="flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 py-3.5 text-[19px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"><Check size={24} strokeWidth={2.6} /> {words.approve}</button>}
-                                            {mayApprove && <button type="button" data-testid={`review-query-${it.id}`} disabled={!!kind} onClick={() => setDisputeFor(it.id)} className="flex min-h-[60px] w-[112px] flex-shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-stone-200 bg-white py-3.5 text-[19px] font-bold text-stone-600 active:scale-[0.98] disabled:opacity-60"><MessageSquare size={20} /> {words.dispute}</button>}
-                                        </div>
-                                    )}
-                                    {mayApprove && disputeFor !== it.id && productsLeftToCheck(it, history?.find((l) => l.id === it.id), { viewerUserId: getSessionUserId(), canCheck: mayApprove }) > 0 && (
-                                        <p data-testid={`review-approve-anyway-${it.id}`} className="mt-1.5 text-center text-[12.5px] font-bold text-stone-500">{words.approveWithoutChecking}</p>
-                                    )}
-                                    {mayApprove && disputeFor === it.id && !kind && (
-                                        <DisputeReasonPanel itemId={it.id} words={words} language={language} onSend={(reason) => sendDispute(it.id, reason)} onCancel={() => setDisputeFor(null)} />
-                                    )}
-                                    {/* Labour V1 Task 13 — naming people sits BELOW मंजूर / शंका: never a step owed first (P9). */}
-                                    {farmId && <WorkAttributionPickers farmId={farmId} logId={it.id} attribution={attribution} onToast={onToast} />}
-                                    {kind && <ConfirmOverlay kind={kind} words={words} />}
-                                </div>
-                            </div>
-                        );
-                    })}
                     {items.length === 0 && !reviewListLoading && reviewListUnknown && (
                         <div data-testid="review-list-unknown" className="py-8 text-center">
                             <p className="text-[20px] font-bold text-stone-800">{words.listUnknownTitle}</p>
@@ -540,8 +579,9 @@ const ReviewSheet: React.FC<Props> = ({
                         </div>
                     )}
                 </div>
+                {opened && renderNoteActions(opened)}
                 {topUndo && (
-                    <div data-testid="review-undo-bar" className="absolute inset-x-3 z-20 flex flex-col gap-1.5 rounded-2xl bg-slate-800 px-3.5 py-2.5 text-white shadow-xl" style={{ bottom: 'calc(0.75rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))' }}>
+                    <div data-testid="review-undo-bar" className="absolute inset-x-3 z-[35] flex flex-col gap-1.5 rounded-2xl bg-slate-800 px-3.5 py-2.5 text-white shadow-xl" style={{ bottom: `calc(0.75rem + ${BACK_STRIP_PX}px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))` }}>
                         {/* The only chance to take back an irreversible send: a full-width 60px button, never a small pill. */}
                         <div className="flex flex-col gap-2.5">
                             <span className="text-[17px] font-bold">{undoLabel}</span>
@@ -554,6 +594,8 @@ const ReviewSheet: React.FC<Props> = ({
                         </div>
                     </div>
                 )}
+                {/* R18 W6.2 — the one back control: from the list it closes the sheet, from a note it goes back to the list. */}
+                <BackStrip aboveTabs={false} active={open} language={language} testId="review-sheet-back" onBack={opened ? () => { setNoteId(null); setDisputeFor(null); } : onClose} />
             </div>
         </>
     );

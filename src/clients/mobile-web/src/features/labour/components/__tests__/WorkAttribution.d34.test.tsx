@@ -33,6 +33,7 @@ vi.mock('../../../../infrastructure/sync/BackgroundSyncWorker', () => ({
 }));
 
 import ReviewSheet from '../ReviewSheet';
+import { openReviewNote } from './openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../../labourMock';
 import type { LabourData, ReviewItem } from '../../labourMock';
 import type { LedgerRow } from '../../labour.types';
@@ -150,12 +151,14 @@ describe('D-34 — one person, two works, same day', () => {
             [workLog('L1', 'A1', 6), workLog('L2', 'A2', 4)],
         );
 
+        openReviewNote('L1'); // R18 W6.2: one note open at a time, from its row
         await openWork('A1');
         fireEvent.click(within(work('A1')).getByTestId(`fo-row-${GANESH.id}`));
         await waitFor(() => expect(within(work('A1')).getByTestId(`fo-attached-${GANESH.id}`)).toBeInTheDocument());
         expect(mockAttach).toHaveBeenCalledTimes(1);
         expect(mockAttach).toHaveBeenLastCalledWith(FARM_ID, GANESH.id, 'A1');
 
+        openReviewNote('L2');
         await openWork('A2');
         const rows = [...work('A2').querySelectorAll('[data-testid^="fo-row-"]')].map((el) => el.getAttribute('data-testid'));
         expect(rows[0]).toBe(`fo-row-${GANESH.id}`);
@@ -166,8 +169,9 @@ describe('D-34 — one person, two works, same day', () => {
         fireEvent.click(within(work('A2')).getByTestId(`fo-row-${GANESH.id}`));
         await waitFor(() => expect(within(work('A2')).getByTestId(`fo-attached-${GANESH.id}`)).toBeInTheDocument());
         expect(mockAttach).toHaveBeenLastCalledWith(FARM_ID, GANESH.id, 'A2');
-        expect(screen.getByText('६ जण')).toBeInTheDocument();
         expect(screen.getByText('४ जण')).toBeInTheDocument();
+        openReviewNote('L1');
+        expect(screen.getByText('६ जण')).toBeInTheDocument();
     });
 
     it('suggests a person present in हजेरी that day, but never links him from presence', async () => {

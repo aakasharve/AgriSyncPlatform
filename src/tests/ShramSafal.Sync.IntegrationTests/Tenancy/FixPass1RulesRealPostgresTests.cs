@@ -109,6 +109,7 @@ public sealed class FixPass1RulesRealPostgresTests(ITestOutputHelper output) : R
     {
         await AssertAppRoleIsNotVacuousAsync();
         await SeedPlatformAdminAsync();
+        AtTheDoor.Add(PlatformAdmin); // R17 review item 7: the admin AI routes are the control room's, held only at its door
         foreach (var url in new[] { "/shramsafal/ai/config", "/shramsafal/ai/dashboard" })
         {
             var (admin, adminBody) = await GetAsync(PlatformAdmin, url);

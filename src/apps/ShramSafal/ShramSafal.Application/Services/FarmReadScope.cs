@@ -82,6 +82,34 @@ public sealed record FarmReadScope(
     public MembershipPlotScope PlotScope { get; init; } = MembershipPlotScope.AllPlots;
 
     /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (D-242) - may this seat read शेतीतील प्रयोग at all? A कामगार reads them only when प्रयोग is switched on
+    /// for him in माझी टीम (the same switch that lets him start one); every other seat, and the primary owner, as before. Default <c>true</c>, so
+    /// a scope built by hand outside <see cref="Of"/> reads as it did. It decides reads only; the pull sends experiments FULL every time, so a
+    /// flip of the switch needs no cursor move. Never on the wire.
+    /// </summary>
+    public bool SeesExperiments { get; init; } = true;
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F1) - निरीक्षण नोंदवणे: may this seat add an observation to a running experiment? Only with
+    /// <see cref="SeesExperiments"/>; the owner tier always. Default <c>true</c> (a hand-built scope records as before). On the wire only as the pull's
+    /// <c>experimentStart.mayRecord</c>.
+    /// </summary>
+    public bool RecordsObservations { get; init; } = true;
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F6) - शेड्यूल बघणे as this seat holds it. Default <c>true</c> (a hand-built scope reads as before). Use
+    /// <see cref="SeesSchedule"/>: this right only ever narrows the farm overview.
+    /// </summary>
+    public bool SeeScheduleRight { get; init; } = true;
+
+    /// <summary>
+    /// spec: r18-build-plan-2026-12-31 (F6) - THE schedule read question: the plot's schedule, today's and the coming planned steps are sent to a
+    /// seat that reads the farm overview AND holds शेड्यूल बघणे. On the wire as <c>accessScopes.seeSchedule</c>, written only when it is false
+    /// for a seat that reads the overview (no key at all otherwise, so an older phone's bytes are unchanged).
+    /// </summary>
+    public bool SeesSchedule => SeeFarmOverview && SeeScheduleRight;
+
+    /// <summary>
     /// spec: plr-d10 lane MU-1 (founder D-70 option 2, register F124) — may this seat read DAY WAGES: the wage per person and
     /// the total of a labour line on a record, the words that can state them, the labour page's day-wage figure, a
     /// worker's earnings? Only with <see cref="SeeWages"/> AND not on chosen plots: a day wage comes from the farm-day हजेरी,
@@ -147,6 +175,12 @@ public sealed record FarmReadScope(
             SeeAllTasks = Holds(FarmAuthority.SeeAllTasks), // fix round 1 (L001): the SAME value as PlannedWorkSeat.HoldsSeeAllTasks; an explicit grant widens an own-work seat too
             PlotIds = primary ? null : access.CoveredPlotIds,
             PlotScope = primary ? MembershipPlotScope.AllPlots : access.PlotScope,
+            // spec: r18-build-plan-2026-12-31 (F1) - प्रयोग बघणे and निरीक्षण नोंदवणे are seat rights now (the owner tier always; a मुकादम by default;
+            // a कामगार only when given them), never the old start switch.
+            SeesExperiments = primary || access.HoldsSeatRight(SeatRight.SeeExperiments),
+            RecordsObservations = primary || access.HoldsSeatRight(SeatRight.RecordObservations),
+            // spec: r18-build-plan-2026-12-31 (F6) - शेड्यूल बघणे (on by default; only ever narrows SeeFarmOverview).
+            SeeScheduleRight = primary || access.HoldsSeatRight(SeatRight.SeeSchedule),
         };
     }
 

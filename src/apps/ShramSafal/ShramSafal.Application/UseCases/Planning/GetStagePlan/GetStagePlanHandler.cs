@@ -30,7 +30,8 @@ public sealed class GetStagePlanHandler(
         // is not shown it, exactly as the pull withholds planned work (FarmReadScope.SeeFarmOverview).
         var scope = await Services.FarmReadGate.ScopeAsync(
             repository, (Guid)cropCycle.FarmId, query.ActorUserId, clock.UtcNow, ct);
-        if (scope is not { SeeFarmOverview: true })
+        // spec: r18-build-plan-2026-12-31 (F6) - and शेड्यूल बघणे (FarmReadScope.SeesSchedule), as the pull.
+        if (scope is not { SeesSchedule: true })
         {
             return Result.Failure<IReadOnlyList<PlannedActivityDto>>(ShramSafalErrors.Forbidden);
         }

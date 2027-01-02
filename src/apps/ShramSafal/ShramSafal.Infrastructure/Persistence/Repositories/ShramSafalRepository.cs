@@ -761,6 +761,24 @@ internal sealed partial class ShramSafalRepository(
             .ToList();
     }
 
+    public async Task<List<PlannedWork>> GetOpenPlannedWorkGivenToAsync(Guid farmId, Guid userId, CancellationToken ct = default)
+    {
+        if (farmId == Guid.Empty || userId == Guid.Empty)
+        {
+            return [];
+        }
+
+        var key = new FarmId(farmId);
+        // spec: r18-build-plan-2026-12-31 (F9) - the open work that stands on him: a handful of rows (tracked: one may be marked done).
+        return await db.PlannedWork
+            .Include(w => w.Plots)
+            .Where(w => w.FarmId == key
+                && w.AssigneeUserId == userId
+                && w.Status != PlannedWorkStatus.Done
+                && w.Status != PlannedWorkStatus.Cancelled)
+            .ToListAsync(ct);
+    }
+
     public async Task<List<InputIdentityAssertion>> GetInputIdentityAssertionsChangedSinceAsync(
         IEnumerable<Guid> farmIds, DateTime sinceUtc, CancellationToken ct = default)
     {
@@ -3360,6 +3378,10 @@ internal sealed partial class ShramSafalRepository(
                 m.WorkKindsChangedAtUtc,
                 // spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat.
                 m.MayStartExperiments,
+                // spec: r18-build-plan-2026-12-31 (F1, F6) - the three seat rights as stored (null = the role's default).
+                m.SeesScheduleRight,
+                m.SeesExperimentsRight,
+                m.RecordsObservationsRight,
             })
             .FirstOrDefaultAsync(ct);
 
@@ -3386,7 +3408,10 @@ internal sealed partial class ShramSafalRepository(
                 // pilot lane PERM — the kinds of work he may record (null = every kind) and when they last changed.
                 seat.WorkKinds,
                 seat.WorkKindsChangedAtUtc,
-                seat.MayStartExperiments);
+                seat.MayStartExperiments,
+                seat.SeesScheduleRight,
+                seat.SeesExperimentsRight,
+                seat.RecordsObservationsRight);
     }
 
     // lane MU-3 fix 1 (F12) — see the port: two queries for any number of farms (registrant farms, then
@@ -3435,6 +3460,10 @@ internal sealed partial class ShramSafalRepository(
                 m.WorkKindsChangedAtUtc,
                 // spec: farmer-experiments-fis-2026-11-30 (D-208) - प्रयोग switched on for this seat.
                 m.MayStartExperiments,
+                // spec: r18-build-plan-2026-12-31 (F1, F6) - the three seat rights as stored (null = the role's default).
+                m.SeesScheduleRight,
+                m.SeesExperimentsRight,
+                m.RecordsObservationsRight,
             })
             .ToListAsync(ct);
         foreach (var seat in seats)
@@ -3460,7 +3489,10 @@ internal sealed partial class ShramSafalRepository(
                 // pilot lane PERM — the kinds of work he may record (null = every kind) and when they last changed.
                 seat.WorkKinds,
                 seat.WorkKindsChangedAtUtc,
-                seat.MayStartExperiments);
+                seat.MayStartExperiments,
+                seat.SeesScheduleRight,
+                seat.SeesExperimentsRight,
+                seat.RecordsObservationsRight);
         }
 
         return result;

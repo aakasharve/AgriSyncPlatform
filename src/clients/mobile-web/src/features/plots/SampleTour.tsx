@@ -8,7 +8,8 @@
  * spoken record is saved; the page says so in its last line.
  */
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { BackStrip } from '../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../shared/components/ui/TitleBand';
 import { Tap } from '../../shared/components/ui/placeUi';
 import { CropPicture } from '../profile/components/CropMasterPicker';
 import { cropByName } from '../../domain/crops/cropMaster';
@@ -52,13 +53,9 @@ export const SampleTour: React.FC<SampleTourProps> = ({ farmId, language, onClos
 
     return (
         <div className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-stone-50" data-testid="sample-tour">
-            <div className="flex items-center gap-2 px-3 pt-3">
-                <Tap onClick={onClose} data-testid="sample-back" className="flex min-h-[44px] items-center gap-1 rounded-full px-3 text-[15px] font-extrabold text-emerald-800">
-                    <ArrowLeft size={18} aria-hidden="true" />{w.back.replace('← ', '')}
-                </Tap>
-            </div>
+            {/* r18 W10.1: the page's name moves up into the title band; the back is the one strip at the bottom. */}
+            <TitleBand title={w.sample.title} testId="sample-title" />
             <div className="flex flex-1 flex-col gap-3 p-4">
-                <h2 className="m-0 text-[22px] font-extrabold text-stone-900">{w.sample.title}</h2>
                 <div className="rounded-2xl bg-amber-50 p-3 text-[15px] font-bold text-amber-900 ring-1 ring-amber-200" data-testid="sample-note">{w.sample.note}</div>
                 {plots.map(plot => {
                     const row = cropByName(PICTURE_OF[plot.cropKey]);
@@ -88,6 +85,7 @@ export const SampleTour: React.FC<SampleTourProps> = ({ farmId, language, onClos
                 <Tap onClick={onSpeak} data-testid="sample-speak" className="min-h-[56px] w-full rounded-full bg-emerald-700 text-[17px] font-extrabold text-white">{w.sample.speak}</Tap>
                 <Tap onClick={onAddReal} data-testid="sample-add-real" className="min-h-[48px] w-full rounded-full text-[16px] font-extrabold text-emerald-800">{w.sample.addReal}</Tap>
             </div>
+            <BackStrip onBack={onClose} aboveTabs={false} testId="sample-back" language={language} />
         </div>
     );
 };

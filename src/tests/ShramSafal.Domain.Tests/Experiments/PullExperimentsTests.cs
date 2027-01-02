@@ -159,14 +159,103 @@ public sealed class PullExperimentsTests
         owner.LogLinks.Should().ContainSingle();
     }
 
+    // spec: r18-build-plan-2026-12-31 (F1) - the start rule is the owner tier's alone (a मुकादम with the old switch on may not start any more), and
+    // each farm also says whether he may add an observation (निरीक्षण नोंदवणे), the same answer the observation write gives.
     [Fact]
-    public void Start_rule_per_farm_follows_D208()
+    public void Start_rule_per_farm_is_the_owner_tier_and_the_record_rule_rides_with_it()
     {
-        var mukadamOff = OwnRecordsMukadam;
+        var mukadamNoRecord = AllPlotsMukadam with { RecordsObservationsRight = false };
+        var mukadamSeesNothing = AllPlotsMukadam with { SeesExperimentsRight = false, RecordsObservationsRight = false };
         var rules = PullExperiments.StartRules(
-            [Farm, OtherFarm, Guid.Empty],
-            new Dictionary<Guid, FarmAccess?> { [Farm] = mukadamOff, [OtherFarm] = ChosenPlotsMukadam });
+            [Farm, OtherFarm, Guid.Empty, ThirdFarm, FourthFarm, FifthFarm],
+            new Dictionary<Guid, FarmAccess?>
+            {
+                [Farm] = OwnRecordsMukadam,
+                [OtherFarm] = ChosenPlotsMukadam,
+                [ThirdFarm] = OwnerAccess,
+                [FourthFarm] = mukadamNoRecord,
+                [FifthFarm] = mukadamSeesNothing,
+            },
+            T0.AddDays(10));
 
-        rules.Select(r => r.MayStart).Should().Equal([false, true, false]);
+        rules.Select(r => r.MayStart).Should().Equal([false, false, false, true, false, false]);
+        rules.Select(r => r.MayRecord).Should().Equal([true, true, false, true, false, false]);
+        // प्रयोग बघणे: a seat that sees but may not record still gets the प्रयोग place; one without the see right gets none.
+        rules.Select(r => r.MaySee).Should().Equal([true, true, false, true, true, false]);
+    }
+
+    private static readonly Guid ThirdFarm = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0003");
+    private static readonly Guid FourthFarm = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0004");
+    private static readonly Guid FifthFarm = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0005");
+
+    // spec: r18-build-plan-2026-12-31 (D-242) - a कामगार reads शेतीतील प्रयोग only when प्रयोग is switched on for him in माझी टीम.
+    private static readonly Guid WorkerId = Guid.Parse("44444444-4444-4444-8444-444444444444");
+
+    private static readonly FarmAccess WorkerSwitchOff = new(AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null);
+
+    // r18 F1: the row migration AddSeatRights leaves for a कामगार whose old switch was on (प्रयोग बघणे and निरीक्षण नोंदवणे).
+    private static readonly FarmAccess WorkerSwitchOn = new(
+        AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, MayStartExperiments: true,
+        SeesExperimentsRight: true, RecordsObservationsRight: true);
+
+    private static readonly FarmAccess WorkerSwitchOnChosenPlots = new(
+        AppRole.Worker, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null, PlotScope: MembershipPlotScope.ChosenPlots,
+        ScopePlotIds: [OtherPlot], MayStartExperiments: true, SeesExperimentsRight: true, RecordsObservationsRight: true);
+
+    private static readonly FarmAccess CoOwnerSwitchOff = new(AppRole.SecondaryOwner, MembershipStatus.Active, IsRegistrant: false, StoredPermissions: null);
+
+    [Fact]
+    public void Worker_with_switch_off_reads_no_experiment()
+    {
+        var w = Build();
+
+        Scope(WorkerSwitchOff).SeesExperiments.Should().BeFalse();
+        Pull(w, WorkerSwitchOff, WorkerId).Should().BeEmpty("a कामगार without प्रयोग switched on reads none, not even the plan");
+        ShramSafal.Application.UseCases.Experiments.ExperimentReadRule.MayReadHeader(Scope(WorkerSwitchOff), w.Mine).Should().BeFalse(
+            "the single read and Sathi's context ask the same rule");
+    }
+
+    [Fact]
+    public void Worker_with_switch_on_reads_covered_plots_only()
+    {
+        var w = Build();
+
+        Scope(WorkerSwitchOn).SeesExperiments.Should().BeTrue();
+        Pull(w, WorkerSwitchOn, WorkerId).Select(e => e.Id).Should().BeEquivalentTo([w.Mine.Id, w.OnOtherPlot.Id], "his farm's plots, never another farm's");
+        Pull(w, WorkerSwitchOnChosenPlots, WorkerId).Select(e => e.Id).Should().Equal([w.OnOtherPlot.Id], "only the plots he covers");
+
+        var dto = Pull(w, WorkerSwitchOn, WorkerId).Single(e => e.Id == w.Mine.Id);
+        dto.Observations.Should().BeEmpty("he reads only his own records, and he recorded none");
+        dto.Answers.Should().BeNull();
+    }
+
+    [Fact]
+    public void Mukadam_and_owners_unchanged()
+    {
+        var w = Build();
+
+        foreach (var (access, reader, who) in new[]
+                 {
+                     (AllPlotsMukadam, Mukadam, "a मुकादम without the switch"),
+                     (OwnRecordsMukadam, Mukadam, "an own-records मुकादम without the switch"),
+                     (CoOwnerSwitchOff, Owner, "a सहमालक without the switch"),
+                     (OwnerAccess, Owner, "the primary owner"),
+                 })
+        {
+            Scope(access).SeesExperiments.Should().BeTrue(who);
+            Pull(w, access, reader).Select(e => e.Id).Should().BeEquivalentTo([w.Mine.Id, w.OnOtherPlot.Id], who);
+        }
+    }
+
+    [Fact]
+    public void Hand_built_scope_reads_as_before()
+    {
+        var w = Build();
+        var handBuilt = new FarmReadScope(
+            Farm, OwnRecordsOnly: true, SeeMoney: false, SeeWages: false, SeeAttendance: false, SeeTests: false, SeeCompliance: false,
+            SeeFarmOverview: false, IsPrimaryAccountHolder: false, AccessChangedAtUtc: null);
+
+        handBuilt.SeesExperiments.Should().BeTrue("a scope built outside Of keeps today's reads");
+        ShramSafal.Application.UseCases.Experiments.ExperimentReadRule.MayReadHeader(handBuilt, w.Mine).Should().BeTrue();
     }
 }

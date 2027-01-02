@@ -253,8 +253,8 @@ describe('voice flow v2 OFF', () => {
         expect(screen.queryByTestId('vr2-saved')).toBeNull();
         act(() => { vi.advanceTimersByTime(120_000); });
         expect(p.onAutoClose).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByTestId('vr-back'));
-        expect(p.onBack).toHaveBeenCalledTimes(1);
+        // r18 W10.1: no back of its own here (the page's one back strip is SavedScreenBack); still no overlay left open.
+        expect(screen.queryByTestId('vr-back')).toBeNull();
         expect(openOverlayCount()).toBe(0);
     });
 });

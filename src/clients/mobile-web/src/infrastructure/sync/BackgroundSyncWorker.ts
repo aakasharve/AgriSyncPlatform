@@ -43,6 +43,8 @@ import { lineAmountNow } from '../../features/finance/recordMoneyNow';
 import { restoreRefusedAudienceChoice } from '../../features/recordAudience/refusedAudience';
 import { settleBillVersions } from '../../features/finance/billVersionsMarker';
 import { noteServerRepeatFlag } from '../../features/finance/questions/questionMarks';
+import { keepHandedTaskAnswerFromSave, noteHandedTaskReopenAnswer } from '../../features/plannedWork/data/handedTaskAnswers';
+import { withHandedTaskCard } from '../../application/usecases/sync/CreateDailyLogCommand';
 import { settleScheduleSubscriptions } from '../../features/scheduler/schedulePage/scheduleSubscriptionsMarker';
 import { emitSyncPushOutcome } from '../../core/telemetry/eventEmitters';
 import { APP_VERSION } from '../../buildInfo';
@@ -521,7 +523,8 @@ export class BackgroundSyncWorker {
                     clientRequestId: item.clientRequestId,
                     clientCommandId: item.clientCommandId ?? item.clientRequestId,
                     mutationType: item.mutationType,
-                    payload: item.payload,
+                    // R18 item 0 - a note's save says this build shows the card of the work given to him (never stored on the row).
+                    payload: withHandedTaskCard(item.mutationType, item.payload),
                 })),
             });
             const byClientRequestId = new Map(
@@ -578,6 +581,18 @@ export class BackgroundSyncWorker {
                     if (mutation.mutationType === SyncMutationName.AddCostEntry) {
                         await noteServerRepeatFlag(mutation.payload, result.data).catch((error: unknown) => {
                             console.error('BackgroundSyncWorker: the possible-repeat answer could not be kept', error);
+                        });
+                    }
+                    // spec: r18-build-plan-2026-12-31 (F9) - the server says, only in this answer, whether the note marked work given to
+                    // him done (or only asks): kept, so the saved screen shows it. The undo's answer says the task is pending again.
+                    if (mutation.mutationType === SyncMutationName.CreateDailyLog) {
+                        await keepHandedTaskAnswerFromSave(mutation.payload, result.data).catch((error: unknown) => {
+                            console.error('BackgroundSyncWorker: the answer about work given to him could not be kept', error);
+                        });
+                    }
+                    if (mutation.mutationType === SyncMutationName.PlannedworkReopen) {
+                        await noteHandedTaskReopenAnswer(mutation.payload, result.data).catch((error: unknown) => {
+                            console.error('BackgroundSyncWorker: the answer to an undo could not be kept', error);
                         });
                     }
                     if (mutation.mutationType === SyncMutationName.ReviseLogContent) {

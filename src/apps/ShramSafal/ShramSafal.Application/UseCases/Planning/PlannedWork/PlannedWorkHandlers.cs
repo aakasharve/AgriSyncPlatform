@@ -444,8 +444,12 @@ public sealed class CompletePlannedWorkHandler(IShramSafalRepository repository,
 /// he may not see (E4); anyone but the primary owner is <see cref="ShramSafalErrors.Forbidden"/>. The reason is required
 /// (<see cref="ShramSafalErrors.PlannedWorkInvalid"/> without one). A task that is not Done has nothing to reopen
 /// (<see cref="ShramSafalErrors.PlannedWorkStateChanged"/>). The history is the audit row: the step and the reason.
+/// spec: r18-build-plan-2026-12-31 (F9): one more case through the same door - the speaker takes back the server's mark from his
+/// note (<see cref="HandedTaskFromNote.TakeBackableAsync"/>), whatever his seat: audit row <c>PlannedWorkNoteCloseUndone</c>.
 /// </summary>
-public sealed class ReopenPlannedWorkHandler(IShramSafalRepository repository, IClock clock, ScheduleFeed? scheduleFeed = null)
+public sealed class ReopenPlannedWorkHandler(
+    IShramSafalRepository repository, IClock clock, ScheduleFeed? scheduleFeed = null,
+    Microsoft.Extensions.Logging.ILogger<ReopenPlannedWorkHandler>? logger = null)
 {
     public async Task<Result<PlannedWorkDto>> HandleAsync(ReopenPlannedWorkCommand command, CancellationToken ct = default)
     {
@@ -462,6 +466,14 @@ public sealed class ReopenPlannedWorkHandler(IShramSafalRepository repository, I
         if (refusal is not null || work is null)
         {
             return Result.Failure<PlannedWorkDto>(refusal ?? ShramSafalErrors.PlannedWorkNotFound);
+        }
+
+        // spec: r18-build-plan-2026-12-31 (F9, P3) - "नाही, हे काम अजून बाकी आहे": the speaker takes back the server's mark from his
+        // note (the same door, no new change kind). Only the mark the server made for HIM, and only while it is the task's last
+        // done-changing step; the task goes back exactly as it stood. Everything else stays the owner's reopen below.
+        if (await HandedTaskFromNote.TakeBackableAsync(repository, work, actor, ct, logger) is { } noteClose)
+        {
+            return await UndoNoteCloseAsync(work, seat, noteClose, command, now, ct);
         }
 
         if (!seat.IsPrimaryOwner)
@@ -491,6 +503,38 @@ public sealed class ReopenPlannedWorkHandler(IShramSafalRepository repository, I
         }
 
         await PlannedWorkDoor.AuditAsync(repository, work, "Reopened", command.Caller, ct, command.Reason!.Trim());
+        return await PlannedWorkDoor.SaveAsync(repository, work, seat, ct);
+    }
+
+    private async Task<Result<PlannedWorkDto>> UndoNoteCloseAsync(
+        Domain.Planning.PlannedWork work, PlannedWorkSeat seat, NoteClose noteClose, ReopenPlannedWorkCommand command, DateTime now,
+        CancellationToken ct)
+    {
+        var reason = string.IsNullOrWhiteSpace(command.Reason) ? null : command.Reason.Trim();
+        if (reason is null || reason.Length > Domain.Planning.PlannedWork.MaxCancelReason)
+        {
+            return Result.Failure<PlannedWorkDto>(ShramSafalErrors.PlannedWorkInvalid);
+        }
+
+        if (work.UndoCloseFromNote(noteClose.SeenAtBefore, noteClose.AcceptedAtBefore, now) != PlannedWorkStep.Applied)
+        {
+            return Result.Failure<PlannedWorkDto>(ShramSafalErrors.PlannedWorkStateChanged);
+        }
+
+        if (scheduleFeed is not null && work.OwnItemId is not null)
+        {
+            await scheduleFeed.RecomputeForPlanAsync(work, "record:reopened", command.Caller, now, ct);
+        }
+
+        await HandedTaskFromNote.AuditAsync(repository, work, HandedTaskFromNote.UndoneStep, command.Caller, new
+        {
+            PlannedWorkId = work.Id,
+            FarmId = (Guid)work.FarmId,
+            Status = work.Status.ToString(),
+            Step = HandedTaskFromNote.UndoneStep,
+            DailyLogId = noteClose.DailyLogId,
+            Reason = reason,
+        }, ct);
         return await PlannedWorkDoor.SaveAsync(repository, work, seat, ct);
     }
 }

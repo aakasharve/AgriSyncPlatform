@@ -17,7 +17,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import type { AudioData, CropProfile, FarmerProfile } from '../../../../types';
 import { Tap } from '../../../../shared/components/ui/placeUi';
-import { BOTTOM_BAR_CLEARANCE } from '../../../../shared/utils/bottomBar';
+import { AtNoteRoom } from '../../../../shared/components/ui/BackStrip';
 import { cropNameIn } from '../../../../shared/names/namesIn';
 import { idGenerator } from '../../../../core/domain/services/IdGenerator';
 import { OwnScheduleCommands } from '../../../../application/usecases/sync/OwnScheduleCommands';
@@ -187,16 +187,18 @@ export const OwnWorkCards: React.FC<OwnWorkCardsProps> = ({ place, taskKey, lang
                     <AskCard {...props} />
                 </>
             )}
-            {/* FOOT-1: sticks just above the bottom bar, never under it. */}
-            <div className="sticky z-10 -mx-3 space-y-1.5 bg-stone-50/95 px-3 pb-2 pt-2" style={{ bottom: BOTTOM_BAR_CLEARANCE }}>
-                {nudge && <p className="m-0 text-[14px] font-bold text-stone-700" data-testid="own-work-need">{nudge}</p>}
-                {failed && <p className="m-0 text-[14px] font-bold text-rose-800" role="alert" data-testid="own-work-failed">{words.saveFailed}</p>}
-                <Tap onClick={() => { void save(); }} disabled={!ok || saving} data-testid="own-work-save"
-                    className="flex min-h-[58px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-[18px] font-extrabold text-white disabled:opacity-50">
-                    <Check size={20} aria-hidden="true" />{saving ? words.saving : words.save}
-                </Tap>
-                <p className="m-0 text-[12.5px] font-semibold text-stone-600">{words.nameEnough}</p>
-            </div>
+            {/* FOOT-1: sticks just above the bottom bar, never under it, and above the back strip on the tabs (R18 phone test). */}
+            <AtNoteRoom>{noteBottom => (
+                <div className="sticky z-10 -mx-3 space-y-1.5 bg-stone-50/95 px-3 pb-2 pt-2" style={{ bottom: noteBottom }}>
+                    {nudge && <p className="m-0 text-[14px] font-bold text-stone-700" data-testid="own-work-need">{nudge}</p>}
+                    {failed && <p className="m-0 text-[14px] font-bold text-rose-800" role="alert" data-testid="own-work-failed">{words.saveFailed}</p>}
+                    <Tap onClick={() => { void save(); }} disabled={!ok || saving} data-testid="own-work-save"
+                        className="flex min-h-[58px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-[18px] font-extrabold text-white disabled:opacity-50">
+                        <Check size={20} aria-hidden="true" />{saving ? words.saving : words.save}
+                    </Tap>
+                    <p className="m-0 text-[12.5px] font-semibold text-stone-600">{words.nameEnough}</p>
+                </div>
+            )}</AtNoteRoom>
         </div>
     );
 };

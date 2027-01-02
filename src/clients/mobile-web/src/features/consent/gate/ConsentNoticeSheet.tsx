@@ -14,7 +14,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
-import { ArrowLeft, ShieldCheck, X } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import { useLanguage } from '../../../i18n/LanguageContext';
 import LegalDocumentView, { type LegalDocument } from '../../legal/LegalDocumentView';
 import { CONSENT_NOTICE, DATA_FIDUCIARY, type NoticeLanguage } from './consentNotice';
@@ -97,11 +99,13 @@ const ConsentNoticeSheet: React.FC<Props> = ({ open, onClose }) => {
             data-testid="consent-notice-sheet"
             className="fixed inset-0 z-[70] flex flex-col bg-gradient-to-b from-emerald-50 via-white to-emerald-50 font-sans"
         >
-            <header className="flex items-center gap-2 border-b border-emerald-900/10 bg-white/80 px-4 pb-2 pt-[calc(0.5rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] backdrop-blur">
-                <ShieldCheck size={22} className="shrink-0 text-emerald-700" aria-hidden="true" />
-                <h2 id="consent-notice-title" className={`${headingFont} min-w-0 flex-1 truncate text-[18px] font-bold text-stone-900`}>
-                    {view === 'terms' ? n.links.terms : view === 'privacy' ? n.links.privacy : n.title}
-                </h2>
+            {/* r18 W10.1 (titles page A3.26-27): the name in the middle of the title band, the shield kept on the left and the language
+                switch on the right; the × goes, the way back is the one strip at the bottom. */}
+            <header className="shrink-0" style={{ paddingTop: 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))', background: '#FBF5EC' }}>
+                <span id="consent-notice-title" className="contents">
+                <TitleBand title={view === 'terms' ? n.links.terms : view === 'privacy' ? n.links.privacy : n.title} testId="consent-notice-name"
+                    left={<ShieldCheck size={22} className="shrink-0 text-emerald-700" aria-hidden="true" />}
+                    right={(
                 <div role="group" aria-label={t('consentGate.languageGroupLabel')} className="flex gap-1">
                     {(['mr', 'en'] as const).map((code) => (
                         <button
@@ -117,14 +121,8 @@ const ConsentNoticeSheet: React.FC<Props> = ({ open, onClose }) => {
                         </button>
                     ))}
                 </div>
-                <button
-                    type="button"
-                    onClick={close}
-                    aria-label={t('consentGate.noticeClose')}
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-stone-600 hover:bg-stone-100"
-                >
-                    <X size={22} aria-hidden="true" />
-                </button>
+                    )} />
+                </span>
             </header>
 
             <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
@@ -194,14 +192,6 @@ const ConsentNoticeSheet: React.FC<Props> = ({ open, onClose }) => {
                         </>
                     ) : (
                         <>
-                            <button
-                                type="button"
-                                onClick={() => setView('notice')}
-                                className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-[15px] font-bold text-emerald-800"
-                            >
-                                <ArrowLeft size={18} aria-hidden="true" />
-                                {t('consentGate.noticeBack')}
-                            </button>
                             <LegalDocumentView doc={view} language={lang} />
                         </>
                     )}
@@ -218,6 +208,10 @@ const ConsentNoticeSheet: React.FC<Props> = ({ open, onClose }) => {
                     {t('consentGate.noticeClose')}
                 </button>
             </footer>
+            {/* Its words are the notice's own hashed chrome (consentGate.noticeBack / noticeClose): every string this sheet draws is in
+                the hashed text (AC9), so it does not say a new word. */}
+            <BackStrip onBack={view !== 'notice' ? () => setView('notice') : close} aboveTabs={false} testId="consent-notice-back" language={lang}
+                label={view !== 'notice' ? t('consentGate.noticeBack') : t('consentGate.noticeClose')} />
         </div>,
         document.body,
     );

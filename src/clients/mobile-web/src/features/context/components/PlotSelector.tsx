@@ -209,13 +209,18 @@ export interface PlotSelectorProps {
      * (boxes or chips) that answer the text. Left out: the selector keeps its own search box from 25 plots, exactly as before.
      */
     query?: string;
+    /**
+     * R18 phone test (माझी टीम) - the number grid's columns: 5 (default), or 4 where the grid sits inside a card and a sheet (the team's plot
+     * choice: 5 columns gave 49 px boxes at a 360 px phone and a 3-digit number did not fit). Grid mode only.
+     */
+    columns?: 4 | 5;
     testIds: PlotSelectorTestIds;
     language?: Language;
     disabled?: boolean;
 }
 
 export const PlotSelector: React.FC<PlotSelectorProps> = ({
-    plots, chosen, onChange, onTapPlot, numbers, color, cropNames, underHeader, quickButtons, groups, allToggle = 'toggle', mark, lead, chipSize, query: hostQuery, testIds, language: languageProp, disabled,
+    plots, chosen, onChange, onTapPlot, numbers, color, cropNames, underHeader, quickButtons, groups, allToggle = 'toggle', mark, lead, chipSize, query: hostQuery, columns = 5, testIds, language: languageProp, disabled,
 }) => {
     const ctxLanguage = useOptionalLanguage()?.language;
     const language: Language = languageProp ?? ctxLanguage ?? 'mr';
@@ -258,7 +263,7 @@ export const PlotSelector: React.FC<PlotSelectorProps> = ({
                 <input type="search" value={query} onChange={e => setQuery(e.target.value)} data-testid={testIds.search} aria-label={sw.search} placeholder={sw.search}
                     className="min-h-[46px] w-full rounded-xl border-2 border-stone-300 bg-white px-3 text-[15px] font-bold text-stone-900 placeholder:text-stone-500" />
             )}
-            <div className="grid grid-cols-5 gap-2 max-[339px]:grid-cols-4" data-testid={testIds.grid}>
+            <div className={`grid gap-2 ${columns === 4 ? 'grid-cols-4' : 'grid-cols-5 max-[339px]:grid-cols-4'}`} data-testid={testIds.grid}>
                 {shown.map(({ p, position }) => (
                     <PlotNumberBox key={p.id} testId={testIds.plot(p.id)} position={position} name={nameOf(p.name)} on={chosen.includes(p.id)} disabled={disabled}
                         mark={mark?.(p.id, 'grid')} language={language} onClick={() => tap(p.id)} />

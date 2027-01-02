@@ -363,15 +363,16 @@ public sealed class PullSyncChangesHandler(
             .Where(r => FarmRateGate.MayReadRate(window.ScopeOf((Guid)r.FarmId), r.Kind))
             .ToList();
         // lane MU-3 — the farm's planned work only to a seat that reads the farm's overview.
+        // spec: r18-build-plan-2026-12-31 (F6) - and holds शेड्यूल बघणे (FarmReadScope.SeesSchedule): the schedule's steps, today's and the coming ones.
         var overviewCycleIds = cropCycles
-            .Where(c => window.ScopeOf((Guid)c.FarmId) is { SeeFarmOverview: true })
+            .Where(c => window.ScopeOf((Guid)c.FarmId) is { SeesSchedule: true })
             .Select(c => c.Id)
             .ToHashSet();
         // spec: plr-d10 lane L8b-2 (F96) - a step is kept when its crop season is one this person may SEE on that farm (its
         // farm's overview, and its plot when his seat covers chosen plots) - not only when the season itself changed in this
         // pull. A move or a removal on an unchanged older season used to be dropped here and never reached the next pull.
         var plannedActivities = new List<Domain.Planning.PlannedActivity>();
-        foreach (var (ids, since) in window.Groups(s => s.SeeFarmOverview))
+        foreach (var (ids, since) in window.Groups(s => s.SeesSchedule))
         {
             plannedActivities.AddRange(await repository.GetPlannedActivitiesChangedSinceAsync(ids, since, ct));
         }
@@ -384,10 +385,10 @@ public sealed class PullSyncChangesHandler(
             .ToList();
         if (unseenCycleIds.Count > 0)
         {
-            var overviewFarmIds = window.Scopes.Values.Where(s => s.SeeFarmOverview).Select(s => s.FarmId).OrderBy(id => id).ToList();
+            var overviewFarmIds = window.Scopes.Values.Where(s => s.SeesSchedule).Select(s => s.FarmId).OrderBy(id => id).ToList();
             foreach (var cycle in await repository.GetCropCyclesOfFarmsByIdsAsync(overviewFarmIds, unseenCycleIds, ct))
             {
-                if (window.ScopeOf((Guid)cycle.FarmId) is { SeeFarmOverview: true } scope && scope.CoversPlot(cycle.PlotId))
+                if (window.ScopeOf((Guid)cycle.FarmId) is { SeesSchedule: true } scope && scope.CoversPlot(cycle.PlotId))
                 {
                     overviewCycleIds.Add(cycle.Id);
                 }
@@ -400,8 +401,9 @@ public sealed class PullSyncChangesHandler(
         // window and the same rule as planned work: only farms whose overview this seat reads, a chosen-plots seat only his
         // plots, every state (a phone sees a switch). Phase-1 data like the farm's plots: a failed read fails the pull and the
         // phone retries, never told a plot has no schedule.
+        // spec: r18-build-plan-2026-12-31 (F6) - शेड्यूल बघणे too (FarmReadScope.SeesSchedule).
         var scheduleSubscriptions = (await window.ReadAsync(
-                s => s.SeeFarmOverview,
+                s => s.SeesSchedule,
                 (ids, since) => repository.GetScheduleSubscriptionsChangedSinceAsync(ids, since, ct),
                 s => s.FarmId.Value))
             .Where(s => window.ScopeOf(s.FarmId.Value)!.CoversPlot(s.PlotId))
@@ -450,8 +452,9 @@ public sealed class PullSyncChangesHandler(
         // spec: plr-d10 lane L8b-1 fix round 1 (review H2) — HIS library (the rows he may see), never every account's.
         // spec: plr-d10 lane L8b-1F (R7, P10) - a plot that follows a schedule keeps it: the schedules this person's plots follow are
         // sent even when the library no longer offers them for a new choice (every Active choice of the farms and plots he reads).
+        // spec: r18-build-plan-2026-12-31 (F6) - the followed schedules only where he holds शेड्यूल बघणे (FarmReadScope.SeesSchedule).
         var followedNow = (await repository.GetActiveScheduleSubscriptionsOfFarmsAsync(
-                window.Scopes.Values.Where(s => s.SeeFarmOverview).Select(s => s.FarmId).ToList(), ct))
+                window.Scopes.Values.Where(s => s.SeesSchedule).Select(s => s.FarmId).ToList(), ct))
             .Where(s => window.ScopeOf(s.FarmId.Value)!.CoversPlot(s.PlotId))
             .ToList();
         var followedTemplateIds = followedNow
@@ -493,7 +496,7 @@ public sealed class PullSyncChangesHandler(
         // library listing this pull holds (no second listing call). FULL on every pull. A seat without the farm overview gets none (same filter as above).
         var plotPlanningState = (await scheduleRequirement.ForPullAsync(
                 query.UserId,
-                window.Scopes.Where(s => s.Value.SeeFarmOverview).ToDictionary(s => s.Key, s => s.Value),
+                window.Scopes.Where(s => s.Value.SeesSchedule).ToDictionary(s => s.Key, s => s.Value),
                 followedNow,
                 scheduleTemplates,
                 ct))
@@ -623,8 +626,9 @@ public sealed class PullSyncChangesHandler(
                     Cards = attentionBoard.Cards
                         .Where(c => window.ScopeOf(c.FarmId) is { SeeFarmOverview: true } s && s.CoversPlot(c.PlotId))
                         .ToList(),
+                    // spec: r18-build-plan-2026-12-31 (F6) - the schedule's steps due today or late: शेड्यूल बघणे too.
                     ScheduledWork = attentionBoard.ScheduledWork?
-                        .Where(w => window.ScopeOf(w.FarmId) is { SeeFarmOverview: true } s && s.CoversPlot(w.PlotId))
+                        .Where(w => window.ScopeOf(w.FarmId) is { SeesSchedule: true } s && s.CoversPlot(w.PlotId))
                         .ToList(),
                 };
             }
@@ -953,7 +957,7 @@ public sealed class PullSyncChangesHandler(
         {
             var experimentRows = await experimentStore.GetOfFarmsAsync(window.FarmIds, ct);
             experiments = PullExperiments.Of(experimentRows, window.Scopes, query.UserId, audience.Visibility);
-            experimentStart = PullExperiments.StartRules(window.FarmIds, accesses);
+            experimentStart = PullExperiments.StartRules(window.FarmIds, accesses, serverNowUtc);
         }
 
         // spec: plr-d10 repair D-177 - the farms of this pull whose owner turned the own-bill switch on (FULL every pull: a flip moves no cursor he reads).

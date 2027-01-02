@@ -29,6 +29,7 @@
  */
 import { AddedFromMark } from '../voiceResult/AddedFromMark';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NoteWaitBand, useNoteWait } from '../../../approval/NoteWaitBand';
 import { CalendarDays } from 'lucide-react';
 import { FEATURE_FLAGS } from '../../../../app/featureFlags';
 import { getDateKey } from '../../../../core/domain/services/DateKeyService';
@@ -119,6 +120,8 @@ export interface SavedScreenProps {
     pickingDay?: boolean;
     questionPanel?: React.ReactNode;
     extras?: React.ReactNode;
+    /** spec: r18-build-plan-2026-12-31 (F9) - the server's "हे काम तुम्हाला दिलं होतं" card(s), above "यातून काय समजलं"; absent = none. */
+    handedTask?: React.ReactNode;
     /** "ही नोंद कोण पाहू शकतो" (the holder's row): drawn at the end of the talk card, under "बदला". */
     audience?: React.ReactNode;
     answerKit?: ProductAnswerKit;
@@ -190,6 +193,8 @@ const firstLibraryProduct = (talk: DayView, kit: ProductAnswerKit | undefined, l
 export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
     const { day } = p;
     const primary: RecordingView | undefined = day.current.find(r => !!r.transcript) ?? day.current[0];
+    // R18 F5 - who is looking: the talk's mark (the green chip's words, or the amber band at its foot).
+    const wait = useNoteWait();
     const [card, setCard] = useState<{ item: ProductItem; logId: string; from?: RowRect; row: HTMLElement | null } | null>(null);
     // A product page or Sathi's question takes the screen: whatever is playing stops (the design).
     const playing = useRef({ id: p.playingId, toggle: p.onTogglePlay });
@@ -343,9 +348,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                     <Bd tone="green" testId="vr2-claim-phone">{RS.remembered}</Bd>
                     {p.sync === 'onServer' && <Bd tone="blue" testId="vr2-claim-server">{RS.onServer}</Bd>}
                     {p.sync === 'needsFix' && <Bd tone="amber" testId="vr2-needs-fix">{RS.needsFix}</Bd>}
-                    {p.confirmed
-                        ? <Bd tone="dark" testId="vr2-confirmed-badge">{RS.confirmedBadge}</Bd>
-                        : <Bd testId="vr2-not-confirmed-badge">{RS.notConfirmed}</Bd>}
+                    {/* R18 F5 - checked: the chip (the speaker reads who approved it); unchecked: the amber band at the talk's foot. */}
+                    {p.confirmed && <Bd tone="dark" testId="vr2-confirmed-badge">{wait.checkedWords(primary.who.you, primary.log.verification?.verifiedByOperatorId) ?? RS.confirmedBadge}</Bd>}
                 </div>
                 {!!p.confirmNotSent?.length && (
                     <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14px] font-bold leading-snug text-amber-950" data-testid="vr2-confirm-not-sent" role="status">
@@ -359,7 +363,8 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                 <TalkBody recs={day.current} primary={primary} talk={nowTalk} editable={editableNow} wordsTitle={FW.yourWords} unclear={nowUnclear}
                     clip={p.clips.get(primary.id)} durationSec={p.lengthOf(primary.id)} playing={p.playingId === primary.id}
                     onTogglePlay={() => p.onTogglePlay(primary.id)} heard={heardYes.has(primary.id)} kit={kit} verdicts={verdictsOf(nowLogs)}
-                    onOpenProduct={openProduct} onTellMore={p.onTellMore} idPrefix="vr2" productsHint={popFirst ? FW.productsHint : undefined} />
+                    onOpenProduct={openProduct} onTellMore={p.onTellMore} idPrefix="vr2" productsHint={popFirst ? FW.productsHint : undefined}
+                    beforeUnderstood={p.handedTask} />
                 {closedNow ? (
                     <p className="m-0 flex items-start gap-2 rounded-2xl border border-[#E7E5E4] bg-[#FAFAF9] p-3 text-[15px] font-bold leading-snug text-[#44403C]" data-testid="vr2-edit-closed">
                         <LineGlyph name="pen" size={16} className="mt-0.5 flex-none" />{p.viewerIsOwner ? CW.windowClosedOwner : CW.windowClosed}
@@ -383,6 +388,7 @@ export const SavedScreen: React.FC<SavedScreenProps> = (p) => {
                     </button>
                 )}
                 {p.audience}
+                {!p.confirmed && <NoteWaitBand viewer={wait.viewerOf(primary.who.you)} testId="vr2-wait" />}
             </section>
 
             <SavedScreenLower onDay={onDay} questionPanel={p.questionPanel} extras={p.extras} talks={talks} onOpenTalk={setOpenTalk}

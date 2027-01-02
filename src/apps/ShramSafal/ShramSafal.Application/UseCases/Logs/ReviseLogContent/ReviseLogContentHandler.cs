@@ -431,6 +431,17 @@ public sealed class ReviseLogContentHandler(
                 logger.LogWarning("revise_log_content for {LogId} refused after carrying the added-from mark forward: {Problem}", log.Id, carriedSource);
                 return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
             }
+
+            // spec: r18-build-plan-2026-12-31 (D-240; P3) - "the phone saved it by itself" is how the record came to be saved: an edit
+            // that says nothing of it keeps it.
+            var beforeSavedByItself = documentJson;
+            documentJson = LogContentDocument.CarrySavedByItselfForward(current.DocumentJson, documentJson);
+            if (!ReferenceEquals(documentJson, beforeSavedByItself) && Problem(documentJson) is { } carriedSavedByItself)
+            {
+                // Only the size cap can refuse here: the record's mark plus this edit no longer fit.
+                logger.LogWarning("revise_log_content for {LogId} refused after carrying the saved-by-itself mark forward: {Problem}", log.Id, carriedSavedByItself);
+                return Result.Failure<ReviseLogContentResultDto>(ShramSafalErrors.LogContentInvalid);
+            }
         }
 
         // spec: plr-d10 register G59 / G66 (D-204; P3, P4) - the place of a line or of labour's mark the record already holds, and a stored

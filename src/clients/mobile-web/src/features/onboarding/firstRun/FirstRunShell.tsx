@@ -12,6 +12,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
 import DawnScene from '../../../pages/onboarding/DawnScene';
 import { SANS, Tap } from '../../../shared/components/ui/placeUi';
 
@@ -42,9 +43,11 @@ export const FirstRunShell: React.FC<{
             style={{ fontFamily: SANS }} data-testid={testId}>
             <DawnScene lit={lit} />
             <div className="relative z-10 mx-auto flex w-full max-w-[440px] flex-1 flex-col px-5 pb-8 pt-6">
-                {onBack && <div className="mb-1"><FirstRunBack onBack={onBack} label={backLabel} /></div>}
                 {children}
             </div>
+            {/* r18 W10.1 (titles page A3.30): the heading stays in the middle in the dawn look (no band); only the back moves to the
+                one strip at the bottom. */}
+            {onBack && <BackStrip onBack={onBack} aboveTabs={false} testId="first-run-back" label={backLabel} />}
         </div>
     );
 };

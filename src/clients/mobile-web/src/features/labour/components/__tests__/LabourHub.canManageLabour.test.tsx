@@ -28,6 +28,7 @@ vi.mock('../../../../infrastructure/sync/BackgroundSyncWorker', () => ({
 
 import LabourHub from '../LabourHub';
 import ReviewSheet from '../ReviewSheet';
+import { openReviewNote, startReviewBulk } from './openReviewNote';
 import { fetchLabourData, type LabourDataDto } from '../../data/labourClient';
 
 const HERO = 'बोलून हजेरी घ्या';
@@ -156,6 +157,9 @@ describe('ReviewSheet - approve / approve-all follow the same signal', () => {
 
     it('canManageLabour=false: no मंजूर, no bulk selection, no शंका (the server refuses all three); the cards remain', async () => {
         await sheet(false);
+        // R18 W6.2: no "अनेक एकदम मंजूर करा" for a seat that may not approve; the note still opens from its row.
+        expect(screen.queryByTestId('review-bulk-open')).toBeNull();
+        openReviewNote('l1');
         expect(screen.getByTestId('review-card-l1')).toBeInTheDocument();
         expect(screen.queryByTestId('review-approve-l1')).toBeNull();
         // lane L4b fix round 1 (review L-3) — the bulk path is "select, then approve the selected": neither is drawn.
@@ -167,10 +171,13 @@ describe('ReviewSheet - approve / approve-all follow the same signal', () => {
 
     it.each([[true], [undefined]])('canManageLabour=%s keeps approve and शंका, and bulk only over cards he selects (lane L4b)', async (flag) => {
         await sheet(flag);
+        openReviewNote('l1');
         expect(screen.getByTestId('review-approve-l1')).toBeInTheDocument();
         expect(screen.getByTestId('review-query-l1')).toBeInTheDocument();
         // The positive control for the test above: the same two complete cards ARE selectable here, and the bulk
         // button appears only once he selected them.
+        expect(screen.queryByTestId('review-approve-selected')).toBeNull();
+        startReviewBulk();
         expect(screen.queryByTestId('review-approve-selected')).toBeNull();
         fireEvent.click(screen.getByTestId('review-select-l1'));
         fireEvent.click(screen.getByTestId('review-select-l2'));

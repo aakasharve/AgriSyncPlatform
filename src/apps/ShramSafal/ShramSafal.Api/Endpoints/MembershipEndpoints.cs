@@ -713,6 +713,38 @@ public static class MembershipEndpoints
         })
         .WithName("SetFarmMemberMayStartExperiments");
 
+        // spec: r18-build-plan-2026-12-31 (F6 option B) - the ticks page's ONE save (अधिकार ठरवा → ठेवा): body
+        // { plotScope?, plotIds?, authorities?, workKinds?, seatRights?: { seeSchedule?, seeExperiments?, recordObservations? } }. Each part is
+        // optional and a part left out is left exactly as it is; the parts named are applied in ONE unit of work (plots first) or not at all.
+        // The authorities, when sent, are the WHOLE set (as PUT …/authorities). Same guards as every other team-card decision (the registrant
+        // only, 403; a bad shape 400); each part that moved writes its history. Answers the person's roster row.
+        group.MapPut("/farms/{farmId:guid}/memberships/{targetUserId:guid}/rights", async Task<IResult> (
+            Guid farmId, Guid targetUserId, SetMemberRightsRequest? request, HttpContext httpContext,
+            ClaimsPrincipal user, IHandler<ManageMembershipCommand, LabourPermissionDto> handler,
+            ICallerFarmTenantScope scope, CancellationToken ct) =>
+        {
+            if (!EndpointActorContext.TryGetUserId(user, out var userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var scopeResult = await scope.EstablishForCallerAsync(farmId, userId, ct);
+            if (!scopeResult.IsSuccess)
+            {
+                return ToErrorResult(scopeResult.Error);
+            }
+
+            return await DecideAsync(farmId, targetUserId, userId, MembershipDecision.SetRights, httpContext, handler, ct,
+                authorities: request?.Authorities,
+                plotScope: request?.PlotScope,
+                plotIds: request?.PlotIds,
+                workKinds: request?.WorkKinds,
+                seatRights: request?.SeatRights is { } rights
+                    ? new SeatRightsChoice(rights.SeeSchedule, rights.SeeExperiments, rights.RecordObservations)
+                    : null);
+        })
+        .WithName("SetFarmMemberRights");
+
         // Minimal "my farms" list so the frontend can resolve the real farmId.
         //
         // spec: plr-d7-m1-multiuser-2026-10-26 (step 1, P11) — `?includePending=true` (sent by this
@@ -767,7 +799,8 @@ public static class MembershipEndpoints
         string? plotScope = null,
         IReadOnlyList<Guid>? plotIds = null,
         IReadOnlyList<string>? workKinds = null,
-        bool? mayStartExperiments = null)
+        bool? mayStartExperiments = null,
+        SeatRightsChoice? seatRights = null)
     {
         var (auditDeviceId, auditIpHash) = httpContext.AuditClaims();
         var result = await handler.HandleAsync(
@@ -787,6 +820,7 @@ public static class MembershipEndpoints
                 PlotIds: plotIds,
                 WorkKinds: workKinds,
                 MayStartExperiments: mayStartExperiments,
+                SeatRights: seatRights,
                 ClientAppVersion: ResolveClientAppVersion(httpContext),
                 AuditDeviceId: auditDeviceId,
                 AuditIpHash: auditIpHash),
@@ -943,3 +977,17 @@ public sealed record SetMemberWorkKindsRequest(IReadOnlyList<string>? WorkKinds 
 
 /// <summary>FIS (D-208) - body of <c>PUT farms/{farmId}/memberships/{userId}/may-start-experiments</c>: प्रयोग on or off for that seat.</summary>
 public sealed record SetMemberMayStartExperimentsRequest(bool? MayStartExperiments = null);
+
+/// <summary>
+/// spec: r18-build-plan-2026-12-31 (F6 option B) - body of <c>PUT farms/{farmId}/memberships/{userId}/rights</c>: any of the plots, the WHOLE
+/// authority set, the kinds of work and the seat rights, each optional (left out = left as it is).
+/// </summary>
+public sealed record SetMemberRightsRequest(
+    string? PlotScope = null,
+    IReadOnlyList<Guid>? PlotIds = null,
+    IReadOnlyList<AuthorityGrantDto>? Authorities = null,
+    IReadOnlyList<string>? WorkKinds = null,
+    SetMemberSeatRightsRequest? SeatRights = null);
+
+/// <summary>spec: r18-build-plan-2026-12-31 (F1, F6) - शेड्यूल बघणे, प्रयोग बघणे, निरीक्षण नोंदवणे; a right left out is left as it is.</summary>
+public sealed record SetMemberSeatRightsRequest(bool? SeeSchedule = null, bool? SeeExperiments = null, bool? RecordObservations = null);

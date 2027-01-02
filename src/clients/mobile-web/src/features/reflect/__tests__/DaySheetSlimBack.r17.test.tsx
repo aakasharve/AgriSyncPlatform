@@ -9,7 +9,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('../../../i18n/LanguageContext', async (importActual) => ({
     ...(await importActual<typeof import('../../../i18n/LanguageContext')>()),
@@ -30,49 +30,35 @@ const sheet = (onBack = vi.fn()) => render(
     <Sheet testId="rf-feed" label="आजचा आढावा" z="z-[55]" onBack={onBack} slimTitle="आजचा आढावा" slimDate="बुध, १६ डिसें"><div style={{ height: 2000 }}>x</div></Sheet>,
 );
 
-describe('R17 more room B - the sheet\'s मागे bar slims down when the page is scrolled', () => {
-    it('at the top the big मागे bar stays as it is', () => {
-        sheet();
-        const back = screen.getByTestId('rf-feed-back');
-        expect(back).toHaveTextContent(reflectCopy('mr').back);
-        expect(back.className).toContain('min-h-[52px]');
-        expect(screen.queryByTestId('rf-feed-slimbar')).toBeNull();
-    });
-
-    it('scrolled down it becomes a 48 px bar with ← and the title, मागे still one tap away', () => {
+describe('R18 W10 (was R17 more room B) - the sheet keeps one मागे, on the strip at the bottom; its name slims in the band when scrolled', () => {
+    it('one मागे at the bottom (the strip), the name and the day in the middle of the band', () => {
         const onBack = vi.fn();
         sheet(onBack);
-        scrollTo(screen.getByTestId('rf-feed-body'), 120);
-        const bar = screen.getByTestId('rf-feed-slimbar');
-        expect(bar.className).toContain('h-12');
-        expect(bar).toHaveTextContent('आजचा आढावा');
-        expect(bar).toHaveTextContent('बुध, १६ डिसें');
-        // exactly one back button on screen, 48 px to touch, the same test id and the same word for a screen reader
         const backs = screen.getAllByTestId('rf-feed-back');
         expect(backs).toHaveLength(1);
-        expect(within(bar).getByTestId('rf-feed-back')).toBe(backs[0]);
-        expect(backs[0].className).toContain('min-h-[48px]');
-        expect(backs[0].className).toContain('min-w-[48px]');
-        expect(backs[0]).toHaveAttribute('aria-label', reflectCopy('mr').back);
-        expect(backs[0].querySelector('svg')).not.toBeNull();
+        expect(backs[0]).toHaveTextContent(reflectCopy('mr').back);
+        expect(screen.getByTestId('rf-feed-title')).toHaveTextContent('आजचा आढावा');
+        expect(screen.getByTestId('rf-feed-title-sub')).toHaveTextContent('बुध, १६ डिसें');
         fireEvent.click(backs[0]);
         expect(onBack).toHaveBeenCalledTimes(1);
     });
 
-    it('back at the top the big bar returns', () => {
+    it('scrolled down the band slims (the name stays); back at the top it is full again; मागे never moves', () => {
         sheet();
         const body = screen.getByTestId('rf-feed-body');
         scrollTo(body, 120);
-        expect(screen.getByTestId('rf-feed-slimbar')).toBeInTheDocument();
+        expect(screen.getByTestId('title-band')).toHaveAttribute('data-scrolled', 'yes');
+        expect(screen.getByTestId('rf-feed-title')).toHaveTextContent('आजचा आढावा');
+        expect(screen.getAllByTestId('rf-feed-back')).toHaveLength(1);
         scrollTo(body, 0);
-        expect(screen.queryByTestId('rf-feed-slimbar')).toBeNull();
+        expect(screen.getByTestId('title-band')).toHaveAttribute('data-scrolled', 'no');
         expect(screen.getByTestId('rf-feed-back')).toHaveTextContent(reflectCopy('mr').back);
     });
 
-    it('a sheet with no title to show keeps its big bar however far it is scrolled', () => {
+    it('a sheet with no slim title keeps its full band however far it is scrolled', () => {
         render(<Sheet testId="rf-x" label="x" z="z-50" onBack={vi.fn()}><div>y</div></Sheet>);
         scrollTo(screen.getByTestId('rf-x-body'), 300);
-        expect(screen.queryByTestId('rf-x-slimbar')).toBeNull();
+        expect(screen.getByTestId('title-band')).toHaveAttribute('data-scrolled', 'no');
         expect(screen.getByTestId('rf-x-back')).toBeInTheDocument();
     });
 });

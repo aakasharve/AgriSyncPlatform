@@ -7,7 +7,7 @@
  *
  * The overview's plot cards when the page holds MORE THAN 15 plots: each crop group folds behind a 44 px arrow (its header and counts stay), a crop
  * that holds a problem opens by itself, and so does a crop that is alone on the page; inside an open crop the cards come in the order of need
- * (अडचण, then बाकी, then सांगितले), the first 6 are drawn (every problem card always, never hidden) and "आणखी N दाखवा" draws the rest. The tags follow
+ * (अडचण, then the told ones newest first, then बाकी - R18 W7, the approved titles page part B; it was अडचण, बाकी, सांगितले), the first 6 are drawn (every problem card always, never hidden) and "आणखी N दाखवा" draws the rest. The tags follow
  * the day card's rule: "सांगितले" is every plot with a record (the problem plots included), "अडचण" is drawn first as a flag. 15 plots or fewer
  * draw exactly what they drew before.
  */
@@ -148,19 +148,19 @@ describe('15 plots or fewer: grouped by crop from 10 (founder C1 = B), nothing e
 });
 
 describe('inside an open crop: the order of need, six at a time', () => {
-    it('problems first, then the plots not yet told, then the told ones; each group in number order', () => {
+    it('problems first, then the told ones (newest first; no time on record keeps number order), then the plots not yet told', () => {
         render(<PlotDayCards cards={cardsOf()} isToday onOpen={vi.fn()} />);
         fireEvent.click(screen.getByTestId('plot-more-g')); // all 20, to read the whole order
         expect(names('g')).toEqual([
             'G7', 'G18', // problems
+            'G1', 'G2', 'G3', 'G4', 'G5', 'G6', // told (these records carry no time: number order)
             'G8', 'G9', 'G10', 'G11', 'G12', 'G13', 'G14', 'G15', 'G16', 'G17', 'G19', 'G20', // left
-            'G1', 'G2', 'G3', 'G4', 'G5', 'G6', // told
         ]);
     });
 
     it('draws the first 6 and a button "आणखी १४ दाखवा" for the rest; a tap draws all and the button goes', () => {
         render(<PlotDayCards cards={cardsOf()} isToday onOpen={vi.fn()} />);
-        expect(names('g')).toEqual(['G7', 'G18', 'G8', 'G9', 'G10', 'G11']);
+        expect(names('g')).toEqual(['G7', 'G18', 'G1', 'G2', 'G3', 'G4']);
         const more = screen.getByTestId('plot-more-g');
         expect(more).toHaveTextContent('आणखी १४ दाखवा');
         expect(more.className).toContain('min-h-[44px]');

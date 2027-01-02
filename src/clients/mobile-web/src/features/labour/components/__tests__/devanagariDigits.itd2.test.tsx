@@ -33,6 +33,7 @@ vi.mock('../../../logs/components/originalVoice/OriginalVoiceButton', () => ({ d
 vi.mock('../../../../application/use-cases/CaptureAttachment', () => ({ captureAttachment: vi.fn() }));
 
 import ReviewSheet from '../ReviewSheet';
+import { openReviewNote, startReviewBulk } from './openReviewNote';
 import { EMPTY_LABOUR_DATA } from '../../labourMock';
 import type { LabourData, ReviewItem } from '../../labourMock';
 import type { ReviewProduct } from '../../labour.types';
@@ -100,6 +101,7 @@ afterEach(() => { cleanup(); clearAuthSession(); window.localStorage.clear(); ln
 describe('IT-D2 - the review card\'s "औषधं" block in Marathi mode shows no Latin digit', () => {
     it('the block, the open product card and the bulk lines', () => {
         mount('mr');
+        openReviewNote(LOG); // R18 W6.2: the list draws one row per note; the note opens on its row
         const block = screen.getByTestId(`review-products-${LOG}`);
         // The numbers really are there: how many are left to check, the doses he said (recorded, and in his own words), the percentage.
         expect(within(block).getByTestId(`review-products-count-${LOG}`)).toHaveTextContent('३ तपासायची · ऐच्छिक');
@@ -117,11 +119,12 @@ describe('IT-D2 - the review card\'s "औषधं" block in Marathi mode shows 
         fireEvent.click(within(host).getByTestId('vr-card-close'));
 
         // Select two records: the sheet's count line, the bulk button and its question carry the numbers.
+        startReviewBulk();
         fireEvent.click(screen.getByTestId(`review-select-${LOG}`));
         fireEvent.click(screen.getByTestId(`review-select-${LOG2}`));
-        expect(screen.getByTestId('review-sheet-count')).toHaveTextContent('२ नोंदी — मंजूर करा');
+        expect(screen.getByTestId('review-sheet-title-sub')).toHaveTextContent('२ नोंदी मंजूर करायच्या');
         expect(screen.getByTestId('review-approve-selected')).toHaveTextContent('निवडलेल्या २ नोंदी मंजूर करा');
-        expect(latinDigitFindings(screen.getByTestId('review-sheet-count'))).toEqual([]);
+        expect(latinDigitFindings(screen.getByTestId('review-sheet-title-sub'))).toEqual([]);
         expect(latinDigitFindings(screen.getByTestId('review-approve-selected'))).toEqual([]);
         fireEvent.click(screen.getByTestId('review-approve-selected'));
         expect(screen.getByTestId('review-bulk-confirm')).toHaveTextContent('२ नोंदी मंजूर करायच्या?');
@@ -130,7 +133,10 @@ describe('IT-D2 - the review card\'s "औषधं" block in Marathi mode shows 
 
     it('the whole sheet - every card, its date and facts, the selection controls - is free of Latin digits', () => {
         mount('mr');
+        startReviewBulk();
         fireEvent.click(screen.getByTestId(`review-select-${LOG}`));
+        expect(latinDigitFindings(screen.getByTestId('review-sheet'), NOT_NUMBERS)).toEqual([]);
+        openReviewNote(LOG);
         expect(latinDigitFindings(screen.getByTestId('review-sheet'), NOT_NUMBERS)).toEqual([]);
     });
 
@@ -138,7 +144,7 @@ describe('IT-D2 - the review card\'s "औषधं" block in Marathi mode shows 
         const mr = approvalWords('mr');
         const en = approvalWords('en');
         for (const n of [0, 1, 2, 3, 9, 10, 57, 120, 1234]) {
-            for (const f of [mr.countLine, mr.approvingMany, mr.failedMany, mr.keptBackMany, mr.approveSelected, mr.confirmSelected, mr.approvalChip, mr.unsentChip, mr.productsToCheck, mr.checkProducts]) {
+            for (const f of [mr.countLine, mr.listSub, mr.approvingMany, mr.failedMany, mr.keptBackMany, mr.approveSelected, mr.confirmSelected, mr.approvalChip, mr.unsentChip, mr.productsToCheck, mr.checkProducts]) {
                 expect(f(n), `${f.name} ${n}`).not.toMatch(/[0-9]/);
             }
             expect(mr.restApproved(n, 'x')).not.toMatch(/[0-9]/);
@@ -155,6 +161,7 @@ describe('IT-D2 - the review card\'s "औषधं" block in Marathi mode shows 
 describe('IT-D2 - the review card in English mode keeps 0-9', () => {
     it('the same block: the count, the dose and the percentage in Latin digits, no Devanagari digit', () => {
         mount('en');
+        openReviewNote(LOG);
         const block = screen.getByTestId(`review-products-${LOG}`);
         expect(within(block).getByTestId(`review-products-count-${LOG}`)).toHaveTextContent('3 to check · optional');
         expect(within(block).getByTestId('vr-prow-m-conf')).toHaveTextContent('250 ml');

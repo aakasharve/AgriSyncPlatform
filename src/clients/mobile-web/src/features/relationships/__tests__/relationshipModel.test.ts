@@ -58,7 +58,7 @@ describe('the "तुम्ही इथे" line (V3-D colour card)', () => {
         expect(hereLineFor(ctx, 'b', 'mr')).toBe('मुकादम · सर्व प्लॉट');
     });
 
-    it('per role: a मुकादम on chosen plots, a कामगार on his own work, a सहमालक, a कुटुंब', () => {
+    it('per role: a मुकादम on chosen plots, a कामगार on his own work, a सहमालक, a कुटुंबातील सदस्य', () => {
         const mukadam = me([farm({ farmId: 'a', role: 'Mukadam', label: 'Mukadam', plotScope: 'ChosenPlots', plotNames: ['प्लॉट 2', 'प्लॉट 4', 'प्लॉट 5'] })]);
         expect(hereLineFor(mukadam, 'a', 'mr')).toBe('मुकादम · 3 प्लॉट');
         const worker = me([farm({ farmId: 'a', role: 'Worker', plotScope: 'OwnWork' })]);
@@ -66,7 +66,7 @@ describe('the "तुम्ही इथे" line (V3-D colour card)', () => {
         const co = me([farm({ farmId: 'a', role: 'SecondaryOwner', label: 'CoOwner', plotScope: 'AllPlots' })]);
         expect(hereLineFor(co, 'a', 'mr')).toBe('सहमालक · सर्व प्लॉट');
         const family = me([farm({ farmId: 'a', role: 'SecondaryOwner', label: 'Family', plotScope: 'AllPlots' })]);
-        expect(hereLineFor(family, 'a', 'mr')).toBe('कुटुंब · सर्व प्लॉट');
+        expect(hereLineFor(family, 'a', 'mr')).toBe('कुटुंबातील सदस्य · सर्व प्लॉट'); // r18 (founder 2 Jan 2027): the seat's word
         // A seat made before MU-2 carries no label: its role is read, never a guessed label (P4).
         const old = me([farm({ farmId: 'a', role: 'SecondaryOwner', label: null, plotScope: 'AllPlots' })]);
         expect(labelKeyOf(old.farms[0]!)).toBe('CoOwner');

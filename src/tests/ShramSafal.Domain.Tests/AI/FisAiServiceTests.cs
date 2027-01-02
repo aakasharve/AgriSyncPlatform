@@ -6,20 +6,24 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AgriSync.SharedKernel.Contracts.Ids;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ShramSafal.Application.Ports;
 using ShramSafal.Application.Ports.External;
 using ShramSafal.Domain.AI;
 using ShramSafal.Domain.Crops;
 using ShramSafal.Domain.Farms;
+using ShramSafal.Infrastructure.AI;
 using ShramSafal.Infrastructure.AI.Fis;
 using ShramSafal.Infrastructure.Integrations.Gemini;
+using ShramSafal.Infrastructure.Integrations.OpenAi;
 using Xunit;
 
 namespace ShramSafal.Domain.Tests.AI;
 
 // spec: farmer-experiments-fis-2026-11-30 (Task A2) - the प्रयोग साथी service: request shape, audit row, bank fallback, match, and the number and
 // banned-line normaliser (Review Focus 2 and 5). No real model, no database: a fake HttpMessageHandler and a fake IAiJobRepository.
+// Since D-224 (14 Dec 2026) OpenAI is the only company that answers here, for a person whose notice names it for प्रयोग साथी.
 public sealed class FisAiServiceTests
 {
     private static readonly Guid Farm = Guid.Parse("11111111-1111-1111-1111-111111111111");
@@ -59,7 +63,7 @@ public sealed class FisAiServiceTests
         var keys = result.Questions.Select(q => q.Key).ToHashSet();
         result.Questions.SelectMany(q => q.Fills).Should().OnlyContain(f => keys.Contains(f.Key));
         result.Stamp!.PromptVersion.Should().Be("fis-questions-v1");
-        result.Stamp.Model.Should().Be("gemini-3.5-flash-lite");
+        result.Stamp.Model.Should().Be("gpt-6-luna");
     }
 
     [Fact]
@@ -78,11 +82,13 @@ public sealed class FisAiServiceTests
         jobs.Jobs.Should().ContainSingle().Which.Status.Should().Be(AiJobStatus.Failed);
     }
 
+    // D-224: no प्रयोग साथी question reaches Gemini now. The Gemini caller is kept, unregistered, for the day its credit is back; its request stays as it was.
     [Fact]
     public async Task Request_sends_thinkingLevel_and_maxOutputTokens_never_thinkingBudget_or_schema()
     {
-        var (svc, http, _) = Make(QuestionsAnswer(BankQuestionsJson()));
-        await svc.QuestionsAsync(QuestionsInput());
+        var http = new FakeHandler(HttpStatusCode.OK, geminiShape: true);
+        http.Respond(QuestionsAnswer(BankQuestionsJson()));
+        await GeminiCaller(http).CallAsync(new FisPromptSet().Questions.Text, "words", CancellationToken.None);
 
         var body = JsonNode.Parse(http.Bodies.Single())!;
         var config = body["generationConfig"]!;
@@ -93,12 +99,13 @@ public sealed class FisAiServiceTests
         http.Urls.Single().Should().EndWith("/models/gemini-3.5-flash-lite:generateContent").And.NotContain("key=");
         http.KeyHeaders.Single().Should().Be("test-key");
 
-        var (svc8000, http8000, _) = Make(QuestionsAnswer(BankQuestionsJson()), options: o =>
+        var http8000 = new FakeHandler(HttpStatusCode.OK, geminiShape: true);
+        http8000.Respond(QuestionsAnswer(BankQuestionsJson()));
+        await GeminiCaller(http8000, o =>
         {
             o.StructurerMaxOutputTokens = 8000;
             o.StructurerThinkingLevel = "minimal";
-        });
-        await svc8000.QuestionsAsync(QuestionsInput());
+        }).CallAsync(new FisPromptSet().Questions.Text, "words", CancellationToken.None);
         var config8000 = JsonNode.Parse(http8000.Bodies.Single())!["generationConfig"]!;
         config8000["maxOutputTokens"]!.GetValue<int>().Should().Be(8000);
         config8000["thinkingConfig"]!["thinkingLevel"]!.GetValue<string>().Should().Be("minimal");
@@ -123,8 +130,8 @@ public sealed class FisAiServiceTests
         jobs.Jobs[0].IdempotencyKey.Should().StartWith("fis:questions:");
         jobs.Jobs[0].Provenance.PromptVersion.Should().Be("fis-questions-v1");
         jobs.Jobs[0].Provenance.PromptContentHash.Should().Be(prompts.Questions.ContentHash).And.MatchRegex("^[0-9a-f]{64}$");
-        jobs.Jobs[0].Provenance.ModelVersion.Should().Be("gemini-3.5-flash-lite");
-        jobs.Jobs[0].Attempts.Should().ContainSingle().Which.Provider.Should().Be(AiProviderType.Gemini);
+        jobs.Jobs[0].Provenance.ModelVersion.Should().Be("gpt-6-luna");
+        jobs.Jobs[0].Attempts.Should().ContainSingle().Which.Provider.Should().Be(AiProviderType.OpenAI);
         jobs.Jobs[1].IdempotencyKey.Should().StartWith("fis:observation:");
         jobs.Jobs[1].Provenance.PromptContentHash.Should().Be(prompts.Observation.ContentHash);
     }
@@ -158,7 +165,7 @@ public sealed class FisAiServiceTests
         var result = await svc.QuestionsAsync(QuestionsInput(withRunning: true));
 
         result.Match.Should().BeNull();
-        result.MatchChecked.Should().BeTrue();
+        result.MatchChecked.Should().BeFalse("OpenAI, the only one asked since D-224, is never shown the running experiments");
     }
 
     [Fact]
@@ -388,18 +395,15 @@ public sealed class FisAiServiceTests
     private static (FisAiService Service, FakeHandler Http, FakeJobs Jobs) Make(
         string modelText,
         HttpStatusCode status = HttpStatusCode.OK,
-        Action<GeminiOptions>? options = null,
         bool disabled = false,
         IShramSafalRepository? repo = null)
     {
-        var o = new GeminiOptions { ApiKey = "test-key" };
-        options?.Invoke(o);
         var http = new FakeHandler(status);
         http.Respond(modelText);
         var jobs = new FakeJobs(disabled);
         var bank = new FisQuestionBank();
         var service = new FisAiService(
-            new FisAnswerers(new FisModelCaller(new FakeFactory(http), Options.Create(o))),
+            new FisAnswerers(OpenAi(http), Notice.Accepted, Options.Create(new FisSathiOptions { Provider = "OpenAI", Fallback = "None" })),
             new FisAudit(jobs),
             new FisNormaliser(bank),
             new FisPromptSet(),
@@ -552,9 +556,25 @@ public sealed class FisAiServiceTests
         return dir?.FullName ?? throw new InvalidOperationException("repo root (with sync-contract/) not found");
     }
 
+    /// <summary>OpenAI over a fake wire, as प्रयोग साथी asks it.</summary>
+    internal static OpenAiAiProvider OpenAi(HttpMessageHandler http, string key = "test-key") => new(
+        Options.Create(new OpenAiOptions { ApiKey = key, BaseUrl = "https://unit.test/v1" }),
+        new StaticHttpClientFactory(new HttpClient(http)),
+        new AiResponseNormalizer(),
+        NullLogger<OpenAiAiProvider>.Instance,
+        new ThrowingAdminDbContextFactory());
+
+    private static FisModelCaller GeminiCaller(HttpMessageHandler http, Action<GeminiOptions>? options = null)
+    {
+        var o = new GeminiOptions { ApiKey = "test-key" };
+        options?.Invoke(o);
+        return new FisModelCaller(new FakeFactory(http), Options.Create(o));
+    }
+
     // ---- fakes -----------------------------------------------------------------------------------------------------------------------------------
 
-    internal sealed class FakeHandler(HttpStatusCode status) : HttpMessageHandler
+    /// <summary>Answers as OpenAI's responses API does, or with <paramref name="geminiShape"/> as Gemini's generateContent.</summary>
+    internal sealed class FakeHandler(HttpStatusCode status, bool geminiShape = false) : HttpMessageHandler
     {
         private string _text = "{}";
 
@@ -581,14 +601,24 @@ public sealed class FisAiServiceTests
                 throw new HttpRequestException("network down");
             }
 
-            var body = new JsonObject
-            {
-                ["candidates"] = new JsonArray(new JsonObject
+            var body = geminiShape
+                ? new JsonObject
                 {
-                    ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = _text }) },
-                    ["finishReason"] = "STOP",
-                }),
-            };
+                    ["candidates"] = new JsonArray(new JsonObject
+                    {
+                        ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = _text }) },
+                        ["finishReason"] = "STOP",
+                    }),
+                }
+                : new JsonObject
+                {
+                    ["status"] = "completed",
+                    ["output"] = new JsonArray(new JsonObject
+                    {
+                        ["type"] = "message",
+                        ["content"] = new JsonArray(new JsonObject { ["type"] = "output_text", ["text"] = _text }),
+                    }),
+                };
             return new HttpResponseMessage(status) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
         }
     }

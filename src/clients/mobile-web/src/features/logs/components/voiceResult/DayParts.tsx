@@ -25,6 +25,7 @@
  */
 import { AddedFromMark } from './AddedFromMark';
 import React, { useState } from 'react';
+import { NoteWaitBand, useNoteWait } from '../../../approval/NoteWaitBand';
 import { ChevronDown, HelpCircle, Keyboard, User } from 'lucide-react';
 import { useOptionalLanguage } from '../../../../i18n/LanguageContext';
 import type { VoiceClipCacheRecord } from '../../../../infrastructure/storage/DexieDatabase';
@@ -210,16 +211,24 @@ export const EarlierRecording: React.FC<{
 }> = ({ rec, clip, playing, progress, lengthSec, onToggle, showWho }) => {
     const RS = useResultStr();
     const language = useOptionalLanguage()?.language;
+    // R18 F5 - a checked recording keeps its green chip (on the speaker's phone: who approved it); an unchecked one carries the ONE
+    // amber band under its row (shown even while the recording is folded), never the small grey "पक्कं नाही".
+    const wait = useNoteWait();
     return (
     <details data-testid={`vr-earlier-${rec.id}`} className="rounded-2xl border border-stone-200 bg-white p-2.5">
-        <summary className="flex cursor-pointer list-none items-center gap-2">
-            <TimePill label={rec.timeLabel} />
-            {showWho && <WhoChip who={rec.who} testId={`vr-earlier-who-${rec.id}`} />}
-            {rec.typed && <TypedTag testId={`vr-earlier-typed-${rec.id}`} />}
-            <span className="min-w-0 flex-1 truncate text-sm text-stone-700" style={{ fontFamily: SERIF }}>{rec.transcript}</span>
-            <span className={`shrink-0 text-[12px] font-extrabold ${rec.confirmed ? 'text-emerald-700' : 'text-stone-600'}`} data-testid={`vr-earlier-state-${rec.id}`}>
-                {rec.confirmed ? `✔ ${RS.confirmedBadge}` : RS.notConfirmed}
+        <summary className="cursor-pointer list-none">
+            <span className="flex items-center gap-2">
+                <TimePill label={rec.timeLabel} />
+                {showWho && <WhoChip who={rec.who} testId={`vr-earlier-who-${rec.id}`} />}
+                {rec.typed && <TypedTag testId={`vr-earlier-typed-${rec.id}`} />}
+                <span className="min-w-0 flex-1 truncate text-sm text-stone-700" style={{ fontFamily: SERIF }}>{rec.transcript}</span>
+                {rec.confirmed && (
+                    <span className="shrink-0 text-[12px] font-extrabold text-emerald-700" data-testid={`vr-earlier-state-${rec.id}`}>
+                        ✔ {wait.checkedWords(rec.who.you, rec.log.verification?.verifiedByOperatorId) ?? RS.confirmedBadge}
+                    </span>
+                )}
             </span>
+            {!rec.confirmed && <NoteWaitBand viewer={wait.viewerOf(rec.who.you)} testId={`vr-earlier-wait-${rec.id}`} className="mt-2" />}
         </summary>
         <div className="mt-2">
             {rec.wordsWithheld

@@ -7,7 +7,9 @@
  * less / more buttons, a bottom sheet, and the name lookup for the people the seat may see. Every target is at least 44px (TAP-1).
  */
 import React, { useMemo } from 'react';
-import { Minus, Plus, X } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
+import { BackStrip } from '../../../shared/components/ui/BackStrip';
+import { TitleBand } from '../../../shared/components/ui/TitleBand';
 import type { FarmerProfile } from '../../../types';
 import { Tap } from '../../../shared/components/ui/placeUi';
 import { tagLabel } from './madeFor';
@@ -92,12 +94,11 @@ export const NumberBox: React.FC<NumberBoxProps> = props => {
 
 export const Sheet: React.FC<{ testId: string; title: string; closeLabel: string; onClose: () => void; closeTestId: string; children: React.ReactNode }> = ({ testId, title, closeLabel, onClose, closeTestId, children }) => (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
-        <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-4 pb-8 pt-3">
-            <div className="flex items-center justify-between gap-2">
-                <h2 className="m-0 text-[20px] font-black text-stone-900">{title}</h2>
-                <Tap onClick={onClose} aria-label={closeLabel} data-testid={closeTestId} className="grid min-h-[48px] min-w-[48px] place-items-center rounded-full text-stone-700"><X size={22} aria-hidden="true" /></Tap>
-            </div>
+        <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-4 pb-8 pt-0">
+            {/* r18 W10.2 (titles page A4): the name in the middle of the band under the grab handle; the × goes, the strip at the bottom closes. */}
+            <div className="-mx-4"><TitleBand variant="sheet" title={title} testId={`${testId}-title`} /></div>
             <div className="mt-3 space-y-3">{children}</div>
+            <BackStrip onBack={onClose} aboveTabs={false} testId={closeTestId} label={closeLabel} />
         </div>
     </div>
 );

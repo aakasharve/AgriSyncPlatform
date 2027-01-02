@@ -95,6 +95,8 @@ export interface VoiceResultContainerProps {
     onTellMore?: (part: PartKey) => void;
     questionPanel?: React.ReactNode;
     extras?: React.ReactNode;
+    /** spec: r18-build-plan-2026-12-31 (F9) - the server's card about work given to him (drawn above "यातून काय समजलं"). */
+    handedTask?: React.ReactNode;
     /** Test seam for the audio element. */
     createAudio?: AudioFactory;
     /**
@@ -122,7 +124,7 @@ export interface VoiceResultContainerProps {
 
 export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     result, history, farmerProfile, operatorNameById, farmId, crops, farmRole, placeLabel, syncQueuedById,
-    onEdit, onBack, onAddAnother, onTellMore, questionPanel, extras, createAudio, onMoveDay, onAnswerPlace, mixRules, onAutoClose, onOpenSetupHub, onFinish,
+    onEdit, onBack, onAddAnother, onTellMore, questionPanel, extras, handedTask, createAudio, onMoveDay, onAnswerPlace, mixRules, onAutoClose, onOpenSetupHub, onFinish,
 }) => {
     const [pickingDay, setPickingDay] = useState(false);
     // spec voice-flow-v2 (M5): the recording whose detail page is open (null = the saved screen). Keyed by the recording, so a new
@@ -158,6 +160,11 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     // S5 review B001: a confirmed rate-list line reads "पक्का" only once the server holds it (held / refused words before that).
     const confirmLogs = useMemo(() => [...shown, ...dayLogs], [shown, dayLogs]);
     const confirms = useConfirmedLineStates(confirmLogs);
+    // Lane IT4 Task 2 (founder D-95): who may see money - the server decides; the phone only draws the right words. R18 (founder 31 Dec):
+    // read BEFORE the day view, so money he may not see is left out of everything this screen shows, his own recording included.
+    const currentFarm = useOptionalFarmContext()?.currentFarm ?? null;
+    const storedScopes = useStoredAccessScopes();
+    const canSeeMoney = mayShowFarmMoney(farmRole, seeMoneyDoor(storedScopes, farmId, currentFarm));
     const deps: WhoDeps = useMemo(() => ({
         youIds: new Set([farmerProfile.activeOperatorId, sessionUserId].filter((x): x is string => !!x)),
         nameOf: id => operatorNameById.get(id),
@@ -169,7 +176,8 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
         // Lane IT-D2 (founder D-123b): in Marathi mode this screen writes its numbers and times in Devanagari digits.
         nativeDigits: true,
         confirms,
-    }), [farmerProfile.activeOperatorId, farmerProfile.name, sessionUserId, operatorNameById, RS, language, confirms]);
+        hideMoney: !canSeeMoney,
+    }), [farmerProfile.activeOperatorId, farmerProfile.name, sessionUserId, operatorNameById, RS, language, confirms, canSeeMoney]);
     const day = useMemo(() => buildDayView(shown, shownHistory, deps), [shown, shownHistory, deps]);
     const nodes = useMemo(() => ringNodesForDay(dayLogs, shown[0]?.date), [dayLogs, shown]);
     const clipFloor = useMemo(() => clipScanFloor([...current, ...dayLogs]), [current, dayLogs]);
@@ -188,12 +196,9 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     const trust = useConfirmRecording({ verifierUserId, repository: dataSource.logs, auditPort, profile: farmerProfile, logIds: current.map(l => l.id), language });
     const mayConfirmOwn = farmRole === 'PrimaryOwner';
 
-    // Lane IT4 Task 2 (founder D-95): who may CHECK products (the confirm-records authority) and who may see money. The server
-    // decides what an answer is; the phone only draws the right words. Without a farm context only the primary owner checks.
-    const currentFarm = useOptionalFarmContext()?.currentFarm ?? null;
-    const storedScopes = useStoredAccessScopes();
+    // Lane IT4 Task 2 (founder D-95): who may CHECK products (the confirm-records authority); who may see money is read above. The
+    // server decides what an answer is; the phone only draws the right words. Without a farm context only the primary owner checks.
     const canCheck = mayConfirmOwn || holdsAuthority(currentFarm, AUTHORITY.confirmRecords);
-    const canSeeMoney = mayShowFarmMoney(farmRole, seeMoneyDoor(storedScopes, farmId, currentFarm));
     const ownName = deps.ownName;
     const scheduleChoices = usePlotScheduleChoices();
     // Repair R1-g 1b — the farm's FIRST record offers the setup hub, once (owner seat, a phone that had the first-record card).
@@ -281,7 +286,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
     const answerPlace = onAnswerPlace && (crops?.length ?? 0) > 0 && canMoveSavedEntry() && talkWindowFor(open, sessionUserId) !== 'closed' ? onAnswerPlace : undefined;
     const placeBanner = open.length > 0 ? (
         <div className="mx-3 mt-2 flex flex-col gap-2" data-testid="vr-open-place">
-            {open.map(l => <OpenPlaceCard key={l.id} log={l} crops={crops ?? []} language={language} onAnswer={answerPlace} />)}
+            {open.map(l => <OpenPlaceCard key={l.id} log={l} crops={crops ?? []} language={language} onAnswer={answerPlace} hideMoney={!canSeeMoney} />)}
         </div>
     ) : null;
     // The old screen keeps its order (refusal, money). The v2 saved screen's audience slot (under "बदला", F6) is empty here.
@@ -367,6 +372,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
                 pickingDay={pickingDay}
                 questionPanel={questionPanel}
                 extras={extras}
+                handedTask={handedTask}
                 answerKit={answerKit}
                 mixRules={mixRules}
                 firstRecordOffer={firstRecordOffer}
@@ -427,7 +433,7 @@ export const VoiceResultContainer: React.FC<VoiceResultContainerProps> = ({
             onAddAnother={leave(onAddAnother)}
             onTellMore={onTellPart}
             questionPanel={questionPanel}
-            extras={extras}
+            extras={handedTask ? <>{handedTask}{extras}</> : extras}
             onChangeDay={moveDay ? () => setPickingDay(true) : undefined}
             answerKit={answerKit}
             mixRules={mixRules}

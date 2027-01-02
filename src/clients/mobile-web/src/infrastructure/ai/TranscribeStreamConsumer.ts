@@ -22,7 +22,7 @@
 
 import type { TranscriptStreamEvent } from '../../domain/ai/contracts/TranscriptStreamEvent';
 import { getAuthSession } from '../storage/AuthTokenStore';
-import { resolveApiBaseUrl } from '../api/transport';
+import { APP_VERSION, resolveApiBaseUrl } from '../api/transport';
 
 const SSE_EVENT_DELIMITER = '\n\n';
 
@@ -82,8 +82,11 @@ export class TranscribeStreamConsumer {
             formData.append('farm_id', farmId);
         }
 
+        // spec: r18-build-plan-2026-12-31 (Task W1.2) - the stream names the app's release, as every axios call does: the
+        // server's voice notice gate reads it (S3.1), and a request with no version is served as the old Play 1.0.17 app.
         const headers: Record<string, string> = {
             Accept: 'text/event-stream',
+            'X-App-Version': APP_VERSION,
         };
         if (session?.accessToken) {
             headers.Authorization = `Bearer ${session.accessToken}`;
