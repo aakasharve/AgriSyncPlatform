@@ -165,6 +165,9 @@ export function useFarmContextState(): FarmContextState {
     // (he was on them a moment ago) instead of the empty app with no farm and no way on. Any answer
     // from the server clears it (a farm listed → the first run goes on; none → the doors anyway).
     const doorsUntilListedRef = React.useRef(false);
+    // R14 B2 - the writing of a returning person's first-run marks. Kept for the whole sign-in, so that every list shown after it
+    // (the phone's copy, the server's, one read again after a token upgrade) waits for the same writing.
+    const firstRunMarksRef = React.useRef<Promise<void> | null>(null);
 
     // spec: plr-d7-m1-multiuser-2026-10-26 (step 1) — the join door opens on request from
     // anywhere, and by itself right after sign-in when the login screen's join button asked
@@ -197,6 +200,7 @@ export function useFarmContextState(): FarmContextState {
     React.useEffect(() => {
         if (!isAuthenticated) {
             doorsUntilListedRef.current = false;
+            firstRunMarksRef.current = null;
             setMyFarms(null);
             setPendingFarms([]);
             setShowFirstFarmWizard(false);
@@ -205,18 +209,36 @@ export function useFarmContextState(): FarmContextState {
             return;
         }
 
+        let cancelled = false;
+        // R14 B2 - the first list with a farm in it after a fresh sign-in: someone who already holds an Active seat that was not
+        // made in this sign-in has been here before, so the first-run marks are written for him BEFORE any list is shown (else
+        // the farm-ready card or the role welcome would be drawn first). A waiting or paused seat is not counted, and a farm made
+        // in this sign-in keeps its first run. Null: nothing to wait for.
+        const firstRunMarks = (activeSeats: number): Promise<void> | null => {
+            if (isReturningPerson({ freshSignIn: takeFreshSignIn(), activeSeats, justCreatedFarmId: peekFarmJustCreated() })) {
+                firstRunMarksRef.current = markFirstRunSeen();
+            }
+            return firstRunMarksRef.current;
+        };
+
         // spec: plr-d10 startup repair 2026-12-04 (section 01) — while the list has not been read yet, the phone's copy
         // of the server's last answer is on screen at once (and stays if the server cannot be reached). Never a "no
         // farm" claim from the copy: it is used only when it holds a farm he is in; the server's answer replaces it.
-        if (myFarmsRef.current === null) {
+        // R19 P12 — right after a sign-in the copy can already hold this sign-in's own /me/context answer, so it goes through
+        // the same question as the server's list; it used to be drawn without it, and the farm-ready card flashed.
+        const showKeptList = async (): Promise<void> => {
+            if (myFarmsRef.current !== null) return;
             const kept = keptFarmList(session?.userId);
-            if (kept.some(isActiveSeat)) {
-                setMyFarms(kept.filter(isActiveSeat));
-                setPendingFarms(kept.filter(f => !isActiveSeat(f)));
-            }
-        }
+            const active = kept.filter(isActiveSeat);
+            if (active.length === 0) return;
+            const marks = firstRunMarks(active.length);
+            if (marks) await marks;
+            if (cancelled) return;
+            setMyFarms(prev => prev ?? active);
+            setPendingFarms(kept.filter(f => !isActiveSeat(f)));
+        };
+        const keptShown = showKeptList();
 
-        let cancelled = false;
         const stopWaiting = () => {
             // A list already on screen stays; only a list still unknown (null) stops being waited for.
             setMyFarms(prev => prev ?? []);
@@ -231,6 +253,7 @@ export function useFarmContextState(): FarmContextState {
         (async () => {
             try {
                 const listed = await getMyFarms();
+                await keptShown; // the server's answer comes after the phone's copy, never under it
                 clearTimeout(waitTimer);
                 if (cancelled) return;
                 doorsUntilListedRef.current = false;
@@ -239,12 +262,9 @@ export function useFarmContextState(): FarmContextState {
                 // person is in: the server sends it no data and refuses its writes. So it is never
                 // listed, opened or picked as the current farm; it waits in `pendingFarms`.
                 const farms = listed.filter(isActiveSeat);
-                // R14 B2 - the first list the server answers after a fresh sign-in: someone who already holds an Active seat that
-                // was not made in this sign-in has been here before, so the first-run marks are written for him BEFORE the list is
-                // shown (else the farm-ready card or the role welcome would be drawn first). A waiting or paused seat is not
-                // counted (only `farms`), and a farm made in this sign-in keeps its first run.
-                if (isReturningPerson({ freshSignIn: takeFreshSignIn(), activeSeats: farms.length, justCreatedFarmId: peekFarmJustCreated() })) {
-                    await markFirstRunSeen();
+                const marks = firstRunMarks(farms.length);
+                if (marks) {
+                    await marks;
                     if (cancelled) return;
                 }
                 setMyFarms(farms);
@@ -274,6 +294,7 @@ export function useFarmContextState(): FarmContextState {
                     if (!app) SessionStore.setCurrentFarmId(next);
                 }
             } catch {
+                await keptShown;
                 clearTimeout(waitTimer);
                 // A failed RE-read is not "no farms": the list already on screen (for example the
                 // farm the server has just created) stays. Only a list never read becomes empty

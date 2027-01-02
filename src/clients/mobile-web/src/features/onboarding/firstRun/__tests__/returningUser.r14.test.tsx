@@ -129,6 +129,8 @@ import { useFarmContextState, type FarmContextState } from '../../../../app/hook
 import { getDatabase, resetDatabase } from '../../../../infrastructure/storage/DexieDatabase';
 import { setActiveDatabaseName } from '../../../../infrastructure/storage/activeDatabaseName';
 import { perUserDatabaseName, UNIDENTIFIED_DATABASE_NAME } from '../../../../infrastructure/storage/userDatabaseName';
+import { writeCachedFarmContext } from '../../../../infrastructure/storage/FarmContextCache';
+import type { MeContext } from '../../../../core/session/MeContextService';
 import { noteFarmJustCreated, clearFarmJustCreated } from '../justCreated';
 import { noteFreshSignIn, takeFreshSignIn } from '../freshSignIn';
 import { FIRST_RUN_SEEN_KEYS, isReturningPerson } from '../returningUser';
@@ -166,6 +168,10 @@ const openApp = async () => {
     await act(async () => { render(<AppPart />); });
 };
 
+/** /me/context answered first in this sign-in: the phone already keeps his farm list when /farms/mine is still on its way. */
+const keepFarmListOnPhone = (...farms: ReturnType<typeof seat>[]) =>
+    writeCachedFarmContext(USER, { me: { userId: USER }, farms, alerts: [], invitations: [] } as unknown as MeContext);
+
 /** The OTP door, as the person uses it. */
 const signInThroughOtp = async (createdNewUser = false) => {
     h.verifyOtp.mockResolvedValue({ userId: USER, accessToken: 'a', expiresAtUtc: '2099-01-01T00:00:00Z', createdNewUser });
@@ -184,6 +190,7 @@ beforeEach(async () => {
     h.getMyFarms.mockReset();
     hook = null;
     window.sessionStorage.clear();
+    window.localStorage.clear();
     clearFarmJustCreated();
     // A fresh device: neither database holds anything (closing the handle is not enough, the rows would stay).
     try { await resetDatabase(); } catch { /* none open */ }
@@ -243,6 +250,49 @@ describe('a returning person goes straight in', () => {
         expect(await screen.findByTestId('app-body')).toBeInTheDocument();
         expect(h.shown).toEqual([]);
         expect(hook?.myFarms?.map(f => f.farmId)).toEqual(['f-1']);
+    });
+});
+
+describe('the farm list kept on the phone is on screen before the server answers', () => {
+    it('a returning person still goes straight in, and the farm-ready screen never flashes', async () => {
+        let answer: (v: unknown) => void = () => undefined;
+        h.getMyFarms.mockReturnValue(new Promise(r => { answer = r; }));
+        keepFarmListOnPhone(OWNER);
+        noteFreshSignIn();
+        await openApp();
+        expect(await screen.findByTestId('app-body')).toBeInTheDocument(); // the server's own list has not answered yet
+        await act(async () => { answer([OWNER]); });
+        expect(screen.getByTestId('app-body')).toBeInTheDocument();
+        expect(h.shown).toEqual([]);
+        expect(await marksIn(HIS_DB)).toEqual([true, true, true]);
+    });
+
+    it('the same when the server cannot be reached: his farm stays, no first run', async () => {
+        h.getMyFarms.mockRejectedValue(new Error('offline'));
+        keepFarmListOnPhone(OWNER);
+        noteFreshSignIn();
+        await openApp();
+        expect(await screen.findByTestId('app-body')).toBeInTheDocument();
+        expect(hook?.myFarms?.map(f => f.farmId)).toEqual(['f-1']);
+        expect(h.shown).toEqual([]);
+    });
+
+    it('a farm made in this sign-in keeps its first run', async () => {
+        h.getMyFarms.mockResolvedValue([OWNER]);
+        keepFarmListOnPhone(OWNER);
+        noteFreshSignIn();
+        noteFarmJustCreated('f-1');
+        await openApp();
+        expect(await screen.findByTestId('stub-first-record-card')).toBeInTheDocument();
+        expect(await marksIn(HIS_DB)).toEqual([null, null, null]);
+    });
+
+    it('with no fresh sign-in the kept list is on screen at once, as before', async () => {
+        h.getMyFarms.mockReturnValue(new Promise(() => undefined));
+        keepFarmListOnPhone(OWNER);
+        await openApp();
+        expect(hook?.myFarms?.map(f => f.farmId)).toEqual(['f-1']);
+        expect(await marksIn(HIS_DB)).toEqual([null, null, null]);
     });
 });
 
