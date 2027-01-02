@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // spec: r18-build-plan-2026-12-31 (F8 a, founder's sketch "bills after मंजूर") - an approved bill shows the SERVER's own stamp,
-// "मंजूर केलं · ‹who› · ‹when›" (today: "आज ११:३२"), read from the server's record of the bill (`bill.approval`), never from what this
+// "मंजूर केलं · ‹who› · ‹when›" (today: "आज सकाळी ११:३२"), read from the server's record of the bill (`bill.approval`), never from what this
 // phone queued. While the approval has not reached the server it says so in amber, "मंजुरी पाठवायची आहे", and no stamp; once the
 // server's record arrives, the stamp.
 import '@testing-library/jest-dom/vitest';
@@ -41,20 +41,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('F8 a - the server\'s stamp on an approved bill', () => {
-    it('approved today: "मंजूर केलं · ‹who› · आज ११:३२", in Marathi digits, no Latin letter or digit', () => {
+    it('approved today: "मंजूर केलं · ‹who› · आज सकाळी ११:३२", in Marathi digits, no Latin letter or digit', () => {
         render(<BillApprovalLine bill={bill({ approval: approval('2027-01-02T06:02:00Z') })} mayApprove={true} outbox={NONE} language="mr" onQueued={vi.fn()} />);
         const line = screen.getByTestId('bill-stamp-bill-1');
-        expect(line).toHaveTextContent(/^मंजूर केलं · सुरेश पाटील · आज ११:३२$/);
+        expect(line).toHaveTextContent(/^मंजूर केलं · सुरेश पाटील · आज सकाळी ११:३२$/);
         expect(line.textContent).not.toMatch(/[A-Za-z0-9]/);
         expect(screen.queryByTestId('bill-approve-bill-1')).toBeNull();
     });
 
-    it('yesterday: "काल ‹time›"; an earlier day: the day itself; English: "Approved · ‹who› · today 11:32"', () => {
-        expect(stampLine(approval('2027-01-01T06:02:00Z'), false, 'mr')).toBe('मंजूर केलं · सुरेश पाटील · काल ११:३२');
+    it('yesterday: "काल ‹time›"; an earlier day: the day itself; English: "Approved · ‹who› · today 11:32 AM"', () => {
+        expect(stampLine(approval('2027-01-01T06:02:00Z'), false, 'mr')).toBe('मंजूर केलं · सुरेश पाटील · काल सकाळी ११:३२');
         expect(stampLine(approval('2026-11-07T05:30:00Z'), false, 'mr')).toMatch(/^मंजूर केलं · सुरेश पाटील · ७ नोव्हें\.?,? २०२६$/);
-        expect(stampLine(approval('2027-01-02T06:02:00Z', 'Suresh'), false, 'en')).toBe('Approved · Suresh · today 11:32');
+        expect(stampLine(approval('2027-01-02T06:02:00Z', 'Suresh'), false, 'en')).toBe('Approved · Suresh · today 11:32 AM');
         // a name the server did not send is left out, never guessed
-        expect(stampLine(approval('2027-01-02T06:02:00Z', null), false, 'mr')).toBe('मंजूर केलं · आज ११:३२');
+        expect(stampLine(approval('2027-01-02T06:02:00Z', null), false, 'mr')).toBe('मंजूर केलं · आज सकाळी ११:३२');
     });
 
     it('offline: after मंजूर करा the bill says amber "मंजुरी पाठवायची आहे" and shows NO stamp until the server\'s record comes', async () => {
@@ -74,7 +74,7 @@ describe('F8 a - the server\'s stamp on an approved bill', () => {
 
         // sent, and the pull brought the server's record of the bill: its stamp, and the amber line is gone
         rerender(<BillApprovalLine bill={bill({ approval: approval('2027-01-02T06:02:00Z'), trustStatus: 'Verified', reviewStatus: 'OK' })} mayApprove={true} outbox={NONE} language="mr" onQueued={onQueued} />);
-        expect(screen.getByTestId('bill-stamp-bill-1')).toHaveTextContent('मंजूर केलं · सुरेश पाटील · आज ११:३२');
+        expect(screen.getByTestId('bill-stamp-bill-1')).toHaveTextContent('मंजूर केलं · सुरेश पाटील · आज सकाळी ११:३२');
         expect(screen.queryByTestId('bill-pending-bill-1')).toBeNull();
     });
 });

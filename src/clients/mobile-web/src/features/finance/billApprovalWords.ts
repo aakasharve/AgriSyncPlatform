@@ -6,7 +6,7 @@
  * language at a time: Marathi in Marathi mode, the English twin in English mode. Every line here is PROPOSED copy (founder
  * review). A day is shown on the farm's calendar (IST); a name only when the server sent it (MU-3), never a guess.
  */
-import { DISPLAY_TIME_ZONE } from '../../shared/utils/displayTime';
+import { DISPLAY_TIME_ZONE, formatDisplayTime, formatFarmerTime } from '../../shared/utils/displayTime';
 import { digitsFor } from '../../shared/utils/marathiDigits';
 import type { MoneyApproval } from './finance.types';
 import { BILL_PRICE_LOCKED_CODE, BILL_VERSION_CONFLICT_CODE, OWN_BILL_REFUSED_CODE } from './billApproval';
@@ -71,8 +71,9 @@ export function stampDay(atUtc: string, language: BillLang): string {
 const farmDayOf = (d: Date): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: DISPLAY_TIME_ZONE }).format(d);
 
 /**
- * R18 F8 a - when the stamp was given, as the founder's sketch says it: "आज ११:३२" today, "काल ११:३२" yesterday (the farm's calendar,
- * a 24-hour clock), else the day itself. His language's digits; nothing when the time cannot be read.
+ * R18 F8 a - when the stamp was given: "आज सकाळी ११:३२" today, "काल सकाळी ११:३२" yesterday (the farm's calendar), else the day
+ * itself. The time is the app's one farmer clock (`formatFarmerTime`: the part of the day, then a 12-hour time; English keeps
+ * `11:32 AM`), in his language's digits; nothing when the time cannot be read.
  */
 export function stampWhen(atUtc: string, language: BillLang, now: Date = new Date()): string {
     const d = new Date(atUtc);
@@ -81,8 +82,8 @@ export function stampWhen(atUtc: string, language: BillLang, now: Date = new Dat
     const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const near = day === farmDayOf(now) ? 'today' : day === farmDayOf(yesterday) ? 'yesterday' : null;
     if (!near) return stampDay(atUtc, language);
-    const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: DISPLAY_TIME_ZONE }).format(d);
-    return `${billWord(near, language)} ${digitsFor(time, language)}`;
+    const time = language === 'mr' ? formatFarmerTime(d) : formatDisplayTime(d);
+    return time ? `${billWord(near, language)} ${digitsFor(time, language)}` : billWord(near, language);
 }
 
 /**
