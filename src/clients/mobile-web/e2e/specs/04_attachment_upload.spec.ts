@@ -15,7 +15,7 @@
  * what was read from the bill. (The app may say in a browser alert that it could not read it; Playwright closes it.)
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { resetAndSeed } from '../fixtures/seed.api';
 import { loginViaPassword } from '../fixtures/loginHelper';
 import { goOffline, goOnline, readAttachments } from '../fixtures/offlineHelper';
@@ -29,12 +29,27 @@ function base64ToBuffer(b64: string): Buffer {
     return Buffer.from(b64, 'base64');
 }
 
+/** What the bill sheet shows and what the app complained of, for the message of a failed check. Changes nothing on the page. */
+function watchBillSheet(page: Page): () => Promise<string> {
+    const complaints: string[] = [];
+    page.on('pageerror', (error) => complaints.push(`page error: ${error.message}`));
+    page.on('console', (message) => {
+        if (message.type() === 'error' || message.type() === 'warning') complaints.push(`${message.type()}: ${message.text()}`);
+    });
+    return async () => {
+        const parts = ['attachment-input', 'bill-farm-unknown', 'bill-photo-not-kept', 'bill-photo-state'];
+        const shown = await Promise.all(parts.map(async (id) => `${id}=${await page.getByTestId(id).count()}`));
+        return `On the bill sheet: ${shown.join(', ')}. Last complaints of the app:\n${complaints.slice(-15).join('\n') || 'none'}`;
+    };
+}
+
 test.describe('Attachment upload state machine', () => {
     // Sign-in takes about 20 s on webkit, and the upload may take 45 s.
     test.describe.configure({ timeout: 150_000 });
 
     test('selecting a receipt image queues attachment as pending, then worker uploads it', async ({ page }) => {
         await resetAndSeed('purvesh-demo');
+        const billSheet = watchBillSheet(page);
 
         // --- Login ---
         // loginViaPassword also waits for home shell, which ensures the initial
@@ -73,7 +88,9 @@ test.describe('Attachment upload state machine', () => {
 
         // --- The sheet says the photo is kept and has still to be sent ---
         const photoState = page.getByTestId('bill-photo-state');
-        await expect(photoState).toBeVisible({ timeout: 15_000 });
+        await photoState.waitFor({ state: 'visible', timeout: 15_000 }).catch(async () => {
+            throw new Error(`The chosen photo is not shown as kept on the phone. ${await billSheet()}`);
+        });
         await expect(page.getByTestId('bill-photo-not-kept')).toHaveCount(0);
         // The badge tells its state in words only (AttachmentStatusBadge.tsx, STATE_CONFIG).
         const photoBadge = photoState.getByTestId('attachment-status');
