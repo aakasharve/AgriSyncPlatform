@@ -75,18 +75,18 @@ public sealed class ShippedModelIdsTests
 
     [Theory]
     [MemberData(nameof(SettingsFiles))]
-    public void ShippedSettings_SortWithOpenAi_ThenSarvam_AndReadPhotosAndAnswerSathiWithOpenAiOnly(string file)
+    public void ShippedSettings_GiveGeminiOnlyThePhotosOpenAiCannotRead_NeverSortingOrSathi(string file)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(BootstrapperDirectory(), file)));
         var structurer = doc.RootElement.GetProperty("Ai").GetProperty("Structurer");
 
-        // 14 Dec 2026, founder: "we are going forward with OpenAI and Sarvam" - Gemini is no one's backup any more.
-        // Sarvam backs up sorting; it cannot read a photo or answer प्रयोग साथी, so those have no backup.
+        // 14 Dec 2026, founder: "we are going forward with OpenAI and Sarvam": sorting and प्रयोग साथी have no Gemini.
+        // 2 Jan 2027, founder: "keep Gemini as an OCR fallback ... for the OCR only": photos, after OpenAI.
         Assert.Equal("OpenAI", structurer.GetProperty("Provider").GetString());
         Assert.Equal("Sarvam", structurer.GetProperty("Fallback").GetString());
         var documents = doc.RootElement.GetProperty("Ai").GetProperty("Documents");
         Assert.Equal("OpenAI", documents.GetProperty("Provider").GetString());
-        Assert.Equal("None", documents.GetProperty("Fallback").GetString());
+        Assert.Equal("Gemini", documents.GetProperty("Fallback").GetString());
         var sathi = doc.RootElement.GetProperty("Ai").GetProperty("Sathi");
         Assert.Equal("OpenAI", sathi.GetProperty("Provider").GetString());
         Assert.Equal("None", sathi.GetProperty("Fallback").GetString());
@@ -112,7 +112,7 @@ public sealed class ShippedModelIdsTests
 
         var documents = new DocumentReaderOptions();
         configuration.GetSection(DocumentReaderOptions.SectionName).Bind(documents);
-        Assert.Equal(new[] { AiProviderType.OpenAI }, documents.ResolveReaders());
+        Assert.Equal(new[] { AiProviderType.OpenAI, AiProviderType.Gemini }, documents.ResolveReaders());
 
         var sathi = new FisSathiOptions();
         configuration.GetSection(FisSathiOptions.SectionName).Bind(sathi);
@@ -151,6 +151,13 @@ public sealed class ShippedModelIdsTests
             .All(notice => File.ReadAllText(Path.Combine(legal, notice)).Contains("OpenAI", StringComparison.Ordinal));
 
         Assert.True(!used || named, $"{file} sorts with OpenAI, but the privacy notice does not name OpenAI.");
+
+        // The photo backup, the same rule: the line that names Google says it gets the bill photos.
+        var geminiReadsPhotos = ai.GetProperty("Documents").GetProperty("Fallback").GetString()!.Contains("Gemini", StringComparison.OrdinalIgnoreCase);
+        var photoWords = new Dictionary<string, string> { ["privacy_en.md"] = "bill and sale-slip photos", ["privacy_mr.md"] = "बिलाचे व पट्टीचे फोटो" };
+        var googleLineNamesPhotos = photoWords.All(notice => File.ReadAllLines(Path.Combine(legal, notice.Key))
+            .Any(line => line.Contains("Google (Gemini API)", StringComparison.Ordinal) && line.Contains(notice.Value, StringComparison.Ordinal)));
+        Assert.True(!geminiReadsPhotos || googleLineNamesPhotos, $"{file} gives Gemini photos, but the privacy notice does not say so.");
     }
 
     [Fact]

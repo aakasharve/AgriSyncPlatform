@@ -378,6 +378,8 @@ public sealed class FisSathiOpenAiTests
         public Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct) => throw new InvalidOperationException("no row access");
 
         public Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct) => throw new InvalidOperationException("no row access");
+
+        public Task<bool> AllowsGeminiForPhotosAsync(Guid userId, CancellationToken ct) => throw new InvalidOperationException("no row access");
     }
 
     private sealed class OpenAiWire(HttpStatusCode status)

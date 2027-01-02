@@ -988,9 +988,9 @@ public sealed class AiEndpointsTests
             {
                 ["ConnectionStrings:ShramSafalDb"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test",
                 ["ShramSafal:Storage:DataDirectory"] = storageDirectory,
-                // R17 release review item 8 (D-224): a photo is read ONLY by the readers Ai:Documents names, never by a
-                // fallback (appsettings.json names OpenAI and nobody after it). This host's photo reader is the fake Gemini,
-                // so it is named here; the production setting's refusal is proven in OpenAiPilotTests (R17_*).
+                // R17 release review item 8: a photo is read ONLY by the readers Ai:Documents names (appsettings.json: OpenAI,
+                // then Gemini). This host's photo reader is the fake Gemini, so it is named alone here; the shipped order and
+                // the refusal are proven in OpenAiPilotTests.
                 ["Ai:Documents:Provider"] = "Gemini",
                 ["Ai:Documents:Fallback"] = "None"
             });
@@ -1337,7 +1337,8 @@ internal sealed class SameStoreAdminDbContextFactory(DbContextOptions<ShramSafal
 
 /// <summary>
 /// R17 release review item 8: the orchestrator refuses every AI call for a person with no privacy notice on record. This in-memory
-/// host seeds no consent ledger, so its caller is treated as one who accepted an older notice (any AI service but OpenAI). The
+/// host seeds no consent ledger, so its caller is treated as one who accepted a notice (any AI service but OpenAI; the fake
+/// Gemini reads his photos). The
 /// real gate's rule is unit-tested in FisSathiOpenAiTests and NoticeAcceptanceOpenAiGate.
 /// </summary>
 internal sealed class OlderNoticeOnRecordGate : ShramSafal.Infrastructure.AI.IOpenAiNoticeGate
@@ -1347,4 +1348,6 @@ internal sealed class OlderNoticeOnRecordGate : ShramSafal.Infrastructure.AI.IOp
     public Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct) => Task.FromResult(false);
 
     public Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct) => Task.FromResult(userId != Guid.Empty);
+
+    public Task<bool> AllowsGeminiForPhotosAsync(Guid userId, CancellationToken ct) => Task.FromResult(userId != Guid.Empty);
 }

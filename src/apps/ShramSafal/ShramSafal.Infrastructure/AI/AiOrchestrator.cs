@@ -2017,8 +2017,8 @@ internal sealed class AiOrchestrator(
 
     /// <summary>The words a bill or sale-slip photo is refused with when no reader the settings name may read it for him.</summary>
     internal const string NoPhotoReaderRefusal =
-        "This photo was not read and was sent to no AI service: the photo reader named in the settings (OpenAI) reads a photo only "
-        + "for a person who accepted a notice that names it, and no other reader is used. Accept the current notice on the phone and send again.";
+        "This photo was not read and was sent to no AI service: the photo readers named in the settings (OpenAI, then Gemini) read a photo "
+        + "only for a person who accepted a notice that names them, and no other reader is used. Accept the current notice on the phone and send again.";
 
     /// <summary>
     /// spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review item 8) - any AI service at all, Sarvam included,
@@ -2119,10 +2119,9 @@ internal sealed class AiOrchestrator(
     /// Who reads THIS person's bill or sale-slip photo, in order. May be EMPTY, and then the photo is refused and sent nowhere.
     /// <list type="bullet">
     /// <item>Nobody at all for a person with no privacy notice on record (<see cref="AllowsAnyAiAsync"/>).</item>
-    /// <item>With <c>Ai:Documents</c> naming readers (every appsettings file: OpenAI, fallback None): exactly those, OpenAI only
-    /// for a person whose notice names it. R17 review item 8 / founder D-224 ("bills OpenAI only"): when none of them may read
-    /// it, nobody does. Before, the database row's reader (Gemini) and then any other read it, a company his notice may not
-    /// name for photos.</item>
+    /// <item>With <c>Ai:Documents</c> naming readers (every appsettings file: OpenAI, then Gemini; founder, 2 Jan 2027: "Gemini as an
+    /// OCR fallback ... for the OCR only"): exactly those, each only for a person whose notice says THAT company reads his photos
+    /// (<see cref="MayReadPhotosOfAsync"/>). R17 review item 8: when none of them may read it, nobody does.</item>
     /// <item>With <c>Ai:Documents</c> naming nobody: the database row and then any other, as before 7 Dec (never OpenAI).</item>
     /// </list>
     /// </summary>
@@ -2147,7 +2146,7 @@ internal sealed class AiOrchestrator(
                     continue;
                 }
 
-                if (type != AiProviderType.OpenAI || await AllowsOpenAiAsync(userId, ct))
+                if (await MayReadPhotosOfAsync(type, userId, ct))
                 {
                     readers.Add(provider);
                 }
@@ -2165,6 +2164,14 @@ internal sealed class AiOrchestrator(
 
         return readers;
     }
+
+    /// <summary>Does the notice this person accepted say that this company reads his photos? A company we never asked about: no.</summary>
+    private async Task<bool> MayReadPhotosOfAsync(AiProviderType reader, Guid userId, CancellationToken ct) => reader switch
+    {
+        AiProviderType.OpenAI => await AllowsOpenAiAsync(userId, ct),
+        AiProviderType.Gemini => openAiNotice is not null && await openAiNotice.AllowsGeminiForPhotosAsync(userId, ct),
+        _ => false,
+    };
 
     private IAiProvider? ResolveFallbackProvider(AiProviderType? primaryType, AiOperationType operation)
     {

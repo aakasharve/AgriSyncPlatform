@@ -87,6 +87,19 @@ public static class CurrentConsentWording
         noticeVersion is not null && NoticesNamingOpenAi.Contains(noticeVersion, StringComparer.Ordinal);
 
     /// <summary>
+    /// 2 Jan 2027 (founder: "keep Gemini as an OCR fallback") - the notices that say Google Gemini reads a bill or sale-slip photo
+    /// when OpenAI cannot. Every notice since 7 Dec 2026 says it in the same list that names OpenAI. The older ones gave Google the
+    /// words only, or named no company, so they do not count. A later edition that keeps saying it is ADDED here.
+    /// </summary>
+    private static readonly string[] NoticesNamingGeminiForPhotos =
+        ["notice-2026-12-07.1", "notice-2026-12-07.2", "notice-2026-12-07.3", "notice-2026-12-07.4", "notice-2026-12-07.5", "notice-2026-12-07.6",
+         "notice-2026-12-10.1"];
+
+    /// <summary>True when the accepted notice <paramref name="noticeVersion"/> says Gemini may read his bill photos.</summary>
+    public static bool NamesGeminiForPhotos(string? noticeVersion) =>
+        noticeVersion is not null && NoticesNamingGeminiForPhotos.Contains(noticeVersion, StringComparer.Ordinal);
+
+    /// <summary>
     /// 7 Dec 2026 - the notices that also say OpenAI answers first in प्रयोग साथी. The earlier ones named it for sorting and
     /// photos only, so they do not count here. A later edition that keeps saying it is ADDED here.
     /// </summary>

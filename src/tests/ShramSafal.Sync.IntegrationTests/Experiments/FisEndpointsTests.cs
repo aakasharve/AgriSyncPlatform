@@ -719,6 +719,8 @@ public sealed class FisEndpointsTests
         public Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct) => Task.FromResult(true);
 
         public Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<bool> AllowsGeminiForPhotosAsync(Guid userId, CancellationToken ct) => Task.FromResult(true);
     }
 
     private sealed class NoAdminDb : AgriSync.BuildingBlocks.Persistence.IAdminDbContextFactory<ShramSafalDbContext>

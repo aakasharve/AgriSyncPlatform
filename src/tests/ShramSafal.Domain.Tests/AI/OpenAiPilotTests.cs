@@ -26,7 +26,8 @@ namespace ShramSafal.Domain.Tests.AI;
 /// <paramref name="anyNotice"/> (R17 review item 8): whether he accepted ANY notice at all - an older one names speech processing
 /// but not OpenAI, so <see cref="NotAccepted"/> still lets Sarvam and Gemini work; <see cref="NoNoticeAtAll"/> lets nothing work.
 /// </summary>
-internal sealed class Notice(bool accepted, bool? forSathi = null, bool anyNotice = true) : IOpenAiNoticeGate
+/// <paramref name="geminiReadsPhotos"/> (2 Jan 2027): whether that notice says Gemini reads a bill photo when OpenAI cannot.
+internal sealed class Notice(bool accepted, bool? forSathi = null, bool anyNotice = true, bool? geminiReadsPhotos = null) : IOpenAiNoticeGate
 {
     public ConcurrentQueue<Guid> Asked { get; } = new();
 
@@ -57,6 +58,9 @@ internal sealed class Notice(bool accepted, bool? forSathi = null, bool anyNotic
         Asked.Enqueue(userId);
         return Task.FromResult(forSathi ?? accepted);
     }
+
+    public Task<bool> AllowsGeminiForPhotosAsync(Guid userId, CancellationToken ct) =>
+        Task.FromResult(geminiReadsPhotos ?? accepted);
 }
 
 public sealed class OpenAiPilotTests
@@ -207,6 +211,7 @@ public sealed class OpenAiPilotTests
 
     // ── bill and sale-slip photos ────────────────────────────────────────────────────────────────────────
 
+    /// <summary>Every appsettings file (founder, 2 Jan 2027): OpenAI reads bills and sale slips, Gemini when OpenAI cannot.</summary>
     private static DocumentReaderOptions PhotoOrder() => new() { Provider = "OpenAI", Fallback = "Gemini" };
 
     private sealed class DocProvider(AiProviderType type, ReceiptExtractCanonicalResult? answer = null) : IAiProvider
@@ -311,17 +316,32 @@ public sealed class OpenAiPilotTests
     }
 
     [Fact]
-    public async Task APhoto_OfAFarmerWhoHasNotAccepted_NeverReachesOpenAi()
+    public async Task ASaleSlip_OpenAiCannotRead_IsReadByGeminiToo()
     {
-        // Gemini is NAMED in this setting as the next reader, so it reads; the production setting names nobody next (below).
-        var (orchestrator, openAi, gemini) = Photos(PhotoOrder(), Notice.NotAccepted);
+        var failed = new ReceiptExtractCanonicalResult { Success = false, Error = "OpenAI call failed with status 503." };
+        var (orchestrator, _, gemini) = Photos(PhotoOrder(), Notice.Accepted, failed);
 
-        var (_, _, providerUsed, fallbackUsed) = await Bill(orchestrator, "bill-consent-older-notice");
+        var (result, _, providerUsed, fallbackUsed) = await orchestrator.ExtractPattiWithFallbackAsync(
+            Guid.NewGuid(), Guid.NewGuid(), new MemoryStream([9]), "image/png", "read this slip", "patti-2", ct: CancellationToken.None);
 
+        Assert.True(result.Success, result.Error);
         Assert.Equal(AiProviderType.Gemini, providerUsed);
-        Assert.False(fallbackUsed);
-        Assert.Equal(0, openAi.Reads);
+        Assert.True(fallbackUsed);
         Assert.Equal(1, gemini.Reads);
+    }
+
+    [Fact]
+    public async Task ANoticeThatDoesNotSayGeminiReadsPhotos_KeepsThePhotoFromGemini_EvenWhenOpenAiFails()
+    {
+        var failed = new ReceiptExtractCanonicalResult { Success = false, Error = "OpenAI call failed with status 429." };
+        var (orchestrator, openAi, gemini) = Photos(PhotoOrder(), new Notice(accepted: true, geminiReadsPhotos: false), failed);
+
+        var (result, _, providerUsed, _) = await Bill(orchestrator, "bill-notice-without-gemini");
+
+        Assert.False(result.Success);
+        Assert.Equal(AiProviderType.OpenAI, providerUsed);
+        Assert.True(openAi.Reads >= 1);
+        Assert.Equal(0, gemini.Reads);
     }
 
     [Fact]
@@ -347,15 +367,16 @@ public sealed class OpenAiPilotTests
         Assert.Equal(0, openAi.Reads);
     }
 
-    // ── R17 release review item 8: no AI service without a notice; photos only by the readers the settings name (D-224) ──
+    // ── R17 release review item 8: no AI service without a notice; photos only by the readers the settings name ──
 
-    /// <summary>Every appsettings file: OpenAI reads bills and sale slips, and nobody after it.</summary>
-    private static DocumentReaderOptions ProductionPhotoSetting() => new() { Provider = "OpenAI", Fallback = "None" };
+    /// <summary>The off switch: <c>Ai__Documents__Fallback=None</c> leaves OpenAI as the only photo reader.</summary>
+    private static DocumentReaderOptions OpenAiOnly() => new() { Provider = "OpenAI", Fallback = "None" };
 
     [Fact]
     public async Task R17_A_bill_photo_of_a_farmer_whose_notice_does_not_name_OpenAI_is_refused_and_Gemini_never_reads_it()
     {
-        var (orchestrator, openAi, gemini) = Photos(ProductionPhotoSetting(), Notice.NotAccepted);
+        // The Play Store phone (1.0.17) says Google gets the words, never the photo: nobody reads his photo.
+        var (orchestrator, openAi, gemini) = Photos(PhotoOrder(), Notice.NotAccepted);
 
         var (result, _, providerUsed, fallbackUsed) = await Bill(orchestrator, "r17-bill-older-notice");
 
@@ -371,7 +392,7 @@ public sealed class OpenAiPilotTests
     [Fact]
     public async Task R17_A_sale_slip_follows_the_same_rule()
     {
-        var (orchestrator, openAi, gemini) = Photos(ProductionPhotoSetting(), Notice.NotAccepted);
+        var (orchestrator, openAi, gemini) = Photos(PhotoOrder(), Notice.NotAccepted);
 
         var (result, _, _, _) = await orchestrator.ExtractPattiWithFallbackAsync(
             Guid.NewGuid(), Guid.NewGuid(), new MemoryStream([9]), "image/png", "read this slip", "r17-patti", ct: CancellationToken.None);
@@ -383,9 +404,9 @@ public sealed class OpenAiPilotTests
     }
 
     [Fact]
-    public async Task R17_A_photo_type_OpenAI_cannot_open_is_refused_not_given_to_Gemini()
+    public async Task With_Gemini_switched_off_a_photo_type_OpenAI_cannot_open_is_refused()
     {
-        var (orchestrator, openAi, gemini) = Photos(ProductionPhotoSetting(), Notice.Accepted);
+        var (orchestrator, openAi, gemini) = Photos(OpenAiOnly(), Notice.Accepted);
 
         var (result, _, _, _) = await Bill(orchestrator, "r17-bill-heic", "image/heic");
 
@@ -396,10 +417,10 @@ public sealed class OpenAiPilotTests
     }
 
     [Fact]
-    public async Task R17_With_the_production_setting_and_a_notice_naming_OpenAI_the_bill_is_read_by_OpenAI_alone()
+    public async Task With_Gemini_switched_off_the_bill_is_read_by_OpenAI_alone()
     {
         var failed = new ReceiptExtractCanonicalResult { Success = false, Error = "OpenAI call failed with status 429." };
-        var (orchestrator, openAi, gemini) = Photos(ProductionPhotoSetting(), Notice.Accepted, failed);
+        var (orchestrator, openAi, gemini) = Photos(OpenAiOnly(), Notice.Accepted, failed);
 
         var (result, _, providerUsed, _) = await Bill(orchestrator, "r17-bill-openai-fails");
 
@@ -627,5 +648,15 @@ public sealed class OpenAiPilotTests
         Assert.False(CurrentConsentWording.NamesOpenAi("notice-2026-11-28.1")); // the notice on phones today
         Assert.False(CurrentConsentWording.NamesOpenAi("notice-2026-11-30.1"));
         Assert.False(CurrentConsentWording.NamesOpenAi(null));
+
+        // 2 Jan 2027, founder: Gemini reads a bill photo when OpenAI cannot. Both languages of the notice say so, so nobody is
+        // asked again; the older notices gave Google the words only, so they do not count.
+        Assert.Matches(@"Google Gemini \(outside India\): reads the text and photos", notice);
+        Assert.Matches("Google Gemini [^\n]*फोटो वाचते", notice);
+        Assert.All(versions, version => Assert.True(CurrentConsentWording.NamesGeminiForPhotos(version), $"server does not accept {version} for Gemini photos"));
+        Assert.True(CurrentConsentWording.NamesGeminiForPhotos("notice-2026-12-07.1"));
+        Assert.False(CurrentConsentWording.NamesGeminiForPhotos("notice-2026-11-28.1")); // "an AI service", no company named
+        Assert.False(CurrentConsentWording.NamesGeminiForPhotos("notice-2026-10-13.2")); // Play Store 1.0.17
+        Assert.False(CurrentConsentWording.NamesGeminiForPhotos(null));
     }
 }

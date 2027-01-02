@@ -17,6 +17,12 @@ internal interface IOpenAiNoticeGate
     Task<bool> AllowsOpenAiForSathiAsync(Guid userId, CancellationToken ct);
 
     /// <summary>
+    /// 2 Jan 2027: may Google Gemini read this person's bill or sale-slip photo when OpenAI cannot? Only after a notice that says so
+    /// (<see cref="CurrentConsentWording.NamesGeminiForPhotos"/>). Photos only: nothing asks this for his voice or his words.
+    /// </summary>
+    Task<bool> AllowsGeminiForPhotosAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
     /// spec: r14-test-build-review-repair-plan-2026-12-14 (R17 release review item 8) - may ANY AI service receive this person's
     /// voice, words or photo (Sarvam hears the voice; Sarvam, Gemini or OpenAI sort the words; OpenAI reads a photo)? Only after
     /// he accepted a privacy notice on this account. ANY version counts: every notice the app has ever shown (from
@@ -40,6 +46,12 @@ internal sealed class NoticeAcceptanceOpenAiGate(IShramSafalRepository repositor
     {
         var acceptance = await repository.GetLatestNoticeAcceptanceAsync(userId, ct);
         return CurrentConsentWording.NamesOpenAiForSathi(acceptance?.NoticeVersion);
+    }
+
+    public async Task<bool> AllowsGeminiForPhotosAsync(Guid userId, CancellationToken ct)
+    {
+        var acceptance = await repository.GetLatestNoticeAcceptanceAsync(userId, ct);
+        return CurrentConsentWording.NamesGeminiForPhotos(acceptance?.NoticeVersion);
     }
 
     public async Task<bool> AllowsAnyAiAsync(Guid userId, CancellationToken ct)

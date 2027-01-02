@@ -1,8 +1,17 @@
 # AI model selection: decision record
 
-Last updated: 15 Dec 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
+Last updated: 2 Jan 2027. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
 
-> **14 Dec 2026, founder: "ignore the gemini we are going forward with open ai and sarvam".**
+> **2 Jan 2027, founder: "I would like to keep Gemini as an OCR fallback ... bring that for the OCR only".**
+>
+> - **What changed:** a bill or sale-slip photo OpenAI cannot read goes to Gemini (`Ai:Documents:Fallback` = `Gemini` in every settings file).
+> - **Not changed:** Gemini gets no voice, no words to sort and no प्रयोग साथी question.
+> - **Consent:** Gemini reads a photo only for a person whose accepted notice says so (`CurrentConsentWording.NamesGeminiForPhotos`:
+>   every notice since 7 Dec 2026). Nobody is asked again. Photos from Play Store 1.0.17 are still read by nobody, because its notice
+>   gives Google the words only.
+> - **Needs:** credit in the Gemini account. It was empty on 14 Dec; while it is empty a photo OpenAI cannot read stays unread, as before.
+
+> **14 Dec 2026, founder: "ignore the gemini we are going forward with open ai and sarvam".** (Photos: changed on 2 Jan 2027, above.)
 >
 > - **Why:** the Gemini prepaid credit is empty ("Your prepayment credits are depleted").
 > - **What changed:** Gemini was dropped from every backup list in the settings. The table below is the result.
@@ -10,7 +19,7 @@ Last updated: 15 Dec 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
 >   - Gemini's code and model settings, so it can come back by settings alone.
 >   - The privacy notice: it still names Gemini as a backup. Naming a company that is no longer used is harmless. Changing the wording would make every phone ask again, so it waits for the next notice change.
 > - **Who loses a backup:**
->   - A person whose notice does not name OpenAI: bill photos are not read, so they type the bill. प्रयोग साथी still tries Gemini (`FisAnswerers` never refuses), which fails while the credit is empty.
+>   - A person whose notice does not name OpenAI: bill photos are not read, so they type the bill. प्रयोग साथी gives no answer (R18 S3.2).
 >   - Sarvam cannot read a photo or answer प्रयोग साथी, so those two steps have no backup.
 
 > **Rule: before any change of model for any AI step, re-run the side-by-side test on the golden set and update this file.**
@@ -27,7 +36,7 @@ Last updated: 15 Dec 2026. Spec: `plr-d10-schedule-mechanism-pilot-2026-11-22`.
 |---|---|---|---|
 | Hearing the voice (speech to text) | Sarvam `saaras:v4`, codemix, `mr-IN` | none | `Sarvam:SttModel`, `Sarvam:SttMode`, `Sarvam:SttLanguage` (unchanged) |
 | **Sorting** the words into the structured log | **OpenAI `gpt-6-luna`** | Sarvam `sarvam-105b-conversations` | `Ai:Structurer:Provider` = `OpenAI`, `Fallback` = `Sarvam`; models in `OpenAI:StructurerModelId`, `Sarvam:ChatModel` |
-| Reading a bill or sale-slip photo | **OpenAI `gpt-6-luna`** | none | `Ai:Documents:Provider` = `OpenAI`, `Fallback` = `None` |
+| Reading a bill or sale-slip photo | **OpenAI `gpt-6-luna`** | Gemini `gemini-3.5-flash-lite` (2 Jan 2027) | `Ai:Documents:Provider` = `OpenAI`, `Fallback` = `Gemini`; model in `Gemini:OcrModelId` |
 | **प्रयोग साथी** (experiment helper: questions, draft, observation, log feed) | **OpenAI `gpt-6-luna`** | none; questions fall back to the fixed bank, a draft or reading waits | `Ai:Sathi:Provider` = `OpenAI`, `Fallback` = `None` |
 
 The 7 Dec backups were Gemini `gemini-3.5-flash-lite` for every step (sorting: Gemini, then Sarvam).
@@ -55,7 +64,7 @@ The founder wants OpenAI's bill reading proven during the pilot. प्रयो
 - **No key, no OpenAI.** The key is `OPENAI_API_KEY` on the server; without it the next company does the work.
 
 **To switch OpenAI off** (settings and a restart, no migration):
-- Sarvam only: `Ai__Structurer__Provider=Sarvam`, `Ai__Structurer__Fallback=None`. Bills are then not read, and प्रयोग साथी gives no answer (it never falls back to Gemini, D-224).
+- Sarvam only: `Ai__Structurer__Provider=Sarvam`, `Ai__Structurer__Fallback=None`. Bills are then read by Gemini alone if `Ai__Documents__Provider=Gemini`, and प्रयोग साथी gives no answer (it never falls back to Gemini, D-224).
 - Gemini back, once its credit is topped up: `Ai__Structurer__Provider=Gemini`, `Ai__Structurer__Fallback=Sarvam`, `Ai__Documents__Provider=Gemini`, `Ai__Documents__Fallback=None`. प्रयोग साथी stays OpenAI only: Gemini in `Ai__Sathi__*` is ignored (R18 S3.2).
 
 **Gemini never receives audio.** The 23 Nov order ("no Gemini on voice") is reversed for the text-sorting step only.
