@@ -1,117 +1,75 @@
 /**
- * Spec 03 — Sync retry after rejected mutation
+ * Spec 03 — a record the server refused, sent again
  *
  * Verifies that:
- *  1. A CLIENT_TOO_OLD rejection surfaces as a conflict-badge in the app shell.
- *  2. Clicking the badge navigates to OfflineConflictPage (state-machine routing —
- *     NOT via URL, so we click the badge rather than page.goto('/offline-conflicts')).
- *  3. After clearing the failure toggle the retry button resolves the conflict and
- *     the conflict-empty state is shown.
+ *  1. A day record the server refuses stays on the phone, and the app says so with the conflict badge.
+ *  2. Tapping the badge opens the page of records that were not taken (state-machine routing, NOT via URL, so the badge is
+ *     tapped rather than page.goto('/offline-conflicts')).
+ *  3. Once the server takes records again, "send again" on every row empties the page, and the server has APPLIED the record.
  *
- * The __e2e/fail-pushes toggle is armed before sync so that the push endpoint
- * rejects all incoming mutations with CLIENT_TOO_OLD. After the rejection is
- * surfaced in the UI, we clear the toggle so the retry can succeed.
+ * The __e2e/fail-pushes toggle is armed before sign-in, so the push endpoint refuses every change as it refuses one from an
+ * app that is too old. After the refusal is on screen the toggle is cleared, so sending again can succeed.
+ *
+ * Switched on again in R19 (G7). It was parked in June 2026 because it passed on chromium and always failed on webkit and
+ * mobile-android; the cause was never found, and the screens it walked (the hand-filled form, the sync drawer) are gone. If
+ * it fails on those two again, the fault may be in the app: find the cause before anybody parks it a second time.
  */
 import { test, expect } from '@playwright/test';
 import { resetAndSeed, setFailPushes } from '../fixtures/seed.api';
+import { readMutationQueue } from '../fixtures/offlineHelper';
 import { loginViaPassword } from '../fixtures/loginHelper';
-import { selectFirstPlotLogContext } from '../fixtures/logContextHelper';
+import { saveNoWorkDay, selectFirstPlotLogContext } from '../fixtures/logContextHelper';
 
-// PARKED: this 10-step flow passes on chromium but DETERMINISTICALLY fails on
-// webkit + mobile-android (a real cross-browser behavioral difference, not a
-// flake — all retries fail). Diagnosing it needs a local webkit/mobile Playwright
-// debug session (screenshots / error-context), which isn't available in the
-// handover environment. Tracked as a follow-up in spec
-// ci-red-to-green-handover-2026-06-16; un-skip once the webkit/mobile difference
-// is root-caused. (Purvesh login + the rest of the suite pass.)
-test.describe.skip('Sync retry after rejected mutation', () => {
+test.describe('Sync retry after rejected mutation', () => {
+    // Sign-in takes about 20 s on webkit, and each "send again" waits for a whole sync round.
+    test.describe.configure({ timeout: 150_000 });
+
     test('rejected mutation surfaces in OfflineConflictPage and can be retried after fix', async ({ page }) => {
         await resetAndSeed('purvesh-demo');
 
-        // Arm the push-rejection toggle BEFORE logging in
+        // Arm the refusal BEFORE signing in
         await setFailPushes('CLIENT_TOO_OLD');
 
-        // --- Login + pick a real plot context ---
-        // Entire-Farm context produces selectedPlotIds=[], which causes
-        // enqueueLogsForSync to skip the log entirely. With nothing in the
-        // queue there is no /sync/push call, no rejection, and the
-        // conflict-badge never renders. See logContextHelper docstring.
+        // --- Login + pick a real plot (a record of the entire farm is not queued), then save a day record ---
         await loginViaPassword(page, '8888888888', 'Testuser@123');
         await selectFirstPlotLogContext(page);
+        await saveNoWorkDay(page);
 
-        // --- Capture a log (online, but pushes will be rejected by server) ---
-        // Switch to manual mode to create a log quickly without voice
-        const manualToggle = page.getByTestId('input-method-manual');
-        await expect(manualToggle).toBeVisible({ timeout: 10_000 });
-        await manualToggle.click();
-
-        // Click any visible activity chip / common-activity button
-        const activityChip = page.locator('button').filter({ hasText: /pruning|weeding|spraying|irrigation|labour|harvest/i }).first();
-        if (await activityChip.isVisible({ timeout: 3_000 }).catch(() => false)) {
-            await activityChip.click();
-        }
-
-        const saveBtn = page.getByTestId('manual-save-button');
-        await expect(saveBtn).toBeVisible({ timeout: 10_000 });
-        await saveBtn.click();
-
-        // --- Open sync drawer and trigger sync ---
-        const syncIndicator = page.getByTestId('sync-status-indicator');
-        await expect(syncIndicator).toBeVisible({ timeout: 10_000 });
-        await syncIndicator.click();
-
-        const syncNowBtn = page.getByTestId('sync-trigger-now');
-        await expect(syncNowBtn).toBeEnabled({ timeout: 10_000 });
-        await syncNowBtn.click();
-
-        // Close drawer so we can see the badge
-        await page.keyboard.press('Escape');
-
-        // --- Assert conflict-badge becomes visible (rejection surfaced) ---
+        // --- The app sends it at once by itself (startSyncAfterEnqueue.ts); the server refuses it, and the badge says so ---
         const conflictBadge = page.getByTestId('conflict-badge');
         await expect(conflictBadge).toBeVisible({ timeout: 30_000 });
+        // His record is still on the phone, waiting for him; nothing else is on its way. (The page below reads the refused
+        // records once, when it opens, so everything must have had its answer first.)
+        await expect.poll(async () => {
+            const { byStatus, dayRecords } = await readMutationQueue(page);
+            return { dayRecords, onTheWay: (byStatus['PENDING'] ?? 0) + (byStatus['SENDING'] ?? 0) + (byStatus['FAILED'] ?? 0) };
+        }, { timeout: 30_000 }).toEqual({ dayRecords: { REJECTED_USER_REVIEW: 1 }, onTheWay: 0 });
 
-        // --- Navigate to OfflineConflictPage via clicking the badge (NOT page.goto) ---
+        // --- Open the page through the badge (NOT page.goto) ---
         await conflictBadge.click();
+        await expect(page.getByTestId('conflict-list')).toBeVisible({ timeout: 10_000 });
 
-        // --- Assert conflict list is shown ---
-        const conflictList = page.getByTestId('conflict-list');
-        await expect(conflictList).toBeVisible({ timeout: 10_000 });
-
-        // --- Clear the fail-pushes toggle so retry can succeed ---
+        // --- The server takes records again ---
         await setFailPushes(null);
 
-        // --- Click retry on every conflict row, in order ---
-        //
-        // OfflineConflictPage's handleRetry only flips ONE mutation
-        // (REJECTED_USER_REVIEW → PENDING) per click; siblings stay rejected
-        // until the user retries them too. A single-save flow can produce
-        // multiple mutations (1 create_daily_log + N add_log_task — the
-        // exact number depends on what ActivityLedger / LogFactory derive
-        // from the manual entry), so we keep clicking the first retry
-        // button until none are left, then assert the empty state.
-        //
-        // The optimistic UI removal in handleRetry (`setItems(prev =>
-        // prev.filter(...))` ) means the loop terminates quickly in the
-        // happy path. If retry() throws (e.g. the toggle was still armed),
-        // the row stays and we'd loop forever — guard with a hard cap.
-        const retryButtons = page.getByRole('button', { name: /पुन्हा/i });
+        // --- "Send again" on every row, in order ---
+        // One tap sends one row (OfflineConflictPage.tsx handleRetry), and a day can be more than one change. The row leaves
+        // when its sync round is over; one that could not be sent stays, and the wait below says which one it was.
+        const retryButtons = page.locator('button[data-testid^="retry-"]');
         await expect(retryButtons.first()).toBeVisible({ timeout: 10_000 });
-
-        const MAX_RETRY_CLICKS = 10;
-        for (let i = 0; i < MAX_RETRY_CLICKS; i++) {
-            const stillVisible = await retryButtons
-                .first()
-                .isVisible({ timeout: 1_000 })
-                .catch(() => false);
-            if (!stillVisible) break;
-            await retryButtons.first().click();
-            // Yield to React for the optimistic state update + sync trigger.
-            await page.waitForTimeout(250);
+        const MAX_ROWS = 10;
+        for (let row = 0; row < MAX_ROWS && await retryButtons.count() > 0; row += 1) {
+            const testId = await retryButtons.first().getAttribute('data-testid') ?? '';
+            await page.getByTestId(testId).click();
+            await expect(page.getByTestId(testId), 'this record was sent again, but it did not leave the page')
+                .toHaveCount(0, { timeout: 30_000 });
         }
 
-        // --- Assert conflict-empty is shown (all conflicts resolved) ---
-        const conflictEmpty = page.getByTestId('conflict-empty');
-        await expect(conflictEmpty).toBeVisible({ timeout: 30_000 });
+        // --- Nothing is left: not on the page, not on the badge, not in the queue ---
+        await expect(page.getByTestId('conflict-empty')).toBeVisible({ timeout: 30_000 });
+        await expect(conflictBadge).toBeHidden();
+        await expect.poll(async () => (await readMutationQueue(page)).unacknowledged, { timeout: 30_000 }).toBe(0);
+        // His record was taken by the server: not dropped, not refused.
+        expect((await readMutationQueue(page)).dayRecords).toEqual({ APPLIED: 1 });
     });
 });
