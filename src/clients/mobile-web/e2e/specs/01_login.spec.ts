@@ -17,7 +17,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { resetAndSeed } from '../fixtures/seed.api';
-import { acceptPermissionsPageIfPresent, loginViaPassword, passFirstRunWelcomeIfPresent, HOME_READY_TESTID } from '../fixtures/loginHelper';
+import { acceptPermissionsPageIfPresent, loginViaPassword, passFirstRunWelcomeIfPresent, reloadAndExpectHome, HOME_READY_TESTID } from '../fixtures/loginHelper';
 
 test.describe('Login', () => {
     test('login with seeded user lands on home', async ({ page }) => {
@@ -117,6 +117,10 @@ async function logoutViaProfile(page: Page): Promise<void> {
 }
 
 test.describe('remembered device sessions', () => {
+    // Sign-in takes about 20 s on webkit and home may take 30 s more after a reload. The failure must end in its own words
+    // (reloadAndExpectHome names the screen on show), not in the test's time limit.
+    test.describe.configure({ timeout: 90_000 });
+
     /**
      * remember-login → full page reload → still authenticated
      *
@@ -139,11 +143,9 @@ test.describe('remembered device sessions', () => {
         // Full page reload — simulates the user closing the browser tab and
         // returning. The HttpOnly refresh-token cookie is sent automatically;
         // the app should silently re-authenticate and skip the login screen.
-        await page.reload({ waitUntil: 'domcontentloaded' });
-
-        // After reload the app shell should restore immediately. Give it a
-        // generous timeout for CI (initial sync pull + WASM hydration).
-        await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
+        // The app shell must be back within 30 s; if it is not, the failure names
+        // the screen that stands in its place (R19 G3: webkit never reaches home).
+        await reloadAndExpectHome(page);
 
         // The login page must NOT be visible after the reload.
         await expect(page.getByRole('button', { name: /पासवर्डने/i })).not.toBeVisible();
@@ -245,11 +247,8 @@ test.describe('remembered device sessions', () => {
         await loginViaPassword(page, '8888888888', 'Testuser@123');
         await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
 
-        // Reload into a remembered session.
-        await page.reload({ waitUntil: 'domcontentloaded' });
-
-        // Wait for the authenticated home shell to be stable.
-        await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
+        // Reload into a remembered session and wait for the authenticated home shell to be stable.
+        await reloadAndExpectHome(page);
 
         // At this point the app has fully settled on the authenticated shell.
         // The login toggle button must NOT be in the DOM at all — any flash
