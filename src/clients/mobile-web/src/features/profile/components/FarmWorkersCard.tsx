@@ -24,7 +24,7 @@ import { buildPickerRows, toneForOperatorId } from '../../labour/components/Fiel
 import { Avatar, EmptyState, LoadErrorBanner, LoadingState } from '../../labour/components/LabourUiKit';
 import type { FieldOperator } from '../../labour/data/fieldOperatorClient';
 import { checkPhone, fetchFarmPin } from '../../labour/data/workerIdentityClient';
-import { IdentityLevelBadge } from '../../labour/identity/IdentityLevelBadge';
+import { IdentityLevelBadge, hasIdentityLevelBadge } from '../../labour/identity/IdentityLevelBadge';
 import { WorkerCardSheet } from '../../labour/identity/WorkerCardSheet';
 import { LinkByCardSheet } from '../../labour/identity/LinkByCardSheet';
 import { NameOnlyNudge } from '../../labour/identity/NameOnlyNudge';
@@ -68,6 +68,8 @@ export const FarmWorkersCard: React.FC<FarmWorkersCardProps> = ({ farmId }) => {
     );
 
     const rows = useMemo(() => buildPickerRows((farm.workers ?? []).filter((w) => w.isActive)), [farm.workers]);
+    // The name and the level label open the same sheet: phone and PIN when they are missing, else his card.
+    const openWorker = (w: FieldOperator) => (w.needsPhoneAndPin ? setCompleteFor(w) : setCardFor(w));
 
     const handleRemove = async (id: string, name: string) => {
         setNotice(null);
@@ -177,7 +179,7 @@ export const FarmWorkersCard: React.FC<FarmWorkersCardProps> = ({ farmId }) => {
                         <div key={w.id} className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm">
                             <div className="flex items-center gap-3">
                                 <Avatar tone={toneForOperatorId(w.id)} initial={w.displayName.trim().slice(0, 1)} />
-                                <button type="button" data-testid={`worker-open-${w.id}`} onClick={() => (w.needsPhoneAndPin ? setCompleteFor(w) : setCardFor(w))}
+                                <button type="button" data-testid={`worker-open-${w.id}`} onClick={() => openWorker(w)}
                                     className="min-w-0 flex-1 text-left">
                                     <span className="block truncate text-[15px] font-bold text-slate-800">
                                         {w.displayName}
@@ -185,9 +187,6 @@ export const FarmWorkersCard: React.FC<FarmWorkersCardProps> = ({ farmId }) => {
                                     </span>
                                     {row.fullName && <span className="block truncate text-xs text-slate-500">{row.fullName}</span>}
                                     {row.ambiguous && <span className="block text-xs text-slate-500">सारखं नाव — माणूस वेगळा</span>}
-                                    <span className="mt-1 flex">
-                                        <IdentityLevelBadge level={w.identityLevel} needsPhoneAndPin={w.needsPhoneAndPin} language={language} />
-                                    </span>
                                 </button>
                                 {!confirming && (
                                     <button
@@ -201,6 +200,16 @@ export const FarmWorkersCard: React.FC<FarmWorkersCardProps> = ({ farmId }) => {
                                     </button>
                                 )}
                             </div>
+                            {/* R18 F10 (360 px check, 2 Jan 2027): the level label (one line, about 163 px) has its own line under the
+                                name, clear of "काढा"; in the name column beside the button it ran under it. The spacer is the picture's width. */}
+                            {hasIdentityLevelBadge(w.identityLevel, w.needsPhoneAndPin) && (
+                                <div data-testid={`worker-level-${w.id}`} className="mt-1 flex gap-3">
+                                    <span aria-hidden="true" className="w-11 shrink-0" />
+                                    <button type="button" onClick={() => openWorker(w)} className="flex min-w-0 max-w-full text-left">
+                                        <IdentityLevelBadge level={w.identityLevel} needsPhoneAndPin={w.needsPhoneAndPin} language={language} />
+                                    </button>
+                                </div>
+                            )}
 
                             {confirming && (
                                 <div data-testid={`remove-confirm-${w.id}`} className="mt-3 rounded-xl border border-red-100 bg-red-50/60 p-3">
