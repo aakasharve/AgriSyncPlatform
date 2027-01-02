@@ -14,6 +14,8 @@ export interface QueueSummary {
   total: number;
   /** Rows not yet acknowledged by the server (anything but APPLIED / terminal drops). */
   unacknowledged: number;
+  /** The day records alone (`create_daily_log`), by status: what became of the farmer's own note. */
+  dayRecords: Record<string, number>;
 }
 
 const ACKNOWLEDGED_OR_TERMINAL = new Set(['APPLIED', 'REJECTED_DROPPED']);
@@ -32,9 +34,9 @@ const ACKNOWLEDGED_OR_TERMINAL = new Set(['APPLIED', 'REJECTED_DROPPED']);
  * farmer's in these specs.
  */
 export async function readMutationQueue(page: Page): Promise<QueueSummary> {
-  const raw = await page.evaluate(async () => {
+  const rows = await page.evaluate(async () => {
     const names = (await indexedDB.databases()).map((d) => d.name ?? '').filter((n) => n.startsWith('AgriLogDB'));
-    const byStatus: Record<string, number> = {};
+    const found: Array<{ status: string; mutationType: string }> = [];
     for (const name of names) {
       await new Promise<void>((resolve) => {
         const req = indexedDB.open(name);
@@ -44,9 +46,8 @@ export async function readMutationQueue(page: Page): Promise<QueueSummary> {
           if (!db.objectStoreNames.contains('mutationQueue')) { db.close(); resolve(); return; }
           const all = db.transaction('mutationQueue', 'readonly').objectStore('mutationQueue').getAll();
           all.onsuccess = () => {
-            for (const row of all.result as Array<{ status?: string }>) {
-              const status = row.status ?? 'UNKNOWN';
-              byStatus[status] = (byStatus[status] ?? 0) + 1;
+            for (const row of all.result as Array<{ status?: string; mutationType?: string }>) {
+              found.push({ status: row.status ?? 'UNKNOWN', mutationType: row.mutationType ?? 'UNKNOWN' });
             }
             db.close();
             resolve();
@@ -55,11 +56,14 @@ export async function readMutationQueue(page: Page): Promise<QueueSummary> {
         };
       });
     }
-    return byStatus;
+    return found;
   });
-  const total = Object.values(raw).reduce((a, b) => a + b, 0);
-  const unacknowledged = Object.entries(raw)
-    .filter(([status]) => !ACKNOWLEDGED_OR_TERMINAL.has(status))
-    .reduce((a, [, n]) => a + n, 0);
-  return { byStatus: raw, total, unacknowledged };
+  const countByStatus = (some: typeof rows) => some.reduce<Record<string, number>>(
+    (counts, { status }) => ({ ...counts, [status]: (counts[status] ?? 0) + 1 }), {});
+  return {
+    byStatus: countByStatus(rows),
+    total: rows.length,
+    unacknowledged: rows.filter(({ status }) => !ACKNOWLEDGED_OR_TERMINAL.has(status)).length,
+    dayRecords: countByStatus(rows.filter(({ mutationType }) => mutationType === 'create_daily_log')),
+  };
 }

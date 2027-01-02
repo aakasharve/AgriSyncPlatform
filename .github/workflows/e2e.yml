@@ -23,7 +23,20 @@ on:
       - 'src/AgriSync.BuildingBlocks/**'
       - 'src/SharedKernel/**'
       - '.github/workflows/e2e.yml'
+  # By hand one browser and one spec can be run alone, e.g. to repeat a webkit fault quickly (R19 G3):
+  #   gh workflow run e2e.yml --ref <branch> -f project=webkit -f spec=01_login
+  # Left alone, both mean "everything", the same run as on a push or a pull request.
   workflow_dispatch:
+    inputs:
+      project:
+        description: 'Browser project to run'
+        type: choice
+        options: [all, chromium, webkit, mobile-android]
+        default: all
+      spec:
+        description: 'Spec file, or the start of its name (e.g. 01_login). Empty = all specs'
+        type: string
+        default: ''
 
 jobs:
   e2e:
@@ -192,7 +205,14 @@ jobs:
         env:
           E2E_API_URL: "http://localhost:5000"
           E2E_BASE_URL: "http://localhost:4173"
-        run: npm run e2e
+          # Empty on a push or a pull request. Handed over as variables, never written into the script text.
+          E2E_PROJECT: ${{ inputs.project }}
+          E2E_SPEC: ${{ inputs.spec }}
+        run: |
+          args=()
+          if [ -n "$E2E_PROJECT" ] && [ "$E2E_PROJECT" != "all" ]; then args+=("--project=$E2E_PROJECT"); fi
+          if [ -n "$E2E_SPEC" ]; then args+=("$E2E_SPEC"); fi
+          npm run e2e -- "${args[@]}"
 
       - name: Upload Playwright report
         if: failure()

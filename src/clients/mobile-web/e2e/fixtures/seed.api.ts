@@ -1,6 +1,6 @@
 import { request } from '@playwright/test';
 
-const BACKEND_URL = process.env.E2E_API_URL ?? 'http://localhost:5000';
+export const BACKEND_URL = process.env.E2E_API_URL ?? 'http://localhost:5000';
 
 export interface E2ESeed {
   userId: string;

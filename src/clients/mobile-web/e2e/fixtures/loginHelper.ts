@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page, Request, Response } from '@playwright/test';
 import { expect } from '@playwright/test';
 
 /**
@@ -142,9 +142,9 @@ export async function loginViaPassword(
     await submitButton.click();
     await acceptPermissionsPageIfPresent(page);
 
-    // spec: plr-d10 I16 — after sign-in, a first-run phone shows फोनच्या परवानग्या, then the founder's
-    // welcome voice note (it plays by itself; specs skip it through its "please listen" sheet), then the
-    // welcome written for the role (in that order). Click through whichever is on screen until home.
+    // spec: plr-d10 I16 — after sign-in, a first-run phone shows the founder's welcome story (it plays by itself; specs
+    // skip it through its "please listen" sheet) and the welcome written for the role. Click through whichever is on
+    // screen until home. (The phone-permissions explainer is no longer a first-run step: AppRouter.tsx:101.)
     // Repair R1-g 1a / R3 lane S2: an owner seat then gets the first-record card (the primary owner instead of the
     // role welcome); "नंतर सांगेन" goes home.
     for (let step = 0; step < 5; step += 1) {
@@ -152,20 +152,20 @@ export async function loginViaPassword(
         if (landing === 'home') break;
         if (landing === 'voice') {
             await page.getByTestId('welcome-story-skip').click();
-            await page.getByTestId('welcome-skip-confirm').click();
+            await tapAndWaitUntilGone(page, 'welcome-skip-confirm');
             continue;
         }
         if (landing === 'firstRecord') {
-            await page.getByTestId('first-record-later').click();
+            await tapAndWaitUntilGone(page, 'first-record-later');
             continue;
         }
         if (landing === 'deviceCheck') {
             // spec: plr-d10 lane NP-1 (founder D-56) — a password sign-in on a phone the account has not used asks once
             // "is this account yours?"; every fresh test browser is such a phone. "हो" goes on to the farm.
-            await page.getByTestId('device-check-yes').click();
+            await tapAndWaitUntilGone(page, 'device-check-yes');
             continue;
         }
-        await page.getByTestId(landing === 'welcome' ? 'welcome-continue' : 'permissions-continue').click();
+        await tapAndWaitUntilGone(page, 'welcome-continue');
     }
 
     // Auth + initial sync pull takes a moment; the home shell only appears once
@@ -173,11 +173,21 @@ export async function loginViaPassword(
     await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
 }
 
-async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' | 'voice' | 'welcome' | 'firstRecord' | 'deviceCheck'> {
+/**
+ * Taps the button of a step and waits until that button has left the page. A step may keep its button on screen, disabled,
+ * while the answer is being sent (`DeviceCheckQuestion.tsx:92`); without this wait the loop above took the same step for a
+ * new one and tapped it a second time (repair R19 G1).
+ */
+async function tapAndWaitUntilGone(page: Page, testId: string): Promise<void> {
+    const button = page.getByTestId(testId);
+    await button.click();
+    await expect(button, `"${testId}" was tapped, but its screen did not go away`).toBeHidden({ timeout: 30_000 });
+}
+
+async function waitForLoginLanding(page: Page): Promise<'home' | 'voice' | 'welcome' | 'firstRecord' | 'deviceCheck'> {
     const deadline = Date.now() + 30_000;
     const homeGreeting = page.getByTestId(HOME_READY_TESTID);
     const welcomeContinue = page.getByTestId('welcome-continue');
-    const skipBtn = page.getByTestId('permissions-continue');
     const voiceSkip = page.getByTestId('welcome-story-skip');
     const firstRecordLater = page.getByTestId('first-record-later');
     const deviceCheckYes = page.getByTestId('device-check-yes');
@@ -192,10 +202,6 @@ async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' |
             return 'welcome';
         }
 
-        if (await skipBtn.isVisible().catch(() => false)) {
-            return 'permissions';
-        }
-
         if (await voiceSkip.isVisible().catch(() => false)) {
             return 'voice';
         }
@@ -204,7 +210,9 @@ async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' |
             return 'firstRecord';
         }
 
-        if (await deviceCheckYes.isVisible().catch(() => false)) {
+        // Visible AND enabled: a disabled button is an answer already on its way, not a question waiting for one.
+        if (await deviceCheckYes.isVisible().catch(() => false)
+            && await deviceCheckYes.isEnabled({ timeout: 1_000 }).catch(() => false)) {
             return 'deviceCheck';
         }
 
@@ -216,6 +224,107 @@ async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' |
         await page.waitForTimeout(250);
     }
 
-    await expect(homeGreeting).toBeVisible({ timeout: 1 });
-    return 'home';
+    if (await homeGreeting.isVisible().catch(() => false)) return 'home';
+    throw new Error(`Home did not appear within 30 s of signing in. On show: ${await withinFiveSeconds(nameScreenOnShow(page))}.`);
+}
+
+/** Every screen that can stand where home should be, by the app's own mark on it. The first one on show is the answer. */
+const KNOWN_SCREENS: ReadonlyArray<[name: string, find: (page: Page) => Locator]> = [
+    ['home (main-view-transition)', (page) => page.getByTestId(HOME_READY_TESTID)],
+    ['the new-phone question (device-check)', (page) => page.getByTestId('device-check')],
+    ['the new-phone "not mine" screen (device-check-declined-screen)', (page) => page.getByTestId('device-check-declined-screen')],
+    ['the first-run wait (first-run-wait)', (page) => page.getByTestId('first-run-wait')],
+    ['the welcome story (welcome-story-skip)', (page) => page.getByTestId('welcome-story-skip')],
+    ['the role welcome (welcome-continue)', (page) => page.getByTestId('welcome-continue')],
+    ['the first-record card (first-record-later)', (page) => page.getByTestId('first-record-later')],
+    ['the doors of a person with no farm (first-farm-doors)', (page) => page.getByTestId('first-farm-doors')],
+    ['the welcome before sign-in (first-run-start)', (page) => page.getByTestId('first-run-start')],
+    ['"who are you" before sign-in (join-start-login)', (page) => page.getByTestId('join-start-login')],
+    ['the sign-in page', (page) => page.getByRole('button', { name: /पासवर्डने/ })],
+    ['the permissions page (permissions-page)', (page) => page.getByTestId('permissions-page')],
+    // These four have no test id: AppErrorBoundary.tsx (two pages), SplashScreen.tsx:55, DataSourceProvider.tsx:277.
+    ['the page that says an app file did not load', (page) => page.getByText('हा भाग उघडता आला नाही')],
+    ['the crash page', (page) => page.getByText('Something went wrong')],
+    ['the brand splash, still held', (page) => page.getByRole('img', { name: /Trusted Daily Farm Work Companion/ })],
+    ['the plain "Loading..." page (the phone\'s databases are still opening)', (page) => page.getByText('Loading...', { exact: true })],
+];
+
+async function nameScreenOnShow(page: Page): Promise<string> {
+    for (const [name, find] of KNOWN_SCREENS) {
+        if (await find(page).first().isVisible().catch(() => false)) return name;
+    }
+    const seen = await page.evaluate(() => ({
+        ids: Array.from(document.querySelectorAll<HTMLElement>('[data-testid]'))
+            .filter((el) => el.getClientRects().length > 0).slice(0, 8).map((el) => el.dataset.testid),
+        text: (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
+    }));
+    if (seen.ids.length === 0 && seen.text === '') return 'a blank page';
+    return `a screen this helper does not know; test ids on it: ${seen.ids.join(', ') || 'none'}; it reads: "${seen.text}"`;
+}
+
+/** What the phone still holds of the sign-in: yes or no only, never a value. */
+async function readSignInMarks(page: Page): Promise<string> {
+    const [signedIn, signOutWaiting] = await page.evaluate(() => [
+        window.localStorage.getItem('agrisync_auth_session_v1') !== null,
+        window.localStorage.getItem('agrisync_pending_logout_v1') !== null,
+    ]);
+    const cookie = (await page.context().cookies()).some((c) => c.name === 'agrisync_refresh');
+    const say = (yes: boolean) => (yes ? 'yes' : 'no');
+    return `sign-in mark ${say(signedIn)}, sign-in cookie ${say(cookie)}, sign-out still to be sent ${say(signOutWaiting)}`;
+}
+
+const REFRESH_PATH = '/user/auth/refresh';
+
+/** A page that hangs must not take the message with it. */
+async function withinFiveSeconds(answer: Promise<string>): Promise<string> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<string>((resolve) => {
+        timer = setTimeout(() => resolve('the page did not answer within 5 s (it hangs)'), 5_000);
+    });
+    return Promise.race([answer.catch((e: unknown) => `could not be read (${String(e).split('\n')[0]})`), late])
+        .finally(() => clearTimeout(timer));
+}
+
+/**
+ * Reloads the page of a signed-in farmer and expects home (repair R19 G3).
+ *
+ * It fails exactly as the plain `reload` + `toBeVisible` did, and it never taps past a screen: whatever stands where home
+ * should be IS the fault. What it adds is the reason. The failure names the screen on show, what happened since the
+ * reload in order (every page load, so a page that reloads itself shows as two; every time /user/auth/refresh was asked
+ * and answered; page errors; requests that failed), and what the phone still holds of the sign-in. It listens from before
+ * the reload, which is why the reload is its own. The app's console is not used: the built app has none (vite.config.ts drops it).
+ */
+export async function reloadAndExpectHome(page: Page, { timeout = 30_000 }: { timeout?: number } = {}): Promise<void> {
+    const events: string[] = [];
+    const note = (event: string) => { if (events.length < 40) events.push(event); };
+    const pathOf = (url: string) => { try { return new URL(url).pathname; } catch { return 'an address that cannot be read'; } };
+    const onLoad = () => note('page loaded');
+    const onAsked = (req: Request) => { if (pathOf(req.url()) === REFRESH_PATH) note(`${REFRESH_PATH} was asked`); };
+    const onAnswer = (res: Response) => { if (pathOf(res.url()) === REFRESH_PATH) note(`${REFRESH_PATH} answered ${res.status()}`); };
+    const onFailed = (req: Request) => note(`${req.method()} ${pathOf(req.url())} failed (${req.failure()?.errorText ?? 'no reason given'})`);
+    const onError = (error: Error) => note(`page error: ${error.message.split('\n')[0]}`);
+    page.on('domcontentloaded', onLoad);
+    page.on('request', onAsked);
+    page.on('response', onAnswer);
+    page.on('requestfailed', onFailed);
+    page.on('pageerror', onError);
+    try {
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
+        await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout });
+    } catch (error) {
+        throw new Error([
+            'Home did not appear after the reload.',
+            `On show: ${await withinFiveSeconds(nameScreenOnShow(page))}.`,
+            `Since the reload, in order: ${events.join('; ') || 'nothing was seen'}.`,
+            `On the phone: ${await withinFiveSeconds(readSignInMarks(page))}.`,
+            '',
+            error instanceof Error ? error.message : String(error),
+        ].join('\n'), { cause: error });
+    } finally {
+        page.off('domcontentloaded', onLoad);
+        page.off('request', onAsked);
+        page.off('response', onAnswer);
+        page.off('requestfailed', onFailed);
+        page.off('pageerror', onError);
+    }
 }

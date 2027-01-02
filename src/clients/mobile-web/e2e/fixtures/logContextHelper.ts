@@ -1,57 +1,48 @@
 import { expect, type Page } from '@playwright/test';
 
-export async function selectFarmWideLogContext(page: Page): Promise<void> {
-    const farmWideContext = page.getByRole('button', { name: /Entire Farm.*Overview/i }).first();
+/**
+ * Takes the first crop and its first plot, as a farmer does on the log tab's home: "झालेले काम सांगा" (`home-tell`,
+ * WorkHome.tsx), the crop, then the plot (`flow-step-crop` and `flow-step-plot`, CropPlotStepper.tsx). It ends with a real
+ * plot of the seed chosen, so a note saved next is hung on that plot and queued for the server.
+ *
+ * Found by test id only: the words on these screens are Marathi and may change.
+ */
+export async function selectFirstPlotLogContext(page: Page): Promise<void> {
+    const tell = page.getByTestId('home-tell');
+    await expect(tell).toBeVisible({ timeout: 15_000 });
+    await tell.click();
 
-    await expect(farmWideContext).toBeVisible({ timeout: 15_000 });
-    await farmWideContext.click();
-    await expect(page.getByTestId('input-method-manual')).toBeVisible({ timeout: 10_000 });
+    // The crops come with the first download, so the grid may still be empty. "संपूर्ण शेत" is not a crop.
+    const firstCrop = page.getByTestId('flow-step-crop').getByTestId('flow-crop-grid')
+        .locator('button[data-testid^="flow-crop-"]:not([data-testid="flow-crop-whole-farm"])').first();
+    await expect(firstCrop).toBeVisible({ timeout: 15_000 });
+    await firstCrop.click();
+
+    // A crop with one plot has it chosen already (data-ready "yes"); tapping it then would take the choice off.
+    const plotStep = page.getByTestId('flow-step-plot');
+    await expect(plotStep).toBeVisible({ timeout: 10_000 });
+    if (await plotStep.getAttribute('data-ready') !== 'yes') {
+        await plotStep.locator('button[data-testid^="flow-plot-"]').first().click();
+    }
+    await expect(plotStep).toHaveAttribute('data-ready', 'yes', { timeout: 10_000 });
 }
 
 /**
- * Sub-plan 05 root-cause fix:
+ * Saves "आज काम नाही" on the plot chosen before (selectFirstPlotLogContext): the + button, its one choice, and "no reason".
  *
- * The "Entire Farm / Overview" context produces a log selection with
- * `selectedPlotIds: []`. logSyncMutationService.resolveSyncTarget reads the
- * first plotId off that array, finds nothing, and silently SKIPS the log from
- * the offline mutation queue. That's correct domain behaviour (you can't push
- * a daily log that isn't bound to a plot+cropCycle), but it makes any e2e
- * spec that wants to assert sync-queue or rejection-path behaviour impossible
- * to write against farm-wide context.
- *
- * This helper picks the first available crop card and (when its plot tray
- * appears) the first plot button, leaving the app in a context where:
- *   • selection.selectedPlotIds[0] is a real plot id from the seed data,
- *   • resolveSyncTarget() returns a {farmId, plotId, cropCycleId} target,
- *   • saving a daily log enqueues create_daily_log + add_log_task mutations.
- *
- * Specs 02 (offline log capture) and 03 (sync retry on rejection) both depend
- * on the queue actually receiving mutations, so they MUST use this helper
- * rather than selectFarmWideLogContext.
+ * It is the one day record this phone makes by itself, with no server to sort his words (spoken and typed words both wait
+ * for the server), so it is the record the offline and refused-record specs use (R19 G4). It is a real DailyLog and goes
+ * through the same queue as every other record (globalSheets.tsx, declareNoWorkDay).
  */
-export async function selectFirstPlotLogContext(page: Page): Promise<void> {
-    const knownCropPattern = /grapes|pomegranate|sugarcane|onion|wheat|tomato|guava/i;
-    const cropCard = page.getByRole('button', { name: knownCropPattern }).first();
-    await expect(cropCard).toBeVisible({ timeout: 15_000 });
-    await cropCard.click();
+export async function saveNoWorkDay(page: Page): Promise<void> {
+    const plus = page.getByTestId('add-log-fab');
+    await expect(plus).toBeVisible({ timeout: 10_000 });
+    await plus.click();
 
-    // After clicking a crop, one of two things happens:
-    //   (a) single-plot crop → plot tray is suppressed; ManualEntry mounts
-    //       directly because the context is already complete.
-    //   (b) multi-plot crop → "Select Plot" tray opens; user must pick one.
-    // The tray button is rendered inside a section labelled "Select Plot"
-    // and contains the plot name from the seed.
-    const inputMethodToggle = page.getByTestId('input-method-manual');
-    const selectPlotHeading = page.getByText(/Select Plot/i).first();
+    await page.getByTestId('quick-log-chip-no-work').click();
 
-    const plotHeadingVisible = await selectPlotHeading.isVisible({ timeout: 3_000 }).catch(() => false);
-    if (plotHeadingVisible) {
-        // CropSelector renders each plot button with data-testid="plot-tray-button".
-        // Pick the first one — order matches the seed-data plot order.
-        const plotButton = page.getByTestId('plot-tray-button').first();
-        await plotButton.waitFor({ state: 'visible', timeout: 5_000 });
-        await plotButton.click();
-    }
+    await expect(page.getByTestId('no-work-reason-sheet')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('no-work-skip-reason').click();
 
-    await expect(inputMethodToggle).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('saved-to-ledger')).toBeVisible({ timeout: 15_000 });
 }

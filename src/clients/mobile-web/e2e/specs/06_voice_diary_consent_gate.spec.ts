@@ -56,7 +56,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { resetAndSeed } from '../fixtures/seed.api';
-import { loginViaPassword } from '../fixtures/loginHelper';
+import { loginViaPassword, reloadAndExpectHome } from '../fixtures/loginHelper';
 import { selectFirstPlotLogContext } from '../fixtures/logContextHelper';
 
 const PURVESH_PHONE = '8888888888';
@@ -366,15 +366,13 @@ test.describe('Voice Diary consent gate @persona:Farmer', () => {
         await expect.poll(async () => (await readServerConsent(page)).fullHistoryJournal, { timeout: 10_000 }).toBe(true);
 
         // --- 5. Retention consent survives a full reload -------------------
-        await page.reload();
-        await expect(page.getByTestId('main-view-transition')).toBeVisible({ timeout: 30_000 });
+        await reloadAndExpectHome(page);
         await openSettings(page);
         await expect(page.getByTestId('voice-retained-consent-checkbox')).toBeChecked({ timeout: 10_000 });
 
         // --- 6. Record a clip (real recorder on chromium) -----------------
         // A reload lands on Home, where the recorder lives.
-        await page.reload();
-        await expect(page.getByTestId('main-view-transition')).toBeVisible({ timeout: 30_000 });
+        await reloadAndExpectHome(page);
         let clipId: string;
         if (browserName === 'chromium') {
             clipId = await recordClipWithFakeMic(page, dbName);
@@ -419,8 +417,7 @@ test.describe('Voice Diary consent gate @persona:Farmer', () => {
         }
 
         // --- 8. Clip survives a reload (persisted per-user) ----------------
-        await page.reload();
-        await expect(page.getByTestId('main-view-transition')).toBeVisible({ timeout: 30_000 });
+        await reloadAndExpectHome(page);
         expect((await readVoiceClips(page, dbName)).some((r) => r.id === clipId)).toBe(true);
         await openSettings(page);
         await openVoiceDiary(page);

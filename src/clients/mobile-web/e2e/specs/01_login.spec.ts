@@ -11,13 +11,16 @@
  * Adds describe block 'remembered device sessions' with four cases:
  *   1. remember-login → reload → still authenticated (no login page)
  *   2. agrisync_auth_session_v1 localStorage value has NO refreshToken field
- *   3. logout → reload → login screen appears
+ *   3. logout → reload → login screen appears, and the server refuses the old sign-in
  *   4. no login-page flash on remembered boot
  * All test names contain "remember" so `--grep remember` selects them.
  */
-import { test, expect, type Page } from '@playwright/test';
-import { resetAndSeed } from '../fixtures/seed.api';
-import { acceptPermissionsPageIfPresent, loginViaPassword, passFirstRunWelcomeIfPresent, HOME_READY_TESTID } from '../fixtures/loginHelper';
+import { test, expect, request, type Page } from '@playwright/test';
+import { BACKEND_URL, resetAndSeed } from '../fixtures/seed.api';
+import { acceptPermissionsPageIfPresent, loginViaPassword, passFirstRunWelcomeIfPresent, reloadAndExpectHome, HOME_READY_TESTID } from '../fixtures/loginHelper';
+
+/** The HttpOnly cookie that carries the sign-in (AuthCookieOptions.cs, path /user/auth). */
+const REFRESH_COOKIE = 'agrisync_refresh';
 
 test.describe('Login', () => {
     test('login with seeded user lands on home', async ({ page }) => {
@@ -71,52 +74,40 @@ test.describe('Login', () => {
 // ---------------------------------------------------------------------------
 // spec: secure-remembered-device-sessions-2026-06-24 — Task 7.1
 // ---------------------------------------------------------------------------
-// Helper: navigate to the profile page and click "Log Out".
+// Helper: sign out as a farmer does, and come back to the sign-in page.
 //
-// The profile route is reachable by clicking the User2 avatar button in the
-// sticky AppHeader (top-left corner). The button navigates to route='profile'
-// (no URL change — it is a state-machine route inside the SPA). Once the
-// profile page is visible (IdentitySection mounts) we can click the "Log Out"
-// button rendered by IdentitySection.tsx.
+// The round picture button of the header (`header-setup-hub`, AppHeader.tsx) opens the सेटअप page (route 'profile', no URL
+// change). It is found by its test id alone: since R17 (founder, 17 Dec 2026) the header is drawn inside the page's own
+// scroll area (`<main>`, AppContent.tsx), and a <header> inside <main> has no banner role any more.
 //
-// AppHeader: <button onClick={() => onNavigate('profile')} title={name || t('header.profile')}>
-//   <User2 size={18} … />
-// </button>
+// "बाहेर पडा" (`hub-logout`, SetupHubMenu.tsx) is the one way out; the English "Log Out" of the farm page went as its
+// double (FarmIdentityPage.tsx:10). It signs out at the first tap, with no question in between.
 //
-// IdentitySection logout button:
-//   <button onClick={() => { void logout(); }} className="…text-red-500…">
-//     <LogOut size={16} /> Log Out
-//   </button>
-//
-// We scope the profile button to the <header> banner role to avoid ambiguity
-// with any other User2 icon rendered elsewhere in the app shell.
-async function logoutViaProfile(page: Page): Promise<void> {
-    // The AppHeader profile button is the header's `header-setup-hub` button (it opens
-    // the profile route). The old anchor, the `lucide-user-2` SVG class, no longer
-    // exists: lucide renamed User2 -> UserRound and the class is now `lucide-user-round`.
-    // The data-testid does not depend on the icon library's class naming.
-    const profileBtn = page.getByRole('banner').getByTestId('header-setup-hub');
-    await expect(profileBtn).toBeVisible({ timeout: 15_000 });
-    await profileBtn.click();
+// After that comes "तुम्ही कोण?" (PreSignInFlow.tsx), and the sign-in page only after its "आधीच वापरता? लॉगिन करा":
+// passFirstRunWelcomeIfPresent takes that step.
+async function signOutFromSetupHub(page: Page): Promise<void> {
+    const setupHub = page.getByTestId('header-setup-hub');
+    await expect(setupHub).toBeVisible({ timeout: 15_000 });
+    await setupHub.click();
 
-    // Wait for the IdentitySection "Log Out" button to mount. The button text
-    // is "Log Out" (IdentitySection.tsx line 363: <LogOut size={16} /> Log Out).
-    const logoutBtn = page.getByRole('button', { name: /Log Out/i });
-    await expect(logoutBtn).toBeVisible({ timeout: 15_000 });
-    await logoutBtn.click();
+    const signOut = page.getByTestId('hub-logout');
+    await expect(signOut).toBeVisible({ timeout: 15_000 });
+    await signOut.click();
+    await expect(signOut).toBeHidden({ timeout: 15_000 });
+}
 
-    // After logout AuthProvider sets authStatus → 'anonymous', clears the
-    // session store, and the app re-renders the LoginPage. Wait for the
-    // OTP login form header ("OTP पाठवा / Send OTP") or the "Use password"
-    // toggle button as the canonical sign that the login screen is showing.
-    //
-    // There is no consent screen in front of LoginPage any more: consent is a tick on
-    // the login form itself, so the login screen is what appears.
-    const useLegacyButton = page.getByRole('button', { name: /पासवर्डने/i });
-    await expect(useLegacyButton).toBeVisible({ timeout: 20_000 });
+/** The sign-in page is on screen and nothing of the farm is. */
+async function expectSignInPage(page: Page): Promise<void> {
+    await passFirstRunWelcomeIfPresent(page);
+    await expect(page.getByRole('button', { name: /पासवर्डने/i })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId(HOME_READY_TESTID)).not.toBeVisible();
 }
 
 test.describe('remembered device sessions', () => {
+    // Sign-in takes about 20 s on webkit and home may take 30 s more after a reload. The failure must end in its own words
+    // (reloadAndExpectHome names the screen on show), not in the test's time limit.
+    test.describe.configure({ timeout: 90_000 });
+
     /**
      * remember-login → full page reload → still authenticated
      *
@@ -139,11 +130,9 @@ test.describe('remembered device sessions', () => {
         // Full page reload — simulates the user closing the browser tab and
         // returning. The HttpOnly refresh-token cookie is sent automatically;
         // the app should silently re-authenticate and skip the login screen.
-        await page.reload({ waitUntil: 'domcontentloaded' });
-
-        // After reload the app shell should restore immediately. Give it a
-        // generous timeout for CI (initial sync pull + WASM hydration).
-        await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
+        // The app shell must be back within 30 s; if it is not, the failure names
+        // the screen that stands in its place (R19 G3: webkit never reaches home).
+        await reloadAndExpectHome(page);
 
         // The login page must NOT be visible after the reload.
         await expect(page.getByRole('button', { name: /पासवर्डने/i })).not.toBeVisible();
@@ -191,11 +180,11 @@ test.describe('remembered device sessions', () => {
     });
 
     /**
-     * logout → full page reload → login screen appears
+     * sign out → full page reload → sign-in page, and the server refuses the old sign-in
      *
-     * After explicit logout the HttpOnly cookie is revoked on the backend and
-     * local storage is cleared. A subsequent page reload must show the login
-     * screen (not silently re-authenticate from a stale token).
+     * Signing out clears this phone at once and then tells the server, which ends this phone's session. Three proofs:
+     * the phone keeps no session, a reload does not bring him back in, and the cookie he had before is refused by the
+     * server. The last one matters on its own: a cleared phone looks the same whether the server ended the session or not.
      *
      * Grep key: "remember"
      */
@@ -205,22 +194,36 @@ test.describe('remembered device sessions', () => {
         await loginViaPassword(page, '8888888888', 'Testuser@123');
         await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
 
-        // Trigger logout through the profile page.
-        await logoutViaProfile(page);
+        // The sign-in cookie as it was before signing out. Its value is never printed: only "is it there" is asserted.
+        const oldCookie = (await page.context().cookies(`${BACKEND_URL}/user/auth`)).find((c) => c.name === REFRESH_COOKIE)?.value ?? '';
+        expect(oldCookie !== '', 'the sign-in left no cookie, so there is nothing to sign out of').toBe(true);
 
-        // After logout the login toggle button is the canonical marker that
-        // LoginPage is rendered. (Already asserted inside logoutViaProfile —
-        // we re-assert after reload to prove the revoked state persists.)
+        const serverTold = page.waitForResponse(
+            (res) => res.request().method() === 'POST' && new URL(res.url()).pathname === '/user/auth/logout',
+            { timeout: 30_000 },
+        );
+        await signOutFromSetupHub(page);
+        expect((await serverTold).ok()).toBe(true);
+
+        await expectSignInPage(page);
+        await expect.poll(() => page.evaluate(() => window.localStorage.getItem('agrisync_auth_session_v1')), { timeout: 10_000 })
+            .toBeNull();
+
+        // A reload must not sign him back in.
         await page.reload({ waitUntil: 'domcontentloaded' });
+        await expectSignInPage(page);
 
-        // The OTP login surface (or its "Use password" toggle) must be visible.
-        // We do NOT require the exact OTP form — either the OTP panel or the
-        // password toggle is sufficient proof that the user is on the login page.
-        const useLegacyButton = page.getByRole('button', { name: /पासवर्डने/i });
-        await expect(useLegacyButton).toBeVisible({ timeout: 20_000 });
-
-        // The authenticated home shell must be gone.
-        await expect(page.getByTestId(HOME_READY_TESTID)).not.toBeVisible();
+        // The old cookie, sent again from somewhere else, is refused. A 401 alone would not prove it (the server says the
+        // same when no cookie reached it); only a cookie it read and refused is also cleared (AuthEndpoints.cs, /refresh).
+        const elsewhere = await request.newContext();
+        const replay = await elsewhere.post(`${BACKEND_URL}/user/auth/refresh`, {
+            headers: { Cookie: `${REFRESH_COOKIE}=${oldCookie}` },
+            data: { rememberDevice: true, deviceId: 'e2e-replay', platform: 'web' },
+        });
+        expect(replay.status()).toBe(401);
+        const cleared = replay.headersArray().some((h) => h.name.toLowerCase() === 'set-cookie' && h.value.startsWith(`${REFRESH_COOKIE}=;`));
+        expect(cleared, 'the server did not read the old cookie, so its refusal proves nothing').toBe(true);
+        await elsewhere.dispose();
     });
 
     /**
@@ -245,11 +248,8 @@ test.describe('remembered device sessions', () => {
         await loginViaPassword(page, '8888888888', 'Testuser@123');
         await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
 
-        // Reload into a remembered session.
-        await page.reload({ waitUntil: 'domcontentloaded' });
-
-        // Wait for the authenticated home shell to be stable.
-        await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
+        // Reload into a remembered session and wait for the authenticated home shell to be stable.
+        await reloadAndExpectHome(page);
 
         // At this point the app has fully settled on the authenticated shell.
         // The login toggle button must NOT be in the DOM at all — any flash
