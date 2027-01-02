@@ -1,35 +1,24 @@
 /**
- * Spec 04 — Attachment upload state machine (Sub-plan 05 Phase 4A)
+ * Spec 04 — A bill photo waits on the phone, then reaches the server (Sub-plan 05 Phase 4A; rewritten in R19 G5)
  *
  * Verifies that:
- *  1. Navigating to Procurement via the bottom nav works (state-machine routing).
- *  2. Opening the "Scan Receipt" sheet and selecting a file via setInputFiles causes
- *     the attachment to be queued (status = pending) and the queued-banner to appear.
- *  3. The AttachmentUploadWorker (auto-started on login, 10s interval) transitions
- *     the attachment from pending → uploaded in Dexie once the backend processes it.
+ *  1. खरेदी opens from the bottom bar (state-machine routing, no URL), and the photo sheet opens from its button.
+ *  2. With no internet a chosen photo is kept on the phone: the sheet says it has still to be sent, and the phone holds it
+ *     as `pending`.
+ *  3. Back online the AttachmentUploadWorker sends that same photo: `uploaded` on the phone, and the sheet says so.
  *
- * Happy path:
- *  login → procurement-nav-btn → scan-receipt-btn → setInputFiles(1×1 PNG) →
- *  assert attachment-queued-banner visible (pending) →
- *  wait for Dexie attachment.status = 'uploaded' (worker cycle ≤ 30s in CI).
+ * Why offline first? The photo is sent the moment it is chosen (ReceiptCaptureSheet.tsx, queuePhoto), so with internet
+ * "still to be sent" may be gone before the test looks. The old green "queued" banner went on 29 Oct 2026 (b7091460e,
+ * honest money states); the photo's own status badge took its place.
  *
- * AI independence:
- *  The attachment is queued the moment the file is selected — before OCR runs and
- *  independent of whether OCR succeeds. The spec asserts only the upload-state
- *  machine (pending → uploaded); it does NOT assert any OCR result.
- *
- * Concern (see report):
- *  The attachment-queued-banner (pending state) is observable in the UI.
- *  The 'uploaded' state is verified via Dexie inspection (page.evaluate) because
- *  AttachmentList is not rendered within the procurement ReceiptCaptureSheet.
- *  If resolveFarmIdFromSyncState returns null (e.g. sync pull not yet complete),
- *  the banner will not appear — the test will fail with a meaningful timeout rather
- *  than a false positive.
+ * AI independence: the photo is queued before the bill is read and whether or not it can be read. Nothing here asserts
+ * what was read from the bill. (The app may say in a browser alert that it could not read it; Playwright closes it.)
  */
 
 import { test, expect } from '@playwright/test';
 import { resetAndSeed } from '../fixtures/seed.api';
 import { loginViaPassword } from '../fixtures/loginHelper';
+import { goOffline, goOnline, readAttachments } from '../fixtures/offlineHelper';
 
 // Minimal 1×1 transparent PNG — inline base64, no binary file committed.
 // Generated from: Buffer containing the canonical 1×1 PNG bytes.
@@ -41,6 +30,9 @@ function base64ToBuffer(b64: string): Buffer {
 }
 
 test.describe('Attachment upload state machine', () => {
+    // Sign-in takes about 20 s on webkit, and the upload may take 45 s.
+    test.describe.configure({ timeout: 150_000 });
+
     test('selecting a receipt image queues attachment as pending, then worker uploads it', async ({ page }) => {
         await resetAndSeed('purvesh-demo');
 
@@ -68,99 +60,42 @@ test.describe('Attachment upload state machine', () => {
         const attachmentInput = page.locator('[data-testid="attachment-input"]');
         await attachmentInput.waitFor({ state: 'attached', timeout: 10_000 });
 
-        // --- Inject a 1×1 PNG programmatically (no binary in tree) ---
-        const pngBuffer = base64ToBuffer(ONE_PIXEL_PNG_BASE64);
+        // --- No internet, then choose the photo (a 1×1 PNG, no binary in tree) ---
+        // Its name is this run's own: the phone also lists the farm's photos of earlier runs (see readAttachments).
+        const photoName = `test-receipt-${Date.now()}.png`;
+        const thisPhoto = async () => (await readAttachments(page)).filter((a) => a.originalFileName === photoName);
+        await goOffline(page);
         await attachmentInput.setInputFiles({
-            name: 'test-receipt.png',
+            name: photoName,
             mimeType: 'image/png',
-            buffer: pngBuffer,
+            buffer: base64ToBuffer(ONE_PIXEL_PNG_BASE64),
         });
 
-        // --- Assert: queued-banner appears (attachment is pending in Dexie) ---
-        // This banner renders when captureAttachment() resolves successfully and
-        // attachmentIds state is set. It is independent of OCR results.
-        const queuedBanner = page.getByTestId('attachment-queued-banner');
-        await expect(queuedBanner).toBeVisible({ timeout: 15_000 });
-        await expect(queuedBanner).toContainText('फोटो पाठवण्यासाठी रांगेत ठेवला आहे'); // Marathi since PLR-D10 I8
+        // --- The sheet says the photo is kept and has still to be sent ---
+        const photoState = page.getByTestId('bill-photo-state');
+        await expect(photoState).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByTestId('bill-photo-not-kept')).toHaveCount(0);
+        // The badge tells its state in words only (AttachmentStatusBadge.tsx, STATE_CONFIG).
+        const photoBadge = photoState.getByTestId('attachment-status');
+        await expect(photoBadge).toHaveText('पाठवायचा बाकी');
 
-        // --- Assert: Dexie attachment record is queued ---
-        // Read the attachment directly from IndexedDB to confirm the DB state.
-        const queuedAttachmentCount = await page.evaluate(async () => {
-            // Access Dexie via the global window object exposed by the app bundle.
-            // The app opens the DB under the name 'AgriLogDB'.
-            return new Promise<number>((resolve) => {
-                const req = indexedDB.open('AgriLogDB');
-                req.onsuccess = () => {
-                    const db = req.result;
-                    // Gracefully handle DB versions that may not have 'attachments' store
-                    if (!db.objectStoreNames.contains('attachments')) {
-                        db.close();
-                        resolve(0);
-                        return;
-                    }
-                    const tx = db.transaction('attachments', 'readonly');
-                    const store = tx.objectStore('attachments');
-                    const allReq = store.getAll();
-                    allReq.onsuccess = () => {
-                        const records = allReq.result as Array<{ status: string }>;
-                        const count = records.filter(r => (
-                            r.status === 'pending'
-                            || r.status === 'uploading'
-                            || r.status === 'uploaded'
-                            || r.status === 'finalized'
-                            || r.status === 'completed'
-                        )).length;
-                        db.close();
-                        resolve(count);
-                    };
-                    allReq.onerror = () => { db.close(); resolve(0); };
-                };
-                req.onerror = () => resolve(0);
-            });
-        });
-        expect(queuedAttachmentCount).toBeGreaterThan(0);
+        // --- ... and the phone really holds it, once, not sent ---
+        const waiting = await thisPhoto();
+        expect(waiting.map((a) => a.status)).toEqual(['pending']);
 
-        // --- Assert: AttachmentUploadWorker transitions status to 'uploaded' ---
-        // The worker auto-starts on login (DataSourceProvider) and runs every 10s.
-        // In CI with a live backend, the upload should complete within 30s.
-        // We poll Dexie directly since AttachmentList is not rendered in this view.
+        // --- Back online: the worker sends it by itself (its `online` handler, then every 10 s) ---
+        await goOnline(page);
         await expect
-            .poll(
-                async () => {
-                    return page.evaluate(async () => {
-                        return new Promise<number>((resolve) => {
-                            const req = indexedDB.open('AgriLogDB');
-                            req.onsuccess = () => {
-                                const db = req.result;
-                                if (!db.objectStoreNames.contains('attachments')) {
-                                    db.close();
-                                    resolve(0);
-                                    return;
-                                }
-                                const tx = db.transaction('attachments', 'readonly');
-                                const store = tx.objectStore('attachments');
-                                const allReq = store.getAll();
-                                allReq.onsuccess = () => {
-                                    const records = allReq.result as Array<{ status: string }>;
-                                    const count = records.filter(
-                                        r => r.status === 'uploaded' || r.status === 'finalized' || r.status === 'completed',
-                                    ).length;
-                                    db.close();
-                                    resolve(count);
-                                };
-                                allReq.onerror = () => { db.close(); resolve(0); };
-                            };
-                            req.onerror = () => resolve(0);
-                        });
-                    });
-                },
-                {
-                    // Worker interval is 10s; allow 3 cycles + network latency.
-                    timeout: 45_000,
-                    intervals: [2_000, 5_000, 5_000],
-                    message: 'AttachmentUploadWorker did not transition attachment to uploaded within 45s',
-                },
-            )
-            .toBeGreaterThan(0);
+            .poll(async () => (await readAttachments(page)).find((a) => a.id === waiting[0].id)?.status, {
+                // Worker interval is 10s; allow 3 cycles + network latency.
+                timeout: 45_000,
+                intervals: [2_000, 5_000, 5_000],
+                message: 'AttachmentUploadWorker did not transition this photo to uploaded within 45s',
+            })
+            .toBe('uploaded');
+        // The sheet reads the phone again every 3 s (moneyEntryState.ts, useMoneyEvidence).
+        await expect(photoBadge).toHaveText('पाठवला', { timeout: 10_000 });
+        // Sending kept it one photo.
+        expect((await thisPhoto()).map((a) => a.status)).toEqual(['uploaded']);
     });
 });
