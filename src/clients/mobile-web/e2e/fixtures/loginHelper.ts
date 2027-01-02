@@ -142,9 +142,9 @@ export async function loginViaPassword(
     await submitButton.click();
     await acceptPermissionsPageIfPresent(page);
 
-    // spec: plr-d10 I16 — after sign-in, a first-run phone shows फोनच्या परवानग्या, then the founder's
-    // welcome voice note (it plays by itself; specs skip it through its "please listen" sheet), then the
-    // welcome written for the role (in that order). Click through whichever is on screen until home.
+    // spec: plr-d10 I16 — after sign-in, a first-run phone shows the founder's welcome story (it plays by itself; specs
+    // skip it through its "please listen" sheet) and the welcome written for the role. Click through whichever is on
+    // screen until home. (The phone-permissions explainer is no longer a first-run step: AppRouter.tsx:101.)
     // Repair R1-g 1a / R3 lane S2: an owner seat then gets the first-record card (the primary owner instead of the
     // role welcome); "नंतर सांगेन" goes home.
     for (let step = 0; step < 5; step += 1) {
@@ -152,20 +152,20 @@ export async function loginViaPassword(
         if (landing === 'home') break;
         if (landing === 'voice') {
             await page.getByTestId('welcome-story-skip').click();
-            await page.getByTestId('welcome-skip-confirm').click();
+            await tapAndWaitUntilGone(page, 'welcome-skip-confirm');
             continue;
         }
         if (landing === 'firstRecord') {
-            await page.getByTestId('first-record-later').click();
+            await tapAndWaitUntilGone(page, 'first-record-later');
             continue;
         }
         if (landing === 'deviceCheck') {
             // spec: plr-d10 lane NP-1 (founder D-56) — a password sign-in on a phone the account has not used asks once
             // "is this account yours?"; every fresh test browser is such a phone. "हो" goes on to the farm.
-            await page.getByTestId('device-check-yes').click();
+            await tapAndWaitUntilGone(page, 'device-check-yes');
             continue;
         }
-        await page.getByTestId(landing === 'welcome' ? 'welcome-continue' : 'permissions-continue').click();
+        await tapAndWaitUntilGone(page, 'welcome-continue');
     }
 
     // Auth + initial sync pull takes a moment; the home shell only appears once
@@ -173,11 +173,21 @@ export async function loginViaPassword(
     await expect(page.getByTestId(HOME_READY_TESTID)).toBeVisible({ timeout: 30_000 });
 }
 
-async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' | 'voice' | 'welcome' | 'firstRecord' | 'deviceCheck'> {
+/**
+ * Taps the button of a step and waits until that button has left the page. A step may keep its button on screen, disabled,
+ * while the answer is being sent (`DeviceCheckQuestion.tsx:92`); without this wait the loop above took the same step for a
+ * new one and tapped it a second time (repair R19 G1).
+ */
+async function tapAndWaitUntilGone(page: Page, testId: string): Promise<void> {
+    const button = page.getByTestId(testId);
+    await button.click();
+    await expect(button, `"${testId}" was tapped, but its screen did not go away`).toBeHidden({ timeout: 30_000 });
+}
+
+async function waitForLoginLanding(page: Page): Promise<'home' | 'voice' | 'welcome' | 'firstRecord' | 'deviceCheck'> {
     const deadline = Date.now() + 30_000;
     const homeGreeting = page.getByTestId(HOME_READY_TESTID);
     const welcomeContinue = page.getByTestId('welcome-continue');
-    const skipBtn = page.getByTestId('permissions-continue');
     const voiceSkip = page.getByTestId('welcome-story-skip');
     const firstRecordLater = page.getByTestId('first-record-later');
     const deviceCheckYes = page.getByTestId('device-check-yes');
@@ -192,10 +202,6 @@ async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' |
             return 'welcome';
         }
 
-        if (await skipBtn.isVisible().catch(() => false)) {
-            return 'permissions';
-        }
-
         if (await voiceSkip.isVisible().catch(() => false)) {
             return 'voice';
         }
@@ -204,7 +210,9 @@ async function waitForLoginLanding(page: Page): Promise<'home' | 'permissions' |
             return 'firstRecord';
         }
 
-        if (await deviceCheckYes.isVisible().catch(() => false)) {
+        // Visible AND enabled: a disabled button is an answer already on its way, not a question waiting for one.
+        if (await deviceCheckYes.isVisible().catch(() => false)
+            && await deviceCheckYes.isEnabled({ timeout: 1_000 }).catch(() => false)) {
             return 'deviceCheck';
         }
 
