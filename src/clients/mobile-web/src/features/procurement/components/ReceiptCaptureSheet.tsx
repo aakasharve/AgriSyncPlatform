@@ -53,7 +53,7 @@ export const CLOSE_WAITING_MR = 'फोटो अजून कुठेही �
 export const CLOSE_ANYWAY_MR = 'हो, बंद करा';
 // PROPOSED (Marathi)
 export const KEEP_OPEN_MR = 'नाही, थांबा';
-// PROPOSED (Marathi) — the photo could not even be kept on the phone for sending.
+// PROPOSED (Marathi) — the photo could not even be read, or could not be kept on the phone for sending.
 export const PHOTO_NOT_KEPT_MR = 'फोटो फोनवर ठेवता आला नाही. पुन्हा काढा.';
 
 const readAsDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
@@ -69,6 +69,12 @@ interface Props {
     crops: CropProfile[];
     activePlotId?: string; // Pre-fill context if available
 }
+
+const PhotoNotKeptNote: React.FC = () => (
+    <div data-testid="bill-photo-not-kept" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+        {PHOTO_NOT_KEPT_MR}
+    </div>
+);
 
 export const ReceiptCaptureSheet: React.FC<Props> = ({ onClose, onSave, crops, activePlotId }) => {
     // spec: pre-launch-repair L2b (R-1) — the bill's identity is minted ONCE, when this sheet opens, and its
@@ -126,7 +132,17 @@ export const ReceiptCaptureSheet: React.FC<Props> = ({ onClose, onSave, crops, a
         setPhotoNotKept(false);
         setWaiting(null);
         setConfirmClose(false);
-        const base64 = await readAsDataUrl(file);
+        let base64: string;
+        try {
+            base64 = await readAsDataUrl(file);
+        } catch (error) {
+            // The phone could not hand over the chosen file (taken away meanwhile, or its storage did not answer). It used to
+            // end here without a word; the camera button stays, so he can choose it again.
+            console.error('Chosen bill photo could not be read', error);
+            e.target.value = ''; // else choosing the same photo again would not count as a choice
+            setPhotoNotKept(true);
+            return;
+        }
         setImage(base64);
 
         const farm = (await resolveFarmIdFromSyncState(activePlotId).catch(() => null))
@@ -163,6 +179,7 @@ export const ReceiptCaptureSheet: React.FC<Props> = ({ onClose, onSave, crops, a
     // "पुन्हा काढा" discards the photo — a waiting one too, so it can never be queued later (review m4).
     const retake = () => {
         setImage(null);
+        setPhotoNotKept(false);
         setWaiting(null);
         setConfirmClose(false);
     };
@@ -343,6 +360,7 @@ export const ReceiptCaptureSheet: React.FC<Props> = ({ onClose, onSave, crops, a
                     {/* 1. IMAGE CAPTURE */}
                     {!image && (
                         <div className="flex flex-col gap-4">
+                            {photoNotKept && <PhotoNotKeptNote />}
                             <button
                                 onClick={() => fileInputRef.current?.click()}
                                 className="bg-emerald-600 text-white p-8 rounded-3xl shadow-xl flex flex-col items-center gap-4 active:scale-95 transition-all"
@@ -387,11 +405,7 @@ export const ReceiptCaptureSheet: React.FC<Props> = ({ onClose, onSave, crops, a
                                     ) : NO_FARM_AT_ALL_MR}
                                 </div>
                             )}
-                            {photoNotKept && (
-                                <div data-testid="bill-photo-not-kept" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-                                    {PHOTO_NOT_KEPT_MR}
-                                </div>
-                            )}
+                            {photoNotKept && <PhotoNotKeptNote />}
                             {photo && photoStatus && (
                                 <div data-testid="bill-photo-state" className="flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700">
                                     बिलाचा फोटो <AttachmentStatusBadge status={photoStatus} />

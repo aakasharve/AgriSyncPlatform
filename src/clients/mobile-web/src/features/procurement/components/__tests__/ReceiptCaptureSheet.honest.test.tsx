@@ -266,4 +266,23 @@ describe('R-8 — the bill photo is never silently skipped', () => {
         fireEvent.click(screen.getByText('खर्च म्हणून जतन करा'));
         expect((createMoneyEventFromSource.mock.calls[0][0] as { attachments: string[] }).attachments).toEqual([]);
     });
+
+    it('a chosen photo that cannot even be read is said too, and he can choose it again', async () => {
+        const read = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementationOnce(function (this: FileReader) {
+            Object.defineProperty(this, 'error', { value: new DOMException('The I/O read operation failed.', 'NotReadableError') });
+            this.onerror?.({} as ProgressEvent<FileReader>);
+            this.onloadend?.({} as ProgressEvent<FileReader>);
+        });
+        render(withFarm('farm-9', sheet()));
+        takePhoto();
+        expect(await screen.findByTestId('bill-photo-not-kept')).toHaveTextContent(PHOTO_NOT_KEPT_MR);
+        expect(captureAttachment).not.toHaveBeenCalled();
+        expect(extractReceiptWithSession).not.toHaveBeenCalled();
+
+        takePhoto(); // the camera button is still there; this time the photo can be read
+        await screen.findByText('बिलातल्या वस्तू');
+        expect(screen.queryByTestId('bill-photo-not-kept')).toBeNull();
+        expect(captureAttachment).toHaveBeenCalledTimes(1);
+        read.mockRestore();
+    });
 });
